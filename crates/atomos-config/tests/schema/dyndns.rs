@@ -225,12 +225,18 @@ fn address_from_is_asked_over_https_alone() {
 
 #[test]
 fn a_dyndns_secret_is_a_vault_reference() {
-    let written = expect_invalid_on(UPLINK, &dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));
-    assert_eq!(written.field, "dyndns.password");
-    assert!(
-        !format!("{written:?}").contains("hunter2"),
-        "never repeated"
-    );
+    // Both of its secrets, each refused as it is read and never repeated.
+    for (block, column) in [
+        (DYNDNS2.replace("vault:dyndns", "hunter2"), 13),
+        (RFC2136.replace("vault:tsig", "hunter2"), 8),
+    ] {
+        let (path, at) =
+            crate::common::refusals::expect_secret_refused(on(UPLINK, &dyndns(&block)), "hunter2");
+        assert_eq!(
+            (path.as_str(), at.line, at.column),
+            ("gw.atomos.yaml", 8, column)
+        );
+    }
 }
 
 #[test]

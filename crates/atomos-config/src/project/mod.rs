@@ -18,6 +18,7 @@
 //! are introduced to each other, its links, its network plan, a pair, the
 //! plane -- each in a module of its own.
 
+mod allowances;
 mod assemble;
 mod backups;
 mod check;

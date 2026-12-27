@@ -65,14 +65,14 @@ pub struct SshHosts {
     pub principals: Vec<String>,
     /// The host key the project recorded for this machine.
     pub recorded: Option<PublicKey>,
-    /// The line of the project file `host_keys` names this machine at,
+    /// The place in the project file `host_keys` names this machine at,
     /// where it does: what a claim of its certificate points at.
-    pub recorded_at: Option<u64>,
+    pub recorded_at: Option<crate::error::Location>,
     /// Every key the project revoked.
     pub revoked: Vec<PublicKey>,
-    /// The line of the project file `revoked_host_keys` starts at, where
+    /// The place in the project file `revoked_host_keys` starts at, where
     /// it revokes any.
-    pub revoked_at: Option<u64>,
+    pub revoked_at: Option<crate::error::Location>,
     /// The authority's public half, bound by the build where the project's
     /// vault holds an authority.
     pub authority: Option<PublicKey>,
@@ -339,9 +339,9 @@ impl Project {
                 .host_keys
                 .iter()
                 .find(|host| host.machine.value == name)
-                .map(|host| host.machine.defined.line()),
+                .map(|host| crate::schema::at(&host.machine)),
             revoked: self.revoked_ssh_host_keys(),
-            revoked_at: self.revoked_host_keys.first().map(|key| key.defined.line()),
+            revoked_at: self.revoked_host_keys.first().map(crate::schema::at),
             authority: None,
             previous_authority: None,
             certificate: None,
