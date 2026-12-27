@@ -32,6 +32,12 @@ atomos-brake = { workspace = true }
 # systemd its verdict in, which the claims of a test image read back: one
 # text the watch writes and the claims read (roadmap M7.16).
 atomos-catalogue = { workspace = true }
+# The judgement over claimants (decision 0276, roadmap M3.167): the file's
+# copies, mounts, services, accesses and atomos's openings judged as their
+# claims, against atomos's one locked core, by the one function every
+# judgement of claims is -- the checks of what the file copies and what
+# answers on its ports are queries over it, never rules of their own.
+atomos-composition = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision

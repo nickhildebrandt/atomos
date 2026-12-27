@@ -188,17 +188,22 @@ copy leaves out or takes along; and a checkout under umask 002 and 022,
 ## Pitfalls
 
 Most of these succeed at build time and then do nothing, which is why the check
-step refuses them, naming every line involved:
+step refuses them, naming every line involved. Each copy, mount, generated
+file, service port and access is a claim on an object, and one judgement over
+the file's claims finds where two meet ([decision
+0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md)): the
+refusals below for copies, and a service's or an access's port that another
+service, another access or one of atomos's programs answers on, are what it
+finds, each said once whatever meets whatever.
 
 | Written | Why it is refused |
 | --- | --- |
-| Two copies to one `to` | The second wins, and the file does not say which is second |
-| A `to` at or under a dataset's mount point | The copy succeeds and the mount covers it |
+| Two copies to one `to`, in either spelling of it (`/bin/x` is `/usr/bin/x`) | The second wins, and the file does not say which is second |
+| A `to` at or under a mount point: a dataset's, a filesystem's under `mounts`, or one the kernel mounts fresh -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The copy succeeds and the mount covers it at every boot; one refusal, with the remedy of what covers it |
 | `/etc/hostname`, `/etc/localtime`, `/etc/default/keyboard`, `/etc/locale.conf` | A module writes it from the machine's identity fields, and which one survives would depend on the order of the steps |
-| `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf` | Every image has them, written by a module |
+| `/etc/hosts`, `/etc/vconsole.conf`, `/usr/lib/os-release` and its link `/etc/os-release`, `/etc/machine-id`, `/etc/nftables.conf`, `/etc/atomos/time.yaml` | Every image has them, written by a module; the firewall's ruleset and the time service's file are of the locked core, which `replaces_atomos` never displaces ([decision 0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md) point 9) |
 | Anything in `/etc/ssh/sshd_config.d/`, `sysctl.d/`, `modprobe.d/` (`/usr/local/lib`'s included), systemd's unit directories — `system.control` and `system.attached`, which outrank `/etc/systemd/system`, and `/usr/local/lib/systemd` among them — its generator directories or its `*.conf.d` directories, udev's rule directories (`/etc/udev/rules.d`, and `/usr/lib`'s, `/lib`'s and `/usr/local/lib`'s: a rule there grants a graphics card to the person in front again, decision 0293), and `/etc/ssh/sshd_config`, `/etc/sysctl.conf` or udisks's `/etc/udisks2/mount_options.conf` themselves — the last mounts UDF read-only alone (Q-636) — and the account database — `/etc/passwd`, `group`, `shadow`, `gshadow`, which `users` puts together with root locked and no password anywhere — in a tree as well | Where the hardening lives: these are read in name order, so a file there undoes the baseline, and the hardening has no switch (§12, Q-099). The refusal names the field that says what is wanted there instead — `ssh`, `drivers`, `apps`, `users` — and there is no exception for these |
 | A file of SSH keys in a home -- `~/.ssh/authorized_keys`, or one beside it named so -- in a tree as well | It would grant nothing: `sshd` reads every account's keys from root's file for it under `/etc/atomos/ssh`, written from `ssh.users`, which the refusal names ([decision 0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md)). The rest of `~/.ssh` is the person's to be given |
-| Anything under `/proc`, `/sys`, `/dev`, `/run`, `/tmp` | The kernel mounts those fresh on every boot |
 | An owner or group name the configuration does not create | The file would belong to whatever the name resolved to, which is nobody |
 
 A copy onto any other file a module writes is stopped by the build: one file has
