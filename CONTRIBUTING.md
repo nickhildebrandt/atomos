@@ -650,10 +650,10 @@ calls. There are three:
   that makes the image's caches (`atomos_engine::image_caches`), which
   calls it once, over the finished tree, and to the tests that go through
   it. It is given the sandbox, the tree and the moment, and names no
-  program: each of the seven the tree holds runs from its path in the tree
+  program: each of the six the tree holds runs from its path in the tree
   with the arguments the closed type `Cache` fixes, a path changed that
   none of those that ran declares stops the build, and `ldconfig`'s
-  auxiliary cache is taken out again. An eighth builder is a change to
+  auxiliary cache is taken out again. A seventh builder is a change to
   that type and to §15.18.
 
 A sandbox that passes on the grant it is given passes on its commands and
@@ -1896,7 +1896,7 @@ can test.
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
@@ -1952,6 +1952,7 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
 | `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
+| `atomos-mime` | The shared MIME database: its cache read and written |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2949,6 +2950,16 @@ inherited from the workspace, each by the crate it is:
   place is counted over. It is a language as YAML is, read by `atomos-escl`,
   `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
+- `atomos-mime` depends on `atomos-xml`, by which the packages'
+  definitions of MIME types and each type's document are read and the
+  documents written, and on `atomos-text-location`, whose place a refusal
+  names, and
+  of the libraries on `thiserror` alone. The cache is bytes its caller
+  read, so it carries no process, file or socket either: `atomos-engine`
+  writes the database through it into every image that holds
+  shared-mime-info's definitions, in place of
+  update-mime-database, and every program that asks a file's type reads
+  it (decision 0393).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, `atomos-error`, by which a
   refusal of V8's JSON is said whole, and `atomos-json`, V8's coverage
@@ -4574,7 +4585,7 @@ it.
     cryptography, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trash, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
-    layout, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
+    layout, mime, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -6331,7 +6342,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
-| The files the build makes over the finished image for its programs to read -- by the image's seven cache builders (`sandbox::Cache`, one of them) and by atomos (the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
+| The files the build makes over the finished image for its programs to read -- by the image's six cache builders (`sandbox::Cache`, one of them) and by atomos (the shared MIME database, the journal's catalogue) -- and the build's own store of what it fetched and made (`store::Cache`) | `image_caches` for the phase that makes the image's, and `Cache` qualified by its module: `sandbox::Cache`, `store::Cache` | `image_caches` for the build's store; a bare `Cache` where both modules are in reach |
 | An app's ID and rights as the sandbox, the bus's launcher and the firewall read them (Q-591), `atomos-app-profile` | `app profile`, `AppProfile` -- "profile" alone is a power, a cargo, a cryptography, a tunnel's or a browser's profile | `sandbox.toml`, `sandbox profile` (the build sandbox's word, M12.24) |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
@@ -13285,23 +13296,29 @@ and the fifth narrowed to dpkg when apt left:
     block greetermode left in greeter mode (`shell::greeter`) is gone; the
     greeter is a unit of the system manager, `atomos-greeter.service`,
     granted its role by its unit, and the compositor starts no program.
-18. **The build may run the image's seven cache builders, last**
+18. **The build may run the image's six cache builders, last**
     ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
-    D-20261224-1427; roadmap M22.390). Exactly these seven programs, each
+    D-20261224-1427; roadmap M22.390). Exactly these six programs, each
     the image's own, never the host's: `fc-cache`, the icon cache's
     builder of the GTK the image ships (`gtk-update-icon-cache`, which
     GTK 4 names `gtk4-update-icon-cache`: one program under its two
     names), `glib-compile-schemas`, `gio-querymodules`,
-    `update-mime-database`, `gdk-pixbuf-query-loaders` and `ldconfig`.
+    `gdk-pixbuf-query-loaders` and `ldconfig`. *(Amended 2026-12-27,
+    decision 0393, block uimime: the seventh, `update-mime-database`, is
+    gone; the build writes the shared MIME database itself, by
+    `atomos-mime`, after the six have run, where the image holds
+    shared-mime-info's `freedesktop.org.xml` -- the shrinking of
+    D-20261224-1427 that decision 0393's design records, ratified by the
+    coordinator on 2026-12-27; a list that shrinks needs no new grant.)*
     Each is called by its absolute path in the image, with the arguments a
-    closed type of these seven fixes, in the build sandbox (§14): no shell,
+    closed type of these six fixes, in the build sandbox (§14): no shell,
     no `PATH`, no network. They run once, after every step and after
     atomos's own files are laid, over the finished tree at the times it
     ships with, each only where the image holds its program's package and
     the data it reads. The tree is compared before and after: a change
     outside the caches' declared paths stops the build, naming it. Two
-    builds of one state make the same bytes. The seven are the whole of
-    it: an eighth program takes a new word of the owner's, and neither the
+    builds of one state make the same bytes. The six are the whole of
+    it: a seventh program takes a new word of the owner's, and neither the
     type nor this text admits one. It replaces the caches dpkg's triggers
     make during the steps, which fontconfig deletes again under the
     build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before

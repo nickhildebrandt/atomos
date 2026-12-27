@@ -77,6 +77,7 @@ the vault	atomos-vault	reads and writes	-	read_vault,read_project_vault	decision
 WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
 Brotli	atomos-manual-build	writes	brotli	-	decision 0237: the website precompressed with Brotli
 PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
+shared MIME cache	atomos-mime	reads and writes	-	read_mime_cache,read_mime_package	decision 0393: one reader and writer of mime.cache, in place of shared-mime-info's update-mime-database
 the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format
 the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §5d rule 28: the mount table read in atomos-mounts alone
 the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
