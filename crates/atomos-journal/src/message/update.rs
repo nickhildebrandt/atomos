@@ -418,21 +418,6 @@ messages! {
         finding: None,
     };
 
-    /// The version that runs, marked good, is to be recorded as the last
-    /// version marked good.
-    MARKED_GOOD_ASKED = Message {
-        id: 0xa4ff_3e6d_4568_4ae8_8dcd_f324_7c10_2108,
-        name: "marked-good-asked",
-        subject: "The version that runs is to be recorded as the last marked good",
-        explanation: "The version that runs, marked good, is asked to be recorded in the \
-                      TPM beside the minimum as the last version this machine marked good: \
-                      the record is written after this entry, and an entry of \
-                      marked-good-recorded says it once it is read back. The entry names \
-                      the version.",
-        remedy: "Nothing.",
-        finding: None,
-    };
-
     /// The version that runs is not recorded as the last version marked good.
     MARKED_GOOD_NOT_RECORDED = Message {
         id: 0xb6d7_6b4b_42af_4208_b707_4c4d_2b28_cb92,
@@ -440,8 +425,8 @@ messages! {
         subject: "The version that runs is not recorded as the last marked good",
         explanation: "The version that runs, marked good, is not recorded in the TPM as the \
                       last version marked good: it is of no day or a day after tomorrow, the \
-                      record or the version did not read, or the record was not left for the \
-                      TPM. A version is held to the earlier record while the minimum is \
+                      record or the version did not read, or the TPM did not take the \
+                      write. A version is held to the earlier record while the minimum is \
                       ahead of the clock; the raise goes on. The entry says why.",
         remedy: "Mend what the entry names; the next start marked good records it.",
         finding: None,
@@ -1317,6 +1302,93 @@ messages! {
                       this one say why. A version on trial falls back.",
         remedy: "Read the networks' entries before this one, and mend the \
                  configuration they name.",
+        finding: None,
+    };
+
+    /// What was read of the TPM's minimum and record could not be left for
+    /// the units after.
+    FLOOR_NOT_LEFT = Message {
+        id: 0xb0fe_7641_7c0e_4fe3_a1aa_4b86_b818_8c2c,
+        name: "floor-not-left",
+        subject: "What was read of the minimum version could not be handed on",
+        explanation: "`atomos-update floor read` reads the minimum version's counter and the \
+                      record of the last version marked good from the TPM, and leaves what it \
+                      read for the units after it, which reach no TPM. That could not be \
+                      written, as the entry says: the start's check of the version against \
+                      the minimum fails.",
+        remedy: "Mend what the entry names -- the room or the permissions of the \
+                 directory it names -- and start the machine again.",
+        finding: None,
+    };
+
+    /// The minimum version was not raised to the version that runs.
+    MINIMUM_NOT_RAISED = Message {
+        id: 0xc5de_9f4a_9ef4_4ba8_8bc3_0b40_9f7d_3ebb,
+        name: "minimum-not-raised",
+        subject: "The minimum version was not raised",
+        explanation: "The version that runs is marked good, and the minimum version the TPM \
+                      holds was to be raised to its day, but was not: the version could not \
+                      be read, the TPM could not be opened, or it refused or was busy. The \
+                      entry says which. An earlier version is still taken until a start \
+                      raises it.",
+        remedy: "Nothing, where the TPM was busy: the next start marked good raises it. \
+                 Where the TPM refuses, its response code is in the entry: see the \
+                 TPM's own entries of this start.",
+        finding: None,
+    };
+
+    /// The velocity brake's ledger asks nothing of its anchor in the TPM, as
+    /// it does not read.
+    BRAKE_ANCHOR_UNASKED = Message {
+        id: 0x7053_b23d_9217_4014_be1b_ca1f_2278_2a49,
+        name: "brake-anchor-unasked",
+        subject: "The brake's ledger asks nothing of its anchor",
+        explanation: "Before each writer's pass the velocity brake keeps its ledger's anchor \
+                      in the TPM as the ledger asks. The ledger did not read, as the entry \
+                      says, so it asks nothing: the pass puts the ledger aside and begins it \
+                      anew.",
+        remedy: "Nothing; where it comes at every pass, read the entries of the brake's \
+                 ledger before it.",
+        finding: None,
+    };
+
+    /// The velocity brake's ledger anchor in the TPM was begun or raised as
+    /// its ledger asked.
+    BRAKE_ANCHOR_KEPT = Message {
+        id: 0x7162_7554_7073_40a9_9659_fc08_f33e_67af,
+        name: "brake-anchor-kept",
+        subject: "The brake's anchor in the TPM is kept as its ledger asks",
+        explanation: "The velocity brake's ledger asked its anchor in the TPM to be begun or \
+                      raised, and it was. The entry says what was read before and what was \
+                      asked.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The TPM refused the velocity brake's ledger anchor.
+    BRAKE_ANCHOR_REFUSED = Message {
+        id: 0xc1c7_af66_dce5_457c_8214_4078_8fa9_56d2,
+        name: "brake-anchor-refused",
+        subject: "The TPM refused the brake's anchor",
+        explanation: "The velocity brake's ledger anchor in the TPM could not be read, begun \
+                      or raised: the TPM refused or was busy, as the entry says with its \
+                      response code. The pass keeps its ledger's last anchor.",
+        remedy: "Nothing, where the TPM was busy: the next pass asks again. Where it \
+                 refuses at every pass, see the TPM's own entries.",
+        finding: None,
+    };
+
+    /// What was read of the velocity brake's anchor could not be handed to
+    /// the writer's pass.
+    BRAKE_ANCHOR_NOT_LEFT = Message {
+        id: 0x6648_a820_9351_4986_a1a4_b89d_c8b1_6091,
+        name: "brake-anchor-not-left",
+        subject: "The brake's anchor could not be handed to its pass",
+        explanation: "What an earlier run left of the velocity brake's anchor could not be \
+                      taken away, or what was read of it now could not be left for the \
+                      writer's pass, which reaches no TPM, as the entry says.",
+        remedy: "Mend what the entry names -- the room or the permissions of the \
+                 directory it names.",
         finding: None,
     };
 }

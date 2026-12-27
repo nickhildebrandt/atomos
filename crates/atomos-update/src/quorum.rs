@@ -845,6 +845,7 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
+            tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(
             client(&context(None)).expect_err("none").to_string(),
@@ -877,6 +878,7 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
+            tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
                         k3s's client of etcd is not here";
@@ -964,6 +966,7 @@ mod tests {
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
             wait_for_the_clock: never_waited,
+            tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(renewal(&context), 0);
     }
