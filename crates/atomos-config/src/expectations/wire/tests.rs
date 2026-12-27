@@ -1916,6 +1916,10 @@ fn of_the_machine() -> Vec<Check> {
             unit: String::new(),
             record: String::new(),
         },
+        Check::PoolServiceRuns {
+            pool: String::new(),
+            service: String::new(),
+        },
         Check::MemoryPeak {
             unit: String::new(),
             subgroup: None,
