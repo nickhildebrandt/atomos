@@ -57,6 +57,7 @@
 mod activation;
 mod bar;
 mod chrome;
+mod copies;
 mod expose;
 mod focus;
 pub mod handover;
@@ -90,6 +91,7 @@ use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::clients::connections::Holder;
+use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
     SurfaceState, buffer_size, layers, role, surface_tree, with_state,
@@ -118,11 +120,11 @@ use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_activation, delegate_compositor, delegate_data_control, delegate_data_device,
-    delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf, delegate_output,
-    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
-    delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
-    delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_activation, delegate_clipboard_history, delegate_compositor, delegate_data_control,
+    delegate_data_device, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
+    delegate_output, delegate_presentation, delegate_primary_selection, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_shm, delegate_text_input,
+    delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -755,6 +757,10 @@ impl Desktop {
         // (`Privilege::DataControl`, decision 0303, items 6 and 7); made
         // after the primary selection for the same reason.
         let _data_control = DataControlState::new::<Self>(display).global();
+        // The clipboard history's own, seen by its role alone
+        // (`Privilege::ClipboardHistory`): its copy kept after its program
+        // closed (D-20261224-1413-13); made last for the same reason.
+        let _clipboard_history = ClipboardHistoryState::new::<Self>(display).global();
         desktop
     }
 
@@ -2703,6 +2709,7 @@ delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
 delegate_primary_selection!(Desktop);
 delegate_data_control!(Desktop);
+delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);

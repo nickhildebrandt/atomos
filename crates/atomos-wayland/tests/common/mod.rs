@@ -12,6 +12,7 @@
 )]
 
 pub(crate) mod client;
+pub(crate) mod history;
 pub(crate) mod lock;
 pub(crate) mod server;
 pub(crate) mod transfer;

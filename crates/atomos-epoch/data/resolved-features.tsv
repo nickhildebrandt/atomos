@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	e8a1afd7c27632fa
+inputs	7265354c1aa0c33d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -49,6 +49,7 @@ workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-cbor 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
+workspace	atomos-clipboard-history 0.1.0	-
 workspace	atomos-clocks 0.1.0	-
 workspace	atomos-clocks-alarms 0.1.0	-
 workspace	atomos-clocks-interface 0.1.0	-
@@ -614,6 +615,7 @@ workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-cbor 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
+workspace-tests	atomos-clipboard-history 0.1.0	-
 workspace-tests	atomos-clocks 0.1.0	-
 workspace-tests	atomos-clocks-alarms 0.1.0	-
 workspace-tests	atomos-clocks-interface 0.1.0	-
@@ -817,7 +819,7 @@ workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
 workspace-tests	atomos-wake 0.1.0	-
-workspace-tests	atomos-wayland 0.1.0	-
+workspace-tests	atomos-wayland 0.1.0	harness
 workspace-tests	atomos-wayland-protocols 0.1.0	client,default,server
 workspace-tests	atomos-wayland-scanner 0.1.0	-
 workspace-tests	atomos-weather 0.1.0	-
