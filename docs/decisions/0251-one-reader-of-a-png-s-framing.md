@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the coordinator
 (the editor2 block, after the openraster block's review); amended
-2026-12-25 (below: the manual builder's pixels through `png`, and so
-"atomos's own code") · **Amended by:**
+2026-12-25 (below: "atomos's own code") and 2026-12-27 (below: the pixels
+of atomos's own pictures in `atomos-png`) · **Amended by:**
 [0421](0421-one-picture-library-of-atomos-s-own.md) (`png` adopted into
 `atomos-png`: every PNG framed here again) · **Paragraphs:**
 §4, §5, §5d rule 28, §7
@@ -77,23 +77,17 @@ too.
 
 ## Amendments
 
-### 2026-12-25 (codecowners): the manual builder's pixels through `png`, and so every PNG atomos's own code reads or writes
+### 2026-12-25 (codecowners): every PNG atomos's own code reads or writes
 
-The architecture review of 2026-12-22 (round 3) found the manual builder
-undoing PNG's five filters, inflating and encoding pictures by code of its
-own beside the workspace's `png` (decision 0235), the decoder and encoder
-the thumbnailer, the decode helper, the Document Scanner and OpenRaster
-already take. The builder now reads and writes a picture's pixels through
-`png` alone, whose own reader holds each chunk to its length, its type and
-its CRC-32 as `read` does; a second walk of the same file by `read` would
-check nothing more. Its tests frame their broken files with `framed` and
-walk its card and icon with `read`, so `atomos-png` is a development
-dependency of the builder now.
+The architecture review of 2026-12-22 (round 3) asked what `png`
+(decision 0235) -- the decoder and encoder the thumbnailer, the decode
+helper, the Document Scanner and OpenRaster take -- does with a PNG's
+framing: its own reader holds each chunk to its length, its type and its
+CRC-32 as `read` does, and it frames what it encodes itself.
 
 So "every PNG atomos reads or writes" said more than it can hold: `png`
 decodes the pixels of a picture in the decode helper, the Document
-Scanner's model, Files's thumbnailer and now the manual builder, and
-walks the chunks it decodes and frames those it encodes itself, by its own
+Scanner's model and Files's thumbnailer, and walks the chunks it decodes and frames those it encodes itself, by its own
 framing and `crc32fast`'s CRC-32 (decision 0235). What this record
 decides, and what holds, is **every PNG atomos's own code reads or
 writes**: no crate of the workspace walks or frames a chunk but through
@@ -118,3 +112,37 @@ CRC-32 from `atomos-crc`: the narrowing loses its reason and ends when
 framed by one function" holds as first written. The crate then holds
 more than the framing (the header, decoding, encoding, APNG and the one
 PNG predictor, decision 0421 point 8); the framing stays its one walker.
+
+### 2026-12-27 (the coordinator's ruling E-4b): the pixels of atomos's own pictures in `atomos-png`
+
+The manual builder read and wrote its pictures by a codec of its own:
+PNG's five filters undone and applied, its rows inflated by the bounded
+decoder and deflated by zlib through `flate2` (the block manualscreens,
+measurement 0181). The coordinator ruled (E-4b, and coretech-r37 A-3 for
+whichever of the two blocks landed second) that the builder reads and
+writes PNG through the one owner, as every crate does, and that what the
+owner lacks for it is added to the owner, with its tests, not beside it:
+no PNG filter, chunk walk or zlib stream stays in the builder.
+
+So `atomos-png` holds, beside the framing, the pixels of the pictures
+atomos makes itself (`picture`): `read` reads eight bits of RGB, with
+opacity or without, not interlaced -- every picture of the workspace's,
+its screenshots and its windows' golden pictures -- and refuses every
+other depth, colour type and interlacing by what it is; it judges the
+size its header says against its caller's bound before a pixel is
+inflated, and inflates the rows through the one bounded decoder
+(`atomos-archive-decoder`, roadmap M4.80) to exactly the bytes the header
+says. `encoded` writes a picture as RGB or RGB with opacity, its rows
+filtered six ways -- by each of the five filters throughout, and each row
+by the filter that leaves the least (the specification's section 12.8) --
+each deflated by Debian's zlib through `flate2` at its best and the
+shortest kept, as the builder wrote them (measurement 0181): the site's
+and the manual's pictures are the same files to the byte.
+
+What the 2026-12-25 amendment decided still holds: no crate of the
+workspace walks or frames a chunk but through `atomos-png`. The crate no
+longer depends on `atomos-crc` alone: it links the bounded decoder and
+`flate2` too. A picture from anyone else -- a person's photo, a scanner's
+page -- stays the decode helper's, which reads every colour type and
+depth in a confined process of its own (decision 0247); `picture` reads
+only what atomos made.
