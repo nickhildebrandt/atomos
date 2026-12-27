@@ -8,10 +8,10 @@
 batt	power	a word's start, in the description
 wifi	wifi	the keyword Wifi, which Network does not have
 dns	wifi,network	a keyword two panels share
-bluetooth	network,bluetooth,sound	a name and two lists of keywords
-audio blue	sound	two words, each of them found
+bluetooth	-	Bluetooth's word is gone from Network and Sound, as Bluetooth is from atomos (decision 0406)
+audio head	sound	two words, each of them found
 monitor	display,power	a keyword Displays and Power share
 DISPLAYS	display	case ignored
 night	-	Night Light's words are gone from Displays
 timezone	system,datetime	System and its subpage, each by a keyword
-battery bluetooth	-	two words no panel has both of
+battery wireless	-	two words no panel has both of

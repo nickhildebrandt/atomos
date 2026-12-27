@@ -47,17 +47,8 @@ msgstr "Nettverk"
 msgid "Control how you connect to the Internet"
 msgstr "Styr korleis du koplar til Internett"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Nettverk;IP;LAN;Mellomtenar;WAN;Breiband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Blåtann"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Slå blåtann av og på og kople til einingane dine"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "deling;bluetooth;blåtann;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Nettverk;IP;LAN;Mellomtenar;WAN;Breiband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Skjermar"
@@ -76,8 +67,8 @@ msgstr "Lyd"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Endra lydnivå, inn- og utlyd, og varsellydar"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kort;Mikrofon;Volum;Overgang;Balanse;Bluetooth;Headset;Lyd;Utlyd;Innlyd;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kort;Mikrofon;Volum;Overgang;Balanse;Headset;Lyd;Utlyd;Innlyd;"
 
 msgid "Power"
 msgstr "Straum"
@@ -427,36 +418,6 @@ msgstr "_Namn"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Bestemt av systemoppsettet eller identitetstenesta til organisasjonen"
-
-msgid "No Bluetooth Found"
-msgstr "Fann ikkje blåtann"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Set inn ein dongel for å bruke blåtann"
-
-msgid "Bluetooth Turned Off"
-msgstr "Blåtann er slått av"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Slå på for å kople til einingar"
-
-msgid "Devices"
-msgstr "Einingar"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Søkjer etter einingar …"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Fråkopla"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Ikkje sett opp"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

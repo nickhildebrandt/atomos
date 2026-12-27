@@ -40,16 +40,7 @@ msgstr "Líonra"
 msgid "Control how you connect to the Internet"
 msgstr ""
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Cumasaigh agus díchumasaigh Bluetooth agus ceangail do chuid ghléasanna"
-
-msgid "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
 
 msgid "Displays"
@@ -68,7 +59,7 @@ msgstr "Fuaim"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr ""
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -410,34 +401,6 @@ msgid "_Name"
 msgstr "_Ainm"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-#, fuzzy
-msgid "No Bluetooth Found"
-msgstr "Níor aimsíodh aon chuibheoir Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-#, fuzzy
-msgid "Bluetooth Turned Off"
-msgstr "Comhroinnt Bluetooth"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Gléasanna"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
