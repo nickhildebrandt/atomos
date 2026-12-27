@@ -286,7 +286,8 @@ fn what_reads_the_rules_at_boot_is_kept_on_while_the_machine_runs() {
     assert!(
         atomos_config::protection::held(&common::alone(""))
             .iter()
-            .any(|held| held.unit == "nftables.service" && held.area == "firewall")
+            .any(|held| held.unit == "nftables.service"
+                && held.taken == atomos_config::protection::Taken::Ruleset)
     );
 }
 
