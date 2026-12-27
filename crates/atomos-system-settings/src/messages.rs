@@ -14,7 +14,7 @@
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
-use atomos_system_settings_model::{datetime, power};
+use atomos_system_settings_model::{appearance, datetime, power};
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-system-settings";
@@ -98,6 +98,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         }
         datetime::messages::NOW_24 => {
             Some("Translators: This is the full date and time format used in 24-hour mode.")
+        }
+        appearance::messages::REMOVED_COUNTED => {
+            Some("Translators: %d is the number of backgrounds deleted.")
         }
         _ => None,
     }
