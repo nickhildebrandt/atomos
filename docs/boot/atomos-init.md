@@ -44,13 +44,7 @@ finds this, and runs it. What it does is short and in one order:
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name
-   made of it ([below](#a-classs-devices-name)); where the image carries the text of
-   the slices' memory, the base's floor and the workload's bounds of
-   memory and of tasks, of `MemTotal` and of what the image says the
-   machine holds of its own (`/usr/lib/atomos/layers/own-memory`), laid
-   over `base.slice` and
-   `workload.slice` under `/run/systemd/system` for this boot and said once
-   in the journal ([layers](../modules/layers.md)); and
+   made of it ([below](#a-classs-devices-name)); and
    its ESP mounted at
    `/efi`, and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's
@@ -106,6 +100,20 @@ only a pool's creation and import need, not systemd:
 created or imported, and writes `/etc/hostid` of the machine ID systemd
 placed in `/etc/machine-id`
 ([atomos-pools](atomos-pools.md#the-machines-host-id)).
+
+And a fifth on 2026-12-27 (decision 0152 as amended that day):
+
+- **The layers' memory** -- the base's floor and the workload's bounds of
+  memory and of tasks, worked out of the machine's memory:
+  `atomos-layers-generator`, a systemd generator, lays them over
+  `base.slice` and `workload.slice` at every start and every reload,
+  before any unit loads, in `/run/systemd/generator`, and says them once
+  in the kernel's log, or why not at its error level
+  ([layers](../modules/layers.md)). PID 1 had laid them under
+  `/run/systemd/system` before systemd started; nothing of it has to come
+  before the real init, and the build and the kubelet's reservation read
+  the one arithmetic the generator lays by (`atomos_init_interface::layers`)
+  without linking PID 1 or the generator.
 
 What is still here that the paragraph above does not cover, each with the
 work that moves it:

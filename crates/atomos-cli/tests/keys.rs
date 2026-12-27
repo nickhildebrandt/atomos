@@ -109,6 +109,7 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
             "atomos-node-health",
             "atomos-disk-self-test",
             "atomos-hotplug",
+            "atomos-layers-generator",
         ],
     );
     let keys = at.join("atomos.project.keys/gw");
@@ -183,6 +184,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
             "atomos-power",
             "atomos-node-health",
             "atomos-hotplug",
+            "atomos-layers-generator",
         ],
     );
     let build = |machine: &str| {
