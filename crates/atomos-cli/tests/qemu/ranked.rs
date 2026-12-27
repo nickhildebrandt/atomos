@@ -22,6 +22,10 @@
 //! serial console, never a list of the menu's. The machine is stopped there:
 //! `atomos-init` refuses a command line beyond the image's own, and what it
 //! would start is not the case.
+//!
+//! Each case is the oracle of atomos's one model of that menu,
+//! `atomos_image::boot_entries` (roadmap M9.84): what the model ranks first
+//! of the ESP as the disk holds it is held to what systemd-boot started.
 
 use std::path::{Path, PathBuf};
 
@@ -264,13 +268,113 @@ fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_liste
     assert_eq!(started, "uncounted", "the one with tries left");
 }
 
+/// Verifies: REQ-BOOT-216. Technique: scenario. Oracle: observation.
+#[test]
+fn atomos_test_of_a_disk_of_two_versions_tests_the_one_systemd_boot_starts() {
+    // roadmap M9.84 -- `atomos test` of a disk lays its test
+    // image over the UKI systemd-boot starts, as a machine that was updated
+    // holds them: the version that ran, uncounted, and the newer one put in
+    // place on trial, `+3-0`. Before M9.84 it laid it over the uncounted
+    // one, ranked above every version, and the firmware started the newer
+    // one, untested. Technique: scenario, the disk an update leaves.
+    // Oracle: the run passes only where the image that boots is its test
+    // image -- the newer one's, the one systemd-boot starts -- whose daemon
+    // answers its claims.
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
+    built(&at, &configuration.display().to_string(), false, None);
+    let built_uki = std::fs::read(output(&at, "efi")).expect("the UKI");
+    // The version that ran before, a moment earlier than the build's: the
+    // build's test image saying that moment, signed, so that it would start
+    // and be told apart were it the one started.
+    let tested = atomos_test_image::tested(
+        &built_uki,
+        &atomos_test_image::fitting::TestFitting::alone(
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        ),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let before = signed_as_built(
+        &at,
+        &restated(
+            &tested,
+            &Written {
+                name: "atomos_19700101T0000Z.efi",
+                image_version: Some(EARLIER),
+                version_id: "1",
+                word: "before",
+            },
+        ),
+    );
+    let kept = at.join("before.efi");
+    std::fs::write(&kept, &before).expect("the version before kept beside the disk");
+    let disk = at.join("updated.qcow2");
+    around_with(&disk, &built_uki, &output(&at, "efi"), &[]);
+    // The build's record beside the disk, as `atomos test` asks of one.
+    std::fs::copy(
+        output(&at, "manifest.json"),
+        at.join("updated.manifest.json"),
+    )
+    .expect("the record beside the disk");
+    let images = atomos_image::disk::BOOT_IMAGES;
+    let version = atomos_engine::manifest::version(
+        &std::fs::read_to_string(output(&at, "manifest.json")).expect("the record"),
+    )
+    .expect("a record that names its version");
+    let newer = format!("{images}/atomos_{version}+3-0.efi");
+    on_the_esp(
+        &disk,
+        &[
+            (
+                "/usr/bin/mmove",
+                vec![
+                    format!("::/{}", atomos_image::disk::boot_image(&version)),
+                    format!("::/{newer}"),
+                ],
+            ),
+            (
+                "/usr/bin/mcopy",
+                vec![
+                    kept.display().to_string(),
+                    format!("::/{images}/atomos_19700101T0000Z.efi"),
+                ],
+            ),
+        ],
+    );
+    let esp = atomos_image::read::esp(&disk).expect("the disk's ESP");
+    assert_eq!(esp.started().expect("one UKI started"), newer);
+    let keys = at.join("keys").display().to_string();
+    let (said, passed) = crate::acceptance::atomos_test::atomos_test_told(
+        &disk,
+        &at,
+        &[
+            "--keys",
+            &keys,
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disk",
+            "--leave-out",
+            "delay",
+            "--leave-out",
+            "loss",
+        ],
+        &[],
+    );
+    assert!(
+        passed,
+        "the newer version's test image did not answer:\n{said}"
+    );
+    assert!(said.contains("Test passed"), "{said}");
+}
+
 /// The test image of [`SIGNED_CONFIGURATION`], built into a workspace of
 /// its own, on a disk whose ESP holds it twice, laid out as `pair` says,
 /// started on the firmware that enrols the build's db key: the word of the
 /// one systemd-boot started.
 fn started_of(pair: &Pair<'_>) -> String {
     let at = workspace();
-    let disk = laid_out(&at, pair);
+    let (disk, ranked_first) = laid_out(&at, pair);
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
@@ -285,16 +389,22 @@ fn started_of(pair: &Pair<'_>) -> String {
         Timeout::Boot.duration(),
         |said| word_told(&plain(said)).is_some_and(|word| words.contains(&word)),
     ));
-    word_told(&said)
+    let started = word_told(&said)
         .unwrap_or_else(|| panic!("no kernel was handed a UKI's line:\n{}", tail(&said)))
-        .to_owned()
+        .to_owned();
+    assert_eq!(
+        ranked_first, started,
+        "atomos_image::boot_entries ranks first the UKI systemd-boot started"
+    );
+    started
 }
 
 /// The disk of `pair` in `at`: the image built, each of its two UKIs
 /// restated and signed, written around the build and named on its ESP as
 /// `pair` says, and listed by the ESP's directory in the order it says --
-/// held to it as the ESP is read back.
-fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
+/// held to it as the ESP is read back; and the word of the UKI atomos's
+/// model of systemd-boot's menu ranks first of that ESP.
+fn laid_out<'a>(at: &Path, pair: &Pair<'a>) -> (PathBuf, &'a str) {
     let configuration = changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(at, &configuration.display().to_string(), false, None);
     let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
@@ -364,7 +474,22 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
         vec![own.to_ascii_lowercase(), copy.to_ascii_lowercase()]
     };
     assert_eq!(listed, expected, "the order the ESP's directory lists");
-    disk
+    let first = esp
+        .menu()
+        .into_iter()
+        .next()
+        .expect("an entry systemd-boot makes of the ESP");
+    let named = |path: &str| {
+        path.rsplit_once('/')
+            .is_some_and(|(_, file)| file == first.file)
+    };
+    let ranked_first = if named(&own) {
+        pair.own.word
+    } else {
+        assert!(named(&copy), "{} is neither UKI laid", first.file);
+        pair.copy.word
+    };
+    (disk, ranked_first)
 }
 
 /// The word after [`TOLD`] where the serial console first says one whole:
