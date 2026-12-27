@@ -1475,7 +1475,10 @@ pub fn alarms_entry() -> Result<String, Error> {
         ("X-GNOME-UsesNotifications", string("true")),
         (
             "Implements",
-            Value::from_list(&[atomos_namespace::reverse_domain!("Shell", "LiveItems1")]),
+            Value::from_list(&[atomos_namespace::reverse_domain!(
+                "DesktopShell",
+                "LiveItems1"
+            )]),
         ),
     ])
 }
@@ -1669,7 +1672,7 @@ pub fn search_unit() -> Unit {
         excepted: Some(person::Exception::NamesIndex),
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
-            "shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
+            "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
         ],
     }
 }
@@ -1731,7 +1734,8 @@ fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         (
             SEARCH_ENTRY,
             search_entry(),
-            "the search service, the shell's provider of the overview's file results (desktop)",
+            "the search service, the desktop shell's provider of the overview's file results \
+             (desktop)",
         ),
     ] {
         systemfile::install(
@@ -1936,11 +1940,8 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     let name = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
     let session = format!("{SESSION}.service");
     // Its sockets are local ones alone: the compositor's and the bus.
-    let mut program = ProgramManifest::new(
-        name.clone(),
-        format!("The atomos Desktop's shell, its {part}"),
-    )
-    .reaching(Network::Unix);
+    let mut program = ProgramManifest::new(name.clone(), format!("The desktop shell, its {part}"))
+        .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
     program.kind = Kind::Exec;
     program.user = User::Fixed(person.to_owned());
@@ -2428,7 +2429,7 @@ mod tests {
         for (part, word) in parts.iter().zip(atomos_programs::SHELL_PARTS) {
             assert_eq!(
                 format!("{}.service", part.program.name),
-                atomos_peer::unit::session_part("atomos-shell", word)
+                atomos_peer::unit::session_part(atomos_programs::SHELL.name, word)
             );
             assert_eq!(part.program.start, [atomos_programs::SHELL.path, word]);
             assert_eq!(part.program.user, User::Fixed("ada".to_owned()));
@@ -2544,7 +2545,7 @@ mod tests {
             read.key_file()
                 .value("Desktop Entry", "Implements")
                 .map(Value::raw),
-            Some("de.ts13.atomos.Shell.LiveItems1;")
+            Some("de.ts13.atomos.DesktopShell.LiveItems1;")
         );
         for refused in [
             entry_of(&[("Name", Value::from_string("a\u{7}"))]),

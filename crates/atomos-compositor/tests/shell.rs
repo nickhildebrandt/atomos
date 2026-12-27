@@ -23,7 +23,7 @@ use atomos_compositor::session::{Session, serve_clients, turn};
 use atomos_event_loop::EventLoop;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_compositor;
@@ -803,7 +803,7 @@ fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
 }
 
 #[test]
-fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
+fn a_public_client_that_binds_atomos_desktop_shell_v1_by_a_guessed_name_is_ended() {
     // Security invariant, class S (R22.34, SE-16): a global a connection
     // is not offered cannot be bound by its name, guessed -- the bind is
     // refused as one of no global.
@@ -815,10 +815,10 @@ fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
         .told
         .globals
         .iter()
-        .find(|(_, interface, _)| interface == "atomos_shell_v1")
+        .find(|(_, interface, _)| interface == "atomos_desktop_shell_v1")
         .cloned()
         .expect("the panel shown the global");
-    let _guessed: atomos_shell_v1::AtomosShellV1 = world.bind_name(name, 1);
+    let _guessed: atomos_desktop_shell_v1::AtomosDesktopShellV1 = world.bind_name(name, 1);
     world.until(|told| told.ended, "the public client ended");
     let error = world
         .connection
@@ -828,15 +828,19 @@ fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
     assert_eq!(error.code, 0, "wl_display.error.invalid_object");
 }
 
-/// A component in `role` that bound `atomos_shell_v1`, and what it was
+/// A component in `role` that bound `atomos_desktop_shell_v1`, and what it was
 /// told on binding.
 fn bound_component(
     world: &mut World,
     role: ShellRole,
-) -> (Guest, atomos_shell_v1::AtomosShellV1, Vec<String>) {
+) -> (
+    Guest,
+    atomos_desktop_shell_v1::AtomosDesktopShellV1,
+    Vec<String>,
+) {
     let mut guest = world.shell(role);
     let shell = world.as_guest(&mut guest, |world| {
-        world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1)
+        world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1)
     });
     let told = told_shell(world, &mut guest);
     (guest, shell, told)
@@ -941,7 +945,7 @@ fn slot_of(world: &World, window: u32) -> Option<(i32, i32, i32, i32)> {
 
 #[test]
 fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
-    // State transitions of the protocol (atomos-shell-v1.xml): bound, a
+    // State transitions of the protocol (atomos-desktop-shell-v1.xml): bound, a
     // component is told the whole state closed by one `done`; each change
     // after is told and closed by `done`; each request is the window
     // manager's own act; a value out of range is `invalid_value`.
@@ -1049,8 +1053,11 @@ fn a_component_bound_is_told_the_desktop_and_its_changes_and_is_obeyed() {
             .protocol_error()
             .expect("ended by a protocol error")
     });
-    assert_eq!(error.object_interface, "atomos_shell_v1");
-    assert_eq!(error.code, atomos_shell_v1::Error::InvalidValue as u32);
+    assert_eq!(error.object_interface, "atomos_desktop_shell_v1");
+    assert_eq!(
+        error.code,
+        atomos_desktop_shell_v1::Error::InvalidValue as u32
+    );
 }
 
 #[test]
@@ -1076,7 +1083,8 @@ fn every_component_is_told_the_desktop_as_it_is_whenever_it_binds() {
     application.surface.commit();
     world.connection.flush().expect("the change sent");
     let _second_shell = world.as_guest(&mut second, |world| {
-        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         world.connection.flush().expect("the binding sent");
         shell
     });
@@ -1158,7 +1166,7 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
     // shown before the flood and one shown after it are told to it. The
     // overview bound after is told the whole desktop in one group. Oracle:
     // the desktop as its own interface reads it. (One client's bound, 512
-    // windows, is `atomos-wayland`'s `tests/atomos_shell.rs`' and this
+    // windows, is `atomos-wayland`'s `tests/desktop_shell.rs`' and this
     // crate's `desktop::shell` tests': a client that maps some 400 windows
     // in quick succession is ended before, in a test build, for the
     // processor time its dispatches keep the compositor --
@@ -1250,7 +1258,7 @@ fn a_flood_of_one_application_s_windows_ends_no_component_and_hides_no_other_s_w
     // Bound after the flood: the whole desktop, closed by one done.
     let mut overview = world.shell(ShellRole::Overview);
     let _overview_shell = world.as_guest(&mut overview, |world| {
-        world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1)
+        world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1)
     });
     let mut overview_told = Vec::new();
     told_until_known(&mut world, &mut overview, &mut overview_told);
@@ -1358,7 +1366,7 @@ enum Index {
     Most,
 }
 
-/// A request of the decision table, as `atomos_shell_v1` makes it.
+/// A request of the decision table, as `atomos_desktop_shell_v1` makes it.
 #[derive(Debug, Clone, Copy)]
 enum Asked {
     SetOverview(u32),
@@ -1453,7 +1461,7 @@ fn seen(world: &World, second: u32, ended: bool) -> Seen {
     }
 }
 
-/// What the protocol's specification (atomos-shell-v1.xml) has `asked`
+/// What the protocol's specification (atomos-desktop-shell-v1.xml) has `asked`
 /// do to `before`, `count` workspaces: `None` for a fact it leaves to the
 /// window manager -- the focus once a workspace is switched or a window
 /// moved -- which is not compared.
@@ -1553,7 +1561,7 @@ fn set_up(world: &mut World, table: &Table, overview: bool) {
 
 #[test]
 fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specification_says() {
-    // Decision table of atomos_shell_v1's requests by the states their
+    // Decision table of atomos_desktop_shell_v1's requests by the states their
     // outcome depends on (the shellrefuse block, 2026-12-23): each request
     // with the values of each class its specification names -- in range,
     // its edges, out of range; a window shown, gone, or 0; a workspace
@@ -1649,7 +1657,7 @@ fn every_request_in_every_state_is_obeyed_ignored_or_refused_as_its_specificatio
 /// `asked` sent by the component of `shell`, its window and workspace
 /// named by `table` and `before`, the workspaces `count`.
 fn ask(
-    shell: &atomos_shell_v1::AtomosShellV1,
+    shell: &atomos_desktop_shell_v1::AtomosDesktopShellV1,
     table: &Table,
     asked: Asked,
     before: &Seen,
@@ -1705,7 +1713,7 @@ fn ask(
 fn row(
     world: &mut World,
     table: &Table,
-    (guest, shell): (&mut Guest, &atomos_shell_v1::AtomosShellV1),
+    (guest, shell): (&mut Guest, &atomos_desktop_shell_v1::AtomosDesktopShellV1),
     asked: Asked,
     overview: bool,
 ) -> bool {
@@ -1764,8 +1772,8 @@ fn row(
         assert_eq!(
             (error.object_interface.as_str(), error.code),
             (
-                "atomos_shell_v1",
-                atomos_shell_v1::Error::InvalidValue as u32
+                "atomos_desktop_shell_v1",
+                atomos_desktop_shell_v1::Error::InvalidValue as u32
             ),
             "{asked:?}"
         );
@@ -1777,7 +1785,7 @@ fn row(
 /// specification -- "a click on an app with several windows opens its list
 /// and raises nothing", one of one window raises it, and "a click on a
 /// window there raises it" (the owner, 2026-12-23 07:42), each click sent
-/// by the switcher's component through `atomos_shell_v1` and decided by
+/// by the switcher's component through `atomos_desktop_shell_v1` and decided by
 /// the compositor's one model.
 #[test]
 fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_raises_one() {
@@ -1799,13 +1807,14 @@ fn a_click_on_the_switcher_s_list_lists_an_application_of_several_windows_or_rai
         number(&world, &other),
     );
     let (mut guest, shell, _told) = bound_component(&mut world, ShellRole::Switcher);
-    let mut click = |world: &mut World, ask: &dyn Fn(&atomos_shell_v1::AtomosShellV1)| {
-        world.as_guest(&mut guest, |world| {
-            ask(&shell);
+    let mut click =
+        |world: &mut World, ask: &dyn Fn(&atomos_desktop_shell_v1::AtomosDesktopShellV1)| {
+            world.as_guest(&mut guest, |world| {
+                ask(&shell);
+                world.pump();
+            });
             world.pump();
-        });
-        world.pump();
-    };
+        };
     let start = |world: &mut World| {
         world.key(KEY_LEFTALT, true);
         world.key(KEY_TAB, true);
@@ -1958,7 +1967,7 @@ fn assert_under(icon: Rectangle<Logical>, window: Rectangle<Logical>, side: f64,
 /// windows", "no text under the windows by default", the title on the
 /// highlight "always whole on the screen" -- frame by frame over the
 /// passage, a close from the overview and the passage back, a title wider
-/// than the output. The specification is atomos-shell-v1.xml's
+/// than the output. The specification is atomos-desktop-shell-v1.xml's
 /// `set_caption`, as windowPreview.js places a preview's icon and title
 /// (`ICON_OVERLAP` 0.7, `ICON_TITLE_SPACING` 6, `_updateIconScale`,
 /// `showOverlay`).
@@ -2215,7 +2224,7 @@ fn title_faded_in_whole(
 /// The overview's search as gnome-shell main's (`overviewControls.js`
 /// `_onSearchChanged`, 119761e5): its results take the windows' place --
 /// shown, searching, cleared, frame by frame. The specification is
-/// atomos-shell-v1.xml's `set_overview_areas`: an area of no size once
+/// atomos-desktop-shell-v1.xml's `set_overview_areas`: an area of no size once
 /// there was one hides the windows, which fade out and in again.
 #[test]
 fn the_windows_fade_out_while_the_search_shows_its_results_and_in_again() {
@@ -2335,7 +2344,7 @@ fn a_press_on_a_window_s_icon_chooses_the_window() {
 ///
 /// The title of the window the keys chose -- not the pointer -- is shown,
 /// above the overview's surface (its search and dock) and the top bar's,
-/// and beneath a banner and the switcher, as atomos-shell-v1.xml's
+/// and beneath a banner and the switcher, as atomos-desktop-shell-v1.xml's
 /// `set_caption` says; drawn order is the oracle, last drawn on top.
 #[test]
 fn the_title_the_keys_chose_lies_above_the_overview_and_the_bar_and_beneath_banners_and_switcher() {
@@ -2351,7 +2360,8 @@ fn the_title_the_keys_chose_lies_above_the_overview_and_the_bar_and_beneath_bann
         component(&mut world, ShellRole::Notifications, 200, 40, 0xff00_00ff);
     let (_switcher_guest, _list) = component(&mut world, ShellRole::Switcher, 160, 60, 0xff80_8080);
     world.as_guest(&mut overview_guest, |world| {
-        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         let icon = world.bare();
         world.committed(&icon, 64, 64, 0xff00_00ff);
         let title = world.bare();
@@ -2436,7 +2446,8 @@ fn a_press_on_the_title_shown_chooses_its_window_over_the_shell_s_surfaces_too()
         region.add(0, 0, 320, 24);
         overview.surface.set_input_region(Some(&region));
         overview.surface.commit();
-        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         for number in numbers {
             let icon = world.bare();
             world.committed(&icon, 64, 64, 0xff00_00ff);
@@ -2501,7 +2512,7 @@ fn a_press_on_the_title_shown_chooses_its_window_over_the_shell_s_surfaces_too()
 
 /// Verifies: R21.7. Technique: state-transition. Oracle: specification.
 ///
-/// The captions wanted, as atomos-shell-v1.xml's `captions` says: none
+/// The captions wanted, as atomos-desktop-shell-v1.xml's `captions` says: none
 /// while the overview is closed; as it opens, the windows of the
 /// workspace shown, each with its slot's full width; again as its layout
 /// changes; and none once its leaving has ended -- not as it begins,
@@ -2644,7 +2655,7 @@ fn a_caption_set_while_its_window_is_hidden_is_drawn_when_it_is_shown_again() {
 /// Verifies: R21.7. Technique: decision-table. Oracle: specification.
 ///
 /// The title shown takes the pointer only where it is the topmost thing
-/// drawn, as atomos-shell-v1.xml's `set_caption` stacks it: a banner lying
+/// drawn, as atomos-desktop-shell-v1.xml's `set_caption` stacks it: a banner lying
 /// over the title the keys chose hears the press there, and the overview
 /// stays, its window not chosen.
 #[test]
@@ -2725,7 +2736,7 @@ fn a_banner_over_the_title_shown_takes_the_press_and_the_window_is_not_chosen() 
 /// Verifies: R21.7. Technique: state-transition. Oracle: specification.
 ///
 /// A window asked to close from the overview is drawn fading out with its
-/// caption, as atomos-shell-v1.xml's `captions` says ("closing a window
+/// caption, as atomos-desktop-shell-v1.xml's `captions` says ("closing a window
 /// from it"): its caption stays wanted, with the width it had, while it
 /// departs; its client not taking it away, it comes back with it, and once
 /// its client does, it is wanted no more.

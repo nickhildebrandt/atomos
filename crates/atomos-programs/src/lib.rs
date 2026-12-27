@@ -254,7 +254,7 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 
 /// The shell's parts, the roles [`SHELL`] plays, by their words: one
 /// process each, started by a system unit of its own with the person's
-/// session -- `atomos-shell-<word>.service` -- and granted its role by that
+/// session -- `<program>-<word>.service`, [`SHELL_UNITS`] -- and granted its role by that
 /// unit (the compositor's `shell::grant`, D-20261222-2030): the top bar;
 /// the overview's search, workspaces, window captions and dock; the
 /// window switcher's popup, a process of its own so that Alt+Tab is shown
@@ -264,6 +264,47 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 /// compositor's grant are each written from this list; each word is a role
 /// of the private protocol's (`atomos_wayland_protocols::role::ShellRole`).
 pub const SHELL_PARTS: [&str; 4] = ["panel", "overview", "switcher", "close-dialog"];
+
+/// The `case` pattern of the units of [`SHELL`]'s parts ([`SHELL_PARTS`]),
+/// `<program>-*.service`, made from the program's name as the program is
+/// compiled: a list that names the parts' units by it follows the program's
+/// name wherever the name goes (the repository's move renames the program,
+/// roadmap M22.262), as the units themselves do.
+pub const SHELL_UNITS: &str = {
+    const JOINED: [u8; SHELL.name.len() + UNITS.len()] = joined(SHELL.name, UNITS);
+    match core::str::from_utf8(&JOINED) {
+        Ok(pattern) => pattern,
+        Err(_) => panic!("two texts joined are a text"),
+    }
+};
+
+/// What the pattern of a program's parts' units ends in, after the
+/// program's name ([`SHELL_UNITS`]).
+const UNITS: &str = "-*.service";
+
+/// `first` and then `second`, as the program is compiled.
+///
+/// # Panics
+///
+/// Where `LENGTH` is not their lengths together: a programming error,
+/// which in a constant is the compiler's error.
+const fn joined<const LENGTH: usize>(first: &str, second: &str) -> [u8; LENGTH] {
+    assert!(
+        first.len() + second.len() == LENGTH,
+        "the array holds the two texts exactly"
+    );
+    let mut bytes = [0; LENGTH];
+    let mut index = 0;
+    while index < first.len() {
+        bytes[index] = first.as_bytes()[index];
+        index += 1;
+    }
+    while index < LENGTH {
+        bytes[index] = second.as_bytes()[index - first.len()];
+        index += 1;
+    }
+    bytes
+}
 
 /// The base directory of the XDG Base Directory Specification a place of a
 /// person's home is below ([`HomePlace`]).
@@ -513,9 +554,9 @@ pub fn every_image() -> [&'static Program; 4] {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL_HOME_PLACES,
-        SYSTEM_SETTINGS, TEXT_EDITOR, applications, beside, closure, desktop, desktop_of,
-        every_image, program,
+        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES,
+        SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside,
+        closure, desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -758,5 +799,31 @@ mod tests {
     fn a_program_s_word_is_its_name_without_atomos() {
         assert_eq!(TEXT_EDITOR.word(), "text-editor");
         assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
+    }
+
+    /// Requirement: the units of the shell's parts are named by a list that
+    /// follows the program's name (roadmap M22.262: the repository's move
+    /// renames the program, and the units with it). Technique: the pattern
+    /// read against each part's unit, `<program>-<part>.service`, and
+    /// against units of other programs; and the joining that makes it, run
+    /// as the program runs, of the program's name after the move, and of a
+    /// length that is not the two texts' together, refused. Oracle:
+    /// systemd's unit names of a session's parts
+    /// (`atomos_peer::unit::session_part`'s form) and POSIX `case` patterns,
+    /// `*` any text.
+    #[test]
+    fn the_pattern_of_the_shell_s_units_is_made_of_its_program_s_name() {
+        assert_eq!(SHELL_UNITS, format!("{}-*.service", SHELL.name));
+        let (stem, end) = SHELL_UNITS
+            .split_once('*')
+            .unwrap_or_else(|| panic!("{SHELL_UNITS} holds no *"));
+        for part in SHELL_PARTS {
+            let unit = format!("{}-{part}.service", SHELL.name);
+            assert!(unit.starts_with(stem) && unit.ends_with(end), "{unit}");
+        }
+        assert!(!"atomos-session-manager.service".starts_with(stem));
+        let moved: [u8; 30] = joined("atomos-desktop-shell", UNITS);
+        assert_eq!(&moved, b"atomos-desktop-shell-*.service");
+        assert!(std::panic::catch_unwind(|| joined::<29>("atomos-desktop-shell", UNITS)).is_err());
     }
 }

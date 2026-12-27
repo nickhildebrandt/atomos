@@ -173,7 +173,8 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
         }
         // Its process now, whose two connections were each served so.
         let pid = property(port, root, &unit, "MainPID");
-        let line = format!("the shell's {part} is served, process {pid} of its unit {unit}");
+        let line =
+            format!("the desktop shell's {part} is served, process {pid} of its unit {unit}");
         let lines: Vec<&str> = served.lines().filter(|said| *said == line).collect();
         println!("{READ} the compositor on {unit}\n{}", lines.join("\n"));
         assert!(
@@ -910,7 +911,7 @@ fn the_bar_again(
         port,
         root,
         since,
-        "the shell's panel is served, process",
+        "the desktop shell's panel is served, process",
         Timeout::Answer.duration(),
     );
     let width = clock_width(&bar_drawn(machine, what));
@@ -1326,7 +1327,7 @@ fn killed_and_back(port: u16, root: &Path) -> Back {
         port,
         root,
         scheduled,
-        "the shell's panel is served, process",
+        "the desktop shell's panel is served, process",
         Timeout::Answer.duration(),
     );
     let restarts = property(port, root, &unit, "NRestarts");
@@ -1422,7 +1423,7 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
     root: &Path,
 ) {
     let unanswered_words = format!(
-        "the shell's overview did not answer a ping within {} ms",
+        "the desktop shell's overview did not answer a ping within {} ms",
         ANSWER_BOUND.as_millis()
     );
     let unit = unit("overview");
@@ -1461,14 +1462,14 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
         port,
         root,
         killed,
-        "the shell's overview is served, process",
+        "the desktop shell's overview is served, process",
         Timeout::Answer.duration(),
     );
     let served = said_in_the_journal(
         port,
         root,
         served + 0.000_001,
-        "the shell's overview is served, process",
+        "the desktop shell's overview is served, process",
         Timeout::Answer.duration(),
     );
     machine
@@ -1597,7 +1598,7 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
         port,
         root,
         drawn,
-        "the shell's panel is served, process",
+        "the desktop shell's panel is served, process",
         Timeout::Start.duration(),
     );
     let after = property(port, root, &drawing, "InvocationID");
@@ -2136,14 +2137,14 @@ fn a_journal_line_counts_from_the_time_it_was_said_not_from_when_journald_receiv
     let since = 1_798_204_140.566;
     let started = "Started atomos-shell-switcher.service";
     let said = [
-        format!("1798204140.563069 atomos systemd[1]: {started} - The atomos Desktop's shell."),
+        format!("1798204140.563069 atomos systemd[1]: {started} - The desktop shell."),
         format!(
             "1798204140.581815 atomos systemd[1]: atomos-shell-switcher.service: {FAILED_AT_ONCE}"
         ),
         "1798204145.690722 atomos systemd[1]: atomos-shell-switcher.service: Scheduled restart \
          job, restart counter is at 11."
             .to_owned(),
-        format!("1798204145.761088 atomos systemd[1]: {started} - The atomos Desktop's shell."),
+        format!("1798204145.761088 atomos systemd[1]: {started} - The desktop shell."),
     ];
     assert_eq!(
         said.iter().find_map(|line| said_from(line, since, started)),
@@ -2152,8 +2153,7 @@ fn a_journal_line_counts_from_the_time_it_was_said_not_from_when_journald_receiv
     );
     // Said before `since`, at it and after it.
     assert_eq!(said_from(&said[0], since, started), None);
-    let at =
-        format!("1798204140.566000 atomos systemd[1]: {started} - The atomos Desktop's shell.");
+    let at = format!("1798204140.566000 atomos systemd[1]: {started} - The desktop shell.");
     assert_eq!(said_from(&at, since, started), Some(since));
     assert_eq!(
         said_from(&said[1], since, FAILED_AT_ONCE),

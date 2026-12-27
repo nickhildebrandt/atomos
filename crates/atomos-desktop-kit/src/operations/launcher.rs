@@ -15,7 +15,7 @@
 //! `progress-visible`. It says no `count`: a dock draws a count as a badge
 //! of unread things, which running work is not.
 //!
-//! What the dock believes is the dock's to check: the atomos shell accepts
+//! What the dock believes is the dock's to check: the desktop shell accepts
 //! an app's entry only from the app its sender runs as, told by the pidfd
 //! the bus hands of the sender and the unit the kernel says it runs in
 //! (Q-629; decision 0227, amended 2026-12-26), so that no other process can

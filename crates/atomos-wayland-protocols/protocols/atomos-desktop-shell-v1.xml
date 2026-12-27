@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<protocol name="atomos_shell_v1">
+<protocol name="atomos_desktop_shell_v1">
   <copyright>
     SPDX-License-Identifier: Apache-2.0
 
@@ -7,9 +7,9 @@
     other protocol.
   </copyright>
 
-  <description summary="the atomos Desktop's compositor and its own shell">
+  <description summary="the atomos Desktop's compositor and its desktop shell">
     The protocol between the atomos compositor and the components of its
-    shell -- the top bar, the dock, the overview's search, the window
+    desktop shell -- the top bar, the dock, the overview's search, the window
     switcher and the close dialog -- each a process the compositor
     started on a socket it connected itself. The global is shown to those connections alone and to
     no other client: a client of the public socket can neither see nor bind
@@ -42,8 +42,8 @@
     and never given twice in a session; 0 names no window.
   </description>
 
-  <interface name="atomos_shell_v1" version="1">
-    <description summary="the desktop's state for one shell component">
+  <interface name="atomos_desktop_shell_v1" version="1">
+    <description summary="the desktop's state for one desktop shell component">
       Bound once by each component on its own connection.
     </description>
 
