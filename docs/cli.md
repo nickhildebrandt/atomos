@@ -1689,14 +1689,21 @@ input, so the archive as it is now is never asked.
   configuration, every file it names, the modules and the key material: the
   project's own source, held by the keys. Held to the record as a step of
   its own, `Hold the plan to the record …`, before anything is fetched.
-- **The archive's state**: each release file the record names is taken from
-  [snapshot.debian.org](https://snapshot.debian.org), from the first import
-  of its archive after the moment it was signed -- an address of that moment
-  itself names the import before it, which holds the file signed before --
-  verified with Debian's archive keyring, which atomos carries, and held to
-  the state the record names, line by line.
-- **Every package** from the cache where it is kept, else from those imports:
-  each one the record names, held to the SHA-256 the verified index names --
+- **The archive's state**, taken as a lock list's is ([taken from the lock
+  list](#taken-from-the-lock-list)): from the archive where it is still in
+  the state the record names, its release files said as the record names
+  them; and where it has moved on, each release file the record names is
+  taken from [snapshot.debian.org](https://snapshot.debian.org), from the
+  first import of its archive after the moment it was signed -- an address
+  of that moment itself names the import before it, which holds the file
+  signed before -- verified with Debian's archive keyring, which atomos
+  carries, and held to the state the record names, line by line. Either way
+  the release files make the state the record names, and every index is
+  held to the SHA-256 and size that state names; the archive's moving on is
+  no finding about the record, and is not warned of.
+- **Every package** from the cache where it is kept, else from the archive
+  while it has it, else from those imports: each one the record names, held
+  to the SHA-256 the verified index names --
   and, before any step runs, every package the record names held to what
   the recorded state's index names at its address, so that a record changed
   after it was written is refused naming the package.
@@ -1707,9 +1714,9 @@ input, so the archive as it is now is never asked.
 Wherever an input cannot be had as recorded, the build stops and says which,
 `not as recorded: …` -- a release file snapshot.debian.org says otherwise of,
 with the line it says and the record's; a package in no import; a record of
-another atomos; a step keyed otherwise. The summary says `Archive … as
-recorded, from snapshot.debian.org`, and the new record says, for each
-release file, the import it was taken from. A record of a build that never
+another atomos; a step keyed otherwise. Where the archive has moved on, the
+summary says `Archive … as recorded, from snapshot.debian.org`, and the new
+record says, for each release file, the import it was taken from. A record of a build that never
 knew its archive's state -- one that could not ask and had no earlier answer
 -- names no state to build from, and is refused as one. Only a release file
 of Debian's own archives at `deb.debian.org` can be had as it was:
@@ -1840,7 +1847,7 @@ stops the build before it starts.
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--fresh` | Do every step again, and nothing more (Q-307): no step's result, recipe's result or table read from an index is taken from the cache, and what the steps produce is kept, so the next build is warm. The downloads still come from the cache -- every package, index and pinned file -- each held to the checksum its signed list or pin names on this read as on every read, and fetched again where it does not hold ([the cache](build/cache.md#a-download-is-held-on-every-read)) |
-| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068); one of another compiler is refused. A variable a command fills, of any file of the project, is taken from the record, its command not run; one a file fills reads the file, held to the SHA-256 the record names. With `--test`, the image built from the record is tested as `atomos build --test` tests any build, alone: the test of it beside the project's other machines is roadmap M2.34. One machine at a time |
+| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache, from the archive where it is still in that state, or from snapshot.debian.org as they were, never another state of the archive -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068); one of another compiler is refused. A variable a command fills, of any file of the project, is taken from the record, its command not run; one a file fills reads the file, held to the SHA-256 the record names. With `--test`, the image built from the record is tested as `atomos build --test` tests any build, alone: the test of it beside the project's other machines is roadmap M2.34. One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test`. Never `lcov` or `cobertura`: the test of a build measures nothing, and only [a coverage run](#a-coverage-run) writes them |

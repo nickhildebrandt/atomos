@@ -901,15 +901,15 @@ pub fn admitted(locking: Option<&Locking>) -> Option<Admitted> {
 /// ([`crate::recorded::heard`]); as the lock list names it; or, where
 /// neither names one, as the archive is now.
 ///
-/// The lock list's state is taken from the archive as it is now where that
-/// is still the same state -- asked, as any build asks, its release files
-/// recorded as the lock list names them -- and otherwise from
-/// snapshot.debian.org at it, each index and package from the archive first
-/// while it still has the file ([`Origin::Pinned`]); and that it has moved on
-/// is said, loudly where its security suite has ([`behind`], Q-372). A
-/// lock list that names no state yet takes the archive as it is now, and
-/// the build adds that state to it. snapshot.debian.org's import of a
-/// state published a moment ago is waited for as `patience` waits.
+/// The lock list's state is taken as a record's is ([`in_state`]): from the
+/// archive as it is now where that is still the same state, and otherwise
+/// from snapshot.debian.org at it, each index and package from the archive
+/// first while it still has the file ([`Origin::Pinned`]); and that the
+/// archive has moved on is said, loudly where its security suite has
+/// ([`behind`], Q-372). A lock list that names no state yet takes the
+/// archive as it is now, and the build adds that state to it.
+/// snapshot.debian.org's import of a state published a moment ago is
+/// waited for as `patience` waits.
 ///
 /// # Errors
 ///
@@ -953,33 +953,88 @@ pub fn heard(
             .into()),
         };
     };
-    let asked = upstream::ask(registry, cache, true, fetch, now);
-    if asked.asked.state() == Some(state) {
-        return Ok((as_locked(asked, &locking.lock), Origin::Archive, None));
-    }
-    let said = behind(&locking.lock, &asked.asked);
-    let (heard, snapshot) =
-        upstream::recall(registry, (&state, &locking.lock.releases), fetch, patience).map_err(
-            |error| {
-                Unlocked(format!(
-                    "the archive's state the lock list names: {}",
-                    atomos_error::said(&error)
-                ))
-            },
-        )?;
-    Ok((heard, Origin::Pinned(snapshot), said))
+    let (heard, origin, moved) = in_state(
+        (&state, &locking.lock.releases),
+        (registry, cache),
+        fetch,
+        now,
+        patience,
+    )
+    .map_err(|error| {
+        Unlocked(format!(
+            "the archive's state the lock list names: {}",
+            atomos_error::said(&error)
+        ))
+    })?;
+    let said = moved.and_then(|asked| behind(&locking.lock, &asked));
+    Ok((heard, origin, said))
 }
 
-/// `heard`, of the archive in the state `lock` names, with its release files
-/// as `lock` names them. Debian signs the updates and security suites again
-/// to keep them valid, naming every index as before: no change of state, as
-/// [`Lock::settled`] keeps it, and no input of the build -- but a build that
-/// recorded the date it fetched would record another archive than one built
-/// a minute before, as stage 3 found twice. One state, one record.
-fn as_locked(mut heard: Heard, lock: &Lock) -> Heard {
+/// The archive in the state a lock list or a record names -- `state`, the
+/// digest of `releases` ([`upstream::state_of`]) -- and where the build
+/// takes its indexes and packages from: the one decision of both ways
+/// ([`heard`], [`crate::recorded::heard`]).
+///
+/// The archive is asked as any build asks it ([`upstream::ask`]). Where it
+/// is still in that state -- or did not answer, and the cache remembers it
+/// in that state -- it is taken as it is ([`Origin::Archive`]), its release
+/// files said as `releases` names them. Where it has moved on, the
+/// state is taken from snapshot.debian.org ([`upstream::recall`]), each
+/// index and package from the archive first while it still has the file and
+/// else from the import ([`Origin::Pinned`]); snapshot.debian.org's import
+/// of a state published a moment ago is waited for as `patience` waits.
+/// What the archive answered is answered then as well, for a caller that
+/// says it moved on ([`behind`]).
+///
+/// Where the files come from changes nothing in what is trusted. Either way
+/// every release file is verified with the keys its module carries -- as of
+/// now from the archive, as of its import from snapshot.debian.org -- and
+/// they make the named state: the archive's are taken only where the state
+/// they make is that one, and snapshot.debian.org's are refused where it is
+/// not. That state is the digest of every index's SHA-256 and size, which
+/// each index is held to once unpacked ([`crate::index::read`]), as every
+/// package is to the SHA-256 its index names; and of the release's own
+/// suite's date, the build's moment. A suite signed again since, naming
+/// every index as before, is the same state, its new date no input of the
+/// build, and its release file is said as `releases` names it.
+///
+/// # Errors
+///
+/// Where the archive has moved on, why the named state cannot be had from
+/// snapshot.debian.org ([`upstream::recall`]) -- after the wait, where its
+/// import was waited for.
+pub fn in_state(
+    (state, releases): (&[u8; 32], &[ReleaseFile]),
+    (registry, cache): (&Registry, &Cache),
+    fetch: Fetch<'_>,
+    now: SystemTime,
+    patience: &Patience,
+) -> Result<(Heard, Origin, Option<Asked>), upstream::Error> {
+    let asked = upstream::ask(registry, cache, true, fetch, now);
+    if asked.asked.state() == Some(*state) {
+        return Ok((as_named(asked, releases), Origin::Archive, None));
+    }
+    let (heard, snapshot) = upstream::recall(registry, (state, releases), fetch, patience)?;
+    Ok((heard, Origin::Pinned(snapshot), Some(asked.asked)))
+}
+
+/// `heard`, of the archive in the state `named` makes, with its release
+/// files as `named` names them, taken from the archive. Debian signs the
+/// updates and security suites again to keep them valid, naming every index
+/// as before: no change of state, as [`Lock::settled`] keeps it, and no
+/// input of the build -- but a build that recorded the date it fetched would
+/// record another archive than one built a minute before, as stage 3 found
+/// twice. One state, one record.
+fn as_named(mut heard: Heard, named: &[ReleaseFile]) -> Heard {
     if let Asked::Answered { releases, .. } | Asked::Remembered { releases, .. } = &mut heard.asked
     {
-        releases.clone_from(&lock.releases);
+        *releases = named
+            .iter()
+            .map(|release| ReleaseFile {
+                snapshot: None,
+                ..release.clone()
+            })
+            .collect();
     }
     heard
 }
@@ -1107,11 +1162,11 @@ pub fn held(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Error, Lock, Pinned, as_locked, plain, read, sha256, suite, under};
+    use super::{Error, Lock, Pinned, as_named, plain, read, sha256, suite, under};
     use crate::upstream::{Asked, Heard, Named, ReleaseFile};
 
     #[test]
-    fn an_answer_is_recorded_with_the_lock_list_s_release_files_and_nothing_else_is_touched() {
+    fn an_answer_is_recorded_with_the_named_release_files_and_nothing_else_is_touched() {
         let release = |date| ReleaseFile {
             url: "http://deb.debian.org/debian-security/dists/trixie-security/InRelease".to_owned(),
             date,
@@ -1126,7 +1181,7 @@ mod tests {
         };
         // The archive asked now, or remembered where it did not answer: as
         // the lock list names it, signed a day earlier.
-        let remembered = as_locked(
+        let remembered = as_named(
             heard(Asked::Remembered {
                 source: "Debian's archive".to_owned(),
                 state: [7; 32],
@@ -1134,15 +1189,35 @@ mod tests {
                 since: std::time::SystemTime::UNIX_EPOCH,
                 why: "offline".to_owned(),
             }),
-            &lock,
+            &lock.releases,
         );
         let Asked::Remembered { releases, .. } = remembered.asked else {
             panic!("{:?}", remembered.asked);
         };
         assert_eq!(releases, [release(1)]);
+        // A record's, as a build from a record took it from an import of
+        // snapshot.debian.org: taken from the archive, from no import.
+        let imported = ReleaseFile {
+            snapshot: Some(
+                "https://snapshot.debian.org/archive/debian-security/20261007T090000Z".to_owned(),
+            ),
+            ..release(1)
+        };
+        let answered = as_named(
+            heard(Asked::Answered {
+                source: "Debian's archive".to_owned(),
+                state: [7; 32],
+                releases: vec![release(86_401)],
+            }),
+            &[imported],
+        );
+        let Asked::Answered { releases, .. } = answered.asked else {
+            panic!("{:?}", answered.asked);
+        };
+        assert_eq!(releases, [release(1)]);
         // What names no release files is left as it was.
         assert_eq!(
-            as_locked(heard(Asked::Nothing), &lock).asked,
+            as_named(heard(Asked::Nothing), &lock.releases).asked,
             Asked::Nothing
         );
     }
