@@ -518,16 +518,11 @@ fn the_manual_s_table_of_keys_is_the_register() {
         .find("\n\n")
         .map_or(said.len(), |blank| start + blank + 1);
     let generated = table();
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let blessed = format!("{}{generated}{}", &said[..start], &said[end..]);
-        std::fs::write(&page, blessed).expect("the manual's page written");
-        return;
-    }
-    assert_eq!(
-        &said[start..end],
-        generated,
-        "the table in {} is not the register's: ATOMOS_BLESS=1 writes it again",
-        page.display()
+    // The page as it would be with the register's table, held to the page
+    // by the one compare-or-bless.
+    atomos_testkit::golden::held(
+        &page,
+        format!("{}{generated}{}", &said[..start], &said[end..]),
     );
 }
 
