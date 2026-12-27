@@ -10,7 +10,27 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::{Asked, Command, Misused, read};
+use super::{Asked, Command, Error, Misused, drawn, read};
+
+/// A run's passphrase is 39 decimal digits, two runs' are two, and a
+/// draw the kernel refused is said with its answer beneath.
+#[test]
+fn a_passphrase_is_39_digits_drawn_anew_for_every_run() {
+    let (one, two) = (drawn().expect("drawn"), drawn().expect("drawn"));
+    for passphrase in [&one, &two] {
+        assert_eq!(passphrase.len(), 39, "{passphrase}");
+        assert!(passphrase.bytes().all(|byte| byte.is_ascii_digit()));
+    }
+    assert_ne!(one, two);
+    let refused = Error::Undrawn(atomos_syscall_process::Errno::NOSYS);
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!(
+            "the kernel's randomness could not be drawn for the run's passphrase: {}",
+            std::io::Error::from(atomos_syscall_process::Errno::NOSYS)
+        )
+    );
+}
 
 /// Requirement: a version whose programs are not built is named with
 /// where they were looked for and the one command that builds them

@@ -92,12 +92,18 @@ fn seeded_bytes(seed: u64, length: usize) -> Vec<u8> {
     bytes
 }
 
-/// `N` random bytes, the kernel's.
+/// `N` random bytes, the kernel's: for a name, which guards nothing.
 fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0_u8; N];
-    File::open("/dev/urandom")
-        .and_then(|mut random| random.read_exact(&mut bytes))
-        .expect("random bytes");
+    atomos_syscall_process::random::fill(&mut bytes).expect("random bytes");
+    bytes
+}
+
+/// A dataset's 32-byte raw key, drawn by OpenSSL's private generator, as
+/// decision 0074 draws every secret.
+fn key_drawn() -> [u8; 32] {
+    let mut bytes = [0_u8; 32];
+    atomos_cryptography::random::private(&mut bytes).expect("32 private random bytes");
     bytes
 }
 
@@ -157,7 +163,7 @@ impl Place {
         );
         let directory = own.path().join("mounted");
         let key = own.path().join("key");
-        std::fs::write(&key, random::<32>()).expect("the dataset's key");
+        std::fs::write(&key, key_drawn()).expect("the dataset's key");
         let mut given = vec![format!("mountpoint={}", directory.display())];
         if encrypted {
             given.extend([
