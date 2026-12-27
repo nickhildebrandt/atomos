@@ -13,37 +13,37 @@
 # kind: exceptions
 # columns:	path	mutation	mutants	at	seen	revision
 crates/atomos-cache/src/lib.rs	replace || with && in Store::get	1	257:34	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in bound	1	141:35	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in build	1	400:20	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in kept	1	796:8	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in ready	1	263:36	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in summary	1	700:8	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	delete ! in told	1	591:8	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace != with == in <impl Progress for Leg<'_>>::ended	1	641:50	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace != with == in Made::of	1	505:42	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace != with == in summary	1	746:53	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace && with || in own_vault	1	196:50	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace && with || in summary	1	756:22	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with * in <impl Progress for Leg<'_>>::began	1	637:37	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with * in <impl Progress for Leg<'_>>::ended	1	643:24	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with * in Leg<'_>::failed	1	629:40	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with - in <impl Progress for Leg<'_>>::began	1	637:37	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with - in <impl Progress for Leg<'_>>::ended	1	643:24	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace + with - in Leg<'_>::failed	1	629:40	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace <impl Progress for Leg<'_>>::began with ()	1	636:9	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace <impl Progress for Leg<'_>>::ended with ()	1	641:9	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace == with != in build	1	466:19	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace == with != in kept	1	789:62	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace == with != in own_vault	1	196:34	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace == with != in summary	2	751:42 756:34	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace Leg<'_>::failed with ()	1	628:9	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace bound -> Result<()> with Ok(())	1	122:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace placed_with_record -> Result<()> with Ok(())	1	562:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace sized -> String with "xyzzy".into()	1	684:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace sized -> String with String::new()	1	684:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace told with ()	1	573:5	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace || with && in bound	1	141:32	2026-12-09	d3e45266
-crates/atomos-cli/src/build.rs	replace || with && in ready	1	263:33	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in bound	1	141:35	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in build	1	400:20	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in kept	1	796:8	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in ready	1	263:36	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in summary	1	700:8	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	delete ! in told	1	591:8	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace != with == in <impl Progress for Leg<'_>>::ended	1	641:50	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace != with == in Made::of	1	505:42	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace != with == in summary	1	746:53	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace && with || in own_vault	1	196:50	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace && with || in summary	1	756:22	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with * in <impl Progress for Leg<'_>>::began	1	637:37	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with * in <impl Progress for Leg<'_>>::ended	1	643:24	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with * in Leg<'_>::failed	1	629:40	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with - in <impl Progress for Leg<'_>>::began	1	637:37	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with - in <impl Progress for Leg<'_>>::ended	1	643:24	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace + with - in Leg<'_>::failed	1	629:40	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace <impl Progress for Leg<'_>>::began with ()	1	636:9	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace <impl Progress for Leg<'_>>::ended with ()	1	641:9	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace == with != in build	1	466:19	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace == with != in kept	1	789:62	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace == with != in own_vault	1	196:34	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace == with != in summary	2	751:42 756:34	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace Leg<'_>::failed with ()	1	628:9	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace bound -> Result<()> with Ok(())	1	122:5	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace placed_with_record -> Result<()> with Ok(())	1	562:5	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace sized -> String with "xyzzy".into()	1	684:5	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace sized -> String with String::new()	1	684:5	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace told with ()	1	573:5	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace || with && in bound	1	141:32	2026-12-09	d3e45266
+crates/atomos-cli/src/build/mod.rs	replace || with && in ready	1	263:33	2026-12-09	d3e45266
 crates/atomos-cli/src/init.rs	replace && with || in ignored	1	148:25	2026-12-09	d3e45266
 crates/atomos-cli/src/init.rs	replace machine_file -> String with String::new()	1	199:5	2026-12-09	d3e45266
 crates/atomos-cli/src/machine.rs	delete ! in bind	1	335:34	2026-12-09	d3e45266
@@ -57,11 +57,11 @@ crates/atomos-cli/src/main.rs	replace && with || in run	1	550:33	2026-12-09	d3e4
 crates/atomos-cli/src/main.rs	replace > with >= in run	1	550:29	2026-12-09	d3e45266
 crates/atomos-cli/src/material.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in write	1	382:23	2026-12-09	d3e45266
 crates/atomos-cli/src/material.rs	replace | with ^ in unlinked	2	151:24 151:43	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace && with || in secrets	1	478:52	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in trusting	1	608:27	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard reference.entry == atomos_config::schema::vault::CA_ROOT with true in secrets	1	459:18	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace match guard reference.field == "links.name" with true in secrets	1	455:27	2026-12-09	d3e45266
-crates/atomos-cli/src/reading.rs	replace trusting -> Result<()> with Ok(())	1	597:5	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace && with || in secrets	1	478:52	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in trusting	1	608:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard reference.entry == atomos_config::schema::vault::CA_ROOT with true in secrets	1	459:18	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace match guard reference.field == "links.name" with true in secrets	1	455:27	2026-12-09	d3e45266
+crates/atomos-cli/src/reading/mod.rs	replace trusting -> Result<()> with Ok(())	1	597:5	2026-12-09	d3e45266
 crates/atomos-cli/src/testing/disturbing.rs	delete ! in filled	1	398:8	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	delete ! in once	1	381:27	2026-12-09	9adf065d
 crates/atomos-cli/src/testing/disturbing.rs	replace != with == in once	1	354:13	2026-12-09	9adf065d
