@@ -69,24 +69,33 @@ explains the lock list.
   names, the modules and the key material: the project's own source, held
   by the keys. This is a step of the route of its own, `Hold the plan to
   the record`, before anything is fetched.
-- **The same state of the archive.** Each release file the record names is
-  taken from `snapshot.debian.org`, from the first import of its archive
-  after the moment it was signed: an address of that very moment names the
-  import before it, which holds the file signed before. It is verified with
+- **The same state of the archive.** It is taken as a lock list's state
+  is ([The lock list](debian-underneath.md#the-lock-list)). Where the
+  archive is still in the state the record names, it comes from the build
+  machine's mirrors, its release files said as the record names them; a
+  mirror behind that state is passed over and named. Where the archive
+  has moved on, each release file the record names is taken from
+  `snapshot.debian.org`, from the first import of its archive after the
+  moment it was signed: an address of that very moment names the import
+  before it, which holds the file signed before. It is verified with
   Debian's archive keyring, which atomos carries, and held to the state the
-  record names, line by line.
+  record names, line by line. Either way the release files make the state
+  the record names, and every index is held to the SHA-256 and size that
+  state names. That the archive has moved on says nothing about the
+  record, and is not warned of.
 - **The same packages.** Each package the record names comes from the
-  build cache where it is kept, and else from those imports, held to the
-  SHA-256 that the verified index names. Before any step runs, every
+  build cache where it is kept, else from the mirrors while they have it,
+  and else from those imports, held to the SHA-256 that the verified index
+  names. Before any step runs, every
   package the record names is held to what the recorded state's index
   names at its address, so that a record changed after it was written is
   refused, naming the package. The finished image is held to the
   record's packages, each by name, version, architecture and SHA-256,
   before it is packed.
 
-The summary says the archive was taken as recorded, from
-`snapshot.debian.org`. The new record names, for each release file, the
-import it was taken from.
+Where the archive has moved on, the summary says the archive was taken as
+recorded, from `snapshot.debian.org`, and the new record names, for each
+release file, the import it was taken from.
 
 ## Not as recorded
 
