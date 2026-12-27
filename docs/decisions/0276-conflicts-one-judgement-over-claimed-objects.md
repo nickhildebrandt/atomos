@@ -7,7 +7,9 @@ coordinator's hand, each addition with its reason in this record; research
 `conflictdetect`, the owner's voice of 2026-12-22 ~07:50); the locked core's
 additions the coordinator's under his delegation (point 9); built of it: the
 behaviour catalogue (M3.165, block conflictcatalogue, on develop as
-55b54f660d; review and stage 3 to come), the rest not yet ·
+55b54f660d; review and stage 3 to come), and the judgement over
+claimants (M3.167, block conflictalgebra, 2026-12-26; review and stage 3
+to come), the rest not yet ·
 **Paragraphs:** §6a, §11b, §11c, §11d, §12, §12a, §15.5 · roadmap
 M3.163-M3.174 (M3.165 on the roadmap; the others claimed, each entering
 the roadmap with its block) · one model with decision 0275 (resources) and
@@ -19,6 +21,96 @@ sockets), Q-398 (activation, CD-F3), [0162](0162-one-software-advisory-step.md) 
 CD-F7), Q-099 and §11b (their boundary with §11d, CD-F5), M3.60 (module
 `conflicts` derived, not declared), the documented rule of
 `a_port_is_one_thing_s`
+
+**Amended 2026-12-26 (roadmap M3.167, block conflictalgebra), as built:**
+the judgement of points 2, 3, 6 and 9 is one function of
+`atomos-composition`, `judge`, over claims as their holders make them
+(`Claimed`: the claim of decision 0275's vocabulary, its holder -- the
+caller's type, a module instance's provenance for a machine's declarations
+(`claims_of`), a block of the file for `validate` --, its party, atomos or
+the person, its liveness, the value it sets, its rank in a written order,
+whether the person's takes atomos's object over, and whether it is derived
+or only bounded). What the decision leaves to its build is decided so:
+(a) two exclusive claims meet where one's object includes the other's
+(containment, a parameter's glob) or their sockets overlap by the kernel's
+rule, never on what accumulates (memberships, a module's options); two
+contributions only within an aggregate that composes one value an object
+(the accounts, the command line, the credentials); an exclusive claim and a
+contribution never, since the aggregate's owner's own claim is what an
+exclusive one meets; (b) a written precedence is what is applied at every
+boot over what the tree holds -- a mount over the files beneath it --, of
+two mounts one below the other the deeper, mounted over the one it lies in
+(systemd orders mounts by their paths), a
+kernel parameter's explicit key over a glob that includes it, whatever the
+files' order, as `sysctl.d(5)` applies them, and a rank of one written
+order within one stage (`sysctl.d(5)`'s names); a program's start is none,
+so two programs' claims contradict; (c) where two claims meet, the first
+that applies: one value shared (a kernel parameter's value is what it sets,
+so a glob and a key set alike share), both dormant nothing, one dormant a
+dormant conflict, one bounded an unknown -- on the locked core a
+contradiction, since atomos would vouch for what it cannot know --, a
+precedence a displacement of the lower, the person's take-over a
+displacement of atomos's, else a contradiction; a displacement of atomos's
+on the locked core is a contradiction instead, with no stand-down offered;
+(d) a finding
+is a root cause, an outcome between two holders, listing every pair of
+objects and point 8's ways out; (e) a finding between two of atomos's own
+holders is atomos's defect (`Finding::is_atomos_s_defect`), said as such
+and offering the person no way out, and atomos's build is to have none:
+the configuration's check refuses two of atomos's own programs on one
+port as atomos's defect, and every configuration the repository keeps
+passes it (the coordinator's ruling on the block's review, finding 7,
+2026-12-27). `validate`'s checks of the file's copies,
+ports and accesses are queries over one judgement of the file's claims
+(`atomos_config` `coherence::claims`), each said once: a copy covered at
+every boot by a mount -- by its identity, a dataset, or the kernel's own
+`/proc`, `/sys`, `/dev`, `/run`, `/tmp` -- one refusal with one text and
+its cause's remedy (archreview-r19's addendum); two copies to one path,
+now in either spelling (`/bin/x` is `/usr/bin/x`, decision 0275's one
+spelling); a copy over what a block generates or every image has; a
+service's port and an access's port, an access now refused also on a port
+one of atomos's programs answers on (CD-F1 (a): a contradiction is an
+error). The locked core is one list, `Core::atomos` in
+`atomos-composition`, which every judgement reads -- the configuration's
+and, with roadmap M3.166, the catalogue's --, built of its parts so that no
+misspelling drops an object, each with its reason: the time service's configuration and the
+clock's discipline (item 1), the firewall's ruleset and its aggregate (item
+4; the base replaced whole waits for the stand-down declaration of roadmap
+M3.169), the EFI system partition (the boot chain), the ZFS module's
+presence (item 7). `audit::no_log_of_its_own` stays as it is: it reads the
+image's Debian packages, which the exit from Debian
+([0300](0300-the-exit-from-debian.md); M24.29) takes away, so it is not
+made a query (the rule on what is on its way out, 2026-12-24); the journal
+is `control:journal`, which the judgement holds like any control. The
+check that refuses a mount over the image's own paths
+(`a_mount_hides_no_system_path`, the reverse direction, CD-F8) stays apart
+until the catalogue's claims give the image's paths as atomos's (roadmap
+M3.166): folded in now it would turn a refusal into a displacement unless
+`/usr` joined the core (the coordinator's ruling on the block's review,
+finding 6, 2026-12-27). A copy under `/var` reaches the running system:
+atomos-init lays the writable layer as an overlay over the whole verified
+root (`mount_root`), so `/var` is no mount point of the query -- measured
+on a booted machine: the `placed` fixture copies a file below `/var`, and
+its claim `files:present` holds there (atomos-cli's QEMU test
+`atomos_test::a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked`). The
+judgement reads no row of the behaviour catalogue: atomos's programs'
+run-time claims come with their modules' declarations (M3.166), whose test
+reads the catalogue, and a person's packages are gone (0300). Measured on a
+full image's claims: [measurement 0439](../measurements/0439-the-judgement-over-a-full-image-s-claims.md).
+
+**Open: proposed additions to the locked core (conflictalgebra,
+2026-12-26), the coordinator's to decide under the delegation of point 9;**
+the brief's first candidates, none in point 9's list: (1) PID 1 and
+atomos-init, because init verifies the root against its verity hash and
+hands the boot's measurements on, so a replacement breaks the boot chain's
+promise; (2) the journal (`control:journal`), because atomos-ledger's
+checkpoints seal what the journal holds, so a second log or a replaced
+journald would let what is sealed differ from what happened; (3) the
+account database (`aggregate:accounts`), because identifiers once given
+stand in the project's lock list (F-B (a)) and the image is held to its
+composition both ways (C-COMPOSITION-11), so a replacement needs both
+mechanisms bent; (4) the TPM's resource manager (`control:device@tpm`),
+because the vault's and the host keys' seals rest on it.
 
 ## Context
 
