@@ -447,6 +447,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-peer",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-secret",
