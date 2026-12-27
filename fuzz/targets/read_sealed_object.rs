@@ -17,8 +17,9 @@
 //! otherwise; and any length a `u64` counts, its layout and a span of it
 //! within it. The reads come in pieces as long as the second byte says.
 //!
-//! Checksums: none: its layers are AES-256-GCM's tags, a code under a key,
-//! no checksum.
+//! Checksums: the AES-256-GCM tag of every segment under the object's own
+//! key, and the AES-256-GCM-SIV seal of that key under the caller's,
+//! applied by `sealed`.
 
 use std::io::{Read, Write};
 

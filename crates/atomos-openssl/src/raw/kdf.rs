@@ -57,6 +57,7 @@ const OSSL_KDF_PARAM_ARGON2_LANES: &CStr = c"lanes";
 const OSSL_KDF_PARAM_ARGON2_MEMCOST: &CStr = c"memcost";
 const OSSL_KDF_PARAM_PREFIX: &CStr = c"prefix";
 const OSSL_KDF_PARAM_LABEL: &CStr = c"label";
+const OSSL_KDF_PARAM_DATA: &CStr = c"data";
 
 /// The prefix of every label of TLS 1.3's key schedule (RFC 8446 section
 /// 7.1, `HkdfLabel`).
@@ -143,19 +144,22 @@ pub fn hkdf_extract(
     kdf_digest(c"HKDF", &params, out)
 }
 
-/// Fills `out` with TLS 1.3's `HKDF-Expand-Label(secret, label, "",
+/// Fills `out` with TLS 1.3's `HKDF-Expand-Label(secret, label, context,
 /// out.len())` over `digest` (RFC 8446 section 7.1; OpenSSL's `TLS13-KDF`,
-/// expansion alone): the label after the prefix "tls13 ", and an empty
-/// context, as QUIC derives its packet keys (RFC 9001 section 5.1).
+/// expansion alone): the label after the prefix "tls13 ", and the context
+/// as given -- empty where QUIC derives its packet keys (RFC 9001 section
+/// 5.1), a transcript's hash where `Derive-Secret` asks for one.
 ///
 /// # Errors
 ///
 /// If `out` is longer than 255 times the digest's output, the label longer
-/// than 249 bytes, or the digest unknown to the provider.
+/// than 249 bytes, the context longer than 255, or the digest unknown to
+/// the provider.
 pub fn tls13_expand_label(
     digest: &MdRef,
     secret: &[u8],
     label: &[u8],
+    context: &[u8],
     out: &mut [u8],
 ) -> Result<(), ErrorStack> {
     let mut builder = OsslParamBuilder::new()?;
@@ -164,6 +168,7 @@ pub fn tls13_expand_label(
     builder.add_octet_string(OSSL_KDF_PARAM_KEY, secret)?;
     builder.add_octet_string(OSSL_KDF_PARAM_PREFIX, TLS13_LABEL_PREFIX)?;
     builder.add_octet_string(OSSL_KDF_PARAM_LABEL, label)?;
+    builder.add_octet_string(OSSL_KDF_PARAM_DATA, context)?;
     builder.add_int(OSSL_KDF_PARAM_MODE, ffi::EVP_KDF_HKDF_MODE_EXPAND_ONLY)?;
     let params = builder.finish()?;
     kdf_digest(c"TLS13-KDF", &params, out)
@@ -284,7 +289,7 @@ mod tests {
         );
         let expand = |secret: &[u8], label: &[u8], length: usize| {
             let mut out = vec![0; length];
-            tls13_expand_label(Md::sha256(), secret, label, &mut out).expect("expanded");
+            tls13_expand_label(Md::sha256(), secret, label, &[], &mut out).expect("expanded");
             hex::encode(out)
         };
         let client = hex::decode(expand(&initial, b"client in", 32)).expect("hex");
@@ -308,6 +313,33 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_is_derived_under_a_transcript_s_hash_as_rfc_8448_derives_the_handshake_s_salt() {
+        // RFC 8448 section 3: the early secret of no pre-shared key, then
+        // `Derive-Secret(early, "derived", "")`, an expansion whose context
+        // is the SHA-256 of nothing.
+        let mut early = [0; 32];
+        hkdf_extract(Md::sha256(), &[0; 32], &[0; 32], &mut early).expect("extracted");
+        assert_eq!(
+            hex::encode(early),
+            "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a"
+        );
+        let nothing =
+            hex::decode("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+                .expect("hex");
+        let mut derived = [0; 32];
+        tls13_expand_label(Md::sha256(), &early, b"derived", &nothing, &mut derived)
+            .expect("expanded");
+        assert_eq!(
+            hex::encode(derived),
+            "6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba"
+        );
+        // A context is at most 255 bytes, its length one byte of the label.
+        assert!(
+            tls13_expand_label(Md::sha256(), &early, b"derived", &[0; 256], &mut derived).is_err()
+        );
+    }
+
+    #[test]
     fn an_extraction_or_expansion_of_the_wrong_length_is_refused() {
         assert!(hkdf_extract(Md::sha256(), b"salt", b"key", &mut [0; 16]).is_err());
         assert!(
@@ -315,6 +347,7 @@ mod tests {
                 Md::sha256(),
                 &[1; 32],
                 b"quic key",
+                &[],
                 &mut vec![0; 255 * 32 + 1]
             )
             .is_err()

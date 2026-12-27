@@ -1057,10 +1057,10 @@ rule. What it cannot see, said: an algorithm named in a string
 literal or a configuration line (the standard's item 21 adds the token
 audit), and one assembled at run time (the claims on a running machine).
 
-The two fences around the policy are the `deps` stage's rules of
-`atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),
-read from the manifests and the Rust the index holds, each with its
-breakers:
+The three fences around the policy are the `deps` stage's rules of
+`atomos-conformance` (`crates/atomos-conformance/src/cryptography/`),
+read from the manifests, the resolved features and the Rust the index
+holds, each with its breakers:
 
 - **C-CRYPTO-1** (class P, decision 0279): the packages that depend on
   `atomos-openssl` are exactly `{atomos-cryptography}` -- one row of data,
@@ -1079,6 +1079,22 @@ breakers:
   absence is the security property itself: the handshake offers what the
   policy refuses, and a second crate that reaches it could speak below the
   policy.
+- **C-CRYPTO-3** (class S): no build of the main workspace turns on a
+  feature that opens a keyed layer for the fuzz targets (§7, "A reader
+  behind an outer layer is fuzzed past it") -- a feature its crate's own
+  manifest names in `[package.metadata.atomos]` as `fuzzing-only = [...]`,
+  `atomos-cryptography`'s `harness` the first, which binds a `ClientHello`
+  under the link's pre-shared key. The rule reads every member's manifest
+  for that list and holds every build root of the main workspace -- the
+  workspace, the workspace with its tests' dependencies, each program
+  whose build works out a cache epoch -- to leave each such feature off,
+  as `crates/atomos-epoch/data/resolved-features.tsv` says, which the
+  stage holds byte for byte to cargo's own resolution (§13): what cargo
+  unifies is judged, however a crate turns the feature on, never a
+  manifest's text. A name of the list that is no feature of the crate's
+  is a finding, and a crate that names one where the resolution cannot be
+  read fails closed. `fuzz/`, no root of the file, alone turns it on.
+  Such a feature hands out what the crate exists to keep.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -6365,29 +6381,48 @@ Two rules govern them, and the second is the one that gets forgotten:
   named `harness` that no program enables (`atomos-wayland`, M22.5); a
   pure check inside the state machine still gets its own `read_*` or
   `check_*` target.
-- **A format that carries checksums is fuzzed past them** (learned from
-  structure-aware fuzzing as Google's fuzzing guide teaches it, whose PNG
-  mutator writes each chunk's CRC anew). A fuzz target of such a format -- a
-  CRC32 over a header, a checksum in each record, FAT's long-name checksum
-  -- recomputes the checksums over the input it is given before it hands the
-  input to the reader, in the target and never in the product's code, so
-  that the fuzzer reaches the code behind them; and it keeps one path that
-  hands the input on unchanged, so that the checks themselves stay fuzzed. A
-  partition table's entry whose end overflowed stood behind two CRC32s that
-  no fuzzed input passed (archreview-r28 R28-8). Each target says so in a
-  paragraph of its `//!`, beside what it says it reads: `Checksums: none.`
-  (`none: <why>.` where a reader checks none on purpose, or a dependency
-  none in a fuzzing build), or which and ``recomputed by `<function>`.``, or
-  which alone, a debt of `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354
-  targets read a format whose checksums their reader holds, and none
-  recomputed them. **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7
-  checksummed formats (`atomos-conformance`, decision 0279's class T), holds
-  every target `fuzz/Cargo.toml` builds to its one record, a named
-  recomputation to a function the target defines and calls, and an
-  unrecomputed checksum to its row of the list, whose debts end with the
-  partition table's and the ESP's readers (00-gptbound, roadmap M0.226)
-  and the rest (roadmap M0.398); that `none` is true of a format, and that
-  the target keeps its unchanged path, are the review's.
+- **A reader behind an outer layer is fuzzed past it** (C-CHECKSUMS-1;
+  learned from structure-aware fuzzing as Google's fuzzing guide teaches
+  it, whose PNG mutator writes each chunk's CRC anew, and from ntpd-rs and
+  rqrr, archreview-r41 and r42). Where the product checks a layer before
+  it reads -- a CRC32 over a header, a checksum in each record, FAT's
+  long-name checksum, an error-correcting code, a MAC or an AEAD's tag, a
+  signature -- a mutated input is turned away before its reader sees it,
+  so the target passes the layer in one of two ways: it applies the layer
+  to the fuzzer's bytes itself, computing the code or under a key of its
+  own, in the target (or, where only the product's crate holds the key's
+  derivation, by a function of its harness behind a feature the crate's
+  manifest names `fuzzing-only` in `[package.metadata.atomos]`, which no
+  build of the main workspace turns on, C-CRYPTO-3, §4:
+  `atomos-cryptography`'s `quic::harness`, the binder of the link's
+  pre-shared key) and never in the product's code paths, so that a
+  mutation reaches the reader as what a disk whose checksums hold, or a peer
+  holding a valid key, can send -- and it keeps one path that hands the
+  input on unchanged, so that the check itself stays fuzzed; or, where the
+  product's reader behind the layer is a function of its own, it calls
+  that reader with the fuzzer's bytes directly, and the layer's check,
+  where it reads anything, is a target of its own. Never through a switch
+  that skips the check in a library: one build is fuzzed, replayed and
+  shipped. A partition table's entry whose end overflowed stood behind two
+  CRC32s that no fuzzed input passed (archreview-r28 R28-8). Each target
+  says which, in a paragraph of its `//!`, beside what it says it reads:
+  `Checksums: none.` -- no such layer (`none: <why>.` where a reader checks
+  none on purpose, or a dependency none in a fuzzing build) --, or the
+  layer and ``recomputed by `<function>`.`` or ``applied by `<function>`
+  `` under the target's own key, or the layer and ``the reader behind it
+  called directly, `<function>`.``, or the layer alone, a debt of
+  `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354 targets read a format
+  whose checksums their reader holds, and none recomputed them. The
+  target's row in `fuzz/README.md` names the layer and the way too.
+  **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7 outer layers
+  (`atomos-conformance`, decision 0279's class T), holds every target
+  `fuzz/Cargo.toml` builds to its one record, an applied layer to a
+  function the target defines and calls, a reader called directly to the
+  target's call of it, and a layer not yet passed to its row of the list,
+  whose debts end with the partition table's and the ESP's readers
+  (00-gptbound, roadmap M0.226) and the rest (roadmap M0.398); that `none`
+  is true of a format, and that the target keeps its unchanged path, are
+  the review's.
 - **Every fuzz target runs its input on one fixed small stack** (C-FUZZ-1;
   learned from Jinja2, archreview-r30 and r39). A target's `main` is one
   call of the fuzz workspace's harness, `atomos_fuzz::run(exercise)` --
@@ -8189,7 +8224,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
