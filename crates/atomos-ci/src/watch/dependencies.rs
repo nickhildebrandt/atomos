@@ -30,10 +30,10 @@ pub type Pinned = BTreeMap<String, BTreeMap<String, BTreeSet<&'static str>>>;
 ///
 /// # Errors
 ///
-/// [`atomos_cargo::Error`]: a lock that cannot be read.
+/// [`atomos_cargo::lock::Malformed`]: a lock that cannot be read.
 pub fn pinned(
     locks: &[(&'static str, String)],
-) -> Result<Pinned, (&'static str, atomos_cargo::Error)> {
+) -> Result<Pinned, (&'static str, atomos_cargo::lock::Malformed)> {
     let mut pinned = Pinned::new();
     for (path, text) in locks {
         let lock = atomos_cargo::lock::read(text).map_err(|error| (*path, error))?;

@@ -581,30 +581,22 @@ pub(crate) fn refusals_of(tree: &Tree) -> Vec<Row> {
 }
 
 /// The packages `Cargo.lock` holds, each by name with the names of the
-/// packages it depends on; `None` where the lock is not there or does not
-/// read.
+/// packages it depends on, as the workspace's one reader of a lock reads
+/// them ([`atomos_cargo::lock`]); `None` where the lock is not there or
+/// does not read.
 fn locked(tree: &Tree) -> Option<BTreeMap<String, BTreeSet<String>>> {
     let text = std::str::from_utf8(tree.file(LOCK)?).ok()?;
-    let lock = text.parse::<toml::Table>().ok()?;
+    let lock = atomos_cargo::lock::read(text).ok()?;
     let mut packages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for package in lock.get("package")?.as_array()? {
-        let Some(name) = package.get("name").and_then(toml::Value::as_str) else {
-            continue;
-        };
+    for package in lock.packages {
         // A dependency is written `name`, `name version` or `name version
         // (source)`: its first word is its name.
         let depended = package
-            .get("dependencies")
-            .and_then(toml::Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(toml::Value::as_str)
-            .filter_map(|written| written.split_whitespace().next())
+            .dependencies
+            .iter()
+            .filter_map(|written| written.split(' ').next())
             .map(str::to_owned);
-        packages
-            .entry(name.to_owned())
-            .or_default()
-            .extend(depended);
+        packages.entry(package.name).or_default().extend(depended);
     }
     Some(packages)
 }
@@ -1327,18 +1319,18 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-625. Technique: equivalence partitioning of the
-    /// lock's packages: one without a name, one whose dependency is written
-    /// with its version. Oracle: specification (Cargo's lock format: a
-    /// dependency is `name`, `name version` or `name version (source)`).
-    /// The nameless package is no package, and a dependency is its first
-    /// word.
+    /// lock's packages: one whose dependency is written with its version and
+    /// source, and one without a name. Oracle: specification (Cargo's lock
+    /// format: a dependency is `name`, `name version` or `name version
+    /// (source)`). A dependency is its first word, and a lock with a
+    /// nameless package does not read: the one reader of a lock refuses it.
     #[test]
-    fn a_lock_package_without_a_name_is_none_and_a_dependency_is_its_first_word() {
+    fn a_dependency_is_its_first_word_and_a_nameless_package_reads_no_lock() {
         let mut tree = Tree::new();
         tree.insert(
             LOCK,
-            "version = 4\n\n[[package]]\nversion = \"0.1.0\"\ndependencies = [\"png\"]\n\n\
-             [[package]]\nname = \"png\"\nversion = \"0.18.0\"\ndependencies = [\"fdeflate 0.3.7\"]\n",
+            "version = 4\n\n[[package]]\nname = \"png\"\nversion = \"0.18.0\"\n\
+             dependencies = [\n \"fdeflate 0.3.7 (registry+https://example.org)\",\n]\n",
         );
         assert_eq!(
             locked(&tree),
@@ -1348,6 +1340,8 @@ mod tests {
                     .collect()
             )
         );
+        tree.insert(LOCK, "version = 4\n\n[[package]]\nversion = \"0.1.0\"\n");
+        assert_eq!(locked(&tree), None);
     }
 
     /// Verifies: REQ-CI-625. Technique: fault injection -- a target the
