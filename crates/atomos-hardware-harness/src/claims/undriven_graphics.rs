@@ -42,7 +42,7 @@ use atomos_hardware::graphics::{self, Card, FUNCTIONS, Maker};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "undriven-graphics";
@@ -183,8 +183,8 @@ impl Found {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
-    let record = |verdict, measures, evidence| Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
+    let record = |verdict, measures, evidence| Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -248,7 +248,7 @@ mod tests {
     use super::run;
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::Verdict;
+    use atomos_test_record::Verdict;
 
     /// A PCI function laid out as the kernel shows one: its directory
     /// under its port's in `/sys/devices`, linked from `/sys/bus/pci`.
