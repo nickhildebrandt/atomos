@@ -372,7 +372,7 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
 fn holding(program: ProgramManifest, way: Unlock) -> Service {
     let mut service = Service::declared(program);
     if way == Unlock::Tpm {
-        service.early = true;
+        service.ordering = systemd::Ordering::Early;
         service.after.extend(
             std::iter::once("tpm2.target")
                 .chain(systemd::EARLY_TPM_UNITS)
@@ -566,7 +566,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
     let mut service = holding(program, way).in_layer(Layer::Storage);
     service.after.push(imported.clone());
     service.before.push(EARLY_KEY_UNIT.to_owned());
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.requires = vec![imported];
     if way.hands_on_the_unlock_key() {
         // The unlock key it holds for the keyring is held no longer than the
