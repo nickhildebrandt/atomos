@@ -85,6 +85,7 @@ use std::fmt::Write as _;
 use atomos_brake::class::Class;
 use atomos_brake::kept::{Entry, Kept};
 use atomos_brake::limits::Limits;
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 use atomos_image::disk;
 use atomos_vault::administrator::{
     self, Administrator, Day, Malformed, PrivateKey, PublicKey, Schemed,
@@ -511,7 +512,7 @@ fn listed(lines: &[&str], first: usize) -> Result<(Vec<Administrator>, usize), E
         let named_twice = listed
             .iter()
             .any(|before| before.name == administrator.name);
-        if named_twice || well_named(&administrator.name).is_none() {
+        if named_twice || !is_name(&administrator.name, LONGEST_LABEL) {
             return Err(refused);
         }
         listed.push(administrator);
@@ -645,25 +646,15 @@ fn sized(value: &str, largest: u64) -> Option<Held> {
     })
 }
 
-/// A name of the project's, `name`, or `refused`.
-fn named((name, refused): (&str, Error)) -> Result<String, Error> {
-    well_named(name).ok_or(refused)
-}
-
-/// `name`, where it is a name of the project's -- lowercase letters, digits
-/// and hyphens, a letter first, no hyphen last, 63 at most.
-#[must_use]
-pub fn well_named(name: &str) -> Option<String> {
-    let well_formed = name
-        .bytes()
-        .next()
-        .is_some_and(|byte| byte.is_ascii_lowercase())
-        && name.len() <= 63
-        && !name.ends_with('-')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    well_formed.then(|| name.to_owned())
+/// `name`, where it is a name of the project's -- one DNS label by the
+/// project's one name rule ([`is_name`]) -- or `refused`: a project's, a
+/// machine's and an administrator's, in a manifest and in a report.
+pub(crate) fn named<E>((name, refused): (&str, E)) -> Result<String, E> {
+    if is_name(name, LONGEST_LABEL) {
+        Ok(name.to_owned())
+    } else {
+        Err(refused)
+    }
 }
 
 /// Whether `text` is a version as a build writes one: `20261213T1200Z`.
