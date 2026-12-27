@@ -468,6 +468,38 @@ fn a_stand_in_destroyed_or_given_again_is_let_go() {
 }
 
 /// Verifies: D-20261224-1413-13. Technique: state-transition -- the
+/// history's object destroyed once the stand-in it gave was let go.
+/// Oracle: specification (`destroy`: "Each stand-in given through this
+/// object and not yet made the selection is told cancelled"; one destroyed
+/// is none any more).
+///
+/// The stand-in is destroyed, then the history's object: the copier's copy
+/// is still the clipboard, nobody is told a change, and its source going
+/// afterwards leaves no selection.
+#[test]
+fn a_history_destroyed_after_its_stand_in_went_changes_nothing() {
+    let mut kept = kept_world();
+    let (copied, offer) = kept.copied();
+    let (stand_in, _) = kept.keep(&offer);
+    stand_in.destroy();
+    kept.world.pump();
+    let _ = kept.pasted();
+    let _ = kept.world.heard();
+    kept.keeper.destroy();
+    kept.world.pump();
+    assert_eq!(selection_of(&kept.pasted(), &kept.devices.device), None);
+    let heard = kept.world.heard();
+    assert_eq!(told_at(&heard, &kept.history.device.id()), None, "{heard:?}");
+    copied.destroy();
+    kept.world.pump();
+    assert_eq!(
+        selection_of(&kept.pasted(), &kept.devices.device),
+        Some(Selected::Nothing)
+    );
+    kept.world.assert_served();
+}
+
+/// Verifies: D-20261224-1413-13. Technique: state-transition -- the
 /// seat's state let go (`SeatState`'s drop clears its selections) between
 /// the copy told and its stand-in given; its global, which holds the seat
 /// as long as the display is, stays. Oracle: specification ("Where that
