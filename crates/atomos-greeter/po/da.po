@@ -33,15 +33,6 @@ msgstr "Beklager, det fungerede ikke. Prøv igen."
 msgid "Login Window"
 msgstr "Indlogningsvindue"
 
-msgid "Accessibility"
-msgstr "Tilgængelighed"
-
-msgid "Large Text"
-msgstr "Stor tekst"
-
-msgid "High Contrast"
-msgstr "Høj kontrast"
-
 msgid "Power Off"
 msgstr "Sluk"
 

@@ -111,8 +111,8 @@ in, highlighted where it is.
 
 ## Preferences
 
-The colours follow the desktop's style, light, dark or high contrast; the
-Text Editor has no colour scheme of its own to choose. Preferences, Ctrl+,
+The colours follow the desktop's style, light or dark; the Text Editor has
+no colour scheme of its own to choose. Preferences, Ctrl+,
 holds:
 
 | Group | Settings |

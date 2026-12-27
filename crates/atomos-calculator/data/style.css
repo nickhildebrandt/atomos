@@ -171,8 +171,6 @@ carousel.math-buttons > widget > grid.buttons {
   border-top: 1px solid @card_shade_color;
 }
 
-/* High contrast */
-
 clamp > :not(.small) .bit-panel {
   margin: 0 12px;
   border-radius: 0 0 12px 12px;
@@ -237,8 +235,6 @@ clamp  > .small .bit-panel {
   min-height: 28px;
 }
 
-/* High contrast */
-
 .math-popover list > row button {
   padding: 2px 4px;
 }
@@ -262,8 +258,6 @@ clamp  > .small .bit-panel {
 .math-popover .back-button .back-arrow {
   opacity: 30%;
 }
-
-/* High contrast */
 
 .math-popover .category-list .forward-arrow:dir(ltr),
 .math-popover .back-button .back-arrow:dir(rtl) {

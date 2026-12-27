@@ -33,15 +33,6 @@ msgstr "माफ करें, वह काम नहीं किया। �
 msgid "Login Window"
 msgstr "लॉगिन विंडो"
 
-msgid "Accessibility"
-msgstr "अभिगम्यता"
-
-msgid "Large Text"
-msgstr "बड़ा पाठ"
-
-msgid "High Contrast"
-msgstr "उच्च विषमता"
-
 msgid "Power Off"
 msgstr "बंद करें"
 

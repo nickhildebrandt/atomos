@@ -539,46 +539,30 @@ pub(crate) fn pictures() {
     window.destroy();
 }
 
-/// Sets the look `look` up -- the dark style, the high contrast style or
-/// the German translation -- and gives what sets it back.
+/// Sets the look `look` up -- the dark style or the German translation --
+/// and gives what sets it back.
 fn looked(look: &str) -> Box<dyn FnOnce()> {
-    match look {
-        "dark" => {
-            let styles = adw::StyleManager::default();
-            styles.set_color_scheme(adw::ColorScheme::ForceDark);
+    if look == "dark" {
+        let styles = adw::StyleManager::default();
+        styles.set_color_scheme(adw::ColorScheme::ForceDark);
+        drained();
+        assert!(styles.is_dark());
+        Box::new(move || {
+            styles.set_color_scheme(adw::ColorScheme::Default);
             drained();
-            assert!(styles.is_dark());
-            Box::new(move || {
-                styles.set_color_scheme(adw::ColorScheme::Default);
-                drained();
-            })
-        }
-        "high-contrast" => {
-            // Without a portal, libadwaita reads the desktop's own setting.
-            let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
-            desktop
-                .set_boolean("high-contrast", true)
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-            drained();
-            assert!(adw::StyleManager::default().is_high_contrast());
-            Box::new(move || {
-                desktop.reset("high-contrast");
-                drained();
-            })
-        }
-        _ => {
-            let compiled = translations::compiled(
-                &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
-                atomos_calculator::messages::DOMAIN,
-                Path::new(env!("CARGO_TARGET_TMPDIR")),
-            )
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-            application::PROGRAM.translate_from(compiled.path());
-            Box::new(move || {
-                application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
-                drop(compiled);
-            })
-        }
+        })
+    } else {
+        let compiled = translations::compiled(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+            atomos_calculator::messages::DOMAIN,
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        application::PROGRAM.translate_from(compiled.path());
+        Box::new(move || {
+            application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+            drop(compiled);
+        })
     }
 }
 
@@ -591,13 +575,14 @@ fn drawn(window: &Window, topic: &str, name: &str) {
 }
 
 /// Verifies: the brief of M22.184 ("goldens of both apps in light, dark
-/// and high contrast, German") for the history pane, beside the keys and
-/// as a bottom sheet. Technique: equivalence partitioning over the looks
+/// and high contrast, German"; high contrast dropped by the owner's
+/// D-20261226-1638) for the history pane, beside the keys and as a bottom
+/// sheet. Technique: equivalence partitioning over the looks
 /// and the two presentations. Oracle: the golden pictures of each, and
 /// the pane's state: shown beside at the wide size, a shown sheet at the
 /// narrow width.
 pub(crate) fn looks() {
-    for look in ["dark", "high-contrast", "german"] {
+    for look in ["dark", "german"] {
         let restore = looked(look);
         let topic = format!("history-{look}");
         let window = sized(View::Basic, WIDE);

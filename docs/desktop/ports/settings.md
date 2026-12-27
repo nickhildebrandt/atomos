@@ -239,10 +239,10 @@ is not taken.
   picture's place among them -- a picture that cannot be read,
   accountsservice refusing or absent, no bus at all,
   the sidebar, its search and the narrow layout, the desktop's
-  conformance, the keyboard reaching every control, the dark and high
-  contrast styles, German, the shortcuts dialog and the command line --
+  conformance, the keyboard reaching every control, the dark style,
+  German, the shortcuts dialog and the command line --
   a second launch handed to the first, and a first without either schema,
-  on a display and bus of its own -- with 18 reference pictures and accessibility
+  on a display and bus of its own -- with 17 reference pictures and accessibility
   trees, About's of an os-release and the zone's of the tests' own, so
   that the pictures hold on every machine and at every commit; the
   window opened at the first panel, Network answering and Network and

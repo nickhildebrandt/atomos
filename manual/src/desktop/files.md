@@ -45,9 +45,6 @@ another one or on a phone's screen:
   Alt+Left, Alt+Right, Shift+Ctrl+N, Ctrl+1 and Ctrl+2 still do what they
   did.
 
-The widths are counted in units that grow with the text size you set, so
-that large text moves them.
-
 ## Go to a place
 
 Choose a place in the sidebar, or open a folder from the view by

@@ -45,7 +45,6 @@ pub(crate) fn application_tests() -> Vec<Test> {
             translations_refused,
         ),
         Test::new("the_dark_style_is_drawn", dark),
-        Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_command_line_says_its_version", version),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new("the_mirrored_enumerations_are_the_schema_s", enumerations),
@@ -224,20 +223,6 @@ fn dark() {
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-}
-
-/// The high contrast style, the waveform's unplayed bars stronger.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    drawn_in("high-contrast");
-    settings.reset("high-contrast");
     drained();
 }
 

@@ -183,10 +183,12 @@ Upstream has no tests at all. The port writes them:
   source (`audiotestsrc is-live=true`) for the microphone and a silent sink
   for the speakers; the recorder's own tests make a recording through the
   real pipeline in each of the four profiles; reference pictures of the
-  empty page, the list, an expanded row and the narrow window, in English
-  and German, dark and high contrast; accessibility trees of those and of
-  the recorder, the delete question, the shortcuts dialog and the
-  preferences, the recorder's pictures left out as they would hold a live
+  empty page, the list, an expanded row and the narrow window, in English,
+  in German and in the dark style (upstream's high-contrast style is not
+  carried, because atomos offers no high-contrast style or text-size
+  setting: the owner, 2026-12-26, D-20261226-1638); accessibility trees of
+  those and of the recorder, the delete question, the shortcuts dialog and
+  the preferences, the recorder's pictures left out as they would hold a live
   waveform and a clock that never stand still; the empty page and the list
   at 360 by 294 (`tests/golden/empty/narrowest.png`,
   `tests/golden/list/narrowest.png`), their header compact -- Record its
@@ -204,8 +206,9 @@ Not written, and why: an oracle test of the model against upstream's
 the upstream line each holds, and Debian ships only 43.beta's compiled
 resource, whose functions differ from `main`'s (F20); a fuzz target of the
 recorder's states, which the model's property test drives through every
-sequence of commands; and a window test at 1.5 times the text size, which
-the Calculator has not either (R11.6).
+sequence of commands. No window test at a larger text size is made:
+atomos offers no text-size setting (the owner, 2026-12-26,
+D-20261226-1638).
 
 What waits for the standard of logging (decision 0256, M0.127), named in
 M12.93's note: the window test that sees the journal's line of a damaged
@@ -259,8 +262,9 @@ other language out, is the Calculator's (M12.7).
 - **The `window-size` and `window-position` keys**: nothing reads them.
 - **Upstream's own skip icons**: R10.3 (D7).
 - **The waveform's colours by `lookup_color()`**: they are the widget's
-  CSS colour; `AdwStyleManager:high-contrast` only makes the bars not yet
-  played less faint.
+  CSS colour, the bars not yet played fainter by one constant factor; the
+  less faint bars of the high-contrast style are not carried
+  (D-20261226-1638).
 
 Kept, unlike the plan: **`X-Purism-FormFactor`** in the desktop entry and
 the metainfo's form factor, as the Calculator keeps them -- they say the

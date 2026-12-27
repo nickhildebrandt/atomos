@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The top bar: the clock (example-based tests against gnome-desktop's
-//! format, finished as the shell's clock finishes it), the accessibility
-//! menu (each switch held to the style class it gives), and the power menu
-//! against logind played on the run's system bus (the oracle: what logind is
-//! asked, and that it is asked only for what it allows outright and the
-//! person confirmed).
+//! format, finished as the shell's clock finishes it) and the time the
+//! window's clock shows, and the power menu against logind played on the
+//! run's system bus (the oracle: what logind is asked, and that it is asked
+//! only for what it allows outright and the person confirmed).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -15,7 +14,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter::clock;
 use atomos_greeter::power::Act;
-use atomos_greeter::window::{GROUP, HIGH_CONTRAST, Journal, LARGE_TEXT, Window};
+use atomos_greeter::window::{GROUP, Journal, Window};
 use atomos_journal::Priority;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
@@ -29,8 +28,8 @@ pub(crate) fn top_bar_tests() -> Vec<Test> {
             the_clock_is_set_at_each_minute,
         ),
         Test::new(
-            "top_bar::larger_text_and_high_contrast_are_switched",
-            larger_text_and_high_contrast_are_switched,
+            "top_bar::the_window_shows_its_clock_s_time",
+            the_window_shows_its_clock_s_time,
         ),
         Test::new(
             "top_bar::only_what_logind_allows_is_offered",
@@ -103,21 +102,10 @@ fn window() -> Window {
     window
 }
 
-fn larger_text_and_high_contrast_are_switched() {
+/// The top bar's clock says the time of the clock the window follows.
+fn the_window_shows_its_clock_s_time() {
     let window = window();
     assert_eq!(window.clock_label().label(), "Dec 22\u{2002}09\u{2236}41");
-    for (action, class) in [("large-text", LARGE_TEXT), ("high-contrast", HIGH_CONTRAST)] {
-        let name = format!("{GROUP}.{action}");
-        assert!(!window.has_css_class(class));
-        WidgetExt::activate_action(&window, &name, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        drained();
-        assert!(window.has_css_class(class), "{action} on");
-        WidgetExt::activate_action(&window, &name, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        drained();
-        assert!(!window.has_css_class(class), "{action} off");
-    }
     window.destroy();
 }
 

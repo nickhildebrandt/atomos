@@ -33,15 +33,6 @@ msgstr "Diya tha, laso pot damde det. Ephong vi thu ik tha."
 msgid "Login Window"
 msgstr "Login Window"
 
-msgid "Accessibility"
-msgstr "Accessibility"
-
-msgid "Large Text"
-msgstr "Kethe amek"
-
-msgid "High Contrast"
-msgstr ""
-
 msgid "Power Off"
 msgstr "Pamep"
 

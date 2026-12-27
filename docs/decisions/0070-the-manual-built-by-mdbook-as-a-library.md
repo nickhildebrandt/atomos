@@ -6,7 +6,8 @@ design (atomos-coordination `research/user-documentation.md`, its toolchain
 decided by the coordinator); the licence exception it needs waits for Q-407
 · **Paragraphs:** §4, §5, §8, §8a, §11 · **Amended by:**
 [0087](0087-the-documentation-explains-the-principles.md);
-[0200](0200-the-ci-in-rust.md)
+[0200](0200-the-ci-in-rust.md); the owner's D-20261226-1638 (2026-12-27:
+no colour held to a ratio)
 
 > **Amended 2026-12-20** (reconciliation R-50): **Q-407 is answered** --
 > (a), by the owner's voice, 2026-12-13: mdBook builds the manual, and the
@@ -116,7 +117,13 @@ build is what the lock list pins, nothing besides.
   build and holds every correction to applying and to being needed, and
   every pair of each theme to its ratio; `ci/manual-layout.py` holds the
   same in a browser (CONTRIBUTING §8a). The highlighting has no variables
-  and keeps two measured shortfalls, named in roadmap M14.37.
+  and keeps two measured shortfalls, named in roadmap M14.37. *Amended
+  2026-12-27* (the owner, voice, 2026-12-26 16:38, D-20261226-1638:
+  nothing for blind, deaf or otherwise disabled people is built, planned
+  or tested; roadmap M22.630): no colour is measured against what it is
+  read on. The corrections stay the manual's look, and `check` holds each
+  to applying alone (`theme.rs`, which was `contrast.rs`); neither it nor
+  `ci/manual-layout.py` measures a ratio.
 
 ### The manual pages: one generator
 

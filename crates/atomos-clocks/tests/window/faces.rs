@@ -44,7 +44,6 @@ pub(crate) fn face_tests() -> Vec<Test> {
         test("the_window_s_size_and_state_are_kept", size_kept),
         test("the_clock_format_follows_the_desktop", clock_format),
         test("the_dark_style_is_drawn", dark),
-        test("the_high_contrast_style_is_drawn_bold", high_contrast),
         test("the_window_speaks_german", german),
         test("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         test("the_mirrored_enumeration_is_the_schema_s", enumerations),
@@ -436,14 +435,9 @@ fn drawn_in(topic: &str) {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     bus_drained();
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let classes = window.css_classes();
     window.destroy();
     picture::compare(&drawn, &golden(topic, "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(
-        classes.iter().any(|class| class == "high-contrast"),
-        topic == "high-contrast"
-    );
 }
 
 /// The dark style's rules are on while it is.
@@ -456,91 +450,6 @@ fn dark() {
     styles.set_color_scheme(adw::ColorScheme::Default);
     bus_drained();
     assert!(!styles.is_dark());
-}
-
-/// The tests that run after every other: GTK, its text scaled once, draws
-/// text a little differently even after it is scaled back.
-pub(crate) fn last_tests() -> Vec<Test> {
-    vec![test(
-        "large_text_is_neither_cut_off_nor_outside",
-        large_text,
-    )]
-}
-
-/// GTK's text scaled by one and a half, as the desktop's large text sets
-/// it (GTK, without a portal under the test's compositor, does not follow
-/// the desktop's `text-scaling-factor` here): on every face no label is cut short, ellipsized or drawn outside
-/// the window, unless a list scrolls it.
-fn large_text() {
-    let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
-    let gtk_settings = gtk::Settings::for_display(&display);
-    gtk_settings.set_gtk_xft_dpi(LARGE_TEXT_DPI);
-    bus_drained();
-    for face in Panel::ALL {
-        let window = window_with(&clock(), &with_clocks(face.word()));
-        if face == Panel::World {
-            looks(&window, "large-text");
-        }
-        let cut: Vec<String> = descendants(window.upcast_ref())
-            .iter()
-            .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
-            .filter(|label| label.is_drawable() && !label.text().is_empty())
-            .filter(|label| cut_off(&window, label))
-            .map(|label| label.text().to_string())
-            .collect();
-        assert!(cut.is_empty(), "{}: cut off at 1.5: {cut:?}", face.word());
-        window.destroy();
-    }
-    // GTK's own, "-1"; it draws text a little differently after, which
-    // is why this test runs last.
-    gtk_settings.set_gtk_xft_dpi(-1);
-    bus_drained();
-}
-
-/// GTK's dots per inch, in 1024ths, of text scaled by one and a half.
-const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
-
-/// Whether a label is drawn narrower than its text, ellipsized, or outside
-/// the window where no list scrolls it into view.
-fn cut_off(window: &Window, label: &gtk::Label) -> bool {
-    let Some(bounds) = label.compute_bounds(window) else {
-        return true;
-    };
-    // The bounds are the label's border box; its measure has its margins
-    // too. A label given less height than it needs GTK warns of itself.
-    let (wide, ..) = label.measure(gtk::Orientation::Horizontal, -1);
-    let wide = wide - label.margin_start() - label.margin_end();
-    if f64::from(bounds.width()) < f64::from(wide) || label.layout().is_ellipsized() {
-        return true;
-    }
-    if label.ancestor(gtk::ScrolledWindow::static_type()).is_some() {
-        return false;
-    }
-    let (width, height) = (f64::from(window.width()), f64::from(window.height()));
-    bounds.x() < 0.0
-        || bounds.y() < 0.0
-        || f64::from(bounds.x() + bounds.width()) > width
-        || f64::from(bounds.y() + bounds.height()) > height
-}
-
-/// The high contrast style's rules are on while it is, the world clocks'
-/// times bold.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    bus_drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    drawn_in("high-contrast");
-    // The window follows the style while it is open.
-    let window = window("world");
-    assert!(window.has_css_class("high-contrast"));
-    settings.reset("high-contrast");
-    bus_drained();
-    assert!(!window.has_css_class("high-contrast"));
-    window.destroy();
 }
 
 /// The window in German: its picture and its tree.

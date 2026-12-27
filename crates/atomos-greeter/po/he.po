@@ -33,15 +33,6 @@ msgstr "פעולה זו לא הצליחה, נא לנסות שוב. עמך הסל
 msgid "Login Window"
 msgstr "חלון כניסה"
 
-msgid "Accessibility"
-msgstr "נגישות"
-
-msgid "Large Text"
-msgstr "טקסט גדול"
-
-msgid "High Contrast"
-msgstr "ניגודיות גבוהה"
-
 msgid "Power Off"
 msgstr "כיבוי"
 

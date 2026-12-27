@@ -33,15 +33,6 @@ msgstr "Desculpe, iso non funcionou. Ténteo de novo."
 msgid "Login Window"
 msgstr "Xanela de inicio de sesión"
 
-msgid "Accessibility"
-msgstr "Accesibilidade"
-
-msgid "Large Text"
-msgstr "Texto grande"
-
-msgid "High Contrast"
-msgstr "Contraste alto"
-
 msgid "Power Off"
 msgstr "Apagar"
 

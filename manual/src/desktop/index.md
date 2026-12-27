@@ -141,9 +141,9 @@ setting, every change happens at once.
 
 ## The look comes from the system
 
-The colour scheme, light or dark, the high-contrast style and the accent
-colour are the system's settings. Every app follows them as they change,
-and no app has a setting of its own for them.
+The colour scheme, light or dark, and the accent colour are the system's
+settings. Every app follows them as they change, and no app has a setting
+of its own for them.
 
 ## Related
 

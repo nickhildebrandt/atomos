@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Ventana d'aniciu de sesión"
 
-msgid "Accessibility"
-msgstr ""
-
-msgid "Large Text"
-msgstr "Testu grande"
-
-msgid "High Contrast"
-msgstr "Contraste altu"
-
 msgid "Power Off"
 msgstr ""
 

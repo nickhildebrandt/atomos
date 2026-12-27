@@ -28,15 +28,6 @@ msgstr ""
 msgid "Login Window"
 msgstr ""
 
-msgid "Accessibility"
-msgstr ""
-
-msgid "Large Text"
-msgstr ""
-
-msgid "High Contrast"
-msgstr ""
-
 msgid "Power Off"
 msgstr ""
 
