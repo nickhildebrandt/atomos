@@ -17,7 +17,9 @@ use std::time::SystemTime;
 use atomos_cryptography::tls::{self, Server, Uninterrupted};
 use atomos_https::policy;
 use atomos_kubernetes::{Client, Error, MOST_ANSWERED};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
 
 /// A request as the test's server heard it: its head and its body.
@@ -76,9 +78,9 @@ fn serve(
     server: &Issued,
     clients: &str,
     answers: Vec<Option<(u16, Vec<u8>)>>,
-) -> (SocketAddr, Receiver<Heard>) {
+) -> (Port, Receiver<Heard>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let address = listener.local_addr().expect("its port");
+    let port = Port::of_listener(&listener).expect("its port");
     let server = Server::presenting_and_asking(
         server.certificate().as_bytes(),
         server.key().expose_secret().as_bytes(),
@@ -115,7 +117,7 @@ fn serve(
             stream.close();
         }
     });
-    (address, heard)
+    (port, heard)
 }
 
 /// A request's head and body, read from `stream`.
@@ -157,17 +159,15 @@ const LEASE: &[u8] = br#"{"kind":"Lease","apiVersion":"coordination.k8s.io/v1","
 #[test]
 fn an_object_is_read_and_written_over_mutual_tls_with_the_api_s_media_type() {
     let authorities = authorities();
-    let (address, heard) = serve(
+    let (port, heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec())), Some((200, LEASE.to_vec()))],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, port.address());
     let path = "/apis/coordination.k8s.io/v1/namespaces/shop/leases/db";
     assert_eq!(client.get(path).expect("read"), LEASE);
-    let request = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("heard");
+    let request = waited::received(&heard, Timeout::Answer).expect("heard");
     assert!(
         request
             .head
@@ -184,9 +184,7 @@ fn an_object_is_read_and_written_over_mutual_tls_with_the_api_s_media_type() {
         request.head
     );
     assert_eq!(client.replace(path, LEASE).expect("written"), LEASE);
-    let request = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("heard");
+    let request = waited::received(&heard, Timeout::Answer).expect("heard");
     assert!(
         request
             .head
@@ -212,7 +210,7 @@ fn an_object_is_read_and_written_over_mutual_tls_with_the_api_s_media_type() {
 fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
     let authorities = authorities();
     let conflict = br#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"the object has been modified","reason":"Conflict","code":409}"#;
-    let (address, _heard) = serve(
+    let (port, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![
@@ -221,7 +219,7 @@ fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
             Some((307, Vec::new())),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, port.address());
     let refused = client.replace("/x", b"{}").expect_err("refused");
     assert!(refused.conflict(), "{refused:?}");
     assert_eq!(
@@ -243,7 +241,7 @@ fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
 fn an_answer_past_its_bound_in_time_or_size_is_none() {
     let authorities = authorities();
     let longest = usize::try_from(MOST_ANSWERED).expect("a length");
-    let (address, _heard) = serve(
+    let (port, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![
@@ -252,7 +250,7 @@ fn an_answer_past_its_bound_in_time_or_size_is_none() {
             Some((200, vec![b' '; longest])),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, port.address());
     assert!(matches!(client.get("/slow"), Err(Error::Unanswered(_))));
     assert!(matches!(client.get("/long"), Err(Error::Unread(_))));
     assert_eq!(client.get("/longest").expect("read").len(), longest);
@@ -269,12 +267,12 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     let stranger = self::authorities();
     // A server that would take the client, certified by another authority
     // than the one the client trusts: the client refuses it.
-    let (address, heard) = serve(
+    let (port, heard) = serve(
         &stranger.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec()))],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, port.address());
     let refused = client.get("/x").expect_err("refused");
     // The client's own verdict on the server's chain, in OpenSSL's words:
     // no root it trusts issued it.
@@ -295,14 +293,14 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     assert!(heard.try_recv().is_err(), "the server heard a request");
     // The server asks for the cluster's clients alone: a user another
     // cluster's authority issued is refused at the handshake.
-    let (address, _heard) = serve(
+    let (port, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec()))],
     );
     let foreign = Client::new(
         policy::CLUSTER,
-        &format!("https://localhost:{}", address.port()),
+        &format!("https://localhost:{}", port.number()),
         &authorities.servers,
         &stranger.client,
     )
