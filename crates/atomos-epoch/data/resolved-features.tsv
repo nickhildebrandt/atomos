@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	1f4117c5f9c9b3f9
+inputs	33089f0d6bb6268b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -150,6 +150,7 @@ workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-http 0.1.0	-
 workspace	atomos-http-agent 0.1.0	-
 workspace	atomos-https 0.1.0	-
+workspace	atomos-icon-pack 0.1.0	-
 workspace	atomos-identity 0.1.0	-
 workspace	atomos-image 0.1.0	-
 workspace	atomos-image-names 0.1.0	-
@@ -857,6 +858,7 @@ workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-http 0.1.0	-
 workspace-tests	atomos-http-agent 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
+workspace-tests	atomos-icon-pack 0.1.0	-
 workspace-tests	atomos-identity 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-names 0.1.0	-
@@ -1534,6 +1536,7 @@ release	atomos-hexadecimal 0.1.0	-
 release	atomos-http 0.1.0	-
 release	atomos-http-agent 0.1.0	-
 release	atomos-https 0.1.0	-
+release	atomos-icon-pack 0.1.0	-
 release	atomos-image 0.1.0	-
 release	atomos-image-names 0.1.0	-
 release	atomos-ingress 0.1.0	-
@@ -2245,6 +2248,7 @@ atomos-manual-build	alloc-no-stdlib 3.0.0	-
 atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
+atomos-manual-build	arrayvec 0.7.9	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-app-id 0.1.0	-
 atomos-manual-build	atomos-app-profile 0.1.0	-
@@ -2311,6 +2315,7 @@ atomos-manual-build	atomos-hexadecimal 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-http-agent 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
+atomos-manual-build	atomos-icon-pack 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
@@ -2496,6 +2501,7 @@ atomos-manual-build	itoa 1.0.18	-
 atomos-manual-build	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-manual-build	jiff-core 1.1.1	alloc,std
 atomos-manual-build	jobserver 0.1.35	-
+atomos-manual-build	kurbo 0.13.2	std
 atomos-manual-build	libc 0.2.192	default,std
 atomos-manual-build	liblzma 0.4.8	bindgen,default
 atomos-manual-build	liblzma-sys 0.4.9	bindgen
@@ -2543,6 +2549,7 @@ atomos-manual-build	picky-asn1-x509 0.15.6	-
 atomos-manual-build	pin-project-lite 0.2.19	-
 atomos-manual-build	pkg-config 0.3.34	-
 atomos-manual-build	png 0.18.1	-
+atomos-manual-build	polycool 0.4.0	std
 atomos-manual-build	precomputed-hash 0.1.1	-
 atomos-manual-build	prettyplease 0.3.0	-
 atomos-manual-build	proc-macro2 1.0.107	default,proc-macro

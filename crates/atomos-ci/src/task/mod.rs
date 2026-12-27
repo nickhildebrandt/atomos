@@ -145,9 +145,9 @@
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-//!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
-//!   the product the driver does not.
+//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`,
+//!   `intrusion-rules ...` and `icons ...` -- handed to `atomos-manual-build`,
+//!   which links the product the driver does not.
 
 mod claims;
 mod readiness;
@@ -334,7 +334,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
         "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
+        | "sysroot" | "rust" | "intrusion-rules" | "icons" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
             output.answer(&usage());
             ExitCode::SUCCESS
@@ -2786,9 +2786,9 @@ pub fn drivers(
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-/// and `intrusion-rules ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
+/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`,
+/// `intrusion-rules ...` and `icons ...`, handed to their program in the product's own
+/// debug profile, beside the crates it links.
 fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     handed(&crate::sysroot::handed(Path::new("."), &arguments), output)

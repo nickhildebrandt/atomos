@@ -192,13 +192,13 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    and the release set, written or held to the programs' table\n\
     \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot-check)\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ..., sysroot lay|pin, rust ..., intrusion-rules ...\n\
+    \x20 compliance ..., sysroot lay|pin, rust ..., intrusion-rules ..., icons ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
     \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
     \x20                    the Grundschutz++ catalogue's pin, the sysroot laid or\n\
     \x20                    pinned, a release of Rust's verified by its signed\n\
-    \x20                    manifest and the pinned ET Open rule set\n\
-    \x20                    (atomos-manual-build)\n\
+    \x20                    manifest, the pinned ET Open rule set and the icon\n\
+    \x20                    theme the icon pack is drawn from (atomos-manual-build)\n\
     \x20 generate [--check | --settled] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
