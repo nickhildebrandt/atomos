@@ -165,9 +165,9 @@ pub const OTHER_SERVERS: &[OtherServer] = &[
     OtherServer {
         package: "bluez-alsa-utils",
         is: "BlueALSA's daemon, a Bluetooth audio server of its own beside PipeWire's",
-        instead: "PipeWire's own Bluetooth audio, libspa-0.2-bluetooth, serves Bluetooth \
-                  headsets: name `bluetooth` beside `audio` in the machine's `hardware`, and \
-                  atomos lays it",
+        instead: "no Bluetooth audio is served: atomos 1.0 carries no Bluetooth (decision 0406), \
+                  and PipeWire's own Bluetooth audio, libspa-0.2-bluetooth, is the one it would \
+                  take",
         layer: None,
     },
     OtherServer {
