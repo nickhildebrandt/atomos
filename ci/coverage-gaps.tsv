@@ -19,18 +19,13 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	50
 crates/atomos-cli/src/reading.rs	8
-crates/atomos-cli/src/testing/booting.rs	387
-crates/atomos-cli/src/testing/breaking.rs	174
-crates/atomos-cli/src/testing/building.rs	44
-crates/atomos-cli/src/testing/disturbing.rs	190
-crates/atomos-cli/src/testing/handing.rs	90
-crates/atomos-cli/src/testing/mod.rs	101
-crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	48
-crates/atomos-cli/src/testing/report.rs	2
-crates/atomos-cli/src/testing/running.rs	143
-crates/atomos-cli/src/testing/switch.rs	8
-crates/atomos-cli/src/testing/telling.rs	47
+crates/atomos-cli/src/testing/booting.rs	387	open: M0.496, until 2027-01-31: the first boot of an image and its prober, its neighbours started on their wires and the floods counted, as `atomos test` starts each machine -- behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
+crates/atomos-cli/src/testing/breaking.rs	103	open: M0.496, until 2027-01-31: the breaking boot as `atomos test` starts it (`broken_by`, the prober standing on its wires), behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's); a claim that holds while broken or does not hold again, which only its patience of 10 s or 45 s ends; and an answer the prober's own filter never lets through
+crates/atomos-cli/src/testing/building.rs	44	open: M0.496, until 2027-01-31: the test image and the prober built from a project, which only a finished build reaches: measured by the QEMU tests, for the machines' list (Q-708)
+crates/atomos-cli/src/testing/disturbing.rs	190	open: M0.496, until 2027-01-31: each disturbance run against a QMP stand-in, its waits (LIVED, GONE, SILENT) behind M0.414's clock seam
+crates/atomos-cli/src/testing/mod.rs	101	open: M0.496, until 2027-01-31: `atomos test` of a configuration or a project end to end, which only a finished build reaches: measured by the QEMU tests, for the machines' list (Q-708)
+crates/atomos-cli/src/testing/qemu.rs	48	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
+crates/atomos-cli/src/testing/running.rs	143	open: M0.496, until 2027-01-31: a whole run of an image, its first boot and its breaking boot, behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
@@ -94,7 +89,7 @@ crates/atomos-output/src/lib.rs	10
 crates/atomos-output/src/route.rs	11
 crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	1
-crates/atomos-qemu/src/monitor.rs	2
+crates/atomos-qemu/src/monitor.rs	2	open: M0.496, until 2027-01-31: a socket whose read bound cannot be set or that cannot be cloned, which no socket a test makes refuses
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
 crates/atomos-testd/src/answer/mod.rs	59
@@ -123,9 +118,7 @@ crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	134
 crates/atomos-testd/src/tls.rs	12
-crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	59
-crates/atomos-testkit/src/screen.rs	1
+crates/atomos-testkit/src/qemu/mod.rs	59	open: M0.496, until 2027-01-31: the harness's boot of a machine under QEMU, which only the QEMU tests reach: measured by them, for the machines' list (Q-708)
 crates/atomos-tui/src/lib.rs	29
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3

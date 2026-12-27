@@ -1275,7 +1275,7 @@ pub(super) mod tests {
 
     /// A machine running in `at`, saying what it says to `serial`: a
     /// process stands for QEMU, another for its TPM.
-    fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
+    pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
         Running {
             name: "gw".to_owned(),
             directory: Directory::open(at).expect("the run's directory"),
@@ -1293,6 +1293,44 @@ pub(super) mod tests {
             staged: false,
             secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         }
+    }
+
+    /// A machine running in `at` whose daemon answers each line said to it
+    /// on its line with the line `answers` makes of it. The daemon's thread
+    /// gives back every line it heard once the machine is gone -- the test
+    /// said at least one line to it, or the thread waits on its line still.
+    pub(in crate::testing) fn answering_on_a_stand_in(
+        at: &Path,
+        mut answers: impl FnMut(&str) -> String + Send + 'static,
+    ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{BufRead as _, Write as _};
+        let socket = at.join("gw.asked.sock");
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, BOOTED).expect("written");
+        let directory = Directory::open(at).expect("the run's directory");
+        let listener =
+            std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
+                .expect("the line");
+        let daemon = {
+            let serial = serial.clone();
+            std::thread::spawn(move || {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut heard = Vec::new();
+                for line in std::io::BufReader::new(stream).lines() {
+                    let line = line.expect("a line");
+                    let mut log = std::fs::OpenOptions::new()
+                        .append(true)
+                        .open(&serial)
+                        .expect("the log");
+                    writeln!(log, "{}", answers(&line)).expect("written");
+                    heard.push(line);
+                }
+                heard
+            })
+        };
+        let mut running = running_on_a_stand_in(at, serial);
+        running.asked = Some((socket, None));
+        (running, daemon)
     }
 
     #[test]
@@ -1313,7 +1351,8 @@ pub(super) mod tests {
     /// A boot as a test image's serial line begins it: the kernel's banner,
     /// its verdict of Secure Boot -- what every boot is held to say
     /// ([`super::Running::said`]) -- and a line of its own.
-    const BOOTED: &str = "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
+    pub(in crate::testing) const BOOTED: &str =
+        "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
 
     /// The firmware the tests' machines start in.
     static FIRMWARE: super::Firmware = super::Firmware::enforcing_unread(Vec::new());
@@ -1332,7 +1371,7 @@ pub(super) mod tests {
     }
 
     /// A machine called `gw` with nothing but its disk, in 1.5 GiB.
-    fn gateway(firmware: &super::Firmware) -> Machine<'_> {
+    pub(in crate::testing) fn gateway(firmware: &super::Firmware) -> Machine<'_> {
         Machine {
             name: "gw",
             disk: Path::new("/run/gw,1.disk.qcow2"),

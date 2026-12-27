@@ -116,12 +116,12 @@ pub(crate) fn wires_beside(
         };
         let card = match placed {
             Placed::Anywhere => socket.clone(),
-            Placed::Slot(_) => fresh(taken, 0xa0),
+            Placed::Slot(_) => fresh(taken, 0xa0)?,
         };
         wires.push(Wire {
             placed,
             card,
-            prober: fresh(taken, 0xa1),
+            prober: fresh(taken, 0xa1)?,
             carries: vec![(network.clone(), binding.tagged)],
         });
         sockets.push(socket);
@@ -203,17 +203,18 @@ pub(crate) fn segments(
                     }
                 }
             }
-            if !segments.iter().any(|segment| segment.name == name) {
+            // The one segment of the name: found, or added last.
+            let found = segments.iter().position(|segment| segment.name == name);
+            let one = found.unwrap_or_else(|| {
                 segments.push(Segment {
                     name: name.clone(),
                     carries: Vec::new(),
                     ports: Vec::new(),
                     prober: String::new(),
                 });
-            }
-            let Some(segment) = segments.iter_mut().find(|segment| segment.name == name) else {
-                continue;
-            };
+                segments.len() - 1
+            });
+            let segment = &mut segments[one];
             segment.ports.push((index, at));
             for carried in &wire.carries {
                 if !segment.carries.contains(carried) {
@@ -223,7 +224,7 @@ pub(crate) fn segments(
         }
     }
     for segment in &mut segments {
-        segment.prober = fresh(taken, 0xa1);
+        segment.prober = fresh(taken, 0xa1)?;
     }
     Ok(segments)
 }
@@ -280,11 +281,11 @@ pub(crate) fn radios(
                      radio's hardware address to test it"
                 ));
             }
-            let wire = fresh(&mut taken, 0xa2);
+            let wire = fresh(&mut taken, 0xa2)?;
             wires.push(Wire {
                 placed: Placed::Anywhere,
                 card: wire.clone(),
-                prober: fresh(&mut taken, 0xa1),
+                prober: fresh(&mut taken, 0xa1)?,
                 carries: vec![(network.clone(), false)],
             });
             Ok(Aerial {
@@ -490,14 +491,27 @@ fn slot(socket: &str) -> Option<u8> {
 }
 
 /// A hardware address of this command's own, in QEMU's locally administered
-/// range and with `kind` saying whose card it is, that no card has yet.
-fn fresh(taken: &mut Vec<String>, kind: u8) -> String {
-    let address = (0..=u8::MAX)
-        .map(|index| format!("52:54:00:{kind:02x}:00:{index:02x}"))
-        .find(|address| !taken.contains(address))
-        .unwrap_or_else(|| format!("52:54:00:{kind:02x}:01:00"));
+/// range and with `kind` saying whose card it is, that no card has yet: the
+/// first of the 65,536 its last two bytes number, taken once given.
+///
+/// # Errors
+///
+/// Every address of `kind` is taken.
+fn fresh(taken: &mut Vec<String>, kind: u8) -> Result<String, String> {
+    let held: std::collections::BTreeSet<&str> = taken.iter().map(String::as_str).collect();
+    let free = (0..=u16::MAX)
+        .map(|index| {
+            let [high, low] = index.to_be_bytes();
+            format!("52:54:00:{kind:02x}:{high:02x}:{low:02x}")
+        })
+        .find(|address| !held.contains(address.as_str()));
+    let Some(address) = free else {
+        return Err(format!(
+            "every one of the 65,536 hardware addresses of kind {kind:02x} is taken"
+        ));
+    };
     taken.push(address.clone());
-    address
+    Ok(address)
 }
 
 #[cfg(test)]
@@ -505,7 +519,7 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, at_least, for_the_prober, memory, networks, radios, segments, wires,
+        Placed, World, at_least, for_the_prober, fresh, memory, networks, radios, segments, wires,
         wires_beside, world,
     };
 
@@ -809,6 +823,8 @@ mod tests {
             // Q35's ISA bridge, where a machine on enrolled firmware has it.
             "pci-0000:00:1f.0",
             "pci-0000:00:1g.0",
+            // A device of three digits, which the first bus has none of.
+            "pci-0000:00:010.0",
         ] {
             let why = refused(&[bound("lan", Some(socket), false)]);
             assert!(
@@ -955,5 +971,38 @@ mod tests {
             .get(),
             system + 1
         );
+    }
+
+    #[test]
+    fn a_fresh_address_is_one_no_card_has_past_a_full_block_too_and_none_when_all_are_taken() {
+        // Technique: boundary value over `fresh` -- a block of 256 full, and
+        // all 65,536 of a kind. Oracle: its contract -- an address of
+        // `kind` no card has, taken once given, so that no two calls give
+        // the same; none where every one is taken.
+        let mut taken = vec!["52:54:00:a0:00:00".to_owned()];
+        assert_eq!(fresh(&mut taken, 0xa0).as_deref(), Ok("52:54:00:a0:00:01"));
+        assert_eq!(fresh(&mut taken, 0xa1).as_deref(), Ok("52:54:00:a1:00:00"));
+        assert_eq!(taken.len(), 3);
+        let mut full: Vec<String> = (0..=u8::MAX)
+            .map(|index| format!("52:54:00:a2:00:{index:02x}"))
+            .collect();
+        let first = fresh(&mut full, 0xa2).expect("one free");
+        let second = fresh(&mut full, 0xa2).expect("one free");
+        assert_eq!(
+            (first.as_str(), second.as_str()),
+            ("52:54:00:a2:01:00", "52:54:00:a2:01:01")
+        );
+        assert_eq!(full.len(), 258);
+        let mut every: Vec<String> = (0..=u16::MAX)
+            .map(|index| {
+                let [high, low] = index.to_be_bytes();
+                format!("52:54:00:a3:{high:02x}:{low:02x}")
+            })
+            .collect();
+        assert_eq!(
+            fresh(&mut every, 0xa3),
+            Err("every one of the 65,536 hardware addresses of kind a3 is taken".to_owned())
+        );
+        assert_eq!(every.len(), 65_536, "nothing taken");
     }
 }

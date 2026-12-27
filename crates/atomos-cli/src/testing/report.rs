@@ -288,7 +288,7 @@ pub(crate) fn left_to_the_attack_round(said: &str) -> BTreeSet<String> {
 pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
         .filter_map(|line| answered(line, speaker))
-        .filter(|claim| claim.answer == Answer::Held)
+        .filter(|claim| claim.given == Given::Held)
         .map(|claim| (claim.id, claim.origin))
         .collect()
 }
@@ -331,20 +331,45 @@ pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
     by_id.into_values().collect()
 }
 
+/// What a daemon's answer gives a claim it asked: never that nobody asked
+/// it, which no answer says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Given {
+    /// It holds.
+    Held,
+    /// It does not, and why.
+    Failed(String),
+    /// It is about what is not built, and what.
+    Unbuilt(String),
+}
+
+/// A claim as one line of a daemon's answers it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Answered {
+    pub(crate) id: String,
+    /// The declaration it came from: a field and a line, or `-` for none.
+    pub(crate) origin: String,
+    pub(crate) given: Given,
+    /// The line it was answered by.
+    pub(crate) said: Line,
+}
+
 /// The answer one line of `speaker`'s gives a claim, as it arrives: none for
 /// a line that is no answer, or says the claim is asked elsewhere -- the
 /// prober answers that one.
-pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
+pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
     let said = one(line, speaker)?;
-    let answer = match said.verdict {
-        Verdict::Ok => Answer::Held,
-        Verdict::Failed => Answer::Failed(said.reason.clone()),
-        Verdict::Unbuilt => Answer::Unbuilt(said.reason.clone()),
+    let given = match said.verdict {
+        Verdict::Ok => Given::Held,
+        Verdict::Failed => Given::Failed(said.reason.clone()),
+        Verdict::Unbuilt => Given::Unbuilt(said.reason.clone()),
         Verdict::Elsewhere => return None,
     };
-    Some(Claim {
-        said: Some(Box::new(said.clone())),
-        ..Claim::new(&said.id, &said.origin, answer)
+    Some(Answered {
+        id: said.id.clone(),
+        origin: said.origin.clone(),
+        given,
+        said,
     })
 }
 
@@ -356,8 +381,8 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::{
-        Answer, Broken, BrokenClaim, answered, answers, broken, broken_line, could_not, done,
-        every_broken, held, left_to_the_prober, summed_up, tests_in,
+        Answer, Broken, BrokenClaim, Given, answered, answers, broken, broken_line, could_not,
+        done, every_broken, held, left_to_the_prober, summed_up, tests_in,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
@@ -597,21 +622,25 @@ mod tests {
         )
         .expect("an answer");
         assert_eq!(
-            (claim.id.as_str(), claim.origin.as_str(), &claim.answer),
+            (claim.id.as_str(), claim.origin.as_str(), &claim.given),
             (
                 "dns:reaches/9.9.9.9",
                 "dns.upstream:12",
-                &Answer::Failed("nothing matched".to_owned())
+                &Given::Failed("nothing matched".to_owned())
             )
         );
         assert_eq!(
-            claim.said.map(|line| line.speaker),
-            Some(Speaker::Machine),
+            claim.said.speaker,
+            Speaker::Machine,
             "the line it came from, kept"
         );
         assert_eq!(
-            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.answer),
-            Some(Answer::Held)
+            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.given),
+            Some(Given::Held)
+        );
+        assert_eq!(
+            said("TESTD unbuilt vault:sealed [vault.unlock:-]\tno TPM").map(|claim| claim.given),
+            Some(Given::Unbuilt("no TPM".to_owned()))
         );
         assert_eq!(
             said("TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a network"),
@@ -625,8 +654,8 @@ mod tests {
                 "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
                 Speaker::Prober
             )
-            .map(|claim| claim.answer),
-            Some(Answer::Held)
+            .map(|claim| claim.given),
+            Some(Given::Held)
         );
     }
 
@@ -694,6 +723,27 @@ mod tests {
             !summed_up(&said, "TESTD "),
             "the breaking run's summary is not the answers'"
         );
+        // A word the specification does not show is no claim's line.
+        assert_eq!(
+            broken("TESTD broken mended dns:forwards [dns.upstream:12]\tagain"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_claim_whose_line_ends_at_its_origin_has_no_kind_and_is_answered_as_any() {
+        // Technique: boundary value over the claims file's fields; oracle:
+        // docs/boot/testd.md's claim line -- the kind is the fourth field,
+        // and a line of three carries none, still answered by the image.
+        let claims = answers(
+            "system:hostname/live\t4\thostname:4\n",
+            (IMAGE, PROBER),
+            (&BTreeMap::new(), &BTreeMap::new()),
+        );
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0].kind, None);
+        assert_eq!(claims[0].origin, "hostname:4");
+        assert_eq!(claims[0].answer, Answer::Held);
     }
 
     #[test]
