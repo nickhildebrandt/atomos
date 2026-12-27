@@ -146,7 +146,10 @@ pub(crate) struct Acknowledged {
 /// in the file whose line raises it: the machine's, or the project's. Every
 /// finding of each identifier, where an entry raises one for each of
 /// several subjects: one acknowledged, its siblings held still, would be
-/// refused as none acknowledged is.
+/// refused as none acknowledged is. A project's file that acknowledges a
+/// finding already -- handed over from an earlier build of the same
+/// project, as `one_project` hands it -- is left as it is: a finding
+/// acknowledged twice is refused, as `atomos validate` refuses it.
 ///
 /// # Panics
 ///
@@ -166,6 +169,9 @@ pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
         assert!(!raised.is_empty(), "{file} raises no {}", one.warning);
         for warning in raised {
             let into = if atomos_config::warnings::of_the_project(&config, &warning) {
+                if atomos_config::warnings::acknowledgement(&config, &warning).is_some() {
+                    continue;
+                }
                 project.clone()
             } else {
                 path.clone()

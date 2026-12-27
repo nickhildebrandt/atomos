@@ -99,11 +99,11 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  454                                                                                │
-│ Build steps   39                                                                                 │
+│ Expectations  458                                                                                │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
-│ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
-│               at installation, and by the machine itself again at its first start                │
+│ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
+│               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name     gw01                            because its name in the project, line 47           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
@@ -126,8 +126,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
 │ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
 │ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
-│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org             │
+│ snapshot.debian.org, static.crates.io, sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com,    │
+│ www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org                                                │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -156,6 +156,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               image's kernel                  compiles the OpenZFS release this atomos pins,     │
 │                                               once per kernel, and signs its module with the     │
 │                                               machine's Secure Boot db key                       │
+│ redundancy    the pool system survives 1 of   because `survives` is atomos's standard where it   │
+│               its 2 disk(s): a 2-way mirror   is not written (Q-509, decision 0100): the table   │
+│                                               says 1 (a mirror)                                  │
 │ journal       kept on the pool system, a      because it is the pool that holds the machine's    │
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds; the journal │
@@ -225,6 +228,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; examples/office/atomos.project.yaml lists no administrator yet: `atomos admin init examples/office/atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
+warning[unlock-key-without-escrow] acknowledged: remove when copying: `atomos init` makes your project's recovery key
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
@@ -318,18 +322,18 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             runs                   2 copies (line 151)                             │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 146)                      │
+│                                                  nothing runs it (line 149)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 146)                                │
+│                                                  limit (line 149)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  146)                                            │
+│                                                  149)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 134)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 137)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -339,7 +343,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 146)                           │
+│                        (examples/studio/atomos.project.yaml, line 149)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```

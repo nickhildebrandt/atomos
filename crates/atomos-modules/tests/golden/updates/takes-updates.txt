@@ -27,7 +27,7 @@ give	atomos-update-receive@.service	receiver.key	receiver_gw
 # Written by atomos: updates: the entries that keep the workloads' data, each one a newer version no longer keeps a deletion the velocity brake counts.
 # Changes here are replaced on the next build; change the configuration instead.
 == /etc/atomos/recovery  file, 0644, 0:0
-# Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
+# Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own, and the key atomos Setup escrows the machine's own key to.
 # Changes here are replaced on the next build; change the configuration instead.
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi
 == /etc/atomos/update  file, 0644, 0:0

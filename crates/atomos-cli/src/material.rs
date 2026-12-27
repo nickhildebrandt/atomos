@@ -104,13 +104,17 @@ pub(crate) const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
 
 /// The Secure Boot db key and its certificate (Q-137): `secure-boot-db.key`
 /// read as every private key here is, `secure-boot-db.crt` beside it. Every
-/// project has them -- `atomos init` makes them -- and nothing is built or
-/// started without them (Q-405, decision 0063).
+/// project has them, and nothing is built or started without them (Q-405,
+/// decision 0063): where the key is not there, `made_by` says what makes
+/// it -- for a build, [`crate::key::secure_boot_db_made_by`].
 ///
 /// # Errors
 ///
 /// If either is not there, or the key cannot be trusted or read.
-pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Error> {
+pub(crate) fn secure_boot(
+    directory: &Path,
+    made_by: impl FnOnce() -> String,
+) -> Result<(SecretString, String), Error> {
     let (key, certificate) = (
         directory.join(SECURE_BOOT_KEY),
         directory.join(SECURE_BOOT_CERTIFICATE),
@@ -118,11 +122,10 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Er
     let Some(contents) = private(&key)? else {
         bail!(
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
-             is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
-             and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine; another machine of \
-             the project takes a copy of them, or `atomos key create secure-boot-db --machine \
-             <machine>` makes its own",
-            directory.display()
+             is built unsigned (Q-405, decision 0063), so `{SECURE_BOOT_KEY}` and \
+             `{SECURE_BOOT_CERTIFICATE}` belong there. {}",
+            directory.display(),
+            made_by()
         );
     };
     let certificate = std::fs::read_to_string(&certificate).with_context(|| {
@@ -1167,30 +1170,44 @@ pub(crate) mod tests {
             directory.path.join("secure-boot-db.key"),
             directory.path.join("secure-boot-db.crt"),
         );
-        // Neither: nothing is built unsigned.
-        let said = format!("{:#}", secure_boot(&directory.path).expect_err("neither"));
-        assert!(
-            said.starts_with(&format!(
-                "no Secure Boot db key in {}: ",
+        // What makes the key, as the caller says it: asked for only where
+        // the key is not there.
+        let made_by = || "`atomos key create secure-boot-db` makes it".to_owned();
+        let unasked = || -> String { panic!("asked what makes a key that is there") };
+        // Neither: nothing is built unsigned, and what makes it is said.
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.path, made_by).expect_err("neither")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "no Secure Boot db key in {}: every machine starts under Secure Boot, and \
+                 nothing is built unsigned (Q-405, decision 0063), so `secure-boot-db.key` and \
+                 `secure-boot-db.crt` belong there. `atomos key create secure-boot-db` makes it",
                 directory.path.display()
-            )) && said.contains("(Q-405, decision 0063)")
-                && said.contains("`atomos init` makes `secure-boot-db.key`"),
-            "{said}"
+            )
         );
         // A certificate without its key signs nothing either.
         std::fs::write(&certificate, "the certificate").expect("written");
-        let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.path, made_by).expect_err("half")
+        );
         assert!(said.starts_with("no Secure Boot db key in "), "{said}");
         std::fs::write(&key, "the key").expect("written");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
-        let (held, said_with) = secure_boot(&directory.path).expect("both");
+        let (held, said_with) = secure_boot(&directory.path, unasked).expect("both");
         assert_eq!(
             (held.expose_secret(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
-        let said = format!("{:#}", secure_boot(&directory.path).expect_err("readable"));
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.path, unasked).expect_err("readable")
+        );
         assert!(
             said.starts_with(&format!(
                 "{} can be read by others (mode 644)",
@@ -1203,7 +1220,7 @@ pub(crate) mod tests {
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
             "{:#}",
-            secure_boot(&directory.path).expect_err("no certificate")
+            secure_boot(&directory.path, unasked).expect_err("no certificate")
         );
         assert!(
             said.starts_with(&format!(
