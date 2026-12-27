@@ -305,3 +305,60 @@ fn a_namespace_the_kernel_refuses_is_said_with_what_may_refuse_one() {
         "{why}"
     );
 }
+
+#[test]
+fn a_part_of_the_sandbox_takes_its_sentinel_and_one_started_without_it_is_refused() {
+    // The sentinel a part is started again with is the first argument after
+    // its program; started without one, the process is no part of the
+    // sandbox, and what it was to start is said as what could not be done.
+    // Technique: equivalence partition of the command line -- the program
+    // alone, and the program and its sentinel. Oracle: the parts' command
+    // line as the sandbox starts them ([`super::Start`]).
+    let started = |arguments: &[&str]| {
+        super::sentinel_of(
+            arguments.iter().map(std::ffi::OsString::from),
+            "the sandbox could not start its first process",
+        )
+    };
+    assert_eq!(
+        started(&["/proc/self/exe", "atomos-sandbox-sentinel", "--mark"]).ok(),
+        Some("atomos-sandbox-sentinel".into())
+    );
+    let refused = started(&["/proc/self/exe"]).expect_err("no sentinel");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the sandbox could not be set up: the sandbox could not start its first process: this \
+         process was not started as the sandbox"
+    );
+}
+
+#[test]
+fn what_the_inside_takes_down_and_reads_first_is_refused_where_it_cannot_be() {
+    // Each refusal of the inside's own that comes before anything is mounted:
+    // an upper layer nothing mounted that cannot be taken down, a mount point
+    // made that is no longer there to take away, and the room handed over
+    // that does not read. Technique: error guessing, a place of the test's
+    // own in which nothing is mounted. Oracle: umount2(2) and unlinkat(2),
+    // which refuse what is not there, and the room's own form ([`super::room`]).
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-sandbox-refused-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let gone = at.join("gone");
+    super::discard(&gone).expect_err("nothing there to take down");
+    let refused = super::take_away_what_was_made(at, &["gone".to_owned()])
+        .expect_err("nothing there to take away");
+    assert!(
+        atomos_error::said(&refused).contains(&gone.display().to_string()),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let refused = super::mount_the_system(at, &gone, "no room")
+        .map(drop)
+        .expect_err("a room that does not read");
+    assert!(
+        matches!(refused, super::Error::Unavailable { .. }),
+        "{refused:?}"
+    );
+}
