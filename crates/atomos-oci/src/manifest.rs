@@ -199,15 +199,9 @@ pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
 /// the parser's own words quote what it read, and what a registry answers is
 /// no text for a message.
 fn malformed(media_type: &str, source: &serde_json::Error) -> Error {
-    use serde_json::error::Category;
     Error::Malformed {
         media_type: media_type.to_owned(),
-        why: match source.classify() {
-            Category::Data => "a value is not what the document holds there",
-            Category::Eof => "it ends before it is whole",
-            // Reading from memory fails at no input and output.
-            Category::Syntax | Category::Io => "it is no JSON",
-        },
+        why: atomos_error::json::fault(source),
         line: source.line(),
         column: source.column(),
     }

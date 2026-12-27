@@ -24,32 +24,52 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use jiff::civil::DateTime;
+
 use year::Year;
 
 mod year {
     //! The years a moment of this project can fall in, as a type: the one
-    //! way to name a year to the calendar's arithmetic.
+    //! way to name a year to the calendar.
 
     /// A year a moment of this project can fall in: from 1970, the first of
     /// POSIX time, which nothing this project records happened before, to
     /// 9999, the last that four digits write. Made by [`Year::of`] alone,
-    /// its number private to this module, so that the calendar's arithmetic
-    /// never steps under its first year.
-    pub(super) struct Year(u64);
+    /// its number private to this module, so that no text is read as a
+    /// moment of another year.
+    pub(super) struct Year(i16);
 
     impl Year {
         /// The year `number` names, where it is one of the years a moment
         /// can fall in.
         pub(super) fn of(number: u64) -> Option<Self> {
-            (1970..=9999).contains(&number).then_some(Self(number))
+            i16::try_from(number)
+                .ok()
+                .filter(|number| (1970..=9999).contains(number))
+                .map(Self)
         }
 
         /// Its number, 1970 to 9999.
-        pub(super) fn number(&self) -> u64 {
+        pub(super) fn number(&self) -> i16 {
             self.0
         }
     }
 }
+
+/// The last second of the year 9999, `9999-12-31T23:59:59Z`: the last year
+/// four digits write, and the last of jiff's civil calendar.
+const LAST: u64 = 253_402_300_799;
+
+/// The first moment of POSIX time on the civil calendar, 1970-01-01
+/// 00:00:00 in UTC. The calendar's arithmetic is civil, jiff's
+/// `civil::DateTime`, never its `Timestamp`, whose range ends a day short
+/// of 9999's last second so that every offset's time of it is a date.
+const EPOCH: DateTime = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+
+/// The seconds of 400 years of the Gregorian calendar, 146,097 days: its
+/// period, after which every date falls on the same day of the week and
+/// every leap day recurs.
+const PERIOD: u64 = 146_097 * 86_400;
 
 /// The number `field` writes in ASCII digits alone, `widths` of them; none
 /// for a sign, which `u64`'s own parser takes, or any other character than
@@ -60,12 +80,30 @@ fn digits(field: &str, widths: std::ops::RangeInclusive<usize>) -> Option<u64> {
         .flatten()
 }
 
-/// The seconds since 1970 of a time of day on the day `days` after
-/// 1970-01-01; none for an hour, a minute or a second the day does not have.
-fn at(days: u64, hour: u64, minute: u64, second: u64) -> Option<SystemTime> {
-    (hour <= 23 && minute <= 59 && second <= 59).then(|| {
-        UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second)
-    })
+/// The moment a date and a time of day in UTC name, by jiff's calendar
+/// (decision 0107): none for a month, a day, an hour, a minute or a second
+/// the calendar does not have -- the thirtieth of February, the second 60.
+fn at(
+    year: &Year,
+    month: u64,
+    day: u64,
+    hour: u64,
+    minute: u64,
+    second: u64,
+) -> Option<SystemTime> {
+    let field = |number: u64| i8::try_from(number).ok();
+    let civil = DateTime::new(
+        year.number(),
+        field(month)?,
+        field(day)?,
+        field(hour)?,
+        field(minute)?,
+        field(second)?,
+        0,
+    )
+    .ok()?;
+    // A Year is 1970 or later: never before the epoch.
+    Some(UNIX_EPOCH + civil.duration_since(EPOCH).unsigned_abs())
 }
 
 /// As a person reads it in a warning: `2024-02-29 12:00 UTC`.
@@ -126,7 +164,8 @@ pub fn of_release(text: &str) -> Option<SystemTime> {
         return None;
     }
     let month = MONTHS.iter().position(|name| name == month)? as u64 + 1;
-    let days = days_since_1970(&Year::of(digits(year, 4..=4)?)?, month, digits(day, 1..=2)?)?;
+    let year = Year::of(digits(year, 4..=4)?)?;
+    let day = digits(day, 1..=2)?;
     let clock: Vec<u64> = time
         .split(':')
         .map(|field| digits(field, 2..=2))
@@ -134,7 +173,7 @@ pub fn of_release(text: &str) -> Option<SystemTime> {
     let [hour, minute, second] = clock.as_slice() else {
         return None;
     };
-    at(days, *hour, *minute, *second)
+    at(&year, month, day, *hour, *minute, *second)
 }
 
 /// As a version is written in the names of its slot and its UKI (Q-325):
@@ -176,8 +215,14 @@ pub fn of_stamp(text: &str) -> Option<SystemTime> {
         let width = range.len();
         digits(text.get(range)?, width..=width)
     };
-    let days = days_since_1970(&Year::of(field(0..4)?)?, field(4..6)?, field(6..8)?)?;
-    at(days, field(9..11)?, field(11..13)?, field(13..15)?)
+    at(
+        &Year::of(field(0..4)?)?,
+        field(4..6)?,
+        field(6..8)?,
+        field(9..11)?,
+        field(11..13)?,
+        field(13..15)?,
+    )
 }
 
 /// A moment as [`recorded`] writes one, `2024-02-29T12:00:00Z`: when
@@ -220,62 +265,47 @@ pub(crate) fn of_day(text: &str) -> Option<SystemTime> {
     let [year, month, day] = fields.as_slice() else {
         return None;
     };
-    let days = days_since_1970(
+    at(
         &Year::of(digits(year, 4..=4)?)?,
         digits(month, 2..=2)?,
         digits(day, 2..=2)?,
-    )?;
-    at(days, 0, 0, 0)
+        0,
+        0,
+        0,
+    )
 }
 
-/// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm -- and
-/// none for a date that is not one, which going there and back tells. A
-/// [`Year`] is 1970 or later, so that no step below goes under zero.
-fn days_since_1970(year: &Year, month: u64, day: u64) -> Option<u64> {
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let year = year.number();
-    let shifted = if month <= 2 { year - 1 } else { year };
-    let era = shifted / 400;
-    let year_of_era = shifted - era * 400;
-    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    // 719,468 is the day of the era 1970-01-01 is, the earliest date a Year
-    // and a month and a day of at least 1 can name.
-    let days = era * 146_097 + day_of_era - 719_468;
-    (civil(days) == (year, month, day)).then_some(days)
-}
-
-/// The calendar parts of a moment. Before 1970 is 1970: nothing this project
-/// records happened then.
+/// The calendar parts of a moment in UTC, by jiff's calendar (decision
+/// 0107). Before 1970 is 1970: nothing this project records happened then.
+///
+/// Why a year past 9999 is written with five digits: every writer here
+/// takes a `SystemTime`, the standard library's, which holds moments far
+/// past the last year of jiff's calendar, 9999, and its callers hand in
+/// what a clock, a file's time or a sum said. Clamped to 9999's last
+/// second, such a moment would be written as another, earlier one -- a
+/// signature's end, a version or a snapshot's name read back as a time it
+/// is not; refused, every writer would answer an error no caller can do
+/// anything with. So a moment past 9999 is read whole [`PERIOD`]s earlier
+/// and its year that many periods later -- the calendar repeats itself so
+/// -- and written with a fifth digit of its year: the true moment, in a
+/// text each reader of this module refuses ([`Year`] has four digits)
+/// rather than misreads.
 fn parts(moment: SystemTime) -> (u64, u64, u64, u64, u64, u64) {
     let seconds = moment
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    let (days, rest) = (seconds / 86_400, seconds % 86_400);
-    let (year, month, day) = civil(days);
-    (year, month, day, rest / 3600, rest % 3600 / 60, rest % 60)
-}
-
-/// Days since 1970-01-01 as a calendar date, by Howard Hinnant's algorithm.
-fn civil(days: u64) -> (u64, u64, u64) {
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let day_of_era = z - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    (year, month, day)
+    let periods = seconds.saturating_sub(LAST).div_ceil(PERIOD);
+    // At most LAST, which the civil calendar has: nothing saturates.
+    let civil = EPOCH.saturating_add(Duration::from_secs(seconds - periods * PERIOD));
+    let field = |number: i8| u64::from(number.unsigned_abs());
+    (
+        u64::from(civil.year().unsigned_abs()) + periods * 400,
+        field(civil.month()),
+        field(civil.day()),
+        field(civil.hour()),
+        field(civil.minute()),
+        field(civil.second()),
+    )
 }
 
 #[cfg(test)]
@@ -285,8 +315,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MONTHS, UNIX_EPOCH, months, of_day, of_recorded, of_release, of_stamp, of_version,
-        recorded, stamped, versioned,
+        MONTHS, UNIX_EPOCH, compact, months, of_day, of_recorded, of_release, of_stamp, of_version,
+        readable, recorded, stamped, versioned,
     };
 
     #[test]
@@ -566,6 +596,91 @@ mod tests {
             prop_assert_eq!(of_recorded(&recorded(moment)), Some(moment));
             let minute = UNIX_EPOCH + Duration::from_secs(seconds - seconds % 60);
             prop_assert_eq!(of_version(&versioned(moment)), Some(minute));
+        }
+    }
+
+    /// The seconds since 1970 RFC 3339's text `text` names in UTC, read by
+    /// jiff's parser of RFC 3339 (its Temporal grammar, of which RFC 3339
+    /// is a part) into its date, its time and its offset; none for a text
+    /// it refuses, or one whose offset is not `Z`.
+    fn rfc_3339(text: &str) -> Option<u64> {
+        let pieces = jiff::fmt::temporal::Pieces::parse(text).ok()?;
+        if !matches!(
+            pieces.offset(),
+            Some(jiff::fmt::temporal::PiecesOffset::Zulu)
+        ) {
+            return None;
+        }
+        let civil = pieces.date().to_datetime(pieces.time()?);
+        let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+        u64::try_from(civil.duration_since(epoch).as_secs()).ok()
+    }
+
+    /// Verifies: REQ-CI-6090. Technique: boundary. Oracle: specification
+    /// (RFC 3339's form, the proleptic Gregorian calendar's leap days, and
+    /// POSIX time: the epoch, the last second a signed 32-bit count holds,
+    /// the last second four digits of a year write).
+    #[test]
+    fn the_calendar_s_edges_are_written_and_read_as_rfc_3339_names_them() {
+        for (seconds, text) in [
+            (0, "1970-01-01T00:00:00Z"),
+            (951_782_400, "2000-02-29T00:00:00Z"),
+            (1_709_164_800, "2024-02-29T00:00:00Z"),
+            (2_147_483_647, "2038-01-19T03:14:07Z"),
+            (2_147_483_648, "2038-01-19T03:14:08Z"),
+            (4_107_542_399, "2100-02-28T23:59:59Z"),
+            (4_107_542_400, "2100-03-01T00:00:00Z"),
+            (LAST, "9999-12-31T23:59:59Z"),
+        ] {
+            let moment = UNIX_EPOCH + Duration::from_secs(seconds);
+            assert_eq!(recorded(moment), text, "{seconds}");
+            assert_eq!(of_recorded(text), Some(moment), "{text}");
+            assert_eq!(rfc_3339(text), Some(seconds), "{text}");
+        }
+        // The oracle reads UTC alone.
+        assert_eq!(rfc_3339("1970-01-01T01:00:00+01:00"), None);
+        // 2100 is no leap year (divisible by 100, not by 400); 2000 is one.
+        assert_eq!(of_recorded("2100-02-29T00:00:00Z"), None);
+        assert_eq!(of_day("2100-02-29"), None);
+        assert!(of_day("2000-02-29").is_some());
+        // A moment before 1970 is written as 1970's first.
+        assert_eq!(
+            recorded(UNIX_EPOCH - Duration::from_secs(1)),
+            "1970-01-01T00:00:00Z"
+        );
+        // Past 9999 the calendar's period of 400 years carries on: the
+        // last second of the year 10399 is 9999's, 400 years on.
+        let period = 146_097 * 86_400;
+        assert_eq!(
+            stamped(UNIX_EPOCH + Duration::from_secs(LAST + period)),
+            "103991231T235959Z"
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-CI-6090. Technique: property, metamorphic. Oracle:
+        /// specification (RFC 3339: the text [`recorded`] writes is read by
+        /// jiff's parser of RFC 3339 as the very second, over the whole
+        /// range a moment of this project falls in), and invariant (every
+        /// writer writes the same fields).
+        #[test]
+        fn every_moment_from_1970_to_9999_is_written_as_rfc_3339_reads_it(
+            seconds in 0..=LAST,
+        ) {
+            let moment = UNIX_EPOCH + Duration::from_secs(seconds);
+            let text = recorded(moment);
+            prop_assert_eq!(rfc_3339(&text), Some(seconds));
+            let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+            prop_assert_eq!(stamped(moment), format!("{}T{}Z", &digits[..8], &digits[8..]));
+            prop_assert_eq!(compact(moment), digits.clone());
+            prop_assert_eq!(versioned(moment), format!("{}T{}Z", &digits[..8], &digits[8..12]));
+            prop_assert_eq!(
+                readable(moment),
+                format!("{} {} UTC", &text[..10], &text[11..16])
+            );
+            prop_assert_eq!(&months(moment)[0], &text[..7]);
         }
     }
 }

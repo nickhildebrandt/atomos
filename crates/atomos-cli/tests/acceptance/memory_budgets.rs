@@ -43,6 +43,15 @@ use super::desktop_memory::{Process, UNNAMED, compositor, meminfo, processes};
 /// The budgets, one row each.
 const BUDGETS: &str = include_str!("../fixtures/desktop/memory-budgets.tsv");
 
+/// The budgets' columns, which their first row names as its header.
+const BUDGET_ROW: atomos_tsv::Form<5> = atomos_tsv::Form::new([
+    "what",
+    "budget_mib",
+    "measured_mib",
+    "measurement",
+    "reason",
+]);
+
 /// The row of the memory the machine holds with the session idle and no
 /// app.
 const SESSION: &str = "session-idle";
@@ -95,29 +104,17 @@ pub(crate) fn budgets() -> Vec<Budget> {
     let measurements = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/measurements");
     let mut rows = Vec::new();
     let mut header = false;
-    for line in BUDGETS.lines() {
-        if line.starts_with('#') || line.trim().is_empty() {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
+    for row in BUDGET_ROW.rows(BUDGETS) {
+        let fields = row
+            .unwrap_or_else(|refused| panic!("the budgets: {}", atomos_error::said(&refused)))
+            .values;
         if !header {
-            assert_eq!(
-                fields,
-                [
-                    "what",
-                    "budget_mib",
-                    "measured_mib",
-                    "measurement",
-                    "reason"
-                ],
-                "the budgets' header"
-            );
+            assert_eq!(&fields, BUDGET_ROW.names(), "the budgets' header");
             header = true;
             continue;
         }
-        let [what, budget, measured, measurement, reason] = fields[..] else {
-            panic!("a budget's row has five columns, separated by tabs: {line:?}");
-        };
+        // The reason is written, as every column of a row is.
+        let [what, budget, measured, measurement, _] = fields;
         let mebibytes: u32 = budget
             .parse()
             .unwrap_or_else(|_| panic!("{what}'s budget is no whole number of MiB: {budget:?}"));
@@ -134,7 +131,6 @@ pub(crate) fn budgets() -> Vec<Budget> {
                 .is_some_and(|record| measurements.join(record).is_file()),
             "{what}'s budget rests on no measurement of docs/measurements/: {measurement:?}"
         );
-        assert!(!reason.trim().is_empty(), "{what}'s budget gives no reason");
         rows.push(Budget {
             what: what.to_owned(),
             mebibytes,

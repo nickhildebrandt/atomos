@@ -249,6 +249,12 @@ disallowed-methods = [
     # run on that and never more, until roadmap M0.291's item ends it; a third
     # caller is refused (C-FUZZ-1, measurement 0249).
     { path = "atomos_fuzz::run_on", reason = "a fuzz target runs its input on the one fixed stack; the calculator's two alone, whose program declares a larger one, run on that until roadmap M0.291's item ends it (CONTRIBUTING.md §7, C-FUZZ-1, class C)", allow-invalid = true },
+    # A JSON document that does not parse is said by the kind of its fault,
+    # never by serde_json's own message, which quotes the value it stopped at
+    # (CONTRIBUTING.md §6). The kind is classified in one place, the leaf the
+    # CI's driver and the product both link, and said there in the one wording
+    # every reader of JSON says it by (decision 0200, roadmap M0.296).
+    { path = "serde_json::Error::classify", reason = "a JSON fault is said by its kind through atomos_error::json::fault, the one wording (CONTRIBUTING.md §7a rule 17, C-OWNERS-1, class C; decision 0200)", allow-invalid = true },
 ]
 
 disallowed-types = [

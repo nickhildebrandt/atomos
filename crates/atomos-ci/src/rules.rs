@@ -27,9 +27,10 @@ use crate::{repository, times};
 /// The rules of `set` over the index of the repository at `root`, what
 /// they found written to `log`, a line each, and how the job came out: a
 /// skip a rule's set makes by design -- a page due to be checked again
-/// (§12e) -- judged by `ci/skips-allowed.tsv` as the index holds it, and in
-/// a `strict` run a failure. The lint set's job judges the change too,
-/// against the base `named`, the one the run was given
+/// (§12e) -- judged by `ci/skips-allowed.tsv` as the index holds it (an
+/// index without the list allows none; one there without its header fails
+/// the job), and in a `strict` run a failure. The lint set's job judges
+/// the change too, against the base `named`, the one the run was given
 /// (`ATOMOS_AFFECTED_BASE`, read once where it starts), or where none is
 /// the one Git's history says: no environment is read here, so that a test
 /// of the job in a repository of its own is given none of a run's
@@ -138,20 +139,22 @@ fn judged_against(
         Set::Docs => atomos_conformance::documents::due_again(&tree, today),
         Set::Lint | Set::Unsafe | Set::Deps => Vec::new(),
     };
-    let allowed = if reasons.is_empty() {
-        crate::skips::Allowed::default()
-    } else {
-        let text = tree
-            .file(crate::skips::LIST)
-            .map_or_else(Default::default, String::from_utf8_lossy);
-        match crate::skips::Allowed::read(&text) {
+    // An index without the list allows no skip: each skip is then refused
+    // as one no row allows. A list that is there is read whole, its header
+    // among it, and one out of its form fails the job.
+    let listed = tree
+        .file(crate::skips::LIST)
+        .filter(|_| !reasons.is_empty());
+    let allowed = match listed {
+        None => crate::skips::Allowed::default(),
+        Some(bytes) => match crate::skips::Allowed::read(&String::from_utf8_lossy(bytes)) {
             Ok(allowed) => allowed,
             Err(error) => {
                 let why = atomos_error::said(&error);
                 lines.push(format!("  FAIL  {why}"));
                 return (lines, Outcome::Failed(why));
             }
-        }
+        },
     };
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
@@ -1264,7 +1267,8 @@ mod tests {
         for (path, text) in DOCUMENTS {
             staged(root, path, text);
         }
-        let row = "docs/modules/*.md was last checked against its sources on *, and is due again \
+        let row = "# kind: exceptions\n# columns:\treason\twhy\n\
+                   docs/modules/*.md was last checked against its sources on *, and is due again \
                    (\u{a7}12e)\tthe rule's own\n";
         staged(root, "ci/skips-allowed.tsv", row);
         let day = |text: &str| Day::written(text).expect("a day");
@@ -1305,7 +1309,11 @@ mod tests {
             day("2026-12-22"),
         );
         assert_eq!(outcome, Outcome::Failed("1 skip(s) refused".to_owned()));
-        staged(root, "ci/skips-allowed.tsv", "a row without why\n");
+        staged(
+            root,
+            "ci/skips-allowed.tsv",
+            "# kind: exceptions\n# columns:\treason\twhy\na row without why\n",
+        );
         let (lines, outcome) = judged(
             root,
             Set::Docs,
@@ -1315,7 +1323,44 @@ mod tests {
             day("2026-12-22"),
         );
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
-        assert!(lines[0].contains("line 1"), "{lines:?}");
+        assert!(lines[0].contains("line 3"), "{lines:?}");
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (the list absent from the
+    /// index, the list there without its header). Oracle: specification.
+    /// An index without ci/skips-allowed.tsv allows no skip, so a page due
+    /// again is refused as one no row allows; a list that is there without
+    /// its header fails the job by its declaration (§10).
+    #[test]
+    fn an_absent_list_allows_no_skip_and_a_headless_one_fails() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        for (path, text) in DOCUMENTS {
+            staged(root, path, text);
+        }
+        let day = Day::written("2026-12-22").expect("a day");
+        let (lines, outcome) = judged(root, Set::Docs, Tier::Feature, false, None, day);
+        assert_eq!(
+            outcome,
+            Outcome::Failed("1 skip(s) refused".to_owned()),
+            "{lines:?}"
+        );
+        assert_eq!(
+            lines[0],
+            "  FAIL  a check did not run, and no row of ci/skips-allowed.tsv allows it: \
+             docs/modules/kiosk.md was last checked against its sources on 2026-01-01, 355 days \
+             ago, and is due again (\u{a7}12e) (\u{a7}10)"
+        );
+        staged(
+            root,
+            "ci/skips-allowed.tsv",
+            "docs/modules/*.md was last checked against its sources on *, and is due again \
+             (\u{a7}12e)\tthe rule's own\n",
+        );
+        let (lines, outcome) = judged(root, Set::Docs, Tier::Feature, false, None, day);
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert!(lines[0].contains("declares no kind"), "{lines:?}");
     }
 
     /// Error guessing: what Git cannot give -- no repository, an index

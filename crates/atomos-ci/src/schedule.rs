@@ -1565,6 +1565,7 @@ mod tests {
             "crates/atomos-error/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",
+            "crates/atomos-tsv/",
         ];
         let named = |file: &str| {
             own.contains(&file)

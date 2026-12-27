@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one CRC-32 of atomos (§5d rule 28).
+//! The one CRC-32 of atomos and its one FNV-1a (§5d rule 28).
 //!
 //! A cyclic redundancy check divides the bytes, as a polynomial over the
 //! field of two elements, by a generator and keeps the remainder. Two
@@ -25,8 +25,16 @@
 //! -- take eight bytes a step, each looked up independently (Kounavis and
 //! Berry, 2005). The tables are made by the compiler from the polynomial,
 //! so nothing is computed at run time and no table is written by hand.
+//!
+//! **FNV-1a** ([`fnv`]), the workspace's one non-cryptographic hash beside
+//! the CRCs (roadmap M0.296): what a cache epoch is made of, and what a
+//! cache root's file, a USB device's mark and a QEMU test's directory are
+//! named by. A leaf on nothing, so that a service of the product names a
+//! thing by it without linking a reader of Cargo's files.
 
 #![forbid(unsafe_code)]
+
+pub mod fnv;
 
 /// A CRC-32 of one reflected polynomial: its eight tables.
 #[derive(Debug)]

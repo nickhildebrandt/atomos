@@ -67,7 +67,7 @@ pub mod remote;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use atomos_output::{Outcome, Output};
 
@@ -124,8 +124,8 @@ topics: firmware, display, frames (--samples: each latency claim's motions,
         person at the machine follows the script, said here before it starts,
         then as the recording starts and ends), tpm, variables, sound, camera,
         wifi, bluetooth, devices, kdf
-the trend: --trend, or $XDG_STATE_HOME/atomos/hardware/<host>/trend.jsonl
-the captures: --archive, or $XDG_STATE_HOME/atomos/hardware/<host>/captures/
+the trend: --trend, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/trend.jsonl
+the captures: --archive, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/captures/
 
 exit: 0 held or recorded, 1 failed, 2 unmet (a skip), 3 usage,
       75 the machine unreachable or the measure invalid: run again;
@@ -801,8 +801,8 @@ pub enum Fault {
         source: std::io::Error,
     },
     /// Nothing says where the user's state is, and no `--trend` was named.
-    #[error("no place for the trend: name one with --trend, or set XDG_STATE_HOME or HOME")]
-    Homeless,
+    #[error("no place for the trend: name one with --trend")]
+    Homeless(#[source] atomos_syscall_process::xdg::Homeless),
     /// The trend file could not be written.
     #[error("the trend {} could not be written", path.display())]
     Trend {
@@ -919,17 +919,13 @@ fn trend_of(named: Option<&Path>, host: &str) -> Result<PathBuf, Fault> {
     if let Some(named) = named {
         return Ok(named.to_path_buf());
     }
-    let places = crate::history::Places::from_environment();
-    record::trend(places.state.as_deref(), places.home.as_deref(), host).ok_or(Fault::Homeless)
+    let state_home = atomos_syscall_process::xdg::state_home().map_err(Fault::Homeless)?;
+    Ok(record::trend(&state_home, host))
 }
 
 /// The time now, as the trend writes it.
 fn now() -> String {
-    record::utc(
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs()),
-    )
+    record::utc(jiff::Timestamp::now())
 }
 
 /// `words` run on `remote` where a refusal is no fault -- a unit to stop
@@ -2120,7 +2116,10 @@ mod tests {
             said: "Connection timed out".to_owned(),
         };
         assert_eq!(unreachable.status(), 75);
-        assert_eq!(Fault::Homeless.status(), 1);
+        let homeless = Fault::Homeless(atomos_syscall_process::xdg::Homeless {
+            base: atomos_syscall_process::xdg::Base::State,
+        });
+        assert_eq!(homeless.status(), 1);
         assert_eq!(
             unreachable.to_string(),
             "root@192.0.2.7 could not be reached: Connection timed out"

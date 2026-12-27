@@ -123,7 +123,8 @@ pub(crate) const RULE: Rule = Rule {
                 WAITING,
                 (
                     ORACLES,
-                    "atomos-config\tbash sh awk cat tr sleep mkdir printf rm\tfilter: \
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-config\tbash sh awk cat tr sleep mkdir printf rm\tfilter: \
                      the_clock_is_waited_for_again_only_where_\tthe clock waited for\n",
                 ),
             ],
@@ -143,7 +144,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     ORACLES,
-                    "atomos-a\tpinned /usr/bin/zdump unshare\tfilter: every_zone_\tzdump's \
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-a\tpinned /usr/bin/zdump unshare\tfilter: every_zone_\tzdump's \
                      table\natomos-a\tpinned /usr/bin/date\tfilter: the_date_\tthe date\n",
                 ),
             ],
@@ -165,7 +167,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     ORACLES,
-                    "atomos-a\tbash\tbash runs the script\natomos-a\tpinned /usr/bin/zsh\t\
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-a\tbash\tbash runs the script\natomos-a\tpinned /usr/bin/zsh\t\
                      filter: a_script_run_in_\tzsh runs it\n",
                 ),
             ],
@@ -178,7 +181,7 @@ pub(crate) const RULE: Rule = Rule {
                 RUN_KIT,
                 (
                     ORACLES,
-                    "atomos-a\tpinned /usr/bin/msgfmt\tmsgfmt compiles\n",
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tpinned /usr/bin/msgfmt\tmsgfmt compiles\n",
                 ),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
@@ -188,7 +191,10 @@ pub(crate) const RULE: Rule = Rule {
             name: "a file the parser refuses",
             files: &[
                 ORACLE_KIT,
-                (ORACLES, "atomos-a\tmsgfmt\tmsgfmt compiles\n"),
+                (
+                    ORACLES,
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tmsgfmt\tmsgfmt compiles\n",
+                ),
                 ("crates/atomos-a/src/lib.rs", "fn f( {}\n"),
             ],
             links: &[],
@@ -217,7 +223,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     ORACLES,
-                    "# The groups.\natomos-config\tpinned /usr/bin/bash unshare\tfilter: \
+                    "# The groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-config\tpinned /usr/bin/bash unshare\tfilter: \
                      the_clock_is_waited_for_again_only_where_\tthe clock waited for\n\
                      atomos-config\tzdump\tfilter: every_zone_\tzdump's table\n\
                      atomos-config\tpinned /usr/bin/date\tthe date\n",
@@ -254,7 +261,8 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     ORACLES,
-                    "atomos-config\tpinned /usr/bin/bash unshare\tfilter: \
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-config\tpinned /usr/bin/bash unshare\tfilter: \
                      the_clock_is_waited_for_again_only_where_\tthe clock waited for\n\
                      atomos-b\tmsgfmt\tmsgfmt compiles\n",
                 ),
@@ -289,7 +297,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
     else {
         return found;
     };
-    let groups: Vec<Group<'_>> = rows(text)
+    // A list whose header declares no columns, or others, is
+    // C-TESTCODE-4's to say, as a row that is no group is.
+    let Ok(listed) = rows(text) else {
+        return found;
+    };
+    let groups: Vec<Group> = listed
+        .into_iter()
         .filter_map(|row| match row {
             Row::Group(group) => Some(group),
             Row::Malformed(_) => None,
@@ -324,15 +338,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
     for test in &index.tests {
         let item = &index.items[test.item];
         let krate = item.krate;
-        let named: Vec<&Group<'_>> = groups
+        let named: Vec<&Group> = groups
             .iter()
             .filter(|group| {
                 group.crate_name == krate
                     && !group.filter.is_empty()
-                    && test.named.contains(group.filter)
+                    && test.named.contains(group.filter.as_str())
             })
             .collect();
-        let running: Vec<&Group<'_>> = if named.is_empty() {
+        let running: Vec<&Group> = if named.is_empty() {
             groups
                 .iter()
                 .filter(|group| group.crate_name == krate && group.filter.is_empty())
@@ -443,17 +457,17 @@ mod tests {
                 "atomos_config::expectations::updates::waiting::tests::the_clock_is_waited_for_again_only_where_it_was_set_as_the_claim_began",
                 "crates/atomos-config/src/expectations/updates/waiting.rs:14:5",
                 "atomos_config::expectations::updates::waiting::tests::claimed -> ",
-                1,
+                3,
             )]
         );
-        assert_eq!(found(1), vec![idle(1), idle(2)]);
+        assert_eq!(found(1), vec![idle(3), idle(4)]);
         assert_eq!(
             found(2),
             vec![unpinned(
                 "atomos_a::tests::bash_completes",
                 "crates/atomos-a/tests/shells.rs:10:1",
                 "",
-                1,
+                3,
             )]
         );
         assert_eq!(
@@ -474,7 +488,8 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-6084. Technique: partition (a list that is no text,
-    /// a row that is no group, groups none of which lays the environment
+    /// a row that is no group, a list whose header declares no columns,
+    /// groups none of which lays the environment
     /// out, a tree without the test kit). Oracle: specification -- what
     /// C-TESTCODE-4 finds of the list, this rule leaves to it, and the test
     /// kit's constant is asked of a tree only where a group lays the
@@ -485,14 +500,22 @@ mod tests {
         tree.insert("crates/atomos-a/src/lib.rs", "fn f() {}\n");
         tree.insert("ci/oracles.tsv", b"\xff".as_slice());
         assert_eq!(check(&tree), Vec::new());
-        tree.insert("ci/oracles.tsv", "atomos-a\tpinned\n");
+        tree.insert(
+            "ci/oracles.tsv",
+            "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tpinned\n",
+        );
         assert_eq!(check(&tree), Vec::new());
         tree.insert(
             "ci/oracles.tsv",
-            "# The groups.\natomos-a\tmsgfmt\tmsgfmt compiles\n",
+            "# The groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tmsgfmt\tmsgfmt compiles\n",
         );
         assert_eq!(check(&tree), Vec::new());
         tree.insert("ci/oracles.tsv", "atomos-a\tpinned /usr/bin/sh\tsh runs\n");
+        assert_eq!(check(&tree), Vec::new());
+        tree.insert(
+            "ci/oracles.tsv",
+            "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tpinned /usr/bin/sh\tsh runs\n",
+        );
         assert_eq!(
             check(&tree)
                 .iter()

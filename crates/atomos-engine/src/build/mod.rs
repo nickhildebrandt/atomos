@@ -223,6 +223,11 @@ pub enum Error {
     #[error("making it bootable")]
     Deliver(#[from] deliver::Error),
 
+    /// The networks file a test of the image reads is no table of its
+    /// form: a field of a network is empty.
+    #[error("writing the networks a test of the image reads")]
+    Networks(#[source] atomos_tsv::Unwritable),
+
     /// The packed tree could not be held by a hash tree.
     #[error("holding the system image to a hash tree")]
     Verity(#[from] atomos_image::verity::Error),
@@ -958,7 +963,7 @@ fn bootable(
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
-    let networks = expectations::wire::networks(config);
+    let networks = expectations::wire::networks(config).map_err(Error::Networks)?;
     let world = expectations::wire::world(config);
     let named = system.verity.verity.cmdline();
     deliver::bootable(

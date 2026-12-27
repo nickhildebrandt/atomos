@@ -338,9 +338,8 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/settings.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/sound.rs | minor | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the shutter's sound |
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
-| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files and FNV-1a, the leaf the cache epochs, the CI's driver and the image programs' build read with |
+| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs, the CI's driver and the image programs' build read with |
 | crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
-| crates/atomos-cargo/src/fnv.rs | critical | CONTRIBUTING §13 | FNV-1a, the hash every cache epoch is made of; a fault keeps a stale step served |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
@@ -857,7 +856,8 @@ at the rates that measurement assumes.
 | crates/atomos-console-model/src/unit.rs | critical | Q-576; [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | the units the Console and its host service hold each other to; a wrong unit check lets another app call the host |
 | crates/atomos-console-model/src/zoom.rs | minor | Q-576 | the font's scale, cosmetic |
 | crates/atomos-console/ | major | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md); Q-576 | the Console's window, tabs and preferences; the shell is the host service's |
-| crates/atomos-crc/ | major | [0234](../decisions/0234-one-crc-32.md) | the one CRC-32 of atomos |
+| crates/atomos-crc/ | major | [0234](../decisions/0234-one-crc-32.md) | the one CRC-32 and the one FNV-1a of atomos |
+| crates/atomos-crc/src/fnv.rs | critical | [0234](../decisions/0234-one-crc-32.md); REQ-CI-6091 | FNV-1a, the hash every cache epoch is made of and a device's mark, a cache root's file and a test's directory are named by; a fault keeps a stale step served |
 | crates/atomos-crc/src/lib.rs | critical | [0234](../decisions/0234-one-crc-32.md) | the CRC a GPT, a ZIP and btrfs are written and checked with; a wrong value leaves a written disk unbootable or passes a corrupted entry |
 | crates/atomos-cryptography/ | major | [0074](../decisions/0074-the-cryptography-crate.md) | the one place atomos's code chooses cryptography; its critical modules are named one by one |
 | crates/atomos-cryptography/src/age.rs | critical | [0074](../decisions/0074-the-cryptography-crate.md); [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) | a key wrapped to an SSH Ed25519 key; a fault discloses or loses the key |
@@ -1962,6 +1962,7 @@ at the rates that measurement assumes.
 | crates/atomos-syscall-process/src/replacement.rs | critical | REQ-FILE-1; REQ-FILE-2; REQ-FILE-3; REQ-FILE-4; REQ-FILE-6; CONTRIBUTING §5d rule 52 | the one way a file's content is replaced and a name moved: every state file, key, record and document atomos keeps is written through it, so a fault loses or tears what any program keeps |
 | crates/atomos-syscall-process/src/temporary.rs | critical | REQ-FILE-5; [0052](../decisions/0052-tempfile.md) | a program's temporary directory, its owner's alone and removed with what it holds; a fault leaves what it held to others or on the disk |
 | crates/atomos-syscall-process/src/termios.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a terminal's settings and size |
+| crates/atomos-syscall-process/src/xdg.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-6088 | where a user's cache and state are, by the XDG Base Directory Specification, for the CI's driver and the product alike; a fault keeps a program's state or cache in another place than its own, or in none, visibly refused |
 | crates/atomos-syscall/ | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); M4.77 | every system call atomos makes beyond the standard library's; the modules beneath PID 1, confinement and login are critical and named below |
 | crates/atomos-syscall/src/bpf.rs | critical | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-SYSCALL-105 | the bpf(2) calls the XDP program's loader makes, maps' elements held to their sizes; an error writes past a buffer of the caller's |
 | crates/atomos-syscall/src/device_mapper.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the requests PID 1 makes the verified root with, so an error boots a root dm-verity does not hold |
@@ -2179,6 +2180,11 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/synchronise/ | major | [0207](../decisions/0207-the-time-service.md) | the clock kept from the servers the build names; a fault leaves the clock unsynchronised, visible |
 | crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
+| crates/atomos-tsv/ | major | REQ-CI-6087; CONTRIBUTING §10 | the one reader of tab-separated values; a row misread lets a gate pass over a list it should hold, or a program act on a table it misreads |
+| crates/atomos-tsv/src/declaration.rs | critical | CONTRIBUTING §10 | what a list declares of itself; a declaration misread lets a list's rows past the rules that hold them |
+| crates/atomos-tsv/src/form.rs | critical | REQ-CI-6087 | a table's rows by its form; a column misread is a fact or an exception the reader never had |
+| crates/atomos-tsv/src/lib.rs | major | M0.296 | declares the modules |
+| crates/atomos-tsv/src/list.rs | critical | CONTRIBUTING §10 | a list's rows against its declaration; a row misread lets an exception grow without the owner's grant |
 | crates/atomos-tpm/ | major | M18.4; REQ-TPM-1 | the keys atomos keeps in the TPM; its critical modules are named one by one |
 | crates/atomos-tpm/src/key.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; REQ-TPM-4; REQ-TPM-5 | the anchor key's template and its kept halves; a fault keeps a key that signs outside the moment |
 | crates/atomos-tpm/src/lib.rs | major | M18.4 | declares the modules |

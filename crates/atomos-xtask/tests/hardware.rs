@@ -157,7 +157,7 @@ impl Case {
 
     /// The trend's rows, as JSON.
     fn rows(&self) -> Vec<serde_json::Value> {
-        std::fs::read_to_string(self.path("state/atomos/hardware/192.0.2.7/trend.jsonl"))
+        std::fs::read_to_string(self.path("state/atomos-ci/hardware/192.0.2.7/trend.jsonl"))
             .unwrap_or_default()
             .lines()
             .map(|line| serde_json::from_str(line).expect("a row"))

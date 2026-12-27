@@ -27,9 +27,11 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_crc::fnv::{START, field};
+use atomos_tsv::Misfit;
+
 use crate::Error as Refused;
 use crate::Unread;
-use crate::fnv::{START, field};
 
 /// The file, from the workspace's directory.
 pub const PATH: &str = "crates/atomos-epoch/data/resolved-features.tsv";
@@ -65,18 +67,33 @@ pub struct Resolved {
     pub roots: Vec<(String, Vec<(String, String)>)>,
 }
 
+/// The file's inputs line: the word `inputs` and the hash of what it was
+/// read from ([`inputs`]).
+const INPUTS: atomos_tsv::Form<2> = atomos_tsv::Form::new(["inputs", "hash"]);
+
+/// A root's row: the build root, a crate it builds, as `name version`, and
+/// the features the root turns on in it.
+const FEATURES: atomos_tsv::Form<3> = atomos_tsv::Form::new(["root", "crate", "features"]);
+
 impl Resolved {
     /// The file's text: its [`HEAD`], the inputs as sixteen lowercase
     /// hexadecimal digits, then each root's rows, three fields a row.
-    #[must_use]
-    pub fn written(&self) -> String {
-        let mut text = format!("{HEAD}inputs\t{:016x}\n", self.inputs);
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a field empty, or holding a tab or a
+    /// line's end, which no row can hold.
+    pub fn written(&self) -> Result<String, atomos_tsv::Unwritable> {
+        let mut text = format!(
+            "{HEAD}{}\n",
+            INPUTS.write(["inputs", &format!("{:016x}", self.inputs)])?
+        );
         for (root, rows) in &self.roots {
             for (package, features) in rows {
-                let _ = writeln!(text, "{root}\t{package}\t{features}");
+                let _ = writeln!(text, "{}", FEATURES.write([root, package, features])?);
             }
         }
-        text
+        Ok(text)
     }
 }
 
@@ -99,52 +116,52 @@ pub fn read(text: &str) -> Result<Resolved, Refused> {
         if line.starts_with('#') {
             continue;
         }
-        let fields: Vec<&str> = line.split('\t').collect();
-        match fields.as_slice() {
-            ["inputs", hexadecimal] => {
-                if inputs.is_some() {
-                    return Err(refused("a second inputs line"));
-                }
-                let digits = hexadecimal.len() == 16
-                    && hexadecimal
-                        .bytes()
-                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-                let Some(number) = digits
-                    .then(|| u64::from_str_radix(hexadecimal, 16).ok())
-                    .flatten()
-                else {
-                    return Err(refused(
-                        "an inputs line that is no sixteen lowercase hexadecimal digits",
-                    ));
-                };
-                inputs = Some(number);
+        if let Ok(["inputs", hexadecimal]) = INPUTS.row(line) {
+            if inputs.is_some() {
+                return Err(refused("a second inputs line"));
             }
-            [root, package, features] => {
-                if [root, package, features]
-                    .iter()
-                    .any(|field| field.is_empty())
-                {
-                    return Err(refused("a row with an empty field"));
-                }
-                if [root, package, features]
-                    .iter()
-                    .any(|field| field.contains(char::is_control))
-                {
-                    return Err(refused("a row with a control character"));
-                }
-                let row = ((*package).to_owned(), (*features).to_owned());
-                let known = resolved.roots.iter().position(|(known, _)| known == root);
-                match known {
-                    Some(at) if at + 1 == resolved.roots.len() => resolved.roots[at].1.push(row),
-                    Some(_) => return Err(refused("a root whose rows are not all together")),
-                    None => resolved.roots.push(((*root).to_owned(), vec![row])),
-                }
+            let digits = hexadecimal.len() == 16
+                && hexadecimal
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+            let Some(number) = digits
+                .then(|| u64::from_str_radix(hexadecimal, 16).ok())
+                .flatten()
+            else {
+                return Err(refused(
+                    "an inputs line that is no sixteen lowercase hexadecimal digits",
+                ));
+            };
+            inputs = Some(number);
+            continue;
+        }
+        let [root, package, features] = match FEATURES.row(line) {
+            Ok(values) => values,
+            // A blank line has no field at all: it is no row.
+            Err(Misfit::Empty(_)) if !line.trim().is_empty() => {
+                return Err(refused("a row with an empty field"));
             }
-            _ => {
+            Err(Misfit::CarriageReturn(_)) => {
+                return Err(refused("a row with a control character"));
+            }
+            Err(_) => {
                 return Err(refused(
                     "a line that is neither the inputs nor a root's row of three fields",
                 ));
             }
+        };
+        if [root, package, features]
+            .iter()
+            .any(|field| field.contains(char::is_control))
+        {
+            return Err(refused("a row with a control character"));
+        }
+        let row = (package.to_owned(), features.to_owned());
+        let known = resolved.roots.iter().position(|(known, _)| known == root);
+        match known {
+            Some(at) if at + 1 == resolved.roots.len() => resolved.roots[at].1.push(row),
+            Some(_) => return Err(refused("a root whose rows are not all together")),
+            None => resolved.roots.push((root.to_owned(), vec![row])),
         }
     }
     let Some(inputs) = inputs else {
@@ -192,11 +209,12 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::PathBuf;
 
+    use atomos_crc::fnv::{START, field};
+    use atomos_tsv::Unwritable;
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{HEAD, Resolved, inputs, read};
     use crate::Error as Refused;
-    use crate::fnv::{START, field};
 
     #[test]
     fn a_file_is_its_inputs_and_each_root_s_rows_in_order() {
@@ -248,7 +266,7 @@ mod tests {
                 ),
             ],
         };
-        let text = resolved.written();
+        let text = resolved.written().expect("written");
         assert_eq!(
             text,
             format!(
@@ -257,6 +275,27 @@ mod tests {
         );
         assert!(HEAD.lines().all(|line| line.starts_with("# ")));
         assert_eq!(read(&text), Ok(resolved));
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over a row's fields --
+    /// an empty one, one holding a tab. Oracle: specification (IANA's
+    /// `text/tab-separated-values`: a field holds no tab, and this file's
+    /// every field is written, [`NONE`] where a crate has no feature on).
+    #[test]
+    fn a_row_the_file_cannot_hold_is_never_written() {
+        for (package, features, refused) in [
+            ("a 0.1.0", "", Unwritable::Empty("features")),
+            ("a\t0.1.0", "-", Unwritable::Separator("crate")),
+        ] {
+            let resolved = Resolved {
+                inputs: 0,
+                roots: vec![(
+                    "workspace".to_owned(),
+                    vec![(package.to_owned(), features.to_owned())],
+                )],
+            };
+            assert_eq!(resolved.written(), Err(refused), "{package:?} {features:?}");
+        }
     }
 
     #[test]
@@ -284,6 +323,11 @@ mod tests {
             ),
             (
                 format!("{inputs}\nworkspace\ta 1.0.0\t-\r"),
+                2,
+                "a row with a control character",
+            ),
+            (
+                format!("{inputs}\nworkspace\ta 1.0.0\t-\u{1}\n"),
                 2,
                 "a row with a control character",
             ),
@@ -371,7 +415,7 @@ mod tests {
             }
             let resolved = Resolved { inputs, roots };
             prop_assert_eq!(read(&text), Ok(resolved.clone()));
-            prop_assert_eq!(resolved.written(), format!("{HEAD}{text}"));
+            prop_assert_eq!(resolved.written(), Ok(format!("{HEAD}{text}")));
         }
     }
 }

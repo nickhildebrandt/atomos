@@ -35,6 +35,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, anyhow};
 use atomos_config::coverage::record::Connection;
 use atomos_config::expectations::traffic::{self, Card};
+use atomos_config::expectations::wire::Network;
 
 use super::plan::Wire;
 
@@ -129,13 +130,16 @@ impl Windows {
     ///
     /// # Errors
     ///
-    /// A capture that cannot be read, or is not pcap's.
+    /// A capture that cannot be read, or is not pcap's; a line of
+    /// `networks` that is no network.
     pub(super) fn connections(
         &self,
         machine: &str,
         wires: &[Wire],
         networks: &str,
     ) -> Result<Vec<Connection>, Error> {
+        let networks =
+            Network::all(networks).map_err(|why| anyhow!("{machine}: its networks, {why}"))?;
         let mut out = Vec::new();
         for (index, (file, wire)) in self.files.iter().zip(wires).enumerate() {
             let card: Card = wire.card.parse()?;
@@ -145,7 +149,7 @@ impl Windows {
             let read =
                 traffic::read(&capture).map_err(|why| anyhow!("{}: {why}", file.display()))?;
             for taken in traffic::taken(&read, card, prober) {
-                let Some(network) = carried(wire, taken.vlan, networks) else {
+                let Some(network) = carried(wire, taken.vlan, &networks) else {
                     continue;
                 };
                 let at = taken.at_byte as u64;
@@ -170,19 +174,16 @@ impl Windows {
 
 /// The network a frame on `wire` is on: the one the wire carries untagged
 /// where it has no tag, else the one it carries tagged whose VLAN, by the
-/// image's `networks` lines (`<name>\t<role>\t<address>\t<vlan>...`), is
-/// the tag's.
-fn carried<'a>(wire: &'a Wire, vlan: Option<u16>, networks: &str) -> Option<&'a str> {
+/// networks of the image's networks file, `networks`, is the tag's.
+fn carried<'a>(wire: &'a Wire, vlan: Option<u16>, networks: &[Network<'_>]) -> Option<&'a str> {
     wire.carries
         .iter()
         .find(|(network, tagged)| match vlan {
             None => !tagged,
             Some(vlan) => {
                 *tagged
-                    && networks.lines().any(|line| {
-                        let fields: Vec<&str> = line.split('\t').collect();
-                        fields.first() == Some(&network.as_str())
-                            && fields.get(3) == Some(&vlan.to_string().as_str())
+                    && networks.iter().any(|it| {
+                        it.name == network.as_str() && it.vlan == vlan.to_string().as_str()
                     })
             }
         })
@@ -538,6 +539,19 @@ pub(crate) mod tests {
         assert_eq!(
             atomos_error::said(prober.as_ref()),
             "\"no prober\" is no hardware address"
+        );
+        // A networks line of eleven columns, said by its number before any
+        // capture is read: never passed over as no network.
+        let networks = asked
+            .connections(
+                "sensor01",
+                &[wire()],
+                &format!("{NETWORKS}lab\t-\t-\t-\t-\t-\t-\t-\t-\t-\t-\n"),
+            )
+            .expect_err("eleven columns");
+        assert_eq!(
+            atomos_error::said(networks.as_ref()),
+            "sensor01: its networks, line 3 has more columns than its 10, from `-` on"
         );
     }
 

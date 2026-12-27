@@ -26,7 +26,7 @@
 
 /// What a list's rows are (decision 0279 §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     /// A row states a fact a rule needs, with its reason; a row of it that
     /// admits a breach says so as a debt.
     Data,
@@ -36,7 +36,7 @@ pub(crate) enum Kind {
 
 /// A column a list declares.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Column {
+pub enum Column {
     /// A column every row has, by its name: `why` the reason.
     Named(String),
     /// A figure every row has: a whole number of the unit named.
@@ -47,18 +47,18 @@ pub(crate) enum Column {
 
 /// What a list says of its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Declaration {
+pub struct Declaration {
     /// Its kind.
-    pub(crate) kind: Kind,
+    pub kind: Kind,
     /// Its columns, in order.
-    pub(crate) columns: Vec<Column>,
+    pub columns: Vec<Column>,
     /// The unit whose whole a row without a keyed column excepts.
-    pub(crate) whole: Option<String>,
+    pub whole: Option<String>,
 }
 
 /// What is wrong with a list's declaration, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Malformed {
+pub enum Malformed {
     /// No line says the kind.
     #[error(
         "declares no kind: write `# kind: data` (each row a fact a rule needs, with why) or `# kind: \
@@ -132,14 +132,15 @@ pub(crate) enum Malformed {
 }
 
 /// The keys of a debt's and a grant's columns, in the order they stand.
-pub(crate) const DEBT_KEYS: [&str; 3] = ["until", "row", "granted"];
+pub const DEBT_KEYS: [&str; 3] = ["until", "row", "granted"];
 
 /// The column of a row's reason.
-pub(crate) const WHY: &str = "why";
+pub const WHY: &str = "why";
 
 impl Declaration {
     /// The keys of the optional columns the list declares.
-    pub(crate) fn keys(&self) -> impl Iterator<Item = &str> {
+    #[must_use = "the keys are the list's optional columns"]
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.columns.iter().filter_map(|column| match column {
             Column::Keyed(key) => Some(key.as_str()),
             Column::Named(_) | Column::Figure(_) => None,
@@ -150,10 +151,12 @@ impl Declaration {
 /// The declaration of the list `text` holds, its reason required unless
 /// `reasonless`; or, where it is no declaration, what is wrong, each by its
 /// line (nought for the list as a whole).
-pub(crate) fn declared(
-    text: &str,
-    reasonless: bool,
-) -> Result<Declaration, Vec<(usize, Malformed)>> {
+///
+/// # Errors
+///
+/// Each line of the header that is no declaration, with its
+/// [`Malformed`]: nought for a line the list lacks.
+pub fn declared(text: &str, reasonless: bool) -> Result<Declaration, Vec<(usize, Malformed)>> {
     let mut kinds = Vec::new();
     let mut columns = Vec::new();
     let mut wholes = Vec::new();

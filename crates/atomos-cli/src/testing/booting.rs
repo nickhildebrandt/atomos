@@ -4,11 +4,12 @@
 //! project's other machines, the providers in front of the networks it dials,
 //! and both machines started and asked.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_config::expectations::wire::{NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
@@ -30,8 +31,8 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
-    measuring, plan, pulling, qemu, report, switch,
+    MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring,
+    disturbing, measuring, plan, pulling, qemu, report, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -127,15 +128,25 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 /// router its world names (Q-275) -- and the internet is behind the network
 /// (Q-330): what the prober stands as the world on. Not a session it dials,
 /// whose provider the test does not stand for beside it.
-fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
-    networks.lines().find(|line| {
-        let fields: Vec<&str> = line.split('\t').collect();
+///
+/// # Errors
+///
+/// A line of `networks` that is no network, or one its form cannot write
+/// again.
+fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
+    let found = Network::all(networks)?.into_iter().find(|it| {
         matches!(
-            fields[..],
-            [name, "consumer", address, _, "exposed" | "outbound", ..]
-                if name == network && address.parse() != Ok(Addressing::Pppoe)
+            it,
+            Network {
+                name,
+                role: "consumer",
+                address,
+                internet: "exposed" | "outbound",
+                ..
+            } if *name == network && address.parse() != Ok(Addressing::Pppoe)
         )
-    })
+    });
+    Ok(found.map(|it| NETWORKS.write(it.columns())).transpose()?)
 }
 
 /// What a booted image's test is handed beside the machines: the providers
@@ -162,12 +173,26 @@ pub(super) fn member_of<'n>(
         .position(|name| Some(name) != hub && cluster.iter().any(|member| member == name))
 }
 
-/// Whether the networks a machine's image carries say it runs `network`.
-pub(super) fn runs(networks: &str, network: &str) -> bool {
-    networks.lines().any(|line| {
-        let mut fields = line.split('\t');
-        fields.next() == Some(network) && fields.next() == Some("provider")
-    })
+/// The networks the machines `neighbours` run -- each a provider's in the
+/// networks its image carries -- which are theirs, never the world's.
+///
+/// # Errors
+///
+/// A neighbour's networks file with a line that is no network, said with
+/// the neighbour's name and the line's number.
+pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<&str>, Error> {
+    let mut run = BTreeSet::new();
+    for neighbour in neighbours {
+        let networks = Network::all(&neighbour.carried.networks)
+            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+        run.extend(
+            networks
+                .into_iter()
+                .filter(|it| it.role == "provider")
+                .map(|it| it.name),
+        );
+    }
+    Ok(run)
 }
 
 impl Boot<'_> {
@@ -217,7 +242,8 @@ impl Boot<'_> {
                 .find(|(machine, _)| *machine == 0)
                 .map(|(_, wire)| *wire);
             // A neighbour's way out the image is not on: the world behind it.
-            let world = image.is_none().then(|| self.way_out_on(segment)).flatten();
+            let world = image.is_none().then(|| self.way_out_on(segment));
+            let world = world.transpose()?.flatten();
             if let Some(wire) = image
                 && providers.iter().any(|(on, _)| *on == wire)
             {
@@ -273,20 +299,23 @@ impl Boot<'_> {
             .into_iter()
             .map(|cards| cards.into_iter().flatten().collect())
             .collect();
-        besides.provided = self.provided(&all);
+        besides.provided = self.provided(&all)?;
         (besides.world, besides.certified) = self.worlds();
         Ok(besides)
     }
 
     /// A neighbour's way out on `segment`, which the image is not on: where
     /// the prober stands as the world behind it, the neighbour's line of it.
-    fn way_out_on(&self, segment: &plan::Segment) -> Option<&str> {
-        segment.ports.iter().find_map(|(machine, _)| {
-            way_out(
-                &self.neighbours[machine - 1].carried.networks,
-                &segment.name,
-            )
-        })
+    fn way_out_on(&self, segment: &plan::Segment) -> Result<Option<String>, Error> {
+        for (machine, _) in &segment.ports {
+            let neighbour = &self.neighbours[machine - 1];
+            let found = way_out(&neighbour.carried.networks, &segment.name)
+                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
     }
 
     /// The networks the image joins that a neighbour runs, each with the
@@ -294,7 +323,7 @@ impl Boot<'_> {
     /// its card on the wire, and another device's of its class beside it --
     /// as the prober is handed them. `all` is every machine's wires, the
     /// image's first and the neighbours' in their order.
-    fn provided(&self, all: &[(&str, Vec<plan::Wire>)]) -> String {
+    fn provided(&self, all: &[(&str, Vec<plan::Wire>)]) -> Result<String, Error> {
         use std::fmt::Write as _;
         let named = self.found.named.unwrap_or(self.display);
         let another = self
@@ -302,15 +331,12 @@ impl Boot<'_> {
             .iter()
             .position(|neighbour| neighbour.another)
             .and_then(|index| all.get(index + 1));
+        let theirs = run_beside(self.neighbours)?;
         let mut provided = String::new();
         for wire in &self.carried.wires {
             let found_by = if self.found.class { &wire.card } else { named };
             for (network, _) in &wire.carries {
-                if !self
-                    .neighbours
-                    .iter()
-                    .any(|neighbour| runs(&neighbour.carried.networks, network))
-                {
+                if !theirs.contains(network.as_str()) {
                     continue;
                 }
                 let _ = write!(provided, "{network}\t{found_by}");
@@ -326,7 +352,7 @@ impl Boot<'_> {
                 provided.push('\n');
             }
         }
-        provided
+        Ok(provided)
     }
 
     /// What the world the prober stands for answers beside the image's own:
@@ -1008,7 +1034,8 @@ pub(super) fn asked_by_both(
                 prober: prober_running.as_mut(),
                 dialled,
                 member,
-                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
+                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world)
+                    .map_err(|why| anyhow!("{display}: its networks, {why}"))?,
                 links,
                 claims: &carried.claims,
             },
@@ -1187,16 +1214,24 @@ mod tests {
         // Technique: partition -- an exposed and an outbound way out, one
         // dialled over PPPoE, another network's. Oracle: the networks file's
         // columns, as the build writes them.
-        let networks = "fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\n\
-                        lte\tconsumer\t198.51.100.2/24\t-\toutbound\t-\n\
-                        dsl\tconsumer\tpppoe\t-\texposed\t-\n";
+        let networks = "fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\t-\t-\t-\t-\n\
+                        lte\tconsumer\t198.51.100.2/24\t-\toutbound\t-\t-\t-\t-\t-\n\
+                        dsl\tconsumer\tpppoe\t-\texposed\t-\t-\t-\t-\t-\n";
+        let out = |network| super::way_out(networks, network).expect("networks");
         assert_eq!(
-            super::way_out(networks, "fibre"),
-            Some("fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-")
+            out("fibre").as_deref(),
+            Some("fibre\tconsumer\t192.0.2.2/24\t-\texposed\t-\t-\t-\t-\t-")
         );
-        assert!(super::way_out(networks, "lte").is_some());
-        assert_eq!(super::way_out(networks, "dsl"), None);
-        assert_eq!(super::way_out(networks, "lan"), None);
+        assert!(out("lte").is_some());
+        assert_eq!(out("dsl"), None);
+        assert_eq!(out("lan"), None);
+        // A line of another form is said by its number, never passed over.
+        let refused =
+            super::way_out(&format!("{networks}lan\tprovider\n"), "fibre").expect_err("no network");
+        assert_eq!(
+            atomos_error::said(&*refused),
+            "line 4 has no column `address`: write it, a tab before it"
+        );
     }
 
     #[test]
@@ -1645,18 +1680,53 @@ mod tests {
                         dsl\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:41:02\tuntagged\t-\t2\n\
                         office\tconsumer\tdhcp\t-\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
         assert_eq!(
-            super::way_out(networks, "fibre"),
+            super::way_out(networks, "fibre")
+                .expect("networks")
+                .as_deref(),
             networks.lines().nth(1),
             "joined by DHCP"
         );
         // A session it dials is not stood for beside it; a network the
         // internet is not behind is no way out; a network it runs neither.
         for network in ["dsl", "office", "lan", "lte"] {
-            assert_eq!(super::way_out(networks, network), None, "{network}");
+            assert_eq!(
+                super::way_out(networks, network).expect("networks"),
+                None,
+                "{network}"
+            );
         }
-        assert!(super::runs(networks, "lan"));
-        assert!(!super::runs(networks, "fibre"));
-        assert!(!super::runs(networks, "lte"));
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over the machines beside
+    /// the image -- none, one whose networks file reads, one with a line of
+    /// another form. Oracle: specification (docs/boot/testd.md, "The
+    /// networks beside it": a provider's network is the machine's own; a
+    /// line of another form is said with its machine and number, never
+    /// passed over).
+    #[test]
+    fn the_networks_beside_it_are_those_its_neighbours_run_and_a_wrong_line_is_said() {
+        let directory = crate::testing::tests::a_project_s_directory(&["db2"]);
+        let at = directory.path();
+        let mut neighbour =
+            crate::testing::tests::a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
+        assert_eq!(
+            super::run_beside(&[]).expect("none beside"),
+            std::collections::BTreeSet::new()
+        );
+        neighbour.carried.networks = "lan\tprovider\t192.168.42.1/24\t-\t-\t-\t-\t-\t-\t-\n\
+                                      fibre\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t1\n"
+            .to_owned();
+        assert_eq!(
+            super::run_beside(std::slice::from_ref(&neighbour)).expect("read"),
+            std::collections::BTreeSet::from(["lan"])
+        );
+        neighbour.carried.networks.push_str("lte\tconsumer\tdhcp\n");
+        let refused =
+            super::run_beside(std::slice::from_ref(&neighbour)).expect_err("a wrong line");
+        assert_eq!(
+            refused.to_string(),
+            "db2: its networks, line 3 has no column `vlan`: write it, a tab before it"
+        );
     }
 
     #[test]

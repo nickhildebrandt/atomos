@@ -39,8 +39,10 @@ atomos-diff = { workspace = true }
 # the driver still builds while the product does not.
 atomos-dns = { workspace = true }
 # An error said with every cause under it, as every program says its last
-# word (§5d rule 39).
-atomos-error = { workspace = true }
+# word (§5d rule 39); and a JSON document that does not parse said by the
+# kind of its fault, in the one wording (feature `serde_json`, roadmap
+# M0.296).
+atomos-error = { features = ["serde_json"], workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
@@ -59,13 +61,20 @@ atomos-secret-patterns = { workspace = true }
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not
-# (decisions 0059 and 0200).
+# (decisions 0059 and 0200); and the user's cache and state directories,
+# by the one reading of the XDG base directories (`xdg`, roadmap M0.296).
 atomos-syscall-process = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin --
 # the image programs' build reads the workspace's with it.
 atomos-toolchain-file = { workspace = true }
+# Every table the driver reads and writes -- the repository's lists, its
+# histories and records -- by the one reader of tab-separated values, each
+# table's columns declared once beside its reader (roadmap M0.296): a pure
+# leaf of thiserror, so that the driver still builds while the product
+# does not.
+atomos-tsv = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).
@@ -85,6 +94,9 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# The digest a test's file stands for in the watch's survey: the
+# workspace's one FNV-1a (roadmap M0.296).
+atomos-crc = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).

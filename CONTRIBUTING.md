@@ -1618,7 +1618,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -1692,7 +1692,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and where a user's cache and state are, the XDG base directories both read (roadmap M0.296) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop, the compositor's and the reactor's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -1717,7 +1717,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
-| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
+| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
@@ -1761,6 +1761,7 @@ can test.
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
+| `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2109,10 +2110,11 @@ inherited from the workspace, each by the crate it is:
   before and after the root is entered (decision 0310) -- as
   `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
-  `atomos-version`; and on `atomos-syscall` and `atomos-syscall-process`,
+  `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
-  waits in (decision 0125). It runs on the target, nothing from the build
-  side.
+  waits in (decision 0125); and on `atomos-crc`, whose FNV-1a a device's
+  mark is named by (roadmap M0.296), a leaf on nothing. It runs on the
+  target, nothing from the build side.
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers
@@ -2699,7 +2701,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
   `atomos-syscall-process`, whose `Locked` every lock of the store is
-  taken with (§5d rule 42). It is a store and its collector, and knows
+  taken with (§5d rule 42), and `atomos-crc`, whose FNV-1a of 128 bits a
+  root's file is named by (roadmap M0.296). It is a store and its collector, and knows
   nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
   for one thing: the lock a file arriving in a place of the cache is written
   under (`atomos_cache::arriving`), which the collection takes part in, so
@@ -2991,18 +2994,31 @@ inherited from the workspace, each by the crate it is:
   leaf, so that both may link it and the driver still links nothing of
   the product; severe is no word of its own, but the finding's predicate
   it asks (`Finding::urgent`).
+- `atomos-tsv` depends on nothing of this project: the one reader of
+  tab-separated values (roadmap M0.296) -- a table's form, the columns its
+  reader declares once, every row read and written by it, and the
+  repository's lists' declaration and rows (§10) -- which the rules of
+  `atomos-conformance`, the CI's driver and the product's readers of their
+  own tables read by alike. A leaf on `thiserror` alone, so that both sides
+  may link it and the driver still links nothing of the product (§5a, "a
+  function both the driver and the product need lives in a leaf").
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
-  (decision 0159), and on `atomos-error`, the form it says why it stops a
-  build in (§5d rule 39), and is never linked into anything shipped: it is
-  what the build scripts of `atomos-engine`, `atomos-modules` and
+  (decision 0159), on `atomos-crc`, whose FNV-1a an epoch is made of
+  (roadmap M0.296), on `atomos-namespace`, the reverse domain a Varlink
+  interface's include names (decision 0319), and on `atomos-error`, the
+  form it says why it stops a build in (§5d rule 39), and is never
+  linked into anything shipped: it is what the build scripts of
+  `atomos-engine`, `atomos-modules` and
   `atomos-scan` share to work out their cache epochs (§5d rule 8), which
   take it as a build dependency.
-- `atomos-cargo` depends on nothing of this project: the workspace's one
-  reader of a manifest and of a `Cargo.lock`, the one reader and writer of
-  the resolved features and the one reader of `cargo tree`'s answer they
-  are made of, which a cargo recipe's effective features are read with
-  too, and FNV-1a (§5d rule 28) -- what the cache epochs
+- `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
+  one reader of tab-separated values, and `atomos-crc`, whose FNV-1a the
+  resolved features' inputs are hashed by, leaves too (roadmap M0.296):
+  the workspace's one reader of a manifest and of a `Cargo.lock`, the one
+  reader and writer of the resolved features and the one reader of `cargo
+  tree`'s answer they are made of, which a cargo recipe's effective
+  features are read with too -- what the cache epochs
   read the workspace with, and what the CI's driver, shipping nothing,
   reads a fold's locks with (`cargo xtask fold locks`, [decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
@@ -3585,6 +3601,30 @@ atomos:
   because the Management Server can itself sit behind an intercepting
   proxy.
 - **No patchwork**: nothing that nobody can administer or develop.
+
+### What the driver and the product both need
+
+**A function both the CI's driver and the product need lives in a leaf
+named in [decision 0200](docs/decisions/0200-the-ci-in-rust.md), never
+twice** (the owner's "no separate worlds, shared code", D-20261224-0250;
+roadmap M0.296). The driver links nothing of the product (0200), so the
+function goes beneath both, into a leaf that depends on nothing of the
+project's programs: `atomos-syscall-process` (a process's own calls, and
+the XDG Base Directory places, `xdg`), `atomos-error` (an error said whole,
+and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
+(Cargo's files), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
+values), `atomos-output`, `atomos-debian`, `atomos-dns`,
+`atomos-toolchain-file`, `atomos-epoch`, and `atomos-intake`, a leaf of
+the same kind the driver links (roadmap M24.9); the calendar is `jiff`'s,
+the workspace's one library of time. A leaf that is wanted and
+not there yet is added to 0200's table in the change that needs it, with
+its reason -- never a copy in the driver beside the product's own.
+
+Where a construction can hold the rule, it does: `ci/owners.tsv` gives a
+library's function to its leaf alone -- serde_json's `classify` to
+`atomos-error` -- and Clippy refuses it elsewhere by its resolved path.
+Where none can (a hand-written split of a line by tabs, a date computed by
+hand), the leaf's row in `ci/formats.tsv` and review hold it.
 
 ### The architecture rules
 

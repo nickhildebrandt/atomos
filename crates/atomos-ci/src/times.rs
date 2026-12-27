@@ -66,14 +66,27 @@ pub struct Bound {
     pub row: String,
 }
 
-/// A bound's file out of its form.
+/// The columns of [`STAGE_ONE`]'s row, as its header declares them.
+const STAGE_ONE_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["bound", "step", "why"]);
+
+/// A bound's file out of its form, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{STAGE_ONE} is not one line of a bound in whole seconds, its roadmap's row and why: {line:?}"
-)]
-pub struct Unbounded {
-    /// The line out of the form, or empty where there is none.
-    pub line: String,
+pub enum Unbounded {
+    /// A row that is no bound, its roadmap's row and why.
+    #[error("{STAGE_ONE} holds a row out of a bound's form")]
+    Row(#[source] atomos_tsv::Refused),
+    /// No row, more than one, or a bound not in whole seconds.
+    #[error(
+        "{STAGE_ONE} is not one line of a bound in whole seconds, its roadmap's row and why: \
+         {line:?}"
+    )]
+    Line {
+        /// The line out of the form, or empty where there is none.
+        line: String,
+    },
+    /// Its header does not declare a bound's columns.
+    #[error("{STAGE_ONE} does not declare a bound's columns")]
+    Undeclared(#[source] atomos_tsv::Undeclared),
 }
 
 impl Bound {
@@ -81,25 +94,33 @@ impl Bound {
     ///
     /// # Errors
     ///
-    /// A text of no bound, of more than one, or of one out of the form.
+    /// A text of no bound, of more than one, or of one out of the form, or
+    /// whose header declares other columns.
     pub fn read(text: &str) -> Result<Self, Unbounded> {
-        let mut lines = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && !line.trim().is_empty());
-        let line = lines.next().unwrap_or_default();
-        let unbounded = || Unbounded {
-            line: line.to_owned(),
+        let rows = STAGE_ONE_FORM
+            .rows(text)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(Unbounded::Row)?;
+        // The line a row was read from, as written, said where it is no
+        // bound.
+        let unbounded = |row: Option<&atomos_tsv::Fields<'_, 3>>| Unbounded::Line {
+            line: row
+                .and_then(|row| text.lines().nth(row.line - 1))
+                .unwrap_or_default()
+                .to_owned(),
         };
-        if lines.next().is_some() {
-            return Err(unbounded());
-        }
-        match line.split('\t').collect::<Vec<_>>()[..] {
-            [seconds, row, why] if !row.is_empty() && !why.is_empty() => Ok(Self {
-                within: Duration::from_secs(seconds.parse().map_err(|_| unbounded())?),
-                row: row.to_owned(),
-            }),
-            _ => Err(unbounded()),
-        }
+        let [row] = rows[..] else {
+            return Err(unbounded(rows.first()));
+        };
+        let [seconds, step, _why] = row.values;
+        let within = seconds.parse().map_err(|_| unbounded(Some(&row)))?;
+        STAGE_ONE_FORM
+            .declared(text)
+            .map_err(Unbounded::Undeclared)?;
+        Ok(Self {
+            within: Duration::from_secs(within),
+            row: step.to_owned(),
+        })
     }
 }
 
@@ -562,21 +583,35 @@ mod tests {
             "240\t\tmeasured\n",
             "240\tM0.213\t\n",
             "240\tM0.213\n",
+            "# kind: data\n# columns:\tbound\twhy\n240\tM0.213\tmeasured\n",
         ] {
             let refused = Bound::read(text);
-            assert!(
-                matches!(refused, Err(Unbounded { .. })),
-                "{text:?}: {refused:?}"
-            );
+            assert!(refused.is_err(), "{text:?}: {refused:?}");
         }
         assert_eq!(
-            Bound::read("240\n").map_err(|unbounded| unbounded.to_string()),
+            Bound::read("240\n").map_err(|unbounded| atomos_error::said(&unbounded)),
             Err(
-                "ci/stage-one.tsv is not one line of a bound in whole seconds, its \
-                 roadmap's row and why: \"240\""
+                "ci/stage-one.tsv holds a row out of a bound's form: line 1 has no column \
+                 `step`: write it, a tab before it"
                     .to_owned()
             )
         );
+        assert_eq!(
+            Bound::read("240.5\tM0.213\tmeasured\n"),
+            Err(Unbounded::Line {
+                line: "240.5\tM0.213\tmeasured".to_owned()
+            })
+        );
+        assert_eq!(
+            Bound::read("1\ta\tw\n2\tb\tw\n"),
+            Err(Unbounded::Line {
+                line: "1\ta\tw".to_owned()
+            })
+        );
+        assert!(matches!(
+            Bound::read("240\tM0.213\tmeasured\n"),
+            Err(Unbounded::Undeclared(_))
+        ));
         let base = bound(240);
         assert_eq!(
             loosened(Some(&base), &bound(239)),

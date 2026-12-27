@@ -4,9 +4,8 @@
 //! fault, never by what it held (CONTRIBUTING §6): `serde_json`'s own words
 //! quote the value they stopped at, and a crate that reads the signer's
 //! credentials keeps no error that could carry what it read into a log.
-//! The form atomos-oci says a registry's document with.
-
-use serde_json::error::Category;
+//! The kind is said by `atomos_error::json::fault`, the one wording, which
+//! atomos-oci says a registry's document with too.
 
 /// Why a document is no JSON of the form asked, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -25,12 +24,7 @@ impl Unparsed {
     #[must_use]
     pub fn of(source: &serde_json::Error) -> Self {
         Self {
-            why: match source.classify() {
-                Category::Data => "a value is not what the document holds there",
-                Category::Eof => "it ends before it is whole",
-                // Reading from memory fails at no input and output.
-                Category::Syntax | Category::Io => "it is no JSON",
-            },
+            why: atomos_error::json::fault(source),
             line: source.line(),
             column: source.column(),
         }

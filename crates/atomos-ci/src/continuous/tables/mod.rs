@@ -47,40 +47,51 @@ pub struct Misread {
     pub why: String,
 }
 
-/// The rows of a table's `text`, each its line's number and its `N`
-/// fields; a line beginning `#` and an empty line are none.
+/// The rows of a table's `text` in its `form`, each its line's number and
+/// its `N` fields; a line beginning `#` and a blank line are none.
 ///
 /// # Errors
 ///
-/// The first row with another number of fields, or an empty one.
-fn rows<const N: usize>(text: &str) -> Result<Vec<(usize, [&str; N])>, Misread> {
+/// The first row out of its form -- a column missing, empty or one too
+/// many -- or with a control character or one beyond ASCII.
+fn rows<'t, const N: usize>(
+    form: &atomos_tsv::Form<N>,
+    text: &'t str,
+) -> Result<Vec<(usize, [&'t str; N])>, Misread> {
     let mut rows = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let fields: Vec<&str> = line.split('\t').collect();
-        let wrong = |why: String| Misread {
-            line: index + 1,
-            why,
-        };
-        let row = <[&str; N]>::try_from(fields.as_slice())
-            .map_err(|_| wrong(format!("{} fields, where a row has {N}", fields.len())))?;
-        if row.iter().any(|field| field.is_empty()) {
-            return Err(wrong("an empty field".to_owned()));
-        }
-        if row.iter().any(|field| {
+    for row in form.rows(text) {
+        let row = row.map_err(|refused| Misread {
+            line: refused.line,
+            why: atomos_error::said(&refused.misfit),
+        })?;
+        if row.values.iter().any(|field| {
             field
                 .chars()
                 .any(|character| character.is_control() || !character.is_ascii())
         }) {
-            return Err(wrong(
-                "a control character or one beyond ASCII, which no field holds".to_owned(),
-            ));
+            return Err(Misread {
+                line: row.line,
+                why: "a control character or one beyond ASCII, which no field holds".to_owned(),
+            });
         }
-        rows.push((index + 1, row));
+        rows.push((row.line, row.values));
     }
     Ok(rows)
+}
+
+/// `values` as a line of a table in its `form`, its end included, which
+/// [`rows`] reads back as they are.
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a field no row may hold.
+fn line<const N: usize>(
+    form: &atomos_tsv::Form<N>,
+    values: [&str; N],
+) -> Result<String, atomos_tsv::Unwritable> {
+    let mut line = form.write(values)?;
+    line.push('\n');
+    Ok(line)
 }
 
 /// `text` as one field of a row: every control character, a tab and a
@@ -199,7 +210,7 @@ mod tests {
     use jiff::Timestamp;
     use proptest::prelude::*;
 
-    use super::{Second, day, field, revision, rows, time};
+    use super::{Second, day, field, line, revision, rows, time};
 
     fn at(text: &str) -> Timestamp {
         text.parse().expect("a time")
@@ -209,23 +220,36 @@ mod tests {
     /// of its columns, a row of more or fewer or with an empty one refused.
     #[test]
     fn a_table_s_rows_are_its_lines_of_its_columns() {
+        const FORM: atomos_tsv::Form<2> = atomos_tsv::Form::new(["one", "two"]);
         let text = "# a header\n\na\tb\n# more\nc\td\n";
-        let read = rows::<2>(text).expect("read");
+        let read = rows(&FORM, text).expect("read");
         assert_eq!(read, vec![(3, ["a", "b"]), (5, ["c", "d"])]);
         assert_eq!(
-            rows::<2>("a\tb\tc\n").expect_err("three").why,
-            "3 fields, where a row has 2"
+            rows(&FORM, "a\tb\tc\n").expect_err("three").why,
+            "has more columns than its 2, from `c` on"
         );
-        assert_eq!(rows::<2>("a\t\n").expect_err("empty").why, "an empty field");
-        for refused in ["a\tb\rc", "a\u{e4}\tb", "a\tb\u{7}"] {
+        assert_eq!(
+            rows(&FORM, "a\t\n").expect_err("empty").why,
+            "has the column `two` empty: every row writes every column"
+        );
+        assert_eq!(
+            rows(&FORM, "a\tb\rc").expect_err("a carriage return").why,
+            "has a carriage return in the column `two`: a column holds no line's end"
+        );
+        for refused in ["a\u{e4}\tb", "a\tb\u{7}"] {
             assert!(
-                rows::<2>(refused)
+                rows(&FORM, refused)
                     .expect_err(refused)
                     .why
                     .starts_with("a control character"),
                 "{refused:?}"
             );
         }
+        assert_eq!(line(&FORM, ["a", "b c"]), Ok("a\tb c\n".to_owned()));
+        assert_eq!(
+            line(&FORM, ["a", ""]),
+            Err(atomos_tsv::Unwritable::Empty("two"))
+        );
     }
 
     /// Boundaries of a field: control characters become spaces, the text

@@ -10,7 +10,7 @@
 //! that boots with a card in the wrong place answers every claim about that
 //! network wrongly, and nothing it says would show why.
 
-use atomos_config::expectations::wire::Binding;
+use atomos_config::expectations::wire::{Binding, Error as Unread, NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
 use atomos_qemu::machine::{FIRST_SLOT, HardwareAddress, LAST_SLOT};
 
@@ -345,6 +345,43 @@ pub(crate) struct World {
     pub(crate) member: bool,
 }
 
+impl super::Carried {
+    /// What of the world the test stands up the image depends on, with
+    /// `neighbours` beside it: the networks one of them runs are theirs.
+    ///
+    /// # Errors
+    ///
+    /// A line of its networks file, or of a neighbour's, that is no
+    /// network: said with the machine and the line's number.
+    pub(super) fn world_beside(
+        &self,
+        neighbours: &[super::Neighbour],
+    ) -> Result<World, anyhow::Error> {
+        let member = neighbours
+            .iter()
+            .any(|neighbour| self.cluster.contains(&neighbour.name));
+        let theirs = super::booting::run_beside(neighbours)?;
+        let mut networks = String::new();
+        for network in Network::all(&self.networks)
+            .map_err(|why| anyhow::anyhow!("its networks, {why}"))?
+            .into_iter()
+            .filter(|network| !theirs.contains(network.name))
+        {
+            let row = NETWORKS.write(network.columns())?;
+            networks.push_str(&row);
+            networks.push('\n');
+        }
+        let world = world(
+            &networks,
+            &self.wires,
+            &self.world,
+            !self.providers.is_empty(),
+            !self.radios.is_empty(),
+        )?;
+        Ok(World { member, ..world })
+    }
+}
+
 /// What the test fails of a machine with several ways out (Q-272), and how
 /// it sees the machine go out by the next: the card of the first, the
 /// first's name and the next's, and an address of the world's -- a
@@ -364,12 +401,17 @@ pub(crate) struct Failover {
 /// The ways out of a networks file on the wires the test gives it, in their
 /// order: each a consumer's network with its place among several, its
 /// `priority` (Q-272), and the index of the wire it is on.
-fn ways_out<'a>(networks: &'a str, wires: &[Wire]) -> Vec<(u8, &'a str, usize)> {
-    let mut out: Vec<(u8, &str, usize)> = networks
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let [name, "consumer", .., priority] = fields[..] else {
+fn ways_out<'a>(networks: &'a str, wires: &[Wire]) -> Result<Vec<(u8, &'a str, usize)>, Unread> {
+    let mut out: Vec<(u8, &str, usize)> = Network::all(networks)?
+        .into_iter()
+        .filter_map(|network| {
+            let Network {
+                name,
+                role: "consumer",
+                priority,
+                ..
+            } = network
+            else {
                 return None;
             };
             let place = priority.parse::<u8>().ok()?;
@@ -380,41 +422,58 @@ fn ways_out<'a>(networks: &'a str, wires: &[Wire]) -> Vec<(u8, &'a str, usize)> 
         })
         .collect();
     out.sort_unstable();
-    out
+    Ok(out)
 }
 
 /// What the test fails of a machine whose networks file is `networks` and
 /// whose world file is `world`, where it goes out by several ways, each on
 /// a wire of its own, and forwards to a resolver of the world's: none
 /// elsewhere.
-pub(crate) fn failover(networks: &str, wires: &[Wire], world: &str) -> Option<Failover> {
-    let ways = ways_out(networks, wires);
+///
+/// # Errors
+///
+/// [`Unread`]: a line of `networks` that is no network.
+pub(crate) fn failover(
+    networks: &str,
+    wires: &[Wire],
+    world: &str,
+) -> Result<Option<Failover>, Unread> {
+    let ways = ways_out(networks, wires)?;
     let [(_, first, card), (_, next, theirs), ..] = ways[..] else {
-        return None;
+        return Ok(None);
     };
-    let resolver = atomos_config::expectations::wire::world_read(world)
-        .ok()?
-        .resolvers
-        .into_iter()
-        .find_map(|resolver| resolver.address.parse().ok())?;
-    (card != theirs).then(|| Failover {
+    let Some(resolver) = atomos_config::expectations::wire::world_read(world)
+        .ok()
+        .and_then(|read| {
+            read.resolvers
+                .into_iter()
+                .find_map(|resolver| resolver.address.parse().ok())
+        })
+    else {
+        return Ok(None);
+    };
+    Ok((card != theirs).then(|| Failover {
         card,
         first: first.to_owned(),
         next: next.to_owned(),
         world: resolver,
-    })
+    }))
 }
 
 /// What of the world the machine depends on: from its networks file, as
 /// the image carries it, the wires the test gives it, its world file,
 /// whether it dials and whether it joins a WLAN.
+///
+/// # Errors
+///
+/// [`Unread`]: a line of `networks` that is no network.
 pub(crate) fn world(
     networks: &str,
     wires: &[Wire],
     beyond: &str,
     dials: bool,
     aired: bool,
-) -> World {
+) -> Result<World, Unread> {
     let on_a_wire = |name: &str| {
         wires
             .iter()
@@ -426,9 +485,14 @@ pub(crate) fn world(
         wired: !wires.is_empty(),
         ..World::default()
     };
-    for line in networks.lines() {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [name, "consumer", address, ..] = fields[..] else {
+    for network in Network::all(networks)? {
+        let Network {
+            name,
+            role: "consumer",
+            address,
+            ..
+        } = network
+        else {
             continue;
         };
         if !on_a_wire(name) {
@@ -439,8 +503,8 @@ pub(crate) fn world(
         world.leases |= address == Ok(Addressing::Dhcp);
         world.resolves |= address.is_ok_and(|address| address.fixed().is_none());
     }
-    world.ways_out = failover(networks, wires, beyond).is_some();
-    world
+    world.ways_out = failover(networks, wires, beyond)?.is_some();
+    Ok(world)
 }
 
 /// How many mebibytes an image of a UKI of `uki` bytes gets: the memory its
@@ -687,29 +751,32 @@ mod tests {
                         lan\tprovider\t192.168.41.1/24\t41\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
         let world_file = "clock\tptbtime1.ptb.de\nresolver\t9.9.9.9\tdns.quad9.net\n\
                           resolver\t149.112.112.112\tdns.quad9.net\n";
-        assert!(world(networks, &wired, world_file, false, false).ways_out);
+        let read = |networks: &str, wires: &[super::Wire]| {
+            world(networks, wires, world_file, false, false).expect("networks")
+        };
+        assert!(read(networks, &wired).ways_out);
         let fibre = wired
             .iter()
             .position(|wire| wire.carries.iter().any(|(on, _)| on == "fibre"))
             .expect("fibre's wire");
         assert_eq!(
             super::failover(networks, &wired, world_file),
-            Some(super::Failover {
+            Ok(Some(super::Failover {
                 card: fibre,
                 first: "fibre".to_owned(),
                 next: "lte".to_owned(),
                 world: std::net::Ipv4Addr::new(9, 9, 9, 9),
-            })
+            }))
         );
         // Nothing to ask the world at, and nothing failed.
         assert_eq!(
             super::failover(networks, &wired, "clock\tptbtime1.ptb.de\n"),
-            None
+            Ok(None)
         );
         // One way out has no next.
         let one = "fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t-\n";
-        assert!(!world(one, &wired, world_file, false, false).ways_out);
-        assert_eq!(super::failover(one, &wired, world_file), None);
+        assert!(!read(one, &wired).ways_out);
+        assert_eq!(super::failover(one, &wired, world_file), Ok(None));
         // Two ways out on one socket go down together: neither is the next.
         let trunk = wires(&[
             bound("fibre", Some("52:54:00:00:41:01"), false),
@@ -718,8 +785,36 @@ mod tests {
         .expect("one trunk");
         let tagged = "fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n\
                       lte\tconsumer\tdhcp\t42\toutbound\t-\t52:54:00:00:41:01\ttagged\t-\t2\n";
-        assert_eq!(super::failover(tagged, &trunk, world_file), None);
-        assert!(!world(tagged, &trunk, world_file, false, false).ways_out);
+        assert_eq!(super::failover(tagged, &trunk, world_file), Ok(None));
+        assert!(!read(tagged, &trunk).ways_out);
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over a networks file's
+    /// lines -- a row of its ten columns, then one of eleven and one of two.
+    /// Oracle: specification (docs/boot/testd.md, "The networks beside it":
+    /// ten columns a line; a line of another form is said by its number,
+    /// never passed over as no network).
+    #[test]
+    fn a_networks_line_of_another_form_fails_the_plan_by_its_number() {
+        let row = "fibre\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t1\n";
+        for (wrong, said) in [
+            (
+                "lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\televenth\n",
+                "line 2 has more columns than its 10, from `eleventh` on",
+            ),
+            (
+                "lte\tconsumer\n",
+                "line 2 has no column `address`: write it, a tab before it",
+            ),
+        ] {
+            let networks = format!("{row}{wrong}");
+            let refused = world(&networks, &[], "", false, false).expect_err("no network");
+            assert_eq!(atomos_error::said(&refused), said);
+            assert_eq!(
+                super::failover(&networks, &[], "").map_err(|refused| atomos_error::said(&refused)),
+                Err(said.to_owned())
+            );
+        }
     }
 
     #[test]
@@ -738,7 +833,7 @@ mod tests {
                         lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\t-\n";
         assert_eq!(
             world(networks, &wired, "", false, false),
-            World {
+            Ok(World {
                 dials: false,
                 aired: false,
                 leases: true,
@@ -746,12 +841,12 @@ mod tests {
                 ways_out: false,
                 wired: true,
                 member: false,
-            }
+            })
         );
         let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
         assert_eq!(
             world(dialling, &wired, "", true, true),
-            World {
+            Ok(World {
                 dials: true,
                 aired: true,
                 leases: false,
@@ -759,7 +854,7 @@ mod tests {
                 ways_out: false,
                 wired: true,
                 member: false,
-            }
+            })
         );
         // The DHCP network on no wire is nobody's to take away.
         assert_eq!(
@@ -770,14 +865,14 @@ mod tests {
                 false,
                 false
             ),
-            World {
+            Ok(World {
                 wired: true,
                 ..World::default()
-            }
+            })
         );
         // A machine on no wire is on no segment a link could be degraded
         // on.
-        assert_eq!(world("", &[], "", false, false), World::default());
+        assert_eq!(world("", &[], "", false, false), Ok(World::default()));
     }
 
     #[test]

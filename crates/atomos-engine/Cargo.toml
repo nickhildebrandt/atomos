@@ -144,12 +144,20 @@ atomos-terminal-text = { workspace = true }
 # toolchain is fetched as, read by the one reader of the pin, which the CI's
 # deps stage holds the index's to.
 atomos-toolchain-file = { workspace = true }
+# A remembered answer's table of indexes, read and written by the one
+# reader of tab-separated values, its columns declared once (roadmap
+# M0.296).
+atomos-tsv = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+# The calendar a moment is written and read by (`moment`): the workspace's
+# one library of time (decision 0107), in the engine as in the CI's driver
+# (decision 0200, roadmap M0.296).
+jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

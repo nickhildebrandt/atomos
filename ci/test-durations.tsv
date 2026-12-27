@@ -825,3 +825,5 @@ crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(30)	the patience unde
 crates/atomos-etcd/src/quorum.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-etcd/src/turn.rs	Duration::from_mins(30)	the claim: the turn's lease is held half an hour, as decision 0148 says
 crates/atomos-update/src/quorum.rs	Duration::from_secs(1)	a standing's age before the reason left after it, set as its modification time; and the idle time of a context the test hands the code, which reads none of it
+crates/atomos-ci/src/programs/schedule.rs	Duration::from_secs(1)	the subject: the floor of the shortest a step is given, a setting the plan is judged under, never a wait
+crates/atomos-engine/src/moment.rs	Duration::from_secs(1)	the subject: a moment one second before the epoch, which the writer writes as the epoch, never a wait

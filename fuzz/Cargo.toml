@@ -59,6 +59,9 @@ atomos-arguments = { path = "../crates/atomos-arguments" }
 # An upstream's version, read by the one upstream watch's intake
 # (`read_upstream_version`).
 atomos-intake = { path = "../crates/atomos-intake" }
+# A table of tab-separated values, read by the workspace's one reader of
+# them (`check_tsv_table`).
+atomos-tsv = { path = "../crates/atomos-tsv" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -2581,3 +2584,7 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "check_tsv_table"
+path = "targets/check_tsv_table.rs"

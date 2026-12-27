@@ -11,7 +11,7 @@
 //! once the test it names is there: its file is, and defines the function
 //! as a test ([`defines`]).
 
-use super::{Misread, rows};
+use super::{Misread, line, rows};
 use crate::continuous::tables::crashes::is_input;
 
 /// The table's path in the repository.
@@ -38,11 +38,17 @@ impl Regression {
     }
 
     /// The row as a line of the table, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
-        format!("{}\t{}\t{}\n", self.input, self.test(), self.why)
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a column no row may hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
+        line(&REGRESSIONS_FORM, [&self.input, &self.test(), &self.why])
     }
 }
+
+/// The columns of a row, as the table's header declares them.
+const REGRESSIONS_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["input", "test", "why"]);
 
 /// Whether `name` is a Rust identifier of ASCII.
 fn is_identifier(name: &str) -> bool {
@@ -73,7 +79,7 @@ fn is_source(file: &str) -> bool {
 /// `<file>::<function>` of a Rust file within the repository.
 pub fn read(text: &str) -> Result<Vec<Regression>, Misread> {
     let mut regressions = Vec::new();
-    for (line, [input, test, why]) in rows::<3>(text)? {
+    for (line, [input, test, why]) in rows(&REGRESSIONS_FORM, text)? {
         let target = input.split('/').nth(1).unwrap_or_default();
         if !is_input(target, input) {
             return Err(Misread {
@@ -150,9 +156,15 @@ mod tests {
         );
         assert_eq!(rows[1].test(), "crates/x/tests/y.rs::slow_one");
         assert_eq!(
-            rows.iter().map(Regression::line).collect::<String>(),
-            text.split_once('\n').expect("a header").1
+            rows.iter()
+                .map(Regression::line)
+                .collect::<Result<String, _>>(),
+            Ok(text.split_once('\n').expect("a header").1.to_owned())
         );
+        // A row no line may hold is refused, never written.
+        let mut empty = rows[1].clone();
+        empty.why = " ".to_owned();
+        assert_eq!(empty.line(), Err(atomos_tsv::Unwritable::Empty("why")));
     }
 
     /// Partition of the rows out of form: an input of no target's file, a
@@ -234,7 +246,7 @@ mod tests {
                 function,
                 why,
             };
-            prop_assert_eq!(read(&row.line()), Ok(vec![row]));
+            prop_assert_eq!(read(&row.line().expect("a line")), Ok(vec![row]));
         }
     }
 }

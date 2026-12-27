@@ -309,12 +309,11 @@ impl Phases {
     /// with the result the answer keeps the test's time with.
     #[must_use]
     pub fn rows(&self, answer: &str, tier: &str, (when, commit): (&str, &str)) -> Vec<Row> {
-        let judged = answer.lines().filter_map(|line| {
-            let mut fields = line.split('\t');
-            Some((fields.next()?, fields.nth(1)?))
-        });
-        judged
-            .flat_map(|(test, kept)| {
+        ANSWER_FORM
+            .rows(answer)
+            .filter_map(Result::ok)
+            .flat_map(|row| {
+                let [test, _, kept, _] = row.values;
                 let own = match self.of(test) {
                     Some(Recorded::Phases(own)) => own.as_slice(),
                     Some(Recorded::Unread { .. }) | None => &[],
@@ -408,58 +407,76 @@ pub fn grown(history: &[Row], tier: &str, test: &str, phases: &[(String, f64)]) 
 ///
 /// # Errors
 ///
-/// A line that is not a test, its seconds and its result, named.
+/// [`Unjudged`]: a line that is not a test, its seconds and its result,
+/// named; a test whose verdict is no line of the answer (`ANSWER_FORM`).
 pub fn judge(
     history: &[Row],
     tier: &str,
     results: &str,
     phases: Option<&Phases>,
-) -> Result<String, Malformed> {
+) -> Result<String, Unjudged> {
     let floor = pooled(history, tier, Time::Wall);
     let mut answer = String::new();
     for line in results.lines() {
         let fields: Vec<&str> = line.split_whitespace().collect();
-        let [test, seconds, result] = fields.as_slice() else {
-            return Err(Malformed {
-                line: line.to_owned(),
-            });
-        };
-        if *result != "ok" {
-            let _ = writeln!(
-                answer,
-                "{test}\tfailed\tfailed\tfailed, which judges no time"
-            );
-            continue;
-        }
-        let seconds: f64 = seconds.parse().map_err(|_| Malformed {
+        let malformed = || Unjudged::Malformed {
             line: line.to_owned(),
-        })?;
-        let mut verdict = judged(&runs_of(history, tier, test, Time::Wall), seconds, floor);
-        if let Some(phases) =
-            phases.filter(|_| matches!(verdict.verdict, "slow" | "high" | "moved"))
-        {
-            let said = match phases.of(test) {
-                Some(Recorded::Phases(own)) => grown(&phases.history, tier, test, own),
-                Some(Recorded::Unread { why }) => why.clone(),
-                None => "it kept no record".to_owned(),
-            };
-            verdict.words = format!("{}; {said}", verdict.words);
-        }
-        let _ = writeln!(
-            answer,
-            "{test}\t{}\t{}\t{}",
-            verdict.verdict, verdict.kept, verdict.words
-        );
+        };
+        let [test, seconds, result] = fields.as_slice() else {
+            return Err(malformed());
+        };
+        let verdict = if *result == "ok" {
+            let seconds: f64 = seconds.parse().map_err(|_| malformed())?;
+            let mut verdict = judged(&runs_of(history, tier, test, Time::Wall), seconds, floor);
+            if let Some(phases) =
+                phases.filter(|_| matches!(verdict.verdict, "slow" | "high" | "moved"))
+            {
+                let said = match phases.of(test) {
+                    Some(Recorded::Phases(own)) => grown(&phases.history, tier, test, own),
+                    Some(Recorded::Unread { why }) => why.clone(),
+                    None => "it kept no record".to_owned(),
+                };
+                verdict.words = format!("{}; {said}", verdict.words);
+            }
+            verdict
+        } else {
+            Verdict::of("failed", "failed, which judges no time".to_owned())
+        };
+        let written = ANSWER_FORM
+            .write([test, verdict.verdict, verdict.kept, &verdict.words])
+            .map_err(|source| Unjudged::Unwritten {
+                test: (*test).to_owned(),
+                source,
+            })?;
+        answer.push_str(&written);
+        answer.push('\n');
     }
     Ok(answer)
 }
 
-/// A line of results that is not a test, its seconds and its result.
+/// The columns of a line of the judge's answer ([`judge`]): the test, the
+/// verdict, the result to keep, the words.
+const ANSWER_FORM: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["test", "verdict", "kept", "words"]);
+
+/// Why a run's results could not be judged, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a test, its seconds and its result: {line:?}")]
-pub struct Malformed {
-    /// The line.
-    pub line: String,
+pub enum Unjudged {
+    /// A line of results that is not a test, its seconds and its result.
+    #[error("not a test, its seconds and its result: {line:?}")]
+    Malformed {
+        /// The line.
+        line: String,
+    },
+    /// A test's verdict that is no line of the answer.
+    #[error("the verdict of {test:?} could not be written as a line of the answer")]
+    Unwritten {
+        /// The test.
+        test: String,
+        /// Its column no line may hold.
+        #[source]
+        source: atomos_tsv::Unwritable,
+    },
 }
 
 /// Every run of `history` in `tier` judged as it would have been then, in
@@ -537,7 +554,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        FEWEST, Malformed, Phases, Recorded, SLOW, Time, UNRECORDED, grown, judge, judged, median,
+        FEWEST, Phases, Recorded, SLOW, Time, UNRECORDED, Unjudged, grown, judge, judged, median,
         phase_named, phases_of, pooled, replay, runs_of,
     };
     use crate::history::Row;
@@ -820,11 +837,42 @@ mod tests {
         );
         assert_eq!(
             judge(&history, "release", "t 101\n", None),
-            Err(Malformed {
+            Err(Unjudged::Malformed {
                 line: "t 101".to_owned()
             })
         );
         assert!(judge(&history, "release", "t many ok\n", None).is_err());
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (a verdict written as a
+    /// line of the answer, and a test whose name begins with `#`, which no
+    /// row may). Oracle: invariant (the answer is rows of its form, which
+    /// [`Phases::rows`] reads back; a line no row may be is refused, never
+    /// written).
+    #[test]
+    fn the_answer_is_rows_of_its_form_and_a_test_no_row_may_name_is_refused() {
+        let answer = judge(&[], "release", "t 1 ok\nu 1 failed\n", None).expect("judged");
+        let phases = Phases {
+            history: Vec::new(),
+            of: vec![(
+                "u".to_owned(),
+                Recorded::Phases(vec![("build".to_owned(), 0.5)]),
+            )],
+        };
+        let rows = phases.rows(&answer, "release", ("1", "c"));
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.name.as_str(), row.result.as_str()))
+                .collect::<Vec<_>>(),
+            [("u/build", "failed")]
+        );
+        assert_eq!(
+            judge(&[], "release", "#t 1 failed\n", None),
+            Err(Unjudged::Unwritten {
+                test: "#t".to_owned(),
+                source: atomos_tsv::Unwritable::Prose("test")
+            })
+        );
     }
 
     /// Verifies: REQ-CI-777. Technique: partition. Oracle: specification.
@@ -855,9 +903,9 @@ mod tests {
             None,
         )
         .expect("judged");
-        let verdicts: Vec<Vec<&str>> = answer
-            .lines()
-            .map(|line| line.split('\t').collect())
+        let verdicts: Vec<Vec<&str>> = super::ANSWER_FORM
+            .rows(&answer)
+            .map(|row| row.expect("a row of the answer").values.to_vec())
             .collect();
         // Another case, with no runs of its own: recorded, not judged.
         assert_eq!(

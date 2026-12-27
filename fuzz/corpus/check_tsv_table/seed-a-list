@@ -1,0 +1,5 @@
+# The tools a stage runs.
+# kind: data
+# columns:	subject	detail	why
+package	git	the sources are read from it
+program	cargo	it builds the workspace

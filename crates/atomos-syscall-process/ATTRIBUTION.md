@@ -45,3 +45,4 @@ License's section 4(b) asks.
 - own -> `src/raw/process.rs` -- `kill`, `waitid` and `umask` as `rustix:src/backend/libc/process/syscalls.rs` makes them, which atomos-syscall lists for its `src/raw/process.rs`; the signals noted, `wait4`, the subreaper and the parent's death signal atomos's own
 - own -> `src/replacement.rs` -- a file's content replaced whole and a name moved, the one way (§5d rule 52)
 - own -> `src/temporary.rs` -- the one temporary directory of atomos's programs, removed when dropped
+- own -> `src/xdg.rs` -- the XDG base directories of a user's cache and state, read from values handed in
