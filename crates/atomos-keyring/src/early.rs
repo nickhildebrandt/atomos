@@ -303,12 +303,18 @@ fn serve_from(
                     ),
                 }
             }
+            // Nobody connected within the time left: Linux takes the new
+            // descriptor before it waits, so a descriptor was to be had,
+            // which ends a run of failures.
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                if let Some((priority, line)) = backoff.nothing_waiting(SOCKET) {
+                    say!(priority, "{line}");
+                }
+            }
             Err(error)
                 if matches!(
                     error.kind(),
-                    std::io::ErrorKind::WouldBlock
-                        | std::io::ErrorKind::TimedOut
-                        | std::io::ErrorKind::Interrupted
+                    std::io::ErrorKind::TimedOut | std::io::ErrorKind::Interrupted
                 ) => {}
             // The listener's own refusal to be waited on: nothing to wait out.
             Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(error),
@@ -539,10 +545,13 @@ mod tests {
         use atomos_testkit::timeout::Timeout;
         // Out of descriptors three times, then a connection -- refused, from
         // another user than the one given anything -- none within the time
-        // left, which is no failure, and out of descriptors again:
+        // left, which is no failure, and out of descriptors twice again --
+        // a signal between --, then none within the time left again, and
+        // out of descriptors once more:
         // each failure waited out, twice as long as the one before, and the
-        // connection accepted ends the run. A listener that cannot be waited
-        // on at all ends the unit with what it said.
+        // connection accepted ends the run, as the answer that none came --
+        // a descriptor to be had -- ends the next. A listener that cannot be
+        // waited on at all ends the unit with what it said.
         let script = RefCell::new(
             vec![
                 Err(std::io::Error::from_raw_os_error(24)),
@@ -550,6 +559,11 @@ mod tests {
                 Err(std::io::Error::from_raw_os_error(24)),
                 Ok(std::os::unix::net::UnixStream::pair().expect("a pair").0),
                 // Nobody connected within the time left: asked again at once.
+                Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+                Err(std::io::Error::from_raw_os_error(24)),
+                // A signal ends no run: the next failure is its second.
+                Err(std::io::Error::from(std::io::ErrorKind::Interrupted)),
+                Err(std::io::Error::from_raw_os_error(24)),
                 Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
                 Err(std::io::Error::from_raw_os_error(24)),
                 Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)),
@@ -579,7 +593,7 @@ mod tests {
             ended.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::InvalidInput)
         );
-        assert_eq!(*paused.borrow(), [10, 20, 40, 10]);
+        assert_eq!(*paused.borrow(), [10, 20, 40, 10, 20, 10]);
         assert_eq!(
             script.borrow_mut().next().map(|_| ()),
             None,

@@ -21,17 +21,23 @@
 //! while one is answered later -- a stream, or a transaction's -- the next
 //! is not read. A connection whose peer sends what is no call, a message
 //! longer than [`LONGEST`], or descriptors, is ended.
+//!
+//! **A connection that cannot be accepted** -- the process out of
+//! descriptors -- pauses the socket, out of the loop's wait for as long as
+//! `atomos_journal::accepting` decides, and is said at each doubling of
+//! the run, never at every failure.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::PermissionsExt as _;
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::accepting::Listening;
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -97,12 +103,9 @@ enum Stream {
     },
 }
 
-/// Why a connection could not be taken, or was ended.
+/// Why a connection was ended.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The socket could not take a connection.
-    #[error("a connection could not be taken")]
-    Accept(#[source] io::Error),
     /// The connection failed, or its peer sent what it may not.
     #[error(transparent)]
     Connection(#[from] atomos_varlink::connection::Error),
@@ -169,7 +172,9 @@ impl Caller {
 /// The socket and its connections.
 #[derive(Debug)]
 pub struct Server {
-    listener: UnixListener,
+    /// The socket, paused after a failure to accept
+    /// (`atomos_journal::accepting`).
+    listening: Listening,
     scopes: Scopes,
     callers: BTreeMap<u64, Caller>,
     next: u64,
@@ -362,21 +367,6 @@ fn handed(
     None
 }
 
-/// The next connection `listener` has waiting, taken, and the user on its
-/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
-/// user the table of decision 0136 point 6 is read by; none where none
-/// waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
-    let stream = match listener.accept() {
-        Ok((stream, _)) => stream,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-        Err(error) => return Err(Error::Accept(error)),
-    };
-    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let user = atomos_peer::User::of(&connection)?;
-    Ok(Some((user, connection)))
-}
-
 /// What one round of serving reads and changes besides the connection it
 /// reads: the model and the plan, each account's subscriptions, the
 /// connections as the round began, the latest acknowledgement, what the
@@ -547,18 +537,8 @@ impl Server {
         }
         let listener = UnixListener::bind(path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
-        Self::listening(listener, scopes)
-    }
-
-    /// The socket `listener` listens on.
-    ///
-    /// # Errors
-    ///
-    /// Where it cannot be made not to wait.
-    pub fn listening(listener: UnixListener, scopes: Scopes) -> Result<Self, io::Error> {
-        listener.set_nonblocking(true)?;
         Ok(Self {
-            listener,
+            listening: Listening::new(listener, &path.display().to_string())?,
             scopes,
             callers: BTreeMap::new(),
             next: 0,
@@ -568,12 +548,18 @@ impl Server {
         })
     }
 
-    /// The descriptors to wait on, and for what: the socket for a
-    /// connection, each connection for what it sends, and each with bytes
-    /// queued for room to send them.
+    /// The descriptors to wait on at `now`, and for what: the socket for a
+    /// connection -- not while a pause after a failure to accept runs --,
+    /// each connection for what it sends, and each with bytes queued for
+    /// room to send them.
     #[must_use]
-    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
-        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
+    pub fn watched(&self, now: Instant) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        let mut watched: Vec<_> = self
+            .listening
+            .watched(now)
+            .map(|listener| (listener, PollFlags::IN))
+            .into_iter()
+            .collect();
         for caller in self.callers.values() {
             let mut events = PollFlags::IN;
             if caller.connection.queued() > 0 {
@@ -590,15 +576,23 @@ impl Server {
         self.acknowledged
     }
 
+    /// When the socket's pause after a failure to accept ends, as `now`
+    /// finds it: the latest the loop wakes to watch it again.
+    #[must_use]
+    pub fn resumes(&self, now: Instant) -> Option<Instant> {
+        self.listening.left(now).map(|left| now + left)
+    }
+
     /// What happened that the journal is to hear, since the last call.
     pub fn notes(&mut self) -> Vec<(Priority, String)> {
         std::mem::take(&mut self.notes)
     }
 
-    /// New connections taken, every call that came read and answered where
-    /// the model answers it; the calls that ask for a transaction.
-    pub fn serve(&mut self, model: &Model, plan: &Plan) -> Vec<Asked> {
-        self.accept();
+    /// New connections taken at `now`, every call that came read and
+    /// answered where the model answers it; the calls that ask for a
+    /// transaction.
+    pub fn serve(&mut self, model: &Model, plan: &Plan, now: Instant) -> Vec<Asked> {
+        self.accept(now);
         let mut held = Held::default();
         for caller in self.callers.values() {
             if caller.stream.is_some() {
@@ -633,49 +627,64 @@ impl Server {
         asked
     }
 
-    /// Every connection waiting, taken: those of root and of each account
-    /// of the table past [`PER_ACCOUNT`] of its own, and those of anyone
-    /// past [`CONNECTIONS`] together, are ended at once.
-    fn accept(&mut self) {
+    /// Every connection waiting at `now`, taken -- none while the socket's
+    /// pause runs -- and admitted ([`Server::admit`]).
+    fn accept(&mut self, now: Instant) {
         loop {
-            let (user, connection) = match taken(&self.listener) {
-                Ok(Some(taken)) => taken,
-                Ok(None) => return,
-                Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
-                    return;
-                }
+            let (stream, line) = self.listening.accept(now);
+            self.notes.extend(line);
+            let Some(stream) = stream else {
+                return;
             };
-            let uid = user.uid();
-            let (who, scope) = self.scopes.scope(uid);
-            let listed = self.scopes.listed(uid);
-            let held: Vec<(u32, bool)> = self
-                .callers
-                .values()
-                .map(|caller| (caller.user.uid(), caller.listed))
-                .collect();
-            if let Some(most) = full(&held, (uid, listed)) {
-                self.notes.push((
-                    Priority::Warning,
-                    format!("a connection of {who} was ended at once: it holds {most} already"),
-                ));
-                continue;
-            }
-            self.next += 1;
-            self.callers.insert(
-                self.next,
-                Caller {
-                    connection,
-                    user,
-                    who,
-                    scope,
-                    listed,
-                    stream: None,
-                    waiting: false,
-                    allowance: QUEUE,
-                },
-            );
+            self.admit(stream);
         }
+    }
+
+    /// The connection `stream`, held for the user on its other end, as the
+    /// kernel says it (`atomos-peer`, decision 0216): the user the table of
+    /// decision 0136 point 6 is read by. Ended at once, said, where the
+    /// kernel cannot say who connected, where root or its account of the
+    /// table holds [`PER_ACCOUNT`] of its own, or anyone's hold
+    /// [`CONNECTIONS`] together.
+    fn admit(&mut self, stream: UnixStream) {
+        let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
+        let user = match atomos_peer::User::of(&connection) {
+            Ok(user) => user,
+            Err(refusal) => {
+                self.notes
+                    .push((Priority::Error, said(&Error::from(refusal))));
+                return;
+            }
+        };
+        let uid = user.uid();
+        let (who, scope) = self.scopes.scope(uid);
+        let listed = self.scopes.listed(uid);
+        let held: Vec<(u32, bool)> = self
+            .callers
+            .values()
+            .map(|caller| (caller.user.uid(), caller.listed))
+            .collect();
+        if let Some(most) = full(&held, (uid, listed)) {
+            self.notes.push((
+                Priority::Warning,
+                format!("a connection of {who} was ended at once: it holds {most} already"),
+            ));
+            return;
+        }
+        self.next += 1;
+        self.callers.insert(
+            self.next,
+            Caller {
+                connection,
+                user,
+                who,
+                scope,
+                listed,
+                stream: None,
+                waiting: false,
+                allowance: QUEUE,
+            },
+        );
     }
 
     /// Whether a connection may make a call it has sent whole: the next
@@ -787,7 +796,30 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONNECTIONS, PER_ACCOUNT, full};
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    use atomos_journal::Priority;
+
+    use super::{CONNECTIONS, PER_ACCOUNT, Server, full};
+    use crate::scope::Scopes;
+
+    #[test]
+    fn a_connection_whose_peer_the_kernel_cannot_name_is_ended_and_said() {
+        // What no listening socket hands over, so that the kernel names
+        // nobody at its other end: a pipe's end (ENOTSOCK).
+        let (read, _write) = std::io::pipe().expect("a pipe");
+        let stream = UnixStream::from(OwnedFd::from(read));
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut server =
+            Server::bind(&directory.path().join("socket"), Scopes::default()).expect("bound");
+        server.admit(stream);
+        assert!(server.callers.is_empty());
+        let notes = server.notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert_eq!(notes[0].0, Priority::Error);
+        assert!(notes[0].1.contains("(os error 88)"), "{notes:?}");
+    }
 
     #[test]
     fn an_account_is_never_kept_out_by_the_connections_of_anyone() {

@@ -13,6 +13,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use atomos_journal::accepting::Listening;
 use atomos_login::caller::Caller;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
@@ -117,8 +118,17 @@ impl Default for Made {
 }
 
 impl Bed {
-    /// A bed made as `made` says.
+    /// A bed made as `made` says, the daemon served on a thread of its own
+    /// as the program serves it.
     pub(crate) fn new(made: &Made) -> Self {
+        let (bed, mut listening) = Self::unserved(made);
+        let serving = Arc::clone(&bed.daemon);
+        std::thread::spawn(move || server::serve(&mut listening, &serving, &mut server::Polled));
+        bed
+    }
+
+    /// A bed made as `made` says, and its socket, which the test serves.
+    pub(crate) fn unserved(made: &Made) -> (Self, Listening) {
         let directory = tempfile::Builder::new()
             .prefix("atomos-login-")
             .tempdir()
@@ -167,15 +177,18 @@ impl Bed {
             running: Arc::default(),
         });
         let listener = UnixListener::bind(&socket).expect("bound");
-        let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(&listener, &serving));
-        Self {
-            directory,
-            socket,
-            callers,
-            started,
-            daemon,
-        }
+        let listening =
+            Listening::new(listener, &socket.display().to_string()).expect("made not to wait");
+        (
+            Self {
+                directory,
+                socket,
+                callers,
+                started,
+                daemon,
+            },
+            listening,
+        )
     }
 
     /// A connection, as `caller`.

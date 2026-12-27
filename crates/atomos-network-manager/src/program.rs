@@ -478,7 +478,8 @@ fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journ
 
 /// The calls that asked for a transaction, admitted or refused at once.
 fn admitted(transactions: &mut Transactions, around: &mut Surroundings<'_>, model: &Model) {
-    for asked in around.server.serve(model, transactions.plan()) {
+    let now = around.waiting.now();
+    for asked in around.server.serve(model, transactions.plan(), now) {
         let (caller, oneway) = (asked.caller, asked.oneway);
         if let Err(reason) = transactions.admit(asked)
             && !oneway
@@ -668,9 +669,11 @@ impl Looping {
     }
 
     /// The wait until the next round: for the kernel's announcements, the
-    /// socket's connections, a retry, the watchdog, or a transaction's
-    /// deadline; then why the next round looks, and systemd told the
-    /// service is alive where its watchdog's time has come.
+    /// socket's connections, a retry, the watchdog, a transaction's
+    /// deadline, or the end of the socket's pause after a failure to
+    /// accept -- the socket out of the wait while it runs; then why the
+    /// next round looks, and systemd told the service is alive where its
+    /// watchdog's time has come.
     fn wait(
         &mut self,
         transactions: &Transactions,
@@ -694,12 +697,13 @@ impl Looping {
             transactions.due(now, around.waiting.wall()),
             ready,
             around.engines.due(),
+            around.server.resumes(now),
         ]
         .into_iter()
         .flatten()
         .min()
         .map(|at| at.saturating_duration_since(now));
-        let watched = around.server.watched();
+        let watched = around.server.watched(now);
         let engines = around.engines.watched();
         let polled: Vec<PollFd<'_>> = watched
             .iter()
