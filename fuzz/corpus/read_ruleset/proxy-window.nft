@@ -1,0 +1,12 @@
+flush ruleset
+
+table inet t {
+	chain early_output {
+		type filter hook output priority raw; policy accept;
+		meta nfproto ipv4 tcp sport 80 tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack tcp window set 1
+	}
+	chain input {
+		type filter hook input priority filter; policy accept;
+		tcp window set 65535 tcp window 65535 counter
+	}
+}
