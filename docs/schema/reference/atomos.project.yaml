@@ -15,7 +15,11 @@
 name: reference
 
 # For a human reader. Default: none.
-description: "Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}"
+description: Every field of the configuration, edition ${edition} of ${generated}, kept by ${maintainer}
+
+# The one name the instance answers to, inside and out; required wherever a
+# machine serves a network (Q-278). Default: none.
+domain: reference.example.com
 
 # The organisation the project is of, as it names itself: the first line of
 # the release document every version comes with (Q-504, decision 0314). One
@@ -60,7 +64,7 @@ variables:
     file: maintainer.txt
   - name: generated
     # A program by its absolute path and its arguments, run on the build machine.
-    command: [/usr/bin/printf, "%s", "2026-12-13"]
+    command: [/usr/bin/printf, '%s', '2026-12-13']
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
@@ -155,10 +159,6 @@ sites:
     # the site and the zone is several countries' -- Europe/Berlin is
     # Germany's, Denmark's, Norway's, Sweden's and Svalbard's.
     country: DE
-    # How many people work from the site: its headcount, a fact only the
-    # project knows, which the continuity model weighs an outage by
-    # (decision 0084, decision 0154). Required.
-    people: 10
     # Where the site is: degrees north and east on WGS 84, as a map shows
     # them, and the radius its machines are within, `m` or `km`. The
     # project's own data, for managing its machines -- the fleet, the risk
@@ -176,10 +176,22 @@ sites:
     # where the project writes one. Default: none.
     rooms:
       - name: server-room
-        position: { latitude: 52.5203, longitude: 13.4049, radius: 20m }
+        position:
+          latitude: 52.5203
+          longitude: 13.4049
+          radius: 20m
         # Its power feeds, as the site's: the server room's A and B feeds.
         power_feeds: 2
       - name: office
+    # How many independent power feeds supply the site's machines that name
+    # no room, each machine drawing from every one: a fact of the building.
+    # Default: one is assumed, and the risk analysis says so where machines
+    # others depend on draw from it (single-power-feed).
+    power_feeds: 1
+    # How many people work from the site: its headcount, a fact only the
+    # project knows, which the continuity model weighs an outage by
+    # (decision 0084, decision 0154). Required.
+    people: 10
     # The site's Kubernetes cluster (decision 0148). Default: none, and k3s
     # on no machine of the site.
     cluster:
@@ -211,16 +223,15 @@ networks:
     vlan: 10
     # Its names below the domain, one DNS label. Default: none.
     subdomain: lan
-    # The run of addresses its provider hands out, `first-last`. Default:
-    # none, and nothing handed out.
-    dhcp: 192.168.10.100-192.168.10.200
     # A limit on what its clients start through its provider, every route
     # from it taken together, each way alike. Default: none, not held.
     rate: 50MiB/s
+    # The run of addresses its provider hands out, `first-last`. Default:
+    # none, and nothing handed out.
+    dhcp: 192.168.10.100-192.168.10.200
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    dhcp: 192.168.20.100-192.168.20.250
     # What its clients send through the routes from it, together. Default:
     # none, not held.
     upload: 10MiB/s
@@ -234,6 +245,7 @@ networks:
       # New ones a second, 1/s to 65535/s, four seconds' worth at once.
       # Default: 256/s.
       new: 64/s
+    dhcp: 192.168.20.100-192.168.20.250
   - name: fibre
     # `none`, `outbound` (the internet behind it, not reaching in) or
     # `exposed` (the internet reaching in). Required on a network no machine
@@ -282,6 +294,87 @@ networks:
     dhcp: 192.168.30.100-192.168.30.200
   - name: vaduz-uplink
     internet: exposed
+
+# Every machine, once. Required: one at least.
+machines:
+  # Its name: a single machine's host name, a class's name. Required.
+  - name: gateway
+    # `one`, a single machine, or `many`, a class. Required; no default.
+    instances: one
+    # Its site. Default: the project's one; required where it has several.
+    site: berlin
+    # The room of its site it is in: one its site's `rooms` names. Default:
+    # none.
+    room: server-room
+    # How many independent power feeds supply this machine, each through a
+    # supply of its own: its own alone, over its room's or site's. Default:
+    # its place's.
+    power_feeds: 2
+    # Its file, relative to this one. Default: <name>.atomos.yaml.
+    file: reference.atomos.yaml
+  - name: branch
+    instances: one
+    site: vaduz
+  # The two application servers, whose pools hold the workloads' data.
+  - name: apps
+    instances: one
+    site: berlin
+  - name: records
+    instances: one
+    site: berlin
+  - name: desk
+    instances: many
+    site: berlin
+  - name: node
+    instances: one
+    site: berlin
+
+# The threat feeds the project's machines take: a resolver that asks
+# upstream refuses the names they list, a machine a route crosses drops the
+# addresses (decisions 0089, 0092). Naming a feed accepts its terms. A
+# choice, written where a machine of the project takes one; every free feed
+# is recommended, and one left out is acknowledged as threat-feed-left-out.
+threats:
+  # The feed, by its word in the catalogue. Required, but beside a
+  # collection, which an entry names instead.
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+  - feed: urlhaus  # abuse.ch URLhaus, not-for-profit use, or Spamhaus's licence: the hosts that serve malware
+    # The vault entry of the key an account at abuse.ch is given, beside a
+    # feed published under one. Required there, refused beside a free feed.
+    key: vault:feeds-key
+  - feed: threatfox  # abuse.ch ThreatFox, not-for-profit use, or Spamhaus's licence: the domains of malware's command and control and delivery
+    key: vault:feeds-key
+  # Or the organisation's own TAXII 2.1 collection (roadmap M5.175), by its
+  # URL: its API root, `collections/` and its id. One a project, taken only
+  # where declared; an entry is a feed or a collection, never both. Its
+  # indicators of one address, network, domain or URL each are refused and
+  # dropped as every feed's lists.
+  - collection: https://cti.example.org/taxii2/api1/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/
+    # The vault entry of an account of the collection's server, its user
+    # and password as `<user>:<password>`. Required.
+    key: vault:cti
+
+# Where the machines keep time from, each asked over NTS alone. A choice,
+# written where a machine of the project reaches the internet; PTB's, Netnod's
+# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
+
+# What holds for the resolver of every machine of the project (decision
+# 0089). Default: none.
+dns:
+  # Names a threat feed lists that every machine of the project lets
+  # through all the same, each with every name below it, said among each
+  # machine's decisions. Default: none.
+  allowances:
+    # The name. Required.
+    - name: calendar.partner.example.net
+      # Why it is safe, in the operator's words. Required.
+      because: the partner's shared calendar, which a feed listed by mistake
+      # The project's networks whose clients it is let through for.
+      # Default: none -- every client of every machine.
+      networks: [lan]
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 
@@ -623,7 +716,7 @@ workloads:
     image: registry.example.org/shop@sha256:4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011
     # The program and its arguments, where not the image's own. Default:
     # the image's.
-    command: [/app/server, --port, "8080"]
+    command: [/app/server, --port, '8080']
     # How many copies run: a choice, refused unwritten; a consequence (one)
     # where the workload mounts a volume, and refused written there. 2 is
     # recommended.

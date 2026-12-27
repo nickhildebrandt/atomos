@@ -3,15 +3,18 @@
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
 networks:
   - network: lan-ber
     role: provider
-    socket: "52:54:00:00:38:01"
+    socket: '52:54:00:00:38:01'
     tagged: false
   - network: uplink-ber
     role: consumer
     address: dhcp
-    socket: "52:54:00:00:38:02"
+    socket: '52:54:00:00:38:02'
     tagged: false
 
 dns:
@@ -25,6 +28,5 @@ acknowledge:
   - warning: state-in-memory
     digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: a test machine, started for its claims and thrown away with all it handed out
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan-ber] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan-ber]

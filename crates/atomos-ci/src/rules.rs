@@ -603,7 +603,7 @@ fn changed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_conformance::{Class, Day, Reach, Rule, Set};
@@ -637,8 +637,9 @@ mod tests {
     }
 
     /// Git asked in `root`, which must agree, with none of a run's own
-    /// repository's variables; the scheduled jobs' tests ask it too.
-    fn git(root: &Path, arguments: &[&str]) {
+    /// repository's variables: the one the crate's tests of a repository
+    /// share.
+    pub(crate) fn git(root: &Path, arguments: &[&str]) {
         let said = atomos_testkit::run::Run::new("git")
             .args(arguments)
             .current_dir(root)

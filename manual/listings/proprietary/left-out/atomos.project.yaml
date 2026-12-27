@@ -8,6 +8,10 @@ sites:
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
 
+machines:
+  - name: server
+    instances: one
+
 # No microcode, no non-free firmware, no codecs under patent pools.
 proprietary: false
 retention:

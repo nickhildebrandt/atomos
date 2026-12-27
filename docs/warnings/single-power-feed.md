@@ -36,7 +36,7 @@ error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml:
                                             digest: e62f95ee3941a50d0553a18e22a292da640f6c5688fe03b75c3c739ca0587e03
                                             because: <why it is right anyway>
 error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml: warning[single-switch] holds the build until it is acknowledged
-                                   --> the project's file, line 12, sites.rooms
+                                   --> the project's file, line 11, sites.rooms
                                     = the machines of room berlin/server-room that others depend on reach their networks through one switch each: files (it hosts services): lan on the socket pci-0000:03:00.0, which reaches one switch; mail (it hosts services): lan on the socket pci-0000:03:00.0, which reaches one switch; web (it hosts services): lan on the socket pci-0000:03:00.0, which reaches one switch -- a switch lost takes each it carries down. A bond whose sockets reach two independent switches, stated as `switches: 2` on the bond, ends it for its machine; where the configuration has no such bond, the machine's line says what does
                                     = severity: high -- what is at stake on the machine, against its project's scale
                                     = mend it -- docs/warnings/single-switch.md says how -- or acknowledge it in the project's file, with why it is right anyway:

@@ -6,25 +6,27 @@
 
 target: vm
 
-networks:
-  - network: uplink
-    socket: pci-0000:00:10.0
-    tagged: false
-    pppoe:
-      username: atomos
-      password: vault:isp
-
-vault:
-  unlock: hypervisor
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
-# Its one network is its provider's line, which the internet reaches into:
-# no receiver is derived there (decision 0098), and one named there would
-# answer the internet. So it takes its versions by its stick.
-updates: { reachable_from: [] }
+networks:
+  - network: uplink
+    pppoe:
+      username: atomos
+      password: vault:isp
+    socket: pci-0000:00:10.0
+    tagged: false
+
+vault:
+  unlock: hypervisor
 acknowledge:
   - warning: updates-by-stick-alone
     digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
     because: its one network is its provider's line, where a receiver of pushed versions would answer the internet
+
+# Its one network is its provider's line, which the internet reaches into:
+# no receiver is derived there (decision 0098), and one named there would
+# answer the internet. So it takes its versions by its stick.
+updates:
+  reachable_from: []

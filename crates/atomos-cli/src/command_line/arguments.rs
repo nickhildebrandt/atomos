@@ -95,6 +95,26 @@ pub enum Command {
         settings: Option<PathBuf>,
     },
 
+    /// Write the project's files in their one canonical form.
+    ///
+    /// Every file reads alike, as `gofmt` and `terraform fmt` make theirs
+    /// (the configuration's rulebook): each block's keys in the schema's order,
+    /// a list of single words or names in flow style, `[a, b]`, every
+    /// other list and every block in block style, a value quoted only where
+    /// it would not read back plain as the same text, two spaces of
+    /// indentation -- and every comment where it was written, going with
+    /// the entry it is written for, on the line before it or on its own. A
+    /// file is written anew only where its form differs, read again first
+    /// and held to mean what it meant; every file of the run is written
+    /// together, or none. A key the schema does not have keeps its place
+    /// after those it has, for `atomos validate` to name.
+    ///
+    /// The project's file and each machine's, or the files of the machines
+    /// named. With `--check`, nothing is written: each file not in its form
+    /// is named with the first line that differs (exit 4), as a pipeline
+    /// holds a repository to the form.
+    Format(FormatArguments),
+
     /// Make the project's installer medium: a stick or a disk carrying
     /// every machine the project installs, or a file standing for one
     /// (decision 0133, Q-324) -- or a virtual machine's disk, in the format
@@ -643,6 +663,28 @@ pub enum Reaches {
     /// a derived claim asks is said beside the claim, as information. Reads
     /// the configuration and the record, and writes nothing.
     Show(ReachShowArguments),
+}
+
+/// What `atomos format` is told.
+#[derive(Debug, clap::Args)]
+pub struct FormatArguments {
+    /// A machine of the project, by its name: its file is formatted. Given
+    /// again for each; the project's file and every machine's where none is.
+    #[arg(value_name = "MACHINE")]
+    pub machines: Vec<String>,
+
+    /// The project.
+    #[command(flatten)]
+    pub project: Project,
+
+    /// A rehearsal: say which files would be written anew.
+    #[command(flatten)]
+    pub rehearsal: Rehearsal,
+
+    /// Change nothing: name each file not in its canonical form, with the
+    /// first line that differs (exit 4).
+    #[arg(long, conflicts_with = "dry_run")]
+    pub check: bool,
 }
 
 /// What `atomos reach show` is told.

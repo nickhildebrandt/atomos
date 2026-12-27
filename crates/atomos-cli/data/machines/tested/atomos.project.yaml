@@ -2,14 +2,6 @@
 # label and their UUID: that machine alone.
 
 name: tested
-
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: tested
-    instances: one
 sites:
   - name: tested
     timezone: UTC  # the machines' clocks: the zone they stand in

@@ -8,20 +8,24 @@
 
 description: Display in the entrance hall
 
+# Installed on the display's own disk, like every machine. No `pools`: a kiosk
+# keeps nothing, and every start is its first.
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+
 keyboard: de
 locale: de_DE.UTF-8
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
 
-packages:
-  - chromium
-
-# Somebody else's network, and it takes an address from it by DHCP.
-networks:
-  - network: office
+packages: [chromium]
 
 # The account the kiosk runs as: a service's, which nobody logs in as.
 users:
   - name: kiosk
     service: true
+
+# Somebody else's network, and it takes an address from it by DHCP.
+networks:
+  - network: office
 
 # One page, in the machine's language and on its keyboard. The atomos Desktop's
 # compositor and Chromium show it on the console, on Wayland, with nothing else

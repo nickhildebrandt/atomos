@@ -7,23 +7,31 @@
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+users:
+  - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
+
 networks:
   - network: fibre
     role: consumer
     address: 5.1.0.20/24
+    socket: '52:54:00:00:42:01'
+    tagged: false
     gateway: 5.1.0.1
     priority: 1
-    socket: "52:54:00:00:42:01"
-    tagged: false
   - network: lte
     role: consumer
     address: dhcp
-    priority: 2
-    socket: "52:54:00:00:42:02"
+    socket: '52:54:00:00:42:02'
     tagged: false
+    priority: 2
   - network: lan
     role: provider
-    socket: "52:54:00:00:42:03"
+    socket: '52:54:00:00:42:03'
     tagged: false
 
 dns:
@@ -37,20 +45,15 @@ firewall:
     - from: lan
       to: lte
 
-vault:
-  unlock: hypervisor
-
-users:
-  - name: ada
-    shell: /bin/bash  # the login shell of the person
-    service: false
-
 ssh:
   reachable_from: [fibre, lte]
   users:
     - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
+
+vault:
+  unlock: hypervisor
 
 acknowledge:
   - warning: state-in-memory
@@ -60,6 +63,5 @@ acknowledge:
     subject: ssh
     digest: 92a5420089f393dfad6475eb86a81f0a9afc919aa2ba75a3db2b491ee5722a65
     because: the test asks the SYN proxy on a port the internet reaches
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan]

@@ -130,6 +130,10 @@ pub enum Work {
     /// a path of its own, with the configuration the table generates for it
     /// ([`crate::refusals`]).
     Refusals,
+    /// Every project of the index held to its canonical form by `atomos
+    /// format --check`, the program built from the tree first
+    /// ([`crate::canonical`]).
+    Canonical,
 }
 
 impl Work {
@@ -297,6 +301,9 @@ impl Job {
                                refuses a path of its own, with the configuration it generates \
                                for it"
                 .to_owned(),
+            Work::Canonical => {
+                "atomos built, and atomos format --check over every project of the index".to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -591,8 +598,9 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
+        // deps stage before any job starts a program. The rows of
+        // ci/obsolete.tsv, which reads Git and the source alone; and the
+        // configuration's canonical form, by the program built.
         Stage::Contract => {
             let mut jobs = vec![
                 job(
@@ -607,6 +615,19 @@ fn jobs_of(
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
+            // The program a person formats with, built into cargo's own
+            // directory as the documentation's stage builds it, and run
+            // over every project of the index (decision 0282, S-FORM-1).
+            jobs.push(job(
+                "canonical",
+                Work::Canonical,
+                Need {
+                    cores: 1,
+                    memory: 8 * GIB,
+                    tests: false,
+                    build: Some(TARGET),
+                },
+            ));
             jobs
         }
         // Beside the script's tests, the lists of compromised passwords

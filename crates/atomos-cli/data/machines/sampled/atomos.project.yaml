@@ -20,15 +20,15 @@ networks:
     vlan: 37
     dhcp: 192.168.37.100-192.168.37.200
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: router
     instances: one
   - name: desk
     instances: many
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: router  # where the atomos Management Plane runs, whole
 
 organisation: Example Bench

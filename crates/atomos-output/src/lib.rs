@@ -77,6 +77,14 @@ const OUTCOME_INDENT: usize = 5;
 /// signal's number, 13.
 pub const THE_READER_IS_GONE: i32 = 141;
 
+/// The command-line standard's exit 4 (`docs/cli/standard.md`, the exit
+/// table): done, and the subject does not hold -- a file not in its
+/// canonical form under `atomos format --check`, which the contract stage
+/// reads back. Declared once here, where the program and the pipeline that
+/// reads its status both reach it, until the one exit table of M3.42 holds
+/// it.
+pub const DOES_NOT_HOLD: u8 = 4;
+
 /// Where a command shows what it does.
 ///
 /// One per process, made before anything is shown and handed to whatever

@@ -65,6 +65,16 @@ pub use written::{
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
 
+/// What an image file's name ends with, after the machine's name.
+pub const IMAGE_SUFFIX: &str = ".atomos.yaml";
+
+/// The image file of the machine `name` where its entry names none:
+/// `<name>.atomos.yaml`, beside the project file.
+#[must_use]
+pub fn image_file(name: &str) -> String {
+    format!("{name}{IMAGE_SUFFIX}")
+}
+
 /// What each device of a class adds to the class's name to make its host
 /// name (Q-273): a dash, and eight digits that `atomos-init` fills from the
 /// device's machine ID at every boot.
@@ -625,7 +635,7 @@ impl Project {
             );
             units::named(path, "machines.name", &host_name, longest, becomes)?;
             if let Some(file) = &machine.file {
-                let fine = file.value.ends_with(".atomos.yaml")
+                let fine = file.value.ends_with(IMAGE_SUFFIX)
                     && !file.value.starts_with('/')
                     && !file.value.split('/').any(|part| part == "..");
                 if !fine {
