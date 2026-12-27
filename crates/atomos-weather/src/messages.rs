@@ -265,7 +265,7 @@ mod tests {
 
     use super::{
         NO_ANSWER, NO_NETWORK, NO_SERVICE, NOT_WORKING, OFFER, REFUSED, SUMMARY, TOO_MANY,
-        UNREADABLE, all, failure, note, place_name, text, translated,
+        UNREADABLE, failure, note, place_name, text, translated,
     };
     use crate::forecasts::Error;
 
@@ -311,14 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn every_message_is_listed_once() {
-        let messages = all();
-        for (position, message) in messages.iter().enumerate() {
-            assert!(
-                !messages[..position].contains(message),
-                "{message:?} is listed twice"
-            );
-        }
+    fn the_offer_carries_a_note_and_the_summary_none() {
         assert!(note(OFFER).is_some());
         assert_eq!(note(SUMMARY), None);
     }

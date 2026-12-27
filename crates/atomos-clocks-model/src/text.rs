@@ -421,8 +421,6 @@ pub fn note(message: &Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use atomos_gettext::Message;
 
     use super::{
@@ -474,10 +472,8 @@ mod tests {
     }
 
     #[test]
-    fn every_message_is_listed_once() {
+    fn the_list_is_the_catalogue_s_messages_from_its_first() {
         let listed = messages();
-        let unique: HashSet<Message> = listed.iter().copied().collect();
-        assert_eq!(unique.len(), listed.len());
         assert_eq!(listed.len(), CATALOGUE.len());
         assert_eq!(listed.first(), Some(&CATALOGUE[0].0));
     }

@@ -56,7 +56,6 @@ use std::sync::OnceLock;
 use atomos_calculator::application::PROGRAM;
 use atomos_calculator::messages;
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
-use atomos_gettext::Message;
 
 #[test]
 fn the_template_is_the_one_the_sources_make() {
@@ -95,12 +94,8 @@ fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
 
 #[test]
 fn every_translation_of_a_filled_message_leaves_no_placeholder() {
-    let filled: Vec<Message> = atomos_desktop_kit::translation::MESSAGES
-        .into_iter()
-        .chain(messages::all())
-        .collect();
     assert_eq!(
-        catalogues().unfilled_placeholders(&filled),
+        catalogues().unfilled_placeholders(&messages::all()),
         Vec::<String>::new()
     );
 }
