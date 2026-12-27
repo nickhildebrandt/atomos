@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 
 use crate::token::{Token, TokenFactory};
-use crate::{Error, Poll};
+use crate::{Error, Poll, Readiness};
 
 /// What a source asks of the loop once it has processed its events.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,13 +41,19 @@ pub trait EventSource {
     type Error: std::error::Error + Send + Sync + 'static;
 
     /// The events of `token`, where it is one of this source's, made and
-    /// handed to `callback`.
+    /// handed to `callback`: `readiness` is what its descriptor was ready
+    /// for, [`Readiness::EMPTY`] for a timer's.
     ///
     /// # Errors
     ///
     /// What reading the source failed with, or its callback; the loop's
     /// dispatch returns it as [`Error::Source`], and ends.
-    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, Self::Error>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        callback: F,
+    ) -> Result<PostAction, Self::Error>
     where
         F: FnMut(Self::Event) -> Self::Ret;
 
@@ -86,7 +92,12 @@ pub(crate) struct Inserted<S, F> {
 /// registered before it is kept ([`EventSource::register`]).
 pub(crate) trait Dispatch<Data> {
     /// The source's events of `token` handed to its callback.
-    fn process_events(&self, token: Token, data: &mut Data) -> Result<PostAction, Error>;
+    fn process_events(
+        &self,
+        readiness: Readiness,
+        token: Token,
+        data: &mut Data,
+    ) -> Result<PostAction, Error>;
 
     /// [`EventSource::reregister`].
     fn reregister(&self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error>;
@@ -100,11 +111,16 @@ where
     S: EventSource,
     F: FnMut(S::Event, &mut Data) -> S::Ret,
 {
-    fn process_events(&self, token: Token, data: &mut Data) -> Result<PostAction, Error> {
+    fn process_events(
+        &self,
+        readiness: Readiness,
+        token: Token,
+        data: &mut Data,
+    ) -> Result<PostAction, Error> {
         let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
         let Inserted { source, callback } = &mut *inserted;
         source
-            .process_events(token, |event| callback(event, data))
+            .process_events(readiness, token, |event| callback(event, data))
             .map_err(Error::source)
     }
 

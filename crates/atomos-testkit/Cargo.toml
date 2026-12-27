@@ -55,9 +55,6 @@ atomos-http = { workspace = true }
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.
 atomos-image = { workspace = true }
-# A failure to accept a connection, waited out as every server of atomos's
-# waits it out: the directory the harness serves a guest over HTTP.
-atomos-journal = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
@@ -88,6 +85,9 @@ atomos-secret = { workspace = true }
 # redaction, what the secrets scan finds withheld (the evidence module) --
 # the scan's crate alone, on regex, never the repository's rules.
 atomos-secret-patterns = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # Whose a port is, and a port held that refuses: a socket bound and never
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the

@@ -54,7 +54,10 @@ upstream's code and calls it ours.
    futures executor and adapters, channels, ping and its eventfd and pipe
    backends, stream and transient sources, idle callbacks, `LoopSignal`
    and `run`, the macros, `Readiness`, `Interest`, `Mode`, metadata and
-   `InsertError`.
+   `InsertError`. **Amended 2026-12-26** (block servingloop): `Readiness`,
+   `Interest`, `run` with its `Stop` (calloop's `LoopSignal`) and
+   `LoopHandle::update` came with their callers, the serving loop
+   (below).
 3. **Its kernel interface is `atomos-syscall`'s.** The polling crate and
    `nix` give way to safe calls `atomos-syscall` gains, each tested against
    the kernel: `event::epoll` (create, add, modify, delete and
@@ -65,6 +68,9 @@ upstream's code and calls it ours.
    `Errno::MFILE` and `TimerfdClockId::Monotonic`. The signalfd record is
    read into the C library's structure inside `raw`, so nothing parses it
    in safe code and no fuzz target is needed: the crate reads no format.
+   **Amended 2026-12-26** (block servingloop, archreview-r70 R70-12): the
+   format reason stands; the loop's state machine has a fuzz target of its
+   own, `drive_event_loop`, which drives it by sequences of operations.
 4. **What it does otherwise than calloop, and why:**
    - **Every timed wait ends by one timer descriptor of the loop's own**,
      on `CLOCK_MONOTONIC`, the clock of `Instant`, kept in the epoll set
@@ -79,7 +85,10 @@ upstream's code and calls it ours.
      notifier), a timer's three, and takes 1.0 µs against 2.1 µs
      (measurement 0137).
    - **Read interest alone, level-triggered**, with no interest or mode to
-     choose: every source of atomos reads. A paused `Generic` leaves the
+     choose: every source of atomos reads. **Amended 2026-12-26** (block
+     servingloop, archreview-r27 R27-7): read and write interest, still
+     level-triggered with no mode to choose -- a serving program waits for
+     room to write while it has something queued (below). A paused `Generic` leaves the
      epoll set rather than staying in it with an empty interest, as epoll
      reports `EPOLLHUP` and `EPOLLERR` whatever the interest, and a
      hung-up descriptor would wake the loop for ever. A `Generic` dropped
@@ -269,3 +278,57 @@ Identity is Apache-2.0 and written new: Kanidm's and webauthn-rs's MPL-2.0
 files stay MPL however much they change, so nothing of them is taken in, and
 Kanidm is studied, never copied ([Q-346](../QUESTIONS.md#settled) and
 [Q-596](../QUESTIONS.md#settled) as changed). It is struck from that list.
+
+## Amendment of 2026-12-26: write interest, a run to its end, and the serving loop
+
+Every program of atomos's that serves a socket waited in a `poll(2)` loop of
+its own, eight of ten of them for room to write as well as for something
+to read (archreview-r1 A4, r4, r27 R27-7). The serving loop
+(`atomos-serving`, decision 0136 point 2), which those programs move onto
+one after the other, waits on this loop, so the loop gains
+what those programs need, each with the caller that needs it and its
+tests:
+
+- **Write interest.** A `Generic` is waited for by its `Interest` --
+  something to read, room to write, both, or its hang-up alone, which
+  replaces the hang-up's own watch -- changed by `set_interest` and taking
+  effect at its next registration, and level-triggered as before. A
+  source is told what its descriptor was ready for: `process_events` takes
+  the `Readiness` of the event as calloop's does, and a `Generic` hands it
+  to its callback; a hang-up or a failure is both readable and writable, as
+  the polling crate under calloop reads epoll's flags. A timer is told
+  `Readiness::EMPTY`.
+- **`LoopHandle::update`**, calloop's: a source registered again from
+  outside its callback, as a connection another's callback queued
+  something on now waits for room to write -- power's connections, whose
+  answers and published states its rounds queue and send. From its own
+  callback it is refused (`Error::Busy`); the callback returns
+  `PostAction::Reregister`. A connection whose queue reaches its
+  service's high water is waited for to write alone, and read no more
+  until it drains (`Interest::WRITE`).
+- **`EventLoop::run` and its `Stop`**, calloop's `run` and `LoopSignal` on
+  the loop's one thread: the one way a program runs its loop to its end.
+  Before each dispatch a turn is handed the data and says how long that
+  dispatch may wait; a stop a callback asks ends the run after its
+  dispatch, one the turn asks before the next, and one asked before the
+  run began is forgotten. atomos-notifications and atomos-reflect run on
+  it, and power and the Secret Service through atomos-serving; each wrote
+  its own loop and stop flag, or `poll(2)` loop, before.
+- **The order of a dispatch is said and tested:** the ready descriptors in
+  the order the kernel readied them (epoll's ready list), then the timers
+  due by their deadlines and, of equal ones, by their insertion; a source
+  an earlier callback of the dispatch removed is not told. Nine scenarios
+  hold it (`tests/order.rs`, from the architecture review's probes of
+  2026-12-25, which ran them 200 times each on develop and on the loop's
+  sound form: 9 of 9), and the state machine has its fuzz target,
+  `drive_event_loop`, whose corpus is that review's campaign of 300 s on
+  the sound form, which found nothing (1,643,366 inputs; against calloop
+  0.14.5 no unexplained difference), and which drives sockets whose
+  interest changes from outside their callbacks, registered again by
+  `update`, and runs a callback stops, too. The calloop differential stays a
+  review instrument: calloop as a development dependency would bring
+  polling, rustix and tracing back for one test.
+
+Requirements REQ-SERVING-1, REQ-SERVING-6, REQ-SERVING-8 and
+REQ-SERVING-9 (`docs/specification/serving.md`).
+

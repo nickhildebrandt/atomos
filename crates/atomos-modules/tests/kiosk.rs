@@ -777,9 +777,9 @@ fn served() -> u16 {
     std::thread::spawn(move || {
         #[expect(
             clippy::disallowed_methods,
-            reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_journal::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
+            reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_serving::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
         )]
-        atomos_journal::accepting::serve(
+        atomos_serving::accepting::serve(
             listener.incoming(),
             "the oracle's page",
             |stream| {

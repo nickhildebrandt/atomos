@@ -12,7 +12,7 @@
 //! so that the many users of a container's range take no more than one
 //! person: one more is answered `503` and closed. A connection that
 //! cannot be accepted is waited out and said as every serving loop of
-//! atomos does ([`atomos_journal::accepting`]).
+//! atomos does ([`atomos_serving::accepting`]).
 //!
 //! **Each request** is an HTTP request (RFC 8010 section 4): a `POST` of
 //! `application/ipp` is an IPP request, its attributes read whole -- at
@@ -36,11 +36,11 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
-use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
 use atomos_peer::accounts::Accounts;
+use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -209,7 +209,7 @@ pub fn serve(
         by_user: BTreeMap::new(),
         ended: Instant::now(),
     }));
-    let mut backoff = Backoff::default();
+    let mut backoff = Failures::default();
     loop {
         let waiting = {
             let open = open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -245,7 +245,7 @@ pub fn serve(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                    reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                               memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);

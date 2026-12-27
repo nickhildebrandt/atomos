@@ -193,7 +193,7 @@ fn run() -> Result<Infallible, Error> {
     // The bus's descriptor wakes the loop alone: the messages are read
     // after each turn, those read already with an answer among them.
     let readable = Generic::<_, Infallible>::new(bus.as_fd().try_clone_to_owned()?);
-    handle.insert_source(readable, |(), _| Ok(PostAction::Continue))?;
+    handle.insert_source(readable, |_, _| Ok(PostAction::Continue))?;
     handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
         *stop = Some(signal);
     })?;
@@ -220,8 +220,9 @@ fn run() -> Result<Infallible, Error> {
         daemon.failing = false;
         daemon.write(Instant::now());
     }
-    let signal = served?;
-    say(Priority::Notice, &format!("stopping, as {signal} asked"));
+    // The run ends by a stop signal or a failure: the signal is named.
+    let asked = served?.map_or_else(String::new, |signal| format!(", as {signal} asked"));
+    say(Priority::Notice, &format!("stopping{asked}"));
     // Ended here, the block of the stop signals still held -- the loop's
     // source of them never lifts it: one more that came while it stopped,
     // a second SIGTERM or Ctrl-C, is read by nobody, rather than ending it
@@ -230,14 +231,16 @@ fn run() -> Result<Infallible, Error> {
 }
 
 /// Answers what comes on `bus` and writes the record as its pacer asks,
-/// turning `event_loop` between, until a stop signal comes: which one.
+/// turning `event_loop`'s run between, until a stop signal comes: which one.
 fn serve(
     bus: &mut Connection,
     event_loop: &mut EventLoop<Option<Signal>>,
     daemon: &mut Daemon,
-) -> Result<Signal, Error> {
-    let mut stop = None;
-    loop {
+) -> Result<Option<Signal>, Error> {
+    let stop = event_loop.stop();
+    let mut signal = None;
+    let mut failed = Ok(());
+    event_loop.run(&mut signal, |signal| {
         // What came, without waiting -- what an answer read with it as well
         // as what the socket holds -- a turn's worth at the most.
         let more = pacing::turn(|| {
@@ -248,23 +251,34 @@ fn serve(
                 bus.send(&reply, CALL)?;
             }
             Ok::<_, connection::Error>(true)
-        })?;
-        if let Some(signal) = stop {
-            return Ok(signal);
-        }
+        });
+        // A signal ends the run after the turn that follows it, what came
+        // before it answered; a bus that fails ends it at once.
+        let more = match more {
+            Ok(more) if signal.is_none() => more,
+            Ok(_) => {
+                stop.stop();
+                return None;
+            }
+            Err(error) => {
+                failed = Err(error.into());
+                stop.stop();
+                return None;
+            }
+        };
         let now = Instant::now();
         if daemon.pacer.due(now) {
             daemon.write(now);
         }
         // Where more may wait, the loop only looks at the signals before
         // the next turn.
-        let wait = if more {
+        Some(if more {
             Duration::ZERO
         } else {
             daemon.pacer.wait(now).unwrap_or(IDLE)
-        };
-        event_loop.dispatch(Some(wait), &mut stop)?;
-    }
+        })
+    })?;
+    failed.map(|()| signal)
 }
 
 /// Microseconds since the epoch: a notification's time.

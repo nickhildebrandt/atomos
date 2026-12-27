@@ -106,6 +106,9 @@ atomos-bus = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32).
 atomos-desktop-testkit = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'

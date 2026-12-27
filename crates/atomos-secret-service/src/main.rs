@@ -13,6 +13,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::notify::Systemd;
 use atomos_secret_service::program::{Places, say, serve};
 
 fn main() -> ExitCode {
@@ -33,7 +34,12 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match Places::of_the_session(&|name| std::env::var(name).ok()) {
-        Ok(places) => ExitCode::from(serve(&places, Path::new("/proc"), journal)),
+        Ok(places) => ExitCode::from(serve(
+            &places,
+            Path::new("/proc"),
+            &mut Systemd::of_the_process(),
+            journal,
+        )),
         Err(error) => {
             say(journal, Priority::Error, error);
             ExitCode::from(1)

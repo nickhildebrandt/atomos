@@ -487,7 +487,7 @@ fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
 /// Each connection `listener` accepts conversed with on a thread of its own
 /// -- over TLS where `server` is given -- for as long as they come: one that
 /// could not be accepted waited out and said, as every server of atomos's
-/// waits it out ([`atomos_journal::accepting`]).
+/// waits it out ([`atomos_serving::accepting`]).
 fn conversing(
     listener: &TcpListener,
     socket: &str,
@@ -496,11 +496,11 @@ fn conversing(
 ) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the accept loop's backoff (atomos_journal::accepting): a process out of \
+        reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
                   descriptors is let time pass before it accepts again, and nothing says when \
                   a descriptor is closed"
     )]
-    atomos_journal::accepting::serve(
+    atomos_serving::accepting::serve(
         listener.incoming(),
         socket,
         |stream| {

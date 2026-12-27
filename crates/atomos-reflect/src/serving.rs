@@ -451,20 +451,26 @@ impl Reflecting {
                 // Each callback reads its own socket, of its own network.
                 let socket = socket.try_clone().map_err(Error::Socket)?;
                 let network = card.network.clone();
-                handle.insert_source(readable, move |(), state: &mut State| {
+                handle.insert_source(readable, move |_, state: &mut State| {
                     state.drain(&network, heard, &socket);
                     Ok(PostAction::Continue)
                 })?;
             }
         }
         supervisor.tell("READY=1");
-        while !self.state.ended && !self.state.restart {
-            event_loop.dispatch(None, &mut self.state)?;
-            for told in self.state.told.drain(..) {
+        let stop = event_loop.stop();
+        // Each turn tells and writes what the dispatch before it left, and
+        // ends the run once a stop signal or a changed network asked it to.
+        event_loop.run(&mut self.state, |state| {
+            for told in state.told.drain(..) {
                 supervisor.tell(told);
             }
-            self.state.flush(journal);
-        }
+            state.flush(journal);
+            if state.ended || state.restart {
+                stop.stop();
+            }
+            None
+        })?;
         Ok(())
     }
 

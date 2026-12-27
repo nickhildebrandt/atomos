@@ -58,7 +58,7 @@ fn a_descriptor_number_freed_by_a_removed_source_is_the_new_source_s_alone() {
     let token = handle
         .insert_source(
             Generic::<_, io::Error>::new(OwnedFd::from(old)),
-            |(), told: &mut Vec<&'static str>| {
+            |_, told: &mut Vec<&'static str>| {
                 told.push("old");
                 Ok(PostAction::Continue)
             },
@@ -72,7 +72,7 @@ fn a_descriptor_number_freed_by_a_removed_source_is_the_new_source_s_alone() {
     handle
         .insert_source(
             Generic::<_, io::Error>::new(OwnedFd::from(new)),
-            |(), told: &mut Vec<&'static str>| {
+            |_, told: &mut Vec<&'static str>| {
                 told.push("new");
                 Ok(PostAction::Continue)
             },
@@ -108,7 +108,7 @@ fn a_loop_dropped_with_a_handle_in_a_callback_closes_every_descriptor_it_held() 
     handle
         .insert_source(
             Generic::<_, io::Error>::new(OwnedFd::from(reader)),
-            move |(), _: &mut u32| {
+            move |_, _: &mut u32| {
                 // A timer inserted at each readiness, as a compositor's
                 // device inserts one at each hot plug.
                 inner

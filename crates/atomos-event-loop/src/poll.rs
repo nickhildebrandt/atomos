@@ -23,14 +23,83 @@ use crate::Error;
 use crate::timer::TimerWheel;
 use crate::token::Token;
 
-/// What a descriptor is watched for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Watch {
-    /// Something to read, a hang-up or a failure.
-    Read,
-    /// A hang-up or a failure alone: what it has to read does not make it
-    /// ready.
-    HangUp,
+/// What a descriptor is waited for: something to read, room to write, both
+/// or neither -- a descriptor waited for with neither is told only of its
+/// hang-up or failure, which epoll reports however little it was asked.
+/// Level-triggered, as every descriptor of the loop is: a descriptor is
+/// told at every wait for as long as it is ready.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Interest {
+    /// Something to read.
+    pub readable: bool,
+    /// Room to write without waiting.
+    pub writable: bool,
+}
+
+impl Interest {
+    /// Something to read: what every descriptor is waited for unless its
+    /// source says otherwise.
+    pub const READ: Self = Self {
+        readable: true,
+        writable: false,
+    };
+
+    /// Something to read, or room to write: a connection with something
+    /// queued to send.
+    pub const BOTH: Self = Self {
+        readable: true,
+        writable: true,
+    };
+
+    /// Room to write alone: a connection whose queue reached its high
+    /// water, read no more until it drains.
+    pub const WRITE: Self = Self {
+        readable: false,
+        writable: true,
+    };
+
+    /// Neither: only a hang-up or a failure.
+    pub const HANG_UP: Self = Self {
+        readable: false,
+        writable: false,
+    };
+
+    /// The flags epoll is asked with.
+    fn flags(self) -> EventFlags {
+        let mut flags = EventFlags::empty();
+        flags.set(EventFlags::IN, self.readable);
+        flags.set(EventFlags::OUT, self.writable);
+        flags
+    }
+}
+
+/// What a descriptor was ready for at one wait, as its source is told: a
+/// hang-up or a failure makes it both readable and writable, as the next
+/// read or write is then answered at once -- with its end or its error --,
+/// as the polling crate under calloop reads epoll's flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Readiness {
+    /// A read answers at once.
+    pub readable: bool,
+    /// A write answers at once.
+    pub writable: bool,
+}
+
+impl Readiness {
+    /// Nothing ready: what a timer is told.
+    pub const EMPTY: Self = Self {
+        readable: false,
+        writable: false,
+    };
+
+    /// What epoll's `flags` say.
+    fn of(flags: EventFlags) -> Self {
+        let ended = flags.intersects(EventFlags::HUP | EventFlags::ERROR);
+        Self {
+            readable: ended || flags.contains(EventFlags::IN),
+            writable: ended || flags.contains(EventFlags::OUT),
+        }
+    }
 }
 
 /// How many ready descriptors one wait takes in: a compositor has a handful
@@ -116,16 +185,26 @@ impl Poll {
         &self.timers
     }
 
-    /// `file` watched for `watch`, level-triggered: its events numbered
+    /// `file` watched for `interest`, level-triggered: its events numbered
     /// `token`.
-    pub(crate) fn add(&self, file: impl AsFd, token: Token, watch: Watch) -> Result<(), Errno> {
-        epoll::add(&*self.epoll, file, Self::watched(token, watch))
+    pub(crate) fn add(
+        &self,
+        file: impl AsFd,
+        token: Token,
+        interest: Interest,
+    ) -> Result<(), Errno> {
+        epoll::add(&*self.epoll, file, Self::watched(token, interest))
     }
 
     /// The number `file`'s events carry changed to `token`, and what it is
-    /// watched for to `watch`.
-    pub(crate) fn modify(&self, file: impl AsFd, token: Token, watch: Watch) -> Result<(), Errno> {
-        epoll::modify(&*self.epoll, file, Self::watched(token, watch))
+    /// watched for to `interest`.
+    pub(crate) fn modify(
+        &self,
+        file: impl AsFd,
+        token: Token,
+        interest: Interest,
+    ) -> Result<(), Errno> {
+        epoll::modify(&*self.epoll, file, Self::watched(token, interest))
     }
 
     /// `file` no longer watched.
@@ -135,7 +214,9 @@ impl Poll {
 
     /// Waits until a watched descriptor is ready, a timer is due or
     /// `timeout` has passed -- never, for `None` -- and puts the token of
-    /// each ready descriptor, then of each timer due, into `ready`.
+    /// each ready descriptor with what it is ready for, in the order the
+    /// kernel readied them (epoll's ready list), then of each timer due,
+    /// with [`Readiness::EMPTY`], into `ready`.
     ///
     /// # Errors
     ///
@@ -143,7 +224,7 @@ impl Poll {
     pub(crate) fn wait(
         &mut self,
         timeout: Option<Duration>,
-        ready: &mut Vec<Token>,
+        ready: &mut Vec<(Token, Readiness)>,
     ) -> Result<(), Error> {
         ready.clear();
         let now = Instant::now();
@@ -165,13 +246,13 @@ impl Poll {
                 drained(&self.clock).map_err(Error::kernel("read"))?;
                 self.armed = None;
             } else {
-                ready.push(Token::of(event.data));
+                ready.push((Token::of(event.data), Readiness::of(event.flags)));
             }
         }
         let now = Instant::now();
         let mut timers = self.timers.borrow_mut();
         while let Some(token) = timers.next_expired(now) {
-            ready.push(token);
+            ready.push((token, Readiness::EMPTY));
         }
         Ok(())
     }
@@ -198,14 +279,9 @@ impl Poll {
     }
 
     /// What a descriptor is registered with.
-    fn watched(token: Token, watch: Watch) -> Event {
+    fn watched(token: Token, interest: Interest) -> Event {
         Event {
-            flags: match watch {
-                Watch::Read => EventFlags::IN,
-                // epoll reports a hang-up and a failure however little it
-                // is asked: asked nothing, it reports only those.
-                Watch::HangUp => EventFlags::empty(),
-            },
+            flags: interest.flags(),
             data: token.data(),
         }
     }
@@ -229,9 +305,15 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Poll, Watch};
+    use super::{Interest, Poll, Readiness};
     use crate::Error;
     use crate::token::Token;
+
+    /// What a descriptor with something to read is told.
+    const READABLE: Readiness = Readiness {
+        readable: true,
+        writable: false,
+    };
 
     #[test]
     fn a_ready_descriptor_and_a_due_timer_are_told_in_that_order() {
@@ -239,18 +321,19 @@ mod tests {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let descriptor = Token::first(1, 0);
         let timer = Token::first(2, 0);
-        poll.add(&reader, descriptor, Watch::Read).expect("watched");
+        poll.add(&reader, descriptor, Interest::READ)
+            .expect("watched");
         poll.timers().borrow_mut().insert(Instant::now(), timer);
         writer.write_all(b"x").expect("written");
-        let mut ready = vec![Token::first(9, 9)];
+        let mut ready = vec![(Token::first(9, 9), Readiness::EMPTY)];
         poll.wait(None, &mut ready).expect("waited");
-        assert_eq!(ready, [descriptor, timer]);
+        assert_eq!(ready, [(descriptor, READABLE), (timer, Readiness::EMPTY)]);
         // Numbered anew, and then no longer watched.
         let renumbered = Token::first(3, 1);
-        poll.modify(&reader, renumbered, Watch::Read)
+        poll.modify(&reader, renumbered, Interest::READ)
             .expect("modified");
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
-        assert_eq!(ready, [renumbered]);
+        assert_eq!(ready, [(renumbered, READABLE)]);
         poll.delete(&reader).expect("deleted");
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         assert_eq!(ready, []);
@@ -284,14 +367,14 @@ mod tests {
             .insert(deadline, Token::first(3, 0));
         poll.wait(None, &mut ready).expect("waited");
         assert!(Instant::now() >= deadline);
-        assert_eq!(ready, [Token::first(3, 0)]);
+        assert_eq!(ready, [(Token::first(3, 0), Readiness::EMPTY)]);
         assert_eq!(poll.armed, None);
         // A timeout longer than an `Instant` holds waits for the deadline.
         poll.timers()
             .borrow_mut()
             .insert(Instant::now(), Token::first(2, 0));
         poll.wait(Some(Duration::MAX), &mut ready).expect("waited");
-        assert_eq!(ready, [Token::first(2, 0)]);
+        assert_eq!(ready, [(Token::first(2, 0), Readiness::EMPTY)]);
     }
 
     #[test]
@@ -302,7 +385,7 @@ mod tests {
         let short = Duration::from_millis(200);
         // Armed for a short timeout, ended early by a descriptor.
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        poll.add(&reader, Token::first(1, 0), Watch::Read)
+        poll.add(&reader, Token::first(1, 0), Interest::READ)
             .expect("watched");
         writer.write_all(b"x").expect("written");
         poll.wait(Some(short), &mut ready).expect("waited");
@@ -312,7 +395,7 @@ mod tests {
         // moment passes without a word -- had it ended the wait, the clock's
         // event would have left nothing ready.
         let (other, mut other_writer) = std::io::pipe().expect("a pipe");
-        poll.add(&other, Token::first(2, 0), Watch::Read)
+        poll.add(&other, Token::first(2, 0), Interest::READ)
             .expect("watched");
         let writing = std::thread::spawn(move || {
             #[expect(
@@ -325,8 +408,51 @@ mod tests {
             other_writer.write_all(b"x").expect("written");
         });
         poll.wait(None, &mut ready).expect("waited");
-        assert_eq!(ready, [Token::first(2, 0)]);
+        // Readable, and writable too where the writer's thread ended first.
+        assert!(
+            matches!(ready.as_slice(), [(token, ready)] if *token == Token::first(2, 0) && ready.readable),
+            "{ready:?}"
+        );
         writing.join().expect("written");
+    }
+
+    /// Verifies: REQ-SERVING-1. Technique: decision-table. Oracle: specification.
+    ///
+    /// epoll's flags read as the polling crate reads them: something to
+    /// read readable, room to write writable, a hang-up or a failure both;
+    /// and an interest asks epoll for exactly its flags.
+    #[test]
+    fn epoll_s_flags_are_read_as_what_a_descriptor_is_ready_for() {
+        use atomos_syscall::event::epoll::EventFlags;
+
+        let table = [
+            (EventFlags::empty(), (false, false)),
+            (EventFlags::IN, (true, false)),
+            (EventFlags::OUT, (false, true)),
+            (EventFlags::IN | EventFlags::OUT, (true, true)),
+            (EventFlags::HUP, (true, true)),
+            (EventFlags::ERROR, (true, true)),
+            (EventFlags::IN | EventFlags::HUP, (true, true)),
+        ];
+        for (flags, (readable, writable)) in table {
+            assert_eq!(
+                Readiness::of(flags),
+                Readiness { readable, writable },
+                "{flags:?}"
+            );
+        }
+        assert_eq!(Interest::READ.flags(), EventFlags::IN);
+        assert_eq!(Interest::BOTH.flags(), EventFlags::IN | EventFlags::OUT);
+        assert_eq!(Interest::HANG_UP.flags(), EventFlags::empty());
+        assert_eq!(
+            Interest {
+                readable: false,
+                writable: true
+            }
+            .flags(),
+            EventFlags::OUT
+        );
+        assert_eq!(Readiness::default(), Readiness::EMPTY);
     }
 
     #[test]

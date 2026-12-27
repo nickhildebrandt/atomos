@@ -24,8 +24,9 @@ atomos-error = { workspace = true }
 # The event loop the listening socket is a source of: its descriptor, and
 # the timer a refused connection pauses it for (decision 0149).
 atomos-event-loop = { workspace = true }
-# How a refused connection is waited out and said (atomos_journal::accepting).
-atomos-journal = { workspace = true }
+# atomos-serving's accepting path: how a refused connection is waited out and said
+# (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # A pool's descriptor asked what it is -- its seals, file system and kind --
 # before it is read (the shm module); the keymap a keyboard is handed, in a
 # sealed file in memory (the seat module); and in a test, the descriptor limit
@@ -43,6 +44,8 @@ thiserror = { workspace = true }
 wayland-server = { workspace = true }
 
 [dev-dependencies]
+# The priority a refused connection's line is said at.
+atomos-journal = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }

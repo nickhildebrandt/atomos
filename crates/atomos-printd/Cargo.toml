@@ -33,6 +33,9 @@ atomos-mdns = { workspace = true }
 # Who connected, named by the kernel (decision 0216), and the account the
 # user is, as the machine's accounts name it.
 atomos-peer = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # The kernel: the socket systemd handed it, and the wait on it.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).

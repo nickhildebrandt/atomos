@@ -25,8 +25,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_event_loop::{
-    Error, EventLoop, EventSource, Generic, PingSource, Poll, PostAction, Received, Refused,
-    TimeoutAction, Timer, Token, TokenFactory, channel, make_ping,
+    Error, EventLoop, EventSource, Generic, PingSource, Poll, PostAction, Readiness, Received,
+    Refused, TimeoutAction, Timer, Token, TokenFactory, channel, make_ping,
 };
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
@@ -325,7 +325,7 @@ fn unix() -> (
         .handle()
         .insert_source(
             Generic::<_, io::Error>::new(OwnedFd::from(theirs)),
-            move |(), read: &mut Vec<u8>| {
+            move |_, read: &mut Vec<u8>| {
                 let mut bytes = [0; 10];
                 let count = reader.read(&mut bytes)?;
                 read.extend_from_slice(&bytes[..count]);
@@ -391,7 +391,7 @@ fn one_descriptor_inserted_twice_is_refused_and_the_first_stays() {
         .handle()
         .insert_source(
             Generic::<_, Infallible>::new(shared.clone()),
-            |(), told: &mut u32| {
+            |_, told: &mut u32| {
                 *told += 1;
                 Ok(PostAction::Continue)
             },
@@ -399,7 +399,7 @@ fn one_descriptor_inserted_twice_is_refused_and_the_first_stays() {
         .expect("inserted");
     let refused = event_loop.handle().insert_source(
         Generic::<_, Infallible>::new(shared),
-        |(), told: &mut u32| {
+        |_, told: &mut u32| {
             *told += 10;
             Ok(PostAction::Continue)
         },
@@ -494,7 +494,7 @@ fn a_descriptor_epoll_cannot_watch_is_refused_and_not_inserted() {
     let file = std::fs::File::create(directory.path().join("file")).expect("a file");
     let refused = event_loop
         .handle()
-        .insert_source(Generic::<_, Infallible>::new(file), |(), ()| {
+        .insert_source(Generic::<_, Infallible>::new(file), |_, ()| {
             Ok(PostAction::Continue)
         });
     assert!(matches!(
@@ -534,7 +534,7 @@ fn a_descriptor_watched_for_its_hang_up_alone_is_inserted() {
     let (reader, _writer) = io::pipe().expect("a pipe");
     let inserted = event_loop.handle().insert_source(
         Generic::<_, Infallible>::hang_up(OwnedFd::from(reader)),
-        |(), ()| Ok(PostAction::Continue),
+        |_, ()| Ok(PostAction::Continue),
     );
     assert!(inserted.is_ok());
 }
@@ -554,12 +554,18 @@ impl EventSource for Pausable {
     type Ret = io::Result<PostAction>;
     type Error = io::Error;
 
-    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> io::Result<PostAction>
     where
         F: FnMut(()) -> io::Result<PostAction>,
     {
         let mut controlled = false;
-        self.control.process_events(token, |()| controlled = true)?;
+        self.control
+            .process_events(readiness, token, |()| controlled = true)?;
         if controlled {
             match self.asked.borrow_mut().take() {
                 Some(true) => self.descriptor.pause(),
@@ -568,7 +574,8 @@ impl EventSource for Pausable {
             }
             return Ok(PostAction::Reregister);
         }
-        self.descriptor.process_events(token, callback)
+        self.descriptor
+            .process_events(readiness, token, |_| callback(()))
     }
 
     fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
@@ -677,12 +684,19 @@ impl EventSource for Double {
     type Ret = ();
     type Error = io::Error;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> io::Result<PostAction>
     where
         F: FnMut(u32),
     {
-        self.first.process_events(token, |()| callback(1))?;
-        self.second.process_events(token, |()| callback(2))?;
+        self.first
+            .process_events(readiness, token, |()| callback(1))?;
+        self.second
+            .process_events(readiness, token, |()| callback(2))?;
         Ok(PostAction::Continue)
     }
 
@@ -799,7 +813,7 @@ impl EventSource for Many {
     type Ret = ();
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, _: Token, _: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(&mut self, _: Readiness, _: Token, _: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(()),
     {

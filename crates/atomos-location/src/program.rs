@@ -27,7 +27,7 @@
 //!
 //! **A connection that cannot be accepted** -- no descriptor left, the
 //! process's or the machine's -- waits as every serving loop of atomos's
-//! waits ([`atomos_journal::accepting::Backoff`]), and is said at every
+//! waits ([`atomos_serving::accepting::Failures`]), and is said at every
 //! doubling of its run.
 //!
 //! **One call at a time per connection.** `Watch` and `Uses` answer for as
@@ -47,8 +47,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::accepting::Backoff;
 use atomos_secret::SecretString;
+use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -658,7 +658,7 @@ fn took(
 /// of failures to accept, and how many were refused.
 #[derive(Debug, Default)]
 struct Accepting {
-    backoff: Backoff,
+    backoff: Failures,
     refused: u64,
 }
 
@@ -698,7 +698,7 @@ fn accepted(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                    reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                               memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);

@@ -199,7 +199,7 @@ fn served(
     handle
         .insert_source(
             Generic::<_, std::io::Error>::new(socket),
-            move |(), session: &mut Session<Headless>| {
+            move |_, session: &mut Session<Headless>| {
                 if let Ok((stream, _)) = accepting.accept() {
                     session.serve_greeter(stream)?;
                 }

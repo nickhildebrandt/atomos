@@ -801,7 +801,7 @@ pub fn register<S: Screen + 'static>(
     })?;
     let by_socket = Rc::clone(&turn);
     let readable = Generic::<_, session::Error>::new(socket);
-    handle.insert_source(readable, move |(), session: &mut Session<S>| {
+    handle.insert_source(readable, move |_, session: &mut Session<S>| {
         let now_us = session.now_us()?;
         Ok(by_socket.borrow_mut().served(session, now_us))
     })?;

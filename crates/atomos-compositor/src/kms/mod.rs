@@ -1517,7 +1517,7 @@ impl Screen for Kms {
     ) -> Result<(), session::Error> {
         let device = self.card.as_fd().try_clone_to_owned()?;
         let flips = Generic::<_, session::Error>::new(device);
-        handle.insert_source(flips, |(), session: &mut Session<T>| {
+        handle.insert_source(flips, |_, session: &mut Session<T>| {
             session.flipped(now_us()?)?;
             Ok(PostAction::Continue)
         })?;
@@ -1526,7 +1526,7 @@ impl Screen for Kms {
         let timers = handle.clone();
         handle.insert_source(
             Generic::<_, session::Error>::new(uevents),
-            move |(), session: &mut Session<T>| {
+            move |_, session: &mut Session<T>| {
                 if !session.read_hot_plugs() || armed.get() {
                     return Ok(PostAction::Continue);
                 }

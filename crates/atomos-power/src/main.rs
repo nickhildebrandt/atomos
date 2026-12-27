@@ -4,8 +4,8 @@
 //! hardware at its start and kept as people choose, programs hold and the
 //! battery runs low ([`atomos_power::program`]).
 //!
-//! It takes no argument but `--version`; systemd starts it, and what it
-//! says goes to the journal.
+//! It takes no argument but `--version`; systemd starts it, `SIGTERM`
+//! stops it, and what it says goes to the journal.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +14,7 @@ use std::process::ExitCode;
 use atomos_journal::Priority;
 use atomos_journal::notify::Systemd;
 use atomos_power::program::{Kernel, Pace, Places, say, serve};
+use atomos_syscall_process::process::Signal;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -38,5 +39,6 @@ fn main() -> ExitCode {
         Kernel::open(),
         journal,
         Pace::MACHINE,
+        &[Signal::TERM],
     ))
 }

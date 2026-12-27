@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use crate::source::{Dispatch, Inserted};
 use crate::token::{RegistrationToken, Token, TokenFactory};
-use crate::{Error, EventSource, Poll, PostAction};
+use crate::{Error, EventSource, Poll, PostAction, Readiness};
 
 /// A loop of sources, each with its callback, every callback handed the
 /// `Data` the dispatch is.
@@ -27,8 +27,35 @@ use crate::{Error, EventSource, Poll, PostAction};
 /// elsewhere answer [`Error::Ended`] too.
 pub struct EventLoop<Data> {
     handle: LoopHandle<Data>,
-    /// The tokens of the last wait, kept for their room.
-    ready: Vec<Token>,
+    /// The tokens of the last wait and what each was ready for, kept for
+    /// their room.
+    ready: Vec<(Token, Readiness)>,
+    /// Whether a stop of [`EventLoop::run`] was asked.
+    stop: Stop,
+}
+
+/// What stops a loop's [`EventLoop::run`]: asked by a callback -- a signal's
+/// source's, a connection's that was told to end the service -- or by the
+/// run's own turn, it ends the run once the dispatch it was asked in has
+/// handed every event of its wait (calloop's `LoopSignal`, on the loop's own
+/// thread alone: the loop has no other).
+#[derive(Debug, Clone, Default)]
+pub struct Stop {
+    asked: Rc<Cell<bool>>,
+}
+
+impl Stop {
+    /// The run asked to end after the dispatch now under way, or before the
+    /// next one.
+    pub fn stop(&self) {
+        self.asked.set(true);
+    }
+
+    /// Whether a stop was asked since the run began.
+    #[must_use]
+    pub fn asked(&self) -> bool {
+        self.asked.get()
+    }
 }
 
 /// What sources are inserted into a loop with and taken out of it by; a
@@ -127,6 +154,7 @@ impl<Data> EventLoop<Data> {
                 }),
             },
             ready: Vec::new(),
+            stop: Stop::default(),
         })
     }
 
@@ -136,12 +164,49 @@ impl<Data> EventLoop<Data> {
         self.handle.clone()
     }
 
+    /// What stops the loop's [`run`](Self::run), for a callback to hold.
+    #[must_use]
+    pub fn stop(&self) -> Stop {
+        self.stop.clone()
+    }
+
+    /// Dispatches until a stop is asked ([`Stop`]): before each dispatch,
+    /// `turn` is handed `data` -- for the work a service does between two
+    /// waits -- and answers how long that dispatch may wait, `None` until a
+    /// source has events. The one way a program runs its loop to its end.
+    /// A stop asked before the run began is forgotten as it begins; one
+    /// asked by `turn` ends the run before the dispatch, one asked by a
+    /// callback after the dispatch it was asked in.
+    ///
+    /// # Errors
+    ///
+    /// The first dispatch that fails ([`dispatch`](Self::dispatch)), which
+    /// ends the run and the loop.
+    pub fn run<F>(&mut self, data: &mut Data, mut turn: F) -> Result<(), Error>
+    where
+        F: FnMut(&mut Data) -> Option<Duration>,
+    {
+        self.stop.asked.set(false);
+        loop {
+            let wait = turn(data);
+            if self.stop.asked() {
+                return Ok(());
+            }
+            self.dispatch(wait, data)?;
+            if self.stop.asked() {
+                return Ok(());
+            }
+        }
+    }
+
     /// Waits until a source has events, or `timeout` has passed -- never,
     /// for `None` -- and hands each source's events to its callback with
-    /// `data`, in the order they came: the descriptors' first, then the
-    /// timers due. A source's [`PostAction`] is carried out as its events
-    /// are processed. A signal does not end the wait early
-    /// (`atomos_syscall::event`'s words).
+    /// `data`, in the order they came: the descriptors' first, in the order
+    /// the kernel readied them (epoll's ready list), then the timers due,
+    /// in the order of their deadlines. A source's [`PostAction`] is carried
+    /// out as its events are processed, and a source an earlier callback of
+    /// the same dispatch removed is not told of the events it had. A signal
+    /// does not end the wait early (`atomos_syscall::event`'s words).
     ///
     /// # Errors
     ///
@@ -171,7 +236,7 @@ impl<Data> EventLoop<Data> {
         let dispatched = waited.and_then(|()| {
             ready
                 .iter()
-                .try_for_each(|&token| self.handle.process(token, data))
+                .try_for_each(|&(token, readiness)| self.handle.process(token, readiness, data))
         });
         self.ready = ready;
         ending.completed = dispatched.is_ok();
@@ -239,6 +304,26 @@ impl<Data> LoopHandle<Data> {
         Ok(())
     }
 
+    /// The source of `token` registered again, as what it waits for changed
+    /// outside its own callback -- a connection another's callback queued
+    /// something to send to, which now waits for room to write (calloop's
+    /// `LoopHandle::update`). A source changed by its own callback asks so
+    /// by [`PostAction::Reregister`] instead.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Ended`] where the loop has ended, [`Error::Stale`] for a
+    /// source no longer in the loop, [`Error::Busy`] from the source's own
+    /// callback, or what its registration failed with.
+    pub fn update(&self, token: RegistrationToken) -> Result<(), Error> {
+        self.running()?;
+        let source = self.source(token)?;
+        source.reregister(
+            &mut self.inner.poll.borrow_mut(),
+            &mut TokenFactory::new(token),
+        )
+    }
+
     /// Nothing, where the loop has not ended.
     fn running(&self) -> Result<(), Error> {
         if self.inner.ended.get() {
@@ -261,12 +346,12 @@ impl<Data> LoopHandle<Data> {
     /// The events of `token` handed to its source, and what the source asks
     /// carried out. A token of a source no longer in the loop -- one
     /// removed earlier in the same dispatch -- is passed over.
-    fn process(&self, token: Token, data: &mut Data) -> Result<(), Error> {
+    fn process(&self, token: Token, readiness: Readiness, data: &mut Data) -> Result<(), Error> {
         let registration = token.registration();
         let Ok(source) = self.source(registration) else {
             return Ok(());
         };
-        match source.process_events(token, data)? {
+        match source.process_events(readiness, token, data)? {
             PostAction::Continue => Ok(()),
             PostAction::Reregister => source.reregister(
                 &mut self.inner.poll.borrow_mut(),

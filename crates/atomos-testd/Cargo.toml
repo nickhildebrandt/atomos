@@ -94,6 +94,9 @@ atomos-peer = { workspace = true }
 # A provider's shared secret is held as one: wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # The device signer's client and protocol, asked as the test's own units
 # ask it (roadmap M4.69); none of the TPM's stack, which the signer alone
 # links.

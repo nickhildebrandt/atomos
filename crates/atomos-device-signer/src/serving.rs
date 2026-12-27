@@ -81,7 +81,7 @@ impl Signer {
     /// What the kernel said where the socket could not be waited on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     pub fn serve(
@@ -106,7 +106,7 @@ impl Signer {
         mut pause: impl FnMut(Duration),
         journal: &mut dyn FnMut(Served),
     ) -> Result<(), std::io::Error> {
-        let mut backoff = atomos_journal::accepting::Backoff::default();
+        let mut backoff = atomos_serving::accepting::Failures::default();
         while self.called_within(idle)? {
             match accept() {
                 Ok(stream) => {

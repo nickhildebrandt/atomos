@@ -9,7 +9,7 @@
 //!
 //! The server binds port 0 of `127.0.0.1` itself and reads the port it got
 //! (§5d rule 37). It accepts as every server of atomos's accepts
-//! ([`atomos_journal::accepting`]), and serves each connection on a thread
+//! ([`atomos_serving::accepting`]), and serves each connection on a thread
 //! of its own, [`Settings::at_once`] at most: a connection beyond them
 //! waits until the oldest is done. Each socket is read through
 //! [`Uninterrupted`] within [`Settings::idle`] (rule 38), and met as its
@@ -308,7 +308,7 @@ pub struct Record {
     /// Every request its origin answered, in the order each was answered.
     pub exchanges: Vec<Exchange>,
     /// Each line said of a connection that could not be accepted, as
-    /// [`atomos_journal::accepting`] says it.
+    /// [`atomos_serving::accepting`] says it.
     pub unaccepted: Vec<String>,
     /// How many connections were accepted.
     pub accepted: usize,
@@ -565,7 +565,7 @@ impl<O: Origin> Serving<O> {
     /// Each of `connections` served on a thread of its own, for as long as
     /// they come, and every one served to its end before this returns. One
     /// that could not be accepted is waited out by `pause`, as
-    /// [`atomos_journal::accepting`] has it -- a process out of descriptors
+    /// [`atomos_serving::accepting`] has it -- a process out of descriptors
     /// would otherwise spin at a whole core -- and what is said of it
     /// recorded; the harness prints nothing (§6b). A connection that comes
     /// once `stop` is set is let go unanswered.
@@ -577,7 +577,7 @@ impl<O: Origin> Serving<O> {
     ) {
         std::thread::scope(|scope| {
             let mut threads: Vec<ScopedJoinHandle<'_, ()>> = Vec::new();
-            atomos_journal::accepting::serve(
+            atomos_serving::accepting::serve(
                 connections,
                 self.settings.name,
                 |connection: TcpStream| {

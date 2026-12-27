@@ -150,7 +150,7 @@ impl Screen for Refusing {
         let file = OwnedFd::from(File::open("/proc/self/stat")?);
         handle.insert_source(
             Generic::<_, std::convert::Infallible>::new(file),
-            |(), _: &mut Session<T>| Ok(PostAction::Continue),
+            |_, _: &mut Session<T>| Ok(PostAction::Continue),
         )?;
         Ok(())
     }
@@ -466,6 +466,7 @@ fn what_the_socket_brings_is_served_or_said() {
         said: Some((Priority::Error, String::from("refused"))),
     });
     session.accept(Accepted::Resumed((Priority::Info, String::from("again"))));
+    session.accept(Accepted::Shut((Priority::Warning, String::from("shut"))));
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
         stream: server,
@@ -474,7 +475,7 @@ fn what_the_socket_brings_is_served_or_said() {
     let said = session.take_said();
     // The file's peer cannot be told by the kernel: it is judged a public
     // client, and said so, before the display refuses to watch it.
-    assert_eq!(said.len(), 4, "{said:?}");
+    assert_eq!(said.len(), 5, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
         said[0]
@@ -489,6 +490,7 @@ fn what_the_socket_brings_is_served_or_said() {
     );
     assert_eq!(said[2], (Priority::Error, String::from("refused")));
     assert_eq!(said[3], (Priority::Info, String::from("again")));
+    assert_eq!(said[4], (Priority::Warning, String::from("shut")));
     // The pair's client is served: the display answers its sync.
     let connection = wayland_client::Connection::from_socket(client).expect("a client");
     let mut queue = connection.new_event_queue::<Synced>();

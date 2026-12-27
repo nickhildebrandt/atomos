@@ -62,7 +62,7 @@ fn workload(name: &str, dispatches: u32) {
                 .handle()
                 .insert_source(
                     Generic::<_, std::convert::Infallible>::new(reader),
-                    |(), told: &mut u32| {
+                    |_, told: &mut u32| {
                         *told += 1;
                         Ok(PostAction::Continue)
                     },
@@ -88,7 +88,7 @@ fn workload(name: &str, dispatches: u32) {
                 let token = handle
                     .insert_source(
                         Generic::<_, std::convert::Infallible>::new(std::rc::Rc::clone(&reader)),
-                        |(), told: &mut u32| {
+                        |_, told: &mut u32| {
                             *told += 1;
                             Ok(PostAction::Continue)
                         },
@@ -108,7 +108,7 @@ fn workload(name: &str, dispatches: u32) {
             handle
                 .insert_source(
                     Generic::<_, std::convert::Infallible>::new(reader),
-                    |(), told: &mut u32| {
+                    |_, told: &mut u32| {
                         *told += 1;
                         Ok(PostAction::Continue)
                     },
@@ -323,7 +323,7 @@ fn a_timer_s_lateness_and_a_ready_dispatch_s_time_are_measured() {
         .handle()
         .insert_source(
             Generic::<_, std::convert::Infallible>::new(reader),
-            |(), told: &mut usize| {
+            |_, told: &mut usize| {
                 *told += 1;
                 Ok(PostAction::Continue)
             },

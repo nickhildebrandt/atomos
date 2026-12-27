@@ -31,11 +31,12 @@
 //!   it stops.
 //!
 //! The accepting itself is [`ContextListenerSource`], an event source of
-//! the compositor's loop on the one accepting path the public socket uses
+//! the compositor's loop on the accepting path the public socket uses
 //! (`socket`): a refused `accept(2)` pauses and backs off rather than
 //! ending anything. It ends itself once the close descriptor hangs up, or
 //! once the sandbox shut its socket, which would otherwise be ready for
-//! ever with nothing to accept and turn the loop without end.
+//! ever with nothing to accept and turn the loop without end -- the
+//! accepting path's own check, said as it ends.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -43,11 +44,10 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::sync::{Arc, Mutex};
 
-use atomos_event_loop::{EventSource, Generic, Poll, PostAction, Token, TokenFactory};
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_event_loop::{EventSource, Generic, Poll, PostAction, Readiness, Token, TokenFactory};
+use atomos_serving::accepting::Accepting;
 use atomos_syscall::net::sockopt::{socket_domain, socket_is_listening, socket_type};
 use atomos_syscall::net::{AddressFamily, SocketType};
-use atomos_syscall::time::Timespec;
 use atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::{
     self, WpSecurityContextManagerV1,
 };
@@ -61,7 +61,7 @@ use crate::access::{Privilege, SandboxIdentity, permits};
 use crate::compositor::exhausted;
 use crate::locking::locked;
 use crate::quota;
-use crate::socket::{Accepted, Accepting};
+use crate::socket::{Accepted, process};
 
 /// The version of `wp_security_context_manager_v1` served.
 pub const SECURITY_CONTEXT_VERSION: u32 = 1;
@@ -419,56 +419,37 @@ impl ContextListenerSource {
     }
 }
 
-/// Whether `descriptor` ended: it says one of `ended` -- its other end
-/// closed, or it shut -- or it fails.
-fn ended(descriptor: impl AsFd, ended: PollFlags) -> bool {
-    let mut polled = [PollFd::new(&descriptor, PollFlags::IN | ended)];
-    let now = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // A poll that fails cannot say the descriptor lives: it is taken as
-    // hung up, and the context stops.
-    let polled_ok = poll(&mut polled, Some(&now)).is_ok();
-    !polled_ok
-        || polled[0]
-            .revents()
-            .intersects(ended | PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)
-}
-
 impl EventSource for ContextListenerSource {
     type Event = ContextAccepted;
     type Ret = ();
     /// A failure to accept pauses the socket, and fails nothing.
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
     where
         F: FnMut(Self::Event) -> Self::Ret,
     {
         // The close descriptor is watched for its hang-up alone: ready,
         // the sandbox closed it, and its socket stops.
         let mut hung_up = false;
-        self.close.process_events(token, |()| {
+        self.close.process_events(readiness, token, |_| {
             hung_up = true;
             Ok(PostAction::Continue)
         })?;
         if hung_up {
             return Ok(PostAction::Remove);
         }
+        // A socket the sandbox shut leaves the loop with its accepting's
+        // own line ([`Accepted::Shut`]).
         let identity = &self.identity;
-        let action = self.accepting.process_events(token, |accepted| {
+        process(&mut self.accepting, readiness, token, |accepted| {
             callback((accepted, identity.clone()));
-        })?;
-        // A socket the sandbox shut is ready for ever with nothing to
-        // accept: it would turn the loop without end, so it stops. A
-        // readiness with nothing to accept is no such thing by itself --
-        // another holder of the socket may have taken the client first --
-        // so the socket's state decides (`POLLRDHUP`).
-        if self.accepting.was_empty() && ended(self.accepting.listener(), PollFlags::READ_HANG_UP) {
-            return Ok(PostAction::Remove);
-        }
-        Ok(action)
+        })
     }
 
     fn register(

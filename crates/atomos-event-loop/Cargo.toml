@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications' and atomos-reflect's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop)"
+description = "atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop)"
 
 [package.metadata.atomos]
 domain = "foundation"

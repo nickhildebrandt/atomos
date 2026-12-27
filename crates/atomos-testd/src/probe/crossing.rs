@@ -53,7 +53,7 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
                 answering.push(std::thread::spawn(move || {
                     #[expect(
                         clippy::disallowed_methods,
-                        reason = "the accept loop's backoff (atomos_journal::accepting): a \
+                        reason = "the accept loop's backoff (atomos_serving::accepting): a \
                                   process out of descriptors is let time pass before it accepts \
                                   again, and nothing says when a descriptor is closed"
                     )]
@@ -80,14 +80,14 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
 
 /// Each of `connections` taken and closed, for as long as they come: one
 /// that could not be accepted waited out by `pause` and said, as
-/// [`atomos_journal::accepting`] has it -- never asked again at once, which
+/// [`atomos_serving::accepting`] has it -- never asked again at once, which
 /// spins at a whole core while the process is out of descriptors.
 fn taken<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
     pause: impl FnMut(Duration),
 ) {
-    atomos_journal::accepting::serve(connections, socket, drop, pause, crate::say);
+    atomos_serving::accepting::serve(connections, socket, drop, pause, crate::say);
 }
 
 /// How many packets `namespace`'s wire has received, as the kernel counts

@@ -130,7 +130,15 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         let mut journal = Vec::new();
         let kernel = Kernel::over(OwnedFd::from(heard))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let code = serve(&places, &mut Told(sender), Ok(kernel), &mut journal, pace);
+        // No signal stops it: it ends when the kernel's announcements do.
+        let code = serve(
+            &places,
+            &mut Told(sender),
+            Ok(kernel),
+            &mut journal,
+            pace,
+            &[],
+        );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
     assert_eq!(

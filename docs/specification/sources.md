@@ -148,7 +148,7 @@ entered by the block that adds it.
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
 | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | owed: FORMAT |
-| [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66, REQ-PERM-169; owed: NET, BUS |
+| [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66, REQ-PERM-169, REQ-SERVING-2, REQ-SERVING-4, REQ-SERVING-5, REQ-SERVING-7, REQ-SERVING-10; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
 | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10; owed: SEC, SYSCALL, DESKTOP |
@@ -158,7 +158,7 @@ entered by the block that adds it.
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-22 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562 |
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
-| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
+| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-26 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5, REQ-SERVING-1, REQ-SERVING-6, REQ-SERVING-8, REQ-SERVING-9; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-23 | in force | REQ-BUS-1, REQ-BUS-2, REQ-BUS-3, REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
@@ -2385,7 +2385,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12 "Service to service over a socket" | - | in force | owed: SEC, MODULE |
 | CONTRIBUTING §12 "The build notices when foreign software takes one of our files" | - | in force | owed: BUILD, MODULE |
 | CONTRIBUTING §12 "A file atomos manages is touched only where the configuration says so" | - | in force | owed: BUILD, CONFIG |
-| CONTRIBUTING §12 "Everything has a rate limit, and nobody has to switch it on" | - | in force | REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-124; owed: MODULE |
+| CONTRIBUTING §12 "Everything has a rate limit, and nobody has to switch it on" | - | in force | REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-124, REQ-SERVING-3; owed: MODULE |
 | CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-PERM-52, REQ-PERM-53; owed: SEC |
 | CONTRIBUTING §12 "Every daemon atomos enables is hardened, by a drop-in" | - | in force | owed: SEC |
 | CONTRIBUTING §12 "Two directives, decided" | - | in force | REQ-PERM-53; owed: SEC |

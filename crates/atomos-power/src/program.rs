@@ -4,10 +4,11 @@
 //! profile the person last chose taken up, its row written before anything
 //! else is served where the service acts -- the boot's power settings
 //! (M5.27's processor part) --
-//! and then a loop that waits for the kernel's announcement of a power
-//! supply's change, a call on its socket, the firmware's switch of its
-//! platform profile, or, on battery, a minute; and that tells systemd's
-//! watchdog it is alive each round.
+//! and then the serving loop ([`atomos_serving`]) that waits for the
+//! kernel's announcement of a power supply's change, a connection or a
+//! call on its socket, the firmware's switch of its platform profile, or,
+//! on battery, a minute; that tells systemd's watchdog it is alive; and
+//! that a stop signal ends, said.
 //!
 //! **The empty battery powers the machine off** (roadmap M22.73,
 //! [`crate::critical`]): on battery at 2 % or less, held 20 seconds, said
@@ -26,12 +27,12 @@
 //! **On mains, the watchdog's timer alone.** The service is the machine's
 //! one guard against an empty battery, so systemd watches it
 //! (`WatchdogSec=` of its unit): the loop that reads the battery tells
-//! systemd `WATCHDOG=1` each round, and waits no longer than half the
-//! watchdog's time, so that a hang of that loop -- a read of sysfs that
-//! never returns, a manager that never answers -- is a restart. A machine
-//! on mains whose settings all took is woken by nothing else but the
-//! kernel's announcements and marks and its callers -- once a minute, with
-//! the unit's two minutes -- and reads its supplies again only for an
+//! systemd `WATCHDOG=1` in the round after each half of the watchdog's
+//! time, so that a hang of that loop -- a read of sysfs that never
+//! returns, a manager that never answers -- is a restart. A machine on
+//! mains whose settings all took is woken by nothing else but the kernel's
+//! announcements and marks and its callers -- once a minute, with the
+//! unit's two minutes -- and reads its supplies again only for an
 //! announcement of a power supply's; on battery they are read again each
 //! [`Pace::look`] too, since not every battery's firmware announces every
 //! percent. Each wakeup decides the profile, and writes its row only where
@@ -46,9 +47,9 @@
 //! back once it ends; a choice is kept, for the next boot too.
 //!
 //! **The firmware's own switch is followed.** A maker's key that switches
-//! the platform profile (`sysfs_notify`, waited for as `POLLPRI`) is the
-//! person's choice of the profile it stands for, as power-profiles-daemon
-//! takes it. A setting that did not read back as written is written again,
+//! the platform profile (`sysfs_notify`, which epoll tells as a failure
+//! of the file until it is read again) is the person's choice of the
+//! profile it stands for, as power-profiles-daemon takes it. A setting that did not read back as written is written again,
 //! after a second, then twice as long each time, up to an hour.
 //!
 //! What it says goes to the journal, each line with its priority: what
@@ -60,23 +61,26 @@
 //! once for as long as it stays the same: taken, at `info`, and refused,
 //! at `crit`.
 
+use std::convert::Infallible;
 use std::fmt::Display;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_event_loop::{Generic, Interest, LoopHandle, PostAction, Readiness};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_serving::{Ended, Served, Serving};
 use atomos_syscall::net::Waiting as Blocking;
 use atomos_syscall::net::netlink::uevent::{self, Announcement, Heard};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
@@ -86,7 +90,7 @@ use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
 use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
-use crate::server::Server;
+use crate::server::{self, Server};
 use crate::supply::{self, Supply};
 
 /// The service's socket, `de.ts13.atomos.Power`, in its runtime directory.
@@ -179,23 +183,15 @@ pub enum Error {
     /// They ended.
     #[error("the kernel's announcements ended")]
     Ended,
-}
-
-/// How the service waits: for the kernel's announcements and for what its
-/// socket's connections send, or for time to pass.
-pub trait Waiting {
-    /// Waits until the kernel announces something, one of `watched` is
-    /// ready, or `longest` has passed where it says a time; says whether
-    /// the kernel announced anything, every announcement read.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`], where the announcements cannot be waited for.
-    fn wait(
-        &mut self,
-        watched: &[(BorrowedFd<'_>, PollFlags)],
-        longest: Option<Duration>,
-    ) -> Result<bool, Error>;
+    /// A descriptor of the service could not be duplicated for the loop.
+    #[error("a descriptor of the service could not be waited for")]
+    Duplicated(#[source] io::Error),
+    /// The socket could not be made not to wait.
+    #[error("the socket could not be made not to wait")]
+    Socket(#[source] io::Error),
+    /// The serving loop failed.
+    #[error(transparent)]
+    Loop(#[from] atomos_serving::Error),
 }
 
 /// Whether an announcement of the kernel's is of a power supply's: only
@@ -210,13 +206,13 @@ pub fn names_a_supply(announcement: &Announcement<'_>) -> bool {
 /// clock. What they say is not read: an announcement says only that the
 /// supplies are to be read again, from sysfs, where the kernel says them
 /// whole. One buffer, of the longest announcement, is kept for every read,
-/// as PID 1 keeps its own.
+/// as PID 1 keeps its own. Both are sources of the serving loop.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
     buffer: Vec<u8>,
     /// What a wait for a time waits on: the boot clock counts the time
-    /// suspended, which `poll(2)`'s own timeout does not.
+    /// suspended, which a wait's own timeout does not.
     timer: OwnedFd,
 }
 
@@ -261,6 +257,23 @@ impl Kernel {
         }
         Ok(any)
     }
+
+    /// The boot clock's timer set to ring once `longest` has passed:
+    /// disarmed where it says no time, or nought -- a wait of nought is a
+    /// look at what is ready, and a timer set to nought is disarmed.
+    /// Setting it clears what it counted before.
+    fn set(&self, longest: Option<Duration>) -> Result<(), Error> {
+        let nought = Timespec::from(Duration::ZERO);
+        atomos_syscall::time::timerfd_settime(
+            &self.timer,
+            TimerfdTimerFlags::empty(),
+            &Itimerspec {
+                it_interval: nought,
+                it_value: longest.map_or(nought, Timespec::from),
+            },
+        )
+        .map_err(Error::Wait)
+    }
 }
 
 /// Whether what one read of the kernel's announcements heard may have been
@@ -276,47 +289,6 @@ fn of_a_supply(heard: &Heard<'_>) -> Result<bool, Error> {
         Heard::Announced(announcement) => Ok(names_a_supply(announcement)),
         Heard::Refused(_) | Heard::Lost => Ok(true),
         Heard::Ended => Err(Error::Ended),
-    }
-}
-
-impl Waiting for Kernel {
-    fn wait(
-        &mut self,
-        watched: &[(BorrowedFd<'_>, PollFlags)],
-        longest: Option<Duration>,
-    ) -> Result<bool, Error> {
-        // A wait of nought is a look at what is ready, and no timer: a
-        // timer set to nought is disarmed. Setting it clears what it
-        // counted before.
-        let nought = Timespec::from(Duration::ZERO);
-        let (timeout, until) = match longest {
-            Some(Duration::ZERO) => (Some(nought), nought),
-            Some(longest) => (None, Timespec::from(longest)),
-            None => (None, nought),
-        };
-        atomos_syscall::time::timerfd_settime(
-            &self.timer,
-            TimerfdTimerFlags::empty(),
-            &Itimerspec {
-                it_interval: nought,
-                it_value: until,
-            },
-        )
-        .map_err(Error::Wait)?;
-        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(watched.len() + 2);
-        asked.push(PollFd::new(&self.announcements, PollFlags::IN));
-        asked.push(PollFd::new(&self.timer, PollFlags::IN));
-        asked.extend(
-            watched
-                .iter()
-                .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
-        );
-        atomos_syscall::event::poll(&mut asked, timeout.as_ref()).map_err(Error::Wait)?;
-        if asked[0].revents().is_empty() {
-            Ok(false)
-        } else {
-            self.drained()
-        }
     }
 }
 
@@ -536,8 +508,8 @@ fn told(turn: critical::Turn, supply: Supply, hold: Duration) -> Option<(Priorit
 }
 
 /// The service's state between its wakeups.
-struct Service<'a> {
-    places: &'a Places,
+struct Service {
+    places: Places,
     pace: Pace,
     machine: Machine,
     policy: Policy,
@@ -567,11 +539,11 @@ struct Service<'a> {
     asleep: Duration,
 }
 
-impl<'a> Service<'a> {
+impl Service {
     /// The service of the machine under `places`, its kept profile's row
     /// written where it acts.
-    fn started(places: &'a Places, pace: Pace, journal: &mut dyn atomos_journal::Journal) -> Self {
-        let machine = found(places, journal);
+    fn started(places: Places, pace: Pace, journal: &mut dyn atomos_journal::Journal) -> Self {
+        let machine = found(&places, journal);
         let own = row::own(&places.sysfs, &machine);
         let platform = Platform::opened(&places.sysfs, &machine);
         let kept = remembered(&places.remembered, journal);
@@ -833,42 +805,107 @@ impl<'a> Service<'a> {
             .flatten()
             .min()
     }
+}
 
-    /// What the service waits on besides its socket: the platform profile,
-    /// for the firmware's switch.
-    fn watched(&self) -> Option<(BorrowedFd<'_>, PollFlags)> {
-        self.platform
-            .as_ref()
-            .map(|platform| (platform.file.as_fd(), PollFlags::PRI))
+/// What the service's loop holds between its rounds: the service, its
+/// connections, the kernel's announcements and timer, and what came since
+/// the last round.
+struct Power {
+    service: Service,
+    server: Server,
+    kernel: Kernel,
+    /// Whether the kernel announced a supply's change.
+    announced: bool,
+    /// What the socket said.
+    said: Vec<(Priority, String)>,
+    /// Why the service cannot go on, once something said so.
+    failed: Option<Error>,
+}
+
+impl Power {
+    /// One round between two waits: the supplies read where they are due,
+    /// the firmware's switch followed, every call that came answered, the
+    /// policy's row written where it changed, the new state sent to the
+    /// subscribers and what is queued sent, every line said, and the
+    /// loop's sources of the connections set as they now are; how long
+    /// the next wait may last -- nought where a call waits whole already,
+    /// or a hold ended, and else until a source is ready, the boot clock's
+    /// timer set for the look on battery, the next write again or the
+    /// empty battery's hold.
+    fn round(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+        handle: &LoopHandle<Self>,
+    ) -> Option<Duration> {
+        let Self {
+            service, server, ..
+        } = self;
+        service.looked(std::mem::take(&mut self.announced), journal);
+        service.followed(server, journal);
+        let state = service.state();
+        // What changed since the last round without a cause of its own --
+        // a lap, the heat -- is sent before a new subscriber is told it.
+        server.publish(&state);
+        service.chose |= server
+            .serve(&mut service.policy, &state, &service.places.peers)
+            .chose;
+        service.enforce(journal);
+        server.publish(&service.state());
+        for (priority, note) in self.said.drain(..).chain(server.notes()) {
+            say(journal, priority, note);
+        }
+        // A hold whose connection failed as its replies were sent ends,
+        // and the next round decides again at once.
+        let mut released = false;
+        for id in server.flush() {
+            released |= service.policy.release(id);
+        }
+        let registrations = server.registrations();
+        let removed = (registrations.left.into_iter()).try_for_each(|token| handle.remove(token));
+        let updated =
+            (registrations.changed.into_iter()).try_for_each(|token| handle.update(token));
+        let longest = if released || server.ready() {
+            Some(Duration::ZERO)
+        } else {
+            service.longest()
+        };
+        let set = self.kernel.set(longest);
+        let refused = removed.and(updated).map_err(atomos_serving::Error::from);
+        self.failed = (self.failed.take())
+            .or(refused.err().map(Error::Loop))
+            .or(set.err());
+        longest.filter(Duration::is_zero)
     }
 }
 
-/// The service run until it cannot go on: the machine under
-/// `places.sysfs` read, its kept profile's row written where it acts,
-/// `supervisor` told it is ready once the socket listens, every wakeup
-/// `waiting` brings served, and `supervisor` told it is alive each round,
-/// at least each half of its watchdog's time, where it watches. The exit
-/// status: 1 where the kernel's announcements could not be listened to or
-/// fail, or the socket cannot be bound -- the boot's row written all the
+/// The service run until it cannot go on or one of `stop_on` comes: the
+/// machine under `places.sysfs` read, its kept profile's row written where
+/// it acts, `supervisor` told it is ready once the socket listens, every
+/// wakeup the loop brings served, and `supervisor` told it is alive at
+/// each half of its watchdog's time, where it watches, and that it stops.
+/// The exit status: 0 where a stop signal ended it, said; 1 where the
+/// kernel's announcements could not be listened to or fail, the socket
+/// cannot be bound or the loop fails -- the boot's row written all the
 /// same.
 pub fn serve(
     places: &Places,
     supervisor: &mut dyn Supervisor,
-    waiting: Result<impl Waiting, Error>,
+    kernel: Result<Kernel, Error>,
     journal: &mut dyn atomos_journal::Journal,
     pace: Pace,
+    stop_on: &[Signal],
 ) -> u8 {
     // The boot's row first: a machine whose service cannot go on keeps it.
-    let mut service = Service::started(places, pace, journal);
-    let mut waiting = match waiting {
-        Ok(waiting) => waiting,
+    let service = Service::started(places.clone(), pace, journal);
+    let kernel = match kernel {
+        Ok(kernel) => kernel,
         Err(error) => {
             say(journal, Priority::Error, said(&error));
             return 1;
         }
     };
-    let mut server = match Server::bind(&places.socket) {
-        Ok(server) => server,
+    let listener = match server::bound(&places.socket) {
+        Ok(listener) => listener,
         Err(error) => {
             say(
                 journal,
@@ -882,48 +919,119 @@ pub fn serve(
             return 1;
         }
     };
-    supervisor.tell("READY=1");
-    let beat = supervisor.watchdog().map(|watchdog| watchdog / 2);
-    let mut announced = false;
-    loop {
-        service.looked(announced, journal);
-        service.followed(&mut server, journal);
-        let state = service.state();
-        // What changed since the last round without a cause of its own --
-        // a lap, the heat -- is sent before a new subscriber is told it.
-        server.publish(&state);
-        service.chose |= server
-            .serve(&mut service.policy, &state, &places.peers)
-            .chose;
-        service.enforce(journal);
-        server.publish(&service.state());
-        for (priority, note) in server.notes() {
-            say(journal, priority, note);
+    let mut power = Power {
+        service,
+        server: Server::default(),
+        kernel,
+        announced: false,
+        said: Vec::new(),
+        failed: None,
+    };
+    match served(&mut power, listener, supervisor, journal, stop_on) {
+        Ok(signal) => {
+            say(
+                journal,
+                Priority::Notice,
+                format!("stopping, as {signal} asked"),
+            );
+            0
         }
-        // A hold whose connection failed as its replies were sent ends,
-        // and the next round decides again at once.
-        let mut released = false;
-        for id in server.flush() {
-            released |= service.policy.release(id);
+        Err(error) => {
+            say(journal, Priority::Error, said(&error));
+            1
         }
-        let longest = if released || server.ready() {
-            Some(Duration::ZERO)
-        } else {
-            [service.longest(), beat].into_iter().flatten().min()
-        };
-        // The round that read the battery went round.
-        if beat.is_some() {
-            supervisor.tell("WATCHDOG=1");
+    }
+}
+
+/// A source that only wakes the loop: the round after it reads what it
+/// stands for.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a source's callback answers what the loop does with it"
+)]
+fn woken(_: Readiness, _: &mut Power) -> Result<PostAction, Infallible> {
+    Ok(PostAction::Continue)
+}
+
+/// `power` served on its loop, its socket `listener`'s connections
+/// accepted, until a stop signal of `stop_on` comes -- which one -- or it
+/// cannot go on.
+fn served(
+    power: &mut Power,
+    listener: std::os::unix::net::UnixListener,
+    supervisor: &mut dyn Supervisor,
+    journal: &mut dyn atomos_journal::Journal,
+    stop_on: &[Signal],
+) -> Result<Signal, Error> {
+    let mut serving = atomos_serving::Service::new(stop_on)?;
+    let handle = serving.handle();
+    let places = &power.service.places;
+    let socket = Serving::new(
+        listener,
+        &places.socket.display().to_string(),
+        server::caps(),
+    )
+    .map_err(Error::Socket)?
+    .reserved_for(server::reserving(places.peers.clone()));
+    let inner = handle.clone();
+    handle
+        .insert_source(socket, move |served, power: &mut Power| match served {
+            Served::Connection(connection) => power.server.admit(connection, |conversation, id| {
+                inner.insert_source(conversation, move |_, power: &mut Power| {
+                    power.server.turn(id)
+                })
+            }),
+            Served::Said(said) => power.said.push(said),
+        })
+        .map_err(atomos_serving::Error::from)?;
+    let announcements = power.kernel.announcements.try_clone();
+    handle
+        .insert_source(
+            Generic::new(announcements.map_err(Error::Duplicated)?),
+            |_, power: &mut Power| {
+                let drained = power.kernel.drained();
+                power.announced |= drained.as_ref().is_ok_and(|any| *any);
+                power.failed = power.failed.take().or(drained.err());
+                Ok::<_, Infallible>(PostAction::Continue)
+            },
+        )
+        .map_err(atomos_serving::Error::from)?;
+    // The timer is set anew by every round, which clears what it counted.
+    let timer = power.kernel.timer.try_clone().map_err(Error::Duplicated)?;
+    handle
+        .insert_source(Generic::new(timer), woken)
+        .map_err(atomos_serving::Error::from)?;
+    // The platform profile's switch is told as the file's failure, until a
+    // round reads it again. A file that cannot be waited for -- one of no
+    // kernel's attribute -- is read at each round alone.
+    if let Some(platform) = &power.service.platform {
+        let file = platform.file.try_clone().map_err(Error::Duplicated)?;
+        let switched = Generic::with_interest(file, Interest::HANG_UP);
+        let watched = handle.insert_source(switched, woken);
+        power.said.extend(watched.err().map(|error| {
+            (
+                Priority::Warning,
+                format!(
+                    "the firmware's platform profile cannot be waited for, and is read at each \
+                     wakeup alone: {}",
+                    said(&error)
+                ),
+            )
+        }));
+    }
+    let stop = serving.stop();
+    let ended = serving.serve(power, supervisor, |power| {
+        let wait = (power.failed.is_none())
+            .then(|| power.round(journal, &handle))
+            .flatten();
+        if power.failed.is_some() {
+            stop.stop();
         }
-        let mut watched = server.watched();
-        watched.extend(service.watched());
-        announced = match waiting.wait(&watched, longest) {
-            Ok(announced) => announced,
-            Err(error) => {
-                say(journal, Priority::Error, said(&error));
-                return 1;
-            }
-        };
+        wait
+    })?;
+    match ended {
+        Ended::Signalled(signal) => Ok(signal),
+        Ended::Stopped => Err(power.failed.take().unwrap_or(Error::Ended)),
     }
 }
 

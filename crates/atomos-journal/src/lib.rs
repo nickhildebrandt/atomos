@@ -18,12 +18,9 @@
 //! journald's stream, and as `<N>` text on standard error elsewhere -- a
 //! person's terminal, a test -- each line of the source held to a [`limit`].
 //! `atomos-init` alone writes the kernel's log, before journald runs. The
-//! crate depends on nothing of this project but atomos-error, whose `said` a
-//! serving loop's failure is said by; besides the entries it writes only
-//! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
-//!
-//! A serving loop's failures to accept are said the same way in every
-//! program that serves a socket, and waited out the same way: [`accepting`].
+//! crate depends on nothing of this project but atomos-error; besides the
+//! entries it writes only what a service tells systemd: [`notify`], of the
+//! same `sd-daemon(3)`.
 //!
 //! The journal's files are read by one reader of their format,
 //! [`file`](mod@file), held to the checks systemd makes before it trusts a
@@ -35,7 +32,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accepting;
 pub mod entry;
 pub mod file;
 pub mod limit;

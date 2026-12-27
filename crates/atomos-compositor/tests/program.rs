@@ -18,7 +18,7 @@ use atomos_compositor::ending;
 use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
-use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
+use atomos_serving::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, prlimit};
 use atomos_syscall::time::Timespec;
@@ -383,7 +383,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
     // a waiting connection is refused, the socket waits out each refusal
     // twice as long as the one before and says the run at each doubling;
     // with descriptors again, the connection is served and the run's end
-    // said. Oracle: atomos_journal::accepting's rule, stated below.
+    // said. Oracle: atomos_serving::accepting's rule, stated below.
     let mut program = started();
     let name = program.name.clone();
     let socket = program.runtime.path().join(&name);

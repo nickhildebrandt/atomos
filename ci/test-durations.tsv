@@ -644,7 +644,6 @@ crates/atomos-reflect/tests/serving.rs	Duration::from_millis(20)	the watchdog in
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(100)	the measured time of the slowest file answered for a name, which the measurement holds the matcher to (gitignore::MAXIMUM_FILE_LENGTH)
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(200)	the measured time of the slowest file answered for a path 512 directories deep, which the measurement holds the matcher to
 crates/atomos-text-editor-model/tests/gitignore.rs	Duration::from_millis(1)	the measured time of the most literal patterns answered for an entry, which the measurement holds the matcher to (gitignore::MAXIMUM_PATTERNS)
-crates/atomos-power/tests/service.rs	Duration::from_millis(30)	the time a wait of the boot clock's timer is asked to last, which the test measures it waited out
 crates/atomos-power/tests/service.rs	Duration::from_millis(100)	an empty battery's hold, which the test shortens from 20 s to see the machine powered off
 crates/atomos-power/tests/service.rs	Duration::from_millis(25)	how long after the power-off was asked it is asked again while the battery stays empty, which the test shortens from 5 s
 crates/atomos-power/tests/service.rs	Duration::from_secs(3)	an empty battery's hold, which the test shortens from 20 s, long enough that the charger it plugs in unannounced is written before it ends
@@ -779,3 +778,16 @@ crates/atomos-monotonic/src/lib.rs	Duration::from_secs(15)	a pause handed to a m
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(45)	what a test says its asking took, handed to a moved clock: the subject, the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_nanos(1)	the least a clock tells, a pause handed to a moved clock: the subject, the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(60)	the sum the moved clock is asserted at, the subject: its pauses and advances, exactly
+crates/atomos-event-loop/tests/order.rs	Duration::from_millis(9)	the moment past the eight timers' deadlines, 1 to 8 ms, that a timer of a second loop waits for before the loop under test dispatches: the order of timers all due is the subject, and nothing is judged by the clock
+crates/atomos-serving/src/backoff.rs	Duration::from_millis(10)	a backoff's first pause, the subject: the pauses are computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(1)	a backoff's longest pause, the subject: the pauses are computed, never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_secs(2)	a first pause longer than the longest, the subject: the backoff keeps the first, computed and never waited
+crates/atomos-serving/src/backoff.rs	Duration::from_millis(1)	a backoff whose first and longest pause are one, the subject: computed, never waited
+crates/atomos-serving/src/service.rs	Duration::from_secs(20)	a watchdog time of systemd's, whose half is the subject: computed, never waited
+crates/atomos-serving/src/service.rs	Duration::from_secs(10)	the half of a 20 s watchdog time, the subject: computed, never waited
+crates/atomos-serving/src/service.rs	Duration::from_micros(1)	the least watchdog time WATCHDOG_USEC can say, whose half is the subject: computed, never waited
+crates/atomos-serving/src/service.rs	Duration::from_nanos(500)	the half of a 1 us watchdog time, the subject: computed, never waited
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of the timer that sends the stop signal, after the 10 ms watchdog timer's: the loop fires due timers by their deadlines, so the watchdog is told before the stop however late the loop wakes; the order is the subject, no window of the clock
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(20)	the watchdog time the test's supervisor gives, whose half, 10 ms, falls before the stop signal's 50 ms deadline: the subject
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(70)	the least time the three pauses before the fourth failure to accept add up to, 10, 20 and 40 ms: a lower bound, which load only lengthens -- a socket asked again at every dispatch fails four times within a moment
+crates/atomos-serving/tests/serving.rs	Duration::from_millis(10)	the first pause of a failure to accept that the specification says (REQ-SERVING-2), asserted as the constant's value

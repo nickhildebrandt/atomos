@@ -25,7 +25,10 @@ atomos-cryptography = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
-# Its journal lines' priorities (§5d rule 27).
+# The loop it waits on: the bus, its socket and its peers (decision 0149).
+atomos-event-loop = { workspace = true }
+# Its journal lines' priorities (§5d rule 27), and its service manager told
+# it is ready.
 atomos-journal = { workspace = true }
 # Its name asked of the bus, the Secret Service specification's, named as
 # the standard's (decision 0319).
@@ -36,7 +39,10 @@ atomos-peer = { workspace = true }
 # Every secret it stores and hands over is held in the one box: wiped when
 # it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
-# The process's user, and the poll of its loop.
+# The serving loop: its socket's connections accepted and capped, the
+# person's alone admitted (decision 0136 point 2).
+atomos-serving = { workspace = true }
+# The process's user, and its memory undumpable.
 atomos-syscall = { workspace = true }
 # The store replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).

@@ -15,8 +15,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_event_loop::{
-    Error, EventLoop, EventSource, Generic, LoopHandle, Poll, PostAction, TimeoutAction, Timer,
-    Token, TokenFactory,
+    Error, EventLoop, EventSource, Generic, LoopHandle, Poll, PostAction, Readiness, TimeoutAction,
+    Timer, Token, TokenFactory,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -89,7 +89,7 @@ fn a_readable_descriptor_is_dispatched_with_the_loop_s_data_until_it_is_read() {
     let read = Rc::clone(&file);
     event_loop
         .handle()
-        .insert_source(Readable::new(reader), move |(), bytes: &mut Vec<u8>| {
+        .insert_source(Readable::new(reader), move |_, bytes: &mut Vec<u8>| {
             let mut byte = [0];
             (&*read).read_exact(&mut byte)?;
             bytes.push(byte[0]);
@@ -142,7 +142,7 @@ fn a_failing_callback_ends_the_dispatch_with_its_own_error_as_the_cause() {
     writer.write_all(b"x").expect("written");
     event_loop
         .handle()
-        .insert_source(Generic::new(reader), |(), ()| Err(Failed))
+        .insert_source(Generic::new(reader), |_, ()| Err(Failed))
         .expect("inserted");
     let failed = event_loop.dispatch(Some(Duration::ZERO), &mut ());
     let Err(Error::Source(error)) = failed else {
@@ -172,7 +172,7 @@ fn a_failed_dispatch_ends_the_loop_and_the_timer_due_in_it_never_fires() {
     let (reader, mut writer) = pipe();
     writer.write_all(b"x").expect("written");
     let failing = handle
-        .insert_source(Generic::new(reader), |(), _| Err(Failed))
+        .insert_source(Generic::new(reader), |_, _| Err(Failed))
         .expect("inserted");
     // Due in the same dispatch: the descriptors come first, and fail it.
     handle
@@ -210,7 +210,7 @@ fn a_dispatch_a_panic_unwound_through_ends_the_loop() {
     let (reader, mut writer) = pipe();
     writer.write_all(b"x").expect("written");
     handle
-        .insert_source(Generic::<_, Failed>::new(reader), |(), _| {
+        .insert_source(Generic::<_, Failed>::new(reader), |_, _| {
             panic!("the callback's own panic")
         })
         .expect("inserted");
@@ -249,7 +249,7 @@ fn a_loop_dropped_with_a_handle_in_a_callback_drops_its_sources_and_ends_its_han
     let (reader, mut writer) = pipe();
     let inner = handle.clone();
     handle
-        .insert_source(Generic::<_, Failed>::new(reader), move |(), _| {
+        .insert_source(Generic::<_, Failed>::new(reader), move |_, _| {
             let _held = &inner;
             Ok(PostAction::Continue)
         })
@@ -352,7 +352,7 @@ fn more_ready_descriptors_than_one_wait_takes_are_each_told_by_the_next() {
             .handle()
             .insert_source(
                 Generic::<_, Failed>::new(reader),
-                move |(), told: &mut Vec<usize>| {
+                move |_, told: &mut Vec<usize>| {
                     told.push(number);
                     Ok(PostAction::Continue)
                 },
@@ -376,7 +376,7 @@ fn a_removed_source_is_dropped_and_told_nothing_more() {
     writer.write_all(b"x").expect("written");
     let handle = event_loop.handle();
     let token = handle
-        .insert_source(Readable::new(reader), |(), told| {
+        .insert_source(Readable::new(reader), |_, told| {
             *told += 1;
             Ok(PostAction::Continue)
         })
@@ -407,11 +407,16 @@ impl EventSource for Timed {
     type Ret = ();
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
     where
         F: FnMut(()),
     {
-        self.timer.process_events(token, |_| {
+        self.timer.process_events(readiness, token, |_| {
             callback(());
             TimeoutAction::Drop
         })
@@ -451,7 +456,7 @@ fn what_a_refused_source_registered_first_is_never_taken_for_the_next_one_s() {
     // empty pipe: nothing is ready, and nothing is told.
     let (reader, _writer) = pipe();
     handle
-        .insert_source(Readable::new(reader), |(), told: &mut u32| {
+        .insert_source(Readable::new(reader), |_, told: &mut u32| {
             *told += 10;
             Ok(PostAction::Continue)
         })
@@ -473,14 +478,21 @@ impl EventSource for Outlived {
     type Ret = ();
     type Error = io::Error;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> io::Result<PostAction>
     where
         F: FnMut(()),
     {
-        self.kept.borrow_mut().process_events(token, |()| {
-            callback(());
-            Ok(PostAction::Continue)
-        })
+        self.kept
+            .borrow_mut()
+            .process_events(readiness, token, |_| {
+                callback(());
+                Ok(PostAction::Continue)
+            })
     }
 
     fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
@@ -521,7 +533,7 @@ fn a_refused_source_s_place_is_taken_by_the_next_one_in_a_new_generation() {
     // refused one's, so the kept descriptor's events are no one's.
     let (empty, _empty_writer) = pipe();
     handle
-        .insert_source(Readable::new(empty), |(), told: &mut u32| {
+        .insert_source(Readable::new(empty), |_, told: &mut u32| {
             *told += 10;
             Ok(PostAction::Continue)
         })
@@ -550,12 +562,17 @@ impl EventSource for Pair {
     type Ret = ();
     type Error = io::Error;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> io::Result<PostAction>
     where
         F: FnMut(&'static str),
     {
         let mut first = false;
-        self.first.process_events(token, |()| {
+        self.first.process_events(readiness, token, |_| {
             first = true;
             Ok(PostAction::Continue)
         })?;
@@ -566,7 +583,7 @@ impl EventSource for Pair {
             }
             return Ok(self.first_asks);
         }
-        self.second.process_events(token, |()| {
+        self.second.process_events(readiness, token, |_| {
             callback("second");
             Ok(PostAction::Continue)
         })
@@ -653,4 +670,116 @@ fn what_a_source_asks_after_its_events_fails_with_is_the_dispatch_s_error() {
             "{failed:?}"
         );
     }
+}
+
+/// Verifies: REQ-SERVING-8. Technique: state-transition. Oracle: specification.
+///
+/// A run turns until a callback asks its stop, ending after the dispatch it
+/// was asked in; its turn runs before each dispatch and says how long that
+/// one waits; a stop the turn asks ends the run before a dispatch; and a
+/// stop asked before a run began is forgotten as it begins.
+#[test]
+fn a_run_turns_until_a_stop_is_asked_and_its_turn_comes_before_each_dispatch() {
+    let mut event_loop = EventLoop::<Vec<&'static str>>::new().expect("a loop");
+    let stop = event_loop.stop();
+    let (ping, source) = atomos_event_loop::make_ping().expect("a ping");
+    let stopping = stop.clone();
+    event_loop
+        .handle()
+        .insert_source(source, move |(), told: &mut Vec<&'static str>| {
+            told.push("pinged");
+            if told.iter().filter(|&&told| told == "pinged").count() == 2 {
+                stopping.stop();
+            }
+        })
+        .expect("inserted");
+    // Asked before the run: forgotten.
+    stop.stop();
+    assert!(stop.asked());
+    let mut told = Vec::new();
+    event_loop
+        .run(&mut told, |told| {
+            told.push("turn");
+            ping.ping();
+            Some(Timeout::Answer.duration())
+        })
+        .expect("ran");
+    assert_eq!(told, ["turn", "pinged", "turn", "pinged"]);
+    assert!(stop.asked());
+    // Asked by the turn itself: no dispatch after it.
+    let mut told = Vec::new();
+    let asking = event_loop.stop();
+    event_loop
+        .run(&mut told, |told| {
+            told.push("turn");
+            asking.stop();
+            None
+        })
+        .expect("ran");
+    assert_eq!(told, ["turn"]);
+}
+
+/// Verifies: REQ-SERVING-8. Technique: state-transition. Oracle: specification.
+///
+/// A run whose dispatch fails ends with the failure, and the loop with it.
+#[test]
+fn a_run_whose_dispatch_fails_returns_the_failure() {
+    let mut event_loop = EventLoop::<()>::new().expect("a loop");
+    let (reader, mut writer) = pipe();
+    writer.write_all(b"x").expect("written");
+    event_loop
+        .handle()
+        .insert_source(Generic::new(reader), |_, ()| Err(Failed))
+        .expect("inserted");
+    let ran = event_loop.run(&mut (), |()| None);
+    assert!(matches!(ran, Err(Error::Source(_))), "{ran:?}");
+    assert!(matches!(
+        event_loop.run(&mut (), |()| None),
+        Err(Error::Ended)
+    ));
+}
+
+/// Verifies: REQ-SERVING-1. Technique: state-transition. Oracle: specification.
+///
+/// A source registered again from outside its callback: done where it is
+/// in the loop, refused where it is gone, or from its own callback, or once
+/// the loop ended.
+#[test]
+fn a_source_is_registered_again_from_outside_its_callback() {
+    let mut event_loop = EventLoop::<Option<Result<(), Error>>>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let (reader, mut writer) = pipe();
+    let token = handle
+        .insert_source(Readable::new(reader), |_, _| Ok(PostAction::Continue))
+        .expect("inserted");
+    handle.update(token).expect("registered again");
+    writer.write_all(b"x").expect("written");
+    // From its own callback: busy.
+    let (other, mut other_writer) = pipe();
+    let inner = event_loop.handle();
+    let own: Rc<RefCell<Option<atomos_event_loop::RegistrationToken>>> = Rc::default();
+    let asking = Rc::clone(&own);
+    let token_of_other = handle
+        .insert_source(
+            Readable::new(other),
+            move |_, answer: &mut Option<Result<(), Error>>| {
+                let token = asking.borrow().expect("its token");
+                *answer = Some(inner.update(token));
+                Ok(PostAction::Remove)
+            },
+        )
+        .expect("inserted");
+    *own.borrow_mut() = Some(token_of_other);
+    other_writer.write_all(b"x").expect("written");
+    let mut answer = None;
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut answer)
+        .expect("dispatched");
+    assert!(matches!(answer, Some(Err(Error::Busy))), "{answer:?}");
+    // Gone: stale.
+    assert!(matches!(handle.update(token_of_other), Err(Error::Stale)));
+    handle.remove(token).expect("removed");
+    assert!(matches!(handle.update(token), Err(Error::Stale)));
+    drop(event_loop);
+    assert!(matches!(handle.update(token), Err(Error::Ended)));
 }

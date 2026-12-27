@@ -25,13 +25,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
-use atomos_power::interface::State;
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
-use atomos_power::policy::Policy;
-use atomos_power::profile::Profile;
-use atomos_power::program::{Error, Kernel, Pace, Places, Waiting, names_a_supply, serve};
-use atomos_power::server::{PER_USER, Server};
-use atomos_power::supply::Supply;
+use atomos_power::program::{Error, Kernel, Pace, Places, names_a_supply, serve};
+use atomos_power::server::{PER_USER, reserving};
 use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::peers::Written;
 use atomos_testkit::timeout::Timeout;
@@ -211,6 +207,7 @@ fn supervised(
             Ok(kernel),
             &mut journal,
             pace,
+            &[],
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
@@ -251,14 +248,14 @@ impl Service {
     }
 
     /// The service ended, as the kernel's announcements end: its status and
-    /// what it said.
+    /// what it said, systemd told it stops.
     fn stopped(self) -> (u8, String) {
         drop(self.announce);
         let said = self
             .running
             .join()
             .unwrap_or_else(|_| panic!("the service's thread panicked"));
-        assert!(self.told.try_recv().is_err());
+        assert_eq!(self.told.try_iter().collect::<Vec<_>>(), ["STOPPING=1"]);
         said
     }
 }
@@ -355,12 +352,17 @@ fn a_person_s_choice_is_written_kept_and_sent_to_every_subscriber() {
     assert_eq!(state(&read)["profile"], "performance");
     let (code, journal) = service.stopped();
     assert_eq!(code, 1);
+    // The test's sysfs is a directory of plain files, whose platform
+    // profile epoll refuses to wait for, as no kernel's attribute: said once.
     assert!(
         journal.starts_with(
             "<6>atomos-power: 4 frequency policies (intel_pstate), 4 processors with a bias, a \
              platform profile of low-power, balanced, performance; it offers power-saver, \
-             balanced, performance\n<6>atomos-power: performance is in force, on mains, the \
-             battery at 64 %, charging: 13 of 13 settings read back as written\n"
+             balanced, performance\n<4>atomos-power: the firmware's platform profile cannot be \
+             waited for, and is read at each wakeup alone: the kernel refused the event loop's \
+             epoll_ctl: Operation not permitted (os error 1)\n<6>atomos-power: performance is in \
+             force, on mains, the battery at 64 %, charging: 13 of 13 settings read back as \
+             written\n"
         ),
         "{journal}"
     );
@@ -880,7 +882,7 @@ fn calls_the_interface_refuses_are_answered_or_said() {
 #[test]
 fn a_user_s_connections_past_its_share_are_ended_at_once() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
-    let mut held: Vec<Client> = (0..PER_USER).map(|_| service.client()).collect();
+    let mut held: Vec<Client> = (0..PER_USER.get()).map(|_| service.client()).collect();
     for client in &mut held {
         asked(client, &call("GetState", &json!({}), false));
     }
@@ -894,10 +896,12 @@ fn a_user_s_connections_past_its_share_are_ended_at_once() {
         .is_err()
     );
     drop(held);
+    let user = uid(service.root.path());
     let (_, journal) = service.stopped();
     assert!(
         journal.contains(&format!(
-            "was ended at once: {PER_USER} are held, {PER_USER} of them its user's\n"
+            "de.ts13.atomos.Power: a connection was closed as it came, 1 time(s) in a row: the \
+             user holds their most connections, {PER_USER} (user {user})\n"
         )),
         "{journal}"
     );
@@ -1003,6 +1007,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         Ok(kernel(OwnedFd::from(heard))),
         &mut journal,
         slow(Timeout::Answer.duration()),
+        &[],
     );
     assert_eq!(code, 1);
     assert!(told.try_recv().is_err());
@@ -1030,6 +1035,7 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
         Err::<Kernel, _>(Error::Listen(atomos_syscall_process::Errno::ACCESS)),
         &mut journal,
         slow(Timeout::Answer.duration()),
+        &[],
     );
     assert_eq!(code, 1);
     assert!(told.try_recv().is_err());
@@ -1044,64 +1050,65 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
     );
 }
 
+/// Verifies: REQ-SERVING-3. Technique: partition. Oracle: specification.
+///
+/// The reserve past the socket's total is kept for a caller
+/// `MAY_CHANGE` admits -- the person in front of the machine, the test's
+/// process in their session -- and for no user but root whose session no
+/// record names.
 #[test]
-fn a_listener_that_cannot_accept_is_said() {
-    let (stream, _peer) =
+fn the_reserve_past_the_total_is_kept_for_the_person_in_front() {
+    let service = started(common::intel_laptop, Timeout::Answer.duration());
+    let (ours, _theirs) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let listener = std::os::unix::net::UnixListener::from(OwnedFd::from(stream));
-    let mut server = Server::listening(listener)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
-    let state = State::of(&policy, &[], &[], false, false);
+    // The rule the service's socket asks, as it asks it: one user's
+    // connections are below the total, which the test cannot pass.
+    assert!(reserving(roots(service.root.path()))(&ours));
     let nowhere = atomos_peer::Roots {
         groups: PathBuf::from("/nonexistent/cgroup"),
         users: PathBuf::from("/nonexistent/users"),
         sessions: PathBuf::from("/nonexistent/sessions"),
     };
-    server.serve(&mut policy, &state, &nowhere);
-    let notes = server.notes();
-    assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].0, atomos_journal::Priority::Error);
-    assert!(
-        notes[0]
-            .1
-            .starts_with("a connection could not be accepted: "),
-        "{notes:?}"
-    );
+    assert_eq!(reserving(nowhere)(&ours), uid(service.root.path()) == 0);
+    service.stopped();
 }
 
 #[test]
 fn the_kernel_s_announcements_are_listened_to_and_their_failure_said() {
-    let mut kernel =
-        Kernel::open().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // Nothing waited for: told at once, whether or not this machine
-    // announced a supply's change just now.
-    let heard = kernel.wait(&[], Some(Duration::ZERO));
-    assert!(heard.is_ok(), "{heard:?}");
-    // A time waited for is waited out on the boot clock's timer, and a
-    // wait after it is not cut short by what it counted.
-    let (_quiet, silent) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut timed = self::kernel(OwnedFd::from(silent));
-    for _ in 0..2 {
-        let began = Instant::now();
-        let waited = timed.wait(&[], Some(Duration::from_millis(30)));
-        assert!(matches!(waited, Ok(false)), "{waited:?}");
-        assert!(began.elapsed() >= Duration::from_millis(30));
-    }
-    // What is no socket cannot be read as one.
+    assert!(Kernel::open().is_ok());
+    // What is no socket cannot be read as one: the service ends, said.
+    let root = common::directory();
+    common::intel_laptop(&root.path().join("sys"));
+    let run = atomos_testkit::shallow::directory("power-piped")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let places = places(root.path(), run.path(), nowhere());
     let (reader, mut writer) =
         std::io::pipe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     writer
         .write_all(b"x")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut piped = self::kernel(OwnedFd::from(reader));
-    let failed = piped.wait(&[], None);
-    assert!(matches!(failed, Err(Error::Wait(_))), "{failed:?}");
+    let (sender, told) = channel();
+    let mut journal = Vec::new();
+    let code = serve(
+        &places,
+        &mut Told(sender, None),
+        Ok(kernel(OwnedFd::from(reader))),
+        &mut journal,
+        slow(Timeout::Answer.duration()),
+        &[],
+    );
+    assert_eq!(code, 1);
     assert_eq!(
-        failed.map_or_else(|error| atomos_error::said(&error), |_| String::new()),
-        "the kernel's announcements could not be waited for: Socket operation on non-socket (os \
-         error 88)"
+        told.try_iter().collect::<Vec<_>>(),
+        ["READY=1", "STOPPING=1"]
+    );
+    let journal = String::from_utf8_lossy(&journal);
+    assert!(
+        journal.ends_with(
+            "<3>atomos-power: the kernel's announcements could not be waited for: Socket \
+             operation on non-socket (os error 88)\n"
+        ),
+        "{journal}"
     );
     assert_eq!(
         atomos_error::said(&Error::Listen(atomos_syscall_process::Errno::ACCESS)),
@@ -1968,7 +1975,13 @@ fn systemd_s_watchdog_hears_the_service_each_round_on_mains_too() {
         .join()
         .unwrap_or_else(|_| panic!("the service's thread panicked"));
     assert_eq!(code, 1, "{journal}");
-    assert!(told.try_iter().all(|told| told == "WATCHDOG=1"));
+    let told: Vec<String> = told.try_iter().collect();
+    assert_eq!(told.last().map(String::as_str), Some("STOPPING=1"));
+    assert!(
+        told[..told.len() - 1]
+            .iter()
+            .all(|told| told == "WATCHDOG=1")
+    );
 }
 
 #[test]

@@ -1449,7 +1449,8 @@ can test.
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
-| `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications' and atomos-reflect's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
+| `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
+| `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
@@ -2497,10 +2498,24 @@ inherited from the workspace, each by the crate it is:
   an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
   `atomos-syscall-process` alone, and `atomos-wayland`,
-  `atomos-compositor`, `atomos-notifications` and `atomos-reflect` on it:
+  `atomos-compositor`, `atomos-notifications`, `atomos-reflect`,
+  `atomos-serving` and the services on it -- `atomos-power`,
+  `atomos-secret-service` -- on it:
   the loop waits on the kernel through `atomos-syscall`'s epoll, timerfd
   and signalfd, and knows nothing of Wayland, D-Bus or the networks it
   serves ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
+- `atomos-serving` depends on `atomos-event-loop`, `atomos-peer`,
+  `atomos-journal`, `atomos-error`, `atomos-syscall` and
+  `atomos-syscall-process`: the serving loop of the socket services on it
+  (decision 0136 point 2) -- its accepting with the one backoff, its caps
+  counted by the user the kernel names, its stop signals and its word to
+  the service manager -- above the loop, which knows nothing of who
+  connects, and beneath the services, which judge who may connect and
+  what each caller may ask. Power and the Secret Service serve on it;
+  `atomos-wayland` accepts its clients by its loop source; the services
+  that still run a loop of their own accept by its `accepting` path, and
+  move onto it one after the other -- the network manager, login,
+  settingsd's Bluetooth, the bus and the rest.
 - `atomos-cargo-configuration` depends on nothing of this project: the
   one reader of Cargo's configuration, an allow-list of the keys the
   repository uses, which `atomos-engine` reads the workspace's
@@ -2698,9 +2713,9 @@ inherited from the workspace, each by the crate it is:
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
   to put inside it, on `atomos-qemu`, which it boots them on, and on
-  `atomos-journal`, as whose accepting loop the directory it serves a guest
+  `atomos-serving`, as whose accepting loop the directory it serves a guest
   waits out a failure to accept. Today it links the hypervisor,
-  `atomos-image` and the journal's crate, and, for the D-Bus bus of a
+  `atomos-image` and the serving loop's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
   client, and, for the stand-in resolvers of a network of a test's own,
   `atomos-dns`, DNS's wire format (decision 0271), for the IPP printer a

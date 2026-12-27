@@ -242,6 +242,9 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the program's own
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

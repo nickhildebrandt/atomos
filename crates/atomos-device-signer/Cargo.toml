@@ -35,6 +35,9 @@ atomos-journal = { workspace = true }
 # Who connected judged by its pidfd, the one way every system service
 # judges it (decision 0216).
 atomos-peer = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # Its protocol, its admissions and the messages it builds.
 atomos-signer = { workspace = true }
 # The kernel: its socket's receive timeout.

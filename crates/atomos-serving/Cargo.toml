@@ -1,0 +1,53 @@
+[package]
+name = "atomos-serving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+# The stop signals' source is made only in a process of one thread, and a
+# case lowers the process's descriptor limit: a program of its own, every
+# case on its one thread.
+[[test]]
+harness = false
+name = "serving"
+
+[dependencies]
+# What a failure is said by (CONTRIBUTING §6).
+atomos-error = { workspace = true }
+# The loop every service waits on: descriptors, timers and the stop
+# signals (decision 0149).
+atomos-event-loop = { workspace = true }
+# A line's priority, and what the service manager is told (`sd_notify`).
+atomos-journal = { workspace = true }
+# The connection's peer: the user the kernel names at `connect` (decision
+# 0216), which the caps count by.
+atomos-peer = { workspace = true }
+# Whether a listening socket was shut for reading: its state asked of the
+# kernel (`poll(2)`, `POLLRDHUP`) without a wait.
+atomos-syscall = { workspace = true }
+# The stop signals, and the error numbers accept(2) fails with (decision
+# 0200).
+atomos-syscall-process = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for a connection: one of the named categories (§5d
+# rule 35).
+atomos-testkit = { workspace = true }
+# The cases the `harness = false` target lists and runs, with libtest's
+# arguments and output, on the one thread they need (decision 0104).
+libtest-mimic = { workspace = true }
+# The backoff and the census held to their arithmetic over every run (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -20,7 +20,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_error::said;
-use atomos_journal::accepting::FIRST_PAUSE;
 use atomos_location::access_point::AccessPoint;
 use atomos_location::asking;
 use atomos_location::coarsening::Offset;
@@ -33,6 +32,7 @@ use atomos_location::program::{
 use atomos_location::service::{SESSIONS, Service, WATCHERS};
 use atomos_location::settings::{Caller, Lookup, Method, Service as Chosen, Settings};
 use atomos_peer::{Roots, UserUnit, group_of};
+use atomos_serving::accepting::FIRST_PAUSE;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
