@@ -82,6 +82,31 @@ is done, and a failure of one machine does not keep the others from being
 tested. The cache is collected once, when the command ends, as a build of
 the project collects it.
 
+**The machines' tests run beside each other**, as many at once as your
+machine carries. Each is a world of its own: the machine, the others beside
+it and the prober, with their own switches, disks, firmware and keys. A test
+needs the memory and the processors of every machine it boots at once,
+each with what QEMU takes beside it. What your machine has is measured
+once, before the first boot: the memory free (`MemAvailable`, or the room
+left in the command's control group where that is less) and the processors
+idle over two seconds (`/proc/stat`), of those the command may run on. A
+processor another program keeps busy is no room, since two tests sharing
+it would each take longer, and their claims are bounded by time. Where how
+busy the processors are cannot be read, the tests run one at a time. The
+longest test starts first, by the claims it asks, and each next one as one
+ends. The plan is said before the first boot:
+
+```text
+note: The machines' tests run one at a time, the longest first: router, then desk -- 2 at once could need 6 processors, and 3 of the 64 are idle
+```
+
+Where all fit, it says `all at once`, and what they need of what is free
+and idle. `--parallel <count>` lowers the number, never raises it. Whatever
+runs at once, each test asks the same claims of the same machines, the
+record keeps each machine's entries together, a test that fails stops none
+of the others, and the first failure in the project's order is the
+command's. Ctrl-C stops every machine the command started, as it stops one.
+
 A test of one machine of the project, by its name or by its file, tests
 that machine alone, with the other machines built and booted beside it as
 in the project's test: what it asks of them is there to be asked, such as a

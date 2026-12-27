@@ -547,6 +547,7 @@ fn tested(
         settings,
         peer,
         coverage,
+        parallel,
         ..
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
@@ -578,17 +579,22 @@ fn tested(
         coverage: *coverage,
         measured: None,
     };
-    let tested = tested_as_asked(places, (&asked, settings), asking, output);
+    let tested = tested_as_asked(places, (&asked, settings, *parallel), asking, output);
     testing::recorded(recording.as_ref(), (tested, places))
 }
 
 /// [`tested()`] of the machines `places` are, as `asked`, each bound by the
 /// settings file of `settings` that names it ([`assignment::assigned`]): a
-/// project's together, each beside the others; one machine of a project
-/// beside the rest of it; and each other alone.
+/// project's together, each beside the others, at most `parallel` of their
+/// tests at once; one machine of a project beside the rest of it; and each
+/// other alone.
 fn tested_as_asked(
     places: &[reading::Place],
-    (asked, settings): (&testing::Asked<'_>, &[PathBuf]),
+    (asked, settings, parallel): (
+        &testing::Asked<'_>,
+        &[PathBuf],
+        Option<std::num::NonZeroUsize>,
+    ),
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -603,7 +609,7 @@ fn tested_as_asked(
     {
         let assignment = assignment::assigned(places, settings)?;
         derived::for_the_project(places, asking, output)?;
-        return testing::project(&assignment, None, asked, output);
+        return testing::project(&assignment, (None, parallel), asked, output);
     }
     // One machine of a project of several: tested as the project's test
     // tests it, with the others booted beside it -- what it is to reach of
@@ -613,7 +619,8 @@ fn tested_as_asked(
         if every.len() > 1 {
             let assignment = assignment::assigned(&every, settings)?;
             derived::for_the_project(&every, asking, output)?;
-            return testing::project(&assignment, Some(name), asked, output);
+            // Its test alone: nothing runs beside it for a number to bound.
+            return testing::project(&assignment, (Some(name), None), asked, output);
         }
     }
     let assignment = assignment::assigned(places, settings)?;
@@ -1132,6 +1139,33 @@ mod tests {
             atomos_error::said(refused.as_ref())
         );
         assert_eq!(listed(), before);
+    }
+
+    /// Verifies: REQ-TEST-852. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_project_s_tests_at_once_are_lowered_by_a_count_of_one_and_more() {
+        use clap::Parser as _;
+        let parsed = |more: &[&str]| {
+            let words = ["atomos", "test", "project"].iter().chain(more);
+            crate::command_line::arguments::Cli::try_parse_from(words).map(|cli| {
+                let crate::command_line::arguments::Command::Test(arguments) = cli.command else {
+                    panic!("atomos test parsed as another command");
+                };
+                arguments.parallel.map(std::num::NonZeroUsize::get)
+            })
+        };
+        assert_eq!(parsed(&[]).ok(), Some(None), "unbounded but by the host");
+        assert_eq!(parsed(&["--parallel", "1"]).ok(), Some(Some(1)));
+        assert_eq!(parsed(&["--parallel", "12"]).ok(), Some(Some(12)));
+        // None at once is no test, and a count is a bare number (CLI-029).
+        for refused in ["0", "two", "2x"] {
+            let error = parsed(&["--parallel", refused]).expect_err(refused);
+            assert_eq!(
+                error.kind(),
+                clap::error::ErrorKind::ValueValidation,
+                "{refused}"
+            );
+        }
     }
 
     #[test]
