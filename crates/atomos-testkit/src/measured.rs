@@ -29,9 +29,16 @@ const PROGRAMS: &str = "programs";
 const SHARES: &str = "shares";
 
 /// How large a share is, in mebibytes: as many records as a machine's
-/// programs write in a test, the largest program's some tens of mebibytes,
-/// with room. Sparse on the host, which holds only what is written.
-const SHARE_SIZE: u64 = 256;
+/// programs write in a test, with room. A record is a process's, each the
+/// size of its program's counters, the daemon's 0.7 MiB; the prober's test
+/// alone made 462 and 464 on its two machines, 123 and 101 of them torn
+/// empty once their shares of 256 MiB were full with 245 MB each
+/// (coveredonmachines, 2026-12-27) -- some 330 MB a machine, six times
+/// that with room for a machine that asks more claims. A full share is an
+/// error, never a lower figure: the records it tore are refused by the
+/// coverage stage's conservation, and the run fails. Sparse on the host,
+/// which holds only what is written.
+const SHARE_SIZE: u64 = 2048;
 
 /// Where e2fsprogs makes the share's file system.
 const MAKE_EXT4: &str = "/usr/sbin/mkfs.ext4";
