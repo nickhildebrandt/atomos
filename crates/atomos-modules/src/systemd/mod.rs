@@ -94,7 +94,8 @@ pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub(crate) use profile::{beside as profile_beside, loader_beside as profile_loader_beside};
 pub use sealing::{
-    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, tpm_stack, unconfigured,
+    using_the_tpm,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};

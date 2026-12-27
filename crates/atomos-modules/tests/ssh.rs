@@ -799,14 +799,15 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         .run(
             // What the plan gives the step of a machine whose vault keeps
             // no host key: the server, and the stack its key is sealed with.
-            &atomos_modules::systemd::Failed::Said
-                .carry(Step::new(
-                    atomos_modules::ssh::ID,
-                    "install the ssh server",
-                    atomos_modulekit::limit::Limit::minutes(1),
-                ))
-                .installs(["openssh-server"])
-                .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
+            &atomos_modules::systemd::using_the_tpm(
+                atomos_modules::systemd::Failed::Said
+                    .carry(Step::new(
+                        atomos_modules::ssh::ID,
+                        "install the ssh server",
+                        atomos_modulekit::limit::Limit::minutes(1),
+                    ))
+                    .installs(["openssh-server"]),
+            ),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
@@ -824,6 +825,52 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         "Include /etc/ssh/sshd_config.d/*.conf\n",
         "and nobody let in by the step that installs it: the package's own file"
     );
+}
+
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
+/// The server's step uses the TPM Software Stack, with what meets it in an
+/// image laid from Debian's packages, where the machine's vault keeps no
+/// host key and systemd seals it to the TPM; and uses nothing, installing
+/// the server alone, where the vault keeps it (the partitions: the key
+/// sealed to the TPM, the key kept in the vault).
+#[test]
+fn the_server_s_step_needs_the_tpm_stack_only_where_the_key_is_sealed_to_the_tpm() {
+    use std::collections::BTreeSet;
+
+    use atomos_modules::systemd::{TPM_STACK, tpm_stack};
+
+    let server = |source: &str| -> atomos_modulekit::step::Step {
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&common::on(PROJECT, source), &registry, &Auxiliary::new())
+            .expect("a plan");
+        let installing: Vec<_> = plan::steps_of(&plan, atomos_modules::ssh::ID)
+            .into_iter()
+            .filter(|planned| {
+                planned
+                    .step
+                    .installs
+                    .iter()
+                    .any(|name| name == "openssh-server")
+            })
+            .map(|planned| planned.step.clone())
+            .collect();
+        let [step] = installing.as_slice() else {
+            panic!("one step installs the server: {installing:?}");
+        };
+        step.clone()
+    };
+    let sealed = server(GRANTED);
+    assert_eq!(
+        sealed.uses,
+        tpm_stack().into_iter().collect::<BTreeSet<_>>()
+    );
+    let installs: BTreeSet<&str> = sealed.installs.iter().map(String::as_str).collect();
+    let mut expected: BTreeSet<&str> = TPM_STACK.iter().copied().collect();
+    expected.insert("openssh-server");
+    assert_eq!(installs, expected);
+    let kept = server(&keeping());
+    assert_eq!(kept.uses, BTreeSet::new());
+    assert_eq!(kept.installs, ["openssh-server"]);
 }
 
 // --- the host key (Q-128) ------------------------------------------------
