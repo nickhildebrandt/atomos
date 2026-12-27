@@ -26,6 +26,7 @@
 //! function, a re-export under another name -- which review holds.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use crate::helpers::{Kind, Lexeme, every_lexeme, production_lexemes};
 use crate::listed::Listed;
@@ -139,7 +140,7 @@ fn computes(lexemes: &[Lexeme]) -> Option<usize> {
 /// outside its tests -- whole where its tests could not be set apart,
 /// which the same tokens read whole never are: held whole, never less --
 /// nothing else.
-fn built(path: &str, bytes: &[u8], every: Vec<Lexeme>) -> Option<Vec<Lexeme>> {
+fn built(path: &str, bytes: &[u8], every: Rc<[Lexeme]>) -> Option<Rc<[Lexeme]>> {
     let within = crate::domains::in_crate(path)?.within;
     if within == "build.rs" {
         Some(every)
