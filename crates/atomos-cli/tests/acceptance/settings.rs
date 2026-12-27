@@ -25,7 +25,7 @@ use super::login::logged_in;
 
 /// The Settings' unit in the person's session.
 fn settings_unit() -> String {
-    atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
+    atomos_app_id::app_unit("de.ts13.atomos.SystemSettings")
 }
 
 /// A launch of the Settings with `panel` on its command line, run in the
