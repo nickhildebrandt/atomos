@@ -1065,18 +1065,21 @@ pub enum Retention {
 /// reaches this crate's delivery too -- and the two inputs' SHA-256 and that
 /// of the program standing in for atomos Setup, where one does (`setup`,
 /// decision 0258 as amended 2026-12-23: another image, and a newer stand-in
-/// another again), and the SHA-256 of the certificates it admits a version
+/// another again), the SHA-256 of the certificates it admits a version
 /// by where it is handed them (`signers`, roadmap M8.51: the run's own
-/// key's among them, so another run's is another image) -- so that a change
-/// to that code is a test image made again, never one of the old code
-/// served. An image whose tests place files is never kept (roadmap M3.151),
-/// so no file names one.
+/// key's among them, so another run's is another image), and the record of
+/// what its copies were copied from that it carries, where it carries one
+/// (`sources`, roadmap M3.227: a copy held to another source is another
+/// image) -- so that a change to that code is a test image made again,
+/// never one of the old code served. An image whose tests place files is
+/// never kept (roadmap M3.151), so no file names one.
 #[must_use]
 pub fn test_image_name(
     fitted: &[u8; 32],
     shipped: &[u8],
     testd: &[u8],
     (setup, signers): (Option<&[u8]>, Option<&str>),
+    sources: Option<&str>,
 ) -> String {
     let setup = setup.map(content);
     let signers = signers.map(|pem| content(pem.as_bytes()));
@@ -1088,6 +1091,8 @@ pub fn test_image_name(
             &content(testd),
             setup.as_ref().map_or(&[][..], |digest| &digest[..]),
             signers.as_ref().map_or(&[][..], |digest| &digest[..]),
+            &[u8::from(sources.is_some())],
+            &content(sources.unwrap_or_default().as_bytes()),
         ],
     );
     format!("{name}{TESTS_ENDING}")
