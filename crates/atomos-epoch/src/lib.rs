@@ -93,7 +93,7 @@ pub enum Error {
         /// The entry.
         entry: String,
     },
-    /// A manifest or the lock the readings refuse.
+    /// A manifest the readings refuse.
     #[error("{}", path.display())]
     Cargo {
         /// The file.
@@ -124,6 +124,15 @@ pub enum Error {
         module: String,
         /// The modules of other kinds it reaches, in their names' order.
         reached: BTreeSet<String>,
+    },
+    /// A lock the one reader of a lock refuses.
+    #[error("{}", path.display())]
+    Locked {
+        /// The lock.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        why: atomos_cargo::lock::Malformed,
     },
     /// The workspace's members, which cannot be found as Cargo finds them.
     #[error("the members {} names cannot be found as Cargo finds them", path.display())]
