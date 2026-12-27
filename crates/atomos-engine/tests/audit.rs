@@ -7,6 +7,9 @@
 //! key a secret would be a check somebody switches off, and then the image with
 //! the real key in it ships.
 
+#[path = "audit/bus_policy.rs"]
+mod bus_policy;
+
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 
