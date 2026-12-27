@@ -443,11 +443,16 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
 /// is granted is the port it writes to, which the service manager opens for
 /// it under the device policy the baseline closes.
 fn journal_unit() -> String {
+    use std::fmt::Write as _;
+
     let device = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
-    let baseline: String = atomos_program_manifest::BASELINE
-        .iter()
-        .map(|(directive, value)| format!("{directive}={value}\n"))
-        .collect();
+    let baseline = atomos_program_manifest::BASELINE.iter().fold(
+        String::new(),
+        |mut baseline, (directive, value)| {
+            let _ = writeln!(baseline, "{directive}={value}");
+            baseline
+        },
+    );
     format!(
         "[Unit]\n\
          Description=Hand the journal to the test's harness as it is written\n\
