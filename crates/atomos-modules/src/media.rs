@@ -13,8 +13,7 @@
 //!   (`pipewire-alsa`). atomos lays no other sound server, and no image
 //!   carries one ([`atomos_config::media::OTHER_SERVERS`], M22.147): a
 //!   project's `packages` naming one is refused at its line, and the build
-//!   refuses one a package needs. The
-//!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
+//!   refuses one a package needs.
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
 //!   program of every person in it. atomos's one realtime mechanism is the
@@ -137,7 +136,6 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
         because: &[
             "WirePlumber, PipeWire's session manager, finds the devices as udev announces them",
             "(AF_NETLINK) and keeps the person's choices of devices and volumes in its state.",
-            "Bluetooth headsets, and the family they need, are M22.20's to add.",
         ],
         families: &[AddressFamily::Unix, AddressFamily::Netlink],
         state: Some("wireplumber"),

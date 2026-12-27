@@ -1640,7 +1640,6 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
         &Daemon {
             unit: ZED,
             layer: Layer::Storage,
-            tasks: None,
             because: &[
                 "zed reads the events of the pools from ZFS and runs a script for each, which",
                 "says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;",
@@ -1651,8 +1650,6 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             capabilities: &[Capability::Administer],
             writes: &[],
             runtime: Some(ZED_RUNTIME),
-            state: None,
-            configuration_mode: None,
             devices: &[
                 "/dev/zfs rw",
                 "block-sd rw",

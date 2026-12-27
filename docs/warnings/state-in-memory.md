@@ -40,10 +40,6 @@ unprotected, and names each place the machine has, with what is lost:
   drops nothing a list names, until the first fetch succeeds -- and nothing
   at all while a feed's server is unreachable or limits its rate, although a
   version was believed for days before.
-- **BlueZ's bonds**, where the machine has Bluetooth: after a reboot every
-  headset, keyboard and mouse is a stranger, and must be paired again -- in
-  whatever place its person is, where anybody near may be the one that
-  answers -- and a device that still holds the old keys is refused.
 - **The keys of the scanners a person confirmed**, where the machine runs
   the scan service ([decision
   0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md))
