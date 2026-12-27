@@ -22,7 +22,7 @@ use atomos_journal::message::build::{
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
+use atomos_modulekit::facility::{Facility, Made, Package, Recipe};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Built, Chosen, Implied, Packages, Root, Variant};
 use atomos_modulekit::registry::Registry;
@@ -587,8 +587,12 @@ impl Facility for Supplied<'_> {
         self.kept_environment_in(self, environment, lay)
     }
 
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        self.recipes()?.1.source(pinned)
+    fn source(
+        &self,
+        source: &atomos_recipe::source::Source,
+        release: (&str, &atomos_recipe::value::Moment),
+    ) -> Result<Vec<u8>, Refusal> {
+        self.recipes()?.1.source(source, release)
     }
 
     fn recipe(
@@ -597,6 +601,14 @@ impl Facility for Supplied<'_> {
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
         self.made(BUILD, recipe, build)
+    }
+
+    fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
+        self.recipes()?.1.keep_file(sha256, bytes)
+    }
+
+    fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
+        self.recipes().ok()?.1.file(sha256, size)
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
@@ -627,8 +639,12 @@ impl Facility for Watched<'_> {
             .kept_environment_in(Facility::environment(self), environment, lay)
     }
 
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        self.supplied.source(pinned)
+    fn source(
+        &self,
+        source: &atomos_recipe::source::Source,
+        release: (&str, &atomos_recipe::value::Moment),
+    ) -> Result<Vec<u8>, Refusal> {
+        self.supplied.source(source, release)
     }
 
     fn recipe(
@@ -638,6 +654,14 @@ impl Facility for Watched<'_> {
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
         // A refusal names the module whose step asked.
         self.supplied.made(self.module, recipe, build)
+    }
+
+    fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
+        self.supplied.keep_file(sha256, bytes)
+    }
+
+    fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
+        self.supplied.file(sha256, size)
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
