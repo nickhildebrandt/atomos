@@ -9,7 +9,7 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	51	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a record whose commit the build states; a configuration's own sockets refused past the schema
+crates/atomos-cli/src/build/mod.rs	51	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a record whose commit the build states; a configuration's own sockets refused past the schema
 crates/atomos-cli/src/install/mod.rs	10	open: M0.383, until 2027-01-31: a finished build installed by root onto device targets and confirmed by a person, which the QEMU installer test reaches
 crates/atomos-cli/src/material.rs	2	open: M0.383, until 2027-01-31: a lock the kernel refuses and the metadata of a file just opened
 crates/atomos-cli/src/placing.rs	1	open: M0.383, until 2027-01-31: a write cut short by a full disk
