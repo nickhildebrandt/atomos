@@ -64,6 +64,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::supervision;
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -77,7 +78,6 @@ use super::tables::regressions;
 use super::tables::sanitizers::{self as sanitizer_finds, Code, Find};
 use super::tables::survivors::{self, Survivor};
 use super::tables::{self, Second, field};
-use crate::process;
 use crate::sanitizers::selection::Sanitizer;
 
 /// How far before a fuzzing job's last good campaign the targets it ran
@@ -306,7 +306,7 @@ pub enum Error {
     },
     /// A program that could not be run.
     #[error("a program could not be run")]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A program that failed.
     #[error("{said} failed: {why}")]
     Failed {

@@ -113,13 +113,14 @@ pub fn getegid() -> Gid {
 }
 
 /// `pidfd_open(2)`: a descriptor of a process, which names it for as long
-/// as it is open, whatever reuses its ID.
+/// as it is open, whatever reuses its ID: through the one wrapper of the
+/// call, atomos-syscall-process's.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::SRCH`] for no such process.
 pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
-    raw::process::pidfd_open(pid.as_raw_nonzero().get(), flags.bits())
+    atomos_syscall_process::process::pidfd_open(pid, flags.bits())
 }
 
 /// Whether the process a descriptor names has ended, reaped or not: a

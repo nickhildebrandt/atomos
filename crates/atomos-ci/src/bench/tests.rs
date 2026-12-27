@@ -1443,7 +1443,7 @@ fn a_test_that_asked_every_claim_is_measured_whatever_its_claims_say() {
     // kind, the test's route and a failed step. Oracle: `atomos
     // test`'s exit status 1 for claims that did not hold (its help),
     // and the timeline's outcomes.
-    use crate::process::Exit;
+    use atomos_syscall_process::supervision::Exit;
     let event = |phase: &str, name: &str, outcome: Option<&str>| super::timeline::Timed {
         route: "Test kiosk01.efi".to_owned(),
         name: name.to_owned(),

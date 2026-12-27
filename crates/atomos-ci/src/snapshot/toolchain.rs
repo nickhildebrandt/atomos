@@ -56,8 +56,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::supervision;
+
 use super::{Error, REFRESHING, STABLE, last, version_of, written};
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// Where the Rust project publishes its releases: rustup's distribution
 /// server, below which `dist/channel-rust-stable.toml` says the stable
@@ -126,7 +128,7 @@ pub enum Verifier {
 pub enum Unbuilt {
     /// cargo could not be run.
     #[error(transparent)]
-    Run(#[from] process::Error),
+    Run(#[from] supervision::Error),
     /// cargo failed.
     #[error("cargo ended with status {status}: {said}")]
     Failed {

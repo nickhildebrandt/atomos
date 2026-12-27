@@ -29,6 +29,7 @@ use atomos_ci::release::sign::{
 };
 use atomos_ci::release::sums::{Digest, Entry};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::supervision::Stop;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
@@ -1476,7 +1477,6 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     // asked to end while ci/release-package.sh runs, well within its
     // deadline: the script is ended and reaped, the build says why, and no
     // release is left.
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_ci::release::build::{Asked, Environment, Error, WITHIN, build};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1487,7 +1487,7 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     let builds = directory.path().join("builds");
     let commit = succeeded("git", &["rev-parse", "HEAD"], &root);
     let pid = builds.join(format!("{commit}.work/pid"));
-    let stop = AtomicBool::new(false);
+    let stop = Stop::new();
     let (error, script) = std::thread::scope(|scope| {
         let asker = scope.spawn(|| {
             let deadline = Instant::now() + Timeout::Answer.duration();
@@ -1499,7 +1499,7 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
                 std::thread::sleep(Duration::from_millis(20));
             }
             let script = fs::read_to_string(&pid).expect("the script's process");
-            stop.store(true, Ordering::SeqCst);
+            stop.set();
             script.trim().to_owned()
         });
         let error = build(

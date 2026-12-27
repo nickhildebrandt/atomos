@@ -101,8 +101,10 @@ const MACHINE_CRATE: &str = "atomos_qemu";
 /// them: QEMU, the TPM's emulator and its manufacturer.
 const MACHINE_PROGRAMS: [&str; 3] = ["QEMU", "SWTPM", "SWTPM_SETUP"];
 
-/// The function the machine starts them through.
-const START: &str = "std::process::Command::new";
+/// The function the machine starts them through: atomos's one runner's
+/// (`atomos_syscall_process::supervision`, decision 0200's amendment of
+/// 2026-12-26).
+const START: &str = "atomos_syscall_process::supervision::Program::new";
 
 /// A path as its words, each read as the compiler reads it.
 type Words = Vec<String>;

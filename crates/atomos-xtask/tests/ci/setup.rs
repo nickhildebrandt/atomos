@@ -170,7 +170,7 @@ fn a_signal_to_the_setup_ends_the_install_it_runs() {
     );
     assert!(
         said.errors
-            .contains("cargo install --locked atomos-no-such-tool --version 1.0.0 was ended, as the driver was asked to end by signal"),
+            .contains("cargo install --locked atomos-no-such-tool --version 1.0.0 was ended, as the program that started it was asked to end by signal"),
         "{said:?}"
     );
     gone(

@@ -45,7 +45,7 @@ pub struct Compared {
 pub enum Unanswered {
     /// Cargo could not be run.
     #[error("cargo could not be run")]
-    Started(#[source] crate::process::Error),
+    Started(#[source] atomos_syscall_process::supervision::Error),
     /// Cargo failed: its command and the last lines it said.
     #[error("{command} failed: {said}")]
     Failed {
@@ -1015,7 +1015,7 @@ mod tests {
     fn each_unanswered_question_says_what_failed() {
         let cause = || std::io::Error::other("full");
         let said: Vec<String> = [
-            Unanswered::Started(crate::process::Error::Start {
+            Unanswered::Started(atomos_syscall_process::supervision::Error::Start {
                 program: "cargo".to_owned(),
                 source: cause(),
             }),

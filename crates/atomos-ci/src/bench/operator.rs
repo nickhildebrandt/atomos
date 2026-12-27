@@ -31,8 +31,9 @@ use std::time::Duration;
 
 use atomos_example_operation::Operation;
 use atomos_example_operation::operator::{self, Atomos, Said};
+use atomos_syscall_process::supervision;
 
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// The longest one of the operator's programs may take: an `atomos admin
 /// init`, a vault entry generated, a validation or a build refused before
@@ -49,7 +50,7 @@ const MAIL: &str = "bench@example.org";
 
 /// Why a project could not be operated: the one loop's reasons, its
 /// programs started by the driver's one place of them.
-pub type Unoperated = operator::Unoperated<process::Error>;
+pub type Unoperated = operator::Unoperated<supervision::Error>;
 
 /// The `atomos` a project is operated with, and how.
 #[derive(Clone, Copy)]
@@ -96,7 +97,7 @@ impl Operator<'_> {
 
     /// `program` run to its end: what it said, both streams, and whether
     /// it exited 0.
-    fn said(program: &Program) -> Result<Said, process::Error> {
+    fn said(program: &Program) -> Result<Said, supervision::Error> {
         let said = program.output(WITHIN)?;
         let mut text = String::from_utf8_lossy(&said.output).into_owned();
         text.push_str(&String::from_utf8_lossy(&said.errors));
@@ -130,13 +131,13 @@ impl Operator<'_> {
 }
 
 impl Atomos for Operator<'_> {
-    type Fault = process::Error;
+    type Fault = supervision::Error;
 
-    fn asked(&mut self, words: &[&str]) -> Result<Said, process::Error> {
+    fn asked(&mut self, words: &[&str]) -> Result<Said, supervision::Error> {
         Self::said(&self.atomos(words, 1))
     }
 
-    fn probed(&mut self, words: &[&str]) -> Result<Said, process::Error> {
+    fn probed(&mut self, words: &[&str]) -> Result<Said, supervision::Error> {
         Self::said(&self.atomos(words, 1).env("http_proxy", NO_ARCHIVE))
     }
 }
