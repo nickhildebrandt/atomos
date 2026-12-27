@@ -3,8 +3,9 @@
 **Date:** 2026-12-23 · **Status:** accepted 2026-12-25 (the coordinator, on the
 review of M0.129: built, a detail of the implementation); before: proposed 2026-12-23 by the
 controlclients block (the dependency audit's item 4), for the coordinator's
-review; amended 2026-12-25 (leasenames) and 2026-12-26 (unboundreload: the
-departure ended) · **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
+review; amended 2026-12-25 (leasenames), 2026-12-26 (unboundreload: the
+departure ended) and 2026-12-27 (the claim's flush and list of zones) ·
+**Paragraphs:** §3 (no external command), §5, §5d rules 17 and
 28, §7, §12b
 
 ## Context
@@ -230,6 +231,34 @@ test that holds it (STRIDE):
   `READY=1` to a notification socket of the test's, and the client's
   commands for the rest, run by the test daemon's verbs. The lease names'
   oracle no longer uses it.
+- **Amended 2026-12-27** (the coordinator's ruling, train I): the claim
+  `dns:nothing_in_the_clear` asked Debian's `unbound-control` on the
+  running machine, which no image carries since unboundreload. Two
+  commands more, which it asks through the test daemon's verbs
+  (`atomos-testd flush-infra`, `list-auth-zones`), as the root the daemon
+  runs as, on the socket's rule as it was:
+  - `flush_infra` (`Command::FlushInfra`): what Unbound learnt of the
+    servers it asks forgotten. Threat (tampering): its argument is a word
+    Unbound reads as `all` or an address, so it is a type, `Servers::All`
+    or `Servers::At` an `IpAddr`, written as Rust writes the address --
+    never a text the caller writes; done only where Unbound answers `ok`.
+    Unbound forgets the server's at the address and port 53 alone --
+    `ipstrtoaddr` reads no port and `infra_del_host` compares it, so a
+    resolver asked over TLS at 853 is forgotten with all alone, which the
+    claim asks -- marking it expired, and all of them by emptying its
+    table.
+  - `list_auth_zones` (`Command::ListAuthZones`): Unbound's authority
+    zones, a line each, read by `reply::auth_zones` (REQ-UNBOUND-22,
+    fuzzed with the reply's reader): the name, the state, and after a
+    serial when Unbound acquired the zone, which its 1.26.3 writes as
+    `\t since <s> <local time>`. Threat (denial of service): Unbound
+    writes nothing at all where it holds no zone -- no `ok` after the lines
+    (`do_list_auth_zones`) -- so for this command alone an empty answer is
+    the list of none, not a refusal; a line that is no zone's refuses the
+    whole list, saying which.
+  Each has a case of the differential oracle: what Unbound learnt of two
+  forwarders at port 53, by `dump_infra`, before, after one is forgotten
+  and after all are; the list of a zone read and one not yet, and of none.
 - An oracle holds the client to Unbound itself: the pinned Unbound told
   each command by this client and by its own `unbound-control`, which
   answer alike word for word, and the zone read again as asked.
