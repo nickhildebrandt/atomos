@@ -1453,6 +1453,7 @@ pub(crate) mod tests {
                 bound: Bound::Recommended,
                 needed: "AES instructions".to_owned(),
                 found: "none".to_owned(),
+                told: None,
             }],
             findings: Vec::new(),
         };
