@@ -48,13 +48,27 @@ explains the lock list.
   commit. A commit with `-dirty` after it, built from a tree with changes
   in it, is taken where this atomos says the same, with the warning
   `record-of-a-dirty-build`: developers build from trees with changes, and
-  the mark does not show the changes to be the same.
-- **The same configuration.** Every variable the record names has to have
-  the value it had, from the same place; a variable that is answered
-  otherwise now is refused, by its name. The plan has to be the same, step
-  by step and key by key, which covers the configuration, every file it
-  names, the modules and the key material. This is a step of the route of
-  its own, `Hold the plan to the record`, before anything is fetched.
+  the mark does not show the changes to be the same. The compiler too: a
+  record whose toolchain -- the Rust release and the compiler's commit the
+  atomos was built with -- is not this atomos's is refused, naming both.
+- **The same configuration.** Every variable the record names, of every
+  file of the project -- the project's own, this machine's, the other
+  machines' -- comes from the same place. A variable a command fills takes
+  the record's value, exactly, and its command is not run, whichever file
+  declares it and whoever reads that file. One a file fills reads the file
+  again, as it is the project's source, and holds it to the SHA-256 the
+  record names it by. A literal is the configuration's, held to the record
+  with it. The log and the summary say which: `taken from the record, as …
+  printed it`, `held to the record's SHA-256`. A variable a file or a
+  command fills that the record does not name, names as filled from
+  elsewhere, or names by another SHA-256 is refused at its line, naming
+  both, before anything is run; a literal the record does not name or
+  names otherwise, and a variable the record names that is not declared
+  now, are refused with the plan. The plan has to be the same, step by
+  step and key by key, which covers the configuration, every file it
+  names, the modules and the key material: the project's own source, held
+  by the keys. This is a step of the route of its own, `Hold the plan to
+  the record`, before anything is fetched.
 - **The same state of the archive.** Each release file the record names is
   taken from `snapshot.debian.org`, from the first import of its archive
   after the moment it was signed: an address of that very moment names the
@@ -63,7 +77,10 @@ explains the lock list.
   record names, line by line.
 - **The same packages.** Each package the record names comes from the
   build cache where it is kept, and else from those imports, held to the
-  SHA-256 that the verified index names. The finished image is held to the
+  SHA-256 that the verified index names. Before any step runs, every
+  package the record names is held to what the recorded state's index
+  names at its address, so that a record changed after it was written is
+  refused, naming the package. The finished image is held to the
   record's packages, each by name, version, architecture and SHA-256,
   before it is packed.
 
