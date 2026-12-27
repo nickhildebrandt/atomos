@@ -126,6 +126,15 @@ msgstr "Aparataj detaloj kaj programaraj versioj"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "aparato;sistemo;informoj;aparatnomo;gastignomo;memoro;procezoro;versio;implicita;aplikaĵo;ŝatata;preferita;kd;dvd;usb;sono;video;disko;demetebla;datumportilo;aŭtomata;lanĉo;vinver;"
 
+msgid "Appearance"
+msgstr "Aspekto"
+
+msgid "Change your background image or the UI colors"
+msgstr "Ŝanĝi vian fonbildon aŭ la uzantinterfacajn kolorojn"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "fono;ekranfono;ekrano;labortablo;stilo;hela;malhela;aspekto;"
+
 msgid "Battery Level"
 msgstr "Baterinivelo"
 
@@ -438,6 +447,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Stilo"
+
+msgid "_Default"
+msgstr "_Implicita"
+
+msgid "Da_rk"
+msgstr "_Malhela"
+
+msgid "Background"
+msgstr "Fono"
+
+msgid "_Add Picture…"
+msgstr "_Aldoni bildon…"
+
+msgid "Select Picture"
+msgstr "Elekti bildon"
+
+msgid "Remove Background"
+msgstr "Forigi fonon"
+
+msgid "Background removed"
+msgstr "Fono forigita"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fono forigita"
+msgstr[1] "%d fonoj forigitaj"
+
+msgid "_Undo"
+msgstr "_Malfari"
 
 msgid "This setting is not available yet."
 msgstr ""

@@ -124,6 +124,15 @@ msgstr "ລາຍລະອຽດຮາດແວ ແລະ ເວີຊັນຊ�
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "ຮູບ​ລັກ"
+
+msgid "Change your background image or the UI colors"
+msgstr "ປ່ຽນ​ຮູບ​ພື້ນ​ຫຼັງ​ຂອງ​ທ່ານ ຫຼື ສີ​ຂອງ​ສ່ວນ​ປະ​ສານ​ງານ​ຜູ້​ໃຊ້"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "ພື້ນຫຼັງ;ພາບພື້ນຫຼັງ;ໜ້າຈໍ;ເດັສທັອບ;ຮູບແບບ;ແຈ້ງ;ມືດ;ຮູບລັກ;"
+
 msgid "Battery Level"
 msgstr "ລະດັບແບັດເຕີຣີ"
 
@@ -436,6 +445,38 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "ຮູບ​ແບບ"
+
+msgid "_Default"
+msgstr "_ຄ່າ​ເລີ່ມ​ຕົ້ນ"
+
+msgid "Da_rk"
+msgstr "ມືດ"
+
+msgid "Background"
+msgstr "ພື້ນ​ຫຼັງ"
+
+msgid "_Add Picture…"
+msgstr "_ເພີ່ມ​ຮູບ​ພາບ…"
+
+msgid "Select Picture"
+msgstr "ເລືອກ​ຮູບ​ພາບ"
+
+msgid "Remove Background"
+msgstr "ລົບ​ພື້ນ​ຫຼັງ"
+
+msgid "Background removed"
+msgstr "ລົບ​ພື້ນ​ຫຼັງ​ອອກ​ແລ້ວ"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+
+msgid "_Undo"
+msgstr "_ຍົກ​ເລີກ​ການ​ກະ​ທຳ"
 
 msgid "This setting is not available yet."
 msgstr ""

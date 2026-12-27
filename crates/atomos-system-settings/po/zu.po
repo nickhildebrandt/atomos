@@ -127,6 +127,15 @@ msgstr ""
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr ""
+
+msgid "Change your background image or the UI colors"
+msgstr ""
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr ""
+
 msgid "Battery Level"
 msgstr "Izinga Lamandla"
 
@@ -448,6 +457,40 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Indlela"
+
+msgid "_Default"
+msgstr "_Imvamisa"
+
+msgid "Da_rk"
+msgstr ""
+
+#, fuzzy
+msgid "Background"
+msgstr "Sebenzisa _Isizinda"
+
+msgid "_Add Picture…"
+msgstr ""
+
+msgid "Select Picture"
+msgstr "Khetha Isithombe"
+
+msgid "Remove Background"
+msgstr "Susa ingemuva"
+
+msgid "Background removed"
+msgstr ""
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Undo"
+msgstr "_Hoxisa"
 
 msgid "This setting is not available yet."
 msgstr ""

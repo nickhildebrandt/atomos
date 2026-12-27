@@ -130,6 +130,15 @@ msgstr ""
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;"
 
+msgid "Appearance"
+msgstr ""
+
+msgid "Change your background image or the UI colors"
+msgstr ""
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+
 #, fuzzy
 msgid "Battery Level"
 msgstr "Battery"
@@ -457,6 +466,44 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+#, fuzzy
+msgid "Style"
+msgstr "Stylus"
+
+#, fuzzy
+msgid "_Default"
+msgstr "1 (Default)"
+
+msgid "Da_rk"
+msgstr ""
+
+msgid "Background"
+msgstr "Nung-arjan"
+
+#, fuzzy
+msgid "_Add Picture…"
+msgstr "Printer thontha…"
+
+#, fuzzy
+msgid "Select Picture"
+msgstr "Arjan ingvai"
+
+msgid "Remove Background"
+msgstr "Nung-arjan kethan"
+
+#, fuzzy
+msgid "Background removed"
+msgstr "Nung-arjan"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d background removed"
+msgstr[1] "%d backgrounds removed"
+
+msgid "_Undo"
+msgstr "_Undo"
 
 msgid "This setting is not available yet."
 msgstr ""
