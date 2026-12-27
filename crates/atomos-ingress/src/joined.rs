@@ -261,6 +261,10 @@ impl Rtnetlink {
 
     /// One dump of every link: its members, and the answer they were read
     /// by.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asks the kernel's route family for the bridge's members, a netlink request (ci/raw-datagram-senders.tsv)"
+    )]
     fn dumped(&mut self) -> Result<(Vec<Member>, Answer), Error> {
         let request = self.numbered.framed(
             RouteNetlinkMessage::GetLink(LinkMessage::default()),

@@ -341,6 +341,10 @@ fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     // The ceilings the booted machine is held to
     // (`hardening:confined/<unit>`), asked of the units as the build writes
