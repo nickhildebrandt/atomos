@@ -37,6 +37,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
     ("ping", "iputils-ping"),
+    // PipeWire's configuration, every drop-in merged as the server merges
+    // them (`media:sound/clock/*`): Debian's `pipewire` depends on it.
+    ("pw-config", "pipewire-bin"),
     // A terminal for agetty, which shows what a console's login would show
     // only on one (`identity:issue`, M24.56): Debian's essential
     // `bsdutils`. No console has a login since D-20261226-1715; the claim
