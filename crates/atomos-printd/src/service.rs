@@ -1753,16 +1753,15 @@ mod tests {
     use atomos_cryptography::tls::Fingerprint;
     use atomos_ipp::message::Value;
     use atomos_ipp::printer::{Choices, Description, State};
-    use atomos_journal::Priority;
     use atomos_journal::entry::FieldName;
     use atomos_journal::message::printd::{PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER};
+    use atomos_journal::{Priority, SharedRecording};
     use proptest::prelude::*;
 
     use super::{
         Places, Service, bounded, job_number, job_uuid, media_size, printer_attributes,
         printer_name,
     };
-    use crate::Shared;
     use crate::directory::Entry;
     use crate::jobs::{self, Job, PATIENCE};
     use crate::outcome;
@@ -2173,7 +2172,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = Shared::default();
+        let journal = SharedRecording::default();
         let service = std::sync::Arc::new(Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -2226,7 +2225,7 @@ mod tests {
 
     /// The final states of the outcomes `journal` holds of the job `id`,
     /// by their fields, each said at the notice level.
-    fn over(journal: &Shared, id: i32) -> Vec<String> {
+    fn over(journal: &SharedRecording, id: i32) -> Vec<String> {
         let field = |entry: &atomos_journal::Recorded, name: &FieldName| {
             entry
                 .fields
@@ -2294,7 +2293,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = Shared::default();
+        let journal = SharedRecording::default();
         let service = std::sync::Arc::new(Service::new(
             Box::new(Network::default()),
             Places {
@@ -2370,7 +2369,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = Shared::default();
+        let journal = SharedRecording::default();
         let service = Service::new(
             Box::new(Network::default()),
             Places {
