@@ -2,8 +2,8 @@
 
 //! Each compression a stream is written in, encoded by Debian's library of
 //! it ([decision 0039](../../../docs/decisions/0039-linked-against-debian.md)):
-//! gzip by zlib, bzip2 by libbz2, xz and lzma by liblzma, Zstandard by
-//! libzstd -- the encoders, and nothing that decodes.
+//! gzip and raw DEFLATE by zlib, bzip2 by libbz2, xz and lzma by liblzma,
+//! Zstandard by libzstd -- the encoders, and nothing that decodes.
 //!
 //! The crates of those libraries each hold a decoder beside their encoder.
 //! A crate that writes compressed streams and must decode none -- the
@@ -25,6 +25,10 @@ pub enum Encoding {
     Plain,
     /// gzip, at a level of 0 to 9.
     Gzip(u32),
+    /// A raw DEFLATE stream (RFC 1951), with no header or checksum of
+    /// zlib's or gzip's, at a level of 0 to 9: what a format that frames
+    /// and checks its own streams holds, the icon pack's pictures.
+    Deflate(u32),
     /// bzip2, at a level of 1 to 9.
     Bzip2(u32),
     /// xz, at a preset of 0 to 9.
@@ -44,6 +48,8 @@ enum Inner<W: Write> {
     Plain(W),
     /// gzip.
     Gzip(flate2::write::GzEncoder<W>),
+    /// Raw DEFLATE.
+    Deflate(flate2::write::DeflateEncoder<W>),
     /// bzip2.
     Bzip2(bzip2::write::BzEncoder<W>),
     /// xz or lzma.
@@ -57,7 +63,7 @@ impl<W: Write> Encoder<W> {
     ///
     /// # Errors
     ///
-    /// [`io::ErrorKind::InvalidInput`] for a gzip level above 9 or a bzip2
+    /// [`io::ErrorKind::InvalidInput`] for a gzip or DEFLATE level above 9 or a bzip2
     /// level outside 1 to 9, which their libraries meet by aborting; and
     /// what the encoder's library says where it cannot start: a preset
     /// liblzma does not have, or a level libzstd refuses.
@@ -67,6 +73,10 @@ impl<W: Write> Encoder<W> {
             Encoding::Gzip(level) => Inner::Gzip(flate2::write::GzEncoder::new(
                 writer,
                 flate2::Compression::new(within(level, 0..=9, "gzip")?),
+            )),
+            Encoding::Deflate(level) => Inner::Deflate(flate2::write::DeflateEncoder::new(
+                writer,
+                flate2::Compression::new(within(level, 0..=9, "DEFLATE")?),
             )),
             Encoding::Bzip2(level) => Inner::Bzip2(bzip2::write::BzEncoder::new(
                 writer,
@@ -94,6 +104,7 @@ impl<W: Write> Encoder<W> {
         match self.0 {
             Inner::Plain(writer) => Ok(writer),
             Inner::Gzip(encoder) => encoder.finish(),
+            Inner::Deflate(encoder) => encoder.finish(),
             Inner::Bzip2(encoder) => encoder.finish(),
             Inner::Xz(encoder) => encoder.finish(),
             Inner::Zstd(encoder) => encoder.finish(),
@@ -108,6 +119,7 @@ impl<W: Write> fmt::Debug for Encoder<W> {
         let method = match &self.0 {
             Inner::Plain(_) => "plain",
             Inner::Gzip(_) => "gzip",
+            Inner::Deflate(_) => "deflate",
             Inner::Bzip2(_) => "bzip2",
             Inner::Xz(_) => "xz",
             Inner::Zstd(_) => "zstd",
@@ -121,6 +133,7 @@ impl<W: Write> Write for Encoder<W> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.write(bytes),
             Inner::Gzip(encoder) => encoder.write(bytes),
+            Inner::Deflate(encoder) => encoder.write(bytes),
             Inner::Bzip2(encoder) => encoder.write(bytes),
             Inner::Xz(encoder) => encoder.write(bytes),
             Inner::Zstd(encoder) => encoder.write(bytes),
@@ -133,7 +146,11 @@ impl<W: Write> Write for Encoder<W> {
     fn flush(&mut self) -> io::Result<()> {
         match &mut self.0 {
             Inner::Plain(writer) => writer.flush(),
-            Inner::Gzip(_) | Inner::Bzip2(_) | Inner::Xz(_) | Inner::Zstd(_) => Ok(()),
+            Inner::Gzip(_)
+            | Inner::Deflate(_)
+            | Inner::Bzip2(_)
+            | Inner::Xz(_)
+            | Inner::Zstd(_) => Ok(()),
         }
     }
 }
@@ -211,6 +228,18 @@ mod tests {
             (&gzip[..2], back.as_slice()),
             (&[0x1f, 0x8b][..], bytes.as_slice())
         );
+        let (deflate, back) = decoded(Encoding::Deflate(9), &|stream| {
+            Box::new(flate2::read::DeflateDecoder::new(stream))
+        });
+        // No header: a raw stream begins with its first block's header,
+        // which no gzip or zlib stream's first bytes are.
+        assert_eq!(
+            (
+                deflate[..2] != [0x1f, 0x8b] && deflate[..2] != [0x78, 0xda],
+                back.as_slice()
+            ),
+            (true, bytes.as_slice())
+        );
         let (bzip2, back) = decoded(Encoding::Bzip2(9), &|stream| {
             Box::new(bzip2::read::BzDecoder::new(stream))
         });
@@ -245,6 +274,10 @@ mod tests {
     fn an_encoder_of_a_level_its_method_has_not_is_refused_not_aborted() {
         for (encoding, kind) in [
             (Encoding::Gzip(10), Some(std::io::ErrorKind::InvalidInput)),
+            (
+                Encoding::Deflate(10),
+                Some(std::io::ErrorKind::InvalidInput),
+            ),
             (Encoding::Bzip2(0), Some(std::io::ErrorKind::InvalidInput)),
             (Encoding::Bzip2(10), Some(std::io::ErrorKind::InvalidInput)),
             (Encoding::Xz(10), None),
@@ -258,11 +291,37 @@ mod tests {
         for encoding in [
             Encoding::Gzip(0),
             Encoding::Gzip(9),
+            Encoding::Deflate(0),
+            Encoding::Deflate(9),
             Encoding::Bzip2(1),
             Encoding::Xz(0),
             Encoding::Xz(9),
         ] {
             assert!(Encoder::new(encoding, Vec::new()).is_ok(), "{encoding:?}");
+        }
+    }
+
+    #[test]
+    fn a_deflate_stream_is_zlib_s_raw_stream_at_its_level_byte_for_byte() {
+        // Verifies: the icon pack's pictures are the bytes they were where
+        // the level is the same (decision 0393). Technique: equivalence
+        // partitions, each level. Oracle: zlib's raw stream through its
+        // own binding.
+        let bytes: Vec<u8> = (0..32_768_u32)
+            .map(|at| u8::try_from((at * 7 + at / 13) % 251).unwrap_or(0))
+            .collect();
+        for level in 0..=9 {
+            let mut zlib =
+                flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(level));
+            zlib.write_all(&bytes).expect("written");
+            let mut encoder =
+                Encoder::new(Encoding::Deflate(level), Vec::new()).expect("an encoder");
+            encoder.write_all(&bytes).expect("written");
+            assert_eq!(
+                encoder.finish().expect("finished"),
+                zlib.finish().expect("finished"),
+                "level {level}"
+            );
         }
     }
 }

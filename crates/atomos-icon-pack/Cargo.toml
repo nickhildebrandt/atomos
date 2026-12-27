@@ -1,0 +1,37 @@
+[package]
+name = "atomos-icon-pack"
+version.workspace = true
+edition.workspace = true
+# What the pack holds: the applications' symbolic icons, under the ports'
+# licence, and the Adwaita theme's, under the LGPL, version 3
+# (ATTRIBUTION.md, decision 0393).
+license = "GPL-3.0-or-later AND LGPL-3.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The icon pack format: symbolic icons as paths, colour icons as pictures, looked up by name, size and scale"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A full-colour picture's pixels inflated by the one bounded decoder of a
+# compressed stream (decision 0114).
+atomos-archive-decoder = { workspace = true }
+# A full-colour picture's pixels deflated as a raw DEFLATE stream by the
+# one encoder of a compressed stream.
+atomos-archive-encoder = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Packs written and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

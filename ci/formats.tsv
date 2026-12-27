@@ -98,3 +98,4 @@ npm locks	atomos-ecosystem	reads	-	read_npm_lock	standard: npm's package-lock.js
 tab-separated values	atomos-tsv	reads and writes	-	check_tsv_table	roadmap M0.296 and decision 0200: the one reader of every table of the workspace, the CI's lists and the product's alike
 the user directories of xdg-user-dirs (user-dirs.dirs)	atomos-directories	reads	-	read_user_directories	CONTRIBUTING.md §5d rule 28 and roadmap M22.621: a person's directories read once, by atomos-directories, for every program
 the user interface's scene	atomos-scene	reads and writes	-	read_scene	decision 0393: one closed type of the user interface's drawing, its writer and its reader in one crate
+the icon pack	atomos-icon-pack	reads and writes	-	read_icon_pack	decision 0393: the icon pack, atomos's own format, read and written by its crate alone, its pictures DEFLATE streams
