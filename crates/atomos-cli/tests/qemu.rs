@@ -288,6 +288,10 @@ mod ids_kept;
 // time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
 #[path = "qemu/started.rs"]
 mod started;
+// The gateway built without its settings: what it shows alone, and the
+// claims it cannot hold.
+#[path = "qemu/without_settings.rs"]
+mod without_settings;
 
 use std::path::Path;
 
@@ -355,6 +359,9 @@ use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stor
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
 use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
+use without_settings::{
+    NO_DEVICE, UNBOUND, UNSET_WITHOUT_ITS_NETWORKS, answered_as_built_without_its_settings,
+};
 
 /// The parts the gateway the prober asks runs, each of which its readout
 /// judges. No push, as on the vaulted machine (`vault_opened`): nobody
@@ -642,30 +649,6 @@ fn its_journal_came_out_of_its_last_start(at: &Path, said: &str) {
         );
     }
 }
-
-/// What the gateway built without its settings claims untrue: no network
-/// of it bound, it reaches no time server, so its clock is never set --
-/// the service says so, the updater's units wait for it in vain, and its
-/// writer hears so of the kernel; and no mark of the clock synchronised
-/// reaches the target that would start the raise of the minimum.
-const UNSET_WITHOUT_ITS_NETWORKS: [(&str, &str); 4] = [
-    (
-        "time:synchronised",
-        "no network of it is bound, and it reaches no time server",
-    ),
-    (
-        "time:synchronised_target",
-        "no server sets the clock, so no mark of it reaches the target",
-    ),
-    (
-        "updates:units",
-        "the updater's units wait for a clock no server it reaches sets",
-    ),
-    (
-        "updates:writer_clock",
-        "its writer hears that the clock is not set",
-    ),
-];
 
 // --- a kiosk ------------------------------------------------------------------
 
@@ -1355,6 +1338,10 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
 // --- the administrators' rights --------------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared() {
     // Decision 0096 on a running machine: tester holds `full`, dora
     // `diagnostics` on `bounded`. A right admits an administrator to what
