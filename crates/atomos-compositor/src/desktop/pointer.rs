@@ -1057,7 +1057,10 @@ impl Desktop {
                     into: None,
                     ..
                 } => Some((root, at, clip)),
-                Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
+                Placed::Surface { .. }
+                | Placed::Fill { .. }
+                | Placed::Shade { .. }
+                | Placed::Close { .. } => None,
             })
             .filter(|(root, ..)| takes_pointer(prompting, root))
             .find_map(|(root, at, clip)| {

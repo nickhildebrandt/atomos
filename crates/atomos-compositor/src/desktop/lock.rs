@@ -62,6 +62,9 @@ pub(super) struct Lock {
     renewal: bool,
     /// Where whether the session is locked is kept across a restart.
     record: Record,
+    /// How many times the session locked: what a capture taken before a
+    /// lock is told by ([`Desktop::locks`]).
+    engagements: u64,
 }
 
 impl Lock {
@@ -97,6 +100,16 @@ impl Desktop {
     #[must_use]
     pub const fn is_locked(&self) -> bool {
         self.lock.is_engaged()
+    }
+
+    /// How many times the session locked since the compositor started --
+    /// a lock it started in counted: a capture or a stream taken while it
+    /// was one count delivers nothing of the session once it is another
+    /// (`crate::capture`; the security list's L13), whether or not the
+    /// session was unlocked meanwhile.
+    #[must_use]
+    pub const fn locks(&self) -> u64 {
+        self.lock.engagements
     }
 
     /// Whether a lock waits for a frame to be shown before it is told
@@ -165,6 +178,7 @@ impl Desktop {
         self.lock.record.record(true);
         self.show_overview(false);
         self.lock.engaged = true;
+        self.lock.engagements = self.lock.engagements.wrapping_add(1);
         self.lock.renewal = true;
         // Every question open as the session locks is ended, the keyboard
         // going from it to the lock screen and no window between: one
