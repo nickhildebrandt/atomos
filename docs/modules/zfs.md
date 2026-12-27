@@ -79,7 +79,9 @@ builds the userland once and every image takes it (roadmap M24.4).
    and held to the list its key was made from; the release fetched over HTTPS from GitHub once, held to its
    size, its SHA-256 and the signed list of checksums (OpenZFS's
    `zfs-<version>.sha256.asc`, verified against the release key by its
-   pin), and kept with the downloads; then one recipe for each half built
+   pin, and made at the moment the module names, 2026-12-03T21:12:12Z, to
+   the second, as a recipe's `released` is held to its signature), and
+   kept with the downloads; then one recipe for each half built
    in the recipe's sandbox ([sandbox](../build/sandbox.md), roadmap M24.6),
    through the build facility's door and under its grant: the environment
    its read-only root, the tarball its one source in `/source`, fixed
@@ -102,7 +104,10 @@ builds the userland once and every image takes it (roadmap M24.4).
    as Debian's are (xz, CRC32, a 1 MiB dictionary); the package written in
    Rust -- `ar`, `control.tar` with `md5sums`, `conffiles`, a `postinst`
    that runs `depmod` for the one kernel and an `ldconfig` trigger -- dated
-   by the release, owned by root; and installed by dpkg.
+   by the release, the day of the moment its list was signed (derived from
+   that one written moment; the build's `SOURCE_DATE_EPOCH` the same, until
+   roadmap M24.14 dates it by the moment itself), owned by root; and
+   installed by dpkg.
 
 The step's own key in the step cache adds the db certificate's digest: a
 machine signed with another key installs the same kept result signed anew.

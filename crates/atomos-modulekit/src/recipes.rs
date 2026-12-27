@@ -394,7 +394,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{OpenZfs, Recipe, XdpIngress};
-    use crate::facility::{self, Facility, Lay, Made, Package, Pinned};
+    use crate::facility::{self, Facility, Lay, Made, Package};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox};
 
@@ -500,7 +500,11 @@ mod tests {
             Ok((Rootfs::new(), Made::Built))
         }
 
-        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(
+            &self,
+            _: &atomos_recipe::source::Source,
+            _: (&str, &atomos_recipe::value::Moment),
+        ) -> Result<Vec<u8>, Refusal> {
             Ok(Vec::new())
         }
 

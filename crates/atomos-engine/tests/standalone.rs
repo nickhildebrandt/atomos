@@ -29,7 +29,7 @@ use atomos_engine::mirror::Mirrors;
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::standalone::{self, Error, Made, Means};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Pinned};
+use atomos_modulekit::facility::Facility;
 use atomos_modulekit::module::{Error as Refused, ModuleId};
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
@@ -299,15 +299,29 @@ fn refusals(work: &Path) {
             let signed = facility.sign_module(b"\x7fELF module");
             let refusal = signed.expect_err("no key here");
             assert!(refusal.0.contains("signs no module"), "{}", refusal.0);
-            let unpinned = facility.source(&Pinned {
-                url: &format!("{}/nothing.tar.gz", served.root()),
-                sha256: &"00".repeat(32),
-                size: 1,
-                checksums: &format!("{}/nothing.sha256.asc", served.root()),
-                key: b"",
-                key_sha256: &"00".repeat(32),
-            });
-            assert!(unpinned.is_err(), "a source nothing serves is refused");
+            // A source whose key the base line does not carry: refused by
+            // the line before anything is fetched, as an image's build
+            // refuses it.
+            let uncarried: atomos_recipe::source::Source = atomos_yaml::read(&format!(
+                "url: https://example.org/nothing.tar.gz\nsha256: {zeros}\nsize: 1\n\
+                 checksums:\n  url: https://example.org/nothing.sha256.asc\n  key:\n    \
+                 file: nothing.asc\n    sha256: {zeros}\n",
+                zeros = "00".repeat(32)
+            ))
+            .expect("a source");
+            let released =
+                atomos_recipe::value::Moment::try_from("2026-12-03T21:12:12Z".to_owned())
+                    .expect("a moment");
+            let unpinned = facility
+                .source(&uncarried, ("nothing-1", &released))
+                .expect_err("a source the line holds no key of is refused");
+            assert!(
+                unpinned.0.contains(
+                    "https://example.org/nothing.tar.gz: the line carries no key nothing.asc"
+                ),
+                "{}",
+                unpinned.0
+            );
             environments_refused(facility);
             Err::<(), _>(Refused::sandboxed(RECIPE, "building", refusal))
         },
