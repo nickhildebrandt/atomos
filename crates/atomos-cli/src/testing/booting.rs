@@ -543,18 +543,44 @@ fn beside(at: &Path) -> Result<PathBuf, Error> {
 impl Boot<'_> {
     /// The memory of every machine a boot of the image starts, in
     /// mebibytes: the project's other machines beside it, the image and,
-    /// where one stands beside it, the prober.
+    /// where one stands beside it, the prober -- each the whole memory it
+    /// is given and what its QEMU holds of its own beside it
+    /// (`atomos_qemu::reservation::needed`).
     fn planned(&self) -> u64 {
-        let image = self.memory.unwrap_or(self.carried.memory);
-        let prober = self.prober.map(|_| PROBER_MEMORY);
-        let neighbours = self
-            .neighbours
+        self.machines()
             .iter()
-            .map(|neighbour| neighbour.carried.memory);
-        neighbours
+            .map(|(_, memory, display)| atomos_qemu::reservation::needed(*memory, *display))
+            .fold(0, u64::saturating_add)
+    }
+
+    /// Every machine a boot of the image starts, by name, with the memory
+    /// it is given and the display it shows on: the project's other
+    /// machines beside it, the image and, where one stands beside it, the
+    /// prober.
+    fn machines(&self) -> Vec<(&str, std::num::NonZeroU64, atomos_qemu::machine::Display)> {
+        let image = (
+            self.display,
+            self.memory.unwrap_or(self.carried.memory),
+            self.carried.display,
+        );
+        let prober = self.prober.map(|_| {
+            (
+                "the prober",
+                PROBER_MEMORY,
+                atomos_qemu::machine::Display::None,
+            )
+        });
+        self.neighbours
+            .iter()
+            .map(|neighbour| {
+                (
+                    neighbour.name.as_str(),
+                    neighbour.carried.memory,
+                    neighbour.carried.display,
+                )
+            })
             .chain([Some(image), prober].into_iter().flatten())
-            .map(std::num::NonZeroU64::get)
-            .sum()
+            .collect()
     }
 
     /// The memory of every machine a boot of the image starts
@@ -568,8 +594,17 @@ impl Boot<'_> {
         &self,
         environment: impl Fn(&str) -> Option<std::ffi::OsString>,
     ) -> Result<Reservation, Error> {
-        Reservation::named_by(self.planned(), environment)
-            .context("reserving the memory of the machines it boots")
+        Reservation::named_by(self.planned(), environment).with_context(|| {
+            let named: Vec<String> = self
+                .machines()
+                .iter()
+                .map(|(name, memory, _)| format!("{name} {memory} MiB"))
+                .collect();
+            format!(
+                "reserving the memory of the machines it boots ({}, each with its QEMU's own)",
+                named.join(", ")
+            )
+        })
     }
 
     /// Each of the project's other machines, started on its cards: as it was
@@ -1998,8 +2033,11 @@ mod tests {
             unbroken: &unbroken,
             recorder: &recorder,
         };
-        // The image alone, as it carries its memory.
-        assert_eq!(alone.planned(), 4096);
+        // The image alone, as it carries its memory, and its QEMU's own.
+        let needed = atomos_qemu::reservation::needed;
+        let none = atomos_qemu::machine::Display::None;
+        assert_eq!(image.display, none);
+        assert_eq!(alone.planned(), needed(image.memory, none));
         // Beside the prober and a neighbour, the image's memory as the run
         // asks it: all three together.
         let built = tempfile::tempdir().expect("the prober's directory");
@@ -2010,7 +2048,9 @@ mod tests {
             neighbours: &neighbours,
             ..alone
         };
-        assert_eq!(beside.planned(), 2048 + 8192 + 1536);
+        assert_eq!(neighbours[0].carried.display, none);
+        let all = 2048 + 8192 + 1536 + 3 * atomos_qemu::reservation::OWN;
+        assert_eq!(beside.planned(), all);
         // Asked of the run's broker once, under its account, and held until
         // the reservation is dropped.
         let environment = |broker: &'static str| {
@@ -2025,17 +2065,27 @@ mod tests {
         let reserved = beside.reserved(environment("granting")).expect("granted");
         assert!(reserved.held());
         drop(reserved);
-        assert_eq!(granting.join().expect("it ran"), "reserve 5 11776\n");
-        // A refusal ends the boot before any machine starts, saying why.
+        assert_eq!(
+            granting.join().expect("it ran"),
+            format!("reserve 5 {all}\n")
+        );
+        // A refusal ends the boot before any machine starts, naming each
+        // machine and saying why.
         let refusing = a_broker(&run.join("refusing"), b"refused nothing will free\n");
         let refused = beside
             .reserved(environment("refusing"))
             .expect_err("refused");
-        assert_eq!(refusing.join().expect("it ran"), "reserve 5 11776\n");
+        assert_eq!(
+            refusing.join().expect("it ran"),
+            format!("reserve 5 {all}\n")
+        );
         assert_eq!(
             atomos_error::said(refused.as_ref()),
-            "reserving the memory of the machines it boots: the broker of the host's memory \
-             refused 11776 MiB: nothing will free"
+            format!(
+                "reserving the memory of the machines it boots (keeper 2048 MiB, gw.efi 8192 MiB, \
+                 the prober 1536 MiB, each with its QEMU's own): the broker of the host's memory \
+                 refused {all} MiB: nothing will free"
+            )
         );
     }
 }

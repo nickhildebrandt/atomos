@@ -44,13 +44,9 @@ pub struct Input {
 pub const INPUTS: &[Input] = &[
     Input {
         name: "ATOMOS_ACCEPTANCE_JOBS",
-        reason: "a machine whose memory the acceptance stage cannot weigh by itself",
-        effect: "how many acceptance tests run at once, the memory then not counted",
-    },
-    Input {
-        name: "ATOMOS_ACCEPTANCE_RESERVE",
-        reason: "a machine that runs more than the acceptance tests",
-        effect: "the memory in megabytes the acceptance stage leaves free (default: 4096)",
+        reason: "a machine whose processors the acceptance stage cannot weigh by itself",
+        effect: "how many acceptance tests run at once at most, their machines' memory counted \
+                 all the same",
     },
     Input {
         name: "ATOMOS_AFFECTED_BASE",
@@ -476,9 +472,9 @@ mod tests {
              at most CARGO_BUILD_JOBS)\n  set for a machine shared with other runs\n"
         ));
         assert!(listed.contains(
-            "\nATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once, the memory then \
-             not counted\n  set for a machine whose memory the acceptance stage cannot weigh by \
-             itself\n"
+            "\nATOMOS_ACCEPTANCE_JOBS: how many acceptance tests run at once at most, their \
+             machines' memory counted all the same\n  set for a machine whose processors the \
+             acceptance stage cannot weigh by itself\n"
         ));
     }
 }

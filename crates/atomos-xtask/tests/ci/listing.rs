@@ -247,7 +247,6 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             &memory,
             "feature",
             "2",
-            "8192",
             "-",
             &here,
             &binary,
@@ -394,14 +393,13 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
         .to_owned();
     let memory = format!("{here}/memory.tsv");
     let binary = format!("{here}/nothing");
-    // The whole form, its jobs at 2 in a room of 8 GiB.
-    let whole = |jobs: &str, room: &str, memory: &str| -> Vec<String> {
+    // The whole form, its jobs at 2; the room is the run's own to read.
+    let whole = |jobs: &str, memory: &str| -> Vec<String> {
         [
             "acceptance",
             memory,
             "feature",
             jobs,
-            room,
             "-",
             &here,
             &binary,
@@ -425,13 +423,15 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
             vec!["acceptance".to_owned(), memory.clone()],
             &b"60\ta\n"[..],
         ),
-        (whole("two", "8192", &memory), &b"60\ta\n"[..]),
-        (whole("2", "much", &memory), &b"60\ta\n"[..]),
-        // A cap on how many run at once is no leave to leave the memory
-        // uncounted: the room is always one (review of guestmemory, 2).
-        (whole("2", "-", &memory), &b"60\ta\n"[..]),
-        (whole("2", "8192", &memory), &b"sixty\ta\n"[..]),
-        (whole("2", "8192", &memory), &b"60\t\n"[..]),
+        (whole("two", &memory), &b"60\ta\n"[..]),
+        // A room given is no part of the form: the run reads its own
+        // (roadmap M0.493).
+        (
+            [whole("2", &memory), vec!["--room=8192".to_owned()]].concat(),
+            &b"60\ta\n"[..],
+        ),
+        (whole("2", &memory), &b"sixty\ta\n"[..]),
+        (whole("2", &memory), &b"60\t\n"[..]),
     ] {
         let said = asked(&arguments, input);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
@@ -441,12 +441,12 @@ fn an_acceptance_run_asked_out_of_its_form_runs_nothing() {
         );
     }
     // A history that cannot be read is said, and nothing runs.
-    let said = asked(&whole("2", "8192", &here), b"60\ta\n");
+    let said = asked(&whole("2", &here), b"60\ta\n");
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
     // A run whose results cannot be written fails, saying where.
     std::fs::write(&memory, "").expect("an empty history");
-    let mut unwritable = whole("2", "8192", &memory);
+    let mut unwritable = whole("2", &memory);
     let gone = format!("{here}/gone");
     *unwritable.last_mut().expect("its results") = gone.clone();
     let said = asked(&unwritable, b"60\ta\n");
