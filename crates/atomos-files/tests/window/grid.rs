@@ -513,6 +513,10 @@ fn resized_pixel_by_pixel() {
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn said_frames(frames: &Frames) {
     eprintln!(
         "the grid resized pixel by pixel: {} frames in {:?}, the app's work per frame p50 {:?}, p95 {:?}, max {:?}",

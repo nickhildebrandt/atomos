@@ -317,6 +317,10 @@ fn setup_s_targets_alone(said: &str) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() {
     // Roadmap M8.29, decisions 0260 and 0133 as amended 2026-12-26: the
     // project's medium starts Setup by the machine's entry, and Setup's own
@@ -445,6 +449,10 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // Roadmap M8.29's breaker: settings that name the disk Setup runs from
     // -- its ESP mounted, its slot held by the kernel's verity -- are

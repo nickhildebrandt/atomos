@@ -106,14 +106,14 @@ disallowed-methods = [
     # either, and tempfile's persist syncs neither. The one call of renameat2
     # is atomos-syscall-process's, beneath atomos-syscall, which the CI's driver
     # links too (decision 0200).
-    { path = "std::fs::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)" },
-    { path = "libc::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "libc::renameat", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "libc::renameat2", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's", allow-invalid = true },
-    { path = "tempfile::NamedTempFile::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "std::fs::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)" },
+    { path = "libc::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "libc::renameat", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "libc::renameat2", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (ci/technologies.tsv: state files replaced atomically)", allow-invalid = true },
     # A file is given a name by the same module alone, which links the new
     # content -- by linkat(2), refusing a name taken -- only once it is synced,
     # and syncs its directory after: a hand-written write beside, sync and
@@ -142,7 +142,7 @@ disallowed-methods = [
     # to a child -- so that nothing prints around atomos-output. The print
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
     { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
-    { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (ci/technologies.tsv: journal logging)" },
     # §5d rule 27, decision 0256 as amended 2026-12-25: a program says a
     # journal entry as an instance of a message of the journal's catalogue,
     # atomos_journal::say or a Journal's say. The free text of a program not
@@ -150,6 +150,22 @@ disallowed-methods = [
     # ci/journal-unidentified.tsv, which only shrinks: atomos-journal's tests of
     # it and the listed programs' one say each.
     { path = "atomos_journal::entry::Entry::unidentified", reason = "a journal entry is an instance of a message of the journal's catalogue (CONTRIBUTING.md §5d rule 27, decision 0256): free text is a debt of ci/journal-unidentified.tsv, which only shrinks", allow-invalid = true },
+    # The service manager is told a program's readiness and its watchdog's
+    # beats through atomos-journal's notify module alone (ruling r6-Q1): a
+    # datagram to a named socket of the machine is sent there, and every other
+    # sender of one is a row of ci/datagram-senders.tsv with why, the ledger
+    # that grants its file, so that a hand READY= or WATCHDOG= needs a grant in
+    # its diff; a socket connected to a named socket sends there, so its
+    # connect is held the same way. atomos-syscall's send with descriptors is
+    # the module's own, beside a test's raw LLDP frame, and its plain send is
+    # granted by ci/raw-datagram-senders.tsv to the senders of netlink
+    # requests, frames and uevents.
+    { path = "std::os::unix::net::UnixDatagram::send_to", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender of its own is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
+    { path = "std::os::unix::net::UnixDatagram::send_to_addr", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender of its own is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
+    { path = "atomos_syscall::net::sendmsg_to", reason = "a datagram with descriptors to a named socket is sent by atomos-journal's notify module, the service manager's readiness and its file descriptor store (ci/technologies.tsv: service readiness and the watchdog)", allow-invalid = true },
+    { path = "std::os::unix::net::UnixDatagram::connect", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
+    { path = "std::os::unix::net::UnixDatagram::connect_addr", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
+    { path = "atomos_syscall::net::sendto", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender by the system call itself is a row of ci/raw-datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)", allow-invalid = true },
     # §5d rule 38: a socket given a timeout is read through
     # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
     # never by hand. The one module and the sockets it cannot take say why
@@ -419,8 +435,19 @@ disallowed-macros = [
     # path, however it is imported. atomos-output's own tests log one as a
     # library's macro hands it to tracing, an event at its level, and lift
     # nothing.
-    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
-    { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
+    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (ci/technologies.tsv: findings)" },
+    { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (ci/technologies.tsv: findings) (ci/technologies.tsv: journal logging)", allow-invalid = true },
+    # §6b and decision 0256: a program says what happens through
+    # atomos-journal's one say, a tool through atomos-output. The macros that
+    # write standard error by hand are refused by their resolved paths, beside
+    # the print_stderr lint (Cargo.toml), which any file could lift with an
+    # expect: a program's own writer is a row of ci/stderr-writers.tsv, the
+    # ledger that grants its file, and test code -- a crate's tests/, benches/
+    # and examples/, the fuzz project, and an item #[test] or #[cfg(test)]
+    # makes a test's -- is granted by place (`test-code`), as clippy.toml's
+    # allow-print-in-tests grants the print lints.
+    { path = "std::eprint", reason = "a program says what happens through atomos-journal's one say and a tool through atomos-output (CONTRIBUTING.md §6b, decision 0256); a program's own writer of its standard error is a row of ci/stderr-writers.tsv with why, and test code writes there by place, as clippy.toml's allow-print-in-tests lets the print lints (ci/technologies.tsv: journal logging)" },
+    { path = "std::eprintln", reason = "a program says what happens through atomos-journal's one say and a tool through atomos-output (CONTRIBUTING.md §6b, decision 0256); a program's own writer of its standard error is a row of ci/stderr-writers.tsv with why, and test code writes there by place, as clippy.toml's allow-print-in-tests lets the print lints (ci/technologies.tsv: journal logging)" },
     # AFL's loop as its crate's macros write it is refused as its function is,
     # by the macro's path: a lint of a call inside another crate's macro is
     # not reported, so the function's row alone would let a target written
