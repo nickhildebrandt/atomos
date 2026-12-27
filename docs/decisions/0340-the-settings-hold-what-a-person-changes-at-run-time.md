@@ -1,6 +1,6 @@
 # 0340 -- The Settings hold what a person changes at run time, and nothing the project decides
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 by the owner
+**Date:** 2026-12-24 · **Status:** amended; accepted 2026-12-24 by the owner
 (voice, call with QA, about 05:50: D-20261224-0550 and D-20261224-0550-3;
 this record is their carrier, lane settingsscope) for what he said: the
 rule (point 1), the pages kept and gone (points 2 and 3) and the lock
@@ -17,7 +17,10 @@ page table and the keyboard layouts' owner),
 [0215](0215-the-settings-daemon-without-glib.md) (a lock that never
 comes), [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md)
 (the avatar chooser) · roadmap M22.18, M22.54, M22.76, M22.138, M22.359,
-M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3
+M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3 ·
+**Amended by:** the owner's decisions of 2026-12-24 (D-20261224-1421-2:
+light or dark stays, chosen on the background picture's page) and of
+2026-12-26 (D-20261226-1638: nothing of accessibility is built)
 
 ## Context
 
@@ -95,8 +98,7 @@ means is a configuration with a desktop session (Q-465).
    | Users | `users` | the person's account, name and picture, shown (0241) | M22.78 | built |
    | About | `about` | the machine's information: the system and its image's version; the overview of D-20261223-0322 to come with the statusview study's record | M22.18 | built |
    | Mouse & Touchpad | `mouse` | the pointer and the touchpad, as fully as GNOME's Mouse & Touchpad panel | M22.18 | to build: brief settingsmouse |
-   | Appearance | `background` | the background picture, light or dark | M22.18 | to build: brief settingsappearance |
-   | Accessibility | `universal-access` | the four switches of point 5 and the cursor's size | M22.18 | to build: brief settingsappearance |
+   | Appearance | `background` | the background picture, light or dark | M22.18 | to build: brief settingsappearance's view, on the desktop's own interface library; its model built 2026-12-26 (`appearance`) |
    | Notifications | `notifications` | Do Not Disturb, notifications on the lock screen, each app's notifications through the permission service (0274) | M22.18 | to build: brief settingsnotifications |
    | Search | `search` | which sources the overview's search asks and what Files' index reads | M22.54 | to build: brief settingssearch |
    | Printers | `printers` | whether the print service is reached, and its printers, shown | M22.18 | to build: brief settingsprinters |
@@ -124,6 +126,7 @@ means is a configuration with a desktop session (Q-465).
    | Software Updates | the project's updates; the image's version is shown on About |
    | Printers' queues, adding printers | the project's print service (M12.2); the page shows its state |
    | Accessibility beyond point 5: the screen reader, zoom, the on-screen keyboard, visual alerts, typing and pointing assistance (sticky, slow and bounce keys, mouse keys, hover click, locate pointer), overamplification | not wanted (the owner; R1.5's middle ground) |
+   | Accessibility (`universal-access`): the four switches of point 5 and the cursor's size | nothing of accessibility is built (the owner, 2026-12-26, D-20261226-1638; amendment of 2026-12-26) |
    | Wacom (`wacom`), Mobile Network (`wwan`) | not named by the owner; a tablet or a modem gets a page only with a decision of its own (the block's proposal, put to the owner) |
 
    No crate or Settings page exists for what is gone, no schema key of
@@ -150,6 +153,11 @@ means is a configuration with a desktop session (Q-465).
    differ. The cursor's size stays too: not given for nothing, as the
    compositor draws the cursor, but each person's by decision 0294.
    Everything else of GNOME's Accessibility panel is gone (point 3).
+   **Amended 2026-12-26** (the owner, D-20261226-1638): nothing of
+   accessibility is built, so neither the four switches nor the cursor's
+   size, and the Accessibility page is gone (point 3). Reduced motion
+   goes on following its key, `enable-animations`, which the settings
+   portal serves; no switch sets it.
 
 6. **The lock cannot be switched off** (D-20261224-0550-3). On a machine
    with a desktop session the session locks before the machine sleeps,
@@ -215,7 +223,9 @@ means is a configuration with a desktop session (Q-465).
      only the background picture; the newer "the wallpaper and some basic
      settings there" is read, as QA relayed it, as the picture and
      light or dark; the owner's ruling on that reading is asked in the
-     block's report.
+     block's report. **Answered 2026-12-24** (D-20261224-1421-2): light
+     or dark stays, chosen once in the Settings on the background
+     picture's page, and every app follows it.
    - *Keep awake.* The owner's 2026-12-20 keep-awake toggle turned
      "idle and suspend off"; the lock that cannot be switched off holds
      the lock on beside it (point 6), the owner's ruling asked.
@@ -266,3 +276,49 @@ means is a configuration with a desktop session (Q-465).
   nothing" (0215, M22.71): brief sessionidle carries a claim that a
   desktop session's idle lock comes at its delay, so that a session
   without its idle policy is a red, not a quiet absence.
+
+## Amendment 2026-12-26: no accessibility page; the Appearance page's model
+
+The owner decided on 2026-12-26 (16:38, D-20261226-1638) that nothing for
+people with disabilities is built, planned or tested, and the coordinator
+relayed for the block settingsappearance (16:45) that the Accessibility
+page falls with it: no large text, no high contrast, no switch for reduced
+animation. Point 5 is amended so and the page has moved from point 2's
+table to point 3's; its old reason -- "sight, where people differ", and
+GTK and libadwaita applying each key for nothing -- stands in point 5 as
+it was written. Reduced motion goes on following GNOME's
+`enable-animations`, as the portal serves it.
+
+Light or dark stays (D-20261224-1421-2, which answers point 7's reading):
+the Appearance page holds the style and the background picture, each
+written to GNOME's keys (`org.gnome.desktop.interface color-scheme`;
+`org.gnome.desktop.background picture-uri` and `picture-uri-dark`): the
+portal serves the style to every app from the person's settings, and the
+shell's background part is to draw the picture (brief 00-sessioncompose).
+Each choice is to be a write of those keys to the desktop's
+preferences: no service (D-20261225-0931 as narrowed by
+D-20261226-2224-2, the study glibexit,
+`~/tcc/offload-logs/glibexit-settings.md` sections 0, 3 and 6), but one
+file of the desktop's, the values that differ from their defaults as one
+CBOR map, which the Settings alone are to write whole, synced and
+renamed into place. Its keys are to be declared once in `atomos-programs`
+under GNOME's names by the claimed brief 01-prefsdefinitions (M22.617),
+the two picture keys with the atomos default `""`, as the images carry
+no pictures (the coordinator, 2026-12-27). The portal, the compositor
+and the settings daemon read dconf today; the claimed brief
+05-prefsdesktop (M22.618) is to move them to that file, and until it
+lands a choice written there reaches no app. Its model,
+`atomos_system_settings_model::appearance`, is built; its view waits for
+the desktop's own interface library (the owner, 2026-12-26 12:11: no new
+GTK page), and the panel joins `panel::ALL` with the view, as point 2
+lists a page once it is built.
+
+Read with this amendment: point 1's "the four switches of point 5" and
+point 2's grouping "details (Accessibility; ...)" name a page that is
+gone; point 3's "GNOME's keys for it ... are read by nothing" holds for
+the Settings, while the portal goes on serving GNOME's accessibility
+schemas to apps as xdg-desktop-portal-gnome serves them, reduced
+motion's `enable-animations` among them. The cursor's size, which point 5
+placed on the Accessibility page, has no page now: decision 0294 point 5
+counts it among each person's own display settings rather than the
+machine's, which still holds, and every person keeps its default.
