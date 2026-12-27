@@ -1,0 +1,5 @@
+# Every login.
+[Slice]
+MemoryMax=60%
+MemorySwapMax=15%
+MemoryLow=30%
