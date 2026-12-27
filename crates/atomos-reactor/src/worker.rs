@@ -207,7 +207,7 @@ pub(crate) fn make<S: Service>(
     let listening = handle
         .insert_source(
             Generic::<_, std::convert::Infallible>::new(Rc::clone(&listener)),
-            |(), worker: &mut Worker<S>| {
+            |_, worker: &mut Worker<S>| {
                 worker.events += 1;
                 worker.accept();
                 Ok(PostAction::Continue)

@@ -18,9 +18,9 @@ use std::rc::Rc;
 
 use atomos_syscall::event::epoll;
 
-use crate::poll::{Poll, Watch};
+use crate::poll::Poll;
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, PostAction};
+use crate::{Error, EventSource, Interest, PostAction, Readiness};
 
 /// A descriptor as a source, level-triggered: the callback is handed `()`
 /// at every dispatch while the descriptor has something to read, while
@@ -47,9 +47,9 @@ pub struct Duplex {
 #[derive(Debug)]
 struct Shared {
     file: OwnedFd,
-    /// What it is watched for: [`Watch::Read`], [`Watch::ReadWrite`],
-    /// [`Watch::Write`], or [`Watch::HangUp`] for neither.
-    watch: Cell<Watch>,
+    /// What it is watched for: something to read, room to write, both,
+    /// or neither -- its hang-up alone.
+    watch: Cell<Interest>,
     /// The loop it is registered with, while it is.
     registration: RefCell<Option<Registration>>,
 }
@@ -70,7 +70,7 @@ impl Duplex {
     pub fn new(file: OwnedFd) -> (DuplexSource, Self) {
         let shared = Rc::new(Shared {
             file,
-            watch: Cell::new(Watch::Read),
+            watch: Cell::new(Interest::READ),
             registration: RefCell::new(None),
         });
         (
@@ -94,11 +94,9 @@ impl Duplex {
     /// [`Error::Kernel`] of `epoll_ctl(2)`; the descriptor is then watched
     /// as it was.
     pub fn watch(&self, reads: bool, writes: bool) -> Result<(), Error> {
-        let watch = match (reads, writes) {
-            (true, false) => Watch::Read,
-            (true, true) => Watch::ReadWrite,
-            (false, true) => Watch::Write,
-            (false, false) => Watch::HangUp,
+        let watch = Interest {
+            readable: reads,
+            writable: writes,
         };
         if self.shared.watch.get() == watch {
             return Ok(());
@@ -119,12 +117,8 @@ impl Duplex {
     /// write.
     #[must_use]
     pub fn watches(&self) -> (bool, bool) {
-        match self.shared.watch.get() {
-            Watch::Read => (true, false),
-            Watch::ReadWrite => (true, true),
-            Watch::Write => (false, true),
-            Watch::HangUp => (false, false),
-        }
+        let watch = self.shared.watch.get();
+        (watch.readable, watch.writable)
     }
 }
 
@@ -139,7 +133,12 @@ impl EventSource for DuplexSource {
     type Ret = io::Result<PostAction>;
     type Error = io::Error;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
+    fn process_events<C>(
+        &mut self,
+        _: Readiness,
+        token: Token,
+        mut callback: C,
+    ) -> Result<PostAction, io::Error>
     where
         C: FnMut(()) -> Result<PostAction, io::Error>,
     {
@@ -211,7 +210,7 @@ mod tests {
 
     use super::Duplex;
     use crate::token::Token;
-    use crate::{EventSource as _, Poll, PostAction, TokenFactory};
+    use crate::{EventSource as _, Poll, PostAction, Readiness, TokenFactory};
 
     /// The tokens of the registration of place `slot`.
     fn tokens(slot: u32) -> TokenFactory {
@@ -222,7 +221,7 @@ mod tests {
     fn ready(poll: &mut Poll) -> Vec<Token> {
         let mut ready = Vec::new();
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
-        ready
+        ready.into_iter().map(|(token, _)| token).collect()
     }
 
     #[test]
@@ -248,9 +247,13 @@ mod tests {
         duplex.watch(true, true).expect("watched");
         assert_eq!(duplex.watches(), (true, true));
         assert_eq!(ready(&mut poll), [Token::first(1, 0)]);
-        let handed = source.process_events(Token::first(1, 0), |()| Ok(PostAction::Remove));
+        let handed = source.process_events(Readiness::EMPTY, Token::first(1, 0), |()| {
+            Ok(PostAction::Remove)
+        });
         assert_eq!(handed.ok(), Some(PostAction::Remove));
-        let others = source.process_events(Token::first(2, 0), |()| Ok(PostAction::Remove));
+        let others = source.process_events(Readiness::EMPTY, Token::first(2, 0), |()| {
+            Ok(PostAction::Remove)
+        });
         assert_eq!(others.ok(), Some(PostAction::Continue));
         duplex.watch(true, false).expect("unwatched");
         assert_eq!(ready(&mut poll), []);

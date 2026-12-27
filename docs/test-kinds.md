@@ -261,7 +261,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-palette | yes | no -- an enumeration and constants: the desktop test kit holds each accent's bytes to libadwaita's own `adw_accent_color_to_rgba`, the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-monitor | yes | yes | yes | yes |
 | atomos-display-scale | yes | no -- one type and its arithmetic, pure functions held by its unit and property tests; `atomos-wayland`'s output and fractional-scale tests tell clients by it, and the compositor's window tests draw by it | yes | yes |
-| atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
+| atomos-event-loop | yes | yes | yes | yes |
+| atomos-serving | yes | yes | yes | no -- it reads no format: a connection's bytes are its service's protocol's, fuzzed by that protocol's own targets, and what the module decides -- caps, pauses, the order of a dispatch -- is held by its property tests and by `drive_event_loop` beneath it |
 | atomos-wake | yes | yes | yes | no -- what a peer sends it is read by atomos-wake-interface's reader, and the files a peer is judged by by atomos-peer's, both fuzzed by read_wake_request |
 | atomos-wake-interface | yes | no -- eight bytes and one, held by its unit tests; the broker's tests and the alarm service's hold them as each writes and reads them over a socket | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |

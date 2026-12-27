@@ -345,7 +345,7 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
         TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the accept loop's backoff (atomos_journal::accepting): a process out of \
+        reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
                   descriptors is let time pass before it accepts again, and nothing says when a \
                   descriptor is closed"
     )]
@@ -361,7 +361,7 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
 
 /// Each of `connections` a conversation on a thread of its own, from the
 /// `terms` in `directory`, for as long as they come: one that could not be
-/// accepted waited out by `pause` and said, as [`atomos_journal::accepting`]
+/// accepted waited out by `pause` and said, as [`atomos_serving::accepting`]
 /// has it -- never asked again at once, which spins at a whole core while the
 /// process is out of descriptors.
 fn conversing(
@@ -372,7 +372,7 @@ fn conversing(
     pause: impl FnMut(Duration),
 ) {
     let kept = Arc::new(Mutex::new(()));
-    atomos_journal::accepting::serve(
+    atomos_serving::accepting::serve(
         connections,
         socket,
         |stream| {

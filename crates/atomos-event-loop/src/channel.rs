@@ -14,7 +14,7 @@ use std::sync::mpsc::{self, TrySendError};
 
 use crate::ping::{Ping, PingSource, make_ping};
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, Poll, PostAction};
+use crate::{Error, EventSource, Poll, PostAction, Readiness};
 
 /// A channel of at most `bound` values sent and not yet handed to the
 /// callback, and its source. [`Sender::send`] never waits: into a full
@@ -114,7 +114,12 @@ impl<T> EventSource for Channel<T> {
     /// Its ping's.
     type Error = io::Error;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
+    fn process_events<C>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: C,
+    ) -> Result<PostAction, io::Error>
     where
         C: FnMut(Received<T>),
     {
@@ -127,7 +132,7 @@ impl<T> EventSource for Channel<T> {
         // read, the bound at most; one sent later pings again. The end is
         // read with every ping before it, as each sender pings before it is
         // dropped: nothing sent is left once it is told.
-        let action = source.process_events(token, |()| {
+        let action = source.process_events(readiness, token, |()| {
             for value in receiver.try_iter().take(*bound) {
                 callback(Received::Value(value));
             }
@@ -158,7 +163,7 @@ mod tests {
 
     use super::{Received, Refused, channel};
     use crate::token::Token;
-    use crate::{EventSource as _, Poll, PostAction, TokenFactory};
+    use crate::{EventSource as _, Poll, PostAction, Readiness, TokenFactory};
 
     /// The tokens of the registration of place `slot`.
     fn tokens(slot: u32) -> TokenFactory {
@@ -169,7 +174,7 @@ mod tests {
     fn ready(poll: &mut Poll) -> Vec<Token> {
         let mut ready = Vec::new();
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
-        ready
+        ready.into_iter().map(|(token, _)| token).collect()
     }
 
     #[test]
@@ -186,7 +191,9 @@ mod tests {
             .expect("renumbered");
         assert_eq!(ready(&mut poll), [Token::first(2, 0)]);
         let mut received = Vec::new();
-        let handed = source.process_events(Token::first(2, 0), |value| received.push(value));
+        let handed = source.process_events(Readiness::EMPTY, Token::first(2, 0), |value| {
+            received.push(value);
+        });
         assert_eq!(handed.ok(), Some(PostAction::Continue));
         assert_eq!(received, [Received::Value('a')]);
         source.unregister(&mut poll).expect("unregistered");

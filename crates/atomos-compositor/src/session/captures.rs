@@ -137,7 +137,7 @@ pub fn watch_read_backs<S: Screen + 'static>(
 ) -> Result<(), Error> {
     let told = session.readbacks().try_clone_to_owned()?;
     let source = Generic::<_, std::convert::Infallible>::new(told);
-    handle.insert_source(source, |(), session: &mut Session<S>| {
+    handle.insert_source(source, |_, session: &mut Session<S>| {
         session.read_back();
         Ok(PostAction::Continue)
     })?;
