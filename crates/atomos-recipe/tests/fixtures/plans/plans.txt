@@ -742,6 +742,643 @@ output development file /usr/share/man/man3/crypt_rn.3 0644
 output development file /usr/share/man/man5/crypt.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
+== linux 7.3.10 (v7.3.10, kernel build, check: none: a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); the kernel's claims are held on a booted machine (roadmap M24.16))
+switch CONFIG_SECURITY=y -- security/Kconfig:73@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY=y
+switch CONFIG_SECURITYFS=y -- security/Kconfig:91@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITYFS=y
+switch CONFIG_SECURITY_LANDLOCK=y -- security/landlock/Kconfig:3@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_LANDLOCK=y
+switch CONFIG_SECURITY_LOCKDOWN_LSM=y -- security/lockdown/Kconfig:1@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_LOCKDOWN_LSM=y
+switch CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y -- security/lockdown/Kconfig:9@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
+switch # CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE is not set -- security/lockdown/Kconfig:27@v7.3.10 -- row M24.13 -- held: # CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE is not set
+switch CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y -- security/lockdown/Kconfig:33@v7.3.10 -- row M24.13 -- held: CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
+switch CONFIG_SECURITY_YAMA=y -- security/yama/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_YAMA=y
+switch CONFIG_SECURITY_APPARMOR=y -- security/apparmor/Kconfig:2@v7.3.10 -- decision 0300 -- held: CONFIG_SECURITY_APPARMOR=y
+switch CONFIG_BPF_LSM=y -- kernel/bpf/Kconfig:92@v7.3.10 -- row M24.13 -- held: CONFIG_BPF_LSM=y
+switch CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf" -- security/Kconfig:268@v7.3.10 -- decision 0300 -- held: CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+switch # CONFIG_SECURITY_SELINUX is not set -- security/selinux/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SELINUX is not set
+switch # CONFIG_SECURITY_TOMOYO is not set -- security/tomoyo/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_TOMOYO is not set
+switch # CONFIG_SECURITY_SMACK is not set -- security/smack/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SMACK is not set
+switch # CONFIG_SECURITY_LOADPIN is not set -- security/loadpin/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_LOADPIN is not set
+switch # CONFIG_SECURITY_SAFESETID is not set -- security/safesetid/Kconfig:2@v7.3.10 -- row M24.13 -- held: # CONFIG_SECURITY_SAFESETID is not set
+switch # CONFIG_SECURITY_IPE is not set -- security/ipe/Kconfig:6@v7.3.10 -- departure from Q-578, open -- held: # CONFIG_SECURITY_IPE is not set
+switch CONFIG_SECURITY_DMESG_RESTRICT=y -- security/Kconfig:10@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_DMESG_RESTRICT=y
+switch # CONFIG_PROC_MEM_ALWAYS_FORCE is not set -- security/Kconfig:33@v7.3.10 -- row M24.13 -- held: # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
+switch CONFIG_PROC_MEM_NO_FORCE=y -- security/Kconfig:45@v7.3.10 -- row M24.13 -- held: CONFIG_PROC_MEM_NO_FORCE=y
+switch # CONFIG_IA32_EMULATION is not set -- arch/x86/Kconfig:3085@v7.3.10 -- decision D-20261223-0229-3 -- held: # CONFIG_IA32_EMULATION is not set
+switch # CONFIG_X86_X32_ABI is not set -- arch/x86/Kconfig:3105@v7.3.10 -- decision D-20261223-0229-3 -- held: # CONFIG_X86_X32_ABI is not set
+switch # CONFIG_EFI_MIXED is not set -- arch/x86/Kconfig:1929@v7.3.10 -- decision D-20261223-0229-3 -- held: # CONFIG_EFI_MIXED is not set
+switch # CONFIG_KEXEC is not set -- kernel/Kconfig.kexec:20@v7.3.10 -- decision 0300 -- held: # CONFIG_KEXEC is not set
+switch # CONFIG_KEXEC_FILE is not set -- kernel/Kconfig.kexec:38@v7.3.10 -- decision 0300 -- held: # CONFIG_KEXEC_FILE is not set
+switch # CONFIG_CRASH_DUMP is not set -- kernel/Kconfig.kexec:97@v7.3.10 -- decision 0300 -- held: # CONFIG_CRASH_DUMP is not set
+switch # CONFIG_HIBERNATION is not set -- kernel/power/Kconfig:38@v7.3.10 -- decision 0300 -- held: # CONFIG_HIBERNATION is not set
+switch # CONFIG_DEVMEM is not set -- drivers/char/Kconfig:259@v7.3.10 -- decision 0300 -- held: # CONFIG_DEVMEM is not set
+switch # CONFIG_DEVPORT is not set -- drivers/char/Kconfig:291@v7.3.10 -- decision 0300 -- held: # CONFIG_DEVPORT is not set
+switch # CONFIG_PROC_KCORE is not set -- fs/proc/Kconfig:32@v7.3.10 -- decision 0300 -- held: # CONFIG_PROC_KCORE is not set
+switch # CONFIG_IO_URING is not set -- init/Kconfig:1965@v7.3.10 -- decision 0300 -- held: # CONFIG_IO_URING is not set
+switch # CONFIG_BLK_DEV_UBLK is not set -- drivers/block/Kconfig:328@v7.3.10 -- decision 0300 -- held: # CONFIG_BLK_DEV_UBLK is not set
+switch # CONFIG_MAGIC_SYSRQ is not set -- lib/Kconfig.debug:650@v7.3.10 -- decision 0300 -- held: # CONFIG_MAGIC_SYSRQ is not set
+switch # CONFIG_MODIFY_LDT_SYSCALL is not set -- arch/x86/Kconfig:2281@v7.3.10 -- decision 0300 -- held: # CONFIG_MODIFY_LDT_SYSCALL is not set
+switch # CONFIG_X86_IOPL_IOPERM is not set -- arch/x86/Kconfig:1267@v7.3.10 -- decision 0300 -- held: # CONFIG_X86_IOPL_IOPERM is not set
+switch # CONFIG_BINFMT_MISC is not set -- fs/Kconfig.binfmt:145@v7.3.10 -- decision 0300 -- held: # CONFIG_BINFMT_MISC is not set
+switch # CONFIG_LDISC_AUTOLOAD is not set -- drivers/tty/Kconfig:169@v7.3.10 -- decision 0300 -- held: # CONFIG_LDISC_AUTOLOAD is not set
+switch # CONFIG_MODULE_FORCE_LOAD is not set -- kernel/module/Kconfig:124@v7.3.10 -- decision 0300 -- held: # CONFIG_MODULE_FORCE_LOAD is not set
+switch # CONFIG_MODULE_FORCE_UNLOAD is not set -- kernel/module/Kconfig:140@v7.3.10 -- decision 0300 -- held: # CONFIG_MODULE_FORCE_UNLOAD is not set
+switch # CONFIG_FIREWIRE is not set -- drivers/firewire/Kconfig:7@v7.3.10 -- decision D-20261223-0229-4 -- held: # CONFIG_FIREWIRE is not set
+switch # CONFIG_CFI is not set -- arch/Kconfig:954@v7.3.10 -- row M24.13 -- held: # CONFIG_CFI is not set
+switch CONFIG_KSTACK_ERASE=y -- security/Kconfig.hardening:88@v7.3.10 -- row M24.13 -- held: CONFIG_KSTACK_ERASE=y
+switch CONFIG_ZERO_CALL_USED_REGS=y -- security/Kconfig.hardening:194@v7.3.10 -- row M24.13 -- held: CONFIG_ZERO_CALL_USED_REGS=y
+switch CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y -- security/Kconfig.hardening:159@v7.3.10 -- row M24.13 -- held: CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+switch CONFIG_INIT_ON_FREE_DEFAULT_ON=y -- security/Kconfig.hardening:172@v7.3.10 -- row M24.13 -- held: CONFIG_INIT_ON_FREE_DEFAULT_ON=y
+switch CONFIG_INIT_STACK_ALL_ZERO=y -- security/Kconfig.hardening:66@v7.3.10 -- row M24.13 -- held: CONFIG_INIT_STACK_ALL_ZERO=y
+switch CONFIG_KMALLOC_PARTITION_CACHES=y -- mm/Kconfig:247@v7.3.10 -- row M24.13 -- held: CONFIG_KMALLOC_PARTITION_CACHES=y
+switch CONFIG_HARDENED_USERCOPY=y -- security/Kconfig.hardening:221@v7.3.10 -- row M24.13 -- held: CONFIG_HARDENED_USERCOPY=y
+switch CONFIG_FORTIFY_SOURCE=y -- security/Kconfig.hardening:214@v7.3.10 -- row M24.13 -- held: CONFIG_FORTIFY_SOURCE=y
+switch CONFIG_LIST_HARDENED=y -- security/Kconfig.hardening:245@v7.3.10 -- row M24.13 -- held: CONFIG_LIST_HARDENED=y
+switch CONFIG_BUG_ON_DATA_CORRUPTION=y -- security/Kconfig.hardening:264@v7.3.10 -- row M24.13 -- held: CONFIG_BUG_ON_DATA_CORRUPTION=y
+switch CONFIG_SLAB_FREELIST_RANDOM=y -- mm/Kconfig:200@v7.3.10 -- row M24.13 -- held: CONFIG_SLAB_FREELIST_RANDOM=y
+switch CONFIG_SLAB_FREELIST_HARDENED=y -- mm/Kconfig:208@v7.3.10 -- row M24.13 -- held: CONFIG_SLAB_FREELIST_HARDENED=y
+switch CONFIG_SLAB_BUCKETS=y -- mm/Kconfig:217@v7.3.10 -- row M24.13 -- held: CONFIG_SLAB_BUCKETS=y
+switch # CONFIG_SLAB_MERGE_DEFAULT is not set -- mm/Kconfig:186@v7.3.10 -- row M24.13 -- held: # CONFIG_SLAB_MERGE_DEFAULT is not set
+switch CONFIG_SHUFFLE_PAGE_ALLOCATOR=y -- mm/Kconfig:319@v7.3.10 -- row M24.13 -- held: CONFIG_SHUFFLE_PAGE_ALLOCATOR=y
+switch CONFIG_STACKPROTECTOR_STRONG=y -- arch/Kconfig:742@v7.3.10 -- row M24.13 -- held: CONFIG_STACKPROTECTOR_STRONG=y
+switch CONFIG_VMAP_STACK=y -- arch/Kconfig:1539@v7.3.10 -- row M24.13 -- held: CONFIG_VMAP_STACK=y
+switch CONFIG_RANDOMIZE_KSTACK_OFFSET_DEFAULT=y -- arch/Kconfig:1581@v7.3.10 -- row M24.13 -- held: CONFIG_RANDOMIZE_KSTACK_OFFSET_DEFAULT=y
+switch CONFIG_X86_KERNEL_IBT=y -- arch/x86/Kconfig:1746@v7.3.10 -- row M24.13 -- held: CONFIG_X86_KERNEL_IBT=y
+switch CONFIG_X86_USER_SHADOW_STACK=y -- arch/x86/Kconfig:1848@v7.3.10 -- row M24.13 -- held: CONFIG_X86_USER_SHADOW_STACK=y
+switch CONFIG_MITIGATION_SLS=y -- arch/x86/Kconfig:2513@v7.3.10 -- row M24.13 -- held: CONFIG_MITIGATION_SLS=y
+switch CONFIG_IOMMU_DEFAULT_DMA_STRICT=y -- drivers/iommu/Kconfig:111@v7.3.10 -- row M24.13 -- held: CONFIG_IOMMU_DEFAULT_DMA_STRICT=y
+switch CONFIG_INTEL_IOMMU_DEFAULT_ON=y -- drivers/iommu/intel/Kconfig:63@v7.3.10 -- row M24.13 -- held: CONFIG_INTEL_IOMMU_DEFAULT_ON=y
+switch CONFIG_BPF_UNPRIV_DEFAULT_OFF=y -- kernel/bpf/Kconfig:73@v7.3.10 -- row M24.13 -- held: CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+switch CONFIG_BPF_JIT_ALWAYS_ON=y -- kernel/bpf/Kconfig:58@v7.3.10 -- row M24.13 -- held: CONFIG_BPF_JIT_ALWAYS_ON=y
+switch CONFIG_DEBUG_WX=y -- mm/Kconfig.debug:186@v7.3.10 -- row M24.13 -- held: CONFIG_DEBUG_WX=y
+switch CONFIG_RANDSTRUCT_NONE=y -- security/Kconfig.hardening:303@v7.3.10 -- row M24.13 -- held: CONFIG_RANDSTRUCT_NONE=y
+switch CONFIG_DEBUG_SG=y -- lib/Kconfig.debug:1790@v7.3.10 -- row M24.13 -- held: CONFIG_DEBUG_SG=y
+switch CONFIG_DEBUG_NOTIFIERS=y -- lib/Kconfig.debug:1800@v7.3.10 -- row M24.13 -- held: CONFIG_DEBUG_NOTIFIERS=y
+switch CONFIG_SCHED_CORE=y -- kernel/Kconfig.preempt:155@v7.3.10 -- row M24.13 -- held: CONFIG_SCHED_CORE=y
+switch CONFIG_ARCH_MMAP_RND_BITS=32 -- arch/Kconfig:1244@v7.3.10 -- row M24.13 -- held: CONFIG_ARCH_MMAP_RND_BITS=32
+switch # CONFIG_BLK_DEV_FD is not set -- drivers/block/Kconfig:22@v7.3.10 -- row M24.13 -- held: # CONFIG_BLK_DEV_FD is not set
+switch # CONFIG_HWPOISON_INJECT is not set -- mm/Kconfig:777@v7.3.10 -- row M24.13 -- held: # CONFIG_HWPOISON_INJECT is not set
+switch # CONFIG_NOTIFIER_ERROR_INJECTION is not set -- lib/Kconfig.debug:1965@v7.3.10 -- row M24.13 -- held: # CONFIG_NOTIFIER_ERROR_INJECTION is not set
+switch # CONFIG_MTD_SLRAM is not set -- drivers/mtd/devices/Kconfig:123@v7.3.10 -- row M24.13 -- held: # CONFIG_MTD_SLRAM is not set
+switch # CONFIG_MTD_PHRAM is not set -- drivers/mtd/devices/Kconfig:130@v7.3.10 -- row M24.13 -- held: # CONFIG_MTD_PHRAM is not set
+switch # CONFIG_SUNRPC_DEBUG is not set -- net/sunrpc/Kconfig:36@v7.3.10 -- row M24.13 -- held: # CONFIG_SUNRPC_DEBUG is not set
+switch # CONFIG_ACPI_TABLE_UPGRADE is not set -- drivers/acpi/Kconfig:376@v7.3.10 -- row M24.13 -- held: # CONFIG_ACPI_TABLE_UPGRADE is not set
+switch # CONFIG_EFI_CUSTOM_SSDT_OVERLAYS is not set -- drivers/firmware/efi/Kconfig:225@v7.3.10 -- row M24.13 -- held: # CONFIG_EFI_CUSTOM_SSDT_OVERLAYS is not set
+switch # CONFIG_LIVEPATCH is not set -- kernel/livepatch/Kconfig:7@v7.3.10 -- row M24.13 -- held: # CONFIG_LIVEPATCH is not set
+switch # CONFIG_MMIOTRACE is not set -- kernel/trace/Kconfig:575@v7.3.10 -- row M24.13 -- held: # CONFIG_MMIOTRACE is not set
+switch # CONFIG_XFS_SUPPORT_V4 is not set -- fs/xfs/Kconfig:25@v7.3.10 -- row M24.13 -- held: # CONFIG_XFS_SUPPORT_V4 is not set
+switch CONFIG_MODULE_SIG=y -- kernel/module/Kconfig:252@v7.3.10 -- row M24.14 -- held: CONFIG_MODULE_SIG=y
+switch # CONFIG_MODULE_SIG_ALL is not set -- kernel/module/Kconfig:283@v7.3.10 -- row M24.14 -- held: # CONFIG_MODULE_SIG_ALL is not set
+switch CONFIG_MODULE_SIG_KEY="" -- certs/Kconfig:4@v7.3.10 -- row M24.14 -- held: CONFIG_MODULE_SIG_KEY=""
+switch CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem" -- certs/Kconfig:91@v7.3.10 -- row M24.11 -- held: CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
+switch # CONFIG_MODULE_SIG_SHA256 is not set -- kernel/module/Kconfig:303@v7.3.10 -- row M24.14 -- held: # CONFIG_MODULE_SIG_SHA256 is not set
+switch CONFIG_MODULE_SIG_SHA512=y -- kernel/module/Kconfig:311@v7.3.10 -- row M24.14 -- held: CONFIG_MODULE_SIG_SHA512=y
+switch # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set -- security/integrity/Kconfig:56@v7.3.10 -- row M24.14 -- held: # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+switch # CONFIG_INTEGRITY_MACHINE_KEYRING is not set -- security/integrity/Kconfig:66@v7.3.10 -- row M24.14 -- held: # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
+switch # CONFIG_SECONDARY_TRUSTED_KEYRING is not set -- certs/Kconfig:120@v7.3.10 -- row M24.14 -- held: # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
+switch # CONFIG_MODULE_COMPRESS_XZ is not set -- kernel/module/Kconfig:368@v7.3.10 -- row M24.13 -- held: # CONFIG_MODULE_COMPRESS_XZ is not set
+switch CONFIG_MODULE_COMPRESS_ZSTD=y -- kernel/module/Kconfig:374@v7.3.10 -- row M24.13 -- held: CONFIG_MODULE_COMPRESS_ZSTD=y
+switch CONFIG_DEBUG_INFO_BTF=y -- lib/Kconfig.debug:398@v7.3.10 -- row M24.13 -- held: CONFIG_DEBUG_INFO_BTF=y
+switch CONFIG_USER_NS=y -- init/Kconfig:1451@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_USER_NS=y
+switch CONFIG_PID_NS=y -- init/Kconfig:1465@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_PID_NS=y
+switch CONFIG_IPC_NS=y -- init/Kconfig:1443@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_IPC_NS=y
+switch CONFIG_UTS_NS=y -- init/Kconfig:1426@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_UTS_NS=y
+switch CONFIG_NET_NS=y -- init/Kconfig:1473@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_NET_NS=y
+switch CONFIG_FUSE_FS=m -- fs/fuse/Kconfig:2@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_FUSE_FS=m
+switch CONFIG_TUN=m -- drivers/net/Kconfig:391@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_TUN=m
+switch CONFIG_KVM_INTEL=m -- arch/x86/kvm/Kconfig:96@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_KVM_INTEL=m
+switch CONFIG_KVM_AMD=m -- arch/x86/kvm/Kconfig:146@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_KVM_AMD=m
+switch CONFIG_VHOST_VSOCK=m -- drivers/vhost/Kconfig:56@v7.3.10 -- decision D-20261223-0652 -- held: CONFIG_VHOST_VSOCK=m
+switch # CONFIG_CHECKPOINT_RESTORE is not set -- init/Kconfig:1483@v7.3.10 -- row M24.13 -- held: # CONFIG_CHECKPOINT_RESTORE is not set
+switch CONFIG_PROC_CHILDREN=y -- fs/proc/Kconfig:111@v7.3.10 -- row M24.13 -- held: CONFIG_PROC_CHILDREN=y
+switch # CONFIG_MSEAL_SYSTEM_MAPPINGS is not set -- security/Kconfig:52@v7.3.10 -- upstream security/Kconfig:65-67@v7.3.10 -- held: # CONFIG_MSEAL_SYSTEM_MAPPINGS is not set
+switch CONFIG_EXFAT_FS=m -- fs/exfat/Kconfig:3@v7.3.10 -- decision D-20261223-0640-5 -- held: CONFIG_EXFAT_FS=m
+switch CONFIG_EXT4_FS=m -- fs/ext4/Kconfig:2@v7.3.10 -- decision D-20261223-0640-5 -- held: CONFIG_EXT4_FS=m
+switch CONFIG_BTRFS_FS=m -- fs/btrfs/Kconfig:3@v7.3.10 -- decision D-20261223-0640-5 -- held: CONFIG_BTRFS_FS=m
+switch CONFIG_NTFS3_FS=m -- fs/ntfs3/Kconfig:2@v7.3.10 -- decision D-20261223-0417-2 -- held: CONFIG_NTFS3_FS=m
+switch # CONFIG_NTFS_FS is not set -- fs/ntfs/Kconfig:2@v7.3.10 -- decision D-20261223-0417-2 -- held: # CONFIG_NTFS_FS is not set
+switch CONFIG_UDF_FS=m -- fs/udf/Kconfig:2@v7.3.10 -- decision D-20261223-0640-5 -- held: CONFIG_UDF_FS=m
+switch CONFIG_ISO9660_FS=m -- fs/isofs/Kconfig:2@v7.3.10 -- decision D-20261223-0640-5 -- held: CONFIG_ISO9660_FS=m
+switch CONFIG_BLK_DEV_DM=y -- drivers/md/Kconfig:224@v7.3.10 -- row M24.13 -- held: CONFIG_BLK_DEV_DM=y
+switch CONFIG_DM_VERITY=y -- drivers/md/Kconfig:558@v7.3.10 -- row M24.13 -- held: CONFIG_DM_VERITY=y
+switch CONFIG_SQUASHFS=y -- fs/squashfs/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_SQUASHFS=y
+switch CONFIG_OVERLAY_FS=y -- fs/overlayfs/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_OVERLAY_FS=y
+switch CONFIG_FAT_FS=y -- fs/fat/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_FAT_FS=y
+switch CONFIG_VFAT_FS=y -- fs/fat/Kconfig:63@v7.3.10 -- row M24.13 -- held: CONFIG_VFAT_FS=y
+switch CONFIG_NLS_CODEPAGE_437=y -- fs/nls/Kconfig:40@v7.3.10 -- row M24.13 -- held: CONFIG_NLS_CODEPAGE_437=y
+switch CONFIG_NLS_ASCII=y -- fs/nls/Kconfig:312@v7.3.10 -- row M24.13 -- held: CONFIG_NLS_ASCII=y
+switch CONFIG_EFIVAR_FS=y -- fs/efivarfs/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_EFIVAR_FS=y
+switch CONFIG_NVME_CORE=y -- drivers/nvme/host/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_NVME_CORE=y
+switch CONFIG_BLK_DEV_NVME=y -- drivers/nvme/host/Kconfig:5@v7.3.10 -- row M24.13 -- held: CONFIG_BLK_DEV_NVME=y
+switch CONFIG_ATA=y -- drivers/ata/Kconfig:14@v7.3.10 -- row M24.13 -- held: CONFIG_ATA=y
+switch CONFIG_SATA_AHCI=y -- drivers/ata/Kconfig:109@v7.3.10 -- row M24.13 -- held: CONFIG_SATA_AHCI=y
+switch CONFIG_VIRTIO_BLK=y -- drivers/block/Kconfig:307@v7.3.10 -- row M24.13 -- held: CONFIG_VIRTIO_BLK=y
+switch CONFIG_ZRAM=y -- drivers/block/zram/Kconfig:2@v7.3.10 -- row M24.13 -- held: CONFIG_ZRAM=y
+switch CONFIG_DRM=y -- drivers/gpu/drm/Kconfig:8@v7.3.10 -- row M24.13 -- held: CONFIG_DRM=y
+switch CONFIG_DRM_PANIC=y -- drivers/gpu/drm/Kconfig:56@v7.3.10 -- row M24.13 -- held: CONFIG_DRM_PANIC=y
+switch CONFIG_DRM_SIMPLEDRM=y -- drivers/gpu/drm/sysfb/Kconfig:57@v7.3.10 -- row M24.13 -- held: CONFIG_DRM_SIMPLEDRM=y
+switch CONFIG_SYSFB_SIMPLEFB=y -- drivers/firmware/Kconfig:210@v7.3.10 -- row M24.13 -- held: CONFIG_SYSFB_SIMPLEFB=y
+switch CONFIG_TCP_CONG_BBR=m -- net/ipv4/Kconfig:666@v7.3.10 -- row M24.13 -- held: CONFIG_TCP_CONG_BBR=m
+switch CONFIG_NET_SCH_FQ=m -- net/sched/Kconfig:299@v7.3.10 -- row M24.13 -- held: CONFIG_NET_SCH_FQ=m
+switch CONFIG_NET_SCH_CAKE=m -- net/sched/Kconfig:288@v7.3.10 -- row M24.13 -- held: CONFIG_NET_SCH_CAKE=m
+switch # CONFIG_IP_SCTP is not set -- net/sctp/Kconfig:6@v7.3.10 -- decision Q-064 -- held: # CONFIG_IP_SCTP is not set
+switch # CONFIG_RDS is not set -- net/rds/Kconfig:3@v7.3.10 -- decision Q-064 -- held: # CONFIG_RDS is not set
+switch # CONFIG_TIPC is not set -- net/tipc/Kconfig:6@v7.3.10 -- decision Q-064 -- held: # CONFIG_TIPC is not set
+switch # CONFIG_AF_KCM is not set -- net/kcm/Kconfig:3@v7.3.10 -- decision Q-064 -- held: # CONFIG_AF_KCM is not set
+switch # CONFIG_SMC is not set -- net/smc/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_SMC is not set
+switch # CONFIG_LLC2 is not set -- net/llc/Kconfig:5@v7.3.10 -- decision Q-064 -- held: # CONFIG_LLC2 is not set
+switch # CONFIG_AF_RXRPC is not set -- net/rxrpc/Kconfig:6@v7.3.10 -- decision Q-064 -- held: # CONFIG_AF_RXRPC is not set
+switch # CONFIG_AFS_FS is not set -- fs/afs/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_AFS_FS is not set
+switch # CONFIG_CRAMFS is not set -- fs/cramfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_CRAMFS is not set
+switch # CONFIG_JFFS2_FS is not set -- fs/jffs2/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_JFFS2_FS is not set
+switch # CONFIG_HFS_FS is not set -- fs/hfs/Kconfig:2@v7.3.10 -- decision Q-636 -- held: # CONFIG_HFS_FS is not set
+switch # CONFIG_HFSPLUS_FS is not set -- fs/hfsplus/Kconfig:2@v7.3.10 -- decision Q-636 -- held: # CONFIG_HFSPLUS_FS is not set
+switch # CONFIG_GFS2_FS is not set -- fs/gfs2/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_GFS2_FS is not set
+switch # CONFIG_ADFS_FS is not set -- fs/adfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_ADFS_FS is not set
+switch # CONFIG_AFFS_FS is not set -- fs/affs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_AFFS_FS is not set
+switch # CONFIG_BEFS_FS is not set -- fs/befs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_BEFS_FS is not set
+switch # CONFIG_BFS_FS is not set -- fs/bfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_BFS_FS is not set
+switch # CONFIG_HPFS_FS is not set -- fs/hpfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_HPFS_FS is not set
+switch # CONFIG_MINIX_FS is not set -- fs/minix/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_MINIX_FS is not set
+switch # CONFIG_NILFS2_FS is not set -- fs/nilfs2/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_NILFS2_FS is not set
+switch # CONFIG_OMFS_FS is not set -- fs/omfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_OMFS_FS is not set
+switch # CONFIG_QNX4FS_FS is not set -- fs/qnx4/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_QNX4FS_FS is not set
+switch # CONFIG_QNX6FS_FS is not set -- fs/qnx6/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_QNX6FS_FS is not set
+switch # CONFIG_ROMFS_FS is not set -- fs/romfs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_ROMFS_FS is not set
+switch # CONFIG_UFS_FS is not set -- fs/ufs/Kconfig:2@v7.3.10 -- decision Q-074 -- held: # CONFIG_UFS_FS is not set
+switch # CONFIG_VIDEO_VIVID is not set -- drivers/media/test-drivers/vivid/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_VIDEO_VIVID is not set
+switch # CONFIG_SCSI_ISCSI_ATTRS is not set -- drivers/scsi/Kconfig:268@v7.3.10 -- decision Q-064 -- held: # CONFIG_SCSI_ISCSI_ATTRS is not set
+switch # CONFIG_ISCSI_TCP is not set -- drivers/scsi/Kconfig:303@v7.3.10 -- decision Q-064 -- held: # CONFIG_ISCSI_TCP is not set
+switch # CONFIG_SCSI_CXGB3_ISCSI is not set -- drivers/scsi/cxgbi/cxgb3i/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_SCSI_CXGB3_ISCSI is not set
+switch # CONFIG_SCSI_CXGB4_ISCSI is not set -- drivers/scsi/cxgbi/cxgb4i/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_SCSI_CXGB4_ISCSI is not set
+switch # CONFIG_SCSI_BNX2_ISCSI is not set -- drivers/scsi/bnx2i/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_SCSI_BNX2_ISCSI is not set
+switch # CONFIG_BE2ISCSI is not set -- drivers/scsi/be2iscsi/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_BE2ISCSI is not set
+switch # CONFIG_SCSI_QLA_ISCSI is not set -- drivers/scsi/qla4xxx/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_SCSI_QLA_ISCSI is not set
+switch # CONFIG_QEDI is not set -- drivers/scsi/qedi/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_QEDI is not set
+switch # CONFIG_INFINIBAND_ISER is not set -- drivers/infiniband/ulp/iser/Kconfig:2@v7.3.10 -- decision Q-064 -- held: # CONFIG_INFINIBAND_ISER is not set
+switch # CONFIG_NFC is not set -- net/nfc/Kconfig:6@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_NFC is not set
+switch # CONFIG_IEEE802154 is not set -- net/ieee802154/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_IEEE802154 is not set
+switch # CONFIG_6LOWPAN is not set -- net/6lowpan/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_6LOWPAN is not set
+switch # CONFIG_PCCARD is not set -- drivers/pcmcia/Kconfig:6@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_PCCARD is not set
+switch # CONFIG_USB_NET_RNDIS_HOST is not set -- drivers/net/usb/Kconfig:399@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_NET_RNDIS_HOST is not set
+switch # CONFIG_APPLE_MFI_FASTCHARGE is not set -- drivers/usb/misc/Kconfig:159@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_APPLE_MFI_FASTCHARGE is not set
+switch # CONFIG_USB_DWC3 is not set -- drivers/usb/dwc3/Kconfig:3@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_DWC3 is not set
+switch # CONFIG_USBIP_CORE is not set -- drivers/usb/usbip/Kconfig:3@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USBIP_CORE is not set
+switch # CONFIG_IPMI_DEVICE_INTERFACE is not set -- drivers/char/ipmi/Kconfig:56@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_IPMI_DEVICE_INTERFACE is not set
+switch # CONFIG_DELL_WMI_SYSMAN is not set -- drivers/platform/x86/dell/Kconfig:265@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_DELL_WMI_SYSMAN is not set
+switch # CONFIG_THINKPAD_LMI is not set -- drivers/platform/x86/lenovo/Kconfig:212@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_THINKPAD_LMI is not set
+switch # CONFIG_HP_BIOSCFG is not set -- drivers/platform/x86/hp/Kconfig:65@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_HP_BIOSCFG is not set
+switch # CONFIG_USB_PULSE8_CEC is not set -- drivers/media/cec/usb/pulse8/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_PULSE8_CEC is not set
+switch # CONFIG_USB_RAINSHADOW_CEC is not set -- drivers/media/cec/usb/rainshadow/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_RAINSHADOW_CEC is not set
+switch # CONFIG_BT_HIDP is not set -- net/bluetooth/hidp/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_BT_HIDP is not set
+switch # CONFIG_BT_BNEP is not set -- net/bluetooth/bnep/Kconfig:2@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_BT_BNEP is not set
+switch CONFIG_DRM_VKMS=m -- drivers/gpu/drm/vkms/Kconfig:3@v7.3.10 -- row M24.16 -- held: CONFIG_DRM_VKMS=m
+switch CONFIG_USB_GADGET=m -- drivers/usb/gadget/Kconfig:17@v7.3.10 -- row M24.16 -- held: CONFIG_USB_GADGET=m
+switch CONFIG_USB_CONFIGFS=m -- drivers/usb/gadget/Kconfig:228@v7.3.10 -- row M24.16 -- held: CONFIG_USB_CONFIGFS=m
+switch CONFIG_USB_CONFIGFS_F_UVC=y -- drivers/usb/gadget/Kconfig:468@v7.3.10 -- row M24.16 -- held: CONFIG_USB_CONFIGFS_F_UVC=y
+switch CONFIG_USB_DUMMY_HCD=m -- drivers/usb/gadget/udc/Kconfig:428@v7.3.10 -- row M24.16 -- held: CONFIG_USB_DUMMY_HCD=m
+switch # CONFIG_USB_NET2280 is not set -- drivers/usb/gadget/udc/Kconfig:308@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_NET2280 is not set
+switch # CONFIG_USB_EG20T is not set -- drivers/usb/gadget/udc/Kconfig:347@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_EG20T is not set
+switch # CONFIG_USB_ETH is not set -- drivers/usb/gadget/legacy/Kconfig:115@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_ETH is not set
+switch # CONFIG_USB_GADGETFS is not set -- drivers/usb/gadget/legacy/Kconfig:206@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_GADGETFS is not set
+switch # CONFIG_USB_FUNCTIONFS is not set -- drivers/usb/gadget/legacy/Kconfig:218@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_FUNCTIONFS is not set
+switch # CONFIG_USB_MASS_STORAGE is not set -- drivers/usb/gadget/legacy/Kconfig:262@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_MASS_STORAGE is not set
+switch # CONFIG_USB_G_SERIAL is not set -- drivers/usb/gadget/legacy/Kconfig:291@v7.3.10 -- decision D-20261222-2254 -- held: # CONFIG_USB_G_SERIAL is not set
+environment SOURCE_DATE_EPOCH=1797684761
+environment PKG_CONFIG_LIBDIR=
+environment KCFLAGS=-march=x86-64-v3
+environment KBUILD_BUILD_TIMESTAMP=2026-12-19T12:52:41Z
+environment KBUILD_BUILD_USER=atomos
+environment KBUILD_BUILD_HOST=atomos
+lay the module certificate the key was given as /source/certs/atomos-release-modules.pem
+write /source/.config: the line's configuration debian-6.12.122-1-amd64.config (sha256 16df549cbe0ee7192599493a86ca7606994888e5c10f71285ad2def4d744c6f8), then:
+    CONFIG_SECURITY=y
+    CONFIG_SECURITYFS=y
+    CONFIG_SECURITY_LANDLOCK=y
+    CONFIG_SECURITY_LOCKDOWN_LSM=y
+    CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
+    # CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE is not set
+    CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
+    CONFIG_SECURITY_YAMA=y
+    CONFIG_SECURITY_APPARMOR=y
+    CONFIG_BPF_LSM=y
+    CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+    # CONFIG_SECURITY_SELINUX is not set
+    # CONFIG_SECURITY_TOMOYO is not set
+    # CONFIG_SECURITY_SMACK is not set
+    # CONFIG_SECURITY_LOADPIN is not set
+    # CONFIG_SECURITY_SAFESETID is not set
+    # CONFIG_SECURITY_IPE is not set
+    CONFIG_SECURITY_DMESG_RESTRICT=y
+    # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
+    CONFIG_PROC_MEM_NO_FORCE=y
+    # CONFIG_IA32_EMULATION is not set
+    # CONFIG_X86_X32_ABI is not set
+    # CONFIG_EFI_MIXED is not set
+    # CONFIG_KEXEC is not set
+    # CONFIG_KEXEC_FILE is not set
+    # CONFIG_CRASH_DUMP is not set
+    # CONFIG_HIBERNATION is not set
+    # CONFIG_DEVMEM is not set
+    # CONFIG_DEVPORT is not set
+    # CONFIG_PROC_KCORE is not set
+    # CONFIG_IO_URING is not set
+    # CONFIG_BLK_DEV_UBLK is not set
+    # CONFIG_MAGIC_SYSRQ is not set
+    # CONFIG_MODIFY_LDT_SYSCALL is not set
+    # CONFIG_X86_IOPL_IOPERM is not set
+    # CONFIG_BINFMT_MISC is not set
+    # CONFIG_LDISC_AUTOLOAD is not set
+    # CONFIG_MODULE_FORCE_LOAD is not set
+    # CONFIG_MODULE_FORCE_UNLOAD is not set
+    # CONFIG_FIREWIRE is not set
+    # CONFIG_CFI is not set
+    CONFIG_KSTACK_ERASE=y
+    CONFIG_ZERO_CALL_USED_REGS=y
+    CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+    CONFIG_INIT_ON_FREE_DEFAULT_ON=y
+    CONFIG_INIT_STACK_ALL_ZERO=y
+    CONFIG_KMALLOC_PARTITION_CACHES=y
+    CONFIG_HARDENED_USERCOPY=y
+    CONFIG_FORTIFY_SOURCE=y
+    CONFIG_LIST_HARDENED=y
+    CONFIG_BUG_ON_DATA_CORRUPTION=y
+    CONFIG_SLAB_FREELIST_RANDOM=y
+    CONFIG_SLAB_FREELIST_HARDENED=y
+    CONFIG_SLAB_BUCKETS=y
+    # CONFIG_SLAB_MERGE_DEFAULT is not set
+    CONFIG_SHUFFLE_PAGE_ALLOCATOR=y
+    CONFIG_STACKPROTECTOR_STRONG=y
+    CONFIG_VMAP_STACK=y
+    CONFIG_RANDOMIZE_KSTACK_OFFSET_DEFAULT=y
+    CONFIG_X86_KERNEL_IBT=y
+    CONFIG_X86_USER_SHADOW_STACK=y
+    CONFIG_MITIGATION_SLS=y
+    CONFIG_IOMMU_DEFAULT_DMA_STRICT=y
+    CONFIG_INTEL_IOMMU_DEFAULT_ON=y
+    CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+    CONFIG_BPF_JIT_ALWAYS_ON=y
+    CONFIG_DEBUG_WX=y
+    CONFIG_RANDSTRUCT_NONE=y
+    CONFIG_DEBUG_SG=y
+    CONFIG_DEBUG_NOTIFIERS=y
+    CONFIG_SCHED_CORE=y
+    CONFIG_ARCH_MMAP_RND_BITS=32
+    # CONFIG_BLK_DEV_FD is not set
+    # CONFIG_HWPOISON_INJECT is not set
+    # CONFIG_NOTIFIER_ERROR_INJECTION is not set
+    # CONFIG_MTD_SLRAM is not set
+    # CONFIG_MTD_PHRAM is not set
+    # CONFIG_SUNRPC_DEBUG is not set
+    # CONFIG_ACPI_TABLE_UPGRADE is not set
+    # CONFIG_EFI_CUSTOM_SSDT_OVERLAYS is not set
+    # CONFIG_LIVEPATCH is not set
+    # CONFIG_MMIOTRACE is not set
+    # CONFIG_XFS_SUPPORT_V4 is not set
+    CONFIG_MODULE_SIG=y
+    # CONFIG_MODULE_SIG_ALL is not set
+    CONFIG_MODULE_SIG_KEY=""
+    CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
+    # CONFIG_MODULE_SIG_SHA256 is not set
+    CONFIG_MODULE_SIG_SHA512=y
+    # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+    # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
+    # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
+    # CONFIG_MODULE_COMPRESS_XZ is not set
+    CONFIG_MODULE_COMPRESS_ZSTD=y
+    CONFIG_DEBUG_INFO_BTF=y
+    CONFIG_USER_NS=y
+    CONFIG_PID_NS=y
+    CONFIG_IPC_NS=y
+    CONFIG_UTS_NS=y
+    CONFIG_NET_NS=y
+    CONFIG_FUSE_FS=m
+    CONFIG_TUN=m
+    CONFIG_KVM_INTEL=m
+    CONFIG_KVM_AMD=m
+    CONFIG_VHOST_VSOCK=m
+    # CONFIG_CHECKPOINT_RESTORE is not set
+    CONFIG_PROC_CHILDREN=y
+    # CONFIG_MSEAL_SYSTEM_MAPPINGS is not set
+    CONFIG_EXFAT_FS=m
+    CONFIG_EXT4_FS=m
+    CONFIG_BTRFS_FS=m
+    CONFIG_NTFS3_FS=m
+    # CONFIG_NTFS_FS is not set
+    CONFIG_UDF_FS=m
+    CONFIG_ISO9660_FS=m
+    CONFIG_BLK_DEV_DM=y
+    CONFIG_DM_VERITY=y
+    CONFIG_SQUASHFS=y
+    CONFIG_OVERLAY_FS=y
+    CONFIG_FAT_FS=y
+    CONFIG_VFAT_FS=y
+    CONFIG_NLS_CODEPAGE_437=y
+    CONFIG_NLS_ASCII=y
+    CONFIG_EFIVAR_FS=y
+    CONFIG_NVME_CORE=y
+    CONFIG_BLK_DEV_NVME=y
+    CONFIG_ATA=y
+    CONFIG_SATA_AHCI=y
+    CONFIG_VIRTIO_BLK=y
+    CONFIG_ZRAM=y
+    CONFIG_DRM=y
+    CONFIG_DRM_PANIC=y
+    CONFIG_DRM_SIMPLEDRM=y
+    CONFIG_SYSFB_SIMPLEFB=y
+    CONFIG_TCP_CONG_BBR=m
+    CONFIG_NET_SCH_FQ=m
+    CONFIG_NET_SCH_CAKE=m
+    # CONFIG_IP_SCTP is not set
+    # CONFIG_RDS is not set
+    # CONFIG_TIPC is not set
+    # CONFIG_AF_KCM is not set
+    # CONFIG_SMC is not set
+    # CONFIG_LLC2 is not set
+    # CONFIG_AF_RXRPC is not set
+    # CONFIG_AFS_FS is not set
+    # CONFIG_CRAMFS is not set
+    # CONFIG_JFFS2_FS is not set
+    # CONFIG_HFS_FS is not set
+    # CONFIG_HFSPLUS_FS is not set
+    # CONFIG_GFS2_FS is not set
+    # CONFIG_ADFS_FS is not set
+    # CONFIG_AFFS_FS is not set
+    # CONFIG_BEFS_FS is not set
+    # CONFIG_BFS_FS is not set
+    # CONFIG_HPFS_FS is not set
+    # CONFIG_MINIX_FS is not set
+    # CONFIG_NILFS2_FS is not set
+    # CONFIG_OMFS_FS is not set
+    # CONFIG_QNX4FS_FS is not set
+    # CONFIG_QNX6FS_FS is not set
+    # CONFIG_ROMFS_FS is not set
+    # CONFIG_UFS_FS is not set
+    # CONFIG_VIDEO_VIVID is not set
+    # CONFIG_SCSI_ISCSI_ATTRS is not set
+    # CONFIG_ISCSI_TCP is not set
+    # CONFIG_SCSI_CXGB3_ISCSI is not set
+    # CONFIG_SCSI_CXGB4_ISCSI is not set
+    # CONFIG_SCSI_BNX2_ISCSI is not set
+    # CONFIG_BE2ISCSI is not set
+    # CONFIG_SCSI_QLA_ISCSI is not set
+    # CONFIG_QEDI is not set
+    # CONFIG_INFINIBAND_ISER is not set
+    # CONFIG_NFC is not set
+    # CONFIG_IEEE802154 is not set
+    # CONFIG_6LOWPAN is not set
+    # CONFIG_PCCARD is not set
+    # CONFIG_USB_NET_RNDIS_HOST is not set
+    # CONFIG_APPLE_MFI_FASTCHARGE is not set
+    # CONFIG_USB_DWC3 is not set
+    # CONFIG_USBIP_CORE is not set
+    # CONFIG_IPMI_DEVICE_INTERFACE is not set
+    # CONFIG_DELL_WMI_SYSMAN is not set
+    # CONFIG_THINKPAD_LMI is not set
+    # CONFIG_HP_BIOSCFG is not set
+    # CONFIG_USB_PULSE8_CEC is not set
+    # CONFIG_USB_RAINSHADOW_CEC is not set
+    # CONFIG_BT_HIDP is not set
+    # CONFIG_BT_BNEP is not set
+    CONFIG_DRM_VKMS=m
+    CONFIG_USB_GADGET=m
+    CONFIG_USB_CONFIGFS=m
+    CONFIG_USB_CONFIGFS_F_UVC=y
+    CONFIG_USB_DUMMY_HCD=m
+    # CONFIG_USB_NET2280 is not set
+    # CONFIG_USB_EG20T is not set
+    # CONFIG_USB_ETH is not set
+    # CONFIG_USB_GADGETFS is not set
+    # CONFIG_USB_FUNCTIONFS is not set
+    # CONFIG_USB_MASS_STORAGE is not set
+    # CONFIG_USB_G_SERIAL is not set
+run in /source: make ARCH=x86_64 LLVM=1 olddefconfig
+hold /source/.config, the kernel's .config, to the switches asked, and keep what it took as /effective/switches:
+    CONFIG_SECURITY=y
+    CONFIG_SECURITYFS=y
+    CONFIG_SECURITY_LANDLOCK=y
+    CONFIG_SECURITY_LOCKDOWN_LSM=y
+    CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
+    # CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE is not set
+    CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
+    CONFIG_SECURITY_YAMA=y
+    CONFIG_SECURITY_APPARMOR=y
+    CONFIG_BPF_LSM=y
+    CONFIG_LSM="landlock,lockdown,yama,apparmor,bpf"
+    # CONFIG_SECURITY_SELINUX is not set
+    # CONFIG_SECURITY_TOMOYO is not set
+    # CONFIG_SECURITY_SMACK is not set
+    # CONFIG_SECURITY_LOADPIN is not set
+    # CONFIG_SECURITY_SAFESETID is not set
+    # CONFIG_SECURITY_IPE is not set
+    CONFIG_SECURITY_DMESG_RESTRICT=y
+    # CONFIG_PROC_MEM_ALWAYS_FORCE is not set
+    CONFIG_PROC_MEM_NO_FORCE=y
+    # CONFIG_IA32_EMULATION is not set
+    # CONFIG_X86_X32_ABI is not set
+    # CONFIG_EFI_MIXED is not set
+    # CONFIG_KEXEC is not set
+    # CONFIG_KEXEC_FILE is not set
+    # CONFIG_CRASH_DUMP is not set
+    # CONFIG_HIBERNATION is not set
+    # CONFIG_DEVMEM is not set
+    # CONFIG_DEVPORT is not set
+    # CONFIG_PROC_KCORE is not set
+    # CONFIG_IO_URING is not set
+    # CONFIG_BLK_DEV_UBLK is not set
+    # CONFIG_MAGIC_SYSRQ is not set
+    # CONFIG_MODIFY_LDT_SYSCALL is not set
+    # CONFIG_X86_IOPL_IOPERM is not set
+    # CONFIG_BINFMT_MISC is not set
+    # CONFIG_LDISC_AUTOLOAD is not set
+    # CONFIG_MODULE_FORCE_LOAD is not set
+    # CONFIG_MODULE_FORCE_UNLOAD is not set
+    # CONFIG_FIREWIRE is not set
+    # CONFIG_CFI is not set
+    CONFIG_KSTACK_ERASE=y
+    CONFIG_ZERO_CALL_USED_REGS=y
+    CONFIG_INIT_ON_ALLOC_DEFAULT_ON=y
+    CONFIG_INIT_ON_FREE_DEFAULT_ON=y
+    CONFIG_INIT_STACK_ALL_ZERO=y
+    CONFIG_KMALLOC_PARTITION_CACHES=y
+    CONFIG_HARDENED_USERCOPY=y
+    CONFIG_FORTIFY_SOURCE=y
+    CONFIG_LIST_HARDENED=y
+    CONFIG_BUG_ON_DATA_CORRUPTION=y
+    CONFIG_SLAB_FREELIST_RANDOM=y
+    CONFIG_SLAB_FREELIST_HARDENED=y
+    CONFIG_SLAB_BUCKETS=y
+    # CONFIG_SLAB_MERGE_DEFAULT is not set
+    CONFIG_SHUFFLE_PAGE_ALLOCATOR=y
+    CONFIG_STACKPROTECTOR_STRONG=y
+    CONFIG_VMAP_STACK=y
+    CONFIG_RANDOMIZE_KSTACK_OFFSET_DEFAULT=y
+    CONFIG_X86_KERNEL_IBT=y
+    CONFIG_X86_USER_SHADOW_STACK=y
+    CONFIG_MITIGATION_SLS=y
+    CONFIG_IOMMU_DEFAULT_DMA_STRICT=y
+    CONFIG_INTEL_IOMMU_DEFAULT_ON=y
+    CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+    CONFIG_BPF_JIT_ALWAYS_ON=y
+    CONFIG_DEBUG_WX=y
+    CONFIG_RANDSTRUCT_NONE=y
+    CONFIG_DEBUG_SG=y
+    CONFIG_DEBUG_NOTIFIERS=y
+    CONFIG_SCHED_CORE=y
+    CONFIG_ARCH_MMAP_RND_BITS=32
+    # CONFIG_BLK_DEV_FD is not set
+    # CONFIG_HWPOISON_INJECT is not set
+    # CONFIG_NOTIFIER_ERROR_INJECTION is not set
+    # CONFIG_MTD_SLRAM is not set
+    # CONFIG_MTD_PHRAM is not set
+    # CONFIG_SUNRPC_DEBUG is not set
+    # CONFIG_ACPI_TABLE_UPGRADE is not set
+    # CONFIG_EFI_CUSTOM_SSDT_OVERLAYS is not set
+    # CONFIG_LIVEPATCH is not set
+    # CONFIG_MMIOTRACE is not set
+    # CONFIG_XFS_SUPPORT_V4 is not set
+    CONFIG_MODULE_SIG=y
+    # CONFIG_MODULE_SIG_ALL is not set
+    CONFIG_MODULE_SIG_KEY=""
+    CONFIG_SYSTEM_TRUSTED_KEYS="certs/atomos-release-modules.pem"
+    # CONFIG_MODULE_SIG_SHA256 is not set
+    CONFIG_MODULE_SIG_SHA512=y
+    # CONFIG_INTEGRITY_PLATFORM_KEYRING is not set
+    # CONFIG_INTEGRITY_MACHINE_KEYRING is not set
+    # CONFIG_SECONDARY_TRUSTED_KEYRING is not set
+    # CONFIG_MODULE_COMPRESS_XZ is not set
+    CONFIG_MODULE_COMPRESS_ZSTD=y
+    CONFIG_DEBUG_INFO_BTF=y
+    CONFIG_USER_NS=y
+    CONFIG_PID_NS=y
+    CONFIG_IPC_NS=y
+    CONFIG_UTS_NS=y
+    CONFIG_NET_NS=y
+    CONFIG_FUSE_FS=m
+    CONFIG_TUN=m
+    CONFIG_KVM_INTEL=m
+    CONFIG_KVM_AMD=m
+    CONFIG_VHOST_VSOCK=m
+    # CONFIG_CHECKPOINT_RESTORE is not set
+    CONFIG_PROC_CHILDREN=y
+    # CONFIG_MSEAL_SYSTEM_MAPPINGS is not set
+    CONFIG_EXFAT_FS=m
+    CONFIG_EXT4_FS=m
+    CONFIG_BTRFS_FS=m
+    CONFIG_NTFS3_FS=m
+    # CONFIG_NTFS_FS is not set
+    CONFIG_UDF_FS=m
+    CONFIG_ISO9660_FS=m
+    CONFIG_BLK_DEV_DM=y
+    CONFIG_DM_VERITY=y
+    CONFIG_SQUASHFS=y
+    CONFIG_OVERLAY_FS=y
+    CONFIG_FAT_FS=y
+    CONFIG_VFAT_FS=y
+    CONFIG_NLS_CODEPAGE_437=y
+    CONFIG_NLS_ASCII=y
+    CONFIG_EFIVAR_FS=y
+    CONFIG_NVME_CORE=y
+    CONFIG_BLK_DEV_NVME=y
+    CONFIG_ATA=y
+    CONFIG_SATA_AHCI=y
+    CONFIG_VIRTIO_BLK=y
+    CONFIG_ZRAM=y
+    CONFIG_DRM=y
+    CONFIG_DRM_PANIC=y
+    CONFIG_DRM_SIMPLEDRM=y
+    CONFIG_SYSFB_SIMPLEFB=y
+    CONFIG_TCP_CONG_BBR=m
+    CONFIG_NET_SCH_FQ=m
+    CONFIG_NET_SCH_CAKE=m
+    # CONFIG_IP_SCTP is not set
+    # CONFIG_RDS is not set
+    # CONFIG_TIPC is not set
+    # CONFIG_AF_KCM is not set
+    # CONFIG_SMC is not set
+    # CONFIG_LLC2 is not set
+    # CONFIG_AF_RXRPC is not set
+    # CONFIG_AFS_FS is not set
+    # CONFIG_CRAMFS is not set
+    # CONFIG_JFFS2_FS is not set
+    # CONFIG_HFS_FS is not set
+    # CONFIG_HFSPLUS_FS is not set
+    # CONFIG_GFS2_FS is not set
+    # CONFIG_ADFS_FS is not set
+    # CONFIG_AFFS_FS is not set
+    # CONFIG_BEFS_FS is not set
+    # CONFIG_BFS_FS is not set
+    # CONFIG_HPFS_FS is not set
+    # CONFIG_MINIX_FS is not set
+    # CONFIG_NILFS2_FS is not set
+    # CONFIG_OMFS_FS is not set
+    # CONFIG_QNX4FS_FS is not set
+    # CONFIG_QNX6FS_FS is not set
+    # CONFIG_ROMFS_FS is not set
+    # CONFIG_UFS_FS is not set
+    # CONFIG_VIDEO_VIVID is not set
+    # CONFIG_SCSI_ISCSI_ATTRS is not set
+    # CONFIG_ISCSI_TCP is not set
+    # CONFIG_SCSI_CXGB3_ISCSI is not set
+    # CONFIG_SCSI_CXGB4_ISCSI is not set
+    # CONFIG_SCSI_BNX2_ISCSI is not set
+    # CONFIG_BE2ISCSI is not set
+    # CONFIG_SCSI_QLA_ISCSI is not set
+    # CONFIG_QEDI is not set
+    # CONFIG_INFINIBAND_ISER is not set
+    # CONFIG_NFC is not set
+    # CONFIG_IEEE802154 is not set
+    # CONFIG_6LOWPAN is not set
+    # CONFIG_PCCARD is not set
+    # CONFIG_USB_NET_RNDIS_HOST is not set
+    # CONFIG_APPLE_MFI_FASTCHARGE is not set
+    # CONFIG_USB_DWC3 is not set
+    # CONFIG_USBIP_CORE is not set
+    # CONFIG_IPMI_DEVICE_INTERFACE is not set
+    # CONFIG_DELL_WMI_SYSMAN is not set
+    # CONFIG_THINKPAD_LMI is not set
+    # CONFIG_HP_BIOSCFG is not set
+    # CONFIG_USB_PULSE8_CEC is not set
+    # CONFIG_USB_RAINSHADOW_CEC is not set
+    # CONFIG_BT_HIDP is not set
+    # CONFIG_BT_BNEP is not set
+    CONFIG_DRM_VKMS=m
+    CONFIG_USB_GADGET=m
+    CONFIG_USB_CONFIGFS=m
+    CONFIG_USB_CONFIGFS_F_UVC=y
+    CONFIG_USB_DUMMY_HCD=m
+    # CONFIG_USB_NET2280 is not set
+    # CONFIG_USB_EG20T is not set
+    # CONFIG_USB_ETH is not set
+    # CONFIG_USB_GADGETFS is not set
+    # CONFIG_USB_FUNCTIONFS is not set
+    # CONFIG_USB_MASS_STORAGE is not set
+    # CONFIG_USB_G_SERIAL is not set
+run in /source: make ARCH=x86_64 LLVM=1
+run in /source: make ARCH=x86_64 LLVM=1 modules_install INSTALL_MOD_PATH=/destination/usr INSTALL_MOD_STRIP=1
+run in /destination/usr/lib/modules/7.3.10: mkdir -p /destination/usr/lib/kernel-test-modules/7.3.10/kernel/drivers/gpu/drm /destination/usr/lib/kernel-test-modules/7.3.10/kernel/drivers/usb
+run in /destination/usr/lib/modules/7.3.10: mv kernel/drivers/gpu/drm/vkms /destination/usr/lib/kernel-test-modules/7.3.10/kernel/drivers/gpu/drm/vkms
+run in /destination/usr/lib/modules/7.3.10: mv kernel/drivers/usb/gadget /destination/usr/lib/kernel-test-modules/7.3.10/kernel/drivers/usb/gadget
+run in /source: depmod -ae -F System.map -b /destination/usr 7.3.10
+install /source/arch/x86/boot/bzImage as /destination/usr/lib/modules/7.3.10/vmlinuz 0644
+output runtime file /usr/lib/modules/7.3.10/vmlinuz 0644
+output runtime directory /usr/lib/modules/7.3.10/kernel
+output runtime file /usr/lib/modules/7.3.10/modules.alias 0644
+output runtime file /usr/lib/modules/7.3.10/modules.alias.bin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.builtin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.builtin.alias.bin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.builtin.bin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.builtin.modinfo 0644
+output runtime file /usr/lib/modules/7.3.10/modules.dep 0644
+output runtime file /usr/lib/modules/7.3.10/modules.dep.bin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.devname 0644
+output runtime file /usr/lib/modules/7.3.10/modules.softdep 0644
+output runtime file /usr/lib/modules/7.3.10/modules.symbols 0644
+output runtime file /usr/lib/modules/7.3.10/modules.symbols.bin 0644
+output runtime file /usr/lib/modules/7.3.10/modules.weakdep 0644
+output left out /usr/lib/modules/7.3.10/build
+output left out /usr/lib/kernel-test-modules
+output left out /usr/lib/modules/7.3.10/modules.order
+effective /effective/switches read from /source/.config, the kernel's .config
 == lz4 1.11.1 (v1.11.1, makefile build, check: make in tests test-lz4-essentials, with the build's variables)
 switch BUILD_SHARED=yes -- lib/Makefile:46,209-211,224-225,312-324@v1.11.1 lib/README.md:151@v1.11.1 -- row M24.18 -- held: BUILD_SHARED yes
 switch BUILD_STATIC=no -- lib/Makefile:47,153-157,177-179,296-311@v1.11.1 lib/README.md:152@v1.11.1 -- row M24.18 -- held: BUILD_STATIC no

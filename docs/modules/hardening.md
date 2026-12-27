@@ -413,8 +413,11 @@ part of it:
   replace it ([module loading stays open](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose),
   [Q-064](../QUESTIONS.md)).
 - **What looks like a protocol and is also hardware stays loadable**: CAN, ATM,
-  802.15.4 with `6lowpan`, NFC, Phonet, L2TP and `qrtr`. Blocking them is the
-  silent hardware failure §12 rules out ([Q-074](../QUESTIONS.md)).
+  Phonet, L2TP and `qrtr`. Blocking them is the silent hardware failure §12
+  rules out ([Q-074](../QUESTIONS.md)). NFC and 802.15.4 with `6lowpan` are
+  the exception the owner's blocklist makes (B7, D-20261222-2254): no atomos
+  machine has their hardware, and the line's kernel does not build them
+  (roadmap M24.13).
 - **What the machine itself needs stays loadable**: `squashfs`, because the
   image is one; `overlay` and `loop`, which mount it; `llc`, which the bridge's
   spanning tree needs; `bridge` and `8021q`; and `thunderbolt`, because docks and

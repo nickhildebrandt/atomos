@@ -67,18 +67,22 @@
 //! ```
 //! use std::collections::BTreeMap;
 //!
-//! use atomos_recipe::key::{Compilers, Environment, Given};
+//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::line::{self, BASE};
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
 //! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! // A kernel trusts the certificate its modules are signed for: the
+//! // release's, issued by its signer; here a test's.
+//! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
 //! let given = Given {
 //!     protocol: &[0; 32],
 //!     environment: &environment,
 //!     compilers: &compilers,
 //!     inputs: &BTreeMap::new(),
+//!     module_certificate: Some(&certificate),
 //! };
 //! for recipe in line::recipes()? {
 //!     // Every command and variable of its build, before anything runs.
@@ -365,6 +369,31 @@ pub enum Refused {
     /// from itself -- each cycle by its way round, edge by edge.
     #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
     Cyclic(Vec<String>),
+    /// A kernel recipe's configuration is not the one the line carries
+    /// under its file's name: its name is no file's of the line's
+    /// configurations, or the file carried there has another SHA-256 than
+    /// the recipe's.
+    #[error("{name}: the configuration {file} {why}")]
+    Configuration {
+        /// The recipe's file.
+        name: String,
+        /// The configuration's file, as the recipe names it.
+        file: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+    /// A kernel recipe's configuration that cannot be read from the
+    /// line's data.
+    #[error("{name}: the configuration {file} cannot be read from the line's data")]
+    ConfigurationUnread {
+        /// The recipe's file.
+        name: String,
+        /// The configuration's file, as the recipe names it.
+        file: String,
+        /// Why.
+        #[source]
+        error: std::io::Error,
+    },
 }
 
 /// The recipe `text`, from the file named `name`.
