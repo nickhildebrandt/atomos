@@ -264,6 +264,11 @@ impl Owner {
         assert_eq!(owned.get::<(u32,)>(), Some((1,)), "{name} is another's");
     }
 
+    /// The methods it was asked, in order.
+    pub(crate) fn methods(&self) -> Vec<String> {
+        self.asked().into_iter().map(|(method, _)| method).collect()
+    }
+
     /// The methods it was asked, with their parameters, in order.
     pub(crate) fn asked(&self) -> Vec<(String, glib::Variant)> {
         self.asked
@@ -801,6 +806,14 @@ fn action_of(widget: &gtk::Widget) -> Option<String> {
         .map(String::from)
 }
 
+/// The control of `menu` that runs `action`.
+fn control_of(menu: &QuickSettingsMenu, action: &str) -> gtk::Widget {
+    descendants(menu.upcast_ref())
+        .into_iter()
+        .find(|widget| action_of(widget).as_deref() == Some(action))
+        .unwrap_or_else(|| panic!("no control of the menu runs {action}"))
+}
+
 /// The button that opens `item`'s submenu in `menu`.
 fn opener(menu: &QuickSettingsMenu, item: Item) -> gtk::ToggleButton {
     let (opener, _) = menu
@@ -995,14 +1008,7 @@ fn the_brightness_is_the_settings_daemon_s() {
         holder,
         "the slider never taken out of the grid as it moves"
     );
-    let methods: Vec<String> = owners
-        .power
-        .0
-        .asked()
-        .into_iter()
-        .map(|(method, _)| method)
-        .collect();
-    assert_eq!(methods, ["StepUp", "StepDown"]);
+    assert_eq!(owners.power.0.methods(), ["StepUp", "StepDown"]);
     // A signal of another shape publishes nothing; one naming the battery
     // alone keeps the brightness.
     owners
@@ -1646,10 +1652,7 @@ fn do_not_disturb_follows_the_shell_s_name() {
     until_undrained("the name back", || model.notifications_reached());
     // A word of another shape: Do Not Disturb not known, its toggle not
     // to be used, until the daemon's next word.
-    let toggle = descendants(menu.upcast_ref())
-        .into_iter()
-        .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
-        .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
+    let toggle = control_of(&menu, DO_NOT_DISTURB);
     assert!(toggle.is_sensitive());
     state_changed(&owners.notifications.0, &(true,).to_variant());
     until_undrained("not known", || !model.notifications_reached());
@@ -1811,16 +1814,8 @@ fn the_menu_by_keyboard_alone() {
         .cloned()
         .collect();
     let opener = self::opener(&menu, Item::System);
-    let do_not_disturb = controls
-        .iter()
-        .find(|widget| action_of(widget).as_deref() == Some(DO_NOT_DISTURB))
-        .cloned()
-        .unwrap_or_else(|| panic!("no Do Not Disturb toggle"));
-    let keep_awake = controls
-        .iter()
-        .find(|widget| action_of(widget).as_deref() == Some(KEEP_AWAKE))
-        .cloned()
-        .unwrap_or_else(|| panic!("no keep-awake toggle"));
+    let do_not_disturb = control_of(&menu, DO_NOT_DISTURB);
+    let keep_awake = control_of(&menu, KEEP_AWAKE);
     let chain = [
         settings_buttons[0].clone(),
         settings_buttons[1].clone(),

@@ -2112,7 +2112,7 @@ mod tests {
         }
         assert_eq!(kept.0.len(), 1);
         let entry = &kept.0[0];
-        assert!(entry.starts_with("PRIORITY=6\nSYSLOG_IDENTIFIER=atomos-compositor\n"));
+        assert!(entry.starts_with("SYSLOG_IDENTIFIER=atomos-compositor\nPRIORITY=6\n"));
         assert!(entry.contains(&format!("MESSAGE_ID={}\n", FRAMES_PRESENTED.id())));
         assert!(entry.contains("\nATOMOS_OUTPUT=eDP-1\nATOMOS_PERIOD_US=1000000\n"));
         assert!(entry.ends_with("no drop\n"), "{entry}");
