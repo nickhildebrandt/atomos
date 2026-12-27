@@ -35,7 +35,7 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 [dependencies]
 # LZWDecode, FlateDecode and BrotliDecode (the PDF Association's extension
 # of 2026): the one decoder of every compressed stream of atomos, each
-# held to its bounds (C-FORMATS-1, decision 0254).
+# held to its bounds (C-TECHNOLOGIES-1, decision 0254).
 atomos-archive-decoder = { features = ["brotli", "deflate", "lzw"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
@@ -48,7 +48,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # The zlib streams the tests write, by the one encoder of every compressed
-# stream of atomos (C-FORMATS-1).
+# stream of atomos (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # An error the parse gate meets said whole, its causes under it (§5d rule
 # 39).
