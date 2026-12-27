@@ -2495,6 +2495,7 @@ dependencies = [
 name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-namespace",
  "atomos-secret",
  "atomos-syscall",

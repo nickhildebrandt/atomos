@@ -164,3 +164,30 @@ pub enum Error {
     #[error("the group gave what is no events")]
     Malformed(#[source] fanotify::Malformed),
 }
+
+impl atomos_error::Sided for Error {
+    /// As the feed's service sees it. The peer's: what it asked and was
+    /// refused or not answered, what it sent that is no message, and that
+    /// it went or stayed silent -- and, read on the person's side, what the
+    /// service answered that is no grant or no frame, and that it ended the
+    /// feed. The service's own: its connection not taken or its caller not
+    /// named, its mount table not read, its capabilities not shed, the
+    /// kernel's refusal of a step of its own -- the mark among them (the
+    /// [`grant::Refusal`]'s side) -- and a group that gave what is no
+    /// events.
+    fn side(&self) -> atomos_error::Side {
+        use atomos_error::Side;
+        match self {
+            Self::Varlink(error) => error.side(),
+            Self::Refused(refusal) => refusal.side(),
+            Self::Framing(error) => Side::of_stream(error),
+            Self::Called { .. } | Self::Answer | Self::Frame { .. } | Self::Ended => Side::Peer,
+            Self::Caller(_)
+            | Self::Unreachable { .. }
+            | Self::Mounts(_)
+            | Self::Shed(_)
+            | Self::Exchange(_)
+            | Self::Malformed(_) => Side::Own,
+        }
+    }
+}

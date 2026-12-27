@@ -6,7 +6,8 @@
 //! and followed by the service's own marks, and a file made in the home
 //! after the walk found by the shell's search, asked on the person's
 //! session bus as the shell asks it once the service says its index caught
-//! up with the home.
+//! up with the home; and what any person sends the feed's socket answered,
+//! each instance it started ending successfully (roadmap M22.627).
 
 #![expect(
     clippy::print_stdout,
@@ -92,4 +93,72 @@ pub(crate) fn a_file_made_in_the_home_is_found_by_the_shell_s_search(desktop: &D
         "not found once the index caught up: {found}\n{}",
         desktop.journal(SERVICE)
     );
+}
+
+/// The feed's socket, which every account may connect to.
+const FEED: &str = "/run/atomos-search-feed/de.ts13.atomos.SearchFeed";
+
+/// The claim: what any person may send the feed's socket -- a grant with
+/// no home, a method it does not serve, a question of what it is with the
+/// connection ended after it -- is answered, said to the journal at notice
+/// with its reason, and each instance it started ends successfully: an
+/// instance fails only for a fault of its own (CONTRIBUTING §6, "A peer's
+/// fault never fails the instance of its connection"; roadmap M22.627), so
+/// that no person can fail `systemd-boot-check-no-failures`, and with it a
+/// version's trial. Until 2026-12-27 each of these failed its instance,
+/// and a desktop's trial fell back (QA's effect run of W,
+/// `clocked::a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock`).
+/// Each instance is found by its line and held to systemd's own word on
+/// its end, which comes after its process has ended.
+pub(crate) fn what_anybody_sends_the_feed_ends_each_of_its_instances_successfully(
+    desktop: &Desktop,
+) {
+    let since = desktop.as_root("date +%s");
+    let since = since.trim();
+    let sent = desktop.as_ada(&format!(
+        "varlinkctl call {FEED} de.ts13.atomos.SearchFeed.Grant '{{}}' 2>&1; echo \"grant $?\"; \
+         varlinkctl call {FEED} de.ts13.atomos.SearchFeed.Watch '{{}}' 2>&1; echo \"watch $?\"; \
+         varlinkctl info {FEED} >/dev/null 2>&1; echo \"info $?\""
+    ));
+    println!("search: what ada sent the feed:\n{sent}");
+    assert!(
+        sent.contains("de.ts13.atomos.SearchFeed.NoHome")
+            && sent.contains("org.varlink.service.MethodNotFound")
+            && sent.contains("info 0"),
+        "not answered as a peer is: {sent}"
+    );
+    for said in [
+        "the feed was refused: the call passed 0 descriptors",
+        "the peer called de.ts13.atomos.SearchFeed.Watch",
+        "the Varlink exchange failed: the peer ended the connection",
+    ] {
+        // The instance's line, with its unit's name in place of the
+        // program's (`with-unit`).
+        let line = desktop.line_of(
+            &format!("-t atomos-search-feed -p notice..notice --since @{since} -o with-unit"),
+            |line| line.contains(said),
+            Timeout::Answer.duration(),
+        );
+        let unit = line
+            .split_whitespace()
+            .find_map(|word| {
+                let at = word.find("atomos-search-feed@")?;
+                let rest = &word[at..];
+                Some(&rest[..rest.find(".service")? + ".service".len()])
+            })
+            .unwrap_or_else(|| panic!("no instance named in {line:?}"));
+        let ended = desktop.line_of(
+            &format!("_PID=1 UNIT={unit}"),
+            |line| line.contains("Deactivated successfully") || line.contains("Failed with result"),
+            Timeout::Answer.duration(),
+        );
+        println!("search: {line}\nsearch: {ended}");
+        assert!(
+            ended.contains(&format!("{unit}: Deactivated successfully.")),
+            "an instance of the feed did not end successfully for what its peer sent: {ended}\n{}",
+            desktop.journal(&format!(
+                "-o with-unit _PID=1 UNIT={unit} + _SYSTEMD_UNIT={unit}"
+            ))
+        );
+    }
 }

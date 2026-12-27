@@ -35,7 +35,11 @@ error Part (root: string)
 error NotAHome (kind: string, origin: string)
 # The mount's place is another directory than the one passed.
 error Elsewhere (point: string)
+# The kernel would not tell what was passed, by its error's number: its
+# file system refused to say, or is gone.
+error Unexamined (errno: int)
 # The service could not read its mount table.
 error MountsUnreadable ()
-# The kernel refused to tell or to mark, by its error's number.
+# The kernel refused the service a step of its own -- to open a mount's
+# place, or to make or mark the group -- by its error's number.
 error Kernel (errno: int)

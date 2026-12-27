@@ -15,6 +15,8 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
+use atomos_error::{Side, Sided as _};
+use atomos_journal::{Priority, per_connection};
 use atomos_search_feed::client::requested;
 use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::{DESCRIPTION, Error, GRANT, INTERFACE, LIMIT, PATIENCE};
@@ -68,6 +70,7 @@ fn the_interface_describes_its_method_and_every_refusal() {
             origin: "/dev/sdb1".into(),
         },
         Refusal::Elsewhere { point: "/".into() },
+        Refusal::Unexamined(atomos_syscall_process::Errno::NOTCONN),
         Refusal::MountsUnreadable,
         Refusal::Kernel(atomos_syscall_process::Errno::PERM),
     ] {
@@ -134,6 +137,7 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
         matches!(&ended, Error::Called { method } if method == "de.ts13.atomos.SearchFeed.Watch"),
         "{ended:?}"
     );
+    assert_eq!(ended.side(), Side::Peer);
     // So does an interface it does not serve.
     fs::remove_file(&path).expect("removed");
     let (path, served) = service(place.path(), Ok(Vec::new()));
@@ -178,6 +182,7 @@ fn a_grant_without_one_home_or_without_the_upgrade_is_refused_by_name() {
             matches!(&ended, Error::Refused(why) if *why == refusal),
             "{ended:?}"
         );
+        assert_eq!(ended.side(), Side::Peer, "{ended:?}");
         fs::remove_file(&path).expect("removed");
     }
 }
@@ -197,6 +202,9 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
         matches!(ended, Error::Refused(Refusal::NoMountRoot)),
         "{ended:?}"
     );
+    // The peer's: the instance ends with success, its unit not failed.
+    assert_eq!(ended.side(), Side::Peer);
+    assert_eq!(per_connection::ended(&ended), (Priority::Notice, 0));
     // A table that cannot be read is said so, and why to the journal.
     fs::remove_file(&path).expect("removed");
     let unread = atomos_mounts::read(b"no table\n").expect_err("no table");
@@ -208,6 +216,12 @@ fn a_home_refused_is_said_to_the_session_by_its_name() {
     );
     let ended = served.join().expect("served").expect_err("refused");
     assert!(matches!(ended, Error::Mounts(_)), "{ended:?}");
+    // The service's own: the instance fails.
+    assert_eq!(ended.side(), Side::Own);
+    assert_eq!(
+        per_connection::ended(&ended),
+        (Priority::Error, per_connection::FAILED)
+    );
 }
 
 #[test]
@@ -225,6 +239,7 @@ fn a_peer_that_sends_no_call_or_none_at_all_is_not_served() {
         ),
         "{ended:?}"
     );
+    assert_eq!(ended.side(), Side::Peer);
     fs::remove_file(&path).expect("removed");
     let (path, served) = service(place.path(), Ok(Vec::new()));
     drop(UnixStream::connect(&path).expect("connected"));
@@ -233,6 +248,7 @@ fn a_peer_that_sends_no_call_or_none_at_all_is_not_served() {
         matches!(ended, Error::Varlink(connection::Error::Ended)),
         "{ended:?}"
     );
+    assert_eq!(ended.side(), Side::Peer);
 }
 
 #[test]
@@ -383,4 +399,87 @@ fn every_interface_atomos_serves_is_named_within_its_namespace_at_its_socket() {
         "/run/atomos-search-feed/de.ts13.atomos.SearchFeed"
     );
     assert_eq!(atomos_search_feed::GRANT, "de.ts13.atomos.SearchFeed.Grant");
+}
+
+// Requirement: what any person may cause never fails the feed's unit; a
+// fault of the service's own does (CONTRIBUTING §6). Technique: every
+// refusal and every error of the exchange, each with the side it is.
+// Oracle: decision 0205 point 6 -- a home that is not the person's own
+// home dataset is refused, by design, to whoever asks.
+#[test]
+fn a_refusal_of_what_was_asked_is_the_peer_s_and_a_step_of_the_service_s_own_is_its_own() {
+    let errno = atomos_syscall_process::Errno::PERM;
+    for (refusal, side) in [
+        (Refusal::NoHome { passed: 2 }, Side::Peer),
+        (Refusal::ExpectedUpgrade, Side::Peer),
+        (Refusal::NoDirectory, Side::Peer),
+        (Refusal::Foreign { owner: 0, peer: 1 }, Side::Peer),
+        (Refusal::NoMountRoot, Side::Peer),
+        (
+            Refusal::Unmounted {
+                device: "0:0".to_owned(),
+            },
+            Side::Peer,
+        ),
+        (Refusal::Part { root: "/@".into() }, Side::Peer),
+        (
+            Refusal::NotAHome {
+                kind: "vfat".into(),
+                origin: "/dev/sdb1".into(),
+            },
+            Side::Peer,
+        ),
+        (Refusal::Elsewhere { point: "/".into() }, Side::Peer),
+        (Refusal::Unexamined(errno), Side::Peer),
+        (
+            Refusal::Other {
+                error: "org.varlink.service.PermissionDenied".into(),
+            },
+            Side::Peer,
+        ),
+        (Refusal::MountsUnreadable, Side::Own),
+        (Refusal::Kernel(errno), Side::Own),
+    ] {
+        assert_eq!(refusal.side(), side, "{refusal:?}");
+        assert_eq!(Error::Refused(refusal.clone()).side(), side, "{refusal:?}");
+    }
+    let broken = || std::io::Error::from(std::io::ErrorKind::BrokenPipe);
+    for (error, side) in [
+        (
+            Error::Called {
+                method: "a.b.C".into(),
+            },
+            Side::Peer,
+        ),
+        (Error::Answer, Side::Peer),
+        (Error::Frame { length: usize::MAX }, Side::Peer),
+        (Error::Ended, Side::Peer),
+        (Error::Framing(broken()), Side::Peer),
+        (
+            Error::Varlink(connection::Error::TimedOut(PATIENCE)),
+            Side::Peer,
+        ),
+        (
+            Error::Framing(std::io::Error::from(std::io::ErrorKind::OutOfMemory)),
+            Side::Own,
+        ),
+        (Error::Varlink(connection::Error::Socket(errno)), Side::Own),
+        (Error::Shed(errno), Side::Own),
+        (Error::Exchange(errno), Side::Own),
+        (
+            Error::Malformed(
+                atomos_syscall::fs::fanotify::without_pids(&mut [1, 2, 3]).expect_err("no event"),
+            ),
+            Side::Own,
+        ),
+        (
+            Error::Unreachable {
+                path: "/run/none".into(),
+                source: connection::Error::Ended,
+            },
+            Side::Own,
+        ),
+    ] {
+        assert_eq!(error.side(), side, "{}", atomos_error::said(&error));
+    }
 }

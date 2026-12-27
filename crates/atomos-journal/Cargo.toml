@@ -16,7 +16,8 @@ kind = "own"
 
 [dependencies]
 # An error said whole (§5d rule 39), in a leaf of its own since decision
-# 0200 and re-exported here, where every program finds it.
+# 0200; and on whose side an error of a connection lies, which
+# `per_connection` ends an instance by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
 # and the descriptors systemd handed in, taken.

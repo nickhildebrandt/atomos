@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# On whose side a connection's failure lies, the peer's or the program's
+# own (`Sided`), by which an instance started for one connection ends.
+atomos-error = { workspace = true }
 # An interface a service serves is named within atomos's namespace or by a
 # standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }

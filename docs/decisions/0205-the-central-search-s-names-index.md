@@ -15,6 +15,22 @@ owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-a
 (Q-417): the feed's interface, now `de.ts13.atomos.SearchFeed`, and its socket, now `/run/atomos-search-feed/de.ts13.atomos.SearchFeed` -- built from atomos's one namespace, `de.ts13.atomos`, and
 the former name read nowhere (decision 0082).
 
+**Amended 2026-12-27** (block answeredrefusal, roadmap M22.627): a
+refusal, said to the peer
+and to the journal as point 6 has it, ends the feed's instance with
+success, as does anything else its peer caused -- a call not known, a
+message that is none, a peer gone or silent; only a fault of the service's
+own (its connection not taken, its mount table unread, the kernel's refusal
+of the mark, its capabilities not shed, the group's relay broken) fails its
+unit (CONTRIBUTING §6, "A peer's fault never fails the instance of its
+connection"). A descriptor passed that the kernel will not examine -- its
+file system, which may be the caller's own (FUSE), refuses every other
+user or is gone -- is refused as `Unexamined`, the caller's, no longer as
+the service's `Kernel`. Until then every refusal failed the unit, which failed
+`systemd-boot-check-no-failures`, and a desktop that takes updates fell
+back from a version on trial whenever a person's session asked the feed
+before the check ran.
+
 ## Context
 
 The owner, voice, 2026-12-20 from about 22:00: the overview's search
@@ -252,7 +268,8 @@ depends on -- a model crate may (R3.1 amended).
    descriptor, never a path, and the call made with `upgrade`; a refusal is
    one of the interface's typed errors (`NoHome`, `ExpectedUpgrade`,
    `NoDirectory`, `Foreign`, `NoMountRoot`, `Unmounted`, `Part`,
-   `NotAHome`, `Elsewhere`, `MountsUnreadable`, `Kernel`), said to the
+   `NotAHome`, `Elsewhere`, `Unexamined`, `MountsUnreadable`, `Kernel`),
+   said to the
    journal too, and only a reply that names the datasets is a grant. The
    service answers `org.varlink.service` as every atomos Varlink service
    does. The peer is the kernel's `SO_PEERCRED`; the service reads its

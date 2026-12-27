@@ -7,7 +7,9 @@
 //! the person's home dataset, gives up every capability and passes on the
 //! events of a fanotify group marking it and its child datasets beneath it
 //! whole ([`atomos_search_feed::service`]) for as long as the connection
-//! lasts; what it refused it says to the journal and to the peer.
+//! lasts; what it refused it says to the journal and to the peer, and
+//! ends with success: only a fault of its own fails its unit
+//! (`atomos_journal::per_connection`).
 
 #![forbid(unsafe_code)]
 
@@ -46,9 +48,14 @@ fn main() -> ExitCode {
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,
+        // What the peer asked and was answered -- a home refused, a call
+        // not known, a message that is none, a peer gone or silent -- ends
+        // the instance with success, its unit never failed by whoever may
+        // connect; only a fault of the service's own fails it.
         Err(error) => {
-            say(Priority::Warning, atomos_error::said(&error));
-            ExitCode::FAILURE
+            let (priority, status) = atomos_journal::per_connection::ended(&error);
+            say(priority, atomos_error::said(&error));
+            ExitCode::from(status)
         }
     }
 }
@@ -62,6 +69,17 @@ enum Error {
     /// The connection was not served.
     #[error(transparent)]
     Served(#[from] atomos_search_feed::Error),
+}
+
+impl atomos_error::Sided for Error {
+    /// Standard input not taken is the service's own; the rest is as the
+    /// library's error says it.
+    fn side(&self) -> atomos_error::Side {
+        match self {
+            Self::Connection(_) => atomos_error::Side::Own,
+            Self::Served(error) => error.side(),
+        }
+    }
 }
 
 /// The connection on standard input served.
@@ -78,4 +96,22 @@ fn served() -> Result<(), Error> {
         Scope::FileSystem,
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_error::{Side, Sided as _};
+
+    use super::Error;
+
+    #[test]
+    fn a_connection_not_taken_is_the_service_s_own_fault() {
+        let untaken = Error::Connection(std::io::Error::from_raw_os_error(24));
+        assert_eq!(untaken.side(), Side::Own);
+        assert_eq!(
+            atomos_error::said(&untaken),
+            "standard input, the connection, could not be taken: Too many open files (os \
+             error 24)"
+        );
+    }
 }

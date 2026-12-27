@@ -1607,7 +1607,7 @@ can test.
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
-| `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
+| `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
@@ -2447,8 +2447,10 @@ inherited from the workspace, each by the crate it is:
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
   memory, wiped when it goes, holds a call that carries a secret and every
-  message until it is sent, and on `atomos-namespace`, whose typed name
-  every interface a service serves is named by (decision 0319). The Network Manager serves over it, and its
+  message until it is sent, on `atomos-namespace`, whose typed name
+  every interface a service serves is named by (decision 0319), and on
+  `atomos-error`, whose `Sided` its connection's error says on whose side
+  it lies by (§6). The Network Manager serves over it, and its
   engines, the firewall's writer and the agents that read the model call
   over it; the forecast service serves over it, and the Weather calls over
   it (decision 0206); the exchange rates' answerer serves over it (decision
@@ -5572,6 +5574,26 @@ place. `ci/text-readers.tsv` lists the readers of text formats, each
 `located` or a named debt with what ends it, and the `lint` stage holds
 every located one's refusal type to a struct carrying `Location`
 (`atomos-conformance`'s rule §6 places).
+
+**A peer's fault never fails the instance of its connection** (answeredrefusal,
+2026-12-27, roadmap M22.627). An instance systemd starts for one connection (`Accept=yes`)
+that exits with anything but success is a failed unit, and a failed unit
+fails `systemd-boot-check-no-failures` and with it a version's trial: a
+person who may connect to the socket would make the machine's update fall
+back (the search feed's refusal of a home did, in a desktop's trial). So
+an error that ends such an instance says on whose side its fault lies, by its
+type -- `atomos_error::Sided`, each variant decided where it is declared,
+never by its text -- and the program ends as `atomos_journal::per_connection`
+decides: what the peer asked and was answered, sent wrongly or left unsent
+(a refusal, a call not known, a message that is none, a peer gone or silent)
+with success, said at notice with its reason; a fault of its own (its
+connection not taken, a table it could not read, a step the kernel refused
+it) with failure, said at error. No unit lists an exit status as a success
+(`SuccessExitStatus=`) for it, and no check of the boot makes an exception.
+**Enforcement:** review, and each such program's own tests, which run it
+over a real connection and assert its exit status for a peer's fault and
+for its own; the per-connection services that do not end through
+`per_connection` yet, and their carrier, are roadmap M22.627's.
 
 **The same in every build.** What a message says may not depend on the build
 profile: a test that proves a message the shipped binary does not print proves

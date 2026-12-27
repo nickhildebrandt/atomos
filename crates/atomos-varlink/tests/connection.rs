@@ -327,3 +327,67 @@ fn a_peer_that_hangs_up_with_what_it_was_sent_unread_resets_the_connection() {
     ));
     assert_eq!(error.to_string(), "the connection's socket failed");
 }
+
+// Requirement: an instance started for one connection fails its unit only
+// for a fault of its own, never for what its peer sent or left unsent
+// (atomos-journal's `per_connection`). Technique: each way a peer ends a
+// connection, made against the kernel; oracle: the side the error says.
+#[test]
+fn what_a_peer_sent_or_left_unsent_is_the_peer_s_and_a_socket_the_program_cannot_use_its_own() {
+    use atomos_error::{Side, Sided as _};
+    use atomos_syscall_process::Errno;
+
+    let mut peers = Vec::new();
+    // Too long.
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
+    theirs.write_all(b"123456789").expect("sent");
+    readable(&connection);
+    peers.push(connection.fill().expect_err("too long"));
+    // No message.
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs.write_all(b"[]\0").expect("sent");
+    readable(&connection);
+    connection.fill().expect("read");
+    peers.push(connection.received().expect_err("no message"));
+    // Gone in the middle of one.
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs.write_all(b"{\"par").expect("sent");
+    drop(theirs);
+    readable(&connection);
+    connection.fill().expect("read");
+    peers.push(connection.fill().expect_err("ended in a message"));
+    // Descriptors where none are taken.
+    let (mut connection, theirs) = pair(Descriptors::Refused, 64);
+    let one = file(b"one");
+    sent_with(&theirs, b"{}\0", &[one.as_fd()]);
+    readable(&connection);
+    peers.push(connection.fill().expect_err("descriptors"));
+    // Gone with what it was sent unread: the kernel resets the connection.
+    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+    let mut connection = Connection::new(ours, 64, Descriptors::Refused);
+    connection.send(&Call::new("a.b.C", Map::new()).json(), Vec::new());
+    assert!(connection.flush().expect("sent"));
+    drop(theirs);
+    peers.push(connection.fill().expect_err("reset"));
+    // Gone before it was sent anything: the pipe is broken.
+    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+    let mut connection = Connection::new(ours, 64, Descriptors::Refused);
+    drop(theirs);
+    connection.send(&call("a.b.C"), Vec::new());
+    peers.push(connection.flush().expect_err("broken"));
+    peers.extend([
+        Error::Ended,
+        Error::TimedOut(Duration::ZERO),
+        Error::Unexpected("reply"),
+        Error::Misplaced,
+        Error::TooManyDescriptors,
+        Error::DescriptorsCut,
+    ]);
+    for error in &peers {
+        assert_eq!(error.side(), Side::Peer, "{}", atomos_error::said(error));
+    }
+    // A socket the program could not use: no peer's doing.
+    for errno in [Errno::BADF, Errno::NOTSOCK, Errno::NOMEM] {
+        assert_eq!(Error::Socket(errno).side(), Side::Own, "{errno:?}");
+    }
+}

@@ -120,6 +120,31 @@ pub enum Error {
     Unexpected(&'static str),
 }
 
+impl atomos_error::Sided for Error {
+    /// The peer's for everything it sent, sent wrongly or left unsent: a
+    /// message too long, unreadable or out of turn, descriptors where none
+    /// are taken or more than a read holds -- the kernel cuts what a peer
+    /// sends beyond a read's room, so a cut is the peer's too -- the
+    /// connection ended, or nothing in time. The socket's own failure is
+    /// the peer's where the peer ended the connection under it (`EPIPE`,
+    /// `ECONNRESET`), the program's own otherwise.
+    fn side(&self) -> atomos_error::Side {
+        match self {
+            Self::Socket(errno) => atomos_error::Side::of_stream(&std::io::Error::from(*errno)),
+            Self::Framing(_)
+            | Self::Message(_)
+            | Self::Descriptors
+            | Self::Misplaced
+            | Self::TooManyDescriptors
+            | Self::DescriptorsCut
+            | Self::EndedInMessage
+            | Self::Ended
+            | Self::TimedOut(_)
+            | Self::Unexpected(_) => atomos_error::Side::Peer,
+        }
+    }
+}
+
 /// A message to send, and how far it is sent.
 #[derive(Debug)]
 struct Outgoing {

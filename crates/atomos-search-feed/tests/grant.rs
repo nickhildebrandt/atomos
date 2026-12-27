@@ -300,6 +300,7 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
         Refusal::Elsewhere {
             point: PathBuf::from("/x"),
         },
+        Refusal::Unexamined(Errno::NOTCONN),
         Refusal::MountsUnreadable,
         Refusal::Kernel(Errno::PERM),
         Refusal::Other {
@@ -329,6 +330,7 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
         ("NotAHome", json!({ "kind": "vfat" })),
         ("NotAHome", json!({ "kind": "vfat", "origin": 1 })),
         ("Elsewhere", json!({})),
+        ("Unexamined", json!({ "errno": "gone" })),
         ("Kernel", json!({ "errno": -1 })),
         ("Unknown", json!({})),
     ] {

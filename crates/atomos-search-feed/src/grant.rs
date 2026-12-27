@@ -124,10 +124,16 @@ pub enum Refusal {
         /// The place the table names.
         point: PathBuf,
     },
+    /// The kernel would not tell what was passed: its file system refused
+    /// to say -- one of the caller's own (FUSE) may refuse every other
+    /// user, or be gone.
+    #[error("the kernel would not tell what was passed")]
+    Unexamined(#[source] Errno),
     /// The service could not read its mount table.
     #[error("the service could not read its mount table")]
     MountsUnreadable,
-    /// The kernel refused to tell or to mark.
+    /// The kernel refused the service a step of its own: to open a mount's
+    /// place, or to make or mark the group.
     #[error("the kernel refused it")]
     Kernel(#[from] Errno),
     /// An error the service answered that this side does not name: one of
@@ -137,6 +143,32 @@ pub enum Refusal {
         /// The error's name.
         error: String,
     },
+}
+
+impl atomos_error::Sided for Refusal {
+    /// The peer's where what it passed or asked is no home of its own to
+    /// feed (decision 0205 point 6) -- any person may ask it -- or where
+    /// the kernel would not tell what it passed, which its own file system
+    /// decides; the service's own where it could not read its mount table
+    /// or the kernel refused it a step of its own, the mark among them. As
+    /// the feed's service sees it: an error of the service's that this
+    /// side does not name is the service's, its peer.
+    fn side(&self) -> atomos_error::Side {
+        match self {
+            Self::MountsUnreadable | Self::Kernel(_) => atomos_error::Side::Own,
+            Self::NoHome { .. }
+            | Self::ExpectedUpgrade
+            | Self::NoDirectory
+            | Self::Foreign { .. }
+            | Self::NoMountRoot
+            | Self::Unmounted { .. }
+            | Self::Part { .. }
+            | Self::NotAHome { .. }
+            | Self::Elsewhere { .. }
+            | Self::Unexamined(_)
+            | Self::Other { .. } => atomos_error::Side::Peer,
+        }
+    }
 }
 
 impl Refusal {
@@ -153,6 +185,7 @@ impl Refusal {
             Self::Part { .. } => "Part",
             Self::NotAHome { .. } => "NotAHome",
             Self::Elsewhere { .. } => "Elsewhere",
+            Self::Unexamined(_) => "Unexamined",
             Self::MountsUnreadable => "MountsUnreadable",
             Self::Kernel(_) => "Kernel",
             Self::Other { error } => return error.clone(),
@@ -172,7 +205,9 @@ impl Refusal {
                 vec![("kind", json!(kind)), ("origin", json!(origin))]
             }
             Self::Elsewhere { point } => vec![("point", json!(point.to_string_lossy()))],
-            Self::Kernel(errno) => vec![("errno", json!(errno.raw_os_error()))],
+            Self::Unexamined(errno) | Self::Kernel(errno) => {
+                vec![("errno", json!(errno.raw_os_error()))]
+            }
             Self::ExpectedUpgrade
             | Self::NoDirectory
             | Self::NoMountRoot
@@ -228,6 +263,9 @@ impl Refusal {
                 point: point.into(),
             }),
             "MountsUnreadable" => Some(Self::MountsUnreadable),
+            "Unexamined" => number("errno")
+                .and_then(|errno| i32::try_from(errno).ok())
+                .map(|errno| Self::Unexamined(Errno::from_raw_os_error(errno))),
             "Kernel" => number("errno")
                 .and_then(|errno| i32::try_from(errno).ok())
                 .map(|errno| Self::Kernel(Errno::from_raw_os_error(errno))),
@@ -256,7 +294,9 @@ pub struct Dataset {
 /// [`Refusal`]: the home's file system is not the user's alone, or the
 /// kernel refused.
 pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Dataset>, Refusal> {
-    let status = atomos_syscall::fs::fstat(home)?;
+    // What the caller passed, asked of its own file system, which may
+    // refuse to say: the caller's to answer for.
+    let status = atomos_syscall::fs::fstat(home).map_err(Refusal::Unexamined)?;
     if FileType::from_raw_mode(status.st_mode) != FileType::Directory {
         return Err(Refusal::NoDirectory);
     }
@@ -266,7 +306,7 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
             peer,
         });
     }
-    if !is_mount_root(home)? {
+    if !is_mount_root(home).map_err(Refusal::Unexamined)? {
         return Err(Refusal::NoMountRoot);
     }
     // The home's mount found by its file system, never by a mount's
