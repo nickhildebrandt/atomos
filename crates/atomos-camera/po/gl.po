@@ -101,18 +101,6 @@ msgstr "Non foi posíbel reproducir o fluxo da cámara"
 msgid "Viewfinder"
 msgstr "Visor"
 
-msgid "Code Detected"
-msgstr "Código detectado"
-
-msgid "Contents"
-msgstr "Contidos"
-
-msgid "Copy to Clipboard"
-msgstr "Copiar ao portapapeis"
-
-msgid "Open Link"
-msgstr "Abrir ligazón"
-
 msgid "Picture Mode"
 msgstr "Modo de imaxe"
 
@@ -138,6 +126,18 @@ msgstr "Trocar a cámara"
 
 msgid "Select Camera"
 msgstr "Seleccionar cámara"
+
+msgid "Code Detected"
+msgstr "Código detectado"
+
+msgid "Contents"
+msgstr "Contidos"
+
+msgid "Copy to Clipboard"
+msgstr "Copiar ao portapapeis"
+
+msgid "Open Link"
+msgstr "Abrir ligazón"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

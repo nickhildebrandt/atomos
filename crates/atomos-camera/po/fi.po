@@ -101,18 +101,6 @@ msgstr "Kameran suoratoistoa ei voi toistaa"
 msgid "Viewfinder"
 msgstr "Etsin"
 
-msgid "Code Detected"
-msgstr "Koodi havaittu"
-
-msgid "Contents"
-msgstr "Sisältö"
-
-msgid "Copy to Clipboard"
-msgstr "Kopioi leikepöydälle"
-
-msgid "Open Link"
-msgstr "Avaa linkki"
-
 msgid "Picture Mode"
 msgstr "Kuvatila"
 
@@ -138,6 +126,18 @@ msgstr "Vaihda kameraa"
 
 msgid "Select Camera"
 msgstr "Valitse kamera"
+
+msgid "Code Detected"
+msgstr "Koodi havaittu"
+
+msgid "Contents"
+msgstr "Sisältö"
+
+msgid "Copy to Clipboard"
+msgstr "Kopioi leikepöydälle"
+
+msgid "Open Link"
+msgstr "Avaa linkki"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

@@ -26,6 +26,8 @@
 //!   allows, and the [`countdown`] before the shutter's command;
 //! - what a QR code the viewfinder read says, and whether it may be opened:
 //!   its [`code`];
+//! - what the gallery's button shows of the last capture: its
+//!   [`thumbnail`], the frame's middle at the button's size;
 //! - what a person reads: the [`text`] of every message, untranslated.
 //!
 //! The crate translates nothing: every message is upstream's untranslated
@@ -42,3 +44,4 @@ pub mod naming;
 pub mod orientation;
 pub mod path;
 pub mod text;
+pub mod thumbnail;

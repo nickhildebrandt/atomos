@@ -91,18 +91,6 @@ msgstr ""
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr "Tārua ki te Papatopenga"
-
-msgid "Open Link"
-msgstr "Whakatuwhera Hono"
-
 msgid "Picture Mode"
 msgstr ""
 
@@ -127,6 +115,18 @@ msgstr ""
 
 msgid "Select Camera"
 msgstr ""
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr "Tārua ki te Papatopenga"
+
+msgid "Open Link"
+msgstr "Whakatuwhera Hono"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
