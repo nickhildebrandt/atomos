@@ -449,14 +449,22 @@ fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
     // on every boot after with the key the same vault file gives again --
     // a rebuild from it, opened anew.
     let (vault, written) = two_entries();
-    let mut device_vault =
-        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
-    device_vault
-        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+    let made = DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    let device_vault = made
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the host key"))])
         .expect("a name and a secret");
-    device_vault.put("gone", &secret(b"soon")).expect("put");
-    assert!(device_vault.remove("gone"));
-    assert!(!device_vault.remove("gone"), "it was already gone");
+    // A device vault is a value: its next state is a copy, and the one it
+    // was made from holds what it held.
+    assert_eq!(made.names().collect::<Vec<_>>(), Vec::<&str>::new());
+    // A name no entry can have gives no next state, whatever comes with it.
+    assert!(matches!(
+        device_vault.with_entries([
+            ("ssh_host_ed25519_key", &secret(b"another key")),
+            ("no/name", &secret(b"x")),
+        ]),
+        Err(Error::Name { name, .. }) if name == "no/name"
+    ));
+    assert_eq!(kept(&device_vault, "ssh_host_ed25519_key"), b"the host key");
     let kept_file = device_vault.written().expect("written");
     assert!(
         kept_file.starts_with("atomos device vault\n"),
@@ -487,15 +495,17 @@ fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
 fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     let (vault, _) = two_entries();
     let key = || vault.device_vault_key().expect("a key");
-    let mut device_vault = DeviceVault::create(key()).expect("a vault");
-    device_vault
-        .put("ssh_host_ed25519_key", &secret(b"the first key"))
+    let device_vault = DeviceVault::create(key())
+        .expect("a vault")
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the first key"))])
         .expect("put");
     let first = device_vault.written().expect("written");
-    device_vault
-        .put("ssh_host_ed25519_key", &secret(b"the second key"))
+    let device_vault = device_vault
+        .with_entries([
+            ("ssh_host_ed25519_key", &secret(b"the second key")),
+            ("another", &secret(b"x")),
+        ])
         .expect("put");
-    device_vault.put("another", &secret(b"x")).expect("put");
     let second = device_vault.written().expect("written");
 
     // An entry put back from the first file into the second, a line taken
@@ -642,10 +652,9 @@ fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
 
     // The device vault a machine built with the operator's vault keeps is
     // the one the shadow opens.
-    let mut device_vault =
-        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
-    device_vault
-        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+    let device_vault = DeviceVault::create(vault.device_vault_key().expect("a key"))
+        .expect("a vault")
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the host key"))])
         .expect("a name and a secret");
     let kept_file = device_vault.written().expect("written");
     let reopened =

@@ -299,7 +299,7 @@ fn serve_from(
                     say!(priority, "{line}");
                 }
                 match give(&mut stream, &mut giving) {
-                    Ok(said) => crate::audit(said),
+                    Ok(said) => crate::audit(Priority::Info, said),
                     // Closed with nothing written: nothing given, never
                     // somebody else's.
                     Err(why) => say!(
