@@ -136,7 +136,7 @@ Not taken within the files followed: `filter::dct`, `filter::jpx`,
 defines, so that a reader of a PDF's objects holds no image decoder --
 that crate lists three of the files as the ones it follows, `filter::dct`
 is followed by `atomos-jpeg`, the one JPEG decoder the filter calls
-(C-FORMATS-1), and `atomos-ccitt`'s packed rows are cut from
+(C-TECHNOLOGIES-1), and `atomos-ccitt`'s packed rows are cut from
 `filter::ccitt`'s `BitPackDecoder`; and the `unsafe` feature and every
 path it switched on (`zlib-rs`, the codecs' SIMD, `memchr`'s search under
 that feature alone), and `rustc-hash` and `smallvec` (decision 0254, its

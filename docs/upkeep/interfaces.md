@@ -57,7 +57,7 @@ removed was warned of for a release first.
 
 1. Make the change in the one place that defines the promise: the
    schema's type, the command line's grammar, the format's one reader and
-   writer (`ci/formats.tsv` names its owner, C-FORMATS-1).
+   writer (`ci/technologies.tsv` names its owner, C-TECHNOLOGIES-1).
 2. A key of the configuration whose function left the language gets its
    entry in `crates/atomos-config/src/schema/removed.rs`, which refuses it
    at the place it is written and names the decision that took it; a key
@@ -110,7 +110,7 @@ removed was warned of for a release first.
 - `atomos-config`'s tests: every removal refused at its line with its
   decision, every row of [the schema's fields](../schema/fields.md) held
   to its kind.
-- Stage 1's rules of the formats (C-FORMATS-1, C-FORMATS-2), and
+- Stage 1's rules of the formats (C-TECHNOLOGIES-1, C-FORMATS-2), and
   C-FORMATS-3: a format of ours names itself with no number.
 - From 1.0, the ledger's comparison (interfaceledger) and the upgrade
   paths' claims (the block upgradeclaims, roadmap M16.13).
