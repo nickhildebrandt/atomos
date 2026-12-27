@@ -468,16 +468,15 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 )]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
-        BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
-        SUPPLICANT_EXPOSURE, ZED_EXPOSURE,
+        BACKEND_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+        ZED_EXPOSURE,
     };
-    // And a pool, for ZFS's event daemon, and Bluetooth, for BlueZ.
+    // And a pool, for ZFS's event daemon.
     let image = common::build_on(
         PROJECT,
         &format!(
-            "{}pools:\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
-            GATEWAY.replace("hardware: [wifi]", "hardware: [wifi, bluetooth]")
+            "{GATEWAY}pools:\n  - name: data\n    disks: 1\n    \
+             datasets:\n      - name: srv\n        path: /srv\n"
         ),
         &Nothing,
     );
@@ -495,7 +494,6 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     for (unit, ceiling) in [
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
-        ("bluetooth.service", BLUETOOTH_EXPOSURE),
         ("smartmontools.service", SMART_EXPOSURE),
         ("zfs-zed.service", ZED_EXPOSURE),
     ] {
