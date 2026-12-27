@@ -55,14 +55,7 @@ fn listed() {
     assert_eq!(
         shown(&sidebar),
         [
-            "Wi-Fi",
-            "Network",
-            "Bluetooth",
-            "Displays",
-            "Sound",
-            "Power",
-            "Keyboard",
-            "System"
+            "Wi-Fi", "Network", "Displays", "Sound", "Power", "Keyboard", "System"
         ]
     );
     assert_eq!(sidebar.sections().n_items(), 4);
@@ -91,7 +84,7 @@ fn searched() {
     });
     window.search("");
     until("the emptied search lists every panel", || {
-        shown(&sidebar).len() == 8
+        shown(&sidebar).len() == 7
     });
     act(&window, "win.search", None);
     assert!(!bar.is_search_mode());
@@ -104,13 +97,13 @@ fn activated() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
     let sidebar: Sidebar = part(&window, "sidebar");
-    sidebar.emit_by_name::<()>("activated", &[&5_u32]);
+    sidebar.emit_by_name::<()>("activated", &[&4_u32]);
     drained();
     assert_eq!(window.shown(), Some(Panel::Power));
-    assert_eq!(sidebar.selected(), 5);
+    assert_eq!(sidebar.selected(), 4);
     window.show_panel(Panel::About);
     drained();
-    assert_eq!(sidebar.selected(), 7);
+    assert_eq!(sidebar.selected(), 6);
     sidebar.emit_by_name::<()>("activated", &[&99_u32]);
     drained();
     assert_eq!(window.shown(), Some(Panel::About));

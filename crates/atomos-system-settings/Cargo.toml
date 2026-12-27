@@ -20,10 +20,9 @@ domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-picture-loader", "atomos-power"]
 role = "app"
-# The services its pages ask, which no image carries yet, each with the
-# roadmap row that lays it: the atomos Network Manager and the settings
-# daemon's Bluetooth.
-waits = { atomos-network-manager = "M21.27", atomos-settingsd = "M22.72" }
+# The service its pages ask that no image carries yet, with the roadmap
+# row that lays it: the atomos Network Manager.
+waits = { atomos-network-manager = "M21.27" }
 
 [package.metadata.atomos.origin]
 kind = "ported"
