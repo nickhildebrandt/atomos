@@ -23,6 +23,14 @@
 //! the other way round. The units atomos writes in the base each declare
 //! their layer, and a test holds every unit any example writes to the layer
 //! decision 0152 assigns it.
+//!
+//! How much memory the base keeps and the workload is bounded at is decision
+//! 0152's one arithmetic, `atomos_init_interface::layers`'s: the build reckons a
+//! workload's need and its declared tasks by it before any machine is known
+//! (`crate::requirements`), and the machine's generator lays it over the two
+//! slices at every start.
+
+use atomos_init_interface::layers::{BASE, WORKLOAD};
 
 /// A layer of a machine's services, the lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,13 +100,6 @@ impl Layer {
     }
 }
 
-/// The slice the base runs in, and protects: its floor of memory is said
-/// here, and every base layer's slice is a child of it.
-pub const BASE: &str = "base.slice";
-
-/// The slice everything above the base runs in, and is limited in.
-pub const WORKLOAD: &str = "workload.slice";
-
 /// The base's share of the processors when they are busy, against
 /// [`WORKLOAD_CPU`] (`CPUWeight=`): ten times the workload's, which kept a
 /// base service at its whole pace beside a workload that took every
@@ -108,23 +109,6 @@ pub const BASE_CPU: u16 = 1000;
 /// The workload's share of the processors when they are busy: systemd's
 /// default, said.
 pub const WORKLOAD_CPU: u16 = 100;
-
-/// Where `atomos-init` lays the base's floor over its slice, for one boot
-/// (`atomos_init_interface::layers::BASE_MEMORY`, held equal by a test).
-pub const BASE_MEMORY: &str = "/run/systemd/system/base.slice.d/50-atomos-memory.conf";
-
-/// Where `atomos-init` lays the workload's bounds over its slice, for one
-/// boot (`atomos_init_interface::layers::WORKLOAD_MEMORY`).
-pub const WORKLOAD_MEMORY: &str = "/run/systemd/system/workload.slice.d/50-atomos-memory.conf";
-
-/// Where the image carries the text of [`BASE_MEMORY`], as the unit module
-/// writes it, its numbers left for `atomos-init` to fill in
-/// (`atomos_init_interface::layers::BASE_MEMORY_TEXT`).
-pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
-
-/// Where the image carries the text of [`WORKLOAD_MEMORY`], its numbers
-/// left for `atomos-init` (`atomos_init_interface::layers::WORKLOAD_MEMORY_TEXT`).
-pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
 
 /// The most process IDs the kernel gives out, which every image's kernel
 /// command line sets before the first program starts
@@ -139,12 +123,6 @@ pub const PID_MAX: u64 = 1 << 22;
 
 /// systemd's own file of `sysctl.d` that sets [`PID_MAX`] again.
 pub const PID_MAX_CONF: &str = "/usr/lib/sysctl.d/50-pid-max.conf";
-
-/// Where the image declares its units and the drop-ins over them, whose
-/// top-level slices' floors and protections the workload's bound leaves
-/// room for (`atomos_init_interface::layers::UNITS` and
-/// `atomos_init_interface::layers::kept`).
-pub const UNITS: &str = "/etc/systemd/system";
 
 /// The settings of a unit for which systemd 257's executor, while it sets
 /// the unit up, forks a helper into the unit's group beside itself and
@@ -218,29 +196,6 @@ mod tests {
             words,
             ["clock", "storage", "network", "trust", "agent", "workload"]
         );
-    }
-
-    /// Requirement: decision 0152 §5 -- the drop-ins atomos-init lays over
-    /// the slices, the texts it fills in and the units it reads what the
-    /// slices beside keep from are where the claims and the build look for
-    /// them: the interface's places under the root, said from `/`.
-    /// Technique: example, each place. Oracle: the interface's constants
-    /// (`atomos_init_interface::layers`).
-    #[test]
-    fn the_places_of_the_layers_are_the_ones_atomos_init_lays_and_reads() {
-        use atomos_init_interface::layers as laid;
-        for (ours, pid_1) in [
-            (super::BASE_MEMORY, laid::BASE_MEMORY),
-            (super::WORKLOAD_MEMORY, laid::WORKLOAD_MEMORY),
-            (super::BASE_MEMORY_TEXT, laid::BASE_MEMORY_TEXT),
-            (super::WORKLOAD_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT),
-            (super::UNITS, laid::UNITS),
-        ] {
-            assert_eq!(ours, format!("/{pid_1}"));
-        }
-        // The base's and the workload's slices are the two PID 1 counts
-        // nothing kept beside.
-        assert!(!laid::kept_beside(BASE) && !laid::kept_beside(WORKLOAD));
     }
 
     /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
