@@ -92,7 +92,8 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
         .find(|expectation| expectation.id == "firewall:closed/external->private")
         .expect("the closed claim");
     assert_eq!(
-        claim.origin.line, None,
+        claim.origin.line(),
+        None,
         "nothing was written; the default decided"
     );
     assert!(matches!(claim.check, Check::DoesNotRouteFrom { .. }));
@@ -329,7 +330,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
         .iter()
         .find(|expectation| expectation.id == "services:dhcp/private")
         .expect("claimed");
-    assert_eq!(served.origin.field, "networks.dhcp");
+    assert_eq!(served.origin.field(), "networks.dhcp");
 }
 
 #[test]
@@ -350,8 +351,12 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
             .any(|expectation| expectation.id == "firewall:rate/private->external/egress"),
         "and the way left out is not"
     );
-    assert_eq!(ingress.origin.field, "firewall.routes.download");
-    assert_eq!(ingress.origin.line, Some(12), "the line `download:` is on");
+    assert_eq!(ingress.origin.field(), "firewall.routes.download");
+    assert_eq!(
+        ingress.origin.line(),
+        Some(12),
+        "the line `download:` is on"
+    );
     let Check::CommandOutputContains { argv, needle } = &ingress.check else {
         panic!("{:?}", ingress.check);
     };
@@ -373,8 +378,8 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         .iter()
         .find(|expectation| expectation.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
-    assert_eq!(egress.origin.field, "firewall.routes.upload");
-    assert_eq!(egress.origin.line, Some(13), "the line `upload:` is on");
+    assert_eq!(egress.origin.field(), "firewall.routes.upload");
+    assert_eq!(egress.origin.line(), Some(13), "the line `upload:` is on");
 }
 
 #[test]
@@ -453,7 +458,7 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
 
     let limit = find("firewall:network_rate/private/ingress");
     assert_eq!(
-        (limit.origin.field.as_str(), limit.origin.line, limit.level),
+        (limit.origin.field(), limit.origin.line(), limit.level),
         ("networks.download", Some(5), Level::Two)
     );
     assert_eq!(
@@ -474,7 +479,7 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
 
     let concurrent = find("firewall:ceiling/private/concurrent");
     assert_eq!(
-        (concurrent.origin.field.as_str(), concurrent.origin.line),
+        (concurrent.origin.field(), concurrent.origin.line()),
         ("networks.connections.concurrent", Some(7))
     );
     assert_eq!(
@@ -483,7 +488,7 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
     );
     let new = find("firewall:ceiling/private/new");
     assert_eq!(
-        (new.origin.field.as_str(), new.origin.line),
+        (new.origin.field(), new.origin.line()),
         ("networks.connections.new", Some(8))
     );
     assert_eq!(
@@ -563,7 +568,7 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
         .find(|claim| claim.id == "firewall:resolver_walled")
         .expect("claimed");
     assert_eq!(claim.level, Level::Four);
-    assert_eq!(claim.origin.field, "dns.upstream");
+    assert_eq!(claim.origin.field(), "dns.upstream");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };
