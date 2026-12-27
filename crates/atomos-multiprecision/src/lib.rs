@@ -52,6 +52,7 @@ mod error;
 mod float;
 mod hyperbola;
 mod integer;
+mod inverse_tangent;
 mod rational;
 mod raw;
 
