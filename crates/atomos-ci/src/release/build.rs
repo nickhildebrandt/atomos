@@ -82,9 +82,10 @@ pub const WITHIN: Duration = Duration::from_hours(3);
 pub const USER: &str = "atomos-rebuild";
 
 /// What a caller's environment could have the compiler do beyond what the
-/// commit says: flags, wrappers and a time of its own. A build never
-/// inherits them.
-pub const UNINHERITED: [&str; 9] = [
+/// commit says: flags, wrappers, a time of its own, and a sysroot of its
+/// own -- `cargo xtask` runs with its own checkout's, which a rebuild's
+/// checkout would link against and lay anew. A build never inherits them.
+pub const UNINHERITED: [&str; 10] = [
     "RUSTFLAGS",
     "RUSTDOCFLAGS",
     "CARGO_ENCODED_RUSTFLAGS",
@@ -94,6 +95,7 @@ pub const UNINHERITED: [&str; 9] = [
     "RUSTC_WORKSPACE_WRAPPER",
     "CARGO_BUILD_RUSTC_WRAPPER",
     "SOURCE_DATE_EPOCH",
+    "ATOMOS_SYSROOT",
 ];
 
 /// The surroundings a build runs in.
@@ -278,32 +280,44 @@ pub enum Error {
     /// Git's answer about the commit's time is not one.
     #[error("Git did not say the commit's time")]
     Undated,
-    /// The release's own build could not be waited for.
-    #[error("ci/release-package.sh could not be waited for")]
+    /// A program of the build -- the release's own, or the laying of its
+    /// sysroot -- could not be waited for.
+    #[error("a program of the build could not be waited for")]
     Unwaited(#[source] std::io::Error),
-    /// The release's own build failed.
-    #[error("ci/release-package.sh failed with status {status}; its log is {}", log.display())]
+    /// A program of the build failed.
+    #[error("{program} failed with status {status}; its log is {}", log.display())]
     Failed {
+        /// The program.
+        program: &'static str,
         /// Its status.
         status: i32,
         /// Its log.
         log: PathBuf,
     },
     /// It ran past its deadline, and was ended.
-    #[error("ci/release-package.sh ran past its {} s and was ended; its log is {}", within.as_secs(), log.display())]
+    #[error("{program} ran past its {} s and was ended; its log is {}", within.as_secs(), log.display())]
     Overran {
+        /// The program.
+        program: &'static str,
         /// The deadline.
         within: Duration,
         /// Its log.
         log: PathBuf,
     },
-    /// The build was asked to end, and ended ci/release-package.sh.
-    #[error("the build was asked to end by signal {0}, and ended ci/release-package.sh")]
-    Interrupted(i32),
-    /// The job that builds the release was asked to end, and ended
-    /// ci/release-package.sh.
-    #[error("the job that builds the release was asked to end, and ended ci/release-package.sh; its log is {}", log.display())]
+    /// The build was asked to end, and ended the program it ran.
+    #[error("the build was asked to end by signal {signal}, and ended {program}")]
+    Interrupted {
+        /// The program.
+        program: &'static str,
+        /// The signal.
+        signal: i32,
+    },
+    /// The job that builds the release was asked to end, and ended the
+    /// program it ran.
+    #[error("the job that builds the release was asked to end, and ended {program}; its log is {}", log.display())]
     Stopped {
+        /// The program.
+        program: &'static str,
         /// Its log.
         log: PathBuf,
     },
@@ -722,24 +736,59 @@ fn packaged(
     let log = fs::File::create(&log_path).map_err(unmade(&log_path))?;
     let mut program = Program::new("bash").arg("ci/release-package.sh");
     if let Some(target) = target {
+        // A build that compiles lays the checkout's sysroot first, in the
+        // same surroundings: a rebuild's from the facility's results of its
+        // own, held to the same pins (atomos-sysroot).
+        if crate::sysroot::declared(checkout) {
+            let laying = crate::sysroot::laying(checkout).env("CARGO_TARGET_DIR", target);
+            ran(
+                (&surrounded(laying, surroundings), "cargo xtask sysroot lay"),
+                (&log, &log_path),
+                (within, stop),
+            )?;
+        }
         program = program.arg("--compile").env("CARGO_TARGET_DIR", target);
     }
-    let mut started = surrounded(program.arg(out).arg(version), surroundings)
+    let program = surrounded(program.arg(out).arg(version), surroundings)
         .env("SOURCE_DATE_EPOCH", epoch.to_string())
-        .current_dir(checkout)
-        .start(&log, None)?;
-    match started.wait(within, stop).map_err(Error::Unwaited)? {
+        .current_dir(checkout);
+    ran(
+        (&program, "ci/release-package.sh"),
+        (&log, &log_path),
+        (within, stop),
+    )
+}
+
+/// `program`, said as `named`, run to its end within `within`, its output
+/// into `log` at `log_path`, stopped where `stop` is set.
+fn ran(
+    (program, named): (&Program, &'static str),
+    (log, log_path): (&fs::File, &Path),
+    (within, stop): (Duration, Option<&AtomicBool>),
+) -> Result<(), Error> {
+    let mut started = program.start(log, None)?;
+    let waited = started.wait(within, stop).map_err(Error::Unwaited)?;
+    let log = log_path.to_owned();
+    match waited {
         Waited::Exited(exit) if exit.success() => Ok(()),
         Waited::Exited(exit) => Err(Error::Failed {
+            program: named,
             status: exit.status(),
-            log: log_path,
+            log,
         }),
         Waited::Overran => Err(Error::Overran {
+            program: named,
             within,
-            log: log_path,
+            log,
         }),
-        Waited::Interrupted(signal) => Err(Error::Interrupted(signal)),
-        Waited::Stopped => Err(Error::Stopped { log: log_path }),
+        Waited::Interrupted(signal) => Err(Error::Interrupted {
+            program: named,
+            signal,
+        }),
+        Waited::Stopped => Err(Error::Stopped {
+            program: named,
+            log,
+        }),
     }
 }
 

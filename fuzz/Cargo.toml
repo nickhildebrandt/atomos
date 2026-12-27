@@ -322,6 +322,9 @@ atomos-pipewire = { path = "../crates/atomos-pipewire" }
 # (`read_polkit_helper`, `check_polkit_request`).
 atomos-polkit-agent-model = { path = "../crates/atomos-polkit-agent-model" }
 atomos-pools = { path = "../crates/atomos-pools" }
+# A pin of a component of atomos's sysroot, as every build script that links
+# against it reads it (`read_sysroot_pin`, roadmap M24.8).
+atomos-sysroot = { path = "../crates/atomos-sysroot" }
 # The pooler's engine driven by its clients' and servers' bytes
 # (`drive_pooler_engine`), and the rows it reads off its servers' answers
 # (`read_pooler_rows`).
@@ -2589,3 +2592,7 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "read_sysroot_pin"
+path = "targets/read_sysroot_pin.rs"

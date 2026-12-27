@@ -35,6 +35,7 @@ mod manual;
 mod oracles;
 mod pdf_lab;
 mod site;
+mod sysroot;
 mod wayland;
 
 use std::path::{Path, PathBuf};
@@ -116,6 +117,39 @@ enum Task {
         #[arg(long = "driver", value_name = "NAME")]
         driver: Vec<String>,
     },
+    /// atomos's sysroot, which atomos's programs link against
+    /// (`atomos-sysroot`): laid from the build facility's results, pinned
+    /// in `crates/atomos-sysroot/data` and `ci/sysroot.lock`.
+    Sysroot {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: SysrootTask,
+    },
+    /// Be the inside of a build sandbox. Not for people: the sysroot's build
+    /// starts a copy of this program under this name, as `atomos build`
+    /// starts one of itself (§14, §15.5).
+    #[command(name = "__sandbox", hide = true)]
+    Sandbox {
+        /// The directory the build and the sandbox share.
+        work: PathBuf,
+        /// The program to run inside, and its arguments.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
+}
+
+/// What can be done with the sysroot.
+#[derive(Debug, Subcommand)]
+enum SysrootTask {
+    /// Lay the sysroot `ATOMOS_SYSROOT` names, unless it is every
+    /// component's pin already: a component laid as its pin carried over,
+    /// each other taken from the facility's store or built, held to the lock
+    /// list and to its pin. Whether it is, without laying, the program
+    /// `atomos-sysroot` says (`cargo xtask sysroot check`).
+    Lay,
+    /// Build every component anew against Debian's archive as it is now,
+    /// lay it, and write the lock list and every pin from it.
+    Pin,
 }
 
 /// What can be done with the Wayland protocols' code, besides generating
@@ -255,6 +289,12 @@ enum Error {
     /// The website's.
     #[error(transparent)]
     Site(#[from] site::Error),
+    /// The sysroot's.
+    #[error(transparent)]
+    Sysroot(Box<sysroot::Error>),
+    /// The inside of a build sandbox's.
+    #[error("inside the build sandbox")]
+    Sandboxed(#[source] atomos_engine::sandbox::Error),
     /// The Wayland protocols' code's.
     #[error(transparent)]
     Wayland(#[from] wayland::Error),
@@ -264,6 +304,13 @@ enum Error {
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
+}
+
+/// The sysroot's, boxed: it carries a whole facility's refusal.
+impl From<sysroot::Error> for Error {
+    fn from(error: sysroot::Error) -> Self {
+        Self::Sysroot(Box::new(error))
+    }
 }
 
 /// What can be done with the manual.
@@ -308,7 +355,7 @@ fn main() -> ExitCode {
             &tasks.task,
             (&plain(Path::new(manual::SOURCE)), &target),
             &output,
-            (&registry, &download, &pdf_lab::Lab::pinned()),
+            (&registry, &download, &fetcher, &pdf_lab::Lab::pinned()),
         )
     }) {
         Ok(()) => ExitCode::SUCCESS,
@@ -381,14 +428,24 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// A task, on the manual in `source` and the workspace above it, its output
 /// under `target` where it is not told where; what it pins pinned from the
 /// archive the modules of `registry` describe, and what it fetches fetched
-/// with `download`; the PDF corpus's tasks on `lab`.
+/// with `download`, or by its hash with `files`; the PDF corpus's tasks on
+/// `lab`.
 fn run(
     task: &Task,
     (source, target): (&Path, &Path),
     output: &Output,
-    (registry, download, lab): (&Registry, oracles::Download<'_>, &pdf_lab::Lab),
+    (registry, download, files, lab): (
+        &Registry,
+        oracles::Download<'_>,
+        &dyn atomos_engine::pool::Fetcher,
+        &pdf_lab::Lab,
+    ),
 ) -> Result<(), Error> {
     match task {
+        Task::Sandbox { work, command } => {
+            atomos_engine::sandbox::inside(work, command).map_err(Error::Sandboxed)
+        }
+        Task::Sysroot { what } => sysroot_task(what, source, (registry, download, files), output),
         Task::Manual { what } => match what {
             ManualTask::Build { into } => manual::build(
                 source,
@@ -446,31 +503,12 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
-            let workspace = plain(&source.join(".."));
-            match what {
-                OraclesTask::Pin => {
-                    let lock =
-                        oracles::pin(&workspace, registry, download, std::time::SystemTime::now())?;
-                    output.note(&format!(
-                        "{} pins {} packages",
-                        oracles::LOCK,
-                        lock.packages().len()
-                    ));
-                }
-                OraclesTask::Lay { lock, into } => {
-                    let laid = oracles::lay(
-                        &lock
-                            .clone()
-                            .unwrap_or_else(|| workspace.join(oracles::LOCK)),
-                        &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                        download,
-                    )?;
-                    atomos_output::say!("{}", laid.display());
-                }
-            }
-            Ok(())
-        }
+        Task::Oracles { what } => oracles_task(
+            what,
+            (&plain(&source.join("..")), target),
+            (registry, download),
+            output,
+        ),
         Task::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
@@ -487,6 +525,39 @@ fn run(
             driver,
         } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
+}
+
+/// `what` done with the oracles of the workspace at `workspace`: their
+/// packages pinned from the archive `registry`'s modules describe, or laid
+/// out under `target` where it is not told where, each fetched with
+/// `download`.
+fn oracles_task(
+    what: &OraclesTask,
+    (workspace, target): (&Path, &Path),
+    (registry, download): (&Registry, oracles::Download<'_>),
+    output: &Output,
+) -> Result<(), Error> {
+    match what {
+        OraclesTask::Pin => {
+            let lock = oracles::pin(workspace, registry, download, std::time::SystemTime::now())?;
+            output.note(&format!(
+                "{} pins {} packages",
+                oracles::LOCK,
+                lock.packages().len()
+            ));
+        }
+        OraclesTask::Lay { lock, into } => {
+            let laid = oracles::lay(
+                &lock
+                    .clone()
+                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
+                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
+                download,
+            )?;
+            atomos_output::say!("{}", laid.display());
+        }
+    }
+    Ok(())
 }
 
 /// The generated files of the workspace at `workspace` that the generators
@@ -513,6 +584,49 @@ fn generate_task(
         if written.is_empty() {
             output.note("every generated file is as its generator writes it");
         }
+    }
+    Ok(())
+}
+
+/// `what` done with the sysroot of the workspace above the manual at
+/// `source`, its components built in this user's store from the archive
+/// `registry`'s modules describe, fetched with `download`, or by their hash
+/// with `files`.
+fn sysroot_task(
+    what: &SysrootTask,
+    source: &Path,
+    (registry, download, files): (
+        &Registry,
+        oracles::Download<'_>,
+        &dyn atomos_engine::pool::Fetcher,
+    ),
+    output: &Output,
+) -> Result<(), Error> {
+    let workspace = plain(&source.join(".."));
+    // Needed only where a component is built: a sysroot laid needs none.
+    let store =
+        atomos_engine::store::under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"));
+    // Every component of the sysroot, by the recipe whose result an image
+    // installs.
+    let components = [sysroot::Component {
+        name: "openzfs",
+        release: atomos_modules::zfs::VERSION,
+        recipe: &atomos_modules::zfs::userland,
+    }];
+    let with = sysroot::With {
+        registry,
+        store: store.as_deref(),
+        download,
+        files,
+        components: &components,
+    };
+    let root = sysroot::named()?;
+    let pins = atomos_sysroot::components().map_err(sysroot::Error::from)?;
+    match what {
+        SysrootTask::Lay => {
+            sysroot::lay((&workspace, &root), &pins, &with, output)?;
+        }
+        SysrootTask::Pin => sysroot::pin(&workspace, &root, &with, output)?,
     }
     Ok(())
 }
@@ -565,13 +679,30 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
+        Error, LOCK, ManualTask, OraclesTask, Registry, SiteTask, Task, WaylandTask, plain, run,
+        target_of,
     };
-    use crate::{desktop, manual, oracles, site, wayland};
+    use crate::{desktop, manual, oracles, site, sysroot, wayland};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         Err(oracles::tests::refused(url))
+    }
+
+    /// `task` run as [`run`] runs it, on the archive `registry`'s modules
+    /// describe, with nothing to fetch and the pinned PDF corpus.
+    fn fetching_nothing(
+        task: &Task,
+        (source, target): (&Path, &Path),
+        output: &Output,
+        registry: &Registry,
+    ) -> Result<(), Error> {
+        run(
+            task,
+            (source, target),
+            output,
+            (registry, &nothing, &nothing, &crate::pdf_lab::Lab::pinned()),
+        )
     }
 
     #[test]
@@ -585,13 +716,7 @@ mod tests {
         let task = |into| Task::Desktop {
             what: super::DesktopTask::Build { into },
         };
-        run(
-            &task(None),
-            (&source, target.path()),
-            &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
-        )
-        .expect("built");
+        fetching_nothing(&task(None), (&source, target.path()), &output, &registry).expect("built");
         let compositor = target
             .path()
             .join("release/desktop/usr/lib/atomos/atomos-compositor");
@@ -608,11 +733,11 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::write(elsewhere.path().join("kept"), "").expect("written");
         assert!(matches!(
-            run(
+            fetching_nothing(
                 &task(Some(elsewhere.path().to_owned())),
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                &registry,
             ),
             Err(Error::Desktop(desktop::Error::Destination { .. }))
         ));
@@ -636,34 +761,34 @@ mod tests {
         let registry = oracles::tests::registry(false);
         let task = |what| Task::Manual { what };
         manual::rendered_for(&source, &target.path().join("manual/diagrams"));
-        run(
+        fetching_nothing(
             &task(ManualTask::Build { into: None }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect("built");
         assert!(target.path().join("manual/html/index.html").is_file());
         // The pages built followed, as a copy of them elsewhere is; and a
         // copy with a page taken away is refused, naming what it lost.
-        run(
+        fetching_nothing(
             &task(ManualTask::Links {
                 directory: target.path().join("manual/html"),
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect("followed");
         std::fs::remove_file(target.path().join("manual/html/desktop/calculator.html"))
             .expect("a page taken away");
-        let broken = run(
+        let broken = fetching_nothing(
             &task(ManualTask::Links {
                 directory: target.path().join("manual/html"),
             }),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect_err("a page is missing");
         assert!(
@@ -671,11 +796,11 @@ mod tests {
             "{}",
             atomos_error::said(&broken)
         );
-        run(
+        fetching_nothing(
             &task(ManualTask::Check),
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect("checked");
     }
@@ -715,7 +840,7 @@ mod tests {
         std::fs::write(&impressum, "A publisher\nA street 1\n\nA line").expect("written");
         let site = |into: Option<PathBuf>, release: Option<PathBuf>| {
             let published = release.is_some();
-            run(
+            fetching_nothing(
                 &Task::Site {
                     what: SiteTask::Build {
                         into,
@@ -729,24 +854,22 @@ mod tests {
                 },
                 (&source, target.path()),
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                &registry,
             )
         };
         // The manual is built first, where the site takes it from.
-        let unbuilt = site(None, None).expect_err("no manual built");
+        let unbuilt = atomos_error::said(&site(None, None).expect_err("no manual built"));
         assert!(
-            atomos_error::said(&unbuilt)
-                .contains("it is no manual `cargo xtask manual build` built"),
-            "{}",
-            atomos_error::said(&unbuilt)
+            unbuilt.contains("it is no manual `cargo xtask manual build` built"),
+            "{unbuilt}"
         );
-        run(
+        fetching_nothing(
             &Task::Manual {
                 what: ManualTask::Build { into: None },
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect("the manual built");
         let release = site::tests::released();
@@ -779,7 +902,7 @@ mod tests {
         assert!(built.join("releases/0.1.0-nightly.1/SHA256SUMS").is_file());
         // The pages built followed, as the manual's are: no link of the site
         // leads nowhere, and nothing is loaded from another site.
-        run(
+        fetching_nothing(
             &Task::Manual {
                 what: ManualTask::Links {
                     directory: built.clone(),
@@ -787,7 +910,7 @@ mod tests {
             },
             (&source, target.path()),
             &output,
-            (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            &registry,
         )
         .expect("followed");
         // Without a release, where it is told: the download page says that
@@ -808,11 +931,12 @@ mod tests {
         );
         assert!(!download.contains("Download the package"), "{download}");
         // A site built into the manual it is built with would empty it.
-        let into = site(Some(target.path().join("manual")), None).expect_err("refused");
+        let into = atomos_error::said(
+            &site(Some(target.path().join("manual")), None).expect_err("refused"),
+        );
         assert!(
-            atomos_error::said(&into).contains("it holds the manual the site is built with"),
-            "{}",
-            atomos_error::said(&into)
+            into.contains("it holds the manual the site is built with"),
+            "{into}"
         );
     }
 
@@ -828,6 +952,7 @@ mod tests {
             &Output::new(false),
             (
                 &oracles::tests::registry(false),
+                &nothing,
                 &nothing,
                 &crate::pdf_lab::Lab::pinned(),
             ),
@@ -857,7 +982,12 @@ mod tests {
             &task(OraclesTask::Pin),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (
+                &installing,
+                &archive,
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
         )
         .expect("pinned");
         let lock = workspace.path().join(oracles::LOCK);
@@ -873,7 +1003,12 @@ mod tests {
                 &task(OraclesTask::Pin),
                 places,
                 &output,
-                (&installing, &nothing, &crate::pdf_lab::Lab::pinned())
+                (
+                    &installing,
+                    &nothing,
+                    &nothing,
+                    &crate::pdf_lab::Lab::pinned()
+                )
             ),
             Err(Error::Oracles(oracles::Error::Unasked(_)))
         ));
@@ -886,7 +1021,12 @@ mod tests {
             &lay(None, None),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (
+                &installing,
+                &archive,
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
         )
         .expect("laid out");
         let laid: Vec<_> = std::fs::read_dir(target.path().join(oracles::LAID))
@@ -906,7 +1046,12 @@ mod tests {
             &lay(Some(elsewhere), Some(into.clone())),
             places,
             &output,
-            (&installing, &archive, &crate::pdf_lab::Lab::pinned()),
+            (
+                &installing,
+                &archive,
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
         )
         .expect("laid out");
         assert_eq!(std::fs::read_dir(&into).expect("laid out there").count(), 1);
@@ -915,7 +1060,12 @@ mod tests {
                 &lay(None, None),
                 places,
                 &output,
-                (&installing, &archive, &crate::pdf_lab::Lab::pinned())
+                (
+                    &installing,
+                    &archive,
+                    &nothing,
+                    &crate::pdf_lab::Lab::pinned()
+                )
             ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
@@ -939,7 +1089,12 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download, &crate::pdf_lab::Lab::pinned()),
+                (
+                    &registry,
+                    &download,
+                    &nothing,
+                    &crate::pdf_lab::Lab::pinned(),
+                ),
             )
             .expect("updated");
         }
@@ -959,7 +1114,12 @@ mod tests {
                 &task(WaylandTask::Update),
                 places,
                 &output,
-                (&registry, &download, &crate::pdf_lab::Lab::pinned())
+                (
+                    &registry,
+                    &download,
+                    &nothing,
+                    &crate::pdf_lab::Lab::pinned()
+                )
             ),
             Err(Error::Wayland(_))
         ));
@@ -975,7 +1135,7 @@ mod tests {
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
         let generate = |check, driver: &[&str]| {
-            run(
+            fetching_nothing(
                 &Task::Generate {
                     check,
                     names: Vec::new(),
@@ -983,7 +1143,7 @@ mod tests {
                 },
                 places,
                 &output,
-                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+                &registry,
             )
         };
         // Without the driver's names, its row is of no generator.
@@ -1115,7 +1275,7 @@ mod tests {
             },
             (&plain(Path::new(manual::SOURCE)), target.path()),
             &Output::new(false),
-            (&oracles::tests::registry(false), &nothing, &lab),
+            (&oracles::tests::registry(false), &nothing, &nothing, &lab),
         )
         .expect_err("a corpus table that does not read");
         assert!(
@@ -1124,6 +1284,38 @@ mod tests {
                 super::Error::PdfLab(crate::pdf_lab::Error::Manifest(_))
             ),
             "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_pinning_reads_the_workspace_above_the_manual_and_says_its_refusal_whole() {
+        // Requirement: `sysroot pin` pins the workspace's own components
+        // (zfssysroot, item 1). Technique: a workspace of the test's own
+        // whose lock list does not read, so that nothing is built. Oracle:
+        // the sysroot's error, boxed into the program's, naming the list.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir_all(directory.path().join("manual")).expect("made");
+        std::fs::create_dir_all(directory.path().join("ci")).expect("made");
+        std::fs::write(directory.path().join(sysroot::LOCK), "nonsense\n").expect("written");
+        let registry = oracles::tests::registry(false);
+        let refused = fetching_nothing(
+            &Task::Sysroot {
+                what: super::SysrootTask::Pin,
+            },
+            (&directory.path().join("manual"), directory.path()),
+            &Output::new(false),
+            &registry,
+        )
+        .expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Sysroot(error) if matches!(**error, sysroot::Error::Lock(_))),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            atomos_error::said(&refused).starts_with("ci/sysroot.lock: "),
+            "{}",
+            atomos_error::said(&refused)
         );
     }
 }
