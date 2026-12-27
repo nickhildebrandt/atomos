@@ -764,12 +764,13 @@ fn a_test_s_processes_are_its_groups_or_else_its_first_and_their_descendants() {
         std::fs::write(task.join("children"), children).expect("written");
     }
     let host = host_with(here, 4096);
-    let mut found = processes(Some(&groups), 7, &host);
+    let mut found = processes(Some(&groups), Some(7), &host);
     found.sort_unstable();
     assert_eq!(found, vec![41, 52, 53], "its groups', not its first's");
-    assert_eq!(processes(None, 7, &host), vec![7, 8]);
+    assert_eq!(processes(None, Some(7), &host), vec![7, 8]);
+    assert_eq!(processes(None, None, &host), Vec::<u32>::new());
     let unread = [groups[0].clone(), here.join("gone")];
-    assert_eq!(processes(Some(&unread), 7, &host), vec![41]);
+    assert_eq!(processes(Some(&unread), Some(7), &host), vec![41]);
 }
 
 /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes of

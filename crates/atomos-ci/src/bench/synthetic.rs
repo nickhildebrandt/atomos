@@ -154,7 +154,10 @@ fn planned(atomos: &Path, project: &Path, round: usize) -> Result<(usize, f64), 
         .arg("--plan")
         .current_dir(project);
     let mut started = program.start(&log, None)?;
-    let exit = started.finished(DEADLINE, None)?;
+    let exit = started.finished(
+        &mut atomos_syscall_process::supervision::Deadline::within(DEADLINE),
+        None,
+    )?;
     let printed = std::fs::read_to_string(&log_path).map_err(file(&log_path, "read"))?;
     if !exit.success() {
         return Err(Error::Prepared {

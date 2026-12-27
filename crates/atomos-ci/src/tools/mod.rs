@@ -548,7 +548,7 @@ pub enum Error {
     },
     /// A program the setup runs could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
 }
 
 /// The list in `path`, read.
@@ -1367,7 +1367,7 @@ fn ran(step: &Step, output: &Output) -> Result<Option<String>, Error> {
             // its unit's manager what it started.
             let _ = atomos_syscall_process::process::note_signals(&NOTED);
             match step.program.run_in_place_within(within) {
-                Err(overran @ crate::process::Error::Overran { .. }) => {
+                Err(overran @ atomos_syscall_process::supervision::Error::Overran { .. }) => {
                     return Ok(Some(atomos_error::said(&overran)));
                 }
                 ended => ended?,

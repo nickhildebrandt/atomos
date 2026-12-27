@@ -322,6 +322,32 @@ less running.)
   child with TERM waited out its sleep under it; a caught signal is reset
   to its default across `execve(2)`. The integration tests read a job's
   mask.
+  (*Amended 2026-12-26*, roadmap M0.294, the brief boundedrunner: the one
+  module is atomos-syscall-process's runner,
+  `atomos_syscall_process::supervision`, beneath the driver and the product
+  alike. The driver's jobs and tools (`atomos_ci::process`, which names
+  the CI's policy over it), the test kit's runs, the engine's variables'
+  commands, the tester's TPM manufacture and the in-image test daemon are
+  bounded and
+  ended by it, each with its declared environment, so that every program
+  of atomos held to a bound is held by one rule; the engine's sandbox, the
+  tester's QEMU and its TPM emulator take only the runner's command -- its
+  declared environment -- and keep the lifetime their callers give them. A
+  program's end is heard on its pidfd and a noted signal on a pipe its
+  handler writes once, both in one `poll(2)` with the program's output and
+  its caller's stop, never by a look after a pause; what is left of a
+  program's group is ended as it is reaped where it was ended, and left
+  its own where it ended by itself, so that a process of it is never cut
+  off as it writes what it leaves, a profile of its coverage among them --
+  but where its caller wants only its answer and asks it whole
+  (`Program::ends_its_group`, the engine's variables' commands), so that
+  nothing it started outlives it. A program is judged by the time of its
+  end, taken by a thread of its own blocked in the kernel on it, however
+  late its caller looked (REQ-CI-785, moved into the runner from the
+  driver). `std::process::Command::new` is granted to the runner's module
+  alone; the runner's `Program::new` to each place §3 lets start a
+  program. `poll(2)` and `pidfd_open(2)` have one wrapper each, the
+  runner's crate's, beneath atomos-syscall's typed front.)
 - **No job outlives the run: a reaper.** Each job leads a process group
   of its own, which neither `Ctrl-C` nor a signal to the driver reaches,
   so a driver that is `SIGKILL`ed, or ends on an error, would leave its

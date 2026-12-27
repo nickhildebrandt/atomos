@@ -60,14 +60,14 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_syscall_process::supervision::{self, Stop};
 
 use crate::affected::{self, Selection};
 use crate::deps::metadata::{self, Members};
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::programs::bound::{self, MachineBound, Network};
 use crate::programs::recorded;
 use crate::programs::schedule::{self, Order, Setting, StepLine};
@@ -128,7 +128,7 @@ pub enum Error {
     /// A program of its own -- cargo, rustc, git -- could not be started,
     /// or ran past its bound.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// `rustc -vV` named no host.
     #[error("rustc -vV names no host, whose runner records the test programs")]
     Hostless,
@@ -740,7 +740,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
     }
     // Noted, so that a signal ends cargo, the helper, the programs or a
     // repetition at once with their groups -- none outlives the driver --
-    // and is the answer, at any step (`crate::process::Waited`).
+    // and is the answer, at any step (`atomos_syscall_process::supervision::Waited`).
     let given = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON)
         .map_err(Error::Unnoted)
         .and_then(|()| answered(output));
@@ -1019,7 +1019,7 @@ fn tested(
             run: directory,
             root,
             today: verdict::today(),
-            stop: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(Stop::new()),
             // The judging's share of the deadline of the step, as of a
             // stage's job.
             until: Instant::now() + crate::deadline::STEP.unmeasured / verdict::JUDGING_SHARE,
