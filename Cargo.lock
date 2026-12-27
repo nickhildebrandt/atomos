@@ -2296,8 +2296,14 @@ dependencies = [
 name = "atomos-metadata"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
  "atomos-png",
  "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "hex",
+ "jiff",
  "proptest",
  "thiserror",
 ]
