@@ -1904,14 +1904,24 @@ mod tests {
             .reaching(&elsewhere);
         // Acknowledged: the update is made, over TLS 1.2.
         let mut acknowledged = keeper("tls_1_2 localhost\n");
-        let kept = acknowledged.keep("office.example.com", address, &https, &mut Heard::default());
+        let kept = acknowledged.keep(
+            "office.example.com",
+            address,
+            &https,
+            &mut Recording::default(),
+        );
         assert_eq!(
             kept.map_err(|error| atomos_error::said(&error)),
             Ok(Outcome::Kept)
         );
         // Not: refused at its handshake, the update never sent.
         let why = keeper("")
-            .keep("office.example.com", address, &https, &mut Heard::default())
+            .keep(
+                "office.example.com",
+                address,
+                &https,
+                &mut Recording::default(),
+            )
             .map_err(|error| atomos_error::said(&error))
             .expect_err("refused");
         assert!(why.contains("protocol version"), "{why}");
