@@ -29,10 +29,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_event_loop::EventLoop;
 use atomos_journal::entry::Entry;
-use atomos_journal::message::keyring::{KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT};
-use atomos_journal::{Journal, Priority};
+use atomos_journal::message::keyring::{
+    KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT, KEYRING_REFUSING_ENDED,
+};
+use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::SecretBox;
+use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -68,12 +72,12 @@ pub struct Keeper {
 /// in turn, each read and write waiting no longer than `PATIENCE`, which
 /// no signal ends sooner. What it keeps is said in `journal` as an audit
 /// record, and what it refuses as a warning; a connection that could not be
-/// accepted is waited out and said as [`atomos_journal::accepting`] has it.
+/// accepted is waited out and said as [`atomos_serving::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal) {
     let journal = RefCell::new(journal);
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
@@ -88,24 +92,72 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper, journal: &mut dyn Journal
 
 /// Answers whoever connects to `listener` while the vault is shut (Q-499,
 /// roadmap M7.34): what it hands over is read into a buffer that is wiped
-/// when it goes, kept nowhere, and refused, saying `why` -- each in turn, as
-/// [`serve`] answers; a connection that could not be accepted said in
-/// `journal`.
-pub fn refuse(listener: &UnixListener, why: &str, journal: &mut dyn Journal) {
-    let journal = RefCell::new(journal);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
-                  memory it wanted comes back when something is closed, which no event says"
-    )]
-    serve_from(
-        listener
-            .incoming()
-            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
-        |mut stream| refused(&mut stream, why),
-        std::thread::sleep,
-        &journal,
-    );
+/// when it goes, kept nowhere, and refused, saying `why` -- each in turn,
+/// on the calling thread, which it holds for as long as the socket is
+/// there. It accepts as a source of an event loop of the thread's own
+/// ([`atomos_serving::accepting::Accepting`]): a connection that could not
+/// be accepted pauses the socket for a timer of the loop, and is said in
+/// `journal` as [`atomos_serving::accepting`] has it; nothing sleeps. A
+/// socket shut for reading, or a loop the kernel refuses, ends it, said.
+pub fn refuse(listener: UnixListener, why: String, journal: &mut dyn Journal) {
+    if let Err(error) = refusing(listener, why, journal) {
+        journal.say(
+            Priority::Error,
+            &KEYRING_REFUSING_ENDED,
+            format_args!(
+                "{SOCKET}: what is handed over while the vault is shut is answered no more: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+}
+
+/// What [`refuse`]'s loop holds between its callbacks: whether the socket
+/// was shut, and the lines to say, said in the journal after each turn.
+#[derive(Debug, Default)]
+struct Refusing {
+    shut: bool,
+    said: Vec<Said>,
+}
+
+/// [`refuse`]'s loop: until the socket is shut, or the loop fails.
+fn refusing(
+    listener: UnixListener,
+    why: String,
+    journal: &mut dyn Journal,
+) -> Result<(), atomos_event_loop::Error> {
+    listener
+        .set_nonblocking(true)
+        .map_err(|error| atomos_event_loop::Error::Source(Box::new(error)))?;
+    let mut event_loop = EventLoop::<Refusing>::new()?;
+    event_loop.handle().insert_source(
+        Accepting::new(listener, SOCKET),
+        move |accepted, refusing: &mut Refusing| match accepted {
+            // Accepted from a socket that does not wait, the connection
+            // itself waits, each read and write no longer than `PATIENCE`.
+            Accepted::Connection(stream) => {
+                refused(&mut Uninterrupted::new(stream, PATIENCE), &why);
+            }
+            Accepted::Resumed(said)
+            | Accepted::Refused {
+                said: Some(said), ..
+            } => refusing.said.push(said),
+            Accepted::Refused { said: None, .. } => {}
+            Accepted::Shut(said) => {
+                refusing.said.push(said);
+                refusing.shut = true;
+            }
+        },
+    )?;
+    let mut refusing = Refusing::default();
+    while !refusing.shut {
+        let dispatched = event_loop.dispatch(None, &mut refusing);
+        for (priority, message, line) in refusing.said.drain(..) {
+            journal.say(priority, message, line);
+        }
+        dispatched?;
+    }
+    Ok(())
 }
 
 /// What `stream` is answered while the vault is shut: refused, saying `why`,
@@ -130,7 +182,7 @@ fn serve_from<S>(
     pause: impl FnMut(Duration),
     journal: &RefCell<&mut dyn Journal>,
 ) {
-    atomos_journal::accepting::serve(
+    atomos_serving::accepting::serve(
         connections,
         SOCKET,
         answer,
@@ -369,14 +421,17 @@ fn handed_over(
 mod tests {
     use std::cell::RefCell;
     use std::io::ErrorKind;
+    use std::net::Shutdown;
+    use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
-    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
+    use atomos_journal::message::keyring::KEYRING_REFUSING_ENDED;
     use atomos_journal::{Journal, Recording};
 
-    use super::{handed_over, refuse, serve_from};
+    use super::{handed_over, refuse, refusing, serve_from};
 
     /// Requirement: Q-499 and M7.34 -- a keyring whose vault did not open
     /// answers a hand-over with a typed refusal that says why, never a hang
@@ -389,7 +444,13 @@ mod tests {
         let at = atomos_testkit::shallow::directory("keep-shut").expect("a directory");
         let socket = at.path().join("keep");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
-        std::thread::spawn(move || refuse(&listener, "nothing is sealed"));
+        std::thread::spawn(move || {
+            refuse(
+                listener,
+                "nothing is sealed".to_owned(),
+                &mut Recording::default(),
+            );
+        });
         for entry in ["ssh_host_key", "another"] {
             let refused = super::hand_over(&socket, entry, b"a secret")
                 .expect("answered")
@@ -399,6 +460,51 @@ mod tests {
                 "the vault is not open at this start: nothing is sealed"
             );
         }
+    }
+
+    /// Requirement: Q-499 and M7.34 -- the shut keyring's answering ends,
+    /// said, once its socket is shut for reading, rather than turning
+    /// without end. Technique: state transition, the socket shut before the
+    /// first wait. Oracle: `atomos_serving::accepting`'s word of a shut
+    /// socket (`POLLRDHUP` with nothing to accept): `refuse` returns.
+    #[test]
+    fn a_shut_vault_s_socket_shut_for_reading_ends_its_answering() {
+        let at = atomos_testkit::shallow::directory("keep-shut-read").expect("a directory");
+        let listener =
+            std::os::unix::net::UnixListener::bind(at.path().join("keep")).expect("bound");
+        let copy = listener.try_clone().expect("a copy");
+        UnixStream::from(OwnedFd::from(copy))
+            .shutdown(Shutdown::Read)
+            .expect("shut for reading");
+        let mut said = Recording::default();
+        refuse(listener, "nothing is sealed".to_owned(), &mut said);
+        assert_eq!(said.said(), [SOCKET_SHUT.name]);
+    }
+
+    /// Requirement: CONTRIBUTING §6a (every failure said). Technique:
+    /// fault-injection, a descriptor epoll refuses: a regular file in place
+    /// of the socket. Oracle: `epoll_ctl(2)`, `EPERM` for a file that does not
+    /// support poll; the loop's error, and `refuse` returning once it said
+    /// it.
+    #[test]
+    fn a_socket_the_loop_cannot_watch_ends_the_answering_said() {
+        let at = atomos_testkit::shallow::directory("keep-unwatched").expect("a directory");
+        let file = || {
+            let file = std::fs::File::create(at.path().join("no-socket")).expect("a file");
+            std::os::unix::net::UnixListener::from(OwnedFd::from(file))
+        };
+        let refused = refusing(
+            file(),
+            "nothing is sealed".to_owned(),
+            &mut Recording::default(),
+        );
+        assert!(
+            matches!(refused, Err(atomos_event_loop::Error::Kernel { .. })),
+            "{refused:?}"
+        );
+        let mut said = Recording::default();
+        refuse(file(), "nothing is sealed".to_owned(), &mut said);
+        assert_eq!(said.said(), [KEYRING_REFUSING_ENDED.name]);
     }
 
     #[test]

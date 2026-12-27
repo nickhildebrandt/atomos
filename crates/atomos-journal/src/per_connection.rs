@@ -25,7 +25,7 @@
 //! success (`SuccessExitStatus=`) and no check makes an exception.
 //!
 //! The decision is here, where every program an instance runs can reach
-//! it, as [`accepting`](crate::accepting)'s is for a loop that accepts;
+//! it, as `atomos_serving::accepting`'s is for a loop that accepts;
 //! the saying is the program's own, through its one `say` (§5d rule 27).
 
 use atomos_error::{Side, Sided};

@@ -25,7 +25,9 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_PTR};
-use atomos_event_loop::{EventSource, Poll, PostAction, Sender, Token, TokenFactory, channel};
+use atomos_event_loop::{
+    EventSource, Poll, PostAction, Readiness, Sender, Token, TokenFactory, channel,
+};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_COUNTS, REFLECTOR_LOOP_FAILED,
@@ -496,7 +498,7 @@ impl EventSource for Unregistrable {
     type Ret = ();
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, _: Token, _: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(&mut self, _: Readiness, _: Token, _: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Self::Event) -> Self::Ret,
     {

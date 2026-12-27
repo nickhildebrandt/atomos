@@ -105,7 +105,7 @@ proptest! {
                     writer.write_all(b"x").expect("written");
                     writers.push(writer);
                     let failing = Generic::<_, Failed>::new(OwnedFd::from(reader));
-                    let inserted = handle.insert_source(failing, |(), _: &mut Vec<usize>| Err(Failed));
+                    let inserted = handle.insert_source(failing, |_, _: &mut Vec<usize>| Err(Failed));
                     match inserted {
                         Ok(token) => {
                             prop_assert!(!ended);

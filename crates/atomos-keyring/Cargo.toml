@@ -39,6 +39,10 @@ atomos-dbus = { workspace = true }
 # text reads them (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The loop the shut vault's socket is answered on, its accepting a source
+# of it (atomos-serving's `Accepting`) and a failed accept's pause a timer
+# of it: nothing sleeps.
+atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
 # namespace (decision 0319).
@@ -51,6 +55,9 @@ atomos-peer = { workspace = true }
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
 atomos-secret = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The device vault's and a request's files replaced whole, the one way

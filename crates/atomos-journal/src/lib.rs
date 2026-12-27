@@ -29,14 +29,12 @@
 //! journal finds an entry's message by one function, [`identity`](mod@identity):
 //! by its `MESSAGE_ID`, or by the name a program of atomos's wrote at the
 //! head of its text on a stream. `atomos-init` alone writes the kernel's
-//! log, before journald runs. The
-//! crate depends on nothing of this project but atomos-error, whose `said` a
-//! serving loop's failure is said by, atomos-syscall, and atomos-programs,
-//! whose table tells a program of atomos's from a foreign one; besides the entries it writes only
-//! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
+//! log, before journald runs. The crate depends on nothing of this project
+//! but atomos-error, atomos-syscall, and atomos-programs, whose table tells
+//! a program of atomos's from a foreign one; besides the entries it writes
+//! only what a service tells systemd: [`notify`], of the same
+//! `sd-daemon(3)`.
 //!
-//! A serving loop's failures to accept are said the same way in every
-//! program that serves a socket, and waited out the same way: [`accepting`].
 //! An instance started for one connection (`Accept=yes`) ends the same way
 //! in every program: with success for what its peer caused, failed only
 //! for a fault of its own ([`per_connection`]).
@@ -54,7 +52,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accepting;
 pub mod ending;
 pub mod entry;
 pub mod file;
@@ -76,7 +73,7 @@ pub use system::{
 /// An entry to say, held until it is said: its priority, the message of the
 /// catalogue it is an instance of and its text -- what a part that cannot
 /// reach the journal hands the part that can (a serving loop's
-/// [`accepting`] lines, a source of the event loop's).
+/// lines, atomos-serving's; a source of the event loop's).
 pub type Said = (Priority, &'static message::Message, String);
 
 /// How much a line matters, as syslog and the journal count it: its level,

@@ -14,9 +14,9 @@ use std::sync::mpsc;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
-use atomos_journal::accepting::Backoff;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::printd::{PRINT_SERVICE_NOT_STARTED, PRINT_SOCKET_LOST};
+use atomos_serving::accepting::Failures;
 use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
@@ -187,9 +187,9 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // and the service says so and waits it out.
     limited(pid, 1);
     let waiting = UnixStream::connect(&path).expect("connected");
-    // Said as every serving loop says it (atomos_journal::accepting): an
+    // Said as every serving loop says it (atomos_serving::accepting): an
     // error, for want of a descriptor.
-    let (_, first) = Backoff::default().failed(
+    let (_, first) = Failures::default().failed(
         atomos_printd::serving::SOCKET,
         &std::io::Error::from_raw_os_error(24),
     );

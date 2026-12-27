@@ -660,7 +660,7 @@ message is declared; what it does not name stands.
   only they (the apps' microphones) declares its messages for those
   programs together.
 - **A serving loop's lines carry their identity from the loop's decision.**
-  `atomos_journal::accepting` hands each line it decides to say with its
+  `atomos_serving::accepting` hands each line it decides to say with its
   message -- `connection-not-accepted` or `accepting-again` -- as a `Said`
   (priority, message, text), the one form of an entry held until it is
   said, which the compositor's parts hand its loop too. No program names
