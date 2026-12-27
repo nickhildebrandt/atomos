@@ -389,7 +389,7 @@ pub(crate) fn every_app_opened(machine: &Machine, port: u16, key: &Path) -> Vec<
     let running = apps_running(port, key);
     let closed: Vec<&str> = app_identifiers()
         .into_iter()
-        .filter(|identifier| !running.contains(&atomos_peer::unit::app_unit(identifier)))
+        .filter(|identifier| !running.contains(&atomos_app_id::app_unit(identifier)))
         .collect();
     if !closed.is_empty() {
         opened(port, key, &closed);
