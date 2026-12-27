@@ -41,7 +41,7 @@ pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
         .args([project])
-        .args([entry, "--reveal"])
+        .args([entry, "--reveal", "--passphrase-file", "-"])
         .stdin(format!("{PASSPHRASE}\n"))
         .timeout(Timeout::Start)
         .output()
