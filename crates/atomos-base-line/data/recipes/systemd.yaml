@@ -73,6 +73,7 @@
 # made from the installed hwdb.d by `systemd-hwdb update` where an image is
 # composed; its vendor files stay (the coordinator, 2026-12-23).
 name: systemd
+project: systemd
 version: "263"
 tag: v263
 released: 2026-12-17T14:42:53Z

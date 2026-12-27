@@ -40,6 +40,7 @@
 # libxkbcommon (M24.22), libpci, libpulse's headers (02-audiostack), and
 # the staging root itself (M24.8, item 1).
 name: chromium
+project: chromium
 version: 159.0.8154.112
 tag: 159.0.8154.112
 # Unsigned: the moment Google published the release's file
