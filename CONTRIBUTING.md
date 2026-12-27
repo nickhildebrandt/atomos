@@ -4303,8 +4303,11 @@ inherited from the workspace, each by the crate it is:
   key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
   statically names a loader (roadmap M15.133), and on `atomos-synthetic`,
-  the synthetic heavy user project its bench writes and measures; its
-  `hardware` task starts
+  the synthetic heavy user project its bench writes and measures, and on
+  `atomos-test-world`, the one definition of the test daemons' answer
+  line, and `atomos-archive-decoder`, the one decoder of a compressed
+  stream, by which its `records` read the claims' times out of a QEMU
+  test's consoles kept gzip (roadmap M0.518); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263) -- a second definition of a protocol, which
@@ -4322,7 +4325,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-secret-patterns`, its records' redaction, `atomos-cli`'s tests,
   as a development dependency, read the table of budgets through
   `atomos-conformance` and plan the synthetic project, and product crates
-  depend on `atomos-dns` and `atomos-elf`, whose own edit alone can keep
+  depend on `atomos-dns`, `atomos-elf`, `atomos-test-world` and
+  `atomos-archive-decoder` -- leaves on nothing of the product, the last on
+  Debian's compression libraries alone -- whose own edit alone can keep
   the driver from
   building (decision 0200, amended 2026-12-24), and nothing but
   `atomos-xtask` depends on `atomos-ci`. Decision 0200's table of the

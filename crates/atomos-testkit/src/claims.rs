@@ -262,22 +262,23 @@ impl Ledger {
     }
 }
 
-/// The record's consoles, numbered as `consoles/` numbers them.
-pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
-    found
-        .iter()
-        .enumerate()
-        .map(|(index, console)| (index + 1, console.as_path()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
 
-    use super::{CLAIMS, given_back, kept, ledger, left_out, numbered, run_within};
+    use super::{CLAIMS, given_back, kept, ledger, left_out, run_within};
+
+    /// The consoles `found`, numbered as the record's `consoles/` numbers
+    /// them.
+    fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
+        found
+            .iter()
+            .enumerate()
+            .map(|(index, console)| (index + 1, console.as_path()))
+            .collect()
+    }
 
     /// An answer line as a daemon writes it, held, with its evidence.
     fn held(id: &str, raw: &str) -> String {
