@@ -47,7 +47,12 @@ step that first sets the clock takes the whole offset the estimate is
 sure of, under a second too, and the clock is marked synchronised only
 after it, with what is left within the estimate's uncertainty; the floor
 of a second goes from the step and stays for the raise to the time saved.
-Written in *The first setting*. · **Amended 2026-12-22** by [decision
+Written in *The first setting*. **Amended 2026-12-27** (the coordinator's
+brief clockdevicewait, after an effect run's capture of 2026-12-27): the
+hypervisor's clock is awaited by events, never by a patience or a reading
+on a timer -- whether it comes is the kernel's word once the driver's unit
+has ended, and udev's naming it wakes the process; written in *Decision*,
+where the waiters' second marker is. · **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
 as the steerer's records say it was set.
@@ -293,8 +298,8 @@ by inotify before the first look, so that nothing between is missed, and
 the directory's parent too, so that a service started again is followed.
 The marker wakes a waiter and releases none: the kernel's word does.
 Where nothing the machine reaches can set its clock after all -- no server
-to ask, and no hypervisor's clock once udev had its patience to name it, a
-virtual machine's image on another hypervisor than KVM or on hardware --
+to ask, and no hypervisor's clock the kernel holds, a virtual machine's
+image on another hypervisor than KVM or on hardware --
 the synchroniser knows it, says so once in its journal, and keeps a second
 marker, `unsettable`, beside its record (amended 2026-12-24); a waiter
 then ends at once with the status its time-out gives, 3, never taken for
@@ -302,6 +307,19 @@ synchronised, rather than holding `time-sync.target` and every calendar
 timer behind it for its whole wait at every boot. `atomos-time status`
 says why: the hypervisor's clock unreached, and its reason. A clock read
 later withdraws the marker, and the clock is synchronised as ever.
+Whether the hypervisor's clock is there is known by events alone (amended
+2026-12-27): the synchroniser starts after the unit that loads KVM's
+driver has ended, so the kernel's list of PTP clocks (`/sys/class/ptp`)
+says at its first look whether a clock of KVM's is registered -- none is
+said at once, and nothing is watched or read after it (a driver loaded by
+hand later is read once the service starts again); one the kernel holds
+and udev has not named yet is awaited by udev's act, the name made in
+`/dev`, told by inotify and watched before the first look, its wait said
+once as it begins -- the servers asked and judged meanwhile as ever. An
+open clock is read every second, as a reference clock is sampled; a clock
+the kernel takes away is let go and looked for anew. The first form
+waited ten seconds for udev and looked for the device every second, on
+every virtual machine and for ever where none came.
 `time-sync.target` is reached the standard way
 (systemd.special(7); amended 2026-12-22): `atomos-time-wait.service`, a
 oneshot that runs `atomos-time wait` for a bounded time, pulls the target
