@@ -6,7 +6,7 @@ Run from the crate's directory, with the log of a run of atomos-cli's
 measurement test `clocked::the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s_figures`
 (measurements 0401 and 0414) and the file to write:
 
-    python3 tests/fixtures/steering/make-fixtures.py <run.log> tests/fixtures/steering/virtual-clock.tsv
+    python3 tests/fixtures/steering/make-fixtures.py <run.log> tests/fixtures/steering/virtual-clock-<run>.tsv
 
 What the log holds and the fixture takes from it:
 
@@ -41,7 +41,9 @@ read the clock off the line against their round trips: a least-squares
 line through each answer's error by its round trip's excess over the
 shortest of its source's last eight, the errors' means by excess, and
 the mean error of the answers whose whole round trip took under 1.5 ms,
-which RFC 5905 bounds by 0.75 ms against the servers' time.
+which RFC 5905 bounds by 0.75 ms against the servers' time; and where the
+looks' brackets place the world's own time off the line (`placed`), and
+the clock against that place.
 
 Everything is moved into the frame of the clock left unsteered since the
 first measurement: the steering's corrections since then -- the frequency
@@ -71,6 +73,20 @@ operator each is of (1 PTB, 2 Netnod, 3 TimeNL)."""
 NARROW = 4_000_000
 """The widest bracket of a look the reference is fitted over, in ns."""
 
+ACCOUNT = 1_000_000
+"""How far a reading of the world may be off its time, in ns: QEMU's
+`x-query-jit` says how far the machine's clock is behind the host's in
+whole milliseconds, divided toward nought, so a machine ahead of the host
+is read up to a millisecond behind its time, and one behind the host up
+to a millisecond ahead of it. Which, a look's `wall` says -- the host's
+clock read at once after the world's: the world's time less it is how far
+the machine is ahead."""
+
+TRIMMED = 5
+"""Which of the looks' bounds the place of the world's time is read at,
+counted from the tightest: past the four most extreme, a reading of the
+account that went back by milliseconds (measurement 0401) cannot set it."""
+
 STAMP = re.compile(r"^\[\s*(\d+\.\d+)\]")
 MEASURED = re.compile(
     r"atomos-time: (\S+) measured: offset (-?\d+) ns, round trip (-?\d+) ns, at (\d+) ns since 1970"
@@ -79,7 +95,7 @@ FREQUENCY = re.compile(r"atomos-time: a frequency correction of (-?[\d.]+) ppm m
 FOUND = re.compile(r"atomos-time: a frequency correction of (-?[\d.]+) ppm found at the start")
 STEPPED = re.compile(r"atomos-time: the clock stepped by")
 STARTED = re.compile(r"atomos-time: keeping the clock from")
-LOOK = re.compile(r"^look (\d+) world (\d+) (\d+) host")
+LOOK = re.compile(r"^look (\d+) world (\d+) (\d+) host \d+ ms(?: wall (\d+))?")
 RAW = re.compile(r"\[\s*(\d+)\.(\d+)\]")
 
 
@@ -106,7 +122,7 @@ def read(log):
         elif STARTED.search(line) and stamp:
             starts.append(float(stamp[1]))
         elif m := LOOK.match(line):
-            look = {"world": (int(m[2]), int(m[3]))}
+            look = {"world": (int(m[2]), int(m[3])), "wall": int(m[4]) if m[4] else None}
             looks.append(look)
         elif look is not None and line.startswith("clock ") and "." in line:
             seconds, fraction = line.split()[1].split(".")
@@ -124,6 +140,53 @@ def spread(values):
     rank = -(-len(ordered) * 95 // 100)
     return "%.2f ms at the median, %.2f at the 95th percentile, %.2f at the most" % (
         statistics.median(ordered) * 1e3, ordered[rank - 1] * 1e3, ordered[-1] * 1e3)
+
+
+def account(look):
+    """How far QEMU's account may have moved `look`'s readings off the
+    world's time, (earlier, later) in ns: a machine ahead of the host --
+    the world's second reading past the host's clock read after it -- is
+    read up to ACCOUNT behind its time, one behind the host up to ACCOUNT
+    ahead of it, and one within half of ACCOUNT of the host's either way.
+    A look of a log written before the host's clock was printed with it
+    is taken as ahead, as the world advances past the host's between
+    looks."""
+    if look["wall"] is None:
+        return 0, ACCOUNT
+    lead = look["world"][1] - look["wall"]
+    if lead > ACCOUNT // 2:
+        return 0, ACCOUNT
+    if lead < -ACCOUNT // 2:
+        return ACCOUNT, 0
+    return ACCOUNT, ACCOUNT
+
+
+def placed(looks, reference):
+    """Where the world's own time lies off the line `reference` at the
+    looks' marks, in s, by the intersection of their brackets: each mark
+    was written after the world was read before the look and its clock
+    read before the world was read after it, and each reading is the
+    world's time moved by QEMU's account (`account`) -- so the world's
+    time at a look lies between its first reading and its second, each
+    moved as far as the account may have moved it. The bounds are the
+    TRIMMED-th tightest of all looks' (the mark is written a little after
+    the clock is read, which the upper bound leaves out). Says the
+    interval and returns its middle, or None where the bounds cross."""
+    said = [l for l in looks if l["wall"] is not None]
+    behind = [l for l in said if account(l) == (ACCOUNT, 0)]
+    print("the machine against the host's clock: %s" % (
+        "%d of %d looks ahead of it, %d behind" % (
+            sum(1 for l in said if account(l) == (0, ACCOUNT)), len(said), len(behind))
+        if said else "not said in this log, ahead taken"))
+    lows = sorted((l["world"][0] - account(l)[0]) / 1e9 - reference(l) for l in looks)
+    highs = sorted((l["world"][1] + account(l)[1]) / 1e9 - reference(l) for l in looks)
+    low, high = lows[-TRIMMED], highs[TRIMMED - 1]
+    if low > high:
+        print("the world's time off the line, by the looks' brackets: none, their bounds cross (%.2f > %.2f ms)" % (
+            low * 1e3, high * 1e3))
+        return None
+    print("the world's time off the line, by the looks' brackets: %+.2f to %+.2f ms" % (low * 1e3, high * 1e3))
+    return (low + high) / 2
 
 
 def leaning(samples, looks, reference, steered):
@@ -217,6 +280,10 @@ def main(log, written):
     print("the clock off the line, over %d looks: %s" % (len(errors), spread(errors)))
     print("its mean off it over each forty: %s ms" % " ".join(
         "%.2f" % (statistics.fmean(errors[at:at + 40]) * 1e3) for at in range(0, len(errors), 40)))
+    world = placed(looks, reference)
+    if world is not None:
+        print("the clock off the world's own time, the line moved by the brackets' middle: %s" % spread(
+            [error - world for error in errors]))
 
     names = [name for name, _ in SERVERS]
     leaning(samples, looks, reference, steered)
