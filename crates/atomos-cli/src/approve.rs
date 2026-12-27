@@ -75,12 +75,16 @@ pub(crate) fn command(
                 .to_owned(),
         )
     };
-    let approved = approved(
-        &project,
-        arguments,
-        (&vault::Asking::new(yes), today),
-        &shown,
-    )?;
+    let asking =
+        vault::Asking::new(yes, &arguments.unlocking).reading(&arguments.recovering.recovery_key);
+    // The key that signs -- the recovery key's words or the passphrase of
+    // an administrator's -- can be had, before any act is shown (CLI-026).
+    asking.before_opening(&[if arguments.recovering.recovery {
+        vault::Opening::RecoveryKey
+    } else {
+        vault::Opening::AdministratorKey
+    }])?;
+    let approved = approved(&project, arguments, (&asking, today), &shown, output)?;
     output.summary(&approved.summary());
     Ok(())
 }
@@ -157,7 +161,8 @@ impl Approved {
 /// opens -- an administrator's, or the recovery key -- once `shown` has
 /// shown every act and the person said yes: signed or co-signed, written
 /// beside each publication, and, complete, each held-back publication put
-/// in place and the acts recorded as approved.
+/// in place and the acts recorded as approved. A word of the recovery
+/// key's paper the reader corrected is shown on `output`'s terminal alone.
 ///
 /// # Errors
 ///
@@ -171,6 +176,7 @@ pub(crate) fn approved(
     arguments: &ApproveArguments,
     (asking, today): (&vault::Asking, Day),
     shown: &dyn Fn(&Summary) -> Result<(), Error>,
+    output: &Output,
 ) -> Result<Approved, Error> {
     let read = crate::admin::read(project)?;
     let name = read.name.value.clone();
@@ -215,11 +221,7 @@ pub(crate) fn approved(
         ),
         (asking, today),
     )?;
-    if let Some(corrected) = corrected {
-        let mut summary = Summary::new("Recovery key read");
-        summary.row(["Paper", &corrected]);
-        shown(&summary)?;
-    }
+    paper_said(corrected.as_ref(), output, shown)?;
     let signed = match there {
         Some(mut there) => {
             anyhow::ensure!(
@@ -694,19 +696,14 @@ fn signing_key(
     arguments: &ApproveArguments,
     (admitted, recovery): (&[Admitted], Option<(&PublicKey, &str)>),
     (asking, today): (&vault::Asking, Day),
-) -> Result<(PrivateKey, PublicKey, Option<String>), Error> {
+) -> Result<(PrivateKey, PublicKey, Option<atomos_recovery::Correction>), Error> {
     if arguments.recovering.recovery {
         let (theirs, scope) = recovery.context(
             "the project has no recovery key: `atomos key create recovery` makes one, while an \
              administrator is there to",
         )?;
-        let typed = crate::admin::recovery::typed(
-            arguments.recovering.recovery_key_file.as_deref(),
-            asking,
-            (scope, theirs),
-        )?;
-        let corrected = typed.corrected.as_ref().map(ToString::to_string);
-        return Ok((typed.key.key().clone(), theirs.clone(), corrected));
+        let typed = crate::admin::recovery::typed(asking, (scope, theirs))?;
+        return Ok((typed.key.key().clone(), theirs.clone(), typed.corrected));
     }
     let (key, signer) = crate::admin::signing(asking, admitted, (Right::Full, today), || {
         "an approval is signed by an owner of the project, one who holds `full` (decision \
@@ -714,6 +711,28 @@ fn signing_key(
             .to_owned()
     })?;
     Ok((key, signer.key.clone(), None))
+}
+
+/// The word of the recovery key's paper the reader corrected, where it
+/// corrected one: on `output`'s terminal alone (CLI-044), and elsewhere
+/// its place, in a summary `shown` shows.
+///
+/// # Errors
+///
+/// As `shown`.
+fn paper_said(
+    corrected: Option<&atomos_recovery::Correction>,
+    output: &Output,
+    shown: &dyn Fn(&Summary) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let Some(paper) = corrected
+        .and_then(|corrected| crate::admin::recovery::corrected_on_paper(corrected, output))
+    else {
+        return Ok(());
+    };
+    let mut summary = Summary::new("Recovery key read");
+    summary.row(["Paper", &paper]);
+    shown(&summary)
 }
 
 /// Who `signed` is signed by, as the machine `target` names counts it --

@@ -2462,7 +2462,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/qemu/ | critical | CONTRIBUTING §7; REQ-VM-2 | boots a machine and keeps what it said; it asserts nothing; it implements critical requirements |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7 | a program a test runs to its end |
+| crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7 | a program a test runs to its end |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
@@ -2477,6 +2477,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
 | crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
+| crates/atomos-testkit/src/twin.rs | major | CONTRIBUTING §7 | a `compile_fail` example held to its compiling twin: one that held a slip equal would let a proof that proves nothing pass |
 | crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
 | crates/atomos-testkit/src/vbe.rs | major | [0269](../decisions/0269-the-start-flow-a-compositor-per-session-joined-by-one-handover-frame.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the black of a mode set as QEMU's trace of its VGA card's registers times it, which the desktop test's handover is judged by: a test kit's verdict, major by 0259 section 6 as amended 2026-12-23 |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |

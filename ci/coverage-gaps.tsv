@@ -28,7 +28,7 @@ crates/atomos-cli/src/testing/mod.rs	101	open: M0.496, until 2027-01-31: `atomos
 crates/atomos-cli/src/testing/qemu.rs	41	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
 crates/atomos-cli/src/testing/running.rs	140	open: M0.496, until 2027-01-31: a whole run of an image, its first boot and its breaking boot, behind a launcher seam on the harness's start of a machine, which lets machines standing in on their lines reach it (coverharness built it on 1dcd09e5cd; its port to the merged testing/qemu.rs is the row's)
 crates/atomos-cli/src/validate.rs	4
-crates/atomos-cli/src/vault.rs	20
+crates/atomos-cli/src/vault.rs	14
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/assemble.rs	3
 crates/atomos-config/src/project/check.rs	1
@@ -85,7 +85,7 @@ crates/atomos-modules/src/ssh.rs	2
 crates/atomos-modules/src/storage.rs	5
 crates/atomos-modules/src/trust/mod.rs	1
 crates/atomos-output/src/board.rs	7
-crates/atomos-output/src/lib.rs	10
+crates/atomos-output/src/lib.rs	5
 crates/atomos-output/src/route.rs	11
 crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	1
@@ -119,7 +119,7 @@ crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	134
 crates/atomos-testd/src/tls.rs	11
 crates/atomos-testkit/src/qemu/mod.rs	20	open: M0.496, until 2027-01-31: the harness's boot of a machine under QEMU, which only the QEMU tests reach: measured by them, for the machines' list (Q-708)
-crates/atomos-tui/src/lib.rs	27
+crates/atomos-tui/src/lib.rs	15
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2
