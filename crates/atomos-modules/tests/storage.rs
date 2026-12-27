@@ -666,8 +666,11 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     let image = build(ENCRYPTED, &Recording::default());
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-safe.service");
     for line in [
-        "Requires=atomos-pool-import-safe.service atomos-keyring.service\n",
-        "After=atomos-pool-import-safe.service atomos-keyring.service\n",
+        // Once the pool is imported and the vault opened: a key the vault
+        // derives is not loaded without it, and nothing else waits (Q-499).
+        "Requires=atomos-pool-import-safe.service\n",
+        "After=atomos-pool-import-safe.service\n",
+        "Requires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
         "LoadCredential=key:/run/atomos-keyring/give\n",
         // A oneshot that ends, and systemd takes its credentials with it.
         "Type=oneshot\n",
@@ -744,8 +747,8 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         "Requires=atomos-pool-import-system.service atomos-early-unlock.service\n",
         "After=atomos-pool-import-system.service atomos-early-unlock.service\n",
         "LoadCredential=key:/run/atomos-early/give\n",
-        // A key that does not load stops the machine, said on its console.
-        "FailureAction=halt\n",
+        // A key that does not load is said on the console, as one that does
+        // not open is.
         "StandardError=journal+console\n",
         "Type=oneshot\n",
         "TimeoutStartSec=1min\n",

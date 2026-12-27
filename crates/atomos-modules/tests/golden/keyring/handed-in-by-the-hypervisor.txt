@@ -16,6 +16,7 @@ Slice=base-storage.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor
 Restart=no
+SuccessExitStatus=69
 TimeoutStartSec=1min
 # As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
 User=root
@@ -132,6 +133,7 @@ DevicePolicy=closed
 WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -164,6 +166,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the setup module runs:
 enable atomos-setup.service
