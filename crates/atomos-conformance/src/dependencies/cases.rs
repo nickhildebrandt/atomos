@@ -24,8 +24,8 @@ const MEMBER: (&str, &str) = (
 const LOCKED: (&str, &str) = (
     LOCK,
     "version = 4\n\n\
-     [[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\ndependencies = [\"x\"]\n\n\
-     [[package]]\nname = \"x\"\nversion = \"2.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"y\"]\n\n\
+     [[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\ndependencies = [\n \"x\",\n]\n\n\
+     [[package]]\nname = \"x\"\nversion = \"2.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"y\",\n]\n\n\
      [[package]]\nname = \"y\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
 );
 
@@ -40,9 +40,9 @@ const FUZZ_LOCKED: (&str, &str) = (
     FUZZ_LOCK,
     "version = 4\n\n\
      [[package]]\nname = \"afl\"\nversion = \"0.18.2\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n\
-     [[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\ndependencies = [\"x\"]\n\n\
-     [[package]]\nname = \"atomos-fuzz\"\nversion = \"0.1.0\"\ndependencies = [\"afl\", \"atomos-a\"]\n\n\
-     [[package]]\nname = \"x\"\nversion = \"2.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\"y\"]\n\n\
+     [[package]]\nname = \"atomos-a\"\nversion = \"0.1.0\"\ndependencies = [\n \"x\",\n]\n\n\
+     [[package]]\nname = \"atomos-fuzz\"\nversion = \"0.1.0\"\ndependencies = [\n \"afl\",\n \"atomos-a\",\n]\n\n\
+     [[package]]\nname = \"x\"\nversion = \"2.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\ndependencies = [\n \"y\",\n]\n\n\
      [[package]]\nname = \"y\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
 );
 

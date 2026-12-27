@@ -1160,7 +1160,7 @@ mod tests {
         assert!(matches!(
             adoptions([("crates/a/Cargo.toml", "[package\n")]),
             Err(Error { manifest, error: origin::Error::Toml(refused) })
-                if manifest == "crates/a/Cargo.toml" && refused.line() == Some(1)
+                if manifest == "crates/a/Cargo.toml" && refused.line() == 1
         ));
     }
 
