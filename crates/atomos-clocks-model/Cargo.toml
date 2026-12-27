@@ -22,6 +22,9 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
 version = "51.0"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.

@@ -240,6 +240,23 @@ is shown but not kept as the page to open at next (R8.3: a value the
 command line chose is not saved; the page's write is R4.5's named mirror
 exception, "a write that depends on where a change came from").
 
+The command line's tree is declared in the model,
+`atomos_system_monitor_model::command_line` (D-20261223-0659-4): the
+program's words as GNU's `getopt_long` reads them, with `--help` written
+from the tree in English as every atomos command line's (CLI-074), and
+the launch they ask -- the page, upstream's first of several (Processes
+before Resources before File Systems), to be handed to the one instance
+as an action of the app's with the window's name of the page, as
+`win.show-page` takes it (`processes`, `resources` or `disks`), its name
+the own application library's to give (05-uiapplication1), or an activation. The app reads its
+words by this tree once the desktop's own application library takes the
+hand-over to the one instance; until then GLib reads the command line as
+before. What the tree says differently: the port's own `-v` for the
+version goes, the version being GNU's `--version` alone in every program
+of atomos; a word the program does not take is refused in GNU's words
+with status 2, where GLib's option parser ends with 1; and GLib's own
+`--gapplication-service` is not taken.
+
 ## 7. Tests
 
 Upstream has no tests of its own. The port's:
@@ -254,7 +271,8 @@ Upstream has no tests of its own. The port's:
   process's `fd` and the reading of its link -- each case laid on
   purpose, none left to what the live `/proc` does while a test runs;
   the signal path against a child the test starts -- ended, stopped,
-  continued -- and a reused pid refused by its start time.
+  continued -- and a reused pid refused by its start time; the command
+  line's tree, each page option and upstream's order among several.
 - **Fuzz**: `read_proc`, every parser of `proc` and the accounts, a
   descriptor's link and a control group's name, the first byte choosing.
 - **Window**: every template constructed; the pages driven by a source of

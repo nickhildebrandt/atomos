@@ -31,6 +31,9 @@ atomos-archive = { workspace = true }
 # on no compression's crate, so that it names no decoder (decision 0114 as
 # amended 2026-12-20).
 atomos-archive-encoder = { workspace = true }
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The launcher the archive reader is started by, a helper confined before
 # it reads a byte (decision 0139).
 atomos-confinement = { workspace = true }
