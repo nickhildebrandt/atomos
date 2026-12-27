@@ -100,9 +100,9 @@ Where each enforcement point reads the list is drawn in the manual's
   administrator who holds `full` admits; the recovery key admits as before
   (decision 0060), with the rights it writes signed the same way. As the
   recovery key admits to every right, vouching for it, replacing it and
-  acknowledging a use of it are an owner's signatures too, refused at
+  confirming a use of it are an owner's signatures too, refused at
   `recovery.made.by`, `recovery.rotated.by` and
-  `recovery.used.acknowledged.by` from anybody else. Renewal
+  `recovery.used.confirmed.by` from anybody else. Renewal
   signs the key alone: renewing never changes what one holds.
   `atomos admin rights <name> --right ...` is an owner appointing anew, the
   admission re-signed. An admission stands on its admitter's `full`: taking

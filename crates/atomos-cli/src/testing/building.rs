@@ -1669,7 +1669,6 @@ mod tests {
             cache_size: Some(7),
             keys: Some(&project),
             settings: Some(&other),
-            new_policy_key: true,
         };
         let carried = building.programs.only(&every_image());
         let prober = super::prober_where(&building, (&carried, &named), &cache, &keys);
@@ -1697,7 +1696,6 @@ mod tests {
             (prober.manual, prober.desktop, prober.settings),
             (None, None, None)
         );
-        assert!(!prober.new_policy_key);
     }
 
     #[test]

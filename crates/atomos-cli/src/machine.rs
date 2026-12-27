@@ -559,7 +559,8 @@ fn access(
     })
 }
 
-/// Read a settings file and say what it binds.
+/// `atomos validate --settings <file>`: read a settings file and say what
+/// it binds.
 ///
 /// What it says is the shape of the machine rather than the file's own text:
 /// somebody checking a file they wrote by hand wants to know what it *means*,

@@ -55,8 +55,8 @@
 //! contractor, a service provider -- which the project acknowledges
 //! (`external-administrator`).
 //!
-//! A key expires (Q-389), and its holder renews it with `atomos admin renew`
-//! before it does, or within [`GRACE`] days after: the entry takes the new
+//! A key expires (Q-389), and its holder renews it with `atomos key rotate
+//! administrator` before it does, or within [`GRACE`] days after: the entry takes the new
 //! key and its days, and `renewed` keeps each key before, oldest first, with
 //! that key's signature over the entry that followed it. The admission is
 //! over the entry as it was admitted -- the first of `renewed`, where there
@@ -475,7 +475,7 @@ fn record(
             atomos_error::said(&error),
             "a key is good for a year at most: a longer one would let a renewal backdated into \
              the grace of a key long expired reach today in one step; renew it with `atomos \
-             admin renew`",
+             key rotate administrator`",
         )
     })?;
     Ok(record)
@@ -580,7 +580,8 @@ pub fn validate(
                     ),
                     "a key is one person's and renews to one successor: each administrator \
                      makes their own with `atomos admin init`, and renews it once with `atomos \
-                     admin renew`; a chain written anew, or a key renewed twice, is not theirs",
+                     key rotate administrator`; a chain written anew, or a key renewed twice, \
+                     is not theirs",
                 ));
             }
             held.push((key, written, field, &entry.name.value));
@@ -618,12 +619,12 @@ fn renewals(path: &str, entry: &Administrator, keys: &Entry) -> Result<(), Error
                     "administrators.renewed.signature",
                     (
                         "not the key before's signature renewing it to the next",
-                        "the signature `atomos admin renew` wrote",
+                        "the signature `atomos key rotate administrator` wrote",
                     ),
                     atomos_error::said(&error),
-                    "a key is renewed by its holder with `atomos admin renew`, signed by the key \
-                     before; one whose renewal does not hold is admitted anew by another \
-                     administrator",
+                    "a key is renewed by its holder with `atomos key rotate administrator`, \
+                     signed by the key before; one whose renewal does not hold is admitted anew \
+                     by another administrator",
                 )
             })?;
     }
@@ -981,8 +982,8 @@ pub fn reminders(
                         "today or a day before",
                     ),
                     atomos_error::said(&error),
-                    "a key is made on the day `atomos admin init` or `renew` runs; a day ahead \
-                     is written by hand, and refused",
+                    "a key is made on the day `atomos admin init` or `atomos key rotate \
+                     administrator` runs; a day ahead is written by hand, and refused",
                 )
             })?;
         }
@@ -1026,9 +1027,9 @@ pub fn reminders(
                 &warnings::OWN_ADMINISTRATOR_KEY_EXPIRING,
                 format!(
                     "YOUR administrator key, {name}'s here, expired on {}: it signs nothing \
-                     new. Renew it now with `atomos admin renew`, which it signs until the day \
-                     before {until}; after that another administrator has to admit a new key \
-                     for you",
+                     new. Renew it now with `atomos key rotate administrator`, which it signs \
+                     until the day before {until}; after that another administrator has to \
+                     admit a new key for you",
                     record.expires
                 ),
             ),
@@ -1036,8 +1037,8 @@ pub fn reminders(
                 &warnings::ADMINISTRATOR_KEY_EXPIRED,
                 format!(
                     "{name}'s key expired on {}, and signs nothing new: {name} renews it with \
-                     `atomos admin renew` until the day before {until}, after which another \
-                     administrator admits a new key for them",
+                     `atomos key rotate administrator` until the day before {until}, after \
+                     which another administrator admits a new key for them",
                     record.expires
                 ),
             ),
@@ -1046,15 +1047,16 @@ pub fn reminders(
                 &warnings::OWN_ADMINISTRATOR_KEY_EXPIRING,
                 format!(
                     "YOUR administrator key, {name}'s here, expires on {} -- {when}: renew it \
-                     with `atomos admin renew` before then, or it signs nothing from that day",
+                     with `atomos key rotate administrator` before then, or it signs nothing \
+                     from that day",
                     record.expires
                 ),
             ),
             (false, false) => Warning::new(
                 &warnings::ADMINISTRATOR_KEY_EXPIRING,
                 format!(
-                    "{name}'s key expires on {} -- {when}: {name} renews it with `atomos admin \
-                     renew` before then",
+                    "{name}'s key expires on {} -- {when}: {name} renews it with `atomos key \
+                     rotate administrator` before then",
                     record.expires
                 ),
             ),
@@ -1393,7 +1395,7 @@ mod tests {
         let own = said("2027-11-12", true);
         assert!(
             own[0].starts_with("own-administrator-key-expiring: YOUR administrator key, nick's")
-                && own[0].contains("atomos admin renew"),
+                && own[0].contains("atomos key rotate administrator"),
             "{own:?}"
         );
         // Expired, it renews itself for a month.

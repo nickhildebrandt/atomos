@@ -1982,7 +1982,7 @@ mod tests {
         );
         assert!(!at.join("gw.efi").exists(), "nothing built");
         // Asked for another command, it says so.
-        let other = crate::command_line::arguments::Command::Completions {
+        let other = crate::command_line::arguments::Command::Completion {
             shell: crate::command_line::arguments::ShellName::Bash,
         };
         assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());

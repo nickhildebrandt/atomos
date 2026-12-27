@@ -156,10 +156,11 @@ fn said(text: &str) -> (Option<Anchor>, Option<String>) {
     (anchor, project)
 }
 
-/// Every lease of the cache at `cache` that a running build holds; those
-/// nobody holds any more -- their build was killed -- taken away, and so is
-/// a lease's file a crash left before it was named, once it is a day old.
-pub(crate) fn held(cache: &Path, now: std::time::SystemTime) -> Vec<Held> {
+/// Every lease of the cache at `cache` that a running build holds; where
+/// `tidying`, those nobody holds any more -- their build was killed -- taken
+/// away, and so is a lease's file a crash left before it was named, once it
+/// is a day old. A rehearsal tidies nothing: it writes nothing.
+pub(crate) fn held(cache: &Path, now: std::time::SystemTime, tidying: bool) -> Vec<Held> {
     let directory = cache.join(DIRECTORY);
     let mut held = Vec::new();
     for (path, metadata) in crate::children(&directory) {
@@ -185,7 +186,7 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime) -> Vec<Held> {
                     project,
                 });
             }
-            Ok(_asked) if !dotted || crate::abandoned_by(&metadata, now) => {
+            Ok(_asked) if tidying && (!dotted || crate::abandoned_by(&metadata, now)) => {
                 let _ = std::fs::remove_file(&path);
             }
             // Being made, or not to be asked about: not this collection's to
@@ -224,7 +225,7 @@ mod tests {
         // break and a space among it.
         let commanding = Lease::taken(cache.path(), None, Some("office\n2 ")).expect("taken");
         let both = Lease::taken(cache.path(), Some(&anchor), Some("lobby")).expect("taken");
-        let found = held(cache.path(), now);
+        let found = held(cache.path(), now, true);
         assert_eq!(found.len(), 5, "{found:?}");
         let mut said: Vec<(Option<Anchor>, Option<String>)> = found
             .into_iter()
@@ -242,7 +243,7 @@ mod tests {
             ]
         );
         drop((lease, named, bare, commanding, both));
-        assert_eq!(held(cache.path(), now).len(), 0);
+        assert_eq!(held(cache.path(), now, true).len(), 0);
         assert_eq!(
             std::fs::read_dir(cache.path().join(DIRECTORY))
                 .expect("there")
@@ -298,7 +299,7 @@ mod tests {
             .expect("aged");
         // Not a file at all.
         std::fs::create_dir(directory.join("4245-0")).expect("made");
-        assert_eq!(held(cache.path(), now).len(), 0);
+        assert_eq!(held(cache.path(), now, true).len(), 0);
         let mut kept: Vec<String> = std::fs::read_dir(&directory)
             .expect("there")
             .map(|entry| {

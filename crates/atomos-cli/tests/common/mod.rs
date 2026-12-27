@@ -5,6 +5,7 @@
 pub(crate) mod administrator;
 pub(crate) mod command_lines;
 pub(crate) mod fixtures;
+pub(crate) mod founding;
 pub(crate) mod golden;
 pub(crate) mod guarding;
 pub(crate) mod manual;
@@ -229,6 +230,39 @@ pub(crate) fn answered_in(
     (typed, answers): (&[&str], Vec<recovery::Typed>),
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
+    let input = typed
+        .iter()
+        .flat_map(|line| [*line, "\n"])
+        .collect::<String>();
+    given_in(at, (key, arguments), (input, answers), environment)
+}
+
+/// `atomos vault set <arguments> --file -` in `at`, as [`run`] runs it:
+/// the passphrase `phrase` a line on standard input, and `secret` the rest
+/// of it, to its end -- with no newline after it, which would be the
+/// secret's own.
+pub(crate) fn stored(
+    at: &Path,
+    arguments: &[&str],
+    (phrase, secret): (&str, &str),
+) -> (bool, String) {
+    let arguments: Vec<&str> = arguments.iter().copied().chain(["--file", "-"]).collect();
+    let (code, said) = given_in(
+        at,
+        (&administrator_key(at), &arguments),
+        (format!("{phrase}\n{secret}"), vec![recovery::right()]),
+        &[],
+    );
+    (code == Some(0), said)
+}
+
+/// [`answered_in`], with `input` on standard input as it is.
+fn given_in(
+    at: &Path,
+    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
+    (input, answers): (String, Vec<recovery::Typed>),
+    environment: &[(&str, Option<&Path>)],
+) -> (Option<i32>, String) {
     let mut run = atomos()
         .args(arguments)
         .current_dir(at)
@@ -252,12 +286,7 @@ pub(crate) fn answered_in(
     // what it says and how it ends are what is asked, not that it read, and
     // a run takes no unread input for a failure.
     let produced = run
-        .stdin(
-            typed
-                .iter()
-                .flat_map(|line| [*line, "\n"])
-                .collect::<String>(),
-        )
+        .stdin(input)
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

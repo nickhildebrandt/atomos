@@ -16,13 +16,13 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Cli, Command, InitArguments, Machine, Modules, Refusals, Secrets, ShellName,
-    SshHosts, TestArguments,
+    Administrators, Cli, Command, InitArguments, Modules, Refusals, Secrets, ShellName, SshHosts,
+    TestArguments,
 };
 use crate::{
     admin, approve, brake, build, cache, derived, dns, doctor, init, install, installer, journal,
-    lock, machine, module, publish, reading, recipes, restore, scan, ssh_hosts, testing, validate,
-    vault,
+    key, lock, machine, module, publish, reading, recipes, restore, scan, ssh_hosts, testing,
+    validate, vault,
 };
 
 /// The command `cli` names, run, every word said through `output`: the
@@ -98,14 +98,9 @@ fn timed(output: &Output) -> Result<(), Error> {
     })
 }
 
-/// What names one machine's -- `--output`, its files, `--from-record`, its
-/// record, and `--new-pcr-policy-key`, its key -- refused where `machines`
-/// are built.
-fn one_machine_where_asked(
-    machines: usize,
-    named: bool,
-    (recorded, new_policy_key): (bool, bool),
-) -> Result<(), Error> {
+/// What names one machine's -- `--output`, its files, and `--from-record`,
+/// its record -- refused where `machines` are built.
+fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Result<(), Error> {
     if machines > 1 && named {
         anyhow::bail!(
             "--output names one machine's files, and this builds {machines} of them: name the \
@@ -116,12 +111,6 @@ fn one_machine_where_asked(
         anyhow::bail!(
             "--from-record names one machine's record, and this builds {machines} of them: name \
              the machine the record is of"
-        );
-    }
-    if machines > 1 && new_policy_key {
-        anyhow::bail!(
-            "--new-pcr-policy-key makes one machine's PCR policy key, and this builds {machines} \
-             of them: name the machine that is to have a new one"
         );
     }
     Ok(())
@@ -139,7 +128,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     // 0097) -- but for what only a build, the shell or a reader runs.
     if !matches!(
         cli.command,
-        Command::Sandbox { .. } | Command::Completions { .. } | Command::Manual { .. }
+        Command::Sandbox { .. } | Command::Completion { .. } | Command::Manual { .. }
     ) {
         brake::alerts_first(output);
     }
@@ -147,26 +136,29 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
+            settings: Some(settings),
+            ..
+        } => machine::check(settings, output),
+        Command::Validate {
             config,
             expectations,
             plan,
+            settings: None,
         } => validate::every(config.as_deref(), *expectations, *plan, output),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),
         Command::Test(arguments) => test(arguments, yes, output),
-        Command::Completions { shell } => {
-            completions(*shell);
+        Command::Completion { shell } => {
+            completion(*shell);
             Ok(())
         }
         Command::Manual { directory } => manual(directory),
         Command::Vault { what } => secrets(what, yes, output),
         Command::Admin { what } => administrators(what, yes, output),
+        Command::Key { what } => key::command(what, yes, output),
         Command::Ssh { what } => ssh_hosts(what, output),
         Command::Init(arguments) => founded(arguments, yes, output),
-        Command::Settings { what } => match what {
-            Machine::Check { settings } => machine::check(settings, output),
-        },
         Command::Coverage { what } => crate::coverage::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
@@ -228,9 +220,6 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
             ssh_directory.as_deref(),
             output,
         ),
-        SshHosts::Retire { config } => {
-            ssh_hosts::retire(&reading::found(config.as_deref())?, output)
-        }
     }
 }
 
@@ -258,17 +247,16 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             appointing,
             key,
             fingerprint,
-            recovery,
-            recovery_key_file,
+            recovering,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             let granting = admin::Granting::from(appointing);
-            if *recovery {
+            if recovering.recovery {
                 return admin::recovery::admitted(
                     &config,
                     &words[0],
                     (key.as_deref(), fingerprint),
-                    (granting, recovery_key_file.as_deref()),
+                    (granting, recovering.recovery_key_file.as_deref()),
                     &asking,
                     output,
                 );
@@ -282,59 +270,50 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 output,
             )
         }
-        Administrators::Rights {
-            words,
-            right,
-            external,
-            staff,
-        } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            let external = (*external || *staff).then_some(*external);
-            admin::appointment::rights(&config, &words[0], (right, external), &asking, output)
-        }
-        Administrators::RecoveryKey {
-            config,
-            rotate,
-            recovery_key_file,
-            blank_sheet,
-            acknowledge,
+        Administrators::Confirm {
+            name,
+            project,
             because,
-        } => {
-            let config = reading::found(config.as_deref())?;
-            match (acknowledge, because, blank_sheet) {
-                (Some(name), Some(because), _) => {
-                    admin::recovery::acknowledged(&config, (name, because), &asking, output)
-                }
-                (.., Some(sheet)) => admin::recovery::blank_sheet(&config, sheet, output),
-                _ if *rotate => {
-                    admin::recovery::rotated(&config, recovery_key_file.as_deref(), &asking, output)
-                }
-                _ => admin::recovery::made(&config, recovery_key_file.as_deref(), &asking, output),
-            }
-        }
+            rehearsal,
+        } => admin::recovery::confirmed(
+            &reading::found(project.project.as_deref())?,
+            (name, because),
+            (*rehearsal, &asking),
+            output,
+        ),
+        Administrators::Set {
+            name,
+            project,
+            right,
+            standing,
+            rehearsal,
+        } => admin::appointment::rights(
+            &reading::found(project.project.as_deref())?,
+            name,
+            (right, standing.external),
+            (*rehearsal, &asking),
+            output,
+        ),
         Administrators::Remove {
             words,
             rotate_recovery,
-            recovery_key_file,
+            writing,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             admin::remove(
                 &config,
                 &words[0],
-                (*rotate_recovery, recovery_key_file.as_deref()),
+                (
+                    *rotate_recovery,
+                    (
+                        writing.recovery_key_file.as_deref(),
+                        writing.blank_sheet_output.as_deref(),
+                    ),
+                ),
                 &asking,
                 output,
             )
         }
-        Administrators::Renew {
-            config,
-            forget_previous,
-        } => admin::renew::renew(
-            &reading::found(config.as_deref())?,
-            *forget_previous,
-            &asking,
-            output,
-        ),
         Administrators::List { config } => admin::list(&reading::found(config.as_deref())?, output),
     }
 }
@@ -350,32 +329,34 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
             config,
             fingerprint,
         } => vault::create(&found(config)?, fingerprint, &asking, output),
-        Secrets::Set { words, file } => {
+        Secrets::Set {
+            words,
+            file,
+            generate,
+            length,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::set(&config, &words[0], file.as_deref(), &asking, output)
-        }
-        Secrets::Generate { words, length } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            vault::generate(&config, &words[0], *length, &asking, output)
+            let given = if *generate {
+                vault::Given::Generated(*length)
+            } else {
+                vault::Given::from(file.as_deref())
+            };
+            vault::set(&config, &words[0], given, &asking, output)
         }
         Secrets::Rename { words } => {
             let (config, words) = reading::with_words(words, 2)?;
             vault::rename(&config, (&words[0], &words[1]), &asking, output)
         }
-        Secrets::Check { config } => vault::check(&found(config)?, &asking, output),
+        Secrets::Verify { config } => vault::verify(&found(config)?, &asking, output),
         Secrets::Show { words, reveal } => {
             let (config, words) = reading::with_words(words, 1)?;
             vault::show(&config, &words[0], *reveal, &asking, output)
         }
-        Secrets::Remove { words } => {
+        Secrets::Delete { words } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::remove(&config, &words[0], &asking, output)
+            vault::delete(&config, &words[0], &asking, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
-        Secrets::Rotate { words, at_once } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            vault::rotate(&config, (&words[0], *at_once), &asking, output)
-        }
     }
 }
 
@@ -528,7 +509,6 @@ fn tested(
             cache_size: *cache_size,
             keys: keys.as_ref(),
             settings: settings.as_ref(),
-            new_policy_key: false,
         },
         neighbours: &[],
         found: testing::Found::default(),
@@ -618,7 +598,7 @@ fn manual(directory: &Path) -> Result<(), Error> {
 
 /// The completion script for a shell, on standard output -- made from the
 /// parser itself, so that it can never offer what the parser does not take.
-fn completions(shell: ShellName) {
+fn completion(shell: ShellName) {
     // clap's description of a command line, which starts no process.
     use clap::Command as Parser;
     use clap_complete::{Shell, generate};
@@ -730,7 +710,10 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
         (
             arguments.administrator.as_deref(),
             arguments.mail.as_deref(),
-            arguments.recovery_key_file.as_deref(),
+            (
+                arguments.writing.recovery_key_file.as_deref(),
+                arguments.writing.blank_sheet_output.as_deref(),
+            ),
         ),
         (arguments.proprietary, arguments.people),
         yes,
@@ -773,7 +756,6 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         desktop,
         from_record,
         locked,
-        new_pcr_policy_key,
         recipes_only,
     } = asked
     else {
@@ -794,11 +776,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     if *recipes_only {
         return recipes_built(&places, (cache.as_ref(), *fresh), &reminders, output);
     }
-    one_machine_where_asked(
-        places.len(),
-        named.is_some(),
-        (from_record.is_some(), *new_pcr_policy_key),
-    )?;
+    one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
     let asking = vault::Asking::new(yes);
@@ -831,7 +809,6 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                             cache_size: *cache_size,
                             keys: keys.as_ref(),
                             settings: settings.as_ref(),
-                            new_policy_key: *new_pcr_policy_key,
                         },
                         command,
                     ),
@@ -877,10 +854,6 @@ pub(crate) struct Where<'a> {
     pub(crate) keys: Option<&'a PathBuf>,
     /// The settings of the one machine the image is for.
     pub(crate) settings: Option<&'a PathBuf>,
-    /// A PCR policy key made where the keys hold none
-    /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
-    /// the one that was there opens nothing under another (decision 0065).
-    pub(crate) new_policy_key: bool,
 }
 
 impl<'a> Where<'a> {

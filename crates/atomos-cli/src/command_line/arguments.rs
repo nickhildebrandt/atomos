@@ -83,6 +83,14 @@ pub enum Command {
         /// Also list the steps a build would take, in order.
         #[arg(long)]
         plan: bool,
+
+        /// A machine's settings file, checked by itself in place of a
+        /// project: read, refused where it contradicts itself, and what it
+        /// binds said. A file written by hand -- how a machine built for its
+        /// wiring gets its bindings -- is checked so before an installer
+        /// exists.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["config", "expectations", "plan"])]
+        settings: Option<PathBuf>,
     },
 
     /// Make the project's installer medium: a stick or a disk carrying
@@ -328,14 +336,6 @@ pub enum Command {
         #[arg(long, conflicts_with = "from_record")]
         locked: bool,
 
-        /// Make the machine a PCR policy key, `pcr-policy.key`, where its
-        /// keys hold none: a machine never installed, or one whose sealed
-        /// secrets are to be opened by its recovery path once and sealed
-        /// again. Refused where a key is there, which is never replaced.
-        /// Without it a build without the key is refused (decision 0065).
-        #[arg(long)]
-        new_pcr_policy_key: bool,
-
         /// Build only the configuration's recipes -- what its steps build
         /// from source, OpenZFS for the image's kernel and the XDP ingress
         /// program -- into the cache, and say of each whether it was there
@@ -347,7 +347,7 @@ pub enum Command {
             help_heading = "Development options",
             conflicts_with_all = [
                 "output", "programs", "keys", "settings", "for_a_test", "manual", "desktop",
-                "from_record", "locked", "new_pcr_policy_key", "cache_size",
+                "from_record", "locked", "cache_size",
             ]
         )]
         recipes_only: bool,
@@ -457,7 +457,7 @@ pub enum Command {
         what: Pins,
     },
 
-    /// Keep the build machine's cache in bounds: where it stands, collected
+    /// Keep the build machine's cache in bounds: where it stands, pruned
     /// now, or emptied.
     ///
     /// Every command that builds does it already, once it ends: what no
@@ -489,6 +489,21 @@ pub enum Command {
         what: Administrators,
     },
 
+    /// Key material of the project and of its administrators.
+    ///
+    /// Each key by its kind: the project's recovery key, your key as an
+    /// administrator, a machine's PCR policy key, and what the project
+    /// derives into its vault -- the internal CA's root, `WireGuard` keys,
+    /// a router pair's authority, a receiver's key, the backup's SSH keys
+    /// and the SSH host authority. A key is made (`create`), replaced by a
+    /// new one, the old recorded as replaced (`rotate`), and the replaced
+    /// one taken away once nothing needs it (`retire`).
+    Key {
+        /// What to do.
+        #[command(subcommand)]
+        what: Keys,
+    },
+
     /// The project's SSH host certificates (decision 0268): each machine's
     /// host key recorded once, certified by the project's authority at every
     /// build, and trusted by every client with one `@cert-authority` line.
@@ -500,22 +515,11 @@ pub enum Command {
 
     /// Print what a shell needs to complete atomos's commands and options.
     ///
-    /// For bash, `atomos completions bash > ~/.local/share/bash-completion/completions/atomos`;
+    /// For bash, `atomos completion bash > ~/.local/share/bash-completion/completions/atomos`;
     /// the documentation says where every other shell looks.
-    Completions {
+    Completion {
         /// The shell.
         shell: ShellName,
-    },
-
-    /// Read the file that says which machine an image runs on.
-    ///
-    /// The image describes a system; this describes the machine -- its name, the
-    /// socket each network is on, the disks each pool is made of. It is written
-    /// when a machine is installed and survives every update.
-    Settings {
-        /// What to do.
-        #[command(subcommand)]
-        what: Machine,
     },
 
     /// How much of its declared surface a project's own tests reach.
@@ -588,10 +592,9 @@ pub enum Coverages {
 /// What `atomos coverage show` is told.
 #[derive(Debug, clap::Args)]
 pub struct CoverageShowArguments {
-    /// The project: its file, or its directory. Defaults to the project in
-    /// the working directory.
-    #[arg(short, long, value_name = "PATH")]
-    pub project: Option<PathBuf>,
+    /// The project.
+    #[command(flatten)]
+    pub project: Project,
 
     /// A machine of the project, by its name: the coverage of it alone.
     /// Given again for each; every machine of the project where none is.
@@ -673,20 +676,6 @@ pub enum ShellName {
     Powershell,
 }
 
-/// The things that can be done with a settings file.
-#[derive(Debug, Subcommand)]
-pub enum Machine {
-    /// Read one, refuse one that contradicts itself, and say what it binds.
-    ///
-    /// The one verb that exists before the installer does, because a file
-    /// written by hand -- which is how a machine built for its wiring gets its
-    /// bindings -- is a file somebody needs to be able to check.
-    Check {
-        /// The settings file.
-        settings: PathBuf,
-    },
-}
-
 /// The things that can be done with the project's SSH host keys.
 #[derive(Debug, Subcommand)]
 pub enum SshHosts {
@@ -736,15 +725,6 @@ pub enum SshHosts {
         #[arg(long)]
         ssh_directory: Option<PathBuf>,
     },
-    /// End the transition the last rotation of the project's SSH host
-    /// authority began: the authority it replaced trusted no longer, by the
-    /// next build of each machine and by `atomos ssh trust` -- once no
-    /// machine carries a certificate of it.
-    Retire {
-        /// The project -- by its file, its directory or one of its
-        /// machines' -- the one in the working directory where none is named.
-        config: Option<PathBuf>,
-    },
 }
 
 /// The things that can be done to a project's administrators.
@@ -791,71 +771,53 @@ pub enum Administrators {
         /// `--yes`, vouches for the key with.
         #[arg(long)]
         fingerprint: Vec<String>,
-        /// Admit them with the project's recovery key, its words typed in as
-        /// the paper shows them, where no administrator is left to: the use
-        /// is recorded, and said until an administrator acknowledges it.
-        #[arg(long)]
-        recovery: bool,
-        /// Read the recovery key from this file rather than ask for it.
-        #[arg(long, requires = "recovery")]
-        recovery_key_file: Option<PathBuf>,
+        /// Admitted with the project's recovery key, where no administrator
+        /// is left to admit them.
+        #[command(flatten)]
+        recovering: Recovering,
     },
-    /// Make the project's recovery key, where it has none: its words shown
-    /// once, written down on paper and typed back from it; then vouched for
-    /// by you, and the vault encrypted to it as well. With `--rotate`,
-    /// replace it; with `--acknowledge`, acknowledge a use of it; with
-    /// `--blank-sheet`, write its blank sheet for any printer.
-    RecoveryKey {
-        /// The project -- by its file, its directory or one of its
-        /// machines' -- the one in the working directory where none is named.
-        config: Option<PathBuf>,
-        /// Replace the recovery key the project has: the vault encrypted
-        /// anew, and the old key kept as replaced, linked to the new by your
-        /// signature.
-        #[arg(long, conflicts_with = "acknowledge")]
-        rotate: bool,
-        /// Write the new key's words to this file, which must not be there,
-        /// rather than show them.
-        #[arg(long, conflicts_with = "acknowledge")]
-        recovery_key_file: Option<PathBuf>,
-        /// Write the recovery key's blank sheet to this file, which must not
-        /// be there: its title and 27 numbered boxes, and no word -- for any
-        /// printer, the words then written in by hand. Nothing else is done.
-        #[arg(
-            long,
-            value_name = "FILE",
-            conflicts_with_all = ["rotate", "recovery_key_file", "acknowledge"]
-        )]
-        blank_sheet: Option<PathBuf>,
-        /// Acknowledge the oldest use of the recovery key that admitted this
-        /// administrator and waits: your signature over the use and
-        /// `--because`. Not your own.
-        #[arg(long, requires = "because", value_name = "NAME")]
-        acknowledge: Option<String>,
+    /// Confirm a use of the project's recovery key.
+    ///
+    /// The oldest use that admitted the administrator named and waits for
+    /// it: your signature over the use and `--because`, which ends what
+    /// `validate`, `build` and `test` say of it. Not your own.
+    Confirm {
+        /// The administrator the recovery key admitted.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
         /// Why the use was right, on one line.
-        #[arg(long, requires = "acknowledge")]
-        because: Option<String>,
+        #[arg(long, required = true)]
+        because: String,
+        /// Check everything and say what would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
     },
-    /// Appoint an administrator anew: the rights each `--right` names in
-    /// place of theirs, signed by your key, an owner's. The vault follows
-    /// `full`: encrypted to their key as well where they gain it, and anew
-    /// without it where they lose it.
-    #[command(override_usage = "atomos admin rights [OPTIONS] [CONFIG] <NAME>")]
-    Rights {
-        /// The project, or one of its machines -- left out where the working
-        /// directory is a project's -- and their name.
-        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
-        words: Vec<String>,
+    /// Appoint an administrator anew, signed by your key, an owner's.
+    ///
+    /// The rights each `--right` names in place of theirs, and whether they
+    /// are external where `--external` says. The vault follows `full`:
+    /// encrypted to their key as well where they gain it, and anew without
+    /// it where they lose it.
+    Set {
+        /// The administrator, by their name in the project.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
         /// A right they hold, as `atomos admin add` names it. Once for each
         /// right, once at least; the rights not named they hold no more.
         #[arg(long, value_name = "RIGHT")]
         right: Vec<String>,
-        /// They are none of the organisation's staff from now.
-        #[arg(long, conflicts_with = "staff")]
-        external: bool,
-        /// They are of the organisation's staff from now.
-        #[arg(long)]
-        staff: bool,
+        /// Whether they are external, as before where it is not given.
+        #[command(flatten)]
+        standing: Standing,
+        /// Check everything and say what would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
     },
     /// Remove an administrator -- an owner removing another, or anyone
     /// themselves: where they held the vault, it is encrypted anew to those
@@ -870,22 +832,10 @@ pub enum Administrators {
         /// vouched for it, for they may hold its paper.
         #[arg(long)]
         rotate_recovery: bool,
-        /// Write the new recovery key's words to this file rather than show
-        /// them.
-        #[arg(long, requires = "rotate_recovery")]
-        recovery_key_file: Option<PathBuf>,
-    },
-    /// Renew your key before it expires, or within a month after (Q-389): a
-    /// new key under your passphrase, signed by the old one, and the vault
-    /// encrypted to it in place of the old.
-    Renew {
-        /// The project -- by its file, its directory or one of its
-        /// machines' -- the one in the working directory where none is named.
-        config: Option<PathBuf>,
-        /// Renew nothing, and take away the key before, kept for the other
-        /// projects you administer: once each of them is renewed.
-        #[arg(long)]
-        forget_previous: bool,
+        /// Where the new recovery key's words and blank sheet go, with
+        /// `--rotate-recovery` only.
+        #[command(flatten)]
+        writing: RecoveryWriting,
     },
     /// Show every administrator the project lists, and when each key
     /// expires. No passphrase: the list is in the clear.
@@ -912,7 +862,11 @@ pub enum Secrets {
         fingerprint: Vec<String>,
     },
     /// Put a secret in, or replace the one that is there: typed, read from
-    /// standard input under `--yes`, or read from a file.
+    /// a file or standard input, or drawn from the machine's randomness.
+    ///
+    /// Typed where standard input is a terminal and nothing else is given.
+    /// A secret nobody chose, `--generate`, is letters and digits, never
+    /// shown: what needs it takes it from the vault.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
@@ -924,25 +878,17 @@ pub enum Secrets {
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// A file whose content is the secret, as it is: a key, a
-        /// certificate, a token somebody handed over in one.
-        #[arg(long)]
+        /// certificate, a token somebody handed over in one. `-` is
+        /// standard input, to its end, after the answers asked before it --
+        /// never a terminal, which would show the secret as it is typed.
+        #[arg(long, conflicts_with = "generate")]
         file: Option<PathBuf>,
-    },
-    /// Put a secret nobody chose in: letters and digits, drawn from the
-    /// machine's randomness. Never shown: what needs it takes it from the
-    /// vault.
-    ///
-    /// The project may be left out where the working directory is one's: a
-    /// configuration is always a machine of a project (Q-271).
-    #[command(override_usage = "atomos vault generate [OPTIONS] [CONFIG] <ENTRY>")]
-    Generate {
-        /// The project whose secrets these are, or one of its machines' --
-        /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
-        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
-        words: Vec<String>,
-        /// How many characters, 16 to 4096.
-        #[arg(long, default_value_t = 32)]
+        /// Draw the secret from the machine's randomness: letters and
+        /// digits, `--length` of them. Never shown.
+        #[arg(long)]
+        generate: bool,
+        /// How many characters a secret drawn is, 16 to 4096.
+        #[arg(long, default_value_t = 32, requires = "generate")]
         length: usize,
     },
     /// Give an entry another name. What references the old one has to say
@@ -959,7 +905,7 @@ pub enum Secrets {
         words: Vec<String>,
     },
     /// Open the vault and every entry in it, and say whether each opens.
-    Check {
+    Verify {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
         /// is named.
@@ -981,12 +927,12 @@ pub enum Secrets {
         #[arg(long)]
         reveal: bool,
     },
-    /// Take an entry out.
+    /// Destroy an entry and the secret it holds.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
-    #[command(override_usage = "atomos vault remove [OPTIONS] [CONFIG] <ENTRY>")]
-    Remove {
+    #[command(override_usage = "atomos vault delete [OPTIONS] [CONFIG] <ENTRY>")]
+    Delete {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
         /// name, as `vault:<entry>` writes it.
@@ -999,29 +945,6 @@ pub enum Secrets {
         /// one of its machines' -- the one in the working directory where none
         /// is named.
         config: Option<PathBuf>,
-    },
-    /// Make anew what the project derives -- the internal CA's root,
-    /// `ca_root`, or a `WireGuard` key, named by its entry or by the network
-    /// or the link it is of -- in place of the one the vault holds, its
-    /// public part beside the project's keys with it, and say which machines
-    /// are to be built again. The build makes what is missing; an entry a
-    /// person put in is replaced with `set`.
-    ///
-    /// The project may be left out where the working directory is one's: a
-    /// configuration is always a machine of a project (Q-271).
-    #[command(override_usage = "atomos vault rotate [OPTIONS] [CONFIG] <ENTRY>")]
-    Rotate {
-        /// The project, or one of its machines -- left out where the working
-        /// directory is a project's -- and the entry: `ca_root`, a network
-        /// reached by `WireGuard`, or a link, or the entry of its key.
-        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
-        words: Vec<String>,
-        /// For the SSH host authority: trust the one it replaces no longer,
-        /// from the next build and `atomos ssh trust` on -- where its key
-        /// left with somebody -- rather than through a transition until
-        /// `atomos ssh retire`.
-        #[arg(long)]
-        at_once: bool,
     },
 }
 
@@ -1038,10 +961,9 @@ pub struct InitArguments {
     /// told what needs you.
     #[arg(long)]
     pub mail: Option<String>,
-    /// Write the project's recovery key's words to this file, which must
-    /// not be there, rather than show them: they are kept nowhere else.
-    #[arg(long)]
-    pub recovery_key_file: Option<PathBuf>,
+    /// Where the project's recovery key's words go, and its blank sheet.
+    #[command(flatten)]
+    pub writing: RecoveryWriting,
     /// Whether the project's images take what is proprietary: processor
     /// microcode, non-free firmware, codecs under patent pools -- `true` or
     /// `false`. Asked where it is not given; under `--yes`, nobody is asked,
@@ -1068,10 +990,206 @@ pub struct AppointingArguments {
     /// Their mail address, where their public key is given with `--key`.
     #[arg(long, requires = "key")]
     pub mail: Option<String>,
-    /// They are none of the organisation's staff: a contractor, a service
-    /// provider. The project acknowledges it.
+    /// Whether they are external, of the staff where it is not given.
+    #[command(flatten)]
+    pub standing: Standing,
+}
+
+/// Whether an administrator is of the organisation's staff (decision 0096):
+/// one definition for `admin add` and `admin set` (CLI-035), a flag taking
+/// `true` or `false`, since "as it was" is a third state (CLI-027).
+#[derive(Debug, clap::Args)]
+pub struct Standing {
+    /// Whether they are none of the organisation's staff -- a contractor, a
+    /// service provider, which the project acknowledges -- `true` or
+    /// `false`: of the staff for one admitted without it, and as they were
+    /// for one appointed anew.
+    #[arg(long, value_name = "TRUE_OR_FALSE")]
+    pub external: Option<bool>,
+}
+
+/// An act done with the project's recovery key in place of an
+/// administrator's (Q-384): one definition for `admin add` and `approve`
+/// (CLI-035).
+#[derive(Debug, clap::Args)]
+pub struct Recovering {
+    /// Act with the project's recovery key rather than an administrator's
+    /// key: its words typed in as the paper shows them, or read from
+    /// `--recovery-key-file`. Its use is recorded, and said until another
+    /// administrator confirms it.
     #[arg(long)]
-    pub external: bool,
+    pub recovery: bool,
+
+    /// Read the recovery key from this file rather than ask for it.
+    #[arg(long, requires = "recovery")]
+    pub recovery_key_file: Option<PathBuf>,
+}
+
+/// The project a command acts on, by `-p/--project` (CLI-022): one
+/// definition for every command that takes it (CLI-035).
+#[derive(Debug, clap::Args)]
+pub struct Project {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+}
+
+/// A rehearsal, `-n/--dry-run` (CLI-060): one definition for every command
+/// that takes it (CLI-035).
+#[derive(Debug, Clone, Copy, clap::Args)]
+pub struct Rehearsal {
+    /// Check everything and change nothing: what would be done is said,
+    /// nothing is written, and nothing is asked.
+    #[arg(short = 'n', long)]
+    pub dry_run: bool,
+}
+
+/// The things that can be done to the key material of a project and of its
+/// administrators (CLI-003's `key`; roadmap M3.43): each verb takes the
+/// kinds it applies to, and no other, so that `--help` lists them and a
+/// kind it has no act for is refused as usage (CLI-027).
+#[derive(Debug, Subcommand)]
+pub enum Keys {
+    /// Make a key where there is none.
+    ///
+    /// The project's recovery key: its words shown once, written down on
+    /// paper and typed back from it, then vouched for by you, and the vault
+    /// encrypted to it as well. A machine's PCR policy key: for a machine
+    /// never installed, or one whose sealed secrets are to be opened by its
+    /// recovery path once and sealed again. A machine's Secure Boot db key
+    /// and its certificate, which its images are signed with: for a machine
+    /// that has none, as `atomos init` makes them for the first. Never over
+    /// one that is there.
+    Create {
+        /// The key, by its kind.
+        #[arg(value_name = "KEY")]
+        key: Created,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// The machine whose key it is, by its name: for `pcr-policy` and
+        /// `secure-boot-db`.
+        #[arg(short, long = "machine", value_name = "NAME")]
+        machine: Option<String>,
+        /// The machine's keys directory, where it is not the project's
+        /// `atomos.project.keys/<machine>/`: for `pcr-policy` and
+        /// `secure-boot-db`.
+        #[arg(long)]
+        keys: Option<PathBuf>,
+        /// The recovery key's words and where they go.
+        #[command(flatten)]
+        writing: RecoveryWriting,
+        /// Check everything and say what would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
+    /// Replace a key by a new one, the old recorded as replaced.
+    ///
+    /// The project's recovery key: the vault encrypted anew, and the old key
+    /// kept as replaced, linked to the new by your signature. Your
+    /// administrator key, before it expires or within a month after:
+    /// a new key under your passphrase, signed by the old one, the vault
+    /// encrypted to it in place of the old. What the project derives: made
+    /// anew in place of the one the vault holds, its public part beside the
+    /// project's keys with it, and the machines to be built again said.
+    Rotate {
+        /// The key, by its kind.
+        #[arg(value_name = "KEY")]
+        key: Rotated,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// Which key of its kind, where the project has more than one: the
+        /// network or the link of a `WireGuard` key, the router pair of a
+        /// pair's authority, the machine of a receiver's key, or a key's
+        /// entry in the vault.
+        #[arg(long, value_name = "NAME")]
+        of: Option<String>,
+        /// For the SSH host authority: trust the one it replaces no longer,
+        /// from the next build and `atomos ssh trust` on -- where its key
+        /// left with somebody -- rather than through a transition until
+        /// `atomos key retire ssh-host-authority`.
+        #[arg(long)]
+        at_once: bool,
+        /// The recovery key's words and where they go.
+        #[command(flatten)]
+        writing: RecoveryWriting,
+    },
+    /// Take away a replaced key once nothing needs it.
+    ///
+    /// Your administrator key before its last renewal, kept for the other
+    /// projects you administer: once each of them is renewed. The SSH host
+    /// authority the last rotation replaced: trusted no longer, by the next
+    /// build of each machine and by `atomos ssh trust`, once no machine
+    /// carries a certificate of it.
+    Retire {
+        /// The key, by its kind.
+        #[arg(value_name = "KEY")]
+        key: Retired,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+    },
+}
+
+/// Where a new recovery key's words go, and its blank sheet: for every
+/// command that shows them -- `init`, `key create recovery`, `key rotate
+/// recovery` and `admin remove --rotate-recovery`.
+#[derive(Debug, clap::Args)]
+pub struct RecoveryWriting {
+    /// Write the new recovery key's words to this file, which must not be
+    /// there, rather than show them: they are kept nowhere else.
+    #[arg(long)]
+    pub recovery_key_file: Option<PathBuf>,
+    /// Write the recovery key's blank sheet to this file, which must not be
+    /// there, before its words are shown: its title and 27 numbered boxes,
+    /// and no word -- for any printer, the words then written in by hand.
+    #[arg(long, value_name = "FILE")]
+    pub blank_sheet_output: Option<PathBuf>,
+}
+
+/// A key `atomos key create` makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Created {
+    /// The project's recovery key.
+    Recovery,
+    /// A machine's PCR policy key, named with `--machine`.
+    PcrPolicy,
+    /// A machine's Secure Boot db key and its certificate, named with
+    /// `--machine`.
+    SecureBootDb,
+}
+
+/// A key `atomos key rotate` replaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Rotated {
+    /// The project's recovery key.
+    Recovery,
+    /// Your own administrator key.
+    Administrator,
+    /// The internal CA's root, and the certificates issued under it.
+    CaRoot,
+    /// A `WireGuard` key: an access's server key, or a link's ends.
+    Wireguard,
+    /// A router pair's authority for its DHCP failover.
+    PairAuthority,
+    /// The key a machine's receiver of pushed versions answers with.
+    Receiver,
+    /// An SSH key of the backup's: an endpoint's host key, or a key that
+    /// logs in at one.
+    Backup,
+    /// The project's SSH host authority.
+    SshHostAuthority,
+}
+
+/// A key `atomos key retire` takes away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Retired {
+    /// Your administrator key before its last renewal.
+    Administrator,
+    /// The SSH host authority the last rotation replaced.
+    SshHostAuthority,
 }
 
 /// What `atomos publish` is told.
@@ -1198,17 +1316,10 @@ pub struct ApproveArguments {
     #[arg(long)]
     pub because: Option<String>,
 
-    /// Sign with the project's recovery key rather than an administrator's
-    /// key: its words typed in as the paper shows them, or read from
-    /// `--recovery-key-file`.
-    /// The one signature that releases on its own, and that admits a
-    /// second administrator.
-    #[arg(long)]
-    pub recovery: bool,
-
-    /// Read the recovery key from this file rather than ask for it.
-    #[arg(long, requires = "recovery")]
-    pub recovery_key_file: Option<PathBuf>,
+    /// Signed with the project's recovery key: the one signature that
+    /// releases on its own, and that admits a second administrator.
+    #[command(flatten)]
+    pub recovering: Recovering,
 }
 
 /// What `atomos doctor` is told.
@@ -1575,7 +1686,7 @@ pub enum Medium {
 pub enum Kept {
     /// Say where the cache stands: what each of its places holds that a
     /// root reaches or a running build holds, what nothing reaches and was
-    /// used within the last hour, and what the next collection takes; every
+    /// used within the last hour, and what the next pruning takes; every
     /// root, and whether what it is anchored at is still there.
     Show {
         /// The cache. Defaults to the user cache.
@@ -1583,11 +1694,12 @@ pub enum Kept {
         cache: Option<PathBuf>,
     },
 
-    /// Collect the cache now, as every command that builds does once it
-    /// ends: what no root reaches and was not used within the last hour
-    /// goes, and past the build machine's cap what has gone longest unused
-    /// goes after it.
-    Collect {
+    /// Prune the cache now, as every command that builds does once it ends.
+    ///
+    /// What no root reaches and was not used within the last hour goes, and
+    /// past the build machine's cap what has gone longest unused goes after
+    /// it.
+    Prune {
         /// The cache. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -1597,6 +1709,10 @@ pub enum Kept {
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
+
+        /// Check everything and say what would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
     },
 
     /// Empty the cache (Q-307): every entry goes but what a running build
@@ -1613,7 +1729,7 @@ pub enum Kept {
     ///
     /// A record is known by its bytes: the root of a record of the same
     /// bytes -- where it was written -- is found, and what it reaches is
-    /// kept for the file named too. Keep it before the next build collects
+    /// kept for the file named too. Keep it before the next build prunes
     /// the cache, or while the record where it was is still there.
     Keep {
         /// The record, `<name>.manifest.json`, or a report `atomos scan

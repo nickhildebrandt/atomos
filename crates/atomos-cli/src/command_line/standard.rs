@@ -165,7 +165,7 @@ pub const VERBS: &[Verb] = &[
         changes: true,
     },
     Verb {
-        word: "acknowledge",
+        word: "confirm",
         changes: true,
     },
     Verb {
@@ -213,6 +213,7 @@ pub const OBJECTS: &[&str] = &[
     "DEVICE",
     "MANIFEST",
     "SHELL",
+    "KEY",
 ];
 
 /// The ordered pairs a verb may take as its two positionals (CLI-021).
@@ -222,7 +223,6 @@ pub const PAIRS: &[[&str; 2]] = &[["FROM", "TO"]];
 /// is made of (CLI-004), in the order of the alphabet.
 pub const WORDS: &[&str] = &[
     "accept",
-    "acknowledge",
     "add",
     "administrator",
     "admit",
@@ -238,12 +238,9 @@ pub const WORDS: &[&str] = &[
     "brake",
     "build",
     "cache",
-    "check",
     "clean",
-    "collect",
     "commits",
     "completion",
-    "completions",
     "confirm",
     "coverage",
     "create",
@@ -260,7 +257,6 @@ pub const WORDS: &[&str] = &[
     "file",
     "fingerprint",
     "for",
-    "forget",
     "fresh",
     "from",
     "generate",
@@ -286,7 +282,6 @@ pub const WORDS: &[&str] = &[
     "materials",
     "memory",
     "module",
-    "new",
     "node",
     "of",
     "once",
@@ -297,11 +292,9 @@ pub const WORDS: &[&str] = &[
     "people",
     "plan",
     "planned",
-    "policy",
     "pool",
     "pools",
     "port",
-    "previous",
     "program",
     "project",
     "proprietary",
@@ -314,14 +307,12 @@ pub const WORDS: &[&str] = &[
     "remove",
     "rename",
     "render",
-    "renew",
     "report",
     "restore",
     "retire",
     "reveal",
     "revoke",
     "right",
-    "rights",
     "rotate",
     "run",
     "sandbox",
@@ -333,7 +324,6 @@ pub const WORDS: &[&str] = &[
     "show",
     "sign",
     "size",
-    "staff",
     "test",
     "threats",
     "trust",
@@ -350,7 +340,7 @@ pub const WORDS: &[&str] = &[
 
 /// The acronyms a name may hold as words, each as the configuration and the
 /// API write it (CLI-004).
-pub const ACRONYMS: &[&str] = &["dns", "json", "pcr", "sha256", "ssh"];
+pub const ACRONYMS: &[&str] = &["dns", "json", "sha256", "ssh"];
 
 /// The abbreviations a name may hold: `admin` alone (CLI-003, the owner,
 /// Q-422).

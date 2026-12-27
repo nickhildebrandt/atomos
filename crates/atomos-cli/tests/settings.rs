@@ -26,7 +26,7 @@ fn written(at: &Path, contents: &str) -> PathBuf {
 
 fn check(path: &Path) -> (bool, String) {
     let produced = common::atomos()
-        .args(["settings".as_ref(), "check".as_ref(), path.as_os_str()])
+        .args(["validate".as_ref(), "--settings".as_ref(), path.as_os_str()])
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();

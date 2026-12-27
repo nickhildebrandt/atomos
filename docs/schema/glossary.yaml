@@ -45,12 +45,6 @@ keys:
     source: english
     not: [exceptions, waivers, suppress, ignore]
 
-  - word: acknowledged
-    sense: An administrator's acknowledgement that a use of the recovery key is known, with why it is right and their signature over both.
-    form: participle
-    shape: block
-    source: english
-
   - word: address
     sense: An IPv4 address a machine, a client, a peer or a service has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells.
     form: singular
@@ -198,7 +192,7 @@ keys:
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
 
   - word: because
-    sense: Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or an acknowledged use of the recovery key.
+    sense: Why something is right anyway, a sentence on one line, for an acknowledged warning, a name the threat feeds let through, or a confirmed use of the recovery key.
     form: conjunction
     shape: value
     source: english
@@ -252,7 +246,7 @@ keys:
     not: [object_stores, storage]
 
   - word: by
-    sense: The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, acknowledged or replaced something, by name.
+    sense: The machine of the project a project's test is asked by, or the administrator who admitted, vouched for, confirmed or replaced something, by name.
     form: preposition
     shape: reference
     variations: [relation_word]
@@ -301,6 +295,12 @@ keys:
     shape: value
     source: english
     not: [max_connections, limit, at_once]
+
+  - word: confirmed
+    sense: An administrator's confirmation that a use of the recovery key is known, with why it is right and their signature over both.
+    form: participle
+    shape: block
+    source: english
 
   - word: connection_limit
     sense: How many of its cluster's connections a database may hold at most.
@@ -1748,7 +1748,7 @@ keys:
     not: [to, address, link]
 
   - word: used
-    sense: Every use of the project's recovery key, oldest first, each the signed record of the administrator it admitted and, once given, an administrator's acknowledgement of it.
+    sense: Every use of the project's recovery key, oldest first, each the signed record of the administrator it admitted and, once given, an administrator's confirmation of it.
     form: participle
     shape: entries
     source: english

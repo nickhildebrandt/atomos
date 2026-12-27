@@ -28,7 +28,7 @@ use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::vault::{PROJECT, project_of_gw};
-use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run};
+use common::{PHRASE, Workspace, a_static_program, built_until_it_stops, run, stored};
 
 /// A network devices reach through a tunnel, whose end is the machine that
 /// provides it: only for a test whose `gw` provides it, as a tunnel no
@@ -112,10 +112,10 @@ fn a_vault_is_made_filled_and_listed() {
         "{said}"
     );
 
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "hunter2"],
+        (PHRASE, "hunter2"),
     );
     assert!(ok, "{said}");
 
@@ -186,10 +186,10 @@ fn another_passphrase_does_not_open_it() {
     let at = project_of_gw("wrong-passphrase");
     run(&at, &ADA, &[PHRASE, PHRASE]);
 
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &["not the passphrase", "hunter2"],
+        ("not the passphrase", "hunter2"),
     );
     assert!(!ok, "{said}");
     assert!(
@@ -227,10 +227,10 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     );
 
     // And with it: nothing to say beyond the count.
-    run(
+    stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "hunter2"],
+        (PHRASE, "hunter2"),
     );
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
@@ -247,7 +247,7 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
     let at = project_of_gw("absent");
     for arguments in [
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"][..],
-        &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"][..],
+        &["vault", "delete", "gw.atomos.yaml", "pppoe-isp"][..],
         &["vault", "list", "gw.atomos.yaml"][..],
     ] {
         let (ok, said) = run(&at, arguments, &[]);
@@ -284,7 +284,7 @@ fn an_entry_that_is_not_there_says_where_to_look() {
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
-        &["vault", "remove", "gw.atomos.yaml", "nothing"],
+        &["vault", "delete", "gw.atomos.yaml", "nothing"],
         &[PHRASE],
     );
     assert!(!ok, "{said}");
@@ -310,10 +310,10 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     let readable = at.join(".atomos-edit.999999-0.staged.atomos.project.vault");
     std::fs::write(&readable, "left over").expect("written");
     std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "hunter2"],
+        (PHRASE, "hunter2"),
     );
     assert!(ok, "{said}");
     assert_eq!(
@@ -331,10 +331,10 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     std::fs::write(&elsewhere, "not the vault").expect("written");
     std::fs::remove_file(&readable).expect("removed");
     std::os::unix::fs::symlink(&elsewhere, &readable).expect("a link");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "wlan-office"],
-        &[PHRASE, "hunter3"],
+        (PHRASE, "hunter3"),
     );
     assert!(ok, "{said}");
     assert_eq!(
@@ -362,10 +362,10 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     .expect("moved");
     std::os::unix::fs::symlink(&elsewhere, &vault).expect("a link");
     let before = std::fs::read(&elsewhere).expect("the vault");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "wlan-guest"],
-        &[PHRASE, "hunter4"],
+        (PHRASE, "hunter4"),
     );
     assert!(!ok && said.contains("is a symbolic link"), "{said}");
     assert_eq!(std::fs::read(&elsewhere).expect("the vault"), before);
@@ -378,13 +378,84 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
     run(&at, &ADA, &[PHRASE, PHRASE]);
     let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
 
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE],
+        (PHRASE, ""),
     );
     assert!(!ok, "{said}");
     assert!(said.contains("not one"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
+        before
+    );
+}
+
+/// Partition of where a secret comes from, its one class without a source
+/// (class P, CLI-026): no `--file`, no `--generate`, and nobody at a
+/// terminal -- standard input is the test's, not one -- refused before the
+/// passphrase is asked, naming the three sources, the vault as it was.
+fn a_secret_from_nowhere_is_refused_naming_where_it_can_come_from() {
+    let at = project_of_gw("no-source");
+    run(&at, &ADA, &[PHRASE, PHRASE]);
+    let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
+        &[PHRASE, "a secret on a line"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(
+            "nobody is there to type the secret for \"pppoe-isp\": name where it comes from -- \
+             --file <FILE>, --file - for standard input, or --generate"
+        ),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
+        before
+    );
+}
+
+fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked() {
+    // Oracle: the secret typed where it is asked for is never shown; a
+    // terminal shows what is typed on it, and `--file -` reads it there as
+    // any other input -- so it is refused, before the passphrase is asked.
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    let at = project_of_gw("input-terminal");
+    run(&at, &ADA, &[PHRASE, PHRASE]);
+    let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+    let typed_at = atomos_syscall::fs::open(
+        terminal.path().as_path(),
+        OFlags::RDWR | OFlags::NOCTTY,
+        Mode::empty(),
+    )
+    .expect("its terminal side");
+    let child = atomos_testkit::run::command(common::released::alone())
+        .env(atomos_testkit::run::STATE_HOME, common::state())
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
+        .current_dir(&*at)
+        .args(["vault", "set", "gw.atomos.yaml", "pppoe-isp", "--file", "-"])
+        .stdin(std::process::Stdio::from(typed_at))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("started");
+    // A run that asked on the terminal waits there: ended at the bound.
+    let ended = atomos_testkit::run::ended(&child, Timeout::Start).expect("waited");
+    let out = child.wait_with_output().expect("its end");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        ended
+            && !out.status.success()
+            && said.contains("which is a terminal here and would show it as it is typed")
+            && !said.contains("passphrase"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
         before
@@ -411,10 +482,10 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     let crlf = format!("{PHRASE}\r");
     let (ok, said) = run(&at, &ADA, &[&crlf, &crlf]);
     assert!(ok, "{said}");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "hunter2"],
+        (PHRASE, "hunter2"),
     );
     assert!(ok, "the same passphrase without it opens it: {said}");
 }
@@ -473,10 +544,10 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     assert!(ok, "{said}");
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "tsig"],
-        &[PHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
+        (PHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
     );
     assert!(ok, "{said}");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
@@ -680,7 +751,8 @@ fn a_public_part_whose_entry_the_vault_lacks_stops_the_build_rather_than_being_m
     .expect("an old public half");
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
-        said.contains("holds no wireguard_vpn") && said.contains("`atomos vault rotate vpn`"),
+        said.contains("holds no wireguard_vpn")
+            && said.contains("`atomos key rotate wireguard --of vpn`"),
         "{said}"
     );
     let (ok, listed) = run(&at, &["vault", "list"], &[]);
@@ -714,16 +786,20 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
 
 fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     let at = gw_with_a_tunnel("rotated");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "token"],
-        &[PHRASE, "typed by a person"],
+        (PHRASE, "typed by a person"),
     );
     assert!(ok, "{said}");
 
     // By the network it is of: the server key, and its public half beside
     // the keys -- the gateway to build again.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "vpn"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "wireguard", "--of", "vpn"],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
     assert!(
         said.contains("Rotated")
@@ -734,14 +810,18 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     );
     let kept = at.join("atomos.project.keys");
     let first = std::fs::read_to_string(kept.join("wireguard-vpn.pub")).expect("the public half");
-    // By its entry: another key in its place.
+    // By its entry, the project named by a machine's file: another key in
+    // its place.
     let (ok, said) = run(
         &at,
         &[
             "--yes",
-            "vault",
+            "key",
             "rotate",
+            "wireguard",
+            "--project",
             "gw.atomos.yaml",
+            "--of",
             "wireguard_vpn",
         ],
         &[PHRASE],
@@ -754,11 +834,11 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
         "{said}"
     );
 
-    // The root, likewise.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    // The root, likewise: the project's one, which needs no name.
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "ca-root"], &[PHRASE]);
     assert!(ok && said.contains("the internal CA's root"), "{said}");
     let root = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the root");
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "ca-root"], &[PHRASE]);
     assert!(ok, "{said}");
     assert_ne!(
         std::fs::read_to_string(kept.join("ca-root.crt")).expect("the new root"),
@@ -766,12 +846,17 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     );
     assert!(!kept.join("ca-root.crt.partial").exists());
 
-    // What a person put in is not the project's to make: refused before
-    // anything is asked, with the verb that replaces it.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "token"], &[]);
+    // What a person put in is no key the project derives: refused before
+    // anything is asked, naming the keys of the kind it does derive.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "wireguard", "--of", "token"],
+        &[],
+    );
     assert!(
-        !ok && said.contains("ca_root, receiver_gw, wireguard_vpn")
-            && said.contains("`atomos vault set atomos.project.yaml token`"),
+        !ok && said.contains(
+            "atomos.project.yaml derives no wireguard key of \"token\": it derives one of vpn"
+        ),
         "{said}"
     );
     let (ok, listed) = run(&at, &["vault", "list"], &[]);
@@ -795,19 +880,19 @@ fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it()
     // Not issued before the root that issues it is there.
     let (ok, said) = run(
         &at,
-        &["--yes", "vault", "rotate", "telemetry_gw"],
+        &["--yes", "key", "rotate", "ca-root", "--of", "telemetry_gw"],
         &[PHRASE],
     );
     assert!(
         !ok && said.contains("the internal CA's root, which issues it, is not in the vault"),
         "{said}"
     );
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "ca-root"], &[PHRASE]);
     assert!(ok, "{said}");
     // Rotated by its entry: the machine's certificate alone.
     let (ok, said) = run(
         &at,
-        &["--yes", "vault", "rotate", "telemetry_gw"],
+        &["--yes", "key", "rotate", "ca-root", "--of", "telemetry_gw"],
         &[PHRASE],
     );
     assert!(ok && said.contains("telemetry_gw"), "{said}");
@@ -815,7 +900,7 @@ fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it()
         std::fs::read_to_string(kept.join("telemetry-gw.crt")).expect("the machine's chain");
     let root = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the root");
     // The root made anew: the certificate with it, after it, under it.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "ca-root"], &[PHRASE]);
     assert!(
         ok && said.contains("ca_root, telemetry_gw") && said.contains("Machines    gw"),
         "{said}"
@@ -865,7 +950,14 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
     for _ in 0..2 {
         let (ok, said) = run(
             &at,
-            &["--yes", "vault", "rotate", "backup_pull_keeper"],
+            &[
+                "--yes",
+                "key",
+                "rotate",
+                "backup",
+                "--of",
+                "backup_pull_keeper",
+            ],
             &[PHRASE],
         );
         assert!(ok, "{said}");
@@ -874,10 +966,16 @@ fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
         halves.push(half);
     }
     assert_ne!(halves[0], halves[1], "made anew");
-    // Every one of the backup's keys is the project's to make.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "token"], &[]);
+    // Every one of the backup's keys is the project's to make, and named
+    // where another is asked for.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "backup", "--of", "token"],
+        &[],
+    );
     assert!(
-        !ok && said.contains("backup_host_files")
+        !ok && said.contains("derives no backup key of \"token\"")
+            && said.contains("backup_host_files")
             && said.contains("backup_host_keeper")
             && said.contains("backup_restore_files"),
         "{said}"
@@ -895,17 +993,34 @@ fn a_project_that_derives_nothing_has_nothing_to_rotate() {
     atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     // gw with a vault, an administrator admitted: its receiver's key is the
-    // one thing the project derives (decision 0098).
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[]);
+    // one thing the project derives (decision 0098) -- no root, and no
+    // receiver's key of another machine.
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "ca-root"], &[]);
     assert!(
-        !ok && said.contains("what atomos.project.yaml derives -- receiver_gw --"),
+        !ok && said.contains(
+            "atomos.project.yaml derives no key of the kind ca-root: no machine of it needs one"
+        ),
+        "{said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "receiver", "--of", "nosuch"],
+        &[],
+    );
+    assert!(
+        !ok && said.contains(
+            "atomos.project.yaml derives no receiver key of \"nosuch\": it derives one of gw"
+        ),
         "{said}"
     );
     // gw with none: nothing gives a receiver a key, and none is derived.
     std::fs::write(at.join("gw.atomos.yaml"), "# gw, with no vault\n").expect("a machine");
     atomos_config::recommended::write(&at).expect("its choices written");
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[]);
-    assert!(!ok && said.contains("it derives nothing"), "{said}");
+    let (ok, said) = run(&at, &["--yes", "key", "rotate", "receiver"], &[]);
+    assert!(
+        !ok && said.contains("derives no key of the kind receiver: no machine of it needs one"),
+        "{said}"
+    );
 }
 
 fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file() {
@@ -990,7 +1105,14 @@ machines:
     assert!(at.join("atomos.project.vault").is_file(), "{said}");
     let (ok, said) = run(
         &at,
-        &["--yes", "vault", "generate", "gw.atomos.yaml", "token"],
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "token",
+            "--generate",
+        ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
@@ -1006,10 +1128,10 @@ fn filled(name: &str) -> Workspace {
     let at = project_of_gw(name);
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(
+    let (ok, said) = stored(
         &at,
         &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "hunter2"],
+        (PHRASE, "hunter2"),
     );
     assert!(ok, "{said}");
     at
@@ -1107,16 +1229,20 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
         &at,
         &[
             "vault",
-            "generate",
+            "set",
             "gw.atomos.yaml",
             "db-password",
+            "--generate",
             "--length",
             "40",
         ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    assert!(said.contains("40 letters and digits"), "{said}");
+    assert!(
+        said.contains("Entry stored") && said.contains("40 letters and digits, never shown"),
+        "{said}"
+    );
     let (ok, shown) = revealed(&at, "db-password", PHRASE);
     assert!(ok);
     let shown = shown.trim_end();
@@ -1130,9 +1256,10 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
         &at,
         &[
             "vault",
-            "generate",
+            "set",
             "gw.atomos.yaml",
             "short",
+            "--generate",
             "--length",
             "8",
         ],
@@ -1160,7 +1287,7 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     // anything is asked.
     let (ok, said) = run(
         &at,
-        &["vault", "generate", "gw.atomos.yaml", "other"],
+        &["vault", "set", "gw.atomos.yaml", "other", "--generate"],
         &[PHRASE],
     );
     assert!(ok, "{said}");
@@ -1185,7 +1312,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
         &[PHRASE, PHRASE],
     );
     assert!(ok && said.contains("atomos admin add anna"), "{said}");
-    let (ok, said) = as_anna(&["vault", "check"], &[PHRASE]);
+    let (ok, said) = as_anna(&["vault", "verify"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
     let (ok, said) = as_anna(
         &[
@@ -1262,7 +1389,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
         said.contains("Administrator removed") && said.contains("atomos vault set pppoe-isp"),
         "{said}"
     );
-    let (ok, said) = as_anna(&["vault", "check"], &[PHRASE]);
+    let (ok, said) = as_anna(&["vault", "verify"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
     assert_ne!(
         std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
@@ -1305,20 +1432,20 @@ fn the_first_administrator_removed_leaves_the_remover_first() {
         !project.contains("name: ada") && project.contains("by: anna"),
         "{project}"
     );
-    let (ok, said) = common::run_as(&at, &anna, &["vault", "check"], &[PHRASE]);
+    let (ok, said) = common::run_as(&at, &anna, &["vault", "verify"], &[PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["vault", "check"], &[PHRASE]);
+    let (ok, said) = run(&at, &["vault", "verify"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
 }
 
 fn a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphrase() {
-    let at = filled("check");
-    let (ok, said) = run(&at, &["vault", "check", "gw.atomos.yaml"], &[PHRASE]);
+    let at = filled("verify");
+    let (ok, said) = run(&at, &["vault", "verify", "gw.atomos.yaml"], &[PHRASE]);
     assert!(ok, "{said}");
     assert!(said.contains("1, each opened"), "{said}");
     let (ok, said) = run(
         &at,
-        &["vault", "check", "gw.atomos.yaml"],
+        &["vault", "verify", "gw.atomos.yaml"],
         &["not the one either"],
     );
     assert!(!ok, "{said}");
@@ -1331,7 +1458,7 @@ fn a_vault_is_checked_entry_by_entry_and_a_key_made_only_under_a_strong_passphra
 fn a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named() {
     // The entry alone, in the project's directory.
     let at = filled("found");
-    let (ok, said) = run(&at, &["vault", "generate", "token"], &[PHRASE]);
+    let (ok, said) = run(&at, &["vault", "set", "token", "--generate"], &[PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["vault", "list"], &[]);
     assert!(ok && said.contains("token"), "{said}");
@@ -1368,11 +1495,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
     for entry in ["isp", "stale"] {
-        let (ok, said) = run(
-            &at,
-            &["--yes", "vault", "set", entry],
-            &[PHRASE, "a secret"],
-        );
+        let (ok, said) = stored(&at, &["--yes", "vault", "set", entry], (PHRASE, "a secret"));
         assert!(ok, "{said}");
     }
     let (ok, said) = run(&at, &["validate"], &[]);
@@ -1475,7 +1598,11 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     assert!(ok && said.contains("all in the vault"), "{said}");
     // Rotated by the link's name: both ends' keys anew, and both ends to be
     // built again.
-    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ber-ham"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "wireguard", "--of", "ber-ham"],
+        &[PHRASE],
+    );
     assert!(
         ok && said.contains("gw-berlin's key of the link ber-ham")
             && said.contains("gw-hamburg's key of the link ber-ham")
@@ -1489,6 +1616,41 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         .expect("the public half");
         assert_ne!(&now, before, "{end}");
     }
+    receivers_chosen_by_name(&at);
+}
+
+/// In `at`, whose two gateways each have a receiver's key and share the
+/// link ber-ham: which of several keys of a kind is rotated is named by
+/// `--of`, and a name the project derives none of is refused naming what
+/// it derives -- each before the passphrase is asked.
+fn receivers_chosen_by_name(at: &Path) {
+    let (ok, said) = run(at, &["--yes", "key", "rotate", "receiver"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("derives 2 receiver keys -- of gw-berlin, gw-hamburg -- so --of"),
+        "{said}"
+    );
+    let (ok, said) = run(
+        at,
+        &["--yes", "key", "rotate", "wireguard", "--of", "nosuch"],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("derives no wireguard key of \"nosuch\": it derives one of ber-ham"),
+        "{said}"
+    );
+    // Named, the one end's receiver's key alone, and that end alone to be
+    // built again.
+    let (ok, said) = run(
+        at,
+        &["--yes", "key", "rotate", "receiver", "--of", "gw-hamburg"],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("receiver_gw-hamburg")
+            && !said.contains("receiver_gw-berlin")
+            && common::says_whole(&said, "Machines gw-hamburg"),
+        "{said}"
+    );
 }
 
 fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
@@ -1672,7 +1834,7 @@ fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admit
     assert!(ok, "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(!project.contains("by: anna"), "{project}");
-    let (ok, said) = common::run_as(&at, &bert, &["vault", "check"], &[PHRASE]);
+    let (ok, said) = common::run_as(&at, &bert, &["vault", "verify"], &[PHRASE]);
     assert!(ok, "{said}");
 
     // One listed already is admitted by name, never by a key given again.
@@ -1728,16 +1890,16 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
         said.contains("Vault created") && said.contains("ada"),
         "{said}"
     );
-    let (ok, said) = run(&at, &["vault", "set", "token"], &[PHRASE, "a secret"]);
+    let (ok, said) = stored(&at, &["vault", "set", "token"], (PHRASE, "a secret"));
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["vault", "remove", "token"], &[PHRASE]);
-    assert!(ok && said.contains("Entry removed"), "{said}");
+    let (ok, said) = run(&at, &["vault", "delete", "token"], &[PHRASE]);
+    assert!(ok && said.contains("Entry deleted"), "{said}");
 
     // Without the key: said where it was looked for, and what makes one.
     let (ok, said) = common::run_as(
         &at,
         &at.join("nobody/id_atomos"),
-        &["vault", "check"],
+        &["vault", "verify"],
         &[PHRASE],
     );
     assert!(
@@ -1832,7 +1994,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
         &[PHRASE],
     );
     assert!(!ok && said.contains("none of those given"), "{said}");
-    let (ok, said) = common::run_as(&at, &eve, &["vault", "check"], &[PHRASE]);
+    let (ok, said) = common::run_as(&at, &eve, &["vault", "verify"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
 
     // The entry as Anna made it, and her fingerprint: admitted.
@@ -2029,6 +2191,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "an_empty_secret_is_refused_and_changes_nothing",
         body: an_empty_secret_is_refused_and_changes_nothing,
+    },
+    Test {
+        name: "a_secret_from_nowhere_is_refused_naming_where_it_can_come_from",
+        body: a_secret_from_nowhere_is_refused_naming_where_it_can_come_from,
+    },
+    Test {
+        name: "a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked",
+        body: a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked,
     },
     Test {
         name: "a_name_the_vault_cannot_hold_is_refused_before_anything_is_asked",

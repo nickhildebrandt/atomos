@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos admin renew`: an administrator's key made anew before it expires,
-//! or within [`GRACE`](administrator::GRACE) days after (Q-389).
+//! `atomos key rotate administrator`: an administrator's key made anew before
+//! it expires, or within [`GRACE`](administrator::GRACE) days after (Q-389).
 //!
 //! The new key is made under the passphrase of the old one, which signs the
 //! entry of the new: the project's file names the new key and its days, and
@@ -27,8 +27,8 @@
 //! and renamed over it, in an order that a failure undoes: what was written
 //! before is put back as it was. The new key is kept as `<key>.renewing`
 //! until it is in place, so that a run cut short between two renames -- the
-//! power gone -- is finished by the next `atomos admin renew`, which finds
-//! the project naming it.
+//! power gone -- is finished by the next `atomos key rotate administrator`,
+//! which finds the project naming it.
 
 use std::path::{Path, PathBuf};
 
@@ -67,7 +67,8 @@ fn beside(file: &Path, suffix: &str) -> PathBuf {
 /// What a renewal that fails says.
 const RENEWAL: Undoing = Undoing {
     nothing: "nothing was renewed",
-    again: "`atomos admin renew` run again finishes the renewal, or begins it anew",
+    again: "`atomos key rotate administrator` run again finishes the renewal, or begins it \
+            anew",
 };
 
 /// The key at `path`, opened with `passphrase`, where there is one.
@@ -163,14 +164,15 @@ impl Held {
     }
 }
 
-/// `atomos admin renew`: the key of the person at the keyboard renewed in
-/// the project whose file is `project` -- made anew where the project lists
-/// the key they hold, carried there where it lists the one before, and
-/// finished where a renewal was cut short.
+/// `atomos key rotate administrator`: the key of the person at the keyboard
+/// renewed in the project whose file is `project` -- made anew where the
+/// project lists the key they hold, carried there where it lists the one
+/// before, and finished where a renewal was cut short.
 ///
-/// With `forget_previous`, nothing is renewed: the key before, kept for the
-/// person's other projects, is taken away -- refused where this project
-/// still lists it, or a renewal here is unfinished.
+/// With `forget_previous`, `atomos key retire administrator`, nothing is
+/// renewed: the key before, kept for the person's other projects, is taken
+/// away -- refused where this project still lists it, or a renewal here is
+/// unfinished.
 ///
 /// # Errors
 ///
@@ -295,7 +297,7 @@ fn whose(
     );
 }
 
-/// `atomos admin renew --forget-previous`: the key before `held`'s taken
+/// `atomos key retire administrator`: the key before `held`'s taken
 /// away, once the project whose file is `project` lists the one held --
 /// `listing` says which it lists.
 ///
@@ -306,8 +308,8 @@ fn whose(
 fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> Result<(), Error> {
     let previous = previous_file(&held.file);
     let unfinished = format!(
-        "{} lists a key of yours other than the one you hold: `atomos admin renew` there first, \
-         and then forget the key before",
+        "{} lists a key of yours other than the one you hold: `atomos key rotate \
+         administrator` there first, and then retire the key before",
         project.display()
     );
     anyhow::ensure!(
@@ -622,9 +624,9 @@ fn said(
     summary.row([
         "Other projects".to_owned(),
         format!(
-            "run `atomos admin renew` in each other project you administer: the key before, \
-             kept as {}, signs it there; once each is, `atomos admin renew --forget-previous` \
-             takes it away",
+            "run `atomos key rotate administrator` in each other project you administer: the \
+             key before, kept as {}, signs it there; once each is, `atomos key retire \
+             administrator` takes it away",
             previous_file(file).display()
         ),
     ]);

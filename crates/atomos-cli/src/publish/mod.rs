@@ -198,7 +198,7 @@ fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Er
 /// The machine is none a version is pushed to, or the file is not there or
 /// holds no P-384 public key.
 fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, Error> {
-    use atomos_config::schema::vault::{receiver_entry, receiver_public_file};
+    use atomos_config::schema::vault::receiver_public_file;
     let (config, _) = reading::assembled(project, name)?;
     pushable(&config, name)?;
     let file = crate::material::beside(project).join(receiver_public_file(name));
@@ -212,10 +212,9 @@ fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, E
     })?;
     atomos_cryptography::tls::Pin::read(&read).with_context(|| {
         format!(
-            "{} is not the one public key the build writes: `atomos vault rotate {}` makes the \
-             key anew",
-            file.display(),
-            receiver_entry(name)
+            "{} is not the one public key the build writes: `atomos key rotate receiver --of \
+             {name}` makes the key anew",
+            file.display()
         )
     })
 }
@@ -1689,8 +1688,8 @@ mod tests {
             .expect_err("another kind");
         assert!(
             atomos_error::said(other.as_ref()).starts_with(&format!(
-                "{} is not the one public key the build writes: `atomos vault rotate \
-                 receiver_gw` makes the key anew",
+                "{} is not the one public key the build writes: `atomos key rotate receiver \
+                 --of gw` makes the key anew",
                 public.display()
             )),
             "{}",

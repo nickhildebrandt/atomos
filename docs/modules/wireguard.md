@@ -35,9 +35,9 @@ project file's, and a refusal or a claim says so
 is the project's secret, `wireguard_<network>`, which the provider's build
 makes into the project's vault where it lacks it, and whose public half it
 writes beside the project, `atomos.project.keys/wireguard-<network>.pub`
-([the CLI](../cli.md#atomos-build-config)); `atomos vault rotate <network>`
-makes it anew. The provider's own
-vault holds it, and no other machine's. A tunnel no machine ends is refused:
+([the CLI](../cli.md#atomos-build-config)); `atomos key rotate wireguard
+--of <network>` makes it anew. The provider's own vault holds it, and no
+other machine's. A tunnel no machine ends is refused:
 a network with `wireguard` that no machine of the project provides is a
 contradiction at the tunnel's first line, below `wireguard:` -- its peers
 would reach nothing, and nothing would check them. Give the network a
@@ -49,12 +49,13 @@ project's too, `links:` with its name and its two ends, each the router of
 its site: a tunnel of its own on each end, whose one peer is the other end
 ([how a link is built](../planning/projects.md#how-a-link-is-built-in-order)).
 The build of either end makes a pair for each end at once, where the
-project's vault lacks them, and `atomos vault rotate <link>` makes both anew:
-the private halves into the project's vault as `wireguard_<link>_<end>`, of
-which each end's own vault holds its own, and the public halves beside the
-project as `wireguard-<link>-<end>.pub`, where the other end's build reads
-them. Each end's profile is its tunnel, `<link>`, at the end's own address
-on the first network it provides as a `/32`, its private key the keyring's;
+project's vault lacks them, and `atomos key rotate wireguard --of <link>`
+makes both anew: the private halves into the project's vault as
+`wireguard_<link>_<end>`, of which each end's own vault holds its own, and
+the public halves beside the project as `wireguard-<link>-<end>.pub`, where
+the other end's build reads them. Each end's profile is its tunnel,
+`<link>`, at the end's own address on the first network it provides as a
+`/32`, its private key the keyring's;
 its one peer is the other end, let in from every network that end provides
 (`allowed-ips`), dialled at its `endpoint` -- its fixed public address, or the
 domain it keeps pointing at itself -- where it has one, and kept open every
@@ -115,8 +116,8 @@ The server's key is not a field. It is the project vault's entry
 `wireguard_<network>`, made once by [the build](../cli.md#atomos-build-config)
 where the vault lacks it — the private half into the vault, the public half
 beside the project as `atomos.project.keys/wireguard-<network>.pub`, where a
-peer configured by hand finds it — and made anew by `atomos vault rotate
-<network>`.
+peer configured by hand finds it — and made anew by `atomos key rotate
+wireguard --of <network>`.
 
 ### A device whose key is `generate`
 
@@ -167,7 +168,7 @@ PersistentKeepalive = 25
 - **The machine's public half** is read from `wireguard-<network>.pub` in the
   keys directory, or beside the configuration where the build that made the
   key wrote it; a build without it, whose vault holds the key, stops before
-  anything is built, naming `atomos vault rotate`.
+  anything is built, naming `atomos key rotate wireguard`.
 
 Decided here and not offered:
 

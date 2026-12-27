@@ -78,7 +78,7 @@ file by hand, or copied from another entry, no longer matches its signature,
 and atomos refuses the project wherever it reads it.
 
 Renewing a key signs the key alone, so renewing never changes what one
-holds. An owner changes an administrator's rights with `atomos admin rights`,
+holds. An owner changes an administrator's rights with `atomos admin set`,
 which signs the appointment anew.
 
 A signature cannot be taken back, though. An admission an owner removed, or

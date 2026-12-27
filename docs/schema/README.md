@@ -2655,12 +2655,12 @@ administrators:
 | `name` | The administrator's name in the project: a name by the rules, each once |
 | `mail` | Their mail address, each once: a dot-atom local part, `@`, and a domain of two labels or more in lower-case letters, digits and hyphens (RFC 5322's plain form), 254 characters at most -- whom to ask, which the list names beside the key |
 | `external` | `true` for a person of another organisation, which raises [`external-administrator`](../warnings/external-administrator.md), a build error until the project acknowledges it; absent for the organisation's own staff |
-| `rights` | What they hold, each a `right` of the catalogue -- `full`, `rollout`, `enrol`, `diagnostics`, `lock` -- once, and where: every machine of the project, or `machines` or `sites` and the names, each a machine or site of the project, once; `full` alone and never narrowed, as it holds every other. `diagnostics` is to admit them to a machine's attested report read from afar (roadmap M17.17, not built yet), and never gives a login at the machine. An administrator holds one or more; one who asked holds none yet. Signed by the admission with the mail and `external`: changed only by `atomos admin rights`, which signs it anew |
+| `rights` | What they hold, each a `right` of the catalogue -- `full`, `rollout`, `enrol`, `diagnostics`, `lock` -- once, and where: every machine of the project, or `machines` or `sites` and the names, each a machine or site of the project, once; `full` alone and never narrowed, as it holds every other. `diagnostics` is to admit them to a machine's attested report read from afar (roadmap M17.17, not built yet), and never gives a login at the machine. An administrator holds one or more; one who asked holds none yet. Signed by the admission with the mail and `external`: changed only by `atomos admin set`, which signs it anew |
 | `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
 | `created` | The day the key was made, `YYYY-MM-DD`: today or a day before, as `validate`, `build` and `test` judge it |
 | `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` at most (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
 | `admitted` | Who admitted them: `by`, an administrator of the list who holds `full`, and `signature`, their key's signature over the entry -- its name, key and days, or, where the key was renewed since, those of the first of `renewed` -- and then its `mail`, `external` and `rights`, as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves, holding `full`; every other admission leads back to them |
-| `renewed` | The keys the administrator held before this one, oldest first, as `atomos admin renew` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: no earlier than its own `created`, and before its `expires` or within thirty days after. Each key, here or as an entry's `key`, is in the list once: a key renews to one successor |
+| `renewed` | The keys the administrator held before this one, oldest first, as `atomos key rotate administrator` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: no earlier than its own `created`, and before its `expires` or within thirty days after. Each key, here or as an entry's `key`, is in the list once: a key renews to one successor |
 
 A renewed entry names the new key, and keeps the old one under `renewed`:
 
@@ -2737,7 +2737,7 @@ recovery:
         -----BEGIN SSH SIGNATURE-----
         ...
         -----END SSH SIGNATURE-----
-      acknowledged:
+      confirmed:
         by: carl
         because: 'ada left the company with her laptop wiped, and nobody else administered it'
         signature: |
@@ -2764,18 +2764,18 @@ recovery:
 | `scope` | What the key is derived for: the project's `name` the day it was made, on one line. A rename of the project leaves it, so that the paper written then still opens the vault and admits |
 | `made` | The administrator who vouched for it, `by`, an administrator the list admits, and `signature`, their key's over the recovery key, its day and its scope, as `ssh-keygen -Y sign -n atomos-recovery-key` writes it. Where that administrator renews their key, the new key vouches for it again; they are removed only with the key replaced (`atomos admin remove --rotate-recovery`) |
 | `used` | Every use, oldest first, as `atomos admin add --recovery` writes it: `on`, the day; `admitted`, the administrator it admitted, whose entry says `by: recovery`; `fingerprint`, their key's; `admission`, the digest of the admission's signature; and `signature`, the recovery key's over the five, as `ssh-keygen -Y sign -n atomos-recovery-use` writes it -- by the current key, or by one of `rotated` whose replacement covers the use |
-| `used.acknowledged` | Another administrator's word that the use is known, as `atomos admin recovery-key --acknowledge` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent acknowledged; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-acknowledgement`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
-| `rotated` | The keys it replaced, oldest first, as `atomos admin recovery-key --rotate` writes them: each its `key`, `created`, `scope`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key and its scope, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
+| `used.confirmed` | Another administrator's word that the use is known, as `atomos admin confirm` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent confirmed; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-confirmation`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
+| `rotated` | The keys it replaced, oldest first, as `atomos key rotate recovery` writes them: each its `key`, `created`, `scope`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key and its scope, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
 
 Each is refused at its field: a key that is no Ed25519 key, or is an
 administrator's or in the block twice; a day the calendar does not have, or
-one to come; a `made`, a replacement or an acknowledgement by nobody the
+one to come; a `made`, a replacement or a confirmation by nobody the
 list admits, or not their signature over what it says; a replacement whose
 day is other than the next key's, or that covers fewer uses than the one
 before, or more than there are; a use not signed by a recovery key of the
 block, over another record, dated before the key was made, or signed by a
 key replaced past what its replacement covers; a `fingerprint` or an
-`admission` that is no digest; an acknowledgement without a reason, or by
+`admission` that is no digest; a confirmation without a reason, or by
 an administrator not independent of the use. An entry `admitted` `by: recovery` is
 refused where the project has no recovery key, where no use names it, its
 key and its admission's digest on a day its key was made by, and where the

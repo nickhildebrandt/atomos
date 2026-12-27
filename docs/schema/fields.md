@@ -421,12 +421,12 @@ row of each.
 | `recovery.rotated.uses` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.scope` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used` | record | none: never used |
-| `recovery.used.acknowledged` | record | not yet acknowledged |
-| `recovery.used.acknowledged.because` | record | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.acknowledged.by` | record | Refused: written by atomos's admin commands and signed; never by hand |
-| `recovery.used.acknowledged.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.admission` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.admitted` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed` | record | not yet confirmed |
+| `recovery.used.confirmed.because` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed.by` | record | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.used.confirmed.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.fingerprint` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.on` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.used.signature` | record | Refused: written by atomos's admin commands and signed; never by hand |

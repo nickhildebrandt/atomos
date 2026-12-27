@@ -256,7 +256,7 @@ fn named_by_an_image(value: &str, longest: usize) -> bool {
 /// A serial number comes from the disk's own firmware through udev, which
 /// replaces anything unprintable before it gets that far, so a control
 /// character here is no disk there is. Refusing it also means that what
-/// `settings check` prints back is only ever what was written.
+/// `atomos validate --settings` prints back is only ever what was written.
 fn printable(value: &str) -> bool {
     !value.chars().any(char::is_control)
 }

@@ -107,7 +107,7 @@ new directory keeps every record, and so every closure, until it deletes
 them. To collect now, without waiting for a build:
 
 ```text
-$ atomos cache collect
+$ atomos cache prune
 ```
 
 `--cache-size` collects down to a size, for this once. To empty the cache of

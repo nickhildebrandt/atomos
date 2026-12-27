@@ -40,7 +40,7 @@ use super::commands::Generated;
 
 /// How deep a chapter may be: a part's chapter, its pages, a page of
 /// theirs and one level below that -- the command reference's
-/// `atomos admin recovery-key` is the third.
+/// `atomos admin confirm` is the third.
 pub(super) const DEPTH: usize = 4;
 
 /// How many lines the folded sidebar may show: the title page, the parts

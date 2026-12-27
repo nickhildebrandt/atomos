@@ -174,7 +174,7 @@ somebody is still standing in front of the machine.
 | A pool made of no disks | That is not a pool |
 | A network or pool name the image could not have given | The image declares the names and this file only binds them, so it holds them to the image's rule: 1 to 15 characters of `a-z0-9_` starting with a letter for a network (it becomes an interface name), 1 to 32 for a pool. A copy of the rule, because this crate depends on nothing, and a test that asks both the same question |
 | An empty disk serial or layout | Neither is something a machine can have nothing of |
-| A control character in a serial or the layout | udev leaves nothing unprintable in a serial, so it is no disk there is — and refusing it is what keeps `settings check` printing back only what was written |
+| A control character in a serial or the layout | udev leaves nothing unprintable in a serial, so it is no disk there is — and refusing it is what keeps `atomos validate --settings` printing back only what was written |
 | A field nobody knows | An option somebody misspelled is a binding they think they made |
 
 Whether the hardware is actually *there* is not a question a file can answer.

@@ -200,8 +200,7 @@ mod tests {
         );
         assert!(
             said.contains("wireguard-office.pub")
-                && said.contains("`atomos vault rotate")
-                && said.contains(" office` makes it anew"),
+                && said.contains("`atomos key rotate wireguard --of office` makes it anew"),
             "{said}"
         );
         let beside = crate::material::beside(&configuration);

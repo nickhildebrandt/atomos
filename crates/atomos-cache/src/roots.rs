@@ -577,18 +577,18 @@ impl Roots {
         };
         let mut taken = 0;
         for path in dead {
-            let gone = match std::fs::read(path) {
-                Ok(bytes) => String::from_utf8(bytes)
-                    .ok()
-                    .and_then(|text| read(&text).ok())
-                    .is_none_or(|root| still_dead(&root)),
-                Err(_) => false,
-            };
-            if gone && std::fs::remove_file(path).is_ok() {
+            if gone(path, &still_dead) && std::fs::remove_file(path).is_ok() {
                 taken += 1;
             }
         }
         taken
+    }
+
+    /// How many of the roots' files `dead` [`Roots::taken_away`] would take
+    /// away now, by `still_dead`, none taken: a collection's rehearsal.
+    #[must_use]
+    pub fn dead_still(&self, dead: &[PathBuf], still_dead: impl Fn(&Root) -> bool) -> u64 {
+        dead.iter().filter(|path| gone(path, &still_dead)).count() as u64
     }
 
     /// The root at `path` written again with `seen`, where it still says
@@ -710,6 +710,18 @@ fn a_root_name(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.len() == 32 && name.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+/// Whether the root's file at `path` is to go: there, and a root
+/// `still_dead` holds dead, or no root that reads.
+fn gone(path: &Path, still_dead: impl Fn(&Root) -> bool) -> bool {
+    match std::fs::read(path) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .ok()
+            .and_then(|text| read(&text).ok())
+            .is_none_or(|root| still_dead(&root)),
+        Err(_) => false,
+    }
 }
 
 #[cfg(test)]

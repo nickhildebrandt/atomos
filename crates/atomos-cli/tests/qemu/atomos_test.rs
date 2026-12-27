@@ -31,7 +31,9 @@ use crate::acceptance::kept::{kept_in_its_project, vault_secret};
 use crate::acceptance::prober::gateway_as_it_ships;
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
-use crate::acceptance::vaulted::{PASSPHRASE, admitted, atomos_typed, its_provider, vaulted_card};
+use crate::acceptance::vaulted::{
+    PASSPHRASE, admitted, atomos_stored, atomos_typed, its_provider, vaulted_card,
+};
 use crate::acceptance::vm::{assembled, changed_in_its_project};
 use crate::common;
 
@@ -511,10 +513,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     admitted(named);
-    atomos_typed(
-        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
-        &[PASSPHRASE, "the ISP's password"],
-    );
+    atomos_stored((named, "isp"), "the ISP's password");
     // A machine of a project whose vault its hypervisor opens: built with
     // the project's passphrase, its own vault opened by its own.
     built_answering(
@@ -588,15 +587,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     let at = workspace();
     let configuration = changed_in_its_project(&at, DIALLING_CONFIGURATION, |fixture| fixture);
     admitted(configuration.as_os_str());
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            configuration.as_os_str(),
-            "isp".as_ref(),
-        ],
-        &[PASSPHRASE, "the ISP's password"],
-    );
+    atomos_stored((configuration.as_os_str(), "isp"), "the ISP's password");
     // Not disturbed: the provider hanging up on a dead line is the vaulted
     // machine's disturbance, and this test is about the provider standing.
     let (said, passed) = atomos_test_told(

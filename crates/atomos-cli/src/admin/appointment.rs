@@ -3,7 +3,7 @@
 //! What an admission appoints an administrator to ([decision 0096]): the
 //! rights of atomos's fixed catalogue, as `--right` names them, written into
 //! the project's file and signed with the admission -- and `atomos admin
-//! rights`, an owner appointing an administrator anew.
+//! set`, an owner appointing an administrator anew.
 //!
 //! A right is named as the project's file writes it, and where it is held
 //! after a colon: `full`, `diagnostics`, `lock:sites=berlin,hamburg`,
@@ -20,6 +20,7 @@ use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
 
 use super::{Recipient, Undoing, acting, admitted_in, read, recipients, same_recipients, together};
+use crate::command_line::arguments::Rehearsal;
 use crate::vault::{self, Asking};
 
 /// What an appointment that fails says.
@@ -140,13 +141,15 @@ pub(crate) fn said(appointment: &Appointment) -> String {
     )
 }
 
-/// `atomos admin rights <name>`: the administrator `name` appointed anew by
+/// `atomos admin set <name>`: the administrator `name` appointed anew by
 /// an owner at the keyboard -- the rights `specs` in place of theirs, and
 /// external or staff where `external` says, as they were otherwise -- their
 /// admission signed again over it. The vault follows `full`: encrypted to
 /// their key as well where they gain it, and anew, to a new key for those
 /// who keep it, where they lose it, every secret they could read said to be
-/// changed -- and its anchor keeps the appointment as it is now.
+/// changed -- and its anchor keeps the appointment as it is now. Rehearsed,
+/// every check made by the public half of the key at the keyboard, what
+/// would change said, and nothing written or asked.
 ///
 /// # Errors
 ///
@@ -157,7 +160,7 @@ pub(crate) fn rights(
     project: &Path,
     name: &str,
     (specs, external): (&[String], Option<bool>),
-    asking: &Asking,
+    (rehearsal, asking): (Rehearsal, &Asking),
     output: &Output,
 ) -> Result<(), Error> {
     let display = project.display().to_string();
@@ -187,6 +190,23 @@ pub(crate) fn rights(
         .into_iter()
         .next()
         .unwrap_or_else(|| record.clone());
+    let vaulted = match (was.rights.is_full(), appointment.rights.is_full()) {
+        (false, true) => Some(Vault::Gained),
+        (true, false) => {
+            losing_full(&before, name)?;
+            Some(Vault::Lost)
+        }
+        _ => None,
+    };
+    if rehearsal.dry_run {
+        return rehearsed(project, name, (&was, &appointment), vaulted, output);
+    }
+    // How what they could read is made anew, read before anything is asked:
+    // said where they lose the vault.
+    let rotations = match vaulted {
+        Some(Vault::Lost) => crate::derived::rotations(project),
+        _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
+    };
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
@@ -199,14 +219,6 @@ pub(crate) fn rights(
         (&owner.name, &signature),
         Some(&appointment),
     )?;
-    let vaulted = match (was.rights.is_full(), appointment.rights.is_full()) {
-        (false, true) => Some(Vault::Gained),
-        (true, false) => {
-            losing_full(&before, name)?;
-            Some(Vault::Lost)
-        }
-        _ => None,
-    };
     let path = vault::beside(project);
     let mut summary = Summary::new("Administrator appointed anew");
     summary.row(["Name", name]);
@@ -235,7 +247,7 @@ pub(crate) fn rights(
         Some(Vault::Lost) => {
             let staying = without(&listed, &record.key);
             let rekeyed = opened.rekeyed(&staying)?;
-            super::rotations(&mut summary, (name, &path, &rekeyed), None);
+            super::to_rotate(&mut summary, (name, &path, &rekeyed), (None, &rotations));
             rekeyed
         }
     };
@@ -278,8 +290,52 @@ fn losing_full(read: &atomos_config::project::Project, name: &str) -> Result<(),
     Ok(())
 }
 
+/// [`rights`] rehearsed, once every check of it is made: the vault the
+/// appointment is kept beside, which the run opens, there; the owner at the
+/// keyboard by their key's public half; and what would change said --
+/// `name`'s appointment `was` and `is`, and what becomes of the vault.
+///
+/// # Errors
+///
+/// No vault, or a key at the keyboard that is no owner's of the project.
+fn rehearsed(
+    project: &Path,
+    name: &str,
+    (was, is): (&Appointment, &Appointment),
+    vaulted: Option<Vault>,
+    output: &Output,
+) -> Result<(), Error> {
+    let path = vault::existing(project)?;
+    let owner = super::acting_rehearsed(project)?;
+    let mut summary = Summary::new("Administrator would be appointed anew");
+    summary.row(["Name", name]);
+    summary.row(["Was", &said(was)]);
+    summary.row(["Is", &said(is)]);
+    summary.row(["Signed by", &owner.name]);
+    summary.row([
+        "Vault",
+        &match vaulted {
+            None => format!("{}, as it is", path.display()),
+            Some(Vault::Gained) => format!("{}, encrypted to their key as well", path.display()),
+            Some(Vault::Lost) => format!(
+                "{}, encrypted anew without them, and every secret they could read said, to be \
+                 changed",
+                path.display()
+            ),
+        },
+    ]);
+    summary.row([
+        "Asked when it runs",
+        "the passphrase of your administrator key, which signs the appointment and opens the \
+         vault",
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
 /// What an appointment anew does to the vault: its key wrapped to theirs
 /// as well, or the vault encrypted anew without them.
+#[derive(Clone, Copy)]
 enum Vault {
     /// They hold `full` now, and did not.
     Gained,

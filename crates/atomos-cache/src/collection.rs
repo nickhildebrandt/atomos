@@ -515,10 +515,11 @@ impl Domain {
         &self.places
     }
 
-    /// Where it stands, and what a collection by `policy` would take.
+    /// Where it stands, and what a collection by `policy` would take: what
+    /// is found stale tidied as a collection tidies it.
     #[must_use]
     pub fn survey(&self, policy: &Policy) -> Survey {
-        self.sorted(policy, SystemTime::now()).survey
+        self.sorted(policy, SystemTime::now(), Act::Take).survey
     }
 
     /// Collect it by `policy`; nothing where another collection of it is
@@ -538,13 +539,30 @@ impl Domain {
             .open(roots.directory().join(COLLECTING))
             .ok()?;
         let _collecting = atomos_syscall_process::locked::Locked::try_exclusive(lock).ok()?;
+        Some(self.gone_through(policy, &roots, Act::Take))
+    }
+
+    /// What [`Domain::collect`] by `policy` would take now, every entry and
+    /// root it would take worked out as it works them out, and nothing
+    /// taken: an entry it would take is weighed as gone, and a file freed
+    /// once every name of it would be (CLI-060's rehearsal, `atomos cache
+    /// prune --dry-run`). What a build begun meanwhile holds by the time a
+    /// collection runs is held then.
+    #[must_use]
+    pub fn rehearsed(&self, policy: &Policy) -> Collected {
+        self.gone_through(policy, &Roots::of(&self.root), Act::Rehearse)
+    }
+
+    /// A collection by `policy` of the roots `roots`, which takes what it
+    /// finds where `act` says so -- and otherwise says what it would.
+    fn gone_through(&self, policy: &Policy, roots: &Roots, act: Act) -> Collected {
         let now = SystemTime::now();
         let Sorted {
             mut found,
             dead,
             owners,
             ..
-        } = self.sorted(policy, now);
+        } = self.sorted(policy, now, act);
         let mut collected = Collected {
             cap: policy.cap,
             project_cap: policy.project.as_ref().map(|bound| bound.bytes),
@@ -555,7 +573,7 @@ impl Domain {
         // reaches. And under the lock roots are registered under, each dead
         // root looked at again: one registered again since, or whose build
         // began since, stays.
-        let holding = Holds::of(&lease::held(&self.root, now));
+        let holding = Holds::of(&lease::held(&self.root, now, act == Act::Take));
         let read: Vec<(Root, bool)> = roots
             .all()
             .into_iter()
@@ -566,10 +584,15 @@ impl Domain {
             })
             .collect();
         let live_anchors = live_anchors(read.iter().map(|(root, live)| (root, *live)));
-        collected.roots = roots.taken_away(&dead, |root| {
-            !root.live() && !holding.wants(root, false, &live_anchors)
-        });
-        self.abandoned(now);
+        let still_dead = |root: &Root| !root.live() && !holding.wants(root, false, &live_anchors);
+        collected.roots = match act {
+            Act::Take => {
+                let taken = roots.taken_away(&dead, still_dead);
+                self.abandoned(now);
+                taken
+            }
+            Act::Rehearse => roots.dead_still(&dead, still_dead),
+        };
         let needed: BTreeSet<Reference> = read
             .into_iter()
             .filter(|(root, live)| holding.wants(root, *live, &live_anchors))
@@ -578,9 +601,11 @@ impl Domain {
         for found in &mut found {
             found.held |= holding.holds(found.used) || needed.contains(&found.reference);
         }
-        let taking = Taking {
+        let mut taking = Taking {
             domain: self,
             since: now.checked_sub(SLACK).unwrap_or(SystemTime::UNIX_EPOCH),
+            act,
+            rehearsed: BTreeMap::new(),
         };
 
         in_taking_order(&mut found);
@@ -618,15 +643,17 @@ impl Domain {
         }
         collected.kept = weighed(&found, &left, bounded);
         collected.retained = weighed(&found, &left, |found| !bounded(found));
-        Some(collected)
+        collected
     }
 
     /// Every entry of every place, sorted out by what reaches it, what holds
-    /// it and when it was last used.
-    fn sorted(&self, policy: &Policy, now: SystemTime) -> Sorted {
-        let held = lease::held(&self.root, now);
+    /// it and when it was last used -- what is found stale tidied as it is
+    /// read, unless `act` rehearses: a root seen again written with what it
+    /// is now, a lease nobody holds taken away.
+    fn sorted(&self, policy: &Policy, now: SystemTime, act: Act) -> Sorted {
+        let held = lease::held(&self.root, now, act == Act::Take);
         let holding = Holds::of(&held);
-        let mut roots = self.rooted(policy, &holding);
+        let mut roots = self.rooted(policy, &holding, act);
         let mut survey = Survey {
             places: self
                 .places
@@ -721,8 +748,8 @@ impl Domain {
     /// Every root, read: what the live ones reach and who, what the roots
     /// of running builds' anchors reach, and which are dead -- a root whose
     /// record changed as the system sees it and holds the same bytes
-    /// written again with what it says now.
-    fn rooted(&self, policy: &Policy, holding: &Holds) -> Rooted {
+    /// written again with what it says now, unless `act` rehearses.
+    fn rooted(&self, policy: &Policy, holding: &Holds, act: Act) -> Rooted {
         let roots = Roots::of(&self.root);
         let mut rooted = Rooted::default();
         let mut read = Vec::new();
@@ -733,7 +760,7 @@ impl Domain {
                 continue;
             };
             let holding_now = root.holding();
-            if let Holding::Again(seen) = holding_now {
+            if let (Holding::Again(seen), Act::Take) = (holding_now, act) {
                 roots.seen_again(&found.path, &root, seen);
             }
             read.push((found.path, root, holding_now != Holding::Not));
@@ -881,6 +908,22 @@ impl Domain {
 struct Taking<'a> {
     domain: &'a Domain,
     since: SystemTime,
+    /// Whether it takes what it finds, or says what it would.
+    act: Act,
+    /// In a rehearsal, how many names of each file -- by its device and
+    /// inode -- it would have taken so far: the names its file has on the
+    /// disk still, which a collection would have taken away.
+    rehearsed: BTreeMap<(u64, u64), u64>,
+}
+
+/// What a collection does with what it would take ([`Domain::collect`],
+/// [`Domain::rehearsed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Act {
+    /// Take it away.
+    Take,
+    /// Leave it, and say what taking it would free.
+    Rehearse,
 }
 
 impl Taking<'_> {
@@ -892,7 +935,7 @@ impl Taking<'_> {
     /// nothing where another name holds them; and where another name of
     /// its file is left in the cache, that name weighs the file from then
     /// on.
-    fn taken(&self, found: &mut [Found], left: &mut [bool], index: usize) -> Option<Removed> {
+    fn taken(&mut self, found: &mut [Found], left: &mut [bool], index: usize) -> Option<Removed> {
         let entry = &found[index];
         let now = std::fs::symlink_metadata(&entry.path).ok()?;
         if !now.is_file() || (now.dev(), now.ino()) != entry.file || crate::used(&now) >= self.since
@@ -903,11 +946,26 @@ impl Taking<'_> {
             Layout::Store => crate::an_entry(&entry.path),
             Layout::Files { .. } => true,
         };
-        if !an_entry || std::fs::remove_file(&entry.path).is_err() {
+        if !an_entry {
             return None;
         }
+        // The names its file has, this one with them, before it goes.
+        let names = match self.act {
+            Act::Take => {
+                if std::fs::remove_file(&entry.path).is_err() {
+                    return None;
+                }
+                now.nlink()
+            }
+            Act::Rehearse => {
+                let gone = self.rehearsed.entry(entry.file).or_default();
+                let names = now.nlink().saturating_sub(*gone);
+                *gone += 1;
+                names
+            }
+        };
         left[index] = false;
-        if now.nlink() == 1 {
+        if names == 1 {
             return Some(Removed {
                 freed: entry.allocated,
                 successor: None,
@@ -927,7 +985,7 @@ impl Taking<'_> {
     /// What is left of `found` and `among` held under `bound`: taken, what
     /// has gone longest unused first, never what is held -- what that took.
     fn under(
-        &self,
+        &mut self,
         found: &mut [Found],
         left: &mut [bool],
         bound: u64,
@@ -1033,6 +1091,7 @@ mod tests {
     //! file system may list it in; and what taking an entry frees: the
     //! reading it was weighed by when listed.
 
+    use std::collections::BTreeMap;
     use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, SystemTime};
@@ -1040,8 +1099,8 @@ mod tests {
     use proptest::prelude::{Just, Strategy as _, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Disposition, Domain, Found, GRACE, Layout, Named, Place, Reach, Removed, SLACK, Taking,
-        in_taking_order, weighed_under,
+        Act, Disposition, Domain, Found, GRACE, Layout, Named, Place, Reach, Removed, SLACK,
+        Taking, in_taking_order, weighed_under,
     };
     use crate::usage::Reference;
 
@@ -1099,6 +1158,8 @@ mod tests {
         Taking {
             domain,
             since: SystemTime::now() - SLACK,
+            act: Act::Take,
+            rehearsed: BTreeMap::new(),
         }
     }
 

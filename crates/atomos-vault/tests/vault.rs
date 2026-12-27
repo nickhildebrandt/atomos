@@ -663,7 +663,7 @@ fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
 
 #[test]
 fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
-    // Q-224: what `vault generate` puts in.
+    // Q-224: what `vault set --generate` puts in.
     let secret = random_secret(40).expect("made");
     let secret = secret.expose_secret();
     assert_eq!(secret.len(), 40);

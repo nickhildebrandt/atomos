@@ -231,15 +231,17 @@ struct Making {
     typed: &'static [&'static str],
 }
 
-/// The secret the reader puts in the vault.
+/// The secret the reader puts in the vault, on standard input after the
+/// passphrase, to its end: the newline that ends it is part of it.
 const SECRET: &str = "the provider's password";
 
 /// Every example that makes or changes the project ([`Runs::InOrder`]), in
 /// the order a person runs them: a project made; an administrator admitted,
 /// given every right and removed; another person asking to be admitted;
-/// the reader's key renewed and the recovery key made anew; a secret put
-/// in, shown, listed, renamed and taken out, and one generated; the vault
-/// checked; a machine's host key recorded and revoked.
+/// the reader's key rotated and the one before it retired, and the recovery
+/// key made anew; a secret put in, shown, listed, renamed and deleted, and
+/// one generated; the vault verified; a machine's host key recorded and
+/// revoked.
 const STORY: &[Making] = &[
     Making {
         line: "atomos init --mail you@example.org --people 1",
@@ -253,7 +255,7 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos admin rights bert --right full",
+        line: "atomos admin set bert --right full",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
@@ -268,17 +270,22 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE, PASSPHRASE],
     },
     Making {
-        line: "atomos admin renew",
+        line: "atomos key rotate administrator",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos admin recovery-key --rotate --recovery-key-file ../recovery.txt",
+        line: "atomos key retire administrator",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos vault set pppoe-isp",
+        line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+        by: By::Reader,
+        typed: &[PASSPHRASE],
+    },
+    Making {
+        line: "atomos vault set pppoe-isp --file -",
         by: By::Reader,
         typed: &[PASSPHRASE, SECRET],
     },
@@ -293,7 +300,7 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos vault generate database-password --length 48",
+        line: "atomos vault set database-password --generate --length 48",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
@@ -303,7 +310,7 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos vault check",
+        line: "atomos vault verify",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
@@ -318,7 +325,7 @@ const STORY: &[Making] = &[
         typed: &[],
     },
     Making {
-        line: "atomos vault remove pppoe-provider",
+        line: "atomos vault delete pppoe-provider",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
