@@ -993,6 +993,10 @@ fn the_rules_in_force_are_bounded_as_a_file_is() {
 /// documentation states, on the clock, which a quiet machine measures.
 #[test]
 #[ignore = "a measurement: run it with --ignored when the matcher changes, alone, in a release build"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_worst_file_is_answered_within_its_measured_time() {
     let fill =
         |pattern: &str| format!("{pattern}\n").repeat(MAXIMUM_FILE_LENGTH / (pattern.len() + 1));
