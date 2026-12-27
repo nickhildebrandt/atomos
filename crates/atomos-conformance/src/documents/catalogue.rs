@@ -30,7 +30,7 @@ use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 const ID: &str = "C-WARNINGS-1";
 
 /// The catalogue.
-const CATALOGUE: &str = "crates/atomos-config/src/warnings.rs";
+pub(super) const CATALOGUE: &str = "crates/atomos-config/src/warnings.rs";
 
 /// The directory of the entries' pages.
 const PAGES: &str = "docs/warnings/";
@@ -458,6 +458,22 @@ fn identified<'a>(
         });
     }
     identified
+}
+
+/// The identifiers of the catalogue's entries in `tree`, each as the rule
+/// reads it: where C-WARNINGS-2 holds them, the runtime entries' and the
+/// journal's messages' beside them, as one space.
+pub(super) fn identifiers(tree: &Tree) -> Vec<String> {
+    let Some(file) = tree
+        .file(CATALOGUE)
+        .and_then(|bytes| syntax::read(CATALOGUE, bytes, ID).ok())
+    else {
+        return Vec::new();
+    };
+    identified(tree, &entries(&file), &mut Vec::new())
+        .into_iter()
+        .map(|(_, id, _)| id)
+        .collect()
 }
 
 /// The rule's check.

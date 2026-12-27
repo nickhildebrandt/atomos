@@ -226,8 +226,8 @@ fn unacknowledgeable(id: &str, entry: &atomos_catalogue::Entry) -> Option<(Strin
                  (decision 0154)",
                 entry.category
             ),
-            "mend what it says -- its page, docs/warnings/<identifier>.md, says how; it is \
-             recorded and shown, and holds nothing",
+            "mend what it says -- its page under docs/warnings/ says how; it is recorded and \
+             shown, and holds nothing",
         )),
         atomos_catalogue::Kind::Refused => Some((
             format!("{id:?} cannot be acknowledged: it is an error"),

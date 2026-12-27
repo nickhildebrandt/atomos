@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The runtime catalogue's own tests: every entry complete, every row's
+//! and every check's vectors held to its rule, and the rule's judgement
+//! against an oracle written from the bounds.
+
+#![cfg(test)]
+
+use std::collections::BTreeSet;
+use std::str::FromStr as _;
+
+use super::entries::ENTRIES;
+use super::rows::{THRESHOLDS, row};
+use super::{Bound, Check, Judged, Observed, Quantity, Rule, Threshold, Unit, Worse};
+use crate::status::{Category, Verdict};
+use crate::{Kind, Known};
+
+/// Every check of the catalogue, with its entry's identifier.
+fn checks() -> Vec<(&'static str, &'static Check)> {
+    ENTRIES
+        .iter()
+        .map(|entry| {
+            (
+                entry.id,
+                entry.check.expect("a runtime entry has its check"),
+            )
+        })
+        .collect()
+}
+
+/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_runtime_entry_is_an_operational_check_of_an_item_of_a_category() {
+    // Every runtime entry is of 0154's operational kind and first known by
+    // the operation (decision 0256 §2), has its check, names an item whose
+    // first part is a category of status (decision 0302) and a subject
+    // where it raises once per thing, and says itself in words.
+    for entry in ENTRIES {
+        assert_eq!(entry.kind, Kind::Operational, "{}", entry.id);
+        assert_eq!(entry.known, Known::Operation, "{}", entry.id);
+        assert_eq!(entry.impact, None, "{}", entry.id);
+        let check = entry.check.expect("a check");
+        let category = check.item.split('.').next().expect("a first part");
+        assert!(
+            Category::from_str(category).is_ok(),
+            "{}: {}",
+            entry.id,
+            check.item
+        );
+        // The status model's grammar: words of lower-case letters joined
+        // by dots, and at most a subject's place last, `<word>`.
+        let (row, subject) = match check.item.split_once(".<") {
+            Some((row, place)) => (row, place.strip_suffix('>')),
+            None => (check.item, Some("subject")),
+        };
+        let word =
+            |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase());
+        assert!(
+            row.split('.').all(word) && subject.is_some_and(word),
+            "{}: {}",
+            entry.id,
+            check.item
+        );
+        for text in [entry.title, check.explanation, check.unreadable] {
+            assert!(text.len() > 10 && text.is_ascii(), "{}: {text:?}", entry.id);
+        }
+        assert!(!check.inputs.is_empty(), "{}", entry.id);
+        assert!(
+            entry
+                .id
+                .split('-')
+                .all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase())),
+            "{}",
+            entry.id
+        );
+    }
+    let ids: BTreeSet<&str> = ENTRIES.iter().map(|entry| entry.id).collect();
+    assert_eq!(ids.len(), ENTRIES.len(), "an identifier twice");
+}
+
+/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_problem_verdict_a_check_can_give_says_what_to_do() {
+    // Each vector's reading has a remedy where it is a problem and none
+    // where it is fine, what cannot be read has the check's own, and each
+    // problem verdict the rule can give has a text of its (decision 0302:
+    // a problem's item says what to do). A states rule names each fine
+    // state without one and each other with one.
+    for (id, check) in checks() {
+        for vector in check.rule.vectors() {
+            let remedy = check.remedy(&vector.observed);
+            if vector.verdict.is_problem() {
+                assert!(
+                    remedy.is_some_and(|text| text.len() > 10 && text.is_ascii()),
+                    "{id}: {vector:?}"
+                );
+            } else if vector.verdict == Verdict::Fine {
+                assert_eq!(remedy, None, "{id}: {vector:?}");
+            }
+        }
+        let remedies = check.rule.remedies();
+        for verdict in check.rule.verdicts() {
+            assert!(
+                !verdict.is_problem() || remedies.iter().any(|remedy| remedy.verdict == verdict),
+                "{id}: {verdict:?}"
+            );
+        }
+        assert!(
+            remedies
+                .iter()
+                .all(|remedy| remedy.verdict != Verdict::Fine),
+            "{id}"
+        );
+        assert_eq!(
+            check.remedy(&Observed::Unreadable),
+            Some(check.unreadable),
+            "{id}"
+        );
+        if let Rule::States(states) = check.rule {
+            assert!(!states.because.is_empty(), "{id}");
+            assert!(states.unlisted.len() > 10, "{id}");
+            assert_eq!(
+                check.remedy(&Observed::State("a word no source says")),
+                Some(states.unlisted),
+                "{id}"
+            );
+            for state in states.states {
+                assert_eq!(
+                    state.remedy.is_some(),
+                    state.verdict.is_problem(),
+                    "{id}: {}",
+                    state.word
+                );
+            }
+        }
+        if let Rule::Marks(marks) = check.rule {
+            assert!(
+                !marks.because.is_empty() && !marks.unmarked.is_empty(),
+                "{id}"
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-OBSERVE-370. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_row_s_bounds_lie_in_order_the_worse_way_and_its_vectors_hold() {
+    // A row's bounds lie notice, warning, fault, each past the one before
+    // the worse way; its vectors read each bound below, at and above it --
+    // the side the bound begins on given the bound's verdict -- and each
+    // vector is judged as it says.
+    let names: BTreeSet<&str> = THRESHOLDS.iter().map(|row| row.name).collect();
+    assert_eq!(names.len(), THRESHOLDS.len(), "a name twice");
+    for row in THRESHOLDS {
+        assert_eq!(super::rows::row(row.name), Some(*row));
+        let bounds = row.bounds();
+        assert!(!bounds.is_empty(), "{}", row.name);
+        for pair in bounds.windows(2) {
+            let (milder, worse) = (pair[0].1.at, pair[1].1.at);
+            match row.worse {
+                Worse::Higher => assert!(milder < worse, "{}", row.name),
+                Worse::Lower => assert!(milder > worse, "{}", row.name),
+            }
+        }
+        for (verdict, bound) in &bounds {
+            assert!(
+                bound.remedy.len() > 10 && bound.remedy.is_ascii(),
+                "{}",
+                row.name
+            );
+            let read = |quantity: Quantity| {
+                row.vectors
+                    .iter()
+                    .find(|(read, _)| *read == quantity)
+                    .map(|(_, verdict)| *verdict)
+            };
+            // At the bound: its verdict.
+            assert_eq!(
+                read(bound.at),
+                Some(*verdict),
+                "{} at {}",
+                row.name,
+                bound.at
+            );
+            // On the milder side: a vector milder than the bound, and none
+            // of them of this verdict or worse.
+            let milder = row.vectors.iter().filter(|(quantity, _)| match row.worse {
+                Worse::Higher => *quantity < bound.at,
+                Worse::Lower => *quantity > bound.at,
+            });
+            assert!(
+                milder.clone().count() > 0,
+                "{} below {}",
+                row.name,
+                bound.at
+            );
+            assert!(
+                milder.clone().all(|(_, given)| given < verdict),
+                "{}",
+                row.name
+            );
+            // Past it: a vector, none milder than this verdict.
+            let past = row.vectors.iter().filter(|(quantity, _)| match row.worse {
+                Worse::Higher => *quantity > bound.at,
+                Worse::Lower => *quantity < bound.at,
+            });
+            assert!(past.clone().count() > 0, "{} above {}", row.name, bound.at);
+            assert!(
+                past.clone().all(|(_, given)| given >= verdict),
+                "{}",
+                row.name
+            );
+        }
+        for (quantity, verdict) in row.vectors {
+            assert_eq!(row.judge(*quantity), *verdict, "{} at {quantity}", row.name);
+        }
+        assert!(
+            row.source.len() > 10 && row.quantity.len() > 10,
+            "{}",
+            row.name
+        );
+    }
+}
+
+/// Verifies: REQ-OBSERVE-370, REQ-OBSERVE-371. Technique: exhaustive.
+/// Oracle: specification.
+#[test]
+fn every_check_s_vectors_hold_against_its_evaluator_and_cover_its_verdicts() {
+    // The device's evaluation of each check (A16) -- its evaluator, given
+    // the reading in the evaluator's own units -- gives every vector its
+    // verdict, a sensor's reading without a mark is absent, every verdict
+    // its rule can give has a vector, and an unreadable source is unknown
+    // for every check.
+    for (id, check) in checks() {
+        let vectors = check.rule.vectors();
+        assert!(!vectors.is_empty(), "{id}");
+        for vector in &vectors {
+            assert_eq!(
+                check.judge(&vector.observed),
+                vector.verdict,
+                "{id}: {vector:?}"
+            );
+            let absent = matches!(check.rule, Rule::Marks(_)) && vector.verdict == Verdict::Unknown;
+            assert_eq!(
+                evaluated(check.evaluator, &vector.observed)
+                    .map(|judged| (judged.entry.id, judged.verdict)),
+                (!absent).then_some((id, vector.verdict)),
+                "{id}: {vector:?}"
+            );
+        }
+        let given: BTreeSet<Verdict> = vectors.iter().map(|vector| vector.verdict).collect();
+        for verdict in check.rule.verdicts() {
+            assert!(
+                given.contains(&verdict),
+                "{id}: no vector gives {verdict:?}"
+            );
+        }
+        assert_eq!(check.judge(&Observed::Unreadable), Verdict::Unknown, "{id}");
+    }
+}
+
+/// `observed` handed to the evaluator named `evaluator` in its own units:
+/// bytes, seconds, a time now and a period, nanoseconds, microseconds,
+/// per cent, a count. None where it says the reading is absent.
+fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
+    use std::time::{Duration, SystemTime};
+
+    use super::evaluate::{
+        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
+        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
+        unit_restarting,
+    };
+    let (numerator, denominator) = match observed {
+        Observed::Quantity(quantity) => quantity.parts(),
+        Observed::State(_) | Observed::Marked(_) | Observed::Unreadable => (0, 1),
+    };
+    let whole = || u64::try_from(numerator).expect("a reading of nought or more");
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(u64::from(u32::MAX));
+    let seconds = |count: i64| Duration::from_secs(count.unsigned_abs());
+    let word = match observed {
+        Observed::State(word) => Some(*word),
+        Observed::Quantity(_) | Observed::Marked(_) | Observed::Unreadable => None,
+    };
+    Some(match evaluator {
+        "pool_room" => pool_room("tank", Some((whole(), denominator))),
+        "file_system_room" => file_system_room("/var", Some((whole(), denominator))),
+        "pool_health" => pool_health("tank", word),
+        "unit_failed" => unit_failed("kea.service", word),
+        "certificate_expiring" => {
+            assert_eq!(denominator, 1, "whole seconds");
+            let ends = if numerator < 0 {
+                now - seconds(numerator)
+            } else {
+                now + seconds(numerator)
+            };
+            certificate_expiring("example.org", Some(ends), now)
+        }
+        "backup_late" => backup_late(
+            "state",
+            Some(now - seconds(numerator)),
+            Duration::from_secs(denominator),
+            now,
+        ),
+        "clock_offset" => {
+            let scale = 1_000_000_000 / denominator;
+            assert_eq!(scale * denominator, 1_000_000_000, "whole nanoseconds");
+            clock_offset(Some(numerator * i64::try_from(scale).expect("a scale")))
+        }
+        "memory_pressure" | "io_pressure" => {
+            let stalled = Some(Duration::from_micros(whole()));
+            let within = Duration::from_micros(denominator);
+            if evaluator == "memory_pressure" {
+                memory_pressure(stalled, within)
+            } else {
+                io_pressure(stalled, within)
+            }
+        }
+        "battery_low" => {
+            assert_eq!(whole() * 100 % denominator, 0, "whole per cent");
+            let percent = u8::try_from(whole() * 100 / denominator).expect("a per cent");
+            battery_low(Some(percent), true)
+        }
+        "temperature_high" => match observed {
+            Observed::Marked(marked) => return temperature_high("sensor", Some(*marked)),
+            Observed::Quantity(_) | Observed::State(_) | Observed::Unreadable => {
+                return temperature_high("sensor", None);
+            }
+        },
+        "unit_restarting" => unit_restarting(
+            "kea.service",
+            Some(u32::try_from(whole()).expect("a count")),
+        ),
+        other => panic!("no evaluator {other}"),
+    })
+}
+
+/// Verifies: REQ-OBSERVE-371. Technique: partition. Oracle: specification.
+#[test]
+fn a_reading_of_another_kind_than_the_rule_judges_is_unknown() {
+    // Each rule kind meets each reading of another kind: none is ever
+    // guessed fine.
+    let quantity = Observed::Quantity(Quantity::whole(0));
+    let state = Observed::State("ONLINE");
+    let marked = Observed::Marked(super::Marked {
+        value: Quantity::whole(0),
+        high: None,
+        critical: None,
+        alarm: false,
+    });
+    for (id, check) in checks() {
+        let others: Vec<Observed<'_>> = match check.rule {
+            Rule::Bounds(_) => vec![state, marked],
+            Rule::States(_) => vec![quantity, marked],
+            Rule::Marks(_) => vec![quantity, state],
+        };
+        for other in others {
+            assert_eq!(check.judge(&other), Verdict::Unknown, "{id}: {other:?}");
+            // The rule says nothing to do about what it cannot judge; the
+            // check says its own text for an unknown.
+            assert_eq!(check.rule.remedy(&other), None, "{id}: {other:?}");
+            assert_eq!(check.remedy(&other), Some(check.unreadable), "{id}");
+        }
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-OBSERVE-370. Technique: property. Oracle:
+    /// specification -- the verdict is the worst whose bound the reading
+    /// is at or past the worse way, written from the bounds alone.
+    #[test]
+    fn a_row_gives_the_worst_verdict_whose_bound_a_reading_reaches(
+        index in 0..THRESHOLDS.len(),
+        numerator in -10_000_000_i64..10_000_000,
+        denominator in 1..10_000_u64,
+    ) {
+        let row = THRESHOLDS[index];
+        let reading = Quantity::fraction(numerator, denominator).expect("a denominator");
+        let reached = |bound: &Bound| match row.worse {
+            Worse::Higher => reading >= bound.at,
+            Worse::Lower => reading <= bound.at,
+        };
+        let oracle = row
+            .bounds()
+            .into_iter()
+            .filter(|(_, bound)| reached(bound))
+            .map(|(verdict, _)| verdict)
+            .max()
+            .unwrap_or(Verdict::Fine);
+        proptest::prop_assert_eq!(row.judge(reading), oracle);
+    }
+}
+
+/// Verifies: REQ-OBSERVE-370. Technique: partition. Oracle: specification.
+#[test]
+fn a_row_is_found_by_its_name_and_no_other() {
+    // Partitions: a name of the table, a name of none; and the monitor
+    // strand's `some` row of memory pressure (§5.4: 10 % and 60 %),
+    // a quantity of its own beside the `full` row.
+    assert_eq!(row("pool-allocated").map(|row| row.unit), Some(Unit::Ratio));
+    assert_eq!(row("pool-room"), None);
+    let some = row("memory-some-stall-share").expect("the `some` row");
+    assert_eq!(
+        some.bounds()
+            .into_iter()
+            .map(|(verdict, bound)| (verdict, bound.at))
+            .collect::<Vec<_>>(),
+        [
+            (Verdict::Warning, Quantity::decimal(1, 1)),
+            (Verdict::Fault, Quantity::decimal(6, 1))
+        ]
+    );
+    assert_ne!(row("memory-stall-share"), Some(some));
+}
+
+/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
+#[test]
+fn an_entry_s_explanation_is_its_check_s() {
+    // `Entry::explanation` is the check's for a runtime entry, and none for
+    // an entry without a check.
+    for entry in ENTRIES {
+        let check = entry.check.expect("a check");
+        assert_eq!(entry.explanation(), Some(check.explanation));
+    }
+    let built = crate::Entry {
+        id: "some-finding",
+        category: crate::Category::Security,
+        kind: Kind::Held,
+        known: Known::Configuration,
+        subject: None,
+        title: "A finding",
+        impact: None,
+        check: None,
+    };
+    assert_eq!(built.explanation(), None);
+}
+
+/// A row as a test makes one: a bound of each verdict where given.
+fn made(worse: Worse, bounds: [Option<i64>; 3]) -> Threshold {
+    let bound = |at: Option<i64>| {
+        at.map(|at| Bound {
+            at: Quantity::whole(at),
+            remedy: "what to do",
+        })
+    };
+    Threshold {
+        name: "made",
+        quantity: "a quantity",
+        unit: Unit::Count,
+        worse,
+        notice: bound(bounds[0]),
+        warning: bound(bounds[1]),
+        fault: bound(bounds[2]),
+        window: "now",
+        source: "a test",
+        vectors: &[],
+    }
+}
+
+/// Verifies: REQ-OBSERVE-370. Technique: boundary, partition. Oracle:
+/// specification.
+#[test]
+fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
+    // Boundaries of a row with all three bounds, each side; a row the
+    // lower the worse; and the verdicts and remedies of a row without a
+    // fault.
+    let three = made(Worse::Higher, [Some(1), Some(2), Some(3)]);
+    let judged: Vec<Verdict> = (0..=4).map(|at| three.judge(Quantity::whole(at))).collect();
+    assert_eq!(
+        judged,
+        [
+            Verdict::Fine,
+            Verdict::Notice,
+            Verdict::Warning,
+            Verdict::Fault,
+            Verdict::Fault
+        ]
+    );
+    let lower = made(Worse::Lower, [None, Some(5), Some(2)]);
+    let judged: Vec<Verdict> = [6, 5, 3, 2, -1]
+        .map(|at| lower.judge(Quantity::whole(at)))
+        .to_vec();
+    assert_eq!(
+        judged,
+        [
+            Verdict::Fine,
+            Verdict::Warning,
+            Verdict::Warning,
+            Verdict::Fault,
+            Verdict::Fault
+        ]
+    );
+    let rule = Rule::Bounds(&super::rows::IO_STALL_SHARE);
+    assert_eq!(rule.verdicts(), [Verdict::Fine, Verdict::Warning]);
+    assert_eq!(
+        rule.remedies()
+            .iter()
+            .map(|remedy| remedy.verdict)
+            .collect::<Vec<_>>(),
+        [Verdict::Warning]
+    );
+    assert_eq!(rule.remedy(&Observed::Quantity(Quantity::whole(0))), None);
+    assert_eq!(three.bound(Verdict::Fine), None);
+    assert_eq!(three.bound(Verdict::Unknown), None);
+    assert_eq!(
+        Rule::Bounds(&super::rows::POOL_ALLOCATED).verdicts(),
+        [Verdict::Fine, Verdict::Warning, Verdict::Fault]
+    );
+}
+
+/// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification
+/// -- decision 0302, points 7 and 11: a machine is changed only through
+/// atomos's command line, and a pool changed by hand is a departure.
+#[test]
+fn no_text_of_what_to_do_names_a_tool_that_changes_the_machine_by_hand() {
+    // Every remedy, every unread and unlisted text, of every check and row.
+    let mut texts: Vec<&str> = THRESHOLDS
+        .iter()
+        .flat_map(|row| row.bounds().into_iter().map(|(_, bound)| bound.remedy))
+        .collect();
+    for (_, check) in checks() {
+        texts.extend(check.rule.remedies().iter().map(|remedy| remedy.text));
+        texts.push(check.unreadable);
+        if let Rule::States(states) = check.rule {
+            texts.push(states.unlisted);
+        }
+    }
+    for text in texts {
+        for tool in ["zpool", "zfs ", "systemctl", "chronyc", "timedatectl"] {
+            assert!(!text.contains(tool), "{tool}: {text}");
+        }
+    }
+}

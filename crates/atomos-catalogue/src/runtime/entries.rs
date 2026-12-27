@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The runtime entries of the one catalogue: each a check a running
+//! machine judges itself by, of decision 0154's operational kind -- what a
+//! machine met while it ran, shown and never acknowledged by a
+//! configuration (decision 0256 §2) -- and first known by that operation.
+//! Each is raised by one function of [`evaluate`](super::evaluate), whose
+//! name it carries, and has its page under `docs/warnings/runtime/`,
+//! written from it.
+
+use super::rows;
+use super::{Check, Marked, Marks, Quantity, Rule, State, States, Unit};
+use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
+use crate::{Category, Entry, Kind, Known};
+
+/// What to do where a pool's state could not be read.
+const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported -- \
+                           `atomos status storage` names every pool -- and the machine's \
+                           messages say why its state was not read.";
+
+/// A pool whose blocks take much of its capacity.
+pub static POOL_ROOM: Entry = Entry {
+    id: "pool-room",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("pool"),
+    title: "A pool is filling up",
+    impact: None,
+    check: Some(&Check {
+        item: "storage.pool.<pool>",
+        evaluator: "pool_room",
+        inputs: &["the pool's allocated bytes", "the pool's size in bytes"],
+        rule: Rule::Bounds(&rows::POOL_ALLOCATED),
+        explanation: "A pool's blocks take a large share of what it can hold. ZFS writes a \
+                      fuller pool more slowly, as it looks longer for free space, and a pool \
+                      that is full can no longer write anything, not even what would free \
+                      room.",
+        unreadable: POOL_UNREAD,
+    }),
+};
+
+/// A pool not wholly healthy.
+pub static POOL_HEALTH: Entry = Entry {
+    id: "pool-health",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("pool"),
+    title: "A pool is not healthy",
+    impact: None,
+    check: Some(&Check {
+        item: "storage.pool.<pool>",
+        evaluator: "pool_health",
+        inputs: &["the pool's state, as ZFS says it"],
+        rule: Rule::States(&States {
+            because: "ZFS says a pool's health itself, in its own words: a disk lost to a \
+                      redundant pool leaves it degraded, and lost beyond its redundancy, faulted",
+            states: &[
+                State {
+                    word: "ONLINE",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "DEGRADED",
+                    verdict: Warning,
+                    remedy: Some(
+                        "The pool runs without its full redundancy: one more failure may \
+                         lose data. `atomos status storage.pool.<pool>` names the disk that is \
+                         missing or failing; \
+                         where it is only disconnected, connect it again. How a failed disk \
+                         is replaced on atomos is not decided yet (study diskreplace): until \
+                         it is, keep the backup current and change nothing on the pool.",
+                    ),
+                },
+                State {
+                    word: "FAULTED",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The pool has lost more disks than its redundancy holds, and what it \
+                         holds cannot be read. Bring back the disks `atomos status \
+                         storage.pool.<pool>` names as missing; where they are lost, the data \
+                         comes back from its backup.",
+                    ),
+                },
+                State {
+                    word: "UNAVAIL",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The pool's disks cannot be opened: see whether they are connected \
+                         and powered, as `atomos status storage.pool.<pool>` names them.",
+                    ),
+                },
+                State {
+                    word: "OFFLINE",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The pool was taken offline: nothing on it can be read or written. \
+                         Restart the machine, which imports it again; atomos has no command yet \
+                         that brings a pool online while the machine runs, and one changed by \
+                         hand is a departure its status warns of.",
+                    ),
+                },
+                State {
+                    word: "REMOVED",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The pool's device was removed while the machine ran: connect it \
+                         again.",
+                    ),
+                },
+                State {
+                    word: "SUSPENDED",
+                    verdict: Fault,
+                    remedy: Some(
+                        "ZFS stopped the pool's input and output after errors it could not \
+                         get past: see whether its disks are connected and answer, then \
+                         restart the machine, which imports the pool again. atomos has no \
+                         command yet that lets ZFS go on while the machine runs, and one \
+                         changed by hand is a departure its status warns of.",
+                    ),
+                },
+            ],
+            unlisted: "ZFS said a state of the pool this check does not know: `atomos status \
+                       storage.pool.<pool>` says it as ZFS does, and the pool is judged \
+                       unknown until atomos knows the word.",
+            vectors: &[
+                ("ONLINE", Fine),
+                ("DEGRADED", Warning),
+                ("FAULTED", Fault),
+                ("UNAVAIL", Fault),
+                ("OFFLINE", Fault),
+                ("REMOVED", Fault),
+                ("SUSPENDED", Fault),
+                ("online", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A pool's health, as ZFS says it: online, or degraded where it runs on \
+                      less redundancy than it was made with, or faulted, unavailable, offline, \
+                      removed or suspended where what it holds cannot be read or written.",
+        unreadable: POOL_UNREAD,
+    }),
+};
+
+/// A file system of the machine's own state filling up.
+pub static FILE_SYSTEM_ROOM: Entry = Entry {
+    id: "file-system-room",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("file system, by where it is mounted"),
+    title: "The machine's state is running out of room",
+    impact: None,
+    check: Some(&Check {
+        item: "storage.state",
+        evaluator: "file_system_room",
+        inputs: &["node_filesystem_avail_bytes", "node_filesystem_size_bytes"],
+        rule: Rule::Bounds(&rows::FILE_SYSTEM_AVAILABLE),
+        explanation: "Little of a file system that holds the machine's own state is still \
+                      available. Programs that cannot write their files fail, and the \
+                      journal keeps less of what it is told.",
+        unreadable: "See whether the file system is mounted where the machine keeps its state; \
+                     the machine's messages say why its room was not read.",
+    }),
+};
+
+/// A certificate a service shows ending soon.
+pub static CERTIFICATE_EXPIRING: Entry = Entry {
+    id: "certificate-expiring",
+    category: Category::Security,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("certificate, by the name it is issued for"),
+    title: "A certificate ends soon",
+    impact: None,
+    check: Some(&Check {
+        item: "security.certificates.<certificate>",
+        evaluator: "certificate_expiring",
+        inputs: &["the certificate's notAfter", "the time now"],
+        rule: Rule::Bounds(&rows::CERTIFICATE_LEFT),
+        explanation: "A certificate a service of the machine shows ends soon, or has ended. \
+                      Its renewal should have replaced it a month before its end: that it has \
+                      not means the renewal fails. Past its end every client that checks it \
+                      refuses the service.",
+        unreadable: "The certificate could not be read: see whether the service that shows it \
+                     has it where its configuration says, and what its messages say.",
+    }),
+};
+
+/// A backup whose last good copy is late.
+pub static BACKUP_LATE: Entry = Entry {
+    id: "backup-late",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("backup"),
+    title: "A backup's last good copy is late",
+    impact: None,
+    check: Some(&Check {
+        item: "backup.copies.<backup>",
+        evaluator: "backup_late",
+        inputs: &[
+            "the time of the backup's last good copy",
+            "the time now",
+            "how often the project asks for a copy (its `every`)",
+        ],
+        rule: Rule::Bounds(&rows::BACKUP_AGE),
+        explanation: "A backup's last good copy is older than the project asks: a copy was \
+                      missed. What changed since the last good copy is not backed up.",
+        unreadable: "The backup's record could not be read: the backup's messages say what \
+                     its last attempt did.",
+    }),
+};
+
+/// A clock off its time sources.
+pub static CLOCK_OFFSET: Entry = Entry {
+    id: "clock-offset",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: None,
+    title: "The clock is off its time sources",
+    impact: None,
+    check: Some(&Check {
+        item: "time",
+        evaluator: "clock_offset",
+        inputs: &["the clock's offset from its time sources, as the time service says it"],
+        rule: Rule::Bounds(&rows::CLOCK_OFFSET_MAGNITUDE),
+        explanation: "The system clock is further from its time sources than it should be. \
+                      The machine's records then disagree with every other machine's, and \
+                      far off it refuses certificates that are valid or takes ones that have \
+                      ended.",
+        unreadable: "The time service's state could not be read: see whether it runs; the \
+                     machine's messages say why.",
+    }),
+};
+
+/// Memory short enough to stall the machine.
+pub static MEMORY_PRESSURE: Entry = Entry {
+    id: "memory-pressure",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: None,
+    title: "The machine stalls for memory",
+    impact: None,
+    check: Some(&Check {
+        item: "health.pressure",
+        evaluator: "memory_pressure",
+        inputs: &["node_pressure_memory_stalled_seconds_total"],
+        rule: Rule::Bounds(&rows::MEMORY_STALL_SHARE),
+        explanation: "For part of the time every task that had work to do waited for memory: \
+                      the machine runs short of it and reclaims more than it works. It is the \
+                      kernel's own measure of the shortage, not how much memory is in use.",
+        unreadable: "The kernel's pressure stall information could not be read: the kernel \
+                     the machine runs may not provide it.",
+    }),
+};
+
+/// Disks slow enough to stall the machine.
+pub static IO_PRESSURE: Entry = Entry {
+    id: "io-pressure",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: None,
+    title: "The machine stalls for its disks",
+    impact: None,
+    check: Some(&Check {
+        item: "health.pressure",
+        evaluator: "io_pressure",
+        inputs: &["node_pressure_io_stalled_seconds_total"],
+        rule: Rule::Bounds(&rows::IO_STALL_SHARE),
+        explanation: "For part of the time every task that had work to do waited for input \
+                      or output: the disks do not keep up with what the machine asks of them.",
+        unreadable: "The kernel's pressure stall information could not be read: the kernel \
+                     the machine runs may not provide it.",
+    }),
+};
+
+/// A battery running low while the machine runs on it.
+pub static BATTERY_LOW: Entry = Entry {
+    id: "battery-low",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: None,
+    title: "The battery is low",
+    impact: None,
+    check: Some(&Check {
+        item: "health.power",
+        evaluator: "battery_low",
+        inputs: &[
+            "node_power_supply_capacity",
+            "whether the machine runs on its batteries, as the power service says it",
+        ],
+        rule: Rule::Bounds(&rows::BATTERY_CHARGE),
+        explanation: "The machine runs on its batteries and little charge is left. It is \
+                      judged only while the machine runs on them: on mains nothing is at risk.",
+        unreadable: "The batteries' charge could not be read: the power service's messages say \
+                     why.",
+    }),
+};
+
+/// A sensor at or past its own marks.
+pub static TEMPERATURE_HIGH: Entry = Entry {
+    id: "temperature-high",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("sensor, by its chip and its label"),
+    title: "A part of the machine is too hot",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "temperature_high",
+        inputs: &[
+            "node_hwmon_temp_celsius",
+            "node_hwmon_temp_max_celsius",
+            "node_hwmon_temp_crit_celsius",
+            "node_hwmon_temp_crit_alarm_celsius",
+        ],
+        rule: Rule::Marks(&Marks {
+            because: "each sensor's chip states its own marks -- the temperature it is made to \
+                      run below and the one it is harmed at -- which no table of atomos's \
+                      could know better",
+            unmarked: "its chip states no mark of its own and raised no alarm, so nothing says \
+                       what is too hot for it: its reading is shown as a figure, never judged \
+                       fine",
+            unit: Unit::Celsius,
+            least: Quantity::whole(1),
+            warning: "See that the machine's air can flow: vents free, fans turning, dust \
+                      gone. The part slows itself to cool down until then.",
+            fault: "The part is at the temperature its maker says harms it, and the machine \
+                    may switch itself off: give it air now, and look at its fans and its \
+                    cooling.",
+            vectors: &[
+                (
+                    Marked {
+                        value: Quantity::whole(70),
+                        high: Some(Quantity::whole(80)),
+                        critical: Some(Quantity::whole(100)),
+                        alarm: false,
+                    },
+                    Fine,
+                ),
+                (
+                    Marked {
+                        value: Quantity::whole(80),
+                        high: Some(Quantity::whole(80)),
+                        critical: Some(Quantity::whole(100)),
+                        alarm: false,
+                    },
+                    Warning,
+                ),
+                (
+                    Marked {
+                        value: Quantity::decimal(999, 1),
+                        high: Some(Quantity::whole(80)),
+                        critical: Some(Quantity::whole(100)),
+                        alarm: false,
+                    },
+                    Warning,
+                ),
+                (
+                    Marked {
+                        value: Quantity::whole(100),
+                        high: Some(Quantity::whole(80)),
+                        critical: Some(Quantity::whole(100)),
+                        alarm: false,
+                    },
+                    Fault,
+                ),
+                (
+                    Marked {
+                        value: Quantity::whole(50),
+                        high: Some(Quantity::whole(80)),
+                        critical: Some(Quantity::whole(100)),
+                        alarm: true,
+                    },
+                    Fault,
+                ),
+                (
+                    Marked {
+                        value: Quantity::whole(90),
+                        high: None,
+                        critical: None,
+                        alarm: false,
+                    },
+                    Unknown,
+                ),
+                (
+                    Marked {
+                        value: Quantity::whole(90),
+                        high: Some(Quantity::whole(0)),
+                        critical: Some(Quantity::whole(0)),
+                        alarm: false,
+                    },
+                    Unknown,
+                ),
+            ],
+        }),
+        explanation: "A sensor reads a temperature at or past a mark its chip states: its \
+                      high mark, past which the part should not run for long, or its \
+                      critical mark or alarm, at which it is harmed. A mark below 1 degree \
+                      Celsius is none: a chip that states nought states no mark, and a \
+                      sensor without a mark is absent, never judged fine.",
+        unreadable: "The sensor could not be read: its driver's messages say why.",
+    }),
+};
+
+/// A system unit that failed.
+pub static UNIT_FAILED: Entry = Entry {
+    id: "unit-failed",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("unit"),
+    title: "A system unit failed",
+    impact: None,
+    check: Some(&Check {
+        item: "health.units.<unit>",
+        evaluator: "unit_failed",
+        inputs: &["the unit's active state, as systemd says it"],
+        rule: Rule::States(&States {
+            because: "systemd says each unit's state itself, in its own words",
+            states: &[
+                State {
+                    word: "active",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "reloading",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "inactive",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "activating",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "deactivating",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "maintenance",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "refreshing",
+                    verdict: Fine,
+                    remedy: None,
+                },
+                State {
+                    word: "failed",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The unit's messages say why it ended: `atomos logs` shows them. What \
+                         depends on it stopped with it.",
+                    ),
+                },
+            ],
+            unlisted: "systemd said a state of the unit this check does not know: `atomos \
+                       status health.units.<unit>` says it as systemd does, and the unit is \
+                       judged unknown until atomos knows the word.",
+            vectors: &[
+                ("active", Fine),
+                ("reloading", Fine),
+                ("inactive", Fine),
+                ("activating", Fine),
+                ("deactivating", Fine),
+                ("maintenance", Fine),
+                ("refreshing", Fine),
+                ("failed", Fault),
+                ("Failed", Unknown),
+                ("dead", Unknown),
+            ],
+        }),
+        explanation: "A system unit ended in failure, and its service manager does not start \
+                      it again. What it does for the machine is not done.",
+        unreadable: "systemd's state of its units could not be read: the agent's messages say \
+                     why.",
+    }),
+};
+
+/// A system unit restarted in a loop.
+pub static UNIT_RESTARTING: Entry = Entry {
+    id: "unit-restarting",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("unit"),
+    title: "A system unit restarts in a loop",
+    impact: None,
+    check: Some(&Check {
+        item: "health.units.<unit>",
+        evaluator: "unit_restarting",
+        inputs: &["node_systemd_service_restart_total"],
+        rule: Rule::Bounds(&rows::UNIT_RESTARTS),
+        explanation: "A system unit was restarted by its service manager several times within \
+                      minutes: it fails, and is started again, in a loop.",
+        unreadable: "systemd's count of the unit's restarts could not be read: the agent's \
+                     messages say why.",
+    }),
+};
+
+/// Every runtime entry, in the order of their pages.
+pub static ENTRIES: &[&Entry] = &[
+    &POOL_ROOM,
+    &POOL_HEALTH,
+    &FILE_SYSTEM_ROOM,
+    &CERTIFICATE_EXPIRING,
+    &BACKUP_LATE,
+    &CLOCK_OFFSET,
+    &MEMORY_PRESSURE,
+    &IO_PRESSURE,
+    &BATTERY_LOW,
+    &TEMPERATURE_HIGH,
+    &UNIT_FAILED,
+    &UNIT_RESTARTING,
+];
+
+/// The runtime entry `id`.
+#[must_use]
+pub fn entry(id: &str) -> Option<&'static Entry> {
+    ENTRIES.iter().copied().find(|entry| entry.id == id)
+}

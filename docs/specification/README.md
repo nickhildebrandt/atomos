@@ -65,7 +65,7 @@ source that owes them named in the inventory.
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
-| OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
+| OBSERVE | The journal, diagnostics, monitoring, the node agent, the checks a running machine judges itself by | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`; `crates/atomos-catalogue/src/runtime/` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | PPPOE | PPPoE and PPP as both ends of a provider's line speak them: the one automaton, the client's agreement with its concentrator, and the provider simulator a test dials | `REQ-PPPOE-<n>` | [pppoe.md](pppoe.md) | `atomos-pppoe`, `atomos-network-pppoe`, `atomos-provider-simulator` |
@@ -343,6 +343,7 @@ at the rates that measurement assumes.
 | crates/atomos-cargo/src/toml.rs | critical | CONTRIBUTING §13 | reads Cargo's manifests and lock into statements; a misread drops a dependency from the epoch |
 | crates/atomos-cargo/src/tree.rs | critical | CONTRIBUTING §13; M24.66 | the one reader of what `cargo tree` prints, each crate with its features: the CI's resolved features the cache epochs read, and a cargo recipe's effective features; a misread drops a feature from the epoch or holds a recipe to features it did not take |
 | crates/atomos-catalogue/ | major | [0154](../decisions/0154-one-taxonomy-of-findings.md) | the shape of the catalogue of findings and the one severity |
+| crates/atomos-catalogue/src/runtime/ | major | M7.18; [0302](../decisions/0302-what-a-machine-says-of-itself.md); REQ-OBSERVE-369; REQ-OBSERVE-370; REQ-OBSERVE-371 | the checks a running machine judges itself by and the one table of thresholds; a wrong bound says fine of a machine in trouble |
 | crates/atomos-cbor/ | major | [0322](../decisions/0322-cbor-read-and-written-once.md) | the one CBOR codec; its critical modules are named one by one |
 | crates/atomos-cbor/src/float.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-1; REQ-CBOR-8 | half, single and double floats widened and narrowed exactly; a fault reads or writes another value than the one signed |
 | crates/atomos-cbor/src/form.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-7; REQ-CBOR-8; REQ-CBOR-9 | the deterministic and CTAP2 forms; a fault takes a departing encoding as the one a signature covers |

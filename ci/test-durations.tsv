@@ -15,6 +15,17 @@ crates/atomos-cache/tests/collection.rs	Duration::from_hours(48)	an entry's age,
 crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
 crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the claim: a million digits are read within it of the test's own time
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_hours(500_000)	a moment, 2027-01-15T08:00:00Z, the time now a certificate's time left and a backup's age are judged at
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(1)	a second: a certificate's end just passed, and input stalled for a tenth of its window
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(253_402_300_799)	a moment, 9999-12-31T23:59:59Z, RFC 5280's end of a certificate that never ends
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_hours(24)	a day, the period a backup is asked for
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(60)	a minute, the window memory pressure is read over and a backup's period
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_millis(2_999)	a stall a millisecond short of 5 % of a minute, the memory row's warning
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(3)	a stall of 5 % of a minute, at the memory row's warning
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(12)	a stall of 20 % of a minute, at the memory row's fault
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(10)	the window input pressure is read over
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_nanos(1)	a window shorter than a microsecond, which makes no share
+crates/atomos-catalogue/src/runtime/evaluate.rs	Duration::from_secs(61)	a stall longer than its minute's window, which is no share
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none

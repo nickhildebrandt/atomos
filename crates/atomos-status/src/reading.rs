@@ -16,8 +16,8 @@
 
 use std::time::Duration;
 
-use atomos_catalogue::Entry;
 use atomos_catalogue::status::Verdict;
+use atomos_catalogue::{Entry, runtime};
 use jiff::Timestamp;
 
 use crate::value::{Fact, Facts};
@@ -207,11 +207,33 @@ impl Judged {
         self.state
     }
 
-    /// What to do about it: its entry's text for its verdict and its state,
-    /// asked of the catalogue; none for what the machine cannot know.
+    /// What to do about it, asked of the check its catalogue entry holds,
+    /// the one place of what to do: the one text its rule says at its
+    /// verdict and, where texts differ by state, of its state; none rather
+    /// than a guess where two states of the verdict are mended apart and
+    /// the state is not known. An unknown its rule says nothing to is a
+    /// word its states do not name, said with their own text, or a source
+    /// not read within its bounds, said with the check's text for that;
+    /// none for what the machine cannot know, or an entry without a check.
     #[must_use]
     pub fn remedy(&self) -> Option<&'static str> {
-        self.entry?.remedy(self.verdict()?, self.state)
+        let check = self.entry?.check?;
+        let verdict = self.verdict()?;
+        let mut said = check.rule.remedies().into_iter().filter(|remedy| {
+            remedy.verdict == verdict
+                && (remedy.state.is_none()
+                    || self.state.is_none_or(|word| remedy.state == Some(word)))
+        });
+        match (said.next(), said.next()) {
+            (Some(remedy), None) => Some(remedy.text),
+            (None, _) if verdict == Verdict::Unknown => Some(match (self.state, &check.rule) {
+                (Some(_), runtime::Rule::States(states)) => states.unlisted,
+                _ => check.unreadable,
+            }),
+            // Two texts and no state to choose by, or none at a verdict
+            // the rule says nothing at.
+            _ => None,
+        }
     }
 }
 
