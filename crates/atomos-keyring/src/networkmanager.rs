@@ -56,8 +56,8 @@ use atomos_dbus::specified::{PEER, UNKNOWN_METHOD};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
-    KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_LET,
-    KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
+    KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_HELD,
+    KEYRING_DIAL_LET, KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
@@ -65,6 +65,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_vault::Vault;
 
 use crate::secrets::Table;
+use crate::state::Cause;
 
 /// NetworkManager's name on the bus.
 const NETWORK_MANAGER: &str = "org.freedesktop.NetworkManager";
@@ -153,10 +154,21 @@ impl Refusal {
     }
 }
 
-/// What answers: the open vault, the table of what it may answer, and who
+/// What the agent answers from: the open vault, or the cause it did not
+/// open at this start, which every question is answered with (Q-499,
+/// roadmap M7.34).
+#[derive(Debug, Clone)]
+pub enum Secrets {
+    /// The vault, open.
+    Open(Arc<Vault>),
+    /// None: the vault did not open, for this cause.
+    Shut(Cause),
+}
+
+/// What answers: the secrets, the table of what it may answer, and who
 /// NetworkManager is on the bus now, followed.
 struct Agent {
-    vault: Arc<Vault>,
+    secrets: Secrets,
     table: Table,
     network_manager: Followed,
 }
@@ -262,7 +274,17 @@ impl Agent {
                     "no {setting_name} secret of this connection is held"
                 ))
             })?;
-        let held = self.vault.get(&secret.entry).map_err(|_| {
+        let vault = match &self.secrets {
+            Secrets::Open(vault) => vault,
+            Secrets::Shut(cause) => {
+                return Err(Refusal::NoSecrets(format!(
+                    "the vault is not open at this start, so the secret of {} is not given: \
+                     {cause}",
+                    secret.network
+                )));
+            }
+        };
+        let held = vault.get(&secret.entry).map_err(|_| {
             Refusal::NoSecrets(format!("the vault holds no entry {}", secret.entry))
         })?;
         // Text, as NetworkManager takes every secret. It passes through the
@@ -343,19 +365,19 @@ impl Agent {
 struct Unanswered(#[source] Error);
 
 /// The secret agent for as long as it lasts: [`answer`] on the bus at
-/// `address` -- the system bus where none is named -- with `systemd` told,
-/// each time NetworkManager took the keyring, the unit's status after
-/// `open`, what it said before; and, once it ended, why: told `systemd`
-/// after `open`, and said once in `journal` at [`Priority::Error`], with
-/// what answers NetworkManager again. What it says while it answers goes
-/// to `journal` too.
+/// `address` -- the system bus where none is named -- from `secrets`, with
+/// `systemd` told, each time NetworkManager took the keyring, the unit's
+/// status after `open`, what it said before; and, once it ended, why: told
+/// `systemd` after `open`, and said once in `journal` at
+/// [`Priority::Error`], with what answers NetworkManager again. What it says
+/// while it answers goes to `journal` too.
 ///
 /// Asked once: an end is a fault to be warned of, not mended by the keyring
 /// (the module's documentation). NetworkManager's own restarts are followed
 /// within [`answer`].
 pub fn agent(
     address: Option<&str>,
-    vault: Arc<Vault>,
+    secrets: Secrets,
     table: Table,
     open: &str,
     systemd: &mut dyn Supervisor,
@@ -363,7 +385,7 @@ pub fn agent(
 ) {
     let Err(ended) = answer(
         address,
-        vault,
+        secrets,
         table,
         &mut || {
             systemd.tell(&format!(
@@ -385,7 +407,7 @@ pub fn agent(
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
-/// none is named -- for as long as that bus is there: makes the keyring known
+/// none is named -- from `secrets`, for as long as that bus is there: makes the keyring known
 /// to NetworkManager when it is there, and again each time it comes back,
 /// calling `known` each time it was; what it says, in `journal`.
 ///
@@ -394,14 +416,14 @@ pub fn agent(
 /// What ended it: the bus could not be reached, or it went away.
 pub fn answer(
     address: Option<&str>,
-    vault: Arc<Vault>,
+    secrets: Secrets,
     table: Table,
     known: &mut dyn FnMut(),
     journal: &mut dyn Journal,
 ) -> Result<Infallible, Error> {
     let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
     let mut agent = Agent {
-        vault,
+        secrets,
         table,
         network_manager: Followed::follow(&mut connection, NETWORK_MANAGER, PATIENCE)?,
     };
@@ -409,7 +431,8 @@ pub fn answer(
     let mut lost = 0;
     loop {
         if std::mem::take(&mut arrived) {
-            register(&mut connection, &agent.table, known, journal)?;
+            let open = matches!(agent.secrets, Secrets::Open(_));
+            register(&mut connection, (&agent.table, open), known, journal)?;
         }
         // Messages let go while a call waited -- a stranger's flood -- may
         // have said NetworkManager went or came: the bus is asked again,
@@ -428,8 +451,11 @@ pub fn answer(
 }
 
 /// The keyring made known to NetworkManager, `known` called where it took
-/// it -- and then each `PPPoE` session `table` holds the password of let
-/// dial (`dialled`).
+/// it -- and then, where the vault is `open`, each `PPPoE` session `table`
+/// holds the password of let dial (`dialled`). Where it is shut, none is:
+/// a session no password can be given for would be refused by its
+/// provider and dialled again at once, without end (Q-499), so each stays
+/// as its profile was written, off, and says so.
 ///
 /// # Errors
 ///
@@ -438,7 +464,7 @@ pub fn answer(
 /// well.
 fn register(
     connection: &mut Connection,
-    table: &Table,
+    (table, open): (&Table, bool),
     known: &mut dyn FnMut(),
     journal: &mut dyn Journal,
 ) -> Result<(), Error> {
@@ -463,6 +489,18 @@ fn register(
     }
     for ((uuid, setting), secret) in table {
         if setting != PPPOE {
+            continue;
+        }
+        if !open {
+            journal.say(
+                Priority::Notice,
+                &KEYRING_DIAL_HELD,
+                format_args!(
+                    "NetworkManager does not dial {}: its password is in the vault, which is not \
+                     open at this start",
+                    secret.network
+                ),
+            );
             continue;
         }
         match dialled(connection, uuid) {

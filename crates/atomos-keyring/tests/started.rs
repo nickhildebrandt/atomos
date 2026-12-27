@@ -20,7 +20,9 @@ use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
 use atomos_journal::identity;
-use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
+use atomos_journal::message::keyring::{
+    KEYRING_PERIODS, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED,
+};
 use atomos_testkit::timeout::Timeout;
 
 /// Set where the test runs inside its namespace.
@@ -61,7 +63,7 @@ fn the_start_says_its_periods_on_its_stream_by_their_identity() {
 /// What runs as root of the namespace: `/run` a file system of its own,
 /// journald's socket bound at its place, and the keyring started with no
 /// vault and no configuration of its own -- it says its periods, then why
-/// it stops.
+/// the vault did not open, then why it stops.
 fn inside() {
     for place in [atomos_keyring::VAULT, atomos_keyring::configuration::FILE] {
         assert!(
@@ -101,7 +103,10 @@ fn inside() {
     let datagram = socket.recv(&mut buffer).ok();
     assert_eq!(datagram, None, "a datagram on journald's socket");
     // On the stream, each line its priority and its text, which names its
-    // message: the periods first, then why it stops, naming the vault.
+    // message: the periods first, then the alarm of a vault that does not
+    // open, with its cause (Q-499) -- the machine runs on without its
+    // secrets -- then why it stops: the socket it refuses hand-overs on,
+    // whose runtime directory the test's own `/run` does not hold.
     let said = String::from_utf8_lossy(&ran.stderr);
     let lines: Vec<(&str, &str)> = said
         .lines()
@@ -113,7 +118,7 @@ fn inside() {
             (level, text)
         })
         .collect();
-    assert_eq!(lines.len(), 2, "{said}");
+    assert_eq!(lines.len(), 3, "{said}");
     let (level, text) = lines[0];
     assert!(
         level == "6" && identity::is(&read(text), &KEYRING_PERIODS),
@@ -122,8 +127,19 @@ fn inside() {
     let (level, text) = lines[1];
     assert!(
         level == "2"
+            && identity::is(&read(text), &KEYRING_VAULT_NOT_OPENED)
+            && text.contains(&format!(
+                "the vault did not open at this start: what it is kept as cannot be read, or is \
+                 damaged: the vault at {} cannot be read",
+                atomos_keyring::VAULT
+            )),
+        "{said}"
+    );
+    let (level, text) = lines[2];
+    assert!(
+        level == "2"
             && identity::is(&read(text), &KEYRING_STOPPED)
-            && text.contains(atomos_keyring::VAULT),
+            && text.contains("the socket at /run/atomos-keyring/keep cannot be made"),
         "{said}"
     );
 }

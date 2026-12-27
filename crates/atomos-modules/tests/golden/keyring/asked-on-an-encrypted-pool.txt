@@ -1,15 +1,28 @@
+== /etc/systemd/system/atomos-ask-password-serial.path  file, 0644, 0:0
+# Written by atomos: what starts atomos-ask-password-serial.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Ask on the serial line while the system asks for a password
+ConditionKernelCommandLine=!console=ttyS0
+ConditionPathExists=/dev/ttyS0
+
+[Path]
+DirectoryNotEmpty=/run/systemd/ask-password
+MakeDirectory=yes
+Unit=atomos-ask-password-serial.service
+
+[Install]
+WantedBy=atomos-keyring.service
 == /etc/systemd/system/atomos-ask-password-serial.service  file, 0644, 0:0
 # Written by atomos: the atomos-ask-password-serial service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Ask for passwords on the serial line as well as the console
-ConditionKernelCommandLine=!console=ttyS0
-ConditionPathExists=/dev/ttyS0
 
 [Service]
 Type=simple
 Slice=base-trust.slice
-ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0
+ExecStart=/usr/bin/systemd-tty-ask-password-agent --query --console=/dev/ttyS0
 Restart=no
 # As root (§12b): this unit answers a question for a passphrase of a unit of root's, on the socket the question names.
 User=root
@@ -71,6 +84,7 @@ Slice=base-storage.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring early passphrase
 Restart=no
+SuccessExitStatus=69
 TimeoutStartSec=infinity
 # As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
 User=root
@@ -190,6 +204,7 @@ WantedBy=multi-user.target
 X-AtomosStartedBecause=the vault is opened as the machine starts, and its secrets are asked of it at any time
 == /etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.service  link to ../atomos-ask-password-serial.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -221,8 +236,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the setup module runs:
 enable atomos-setup.service

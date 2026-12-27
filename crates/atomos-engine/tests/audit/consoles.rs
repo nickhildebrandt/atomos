@@ -70,7 +70,7 @@ fn every_unit_that_holds_a_terminal_is_a_declared_console_and_a_login_is_refused
         console_beside(&[
             (
                 &agent,
-                "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --watch \
+                "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --query \
                  --console=/dev/ttyS0\n",
             ),
             (&session, session_says),

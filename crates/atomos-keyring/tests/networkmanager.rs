@@ -42,8 +42,9 @@ use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{Kept, Place};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::Issued;
-use atomos_keyring::networkmanager::{self, IDENTIFIER};
+use atomos_keyring::networkmanager::{self, IDENTIFIER, Secrets};
 use atomos_keyring::secrets::{self, Table};
+use atomos_keyring::state::Cause;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_secret::SecretBox;
 use atomos_testkit::bus::Configuration;
@@ -134,6 +135,9 @@ struct NetworkManager {
     /// What the keyring last wrote back of the PPPoE session's profile it
     /// let dial: its settings, and `Update2`'s flags.
     updated: Option<(Value, u32)>,
+    /// Whether the keyring, taken, lets the PPPoE sessions dial: where its
+    /// vault is open.
+    dials: bool,
 }
 
 impl NetworkManager {
@@ -153,6 +157,16 @@ impl NetworkManager {
         Self {
             connection,
             updated: None,
+            dials: true,
+        }
+    }
+
+    /// One on `bus` for a keyring whose vault is shut: taken, it lets no
+    /// session dial.
+    fn start_for_a_shut_vault(bus: &Bus) -> Self {
+        Self {
+            dials: false,
+            ..Self::start(bus)
         }
     }
 
@@ -198,7 +212,8 @@ impl NetworkManager {
             }
             // Taken, the keyring lets each PPPoE session the table names
             // dial: asked for here as NetworkManager is asked.
-            if answered.is_some_and(|answered| answered.kind() == Kind::MethodReturn) {
+            if self.dials && answered.is_some_and(|answered| answered.kind() == Kind::MethodReturn)
+            {
                 self.updated = Some(self.sessions_let_dial());
             }
             return (
@@ -341,23 +356,31 @@ impl Watching {
     }
 }
 
-/// The keyring, answering on `bus` from its own thread; `known` is told each
-/// time NetworkManager took it. What ended it, once it ended.
+/// The keyring, answering on `bus` from its own thread from the open vault;
+/// `known` is told each time NetworkManager took it. What ended it, once it
+/// ended.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
-    heard_agent(bus, known, Recording::default())
+    heard_agent(
+        bus,
+        known,
+        Secrets::Open(vault_of_secrets()),
+        Recording::default(),
+    )
 }
 
-/// [`agent`], saying what it says into `heard`.
+/// [`agent`], answering from `secrets` and saying what it says into
+/// `heard`.
 fn heard_agent(
     bus: &Bus,
     known: mpsc::Sender<()>,
+    secrets: Secrets,
     mut heard: impl Journal + Send + 'static,
 ) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
         let Err(ended) = networkmanager::answer(
             Some(&address),
-            vault_of_secrets(),
+            secrets,
             secrets_table(),
             &mut || {
                 let _ = known.send(());
@@ -498,7 +521,12 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     // holds the name, nobody did, and it waits.
     let mut watching = Watching::who_holds(&bus);
     let (sender, heard) = mpsc::channel::<Recorded>();
-    heard_agent(&bus, known, Sending(sender));
+    heard_agent(
+        &bus,
+        known,
+        Secrets::Open(vault_of_secrets()),
+        Sending(sender),
+    );
     watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
@@ -597,6 +625,67 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
             "{record:?}"
         );
         assert!(!record.text.contains("the ISP's") && !record.text.contains("a wireless"));
+    }
+}
+
+/// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,
+/// the keyring still makes itself known and answers NetworkManager at
+/// once, for every network the table names, that it has no secret and
+/// why, so that exactly the networks needing a secret stay down -- and
+/// lets no `PPPoE` session dial, which would be refused and dialled again
+/// without end (the QEMU run of 2026-12-28: 967 sessions in 290 s). Technique:
+/// state transition (the shut vault) over the questions the open vault
+/// answers. Oracle: the secret agent's `NoSecrets` error, carrying the
+/// cause.
+#[test]
+fn a_shut_vault_answers_network_manager_at_once_that_it_has_no_secret_and_why() {
+    let bus = network_manager_s_bus("shut");
+    let (known, taken) = mpsc::channel();
+    heard_agent(
+        &bus,
+        known,
+        Secrets::Shut(Cause::NoCredential),
+        Recording::default(),
+    );
+    let mut nm = NetworkManager::start_for_a_shut_vault(&bus);
+    let (agent_name, _) = nm.registration();
+    taken.recv_timeout(PATIENCE).expect("taken");
+    let mut nm = nm.connection;
+    for (uuid, setting) in [(EXTERNAL, "pppoe"), (OFFICE, "802-11-wireless-security")] {
+        let hints = Array::new(Type::String, Vec::new()).expect("no hints");
+        let call = get_secrets(
+            &agent_name,
+            vec![
+                settings(Some(uuid)),
+                profile(),
+                setting.into(),
+                hints.into(),
+                1_u32.into(),
+            ],
+        );
+        match nm.call(&call, PATIENCE) {
+            Err(Error::Refused { name, text }) => {
+                assert_eq!(name, NO_SECRETS);
+                assert!(
+                    text.contains("the vault is not open at this start"),
+                    "{text}"
+                );
+                assert!(text.contains(&Cause::NoCredential.to_string()), "{text}");
+            }
+            other => panic!("{setting}: refused, not {other:?}"),
+        }
+    }
+    // Nor does it let a session dial whose password it cannot give, which
+    // its provider would refuse and NetworkManager dial again without end:
+    // it answers in turn, and would have asked for the profile before it
+    // answered the questions above.
+    while let Some(message) = nm.receive(Duration::ZERO).expect("the bus") {
+        assert_ne!(
+            message.kind(),
+            Kind::MethodCall,
+            "NetworkManager asked {:?}",
+            message.member()
+        );
     }
 }
 
@@ -811,7 +900,12 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     let mut nm = NetworkManager::start(&bus);
     let (known, taken) = mpsc::channel();
     let (sender, heard) = mpsc::channel::<Recorded>();
-    heard_agent(&bus, known, Sending(sender));
+    heard_agent(
+        &bus,
+        known,
+        Secrets::Open(vault_of_secrets()),
+        Sending(sender),
+    );
     watching.asked(NETWORK_MANAGER);
     // While NetworkManager holds back its answer, a stranger sends the
     // keyring more than it keeps -- asking the bus something after, so that
@@ -910,7 +1004,12 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let bus = network_manager_s_bus("refused");
     let (known, taken) = mpsc::channel();
     let (sender, heard) = mpsc::channel::<Recorded>();
-    heard_agent(&bus, known, Sending(sender));
+    heard_agent(
+        &bus,
+        known,
+        Secrets::Open(vault_of_secrets()),
+        Sending(sender),
+    );
     let mut first = NetworkManager::start(&bus);
     first.registration_answered(|call| {
         Some(
@@ -1103,7 +1202,7 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
             let mut said = Recording::default();
             networkmanager::agent(
                 Some(&address),
-                vault,
+                Secrets::Open(vault),
                 secrets_table(),
                 "The vault is open, 3 entries",
                 &mut told,
