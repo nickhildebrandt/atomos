@@ -36,6 +36,10 @@ use common::Said;
 /// The driver's program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
+/// The header of `ci/machine-bound.tsv`, which declares its columns: a list
+/// of no row is this alone.
+const MACHINE_BOUND: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
+
 /// A directory of the test's own.
 fn directory() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
@@ -187,7 +191,7 @@ fn lines(steps: &[Step<'_>]) -> String {
 fn steps_ran(root: &Path, jobs: &str, history: &Path, steps: &[Step<'_>], bound: &str) -> StepsRan {
     let results = tempfile::tempdir_in(root).expect("a directory of the run's");
     let list = results.path().join("machine-bound.tsv");
-    std::fs::write(&list, bound).expect("the list");
+    std::fs::write(&list, format!("{MACHINE_BOUND}{bound}")).expect("the list");
     let said: Said = Run::new(PROGRAM)
         .args(arguments(
             jobs,
@@ -735,7 +739,7 @@ fn the_machine_s_history_is_written_under_its_lock() {
     let results = root.path().join("results");
     std::fs::create_dir(&results).expect("results");
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let lock = Locked::exclusive(
         locked::opened(Path::new(&format!("{}.lock", history.display())), true).expect("opened"),
     )
@@ -841,7 +845,7 @@ fn a_runner_killed_outright_leaves_no_program_running() {
         );
         let results = tempfile::tempdir_in(root.path()).expect("results");
         let list = results.path().join("machine-bound.tsv");
-        std::fs::write(&list, "").expect("the list");
+        std::fs::write(&list, MACHINE_BOUND).expect("the list");
         let mut runner = atomos_testkit::run::command(PROGRAM)
             .args(arguments(
                 "1",
@@ -899,7 +903,7 @@ fn a_signal_ends_every_program_s_group_and_the_steps_are_said_as_ended() {
     let results = root.path().join("results");
     std::fs::create_dir(&results).expect("results");
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let history = root.path().join("history");
     // One at a time: the sleeping program first, as cargo started it,
     // and the other waits for it.
@@ -1198,7 +1202,7 @@ fn the_stage_says_which_of_its_needs_it_lacks() {
 fn the_runner_refuses_what_it_cannot_read_saying_why() {
     let root = directory();
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let list = list.display().to_string();
     let history = root.path().join("history").display().to_string();
     let results = root.path().display().to_string();
@@ -1339,7 +1343,7 @@ fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
     let results = root.path().join("results");
     std::fs::create_dir(&results).expect("results");
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let said: Said = Run::new("/bin/sh")
         .args(["-c", "exec \"$0\" \"$@\" 7</dev/null", PROGRAM])
         .args(arguments(
@@ -1369,7 +1373,7 @@ fn a_program_is_handed_no_descriptor_its_runner_was_started_with() {
 fn a_step_s_files_that_cannot_be_written_fail_the_run_saying_which() {
     let root = directory();
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let list = list.display().to_string();
     let history = root.path().join("history").display().to_string();
     // A step's output that cannot be written, its programs having run.
@@ -1529,7 +1533,7 @@ fn each_failure_the_runner_cannot_run_past_ends_the_run_saying_which() {
     let passing = plant(root.path(), "passing", &["true"]);
     let input = format!("0\t60\t{}\n", passing.display());
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let words = |results: &Path| {
         arguments(
             "1",
@@ -1627,7 +1631,7 @@ fn a_step_s_log_the_kernel_refuses_ends_the_run_saying_which() {
     );
     recorded::write(&missing, std::slice::from_ref(&program)).expect("recorded");
     let list = root.path().join("machine-bound.tsv");
-    std::fs::write(&list, "").expect("the list");
+    std::fs::write(&list, MACHINE_BOUND).expect("the list");
     let words = |results: &Path| {
         arguments(
             "1",

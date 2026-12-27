@@ -172,6 +172,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A path written that no line of the list may hold.
+    #[error("a path written is no line of the list of what a bless wrote")]
+    Unlistable(#[source] atomos_tsv::Unwritable),
     /// A list that is none.
     #[error("{} is no list of what a bless wrote", path.display())]
     Malformed {
@@ -186,9 +189,10 @@ pub enum Error {
 /// A line of a bless's list that is no entry of one, by its number.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unlisted {
-    /// No tab between an object and a path.
-    #[error("line {0}: no tab between an object and a path")]
-    Untabbed(usize),
+    /// No object and a path, a tab between: a column missing, empty or
+    /// one too many.
+    #[error(transparent)]
+    Row(atomos_tsv::Refused),
     /// A path that leaves the tree, or names none of its files.
     #[error("line {0}: a path that is not one of the tree's")]
     Outside(usize),
@@ -282,13 +286,25 @@ pub fn written(
     written
 }
 
+/// The columns of a line of the list: the object a path holds, or
+/// `deleted`, and the path.
+const LIST_FORM: atomos_tsv::Form<2> = atomos_tsv::Form::new(["object", "path"]);
+
 /// The list of `written`, a line a path.
-#[must_use]
-pub fn listed(written: &BTreeMap<String, Option<String>>) -> String {
-    written
-        .iter()
-        .flat_map(|(path, object)| [object.as_deref().unwrap_or(DELETED), "\t", path, "\n"])
-        .collect()
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a path no line may hold -- one with a tab
+/// in it.
+pub fn listed(
+    written: &BTreeMap<String, Option<String>>,
+) -> Result<String, atomos_tsv::Unwritable> {
+    let mut list = String::new();
+    for (path, object) in written {
+        list.push_str(&LIST_FORM.write([object.as_deref().unwrap_or(DELETED), path])?);
+        list.push('\n');
+    }
+    Ok(list)
 }
 
 /// A list of what a bless wrote, read: each path, and the object it holds,
@@ -300,18 +316,15 @@ pub fn listed(written: &BTreeMap<String, Option<String>>) -> String {
 /// that leaves the tree.
 pub fn read(text: &str) -> Result<Vec<(String, Option<String>)>, Unlisted> {
     let mut read = Vec::new();
-    for (at, line) in text.lines().enumerate() {
-        let number = at + 1;
-        let (object, path) = line.split_once('\t').ok_or(Unlisted::Untabbed(number))?;
-        if path.is_empty()
-            || path.starts_with('/')
-            || path.split('/').any(|part| part == ".." || part.is_empty())
-        {
+    for row in LIST_FORM.rows(text) {
+        let row = row.map_err(Unlisted::Row)?;
+        let ([object, path], number) = (row.values, row.line);
+        if path.starts_with('/') || path.split('/').any(|part| part == ".." || part.is_empty()) {
             return Err(Unlisted::Outside(number));
         }
         let object = if object == DELETED {
             None
-        } else if !object.is_empty() && object.chars().all(|c| c.is_ascii_hexdigit()) {
+        } else if object.chars().all(|c| c.is_ascii_hexdigit()) {
             Some(object.to_owned())
         } else {
             return Err(Unlisted::Unnamed(number));
@@ -414,8 +427,9 @@ pub fn listed_since(
         path: list.clone(),
         source,
     };
+    let text = listed(&written).map_err(Error::Unlistable)?;
     std::fs::create_dir_all(root.join(KEPT)).map_err(unwritten)?;
-    std::fs::write(&list, listed(&written)).map_err(unwritten)?;
+    std::fs::write(&list, text).map_err(unwritten)?;
     Ok(written)
 }
 
@@ -438,7 +452,7 @@ pub fn task(arguments: &[String]) -> ExitCode {
         }
     };
     let held = match command {
-        Command::Bless(test) => bless(&root, &test, &output).map(|(written, passed)| {
+        Command::Bless(test) => bless(&root, &test, &output).and_then(|(written, passed)| {
             output.outcome(
                 if passed {
                     Outcome::Held
@@ -452,8 +466,8 @@ pub fn task(arguments: &[String]) -> ExitCode {
                 "{} file(s) written, listed in {LIST}",
                 written.len()
             ));
-            atomos_output::answer(&listed(&written));
-            passed
+            atomos_output::answer(&listed(&written).map_err(Error::Unlistable)?);
+            Ok(passed)
         }),
         Command::Verify { list } => verify(&root, &list).map(|wrong| {
             for wrong in &wrong {
@@ -484,6 +498,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
+    use atomos_tsv::{Misfit, Refused};
     use proptest::prelude::*;
 
     use super::{Command, Misused, Test, Unlisted, listed, read, read_command, written};
@@ -588,30 +603,53 @@ mod tests {
                 ("reset.txt", Some("ff")),
             ])
         );
-        let list = listed(&written);
+        let list = listed(&written).expect("listed");
         assert_eq!(
             list,
             "dd\tagain.txt\ndeleted\tgone.txt\nee\tnew.txt\nff\treset.txt\n"
         );
         assert_eq!(read(&list).map(|read| read.len()), Ok(4));
+        // A path no line may hold is refused, never listed as another.
+        assert_eq!(
+            listed(&state(&[("a\tb", Some("aa"))])),
+            Err(atomos_tsv::Unwritable::Separator("path"))
+        );
     }
 
     #[test]
     fn a_list_that_is_none_is_refused_by_its_line() {
         assert_eq!(read(""), Ok(Vec::new()));
         let untabbed = read("aa").expect_err("refused");
-        assert_eq!(untabbed, Unlisted::Untabbed(1));
+        assert_eq!(
+            untabbed,
+            Unlisted::Row(Refused {
+                line: 1,
+                misfit: Misfit::Missing("path")
+            })
+        );
         assert_eq!(
             untabbed.to_string(),
-            "line 1: no tab between an object and a path"
+            "line 1 has no column `path`: write it, a tab before it"
         );
         for (line, why) in [
             ("aa\t/etc/passwd", Unlisted::Outside(2)),
             ("aa\ta/../../b", Unlisted::Outside(2)),
-            ("aa\t", Unlisted::Outside(2)),
+            (
+                "aa\t",
+                Unlisted::Row(Refused {
+                    line: 2,
+                    misfit: Misfit::Empty("path"),
+                }),
+            ),
             ("aa\ta//b", Unlisted::Outside(2)),
             ("zz\ta", Unlisted::Unnamed(2)),
-            ("\ta", Unlisted::Unnamed(2)),
+            (
+                "\ta",
+                Unlisted::Row(Refused {
+                    line: 2,
+                    misfit: Misfit::Empty("object"),
+                }),
+            ),
         ] {
             assert_eq!(read(&format!("ab\tok\n{line}\n")), Err(why), "{line}");
         }
@@ -639,7 +677,7 @@ mod tests {
         fn a_list_written_is_read_as_it_was(
             entries in proptest::collection::btree_map("[a-z]{1,8}(/[a-z]{1,8}){0,2}", proptest::option::of("[0-9a-f]{40}"), 0..8),
         ) {
-            let read = read(&listed(&entries)).expect("read");
+            let read = read(&listed(&entries).expect("listed")).expect("read");
             prop_assert_eq!(read.into_iter().collect::<BTreeMap<_, _>>(), entries);
         }
 

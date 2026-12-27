@@ -9,8 +9,9 @@
 //! is no file holds nothing to 100 % and no mutant to account, and says
 //! nothing of where the code went; a name given twice counts one file twice
 //! in the figure the coverage stage reports. The list is a data list
-//! (decision 0279, section 5): rows of a path, a tab and a reason, `#`
-//! comments and blank lines aside. A list without a row is a core of
+//! (decision 0279, section 5): its header declares its columns, a path and
+//! a reason, and its rows are read by them, a tab between, `#` comments
+//! and blank lines aside. A list without a row is a core of
 //! nothing, which holds nothing: a finding (§10).
 //!
 //! It ports the shell's `check_core_paths`, which held the array in the
@@ -23,6 +24,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_tsv::{Fields, Form, Misfit, Refused};
+
 use crate::syntax;
 use crate::test_code::CRATES;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
@@ -32,6 +35,10 @@ const ID: &str = "C-INVENTORY-2";
 
 /// The list.
 const LIST: &str = "ci/core-paths.tsv";
+
+/// The list's columns, as its header declares them: a path, and why it is
+/// of the core.
+const CORE: Form<2> = Form::new(["path", "why"]);
 
 /// What the rule reads: the list, and the crates whose files it names.
 const PLACES: &[&str] = &[LIST, CRATES];
@@ -53,7 +60,11 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a core path that is no file",
             files: &[
-                (LIST, "# The core.\ncrates/a/src/gone.rs\tthe planner\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\twhy\n# The core.\n\
+                     crates/a/src/gone.rs\tthe planner\n",
+                ),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
             links: &[],
@@ -63,7 +74,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/a/src/plan.rs\tthe planner\n\ncrates/a/src/plan.rs\tagain\n",
+                    "# kind: data\n# columns:\tpath\twhy\n\
+                     crates/a/src/plan.rs\tthe planner\n\ncrates/a/src/plan.rs\tagain\n",
                 ),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
@@ -72,7 +84,10 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a row without its reason",
             files: &[
-                (LIST, "crates/a/src/plan.rs\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\twhy\ncrates/a/src/plan.rs\n",
+                ),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
             links: &[],
@@ -80,7 +95,10 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a core path that is no Rust file of the crates",
             files: &[
-                (LIST, "crates/a/Cargo.toml\tthe manifest\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tpath\twhy\ncrates/a/Cargo.toml\tthe manifest\n",
+                ),
                 ("crates/a/Cargo.toml", "[package]\n"),
             ],
             links: &[],
@@ -90,7 +108,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LIST,
-                    "crates/a/src/plan.rs\t-\ncrates/a/src/keys.rs\ta silent mistake\n\
+                    "# kind: data\n# columns:\tpath\twhy\n\
+                     crates/a/src/plan.rs\t-\ncrates/a/src/keys.rs\ta silent mistake\n\
                      crates/a/src/run.rs\ta silent mistake\n",
                 ),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
@@ -106,7 +125,18 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "a list of no row",
-            files: &[(LIST, "# The core.\n\n")],
+            files: &[(LIST, "# kind: data\n# columns:\tpath\twhy\n# The core.\n\n")],
+            links: &[],
+        },
+        Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tfile\twhy\ncrates/a/src/plan.rs\tthe planner\n",
+                ),
+                ("crates/a/src/plan.rs", "fn f() {}\n"),
+            ],
             links: &[],
         },
     ],
@@ -115,7 +145,8 @@ pub(crate) const RULE: Rule = Rule {
         files: &[
             (
                 LIST,
-                "# The core.\n\ncrates/a/src/plan.rs\tthe planner\ncrates/a/src/keys.rs\tcache keys\n",
+                "# kind: data\n# columns:\tpath\twhy\n# The core.\n\n\
+                 crates/a/src/plan.rs\tthe planner\ncrates/a/src/keys.rs\tcache keys\n",
             ),
             ("crates/a/src/plan.rs", "fn f() {}\n"),
             ("crates/a/src/keys.rs", "fn f() {}\n"),
@@ -145,16 +176,28 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Ok(text) => text,
         Err(why) => return vec![at(0, format!("is no text the rule can read ({why})"))],
     };
+    if let Err(undeclared) = CORE.declared(text) {
+        return vec![at(0, atomos_error::said(&undeclared))];
+    }
     let mut findings = Vec::new();
     let mut named: BTreeMap<&str, usize> = BTreeMap::new();
     let mut given: BTreeMap<&str, usize> = BTreeMap::new();
-    for (index, row) in text.lines().enumerate() {
-        let line = index + 1;
-        if row.is_empty() || row.starts_with('#') {
-            continue;
-        }
-        let (path, why) = row.split_once('\t').unwrap_or((row, ""));
-        let why = why.trim();
+    for row in CORE.rows(text) {
+        let (line, path, why) = match row {
+            Ok(Fields {
+                line,
+                values: [path, why],
+            }) => (line, path, why.trim()),
+            // A path alone, the row's whole line: a file named without why.
+            Err(Refused {
+                line,
+                misfit: Misfit::Missing("why"),
+            }) => (line, text.lines().nth(line - 1).unwrap_or_default(), ""),
+            Err(Refused { line, misfit }) => {
+                findings.push(at(line, atomos_error::said(&misfit)));
+                continue;
+            }
+        };
         if why.is_empty() || why == "-" {
             findings.push(at(
                 line,
@@ -236,28 +279,28 @@ mod tests {
             said,
             [
                 vec![
-                    "ci/core-paths.tsv:2:0: names crates/a/src/gone.rs, which does not exist \
+                    "ci/core-paths.tsv:4:0: names crates/a/src/gone.rs, which does not exist \
                      (\u{a7}7): name the file the code moved to, or take the row out with the \
                      reason in the commit (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
-                    "ci/core-paths.tsv:3:0: names crates/a/src/plan.rs again, first on line 1: a \
+                    "ci/core-paths.tsv:5:0: names crates/a/src/plan.rs again, first on line 3: a \
                      file named twice counts twice in the core's figure; take this row out \
                      (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
-                    "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
+                    "ci/core-paths.tsv:3:0: names crates/a/src/plan.rs without why it is of the \
                      core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
-                    "ci/core-paths.tsv:1:0: names crates/a/Cargo.toml, which is no Rust file of \
+                    "ci/core-paths.tsv:3:0: names crates/a/Cargo.toml, which is no Rust file of \
                      the crates: the core is the crates' code that coverage measures and \
                      mutants change (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
-                    "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
+                    "ci/core-paths.tsv:3:0: names crates/a/src/plan.rs without why it is of the \
                      core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)",
-                    "ci/core-paths.tsv:3:0: gives crates/a/src/run.rs the reason line 2 gives: \
+                    "ci/core-paths.tsv:5:0: gives crates/a/src/run.rs the reason line 4 gives: \
                      say what makes this file of the core, as no other row says it (C-INVENTORY-2, \u{a7}7 core)"
                 ],
                 vec![
@@ -268,13 +311,18 @@ mod tests {
                     "ci/core-paths.tsv:0:0: names no file: a core of nothing holds nothing \
                      (\u{a7}10); list the core's files (C-INVENTORY-2, \u{a7}7 core)"
                 ],
+                vec![
+                    "ci/core-paths.tsv:0:0: declares the columns `file why`, where its reader \
+                     reads `path why` (C-INVENTORY-2, \u{a7}7 core)"
+                ],
             ]
         );
     }
 
     /// Verifies: REQ-CI-42. Technique: boundary (a list that is no text; a
     /// path outside the crates; a path named three times; a reason of
-    /// blanks). Oracle: specification -- the list's header.
+    /// blanks; a column more than the header declares). Oracle:
+    /// specification -- the list's header.
     #[test]
     fn a_list_s_odd_rows_are_each_found_once_at_their_line() {
         let mut tree = Tree::new();
@@ -289,14 +337,28 @@ mod tests {
         );
         tree.insert(
             LIST,
-            "ci/coverage.py\tthe coverage\ncrates/a/src/a.rs\ta\ncrates/a/src/a.rs\tb\n\
-             crates/a/src/a.rs\tc\ncrates/a/src/b.rs\t  \n",
+            "# kind: data\n# columns:\tpath\twhy\n\
+             ci/coverage.py\tthe coverage\ncrates/a/src/a.rs\ta\ncrates/a/src/a.rs\tb\n\
+             crates/a/src/a.rs\tc\ncrates/a/src/b.rs\t  \ncrates/a/src/a.rs\td\te\n",
         );
         tree.insert("ci/coverage.py", "");
         tree.insert("crates/a/src/a.rs", "");
         tree.insert("crates/a/src/b.rs", "");
-        let lines: Vec<usize> = check(&tree).iter().map(|finding| finding.line).collect();
-        assert_eq!(lines, [1, 3, 4, 5]);
+        let said: Vec<(usize, String)> = check(&tree)
+            .into_iter()
+            .map(|finding| (finding.line, finding.message))
+            .collect();
+        assert_eq!(
+            said.iter().map(|(line, _)| *line).collect::<Vec<_>>(),
+            [3, 5, 6, 7, 8]
+        );
+        // A row of a reason of blanks, and one of a column more, are no
+        // rows of the list's two columns: each said as the reader says it.
+        assert_eq!(
+            said[3].1,
+            "has the column `why` empty: every row writes every column"
+        );
+        assert_eq!(said[4].1, "has more columns than its 2, from `e` on");
     }
 
     proptest! {

@@ -99,7 +99,7 @@ fn asked_and_recorded(
     let enrolled = enrolling::told(asked.building.keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = crate::program::shipped_program(asked.testd, atomos_programs::TESTD.name)?;
-    let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
+    let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours)?);
     let (disturbing, restarting) = Disturbance::measurable(every, asked.measured.is_some());
     let ((left, left_ids), unbroken) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);

@@ -239,6 +239,8 @@ atomos-settings = { workspace = true }
 # past the page cache and alone, its data and holes, a named pipe, the
 # effective IDs (decision 0125).
 atomos-syscall = { workspace = true }
+# And beneath it the process's own calls, and the user's cache directory
+# by the one reading of the XDG base directories (`xdg`, roadmap M0.296).
 atomos-syscall-process = { workspace = true }
 # The image a test boots, made from the image that ships with the test
 # fitting declared once (Q-184).
@@ -335,6 +337,11 @@ atomos-statistics = { workspace = true }
 # blesses them, the one reading of `ATOMOS_BLESS` (§5d rule 32): a
 # development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The tables the tests read -- the fixtures built without an administrator,
+# the desktop's memory budgets, the command line's gaps list -- by the one
+# reader of tab-separated values, each table's columns declared once
+# (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # The compositor's bounds the desktop's acceptance holds hostile clients
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).

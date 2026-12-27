@@ -23,6 +23,10 @@
 //! `atomos_journal::per_connection`'s). It is here, beside [`said`], so
 //! that every crate whose error a connection's end is -- a protocol's
 //! reader beneath the journal's crate too -- says it of its own type.
+//!
+//! A JSON document that does not parse is said the one way too, by the
+//! kind of its fault (`json::fault`), behind the feature `serde_json`,
+//! which the crates that read JSON ask for.
 
 #![forbid(unsafe_code)]
 
@@ -71,6 +75,9 @@ pub trait Sided: std::error::Error {
     /// On whose side.
     fn side(&self) -> Side;
 }
+
+#[cfg(feature = "serde_json")]
+pub mod json;
 
 /// An error and every cause under it, as one line: for the places an error
 /// stops being an error and becomes text -- a line for the journal, a

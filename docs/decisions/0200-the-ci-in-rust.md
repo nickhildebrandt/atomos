@@ -59,15 +59,17 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
-| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written, and FNV-1a | `thiserror` |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23) | `libc`, `bitflags`, `thiserror` |
-| `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller | nothing |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places, `xdg` (amendment of 2026-12-26) | `libc`, `bitflags`, `thiserror` |
+| `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; and, behind its feature `serde_json`, what kind a JSON parser's fault is (amendment of 2026-12-26) | nothing by default; `serde_json` by its feature |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-dns` | DNS's wire format and a host name's text, read once: the machine's host name, which a machine's key is made of ([decision 0271](0271-dns-s-wire-format-read-once.md)) | `thiserror` |
+| `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
+| `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
@@ -640,3 +642,53 @@ slot, the admin building a tree it does not own) and letting QA's lines
 install from their own pin were weighed and not taken: such a change of
 the grammar is rare, the refusal is said, and the admin never builds a
 tree it does not own.
+
+## Amendment of 2026-12-26: what both need, written once in a leaf beneath both (M0.296, block sharedleaves)
+
+The owner's "no separate worlds, shared code" (D-20261224-0250) as a
+rule, now CONTRIBUTING §5a's "What the driver and the product both
+need": a function both the driver and the product need lives in a leaf
+this decision names, never twice. This decision forbade the driver to
+link the product and moved three functions into leaves itself, but
+stated no rule for what came later, and every block since that needed
+a row reader, a date, a cache directory or a JSON parser's fault in the
+driver wrote its own (QA's audit of the CI's duplicates, findings 7 and
+9 to 17; the study cioneworld, R2 and D1 to D6). The copies go, onto
+four leaves:
+
+- **`atomos-tsv`**, a new leaf on `thiserror` alone: every table of
+  tab-separated values the driver, the rules and the product read --
+  a form its reader declares once, by name and in order, each row read
+  into the reader's own row type and refused at its line, written by
+  the same form; and the repository's lists' declaration and rows
+  (CONTRIBUTING §10), moved out of `atomos-conformance`, which reads
+  them with it.
+- **`atomos-syscall-process`** gains `xdg`, the XDG Base Directory
+  places (the cache's and the state's): an absolute `XDG_*_HOME`, else
+  under an absolute `HOME`, else refused. The driver's hardware
+  captures and trend leave `$XDG_STATE_HOME/atomos/`, atomos's own
+  state, for the driver's own `atomos-ci/`, where its history is.
+- **`atomos-error`** gains, behind its feature `serde_json`, the one
+  saying of what kind a JSON parser's fault is; it stays a leaf of
+  nothing by default.
+- **`atomos-crc`**, a leaf on nothing, the one CRC-32's, holds the one
+  FNV-1a now, with its 128 bits beside its 64, moved out of
+  `atomos-cargo`, which hashes the resolved features' inputs with it:
+  so that a service of the product (the USB service's device marks, the
+  cache's root files) names a thing by it without linking a reader of
+  Cargo's files (the owner's one job per crate). 06-checksumleaf names
+  the crate for what it holds. `atomos-ci`'s `deps::metadata` is the
+  one reader of `cargo metadata`. The calendar is `jiff`'s, the workspace's one library of
+  time: the engine's `moment` and the driver's hardware records compute
+  no date by hand any more; the driver's release provenance and the
+  product's other hand calendars are 30-httpsread's to move (its r64
+  addendum).
+
+Not taken here: **SHA-256 in the driver.** The study's way -- a digest
+over `atomos-openssl` the driver links -- makes a second dependent of
+OpenSSL's binding, which [decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)
+§5 (the owner's) and its rule C-CRYPTO-1 refuse; linking
+`atomos-cryptography` instead is what this decision took out of the
+driver. The driver's `sha256sum`, coreutils' program as `ci/tools.tsv`
+lists it, stays until the owner rules (the block's report, its question
+1); no crate of SHA-2 of the driver's own is in the lock.

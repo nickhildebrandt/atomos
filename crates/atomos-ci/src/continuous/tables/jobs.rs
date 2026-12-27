@@ -11,9 +11,7 @@
 //! `-`, none; the revision it ran; what it did; when its newest run ended,
 //! or `-`; and why that run is or is not good.
 
-use std::fmt;
-
-use super::{Misread, Second, revision, rows, time};
+use super::{Misread, Second, line, revision, rows, time};
 
 /// The table's path in the repository.
 pub const PATH: &str = "ci/continuous-jobs.tsv";
@@ -55,12 +53,6 @@ impl Job {
     }
 }
 
-impl fmt::Display for Job {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.word())
-    }
-}
-
 /// A job's last good run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Good {
@@ -87,8 +79,11 @@ pub struct State {
 
 impl State {
     /// The row as a line of the table, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a column no row may hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
         let (good, run, done) = self.good.as_ref().map_or_else(
             || ("-".to_owned(), "-", "-"),
             |good| {
@@ -99,27 +94,40 @@ impl State {
                 )
             },
         );
-        format!(
-            "{}\t{good}\t{run}\t{done}\t{}\t{}\n",
-            self.job,
-            self.newest
-                .map_or_else(|| "-".to_owned(), |newest| newest.to_string()),
-            self.why
+        line(
+            &JOBS_FORM,
+            [
+                self.job.word(),
+                &good,
+                run,
+                done,
+                &self
+                    .newest
+                    .map_or_else(|| "-".to_owned(), |newest| newest.to_string()),
+                &self.why,
+            ],
         )
     }
 }
 
+/// The columns of a row, as [`HEADER`] declares them.
+const JOBS_FORM: atomos_tsv::Form<6> =
+    atomos_tsv::Form::new(["job", "good", "revision", "done", "newest", "why"]);
+
 /// The table `states` make: its header, then each job's row, in the
 /// order of [`Job::ALL`].
-#[must_use]
-pub fn write(states: &[State]) -> String {
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a row's column no row may hold.
+pub fn write(states: &[State]) -> Result<String, atomos_tsv::Unwritable> {
     let mut sorted = states.to_vec();
     sorted.sort_by_key(|state| state.job);
     let mut text = HEADER.to_owned();
     for state in &sorted {
-        text.push_str(&state.line());
+        text.push_str(&state.line()?);
     }
-    text
+    Ok(text)
 }
 
 /// The rows the table `text` holds.
@@ -133,7 +141,7 @@ pub fn write(states: &[State]) -> String {
 /// its form.
 pub fn read(text: &str) -> Result<Vec<State>, Misread> {
     let mut states = Vec::new();
-    for (line, [job, good, run, done, newest, why]) in rows::<6>(text)? {
+    for (line, [job, good, run, done, newest, why]) in rows(&JOBS_FORM, text)? {
         let wrong = |why: &str| Misread {
             line,
             why: why.to_owned(),
@@ -208,9 +216,16 @@ mod tests {
                 why: "the results hold no campaign".to_owned(),
             },
         ];
-        let text = write(&states);
+        let text = write(&states).expect("written");
         assert!(text.starts_with(HEADER));
         assert!(text.contains("\nfuzzing\t-\t-\t-\t-\tthe results hold no campaign\n"));
+        // A row no line may hold is refused, never written.
+        let mut tabbed = states[1].clone();
+        tabbed.why = "a\tb".to_owned();
+        assert_eq!(
+            write(&[tabbed]),
+            Err(atomos_tsv::Unwritable::Separator("why"))
+        );
         assert!(text.ends_with(
             "mutation\t2026-12-13T04:38:00Z\t669a2bc2\tshard 27\t2026-12-22T09:21:00Z\tits baseline failed: Failure\n"
         ));
@@ -334,7 +349,7 @@ mod tests {
             newest: Some(instant("2026-12-22T09:21:00.999999999Z")),
             why: "its baseline failed".to_owned(),
         };
-        let text = write(std::slice::from_ref(&state));
+        let text = write(std::slice::from_ref(&state)).expect("written");
         assert!(text.ends_with(&row("2026-12-09T06:06:29Z", "2026-12-22T09:21:00Z")));
         assert_eq!(read(&text), Ok(vec![state]));
     }
@@ -413,7 +428,7 @@ mod tests {
             match read(&text) {
                 Ok(mut states) => {
                     prop_assert!(!fractions, "a fraction read: {}", text);
-                    let again = read(&write(&states));
+                    let again = read(&write(&states).expect("written"));
                     states.sort_by_key(|state| state.job);
                     prop_assert_eq!(again, Ok(states));
                 }

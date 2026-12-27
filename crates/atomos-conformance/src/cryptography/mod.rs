@@ -70,6 +70,8 @@ mod words;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 
+use atomos_tsv::{Fields, Form, Undeclared, list};
+
 use self::words::{Scopes, Words, exposures, namings, scopes};
 use crate::Tree;
 
@@ -477,72 +479,82 @@ fn members(graph: &Graph) -> Result<Vec<(&str, &str)>, Unread> {
         .collect()
 }
 
-/// A row of a table: its fields, and its line from one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Row {
-    fields: Vec<String>,
-    /// The keys of the debt's and the grant's columns it carries.
-    marks: BTreeSet<String>,
-    line: usize,
+/// The form of [`CRATES`]: each package that does cryptography, its kind,
+/// and why.
+const CRATES_FORM: Form<3> = Form::new(["crate", "kind", "why"]);
+
+/// The columns of [`DEPENDENTS`], as its header declares them: read by the
+/// lists' reader, for a row that admits a breach carries a debt's or a
+/// grant's columns before its why (§10).
+const DEPENDENTS_COLUMNS: [&str; 5] = ["kind", "subject", "scope", "ends", "why"];
+
+/// What the audit says of the table at `path` whose header does not
+/// declare the columns it reads.
+fn undeclared(path: &str, undeclared: &Undeclared) -> Unread {
+    Unread(format!("{path} {}", atomos_error::said(undeclared)))
 }
 
-/// The keys of a debt's and a grant's columns, which the lists' rules read
-/// (§10) and a row of the audit's tables may carry beside its fields.
-const MARKS: [&str; 3] = ["until", "row", "granted"];
+/// What the audit says of the line `line` of the table at `path`, which
+/// is no row of its form: `width` columns, the one `which` of `kinds`.
+fn unformed(path: &str, line: usize, width: usize, which: &str, kinds: &[&str]) -> Unread {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    Unread(format!(
+        "{name}:{line}: a row is {width} fields apart by tabs, the {which} one of {}",
+        kinds.join(", ")
+    ))
+}
 
-/// The rows of the table at `path`, `text`: each `width` fields apart by
-/// tabs, none empty, the one at `kind_at` of `kinds`, beside a debt's or a
-/// grant's columns ([`MARKS`]), which are set apart; blank lines and those
-/// beginning with `#` are none.
+/// The rows of [`CRATES`], `text`, by [`CRATES_FORM`]: each package's name
+/// and kind, of [`CRATE_KINDS`], and its line.
 ///
 /// # Errors
 ///
-/// [`Unread`] for a row of another form, naming its line.
-fn table(
-    path: &str,
-    text: &str,
-    width: usize,
-    kind_at: usize,
-    kinds: &[&str],
-) -> Result<Vec<Row>, Unread> {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    let mut found = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut marks = BTreeSet::new();
-        let mut fields = Vec::new();
-        for field in line.split('\t') {
-            match MARKS.into_iter().find(|key| {
-                field
-                    .strip_prefix(key)
-                    .is_some_and(|rest| rest.starts_with(": "))
-            }) {
-                Some(key) => {
-                    marks.insert(key.to_owned());
-                }
-                None => fields.push(field.to_owned()),
+/// [`Unread`] for a header that does not declare the form, or the first
+/// line that is no row of it.
+fn crates(text: &str) -> Result<Vec<(String, String, usize)>, Unread> {
+    CRATES_FORM
+        .declared(text)
+        .map_err(|wrong| undeclared(CRATES, &wrong))?;
+    CRATES_FORM
+        .rows(text)
+        .map(|row| {
+            let wrong_at = |line| unformed(CRATES, line, 3, "second", CRATE_KINDS);
+            let Fields {
+                line,
+                values: [name, kind, _why],
+            } = row.map_err(|refused| wrong_at(refused.line))?;
+            if !CRATE_KINDS.contains(&kind) {
+                return Err(wrong_at(line));
             }
-        }
-        if fields.len() != width
-            || !kinds.contains(&fields[kind_at].as_str())
-            || fields.iter().any(String::is_empty)
-        {
-            return Err(Unread(format!(
-                "{name}:{}: a row is {width} fields apart by tabs, the {} one of {}",
-                index + 1,
-                if kind_at == 0 { "first" } else { "second" },
-                kinds.join(", ")
-            )));
-        }
-        found.push(Row {
-            fields,
-            marks,
-            line: index + 1,
-        });
+            Ok((name.to_owned(), kind.to_owned(), line))
+        })
+        .collect()
+}
+
+/// The rows of [`DEPENDENTS`], `text`, read by the lists' reader against
+/// [`DEPENDENTS_COLUMNS`], each of a kind of [`ROW_KINDS`].
+///
+/// # Errors
+///
+/// [`Unread`] for a header that does not declare the columns, or the first
+/// line that is no row of them.
+fn dependents(text: &str) -> Result<Vec<list::Row>, Unread> {
+    let declaration = list::declaration(text, &DEPENDENTS_COLUMNS)
+        .map_err(|wrong| undeclared(DEPENDENTS, &wrong))?;
+    let (rows, misread) = list::rows(text, &declaration);
+    let first_wrong = misread
+        .iter()
+        .map(|(line, _)| *line)
+        .chain(
+            rows.iter()
+                .filter(|row| !ROW_KINDS.contains(&row.first.as_str()))
+                .map(|row| row.line),
+        )
+        .min();
+    match first_wrong {
+        Some(line) => Err(unformed(DEPENDENTS, line, 5, "first", ROW_KINDS)),
+        None => Ok(rows),
     }
-    Ok(found)
 }
 
 /// The standing exceptions the policy's `source` defines, as its lists
@@ -692,8 +704,11 @@ struct Entry {
     kind: String,
     subject: String,
     ends: String,
-    /// The keys of the debt's and the grant's columns it carries.
-    marks: BTreeSet<String>,
+    /// Whether it carries a debt's two columns, its last day and the
+    /// roadmap row that ends it.
+    debt: bool,
+    /// Whether it carries a grant's column.
+    granted: bool,
     line: usize,
 }
 
@@ -754,8 +769,8 @@ impl Audit {
                     ))
                 })
         };
-        let crate_rows = table(CRATES, &text(CRATES)?, 3, 1, CRATE_KINDS)?;
-        let rows = table(DEPENDENTS, &text(DEPENDENTS)?, 5, 0, ROW_KINDS)?;
+        let crate_rows = crates(&text(CRATES)?)?;
+        let rows = dependents(&text(DEPENDENTS)?)?;
         let standing = exceptions(&text(EXCEPTIONS)?);
         let mut audit = Self {
             said: Vec::new(),
@@ -769,30 +784,23 @@ impl Audit {
             own: BTreeSet::new(),
             workspaces: Vec::new(),
         };
-        for Row { fields, line, .. } in crate_rows {
-            let name = fields[0].clone();
+        for (name, kind, line) in crate_rows {
             if audit.kinds.contains_key(&name) {
                 audit.said.push(Said::at(
                     format!("{CRATES}:{line}"),
                     format!("{name} is listed twice"),
                 ));
             }
-            audit.kinds.insert(name.clone(), fields[1].clone());
+            audit.kinds.insert(name.clone(), kind);
             audit.crate_rows.push((name, line));
         }
-        for Row {
-            fields,
-            marks,
-            line,
-        } in rows
-        {
-            // Five fields each, as the table's reading holds.
-            let (kind, subject, scope, ends) = (
-                fields[0].clone(),
-                fields[1].clone(),
-                fields[2].clone(),
-                fields[3].clone(),
-            );
+        for row in rows {
+            // Four named columns each, as the header the reading holds
+            // declares.
+            let mut named = row.named();
+            let mut next = || named.next().unwrap_or_default().to_owned();
+            let (kind, subject, scope, ends) = (next(), next(), next(), next());
+            let line = row.line;
             let place = format!("{DEPENDENTS}:{line}");
             let key = (kind.clone(), subject.clone());
             if audit.by_subject.contains_key(&key) {
@@ -824,7 +832,8 @@ impl Audit {
                 kind,
                 subject,
                 ends,
-                marks,
+                debt: row.until.is_some() && row.ended_by.is_some(),
+                granted: row.granted.is_some(),
                 line,
             });
         }
@@ -1080,8 +1089,7 @@ impl Audit {
                 continue;
             }
             let place = format!("{DEPENDENTS}:{}", entry.line);
-            let marked = |key: &str| entry.marks.contains(key);
-            if entry.ends.starts_with("phase 2, item") && !(marked("until") && marked("row")) {
+            if entry.ends.starts_with("phase 2, item") && !entry.debt {
                 said.push(Said::at(
                     place,
                     format!(
@@ -1091,7 +1099,7 @@ impl Audit {
                         entry.subject, entry.ends
                     ),
                 ));
-            } else if entry.ends.starts_with("EX-") && !marked("granted") {
+            } else if entry.ends.starts_with("EX-") && !entry.granted {
                 said.push(Said::at(
                     place,
                     format!(
@@ -1296,6 +1304,12 @@ mod tests {
     };
     use crate::Tree;
 
+    /// The header of [`CRATES`], as the list writes it.
+    const CRATES_HEADER: &str = "# kind: data\n# columns:\tcrate\tkind\twhy\n";
+
+    /// The header of [`DEPENDENTS`], as the list writes it.
+    const DEPENDENTS_HEADER: &str = "# kind: data\n# columns:\tkind\tsubject\tscope\tends\twhy\n";
+
     /// A package of a scenario: its name, categories and `links`.
     type Described = (&'static str, &'static [&'static str], Option<&'static str>);
 
@@ -1388,9 +1402,12 @@ mod tests {
         }
         tree.insert(EXCEPTIONS, "Self::Ex7 => \"EX-7\",\n");
         tree.insert("crates/atomos-cryptography/src/lib.rs", scenario.policy);
-        let table = |rows: &[&str]| rows.iter().flat_map(|row| [*row, "\n"]).collect::<String>();
-        tree.insert(CRATES, table(scenario.crates));
-        tree.insert(DEPENDENTS, table(scenario.rows));
+        let table = |header: &str, rows: &[&str]| {
+            rows.iter()
+                .fold(header.to_owned(), |text, row| text + *row + "\n")
+        };
+        tree.insert(CRATES, table(CRATES_HEADER, scenario.crates));
+        tree.insert(DEPENDENTS, table(DEPENDENTS_HEADER, scenario.rows));
         let mut packages = vec![
             described(("atomos-x", &[], None), "crates/atomos-x"),
             described((POLICY, &[], None), "crates/atomos-cryptography"),
@@ -1500,7 +1517,7 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Ok(&[
-                "crates/atomos-x/src/lib.rs:1: is code, wider than its row's test (ci/cryptography-dependents.tsv:2)",
+                "crates/atomos-x/src/lib.rs:1: is code, wider than its row's test (ci/cryptography-dependents.tsv:4)",
             ]),
         },
         Scenario {
@@ -1513,7 +1530,7 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Ok(&[
-                "atomos-x/openssl: is normal, wider than its row's dev (ci/cryptography-dependents.tsv:1)",
+                "atomos-x/openssl: is normal, wider than its row's dev (ci/cryptography-dependents.tsv:3)",
             ]),
         },
         Scenario {
@@ -1570,8 +1587,8 @@ mod tests {
             ],
             fuzz: None,
             said: Ok(&[
-                "ci/cryptography-dependents.tsv:1: atomos-x/openssl admits a breach of the one cryptography crate, which phase 2, item 4 ends: it is a debt -- write `until: <YYYY-MM-DD>` and `row: M<milestone>.<item>`, the roadmap row that ends it, before its why (\u{a7}10, C-LISTS-1)",
-                "ci/cryptography-dependents.tsv:2: crates/atomos-x/src/lib.rs stands by EX-7, a standing exception: it is the owner's grant -- write `granted: Q-<n>`, the settled question, before its why (\u{a7}10, C-LISTS-1)",
+                "ci/cryptography-dependents.tsv:3: atomos-x/openssl admits a breach of the one cryptography crate, which phase 2, item 4 ends: it is a debt -- write `until: <YYYY-MM-DD>` and `row: M<milestone>.<item>`, the roadmap row that ends it, before its why (\u{a7}10, C-LISTS-1)",
+                "ci/cryptography-dependents.tsv:4: crates/atomos-x/src/lib.rs stands by EX-7, a standing exception: it is the owner's grant -- write `granted: Q-<n>`, the settled question, before its why (\u{a7}10, C-LISTS-1)",
             ]),
         },
         Scenario {
@@ -1598,7 +1615,7 @@ mod tests {
             edges: &[("atomos-x", "openssl", "openssl", None)],
             packages: &[],
             fuzz: None,
-            said: Ok(&["ci/cryptography-dependents.tsv:1: phase 2 has no item 40"]),
+            said: Ok(&["ci/cryptography-dependents.tsv:3: phase 2 has no item 40"]),
         },
         Scenario {
             name: "every naming listed in its scope passes",
@@ -1664,23 +1681,23 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Ok(&[
-                "ci/cryptography-crates.tsv:4: openssl is listed twice",
-                "ci/cryptography-dependents.tsv:1: phase 2 has no item 30",
-                "ci/cryptography-dependents.tsv:2: atomos-x/openssl is listed twice",
-                "ci/cryptography-dependents.tsv:3: normal is no scope of a file row: test, code, public",
-                "ci/cryptography-dependents.tsv:3: EX-9 is no standing exception of policy.rs's",
-                "ci/cryptography-dependents.tsv:4: `test` ends test code alone, and the row admits code",
-                "ci/cryptography-dependents.tsv:5: \"it's\" is no end: a phase-2 item, EX-n, test, audit or non-security",
-                "ci/cryptography-dependents.tsv:6: EX-7b is no standing exception of policy.rs's",
-                "ci/cryptography-dependents.tsv:9: 'say \"no\"\\\\' is no end: a phase-2 item, EX-n, test, audit or non-security",
-                "ci/cryptography-dependents.tsv:3: the file crates/atomos-x/src/a.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:4: the file crates/atomos-x/src/b.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:5: the file crates/atomos-x/src/c.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:6: the file crates/atomos-x/src/d.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:7: the dependency atomos-x/gone names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:8: the file crates/atomos-x/src/e.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-dependents.tsv:9: the file crates/atomos-x/src/f.rs names cryptography no more: strike the row (the list only shrinks)",
-                "ci/cryptography-crates.tsv:5: ring is in neither lock, or does no cryptography: strike the row",
+                "ci/cryptography-crates.tsv:6: openssl is listed twice",
+                "ci/cryptography-dependents.tsv:3: phase 2 has no item 30",
+                "ci/cryptography-dependents.tsv:4: atomos-x/openssl is listed twice",
+                "ci/cryptography-dependents.tsv:5: normal is no scope of a file row: test, code, public",
+                "ci/cryptography-dependents.tsv:5: EX-9 is no standing exception of policy.rs's",
+                "ci/cryptography-dependents.tsv:6: `test` ends test code alone, and the row admits code",
+                "ci/cryptography-dependents.tsv:7: \"it's\" is no end: a phase-2 item, EX-n, test, audit or non-security",
+                "ci/cryptography-dependents.tsv:8: EX-7b is no standing exception of policy.rs's",
+                "ci/cryptography-dependents.tsv:11: 'say \"no\"\\\\' is no end: a phase-2 item, EX-n, test, audit or non-security",
+                "ci/cryptography-dependents.tsv:5: the file crates/atomos-x/src/a.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:6: the file crates/atomos-x/src/b.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:7: the file crates/atomos-x/src/c.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:8: the file crates/atomos-x/src/d.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:9: the dependency atomos-x/gone names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:10: the file crates/atomos-x/src/e.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-dependents.tsv:11: the file crates/atomos-x/src/f.rs names cryptography no more: strike the row (the list only shrinks)",
+                "ci/cryptography-crates.tsv:7: ring is in neither lock, or does no cryptography: strike the row",
             ]),
         },
         Scenario {
@@ -1693,7 +1710,7 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Err(
-                "cryptography-crates.tsv:1: a row is 3 fields apart by tabs, the second one of policy, legacy, memory, non-security",
+                "cryptography-crates.tsv:3: a row is 3 fields apart by tabs, the second one of policy, legacy, memory, non-security",
             ),
         },
         Scenario {
@@ -1706,7 +1723,7 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Err(
-                "cryptography-dependents.tsv:1: a row is 5 fields apart by tabs, the first one of dependency, file",
+                "cryptography-dependents.tsv:3: a row is 5 fields apart by tabs, the first one of dependency, file",
             ),
         },
         Scenario {
@@ -1763,7 +1780,7 @@ mod tests {
             packages: &[],
             fuzz: None,
             said: Ok(&[
-                "crates/atomos-x/src/lib.rs:2: is public, wider than its row's code (ci/cryptography-dependents.tsv:2)",
+                "crates/atomos-x/src/lib.rs:2: is public, wider than its row's code (ci/cryptography-dependents.tsv:4)",
             ]),
         },
     ];
@@ -1860,7 +1877,7 @@ mod tests {
         assert_eq!(
             audited(&unscoped).expect("read"),
             [
-                "ci/cryptography-dependents.tsv:2: wide is no scope of a file row: test, code, public"
+                "ci/cryptography-dependents.tsv:4: wide is no scope of a file row: test, code, public"
             ]
         );
     }
@@ -1878,8 +1895,8 @@ mod tests {
                 "{CRATES} is not in the index, and the audit reads it"
             )))
         );
-        tree.insert(CRATES, "");
-        tree.insert(DEPENDENTS, "");
+        tree.insert(CRATES, CRATES_HEADER);
+        tree.insert(DEPENDENTS, DEPENDENTS_HEADER);
         assert_eq!(
             Audit::read(&tree, &[]).map(|_| ()),
             Err(Unread(format!(
@@ -1925,6 +1942,62 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-6087. Technique: partition over the two tables'
+    /// headers, a row's kind and a grant's column's place -- a header that
+    /// declares other columns, a crate of no kind the audit knows, a header
+    /// that declares none, a grant's column after the why.
+    /// Oracle: specification (CONTRIBUTING §10: a list declares its columns
+    /// in its header, and a debt's and a grant's columns stand before its
+    /// why).
+    #[test]
+    fn a_table_of_other_columns_than_the_audit_reads_stops_it_saying_which() {
+        let mut tree = Tree::new();
+        tree.insert(EXCEPTIONS, "");
+        tree.insert(CRATES, "# kind: data\n# columns:\tpackage\tkind\twhy\n");
+        tree.insert(DEPENDENTS, DEPENDENTS_HEADER);
+        assert_eq!(
+            Audit::read(&tree, &[]).map(|_| ()),
+            Err(Unread(format!(
+                "{CRATES} declares the columns `package kind why`, where its reader reads `crate \
+                 kind why`"
+            )))
+        );
+        tree.insert(CRATES, format!("{CRATES_HEADER}openssl\tcipher\tO\n"));
+        assert_eq!(
+            Audit::read(&tree, &[]).map(|_| ()),
+            Err(Unread(
+                "cryptography-crates.tsv:3: a row is 3 fields apart by tabs, the second one of \
+                 policy, legacy, memory, non-security"
+                    .to_owned()
+            ))
+        );
+        tree.insert(CRATES, CRATES_HEADER);
+        tree.insert(DEPENDENTS, "dependency\tatomos-x/openssl\tdev\ttest\twhy\n");
+        let said = Audit::read(&tree, &[])
+            .map(|_| ())
+            .expect_err("a table without its header");
+        assert!(
+            said.0
+                .starts_with(&format!("{DEPENDENTS} line 0 declares no kind:")),
+            "{}",
+            said.0
+        );
+        tree.insert(
+            DEPENDENTS,
+            format!(
+                "{DEPENDENTS_HEADER}dependency\tatomos-x/openssl\tdev\ttest\twhy\tgranted: Q-1\n"
+            ),
+        );
+        assert_eq!(
+            Audit::read(&tree, &[]).map(|_| ()),
+            Err(Unread(
+                "cryptography-dependents.tsv:3: a row is 5 fields apart by tabs, the first one of \
+                 dependency, file"
+                    .to_owned()
+            ))
+        );
+    }
+
     /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification.
     /// The audit asks for the directory of every member that depends on
     /// cryptography and for the policy's `src/`, each once, and for every
@@ -1933,8 +2006,8 @@ mod tests {
     #[test]
     fn the_audit_asks_for_the_members_directories_and_the_policy_s_source() {
         let mut tree = Tree::new();
-        tree.insert(CRATES, "openssl\tpolicy\tO\n");
-        tree.insert(DEPENDENTS, "");
+        tree.insert(CRATES, format!("{CRATES_HEADER}openssl\tpolicy\tO\n"));
+        tree.insert(DEPENDENTS, DEPENDENTS_HEADER);
         tree.insert(EXCEPTIONS, "");
         let packages = vec![
             Package {

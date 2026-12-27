@@ -119,6 +119,15 @@ pub enum Error {
         /// What is wrong with it.
         why: String,
     },
+    /// A table's header does not declare the columns its rows are read by.
+    #[error("{file} does not declare the columns its rows are read by")]
+    Columns {
+        /// The table.
+        file: String,
+        /// What it declares instead.
+        #[source]
+        source: atomos_tsv::Undeclared,
+    },
     /// cargo audit wrote no report.
     #[error("{} is empty: cargo audit wrote no report (its error is above)", path.display())]
     NoReport {
@@ -553,20 +562,16 @@ pub fn locked(root: &Path) -> Result<String, Error> {
 /// # Errors
 ///
 /// A row of any other shape than the table's, or a second row for the same
-/// advisory and crate: a row that says nothing checkable clears nothing.
+/// advisory and crate: a row that says nothing checkable clears nothing;
+/// and a header that does not declare the table's columns.
 pub fn exemptions(text: &str) -> Result<Exemptions, Error> {
     let mut rows = Exemptions::new();
     for line in records(text) {
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [advisory, directory, read, way, upstream, ours, reason] = fields[..] else {
-            return Err(malformed(
-                EXEMPTIONS,
-                line,
-                format!("has {} fields, not 7", fields.len()),
-            ));
-        };
+        let [advisory, directory, read, way, upstream, ours, reason] = EXEMPTIONS_FORM
+            .row(line)
+            .map_err(|misfit| malformed(EXEMPTIONS, line, atomos_error::said(&misfit)))?;
         let way = match way {
-            "taken" if !upstream.is_empty() && is_commit(ours) => Way::Taken,
+            "taken" if is_commit(ours) => Way::Taken,
             "taken" => {
                 return Err(malformed(
                     EXEMPTIONS,
@@ -596,8 +601,6 @@ pub fn exemptions(text: &str) -> Result<Exemptions, Error> {
             Some(format!("names {advisory:?}, no advisory's identifier"))
         } else if !is_date(read) {
             Some(format!("dates it {read:?}, no date"))
-        } else if reason.trim().is_empty() {
-            Some("gives no reason".to_owned())
         } else {
             None
         };
@@ -625,8 +628,19 @@ pub fn exemptions(text: &str) -> Result<Exemptions, Error> {
             },
         );
     }
+    EXEMPTIONS_FORM
+        .declared(text)
+        .map_err(|undeclared| Error::Columns {
+            file: EXEMPTIONS.to_owned(),
+            source: undeclared,
+        })?;
     Ok(rows)
 }
+
+/// The columns of a row of [`EXEMPTIONS`], as its header declares them.
+const EXEMPTIONS_FORM: atomos_tsv::Form<7> = atomos_tsv::Form::new([
+    "advisory", "crate", "read", "kind", "upstream", "commit", "why",
+]);
 
 /// cargo audit's JSON report, `text`, read from `path`.
 ///
@@ -1132,7 +1146,11 @@ mod tests {
                     "ci/adopted/upstream.sha256",
                     &format!("{}  src/a.rs\n", digest('1')),
                 ),
-                ("ci/adopted-advisories.tsv", "# advisory, directory, ...\n"),
+                (
+                    "ci/adopted-advisories.tsv",
+                    "# advisory, directory, ...\n# kind: data\n\
+                     # columns:\tadvisory\tcrate\tread\tkind\tupstream\tcommit\twhy\n",
+                ),
             ],
         );
     }
@@ -1401,12 +1419,15 @@ mod tests {
 
         const TAKEN: &str = "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\tabc1234\tthe length checked as 1.0.1 does";
         const ABSENT: &str = "GHSA-ab12-cd34-ef56\tcrates/atomos-a\t2026-12-22\tabsent\tsrc/fs/xattr.rs\t-\tthe trim left extended attributes out";
+        /// The table's header, which declares its columns.
+        const HEADER: &str =
+            "# kind: data\n# columns:\tadvisory\tcrate\tread\tkind\tupstream\tcommit\twhy\n";
 
         /// A row that says how an advisory was read, in either way, is read
         /// whole; comments and empty lines say nothing.
         #[test]
         fn a_row_of_either_way_is_read_whole() {
-            let rows = exemptions(&format!("# the table's comment\n\n{TAKEN}\n{ABSENT}\nCVE-2026-12345\tcrates/atomos-b\t2026-12-22\ttaken\tabcdef0\t0123456789abcdef0123456789abcdef01234567\ta reason\n"))
+            let rows = exemptions(&format!("# the table's comment\n{HEADER}\n{TAKEN}\n{ABSENT}\nCVE-2026-12345\tcrates/atomos-b\t2026-12-22\ttaken\tabcdef0\t0123456789abcdef0123456789abcdef01234567\ta reason\n"))
                 .expect("read");
             assert_eq!(rows.len(), 3);
             assert_eq!(
@@ -1439,11 +1460,11 @@ mod tests {
             let cases = [
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\tabc1234",
-                    "has 6 fields, not 7",
+                    "has no column `why`: write it, a tab before it",
                 ),
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t\tabc1234\tr",
-                    "names no upstream release or commit, or no commit of atomos's, for a fix taken over",
+                    "has the column `upstream` empty: every row writes every column",
                 ),
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\tabc123\tr",
@@ -1491,7 +1512,7 @@ mod tests {
                 ),
                 (
                     "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\tabc1234\t  ",
-                    "gives no reason",
+                    "has the column `why` empty: every row writes every column",
                 ),
             ];
             for (line, why) in cases {
@@ -1507,6 +1528,14 @@ mod tests {
                 format!(
                     "ci/adopted-advisories.tsv: {TAKEN:?} is a second row for RUSTSEC-2099-0001 and crates/atomos-a"
                 )
+            );
+            assert_eq!(
+                exemptions(&format!(
+                    "# kind: data\n# columns:\tadvisory\tcrate\twhy\n{TAKEN}\n"
+                ))
+                .expect_err("other columns")
+                .to_string(),
+                "ci/adopted-advisories.tsv does not declare the columns its rows are read by"
             );
         }
     }
@@ -2392,7 +2421,8 @@ mod tests {
                 root,
                 &[(
                     "ci/adopted-advisories.tsv",
-                    "RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\t0123456789abcdef0123456789abcdef01234567\ta reason\n",
+                    "# kind: data\n# columns:\tadvisory\tcrate\tread\tkind\tupstream\tcommit\twhy\n\
+                     RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\t0123456789abcdef0123456789abcdef01234567\ta reason\n",
                 )],
             );
             let report = root.join("report.json");

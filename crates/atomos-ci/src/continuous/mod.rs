@@ -207,6 +207,9 @@ pub enum Failure {
         #[source]
         source: std::io::Error,
     },
+    /// The campaign is no line of the record.
+    #[error("the campaign could not be written as a line of the campaigns' record")]
+    Unrecorded(#[source] atomos_tsv::Unwritable),
     /// The import could not be made.
     #[error("the import could not be made")]
     Import(#[from] import::Error),
@@ -258,14 +261,16 @@ pub fn main(arguments: &[String]) -> ExitCode {
 ///
 /// # Errors
 ///
-/// What the file system answered.
+/// The campaign is no line of the record ([`Campaign::line`]), or what the
+/// file system answered.
 pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
     let path = results.join("fuzzing.tsv");
+    let line = campaign.line().map_err(Failure::Unrecorded)?;
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
-        .and_then(|mut file| file.write_all(campaign.line().as_bytes()))
+        .and_then(|mut file| file.write_all(line.as_bytes()))
         .map_err(|source| Failure::Record { path, source })
 }
 
@@ -368,8 +373,8 @@ mod tests {
     use crate::process::Program;
 
     /// A list of the host's tools every machine has: `/dev/null`.
-    const TOOLS: &str =
-        "# kind\tname\tversion\tstages\twhy\ndevice\t/dev/null\t-\tall\tthe tests' one need\n";
+    const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+                         device\t/dev/null\t-\tall\tthe tests' one need\n";
 
     /// A cargo that builds the one target `edit` as AFL's program: one
     /// that crashes on an input that says `crash`.
@@ -553,6 +558,14 @@ esac
             "{}",
             said(&failure)
         );
+        // A campaign no line may hold is refused, the record as it was.
+        let tabbed = campaign("a\tb", Ended::Failed);
+        assert!(matches!(
+            recorded(directory.path(), &tabbed),
+            Err(Failure::Unrecorded(_))
+        ));
+        let again = std::fs::read_to_string(directory.path().join("fuzzing.tsv")).expect("read");
+        assert_eq!(again, text);
     }
 
     /// Partition: a checkout names its `HEAD` as Git abbreviates it, a

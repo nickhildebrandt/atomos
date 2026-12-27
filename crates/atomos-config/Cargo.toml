@@ -134,11 +134,18 @@ atomos-secret = { workspace = true }
 # is, so that two commands making it at once end with one
 # (`RENAME_NOREPLACE`; decision 0101, "Written whole").
 atomos-syscall = { workspace = true }
+# And beneath it the process's own calls, and the user's state directory
+# the journal key is kept in, by the one reading of the XDG base
+# directories (`xdg`, roadmap M0.296).
 atomos-syscall-process = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The networks file a test image carries, written and read by the one
+# reader of tab-separated values, its columns declared once beside its
+# writer (roadmap M0.296).
+atomos-tsv = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

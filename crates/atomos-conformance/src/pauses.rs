@@ -43,6 +43,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_tsv::list::{self, Misread};
 use syn::visit::Visit;
 
 use crate::day::Day;
@@ -57,6 +58,10 @@ struct Debt {
     id: &'static str,
     /// The list of the debts.
     list: &'static str,
+    /// The list's columns, as its header declares them: read by the lists'
+    /// reader, for a row's count and owner are optional columns and every
+    /// row carries a debt's columns (C-LISTS-1).
+    columns: &'static [&'static str],
     /// What a marked pause's reason begins with.
     mark: &'static str,
     /// How a marked pause's reason is written in a file's text, as rustfmt
@@ -72,6 +77,7 @@ struct Debt {
 const PAUSES: Debt = Debt {
     id: "C-TEST-44",
     list: "ci/pauses.tsv",
+    columns: &["path", "function", "[sites:]", "why"],
     mark: "debt (ci/pauses.tsv): ",
     written: "reason = \"debt (ci/pauses.tsv): ",
     tests: true,
@@ -82,6 +88,7 @@ const PAUSES: Debt = Debt {
 const POLLS: Debt = Debt {
     id: "C-CODE-44",
     list: "ci/polls.tsv",
+    columns: &["path", "function", "[sites:]", "[owner:]", "why"],
     mark: "debt (ci/polls.tsv): ",
     written: "reason = \"debt (ci/polls.tsv): ",
     tests: false,
@@ -310,82 +317,87 @@ fn read_list(
 ) -> BTreeMap<(String, String), Row> {
     let mut rows = BTreeMap::new();
     let text = String::from_utf8_lossy(bytes);
+    let declaration = match list::declaration(&text, debt.columns) {
+        Ok(declaration) => declaration,
+        Err(undeclared) => {
+            findings.push(Finding {
+                path: debt.list.to_owned(),
+                line: 0,
+                column: 0,
+                rule: debt.id,
+                message: atomos_error::said(&undeclared),
+            });
+            return rows;
+        }
+    };
     let form = if debt.tests {
         "<path>, <function>, `sites: <n>`"
     } else {
         "<path>, <function>, `sites: <n>`, `owner: <the work's owner>`"
     };
-    for (index, written) in text.lines().enumerate() {
-        let line = index + 1;
-        if written.is_empty() || written.starts_with('#') {
-            continue;
-        }
-        let mut wrong = |why: &str| {
-            findings.push(Finding {
-                path: debt.list.to_owned(),
-                line,
-                column: 0,
-                rule: debt.id,
-                message: format!(
-                    "{why}: a row is {form}, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` \
-                     and what the pauses wait for, by tabs"
-                ),
-            });
-        };
-        let columns: Vec<&str> = written.split('\t').collect();
-        let (path, function, sites, owner, until, row, reason) =
-            match (debt.tests, columns.as_slice()) {
-                (true, [path, function, sites, until, row, reason]) => {
-                    (path, function, sites, None, until, row, reason)
-                }
-                (false, [path, function, sites, owner, until, row, reason]) => {
-                    (path, function, sites, Some(owner), until, row, reason)
-                }
-                _ => {
-                    wrong("not each column");
-                    continue;
-                }
-            };
-        let Some(sites) = sites
-            .strip_prefix("sites: ")
+    let wrong = |line: usize, why: &str| Finding {
+        path: debt.list.to_owned(),
+        line,
+        column: 0,
+        rule: debt.id,
+        message: format!(
+            "{why}: a row is {form}, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what \
+             the pauses wait for, by tabs"
+        ),
+    };
+    let (written, misread) = list::rows(&text, &declaration);
+    findings.extend(misread.into_iter().map(|(line, why)| match why {
+        Misread::EmptyColumn => wrong(line, "an empty column"),
+        _ => wrong(line, "not each column"),
+    }));
+    for row in written {
+        let Some(sites) = keyed(&row, "sites")
             .filter(|count| count.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|count| count.parse::<usize>().ok())
             .filter(|count| *count > 0)
         else {
-            wrong("no count of pauses");
+            findings.push(wrong(row.line, "no count of pauses"));
             continue;
         };
-        if owner.is_some_and(|owner| {
-            owner
-                .strip_prefix("owner: ")
-                .is_none_or(|name| name.trim().is_empty())
-        }) {
-            wrong("no owner");
+        if !debt.tests && keyed(&row, "owner").is_none() {
+            findings.push(wrong(row.line, "no owner"));
             continue;
         }
-        if until
-            .strip_prefix("until: ")
+        if row
+            .until
+            .as_deref()
             .is_none_or(|day| Day::written(day).is_none())
         {
-            wrong("no last day");
+            findings.push(wrong(row.line, "no last day"));
             continue;
         }
-        if !row.strip_prefix("row: ").is_some_and(roadmap::is_id) {
-            wrong("no roadmap row");
+        if !row.ended_by.as_deref().is_some_and(roadmap::is_id) {
+            findings.push(wrong(row.line, "no roadmap row"));
             continue;
         }
-        if reason.trim().is_empty() || path.is_empty() || function.is_empty() {
-            wrong("an empty column");
-            continue;
-        }
-        let key = ((*path).to_owned(), (*function).to_owned());
+        let function = row.named().nth(1).unwrap_or_default().to_owned();
+        let key = (row.first.clone(), function);
         if rows.contains_key(&key) {
-            wrong("a second row of one function");
+            findings.push(wrong(row.line, "a second row of one function"));
             continue;
         }
-        rows.insert(key, Row { line, sites });
+        rows.insert(
+            key,
+            Row {
+                line: row.line,
+                sites,
+            },
+        );
     }
     rows
+}
+
+/// The value of the optional column `key` that `row` has, written `<key>:
+/// <value>`, where it has it.
+fn keyed<'r>(row: &'r list::Row, key: &str) -> Option<&'r str> {
+    row.keyed
+        .iter()
+        .find_map(|said| said.strip_prefix(key)?.strip_prefix(": "))
 }
 
 /// The pauses of a file marked as a debt of one list, by the function each
@@ -624,7 +636,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", "fn waits() {}\n"),
             ],
@@ -635,7 +647,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -646,7 +658,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\tother\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\tother\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -657,7 +669,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-02-30\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-02-30\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -668,7 +680,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: 0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: 0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -679,7 +691,18 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\n",
+                ),
+                ("crates/a/tests/t.rs", ONE_MARKED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    "ci/pauses.tsv",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\twhy\ncrates/a/tests/t.rs\twaits\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -707,7 +730,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 0\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 0\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -718,7 +741,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: +1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: +1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -729,7 +752,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\t \n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\t \n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -740,7 +763,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
@@ -751,7 +774,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -773,7 +796,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -787,7 +810,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\twaits\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\twaits\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -801,7 +824,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\tS::run\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\tS::run\tsites: 2\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -815,7 +838,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/src/lib.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 ("crates/a/src/lib.rs", ONE_MARKED),
             ],
@@ -828,7 +851,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\tS::waits\tsites: 2\tuntil: 2028-02-29\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\tS::waits\tsites: 2\tuntil: 2028-02-29\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -857,7 +880,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\tWaits::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\t<S as Waits>::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\tS::outer::inner\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\tWaits::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\t<S as Waits>::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a/tests/t.rs\tS::outer::inner\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",
@@ -872,7 +895,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/src/lib.rs\ttests::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a-testkit/src/lib.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/src/lib.rs\ttests::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\ncrates/a-testkit/src/lib.rs\twaits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/src/lib.rs",
@@ -913,7 +936,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             files: &[
                 (
                     "ci/polls.tsv",
-                    "# kind: exceptions\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: \tuntil: 2027-01-31\trow: M0.87\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: \tuntil: 2027-01-31\trow: M0.87\ta poll\n",
                 ),
                 ("crates/a/src/lib.rs", ONE_POLL),
             ],
@@ -924,7 +947,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             files: &[
                 (
                     "ci/polls.tsv",
-                    "# kind: exceptions\ncrates/a/src/lib.rs\twaits\tsites: 1\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
                 ),
                 ("crates/a/src/lib.rs", ONE_POLL),
             ],
@@ -935,7 +958,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             files: &[
                 (
                     "ci/polls.tsv",
-                    "# kind: exceptions\ncrates/a/src/lib.rs\ttests::waits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\ttests::waits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
                 ),
                 (
                     "crates/a/src/lib.rs",
@@ -950,7 +973,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
         files: &[
             (
                 "ci/polls.tsv",
-                "# kind: exceptions\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
+                "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\t[owner:]\twhy\ncrates/a/src/lib.rs\twaits\tsites: 1\towner: cirust6\tuntil: 2027-01-31\trow: M0.87\ta poll\n",
             ),
             ("crates/a/src/lib.rs", ONE_POLL),
             ("crates/a/tests/t.rs", ONE_MARKED),

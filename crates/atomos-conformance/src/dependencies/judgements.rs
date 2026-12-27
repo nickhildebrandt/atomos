@@ -6,31 +6,45 @@
 //! why this one, the alternative, what dropping it costs), its maintainers'
 //! health, the pain it gives and what to do.
 //!
-//! The list is read as every list of `ci/` is ([`crate::lists::listed`]):
-//! a row out of its declaration's form is C-LISTS-1's finding and no row
-//! here. What only this list asks of a row -- a pain of one to five, a
-//! recommendation of the four, the records it cites -- is read here.
+//! The list is read by the lists' reader ([`atomos_tsv::list`]), its
+//! header held to the columns read here: a row out of its declaration's
+//! form is C-LISTS-1's finding and no row here. What only this list asks
+//! of a row -- a pain of one to five, a recommendation of the four, the
+//! records it cites -- is read here.
 
 use std::collections::BTreeSet;
 use std::fmt;
 
-use crate::lists;
+use atomos_tsv::list;
+
 use crate::roadmap::is_id as is_row;
 
 /// The list.
 pub(super) const LIST: &str = "ci/dependencies.tsv";
 
-/// How many columns a row has before its reason.
-const COLUMNS: usize = 9;
+/// The list's columns, the ones this module reads, as its header declares
+/// them: read by the lists' reader, for a judgement no record in force
+/// decides yet is a debt and carries a debt's columns (C-LISTS-1).
+const COLUMNS: [&str; 10] = [
+    "crate",
+    "judged",
+    "decision",
+    "what",
+    "alternative",
+    "cost",
+    "health",
+    "pain",
+    "recommendation",
+    "why",
+];
 
-/// The list's declaration of its columns, the one this module reads.
+/// The list's declaration of its columns, [`COLUMNS`] as its header line
+/// writes them: what a list that declares others is told to write.
 pub(super) const DECLARED: &str = "# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy";
 
 /// Whether the list `text` declares the columns this module reads.
 pub(super) fn declares(text: &str) -> bool {
-    text.lines()
-        .find(|line| line.starts_with("# columns:"))
-        .is_some_and(|line| line.trim_end() == DECLARED)
+    list::declaration(text, &COLUMNS).is_ok()
 }
 
 /// The crate each row of the list `text` names, by its first column -- a
@@ -162,37 +176,53 @@ impl Judgement {
     }
 }
 
-/// The judgements of the list `text`, in its order: each row of its form.
+/// The judgements of the list `text`, in its order: each row of its form,
+/// where the list declares the columns this module reads; none where it
+/// declares others, which [`declares`] says.
 pub(super) fn read(text: &str) -> Vec<Judgement> {
-    lists::listed(text)
+    let Ok(declaration) = list::declaration(text, &COLUMNS) else {
+        return Vec::new();
+    };
+    list::rows(text, &declaration)
+        .0
         .into_iter()
-        .filter(|row| row.named.len() == COLUMNS)
-        .map(|row| {
-            let column = |index: usize| row.named[index].clone();
-            Judgement {
+        .filter_map(|row| {
+            let named: Vec<&str> = row.named().collect();
+            let [
+                name,
+                judged,
+                decisions,
+                what,
+                alternative,
+                cost,
+                health,
+                pain,
+                recommendation,
+            ] = <[&str; 9]>::try_from(named.as_slice()).ok()?;
+            Some(Judgement {
                 line: row.line,
-                name: column(0),
-                judged: column(1),
-                decisions: row.named[2]
+                name: name.to_owned(),
+                judged: judged.to_owned(),
+                decisions: decisions
                     .split(',')
                     .map(|number| number.trim().to_owned())
                     .collect(),
-                what: column(3),
-                alternative: column(4),
-                cost: column(5),
-                health: column(6),
-                pain: column(7),
-                recommendation: column(8),
+                what: what.to_owned(),
+                alternative: alternative.to_owned(),
+                cost: cost.to_owned(),
+                health: health.to_owned(),
+                pain: pain.to_owned(),
+                recommendation: recommendation.to_owned(),
                 why: row.why.clone(),
-                debt: row.debt,
-            }
+                debt: row.until.is_some() && row.ended_by.is_some(),
+            })
         })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{DECLARED, Recommendation, Unrecommended, declares, named, read};
+    use super::{COLUMNS, DECLARED, Recommendation, Unrecommended, declares, named, read};
 
     /// Verifies: REQ-DEP-20. Technique: partition (each of the four,
     /// `remove`, a word of none, a row of no roadmap's form). Oracle:
@@ -271,5 +301,31 @@ mod tests {
         )));
         assert!(!declares(rows));
         assert_eq!(named(rows).into_iter().collect::<Vec<_>>(), ["a", "b"]);
+        assert_eq!(DECLARED, format!("# columns:\t{}", COLUMNS.join("\t")));
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (the columns read, a
+    /// column renamed; a row of its form, a debt, a row of two columns).
+    /// Oracle: specification -- a list is read by the columns its header
+    /// declares, held to the ones its reader reads (CONTRIBUTING §10), and
+    /// a debt is its last day and the roadmap row that ends it.
+    #[test]
+    fn the_judgements_are_read_by_the_columns_the_list_declares_and_no_other() {
+        let rows = "a\t1\t0001\tdoes a\tb\tnone\tone owner\t1\tkeep\tthe best\n\
+                    b\t1\t0001\tdoes b\tb\tnone\tone owner\t1\tkeep\tuntil: 2027-01-31\t\
+                    row: M0.8\tthe best\nc\t0.2\n";
+        let read = read(&format!("# kind: data\n{DECLARED}\n{rows}"));
+        let judged: Vec<(&str, usize, bool)> = read
+            .iter()
+            .map(|judgement| (judgement.name.as_str(), judgement.line, judgement.debt))
+            .collect();
+        assert_eq!(judged, [("a", 3, false), ("b", 4, true)]);
+        assert_eq!(
+            super::read(&format!(
+                "# kind: data\n{}\n{rows}",
+                DECLARED.replace("pain", "burden")
+            )),
+            []
+        );
     }
 }

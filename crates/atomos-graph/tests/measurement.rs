@@ -429,12 +429,12 @@ fn measured<T>(work: impl Fn() -> T) -> (f64, T) {
     )
 }
 
-/// FNV-1a over a list of numbers: one answer, one number.
+/// FNV-1a over a list of numbers, each its eight bytes, least significant
+/// first: one answer, one number -- by the workspace's one FNV-1a,
+/// atomos-crc's.
 fn fnv(numbers: impl Iterator<Item = usize>) -> u64 {
-    numbers.fold(0xcbf2_9ce4_8422_2325, |carried, number| {
-        number.to_le_bytes().iter().fold(carried, |carried, &byte| {
-            (carried ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+    numbers.fold(atomos_crc::fnv::START, |carried, number| {
+        atomos_crc::fnv::hash(&number.to_le_bytes(), carried)
     })
 }
 

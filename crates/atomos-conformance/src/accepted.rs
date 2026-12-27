@@ -7,10 +7,12 @@
 //! feature that costs time -- names in the list the scenario, the factor of
 //! processor time it accepts, the commit of `main` the line is written
 //! against, why, and the roadmap row that makes it slower: five fields, a
-//! tab apart; a line that is empty or begins with `#` says nothing. This
-//! module reads that form once ([`lines`]), for this rule and for the bench
+//! tab apart; a line that is blank or begins with `#` says nothing. This
+//! module reads that form once ([`lines`], by the workspace's one reader of
+//! a table, `atomos_tsv`), for this rule and for the bench
 //! (`atomos_ci::bench::accepted`), and the rule holds the list to it over
-//! the tree a commit holds: every line as the form says, its scenario one
+//! the tree a commit holds: its head declaring the form's columns
+//! (`# columns:`), every line as the form says, its scenario one
 //! of the bench's -- a `name` of `crates/atomos-ci/src/bench/scenario.rs`,
 //! read as the compiler reads it -- and its row one of the roadmap's
 //! milestones', as `crate::roadmap` reads them.
@@ -21,6 +23,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_tsv::{Fields, Form, Refused};
 use syn::visit::Visit;
 
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
@@ -66,24 +69,31 @@ pub struct Wrong {
     pub why: String,
 }
 
+/// The list's columns, as its head declares them: the scenario, the factor,
+/// the commit of `main` it is written against, why, and the roadmap row.
+const ACCEPTED: Form<5> = Form::new(["scenario", "factor", "base", "why", "row"]);
+
 /// Every line of the list's `text` that says something, in order: as its
 /// form says, or what is wrong with it. `known` says whether a name is a
 /// scenario of the bench's; a scenario named a second time is wrong.
 pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line<'a>, Wrong>> {
     let mut named = BTreeSet::new();
-    text.lines()
-        .enumerate()
-        .filter(|(_, line)| !line.is_empty() && !line.starts_with('#'))
-        .map(|(index, line)| {
-            let number = index + 1;
-            let wrong = |why: String| Wrong { number, why };
-            let fields: Vec<&str> = line.split('\t').collect();
-            let [scenario, factor, base, reason, row] = fields[..] else {
-                return Err(wrong(format!(
-                    "{} fields where five are: scenario, factor, base, why, row",
-                    fields.len()
-                )));
+    ACCEPTED
+        .rows(text)
+        .map(|row| {
+            let Fields {
+                line: number,
+                values: [scenario, factor, base, reason, row],
+            } = match row {
+                Ok(fields) => fields,
+                Err(Refused { line, misfit }) => {
+                    return Err(Wrong {
+                        number: line,
+                        why: atomos_error::said(&misfit),
+                    });
+                }
             };
+            let wrong = |why: String| Wrong { number, why };
             if !known(scenario) {
                 return Err(wrong(format!(
                     "{scenario} is no scenario (cargo xtask bench --list)"
@@ -98,9 +108,6 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
             };
             if base.len() != 40 || !base.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err(wrong(format!("{base} is no commit named in full")));
-            }
-            if reason.trim().is_empty() {
-                return Err(wrong("it says not why".to_owned()));
             }
             if !roadmap::is_id(row) {
                 return Err(wrong(format!("{row} is no roadmap row, as M15.49")));
@@ -157,6 +164,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let Ok(list) = std::str::from_utf8(list) else {
         return vec![found(LIST, 0, "is no UTF-8 text".to_owned())];
     };
+    if let Err(undeclared) = ACCEPTED.declared(list) {
+        return vec![found(LIST, 0, atomos_error::said(&undeclared))];
+    }
     let scenarios = match file(SCENARIOS).map(|(path, bytes)| syntax::read(path, bytes, ID)) {
         Some(Ok(source)) => Ok(named(&source)),
         Some(Err(unread)) => Err(unread),
@@ -249,7 +259,8 @@ const BREAKERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "# head\noffice-hot\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
+                "# head\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-hot\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
             ),
         ],
         links: &[],
@@ -261,7 +272,8 @@ const BREAKERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM99.1\n",
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM99.1\n",
             ),
         ],
         links: &[],
@@ -273,7 +285,8 @@ const BREAKERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.50\n",
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.50\n",
             ),
         ],
         links: &[],
@@ -285,7 +298,8 @@ const BREAKERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "office-cold\t0.9\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n\
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-cold\t0.9\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n\
                  lobby-warm\t1.1\t0123456789abcdef0123456789abcdef01234567\tM15.49\n",
             ),
         ],
@@ -297,7 +311,8 @@ const BREAKERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
             ),
         ],
         links: &[],
@@ -308,7 +323,21 @@ const BREAKERS: &[Case] = &[
             (SCENARIOS, "const S = {"),
             (
                 LIST,
-                "office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\twhy\tM15.49\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a list whose head declares other columns",
+        files: &[
+            BENCH,
+            ROADMAP_OF_ONE,
+            (
+                LIST,
+                "# kind: data\n# columns:\tscenario\tfactor\tbase\trow\twhy\n\
+                 office-cold\t1.15\t0123456789abcdef0123456789abcdef01234567\tM15.49\twhy\n",
             ),
         ],
         links: &[],
@@ -324,7 +353,10 @@ const PASSERS: &[Case] = &[
     },
     Case {
         name: "a list of its head alone, with nothing else to read",
-        files: &[(LIST, "# head\n\n")],
+        files: &[(
+            LIST,
+            "# head\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\n",
+        )],
         links: &[],
     },
     Case {
@@ -334,7 +366,8 @@ const PASSERS: &[Case] = &[
             ROADMAP_OF_ONE,
             (
                 LIST,
-                "# head\nlobby-warm\t1.15\t0123456789abcdef0123456789abcdef01234567\t\
+                "# head\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n\
+                 lobby-warm\t1.15\t0123456789abcdef0123456789abcdef01234567\t\
                  the lobby grows a page\tM15.49\n",
             ),
         ],
@@ -394,14 +427,21 @@ mod tests {
                 with(2, &forty_g),
                 &format!("{forty_g} is no commit named in full"),
             ),
-            (with(3, " "), "it says not why"),
+            (
+                with(3, " "),
+                "has the column `why` empty: every row writes every column",
+            ),
             (with(4, "15.70"), "15.70 is no roadmap row, as M15.49"),
             (with(4, "M15"), "M15 is no roadmap row, as M15.49"),
             (with(4, "M.7"), "M.7 is no roadmap row, as M15.49"),
             (with(4, "M15.x"), "M15.x is no roadmap row, as M15.49"),
             (
                 "office-cold\t1.15".to_owned(),
-                "2 fields where five are: scenario, factor, base, why, row",
+                "has no column `base`: write it, a tab before it",
+            ),
+            (
+                format!("{}\tmore", good.join("\t")),
+                "has more columns than its 5, from `more` on",
             ),
         ] {
             assert_eq!(
@@ -438,5 +478,43 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].path.as_str(), found[0].line), (LIST, 0));
         assert_eq!(found[0].message, "is no UTF-8 text");
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition over the list's head --
+    /// the columns the form reads, other columns, none declared. Oracle:
+    /// specification (CONTRIBUTING §10's `# columns:`; the head the list's
+    /// own comment states: scenario, factor, base, why, row).
+    #[test]
+    fn the_list_s_head_declares_the_form_its_lines_are_read_by() {
+        let line = format!("office-cold\t1.15\t{BASE}\twhy\tM15.49\n");
+        let found = |head: &str| {
+            let mut tree = Tree::new();
+            tree.insert(LIST, format!("{head}{line}").into_bytes());
+            check(&tree)
+                .into_iter()
+                .map(|finding| (finding.line, finding.message))
+                .collect::<Vec<_>>()
+        };
+        // The scenarios are not in the tree: a list its head declares is
+        // read on, to the scenarios it names.
+        let declared = found("# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n");
+        assert_eq!(declared.len(), 1);
+        assert_eq!(declared[0].0, 0);
+        assert!(declared[0].1.starts_with("is missing"), "{declared:?}");
+        assert_eq!(
+            found("# kind: data\n# columns:\tscenario\tfactor\twhy\trow\n"),
+            [(
+                0,
+                "declares the columns `scenario factor why row`, where its reader reads \
+                 `scenario factor base why row`"
+                    .to_owned()
+            )]
+        );
+        let undeclared = found("# head\n");
+        assert_eq!(undeclared.len(), 1);
+        assert!(
+            undeclared[0].1.starts_with("line 0 declares no kind"),
+            "{undeclared:?}"
+        );
     }
 }

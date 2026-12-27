@@ -6,11 +6,11 @@
 //! the shell's `de.ts13.atomos.Notifications1` on the session bus that
 //! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
 //! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
-//! variable is not set, or is set to a relative path, which the XDG Base
-//! Directory Specification says to ignore). The shell's interface answers
-//! the connection that owns `de.ts13.atomos.Shell` alone: the daemon asks
-//! the bus who does at its start and follows the bus's word of each change
-//! after. Who sent a notification it asks the bus and reads from `/proc`
+//! variable names no absolute path: `atomos_syscall_process::xdg`). The
+//! shell's interface answers the connection that owns
+//! `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at its
+//! start and follows the bus's word of each change after. Who sent a
+//! notification it asks the bus and reads from `/proc`
 //! (`atomos_notifications::caller`).
 //!
 //! A change is written within a second of it and at most once a second
@@ -67,12 +67,9 @@ enum Error {
     /// No session bus is named.
     #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
     NoBus,
-    /// Neither an absolute `XDG_STATE_HOME` nor `HOME` is set.
-    #[error(
-        "neither an absolute XDG_STATE_HOME nor HOME is set: there is no place to keep the \
-         notifications"
-    )]
-    NoState,
+    /// No state directory of the user's is known.
+    #[error("there is no place to keep the notifications")]
+    NoState(#[source] atomos_syscall_process::xdg::Homeless),
     /// The bus failed.
     #[error(transparent)]
     Bus(#[from] connection::Error),
@@ -181,11 +178,7 @@ fn run() -> Result<Infallible, Error> {
     // what waits written.
     let signals = Signals::new(&[Signal::TERM, Signal::INT])?;
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/state")))
-        .ok_or(Error::NoState)?;
+    let state = atomos_syscall_process::xdg::state_home().map_err(Error::NoState)?;
     let path = record::path(&state);
     let store = record::load(&path).unwrap_or_else(|error| {
         say(
