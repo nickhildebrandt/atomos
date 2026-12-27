@@ -4395,6 +4395,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-view"
+version = "0.1.0"
+dependencies = [
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
