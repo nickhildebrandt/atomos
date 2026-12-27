@@ -352,7 +352,8 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
             )
             .with("name", "gw")
             .with("version", "0.1.0")
-            .with("target", "installation"),
+            .with("target", "installation")
+            .with("floor", "the floor's lines\n"),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
@@ -363,6 +364,10 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
         .expect("a file of its own");
     assert!(text(&image, OS_RELEASE).contains("IMAGE_ID=gw\nHOME_URL="));
     assert!(text(&image, OS_RELEASE).contains("\nVERSION_ID=0.1.0\n"));
+    // And the floor, in every image whichever modules it has (the
+    // coordinator's ruling of 2026-12-27), as the step says it.
+    let floor = text(&image, atomos_hardware::requirements::FLOOR_IN_IMAGE);
+    assert!(floor.ends_with("\nthe floor's lines\n"), "{floor}");
 }
 
 #[test]

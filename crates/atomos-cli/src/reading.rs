@@ -1585,23 +1585,22 @@ fn public_half(
 }
 
 /// A settings file, read and checked -- and held to who names the machine,
-/// where `naming` says it, as the image does: where a refusal is, the way
-/// every other error says it -- file, line and column (§6).
+/// where `naming` says it, as the image does -- by the installer's one
+/// reader ([`atomos_installer::installation::settings_parsed`]): where a
+/// refusal is, the way every other error says it -- file, line and column (§6).
 pub(crate) fn settings_read(
     path: &Path,
     naming: Option<atomos_settings::Naming>,
 ) -> Result<atomos_settings::Settings, Error> {
     let written = hand_written(path)?;
-    let read = match naming {
-        Some(naming) => atomos_settings::Settings::read_for(&written, naming),
-        None => atomos_settings::Settings::read(&written),
-    };
-    read.map_err(|refused| match refused.position {
-        Some((line, column)) => {
-            anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
-        }
-        None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
-    })
+    atomos_installer::installation::settings_parsed(
+        atomos_installer::installation::Settings {
+            at: path,
+            text: &written,
+        },
+        naming,
+    )
+    .map_err(|refused| anyhow::anyhow!(atomos_error::said(&refused)))
 }
 
 /// Of `places`, the machines `machines` names -- each, where it names any.

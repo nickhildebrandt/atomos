@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A disk of an installation held to the serial its settings name it by
-//! (Q-139, V4): found by it among the disks attached ([`crate::attached`]),
-//! or named for it by the front end -- `atomos install --disk
+//! (Q-139, V4): found by it among the disks attached ([`found`], waited
+//! for by [`crate::attached`] where it is not there yet), or named for it
+//! by the front end -- `atomos install --disk
 //! <serial>=<path>` -- and held to it by one reading of a disk's serials, so
 //! that a disk found and a disk named answer to the same rule.
 //!
@@ -46,7 +47,7 @@
 //! "where a serial is read and differs, refused" for links and a bridge's
 //! serial alone (the coordinator's ruling on the review, 2026-12-24).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::admission::{Found, Identity};
 use crate::device::KernelSerial;
@@ -183,6 +184,51 @@ fn digits(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// The disk whose serial is `serial`, among those attached: the one whole
+/// disk a link of udev's in `sources` names by it ([`names`]), reached as
+/// what the link leads to -- none where no link names it, or where udev
+/// has made no link by a serial yet. The one rule a disk is found by, at
+/// once or as [`crate::attached::found`] waits for it.
+///
+/// # Errors
+///
+/// Links that cannot be read, or links that name it leading to two disks.
+pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Error> {
+    let by_id = sources.by_id;
+    let entries = match std::fs::read_dir(by_id) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(Error::because(
+                format!(
+                    "{} cannot be read, so no disk is found by its serial",
+                    by_id.display()
+                ),
+                error,
+            ));
+        }
+    };
+    let mut found: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|entry| names(&entry.file_name().to_string_lossy(), serial))
+        .filter_map(|entry| entry.path().canonicalize().ok())
+        .collect();
+    found.sort();
+    found.dedup();
+    match found.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one.clone())),
+        more => Err(Error::new(format!(
+            "{} disks have the serial {serial}: {}",
+            more.len(),
+            more.iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))),
+    }
+}
+
 /// The disk `found`, named for the serial `serial`, held to it by its
 /// serials in `sources` ([`serials_of`]), the confirmation read by
 /// `reader`: the module's rule.
@@ -295,7 +341,9 @@ fn judged(
 mod tests {
     use std::path::Path;
 
-    use super::{Identification, Reader, Serials, Sources, identified, judged, names, serials_of};
+    use super::{
+        Identification, Reader, Serials, Sources, found, identified, judged, names, serials_of,
+    };
     use crate::admission::Found;
     use crate::device::KernelSerial;
 
@@ -342,6 +390,69 @@ mod tests {
         ] {
             assert!(!names(link, "1904E1E50870"), "{link}: {why}");
         }
+    }
+
+    #[test]
+    fn a_disk_is_found_by_the_one_link_naming_its_serial() {
+        // Partition of discovery: one disk with the serial (by two links,
+        // one disk), none, two, no links yet, and links that cannot be
+        // read. Oracle: udev's links as `60-persistent-storage.rules`
+        // names them.
+        let directory = tempfile::tempdir().expect("a directory");
+        let by_id = directory.path().join("by-id");
+        let sources = Sources {
+            by_id: &by_id,
+            devices: directory.path(),
+        };
+        assert_eq!(found("S1", &sources).expect("no links yet"), None);
+        std::fs::create_dir(&by_id).expect("made");
+        let disk = |name: &str| {
+            let at = directory.path().join(name);
+            std::fs::write(&at, b"").expect("written");
+            at.canonicalize().expect("there")
+        };
+        let (sdb, sdc) = (disk("sdb"), disk("sdc"));
+        for (link, to) in [
+            ("ata-CT250_S1", &sdb),
+            ("usb-ASMT_2115_S1-0:0", &sdb),
+            ("ata-CT250_S1-part1", &sdc),
+            ("ata-CT250_S2", &sdc),
+            ("virtio-S3", &sdb),
+            ("virtio-S3X", &sdc),
+        ] {
+            std::os::unix::fs::symlink(to, by_id.join(link)).expect("a link");
+        }
+        assert_eq!(found("S1", &sources).expect("found"), Some(sdb.clone()));
+        assert_eq!(found("S3", &sources).expect("found"), Some(sdb.clone()));
+        assert_eq!(found("S9", &sources).expect("none"), None);
+        std::os::unix::fs::symlink(&sdc, by_id.join("scsi-0QEMU_S1")).expect("a link");
+        let two = found("S1", &sources).expect_err("two");
+        assert_eq!(
+            two.to_string(),
+            format!(
+                "2 disks have the serial S1: {}, {}",
+                sdb.display(),
+                sdc.display()
+            )
+        );
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, b"").expect("written");
+        let unread = found(
+            "S1",
+            &Sources {
+                by_id: &file,
+                devices: directory.path(),
+            },
+        )
+        .expect_err("no directory");
+        assert!(
+            atomos_error::said(&unread).starts_with(&format!(
+                "{} cannot be read, so no disk is found by its serial",
+                file.display()
+            )),
+            "{}",
+            atomos_error::said(&unread)
+        );
     }
 
     #[test]

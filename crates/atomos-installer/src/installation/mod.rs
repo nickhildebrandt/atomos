@@ -118,7 +118,7 @@ pub struct Settings<'a> {
 }
 
 /// The machine the installation runs on, as it is read: its root -- its
-/// hardware, its disks and udev's records of them -- what its processor
+/// hardware, its disks and udev's links to them -- what its processor
 /// can do, where its firmware's variables would be and its mount table.
 #[derive(Debug, Clone)]
 pub struct Here<'a> {
@@ -151,8 +151,8 @@ pub struct Disks<'a> {
 
 /// What a front end does at each of its moments of an installation.
 pub trait FrontEnd {
-    /// What sees udev record a disk it has handled under `root`, for a
-    /// disk not attached yet.
+    /// What sees the kernel or udev report a block device under `root`,
+    /// for a disk not attached yet ([`attached::Udev`]).
     ///
     /// # Errors
     ///
@@ -294,7 +294,6 @@ pub fn admitted(
         .hostname
         .clone()
         .unwrap_or_else(|| declared.machine.clone());
-    let located = located(&read, (here, disks.named), front, output)?;
     let (by_id, devices) = (
         here.root.join(crate::serial::BY_ID.trim_start_matches('/')),
         here.root.join(install::DEVICES.trim_start_matches('/')),
@@ -303,6 +302,7 @@ pub fn admitted(
         by_id: &by_id,
         devices: &devices,
     };
+    let located = located(&read, (here, &sources, disks.named), front, output)?;
     let (targets, admitted) =
         install::targets(&read, &located, disks.files, (&sources, disks.reader))?;
     let machines = under(here.root);
@@ -405,12 +405,38 @@ fn under(root: &Path) -> atomos_pools::Machine {
     }
 }
 
-/// The settings `settings` read, held to who names the machine, to the
-/// socket rule and to the pools the image declares, as `declared` says
-/// each ([`crate::install::pools_given`]): the first hold of [`admitted`],
-/// and the one `atomos installer write` holds each machine's settings to
-/// before a medium carries them for Setup -- whatever Setup holds them to
-/// that needs no disk.
+/// The settings `settings` read, by the one reader every settings file is
+/// read with -- `atomos install`, `atomos installer write`, atomos Setup,
+/// `atomos build --settings` and `atomos validate --settings` alike: read
+/// and checked, and held to who names the machine where `naming` says it,
+/// a refusal said where it is, file, line and column (§6).
+///
+/// # Errors
+///
+/// Settings that do not read, naming where.
+pub fn settings_parsed(
+    settings: Settings<'_>,
+    naming: Option<atomos_settings::Naming>,
+) -> Result<atomos_settings::Settings, Error> {
+    match naming {
+        Some(naming) => atomos_settings::Settings::read_for(settings.text, naming),
+        None => atomos_settings::Settings::read(settings.text),
+    }
+    .map_err(|refused| {
+        let at = match refused.position {
+            Some((line, column)) => format!("{}:{line}:{column}", settings.at.display()),
+            None => settings.at.display().to_string(),
+        };
+        Error::because(at, refused.error)
+    })
+}
+
+/// The settings `settings` read ([`settings_parsed`]), held to who names
+/// the machine, to the socket rule and to the pools the image declares, as
+/// `declared` says each ([`crate::install::pools_given`]): the first hold
+/// of [`admitted`], and the one `atomos installer write` holds each
+/// machine's settings to before a medium carries them for Setup --
+/// whatever Setup holds them to that needs no disk.
 ///
 /// # Errors
 ///
@@ -420,14 +446,7 @@ pub fn settings_read(
     settings: Settings<'_>,
     declared: &Declared,
 ) -> Result<atomos_settings::Settings, Error> {
-    let read =
-        atomos_settings::Settings::read_for(settings.text, declared.naming).map_err(|refused| {
-            let at = match refused.position {
-                Some((line, column)) => format!("{}:{line}:{column}", settings.at.display()),
-                None => settings.at.display().to_string(),
-            };
-            Error::because(at, refused.error)
-        })?;
+    let read = settings_parsed(settings, Some(declared.naming))?;
     read.check_sessions(&declared.sessions).said_with(|| {
         format!(
             "{}, for the image of {}",
@@ -445,16 +464,20 @@ pub fn settings_read(
 }
 
 /// Each disk `settings` name, by its serial: where `named` puts it, or
-/// where it is attached under `here`'s root, waited for until udev
-/// records it ([`attached::found`]) -- the front end told before the first
-/// wait: what [`admitted`] finds first.
+/// where `sources` find it attached under `here`'s root, waited for until
+/// the kernel or udev reports it ([`attached::found`]) -- the front end
+/// told before the first wait: what [`admitted`] finds first.
 ///
 /// # Errors
 ///
 /// What [`attached::found`] refuses, or the front end.
 pub fn located(
     settings: &atomos_settings::Settings,
-    (here, named): (&Here<'_>, &BTreeMap<String, PathBuf>),
+    (here, sources, named): (
+        &Here<'_>,
+        &crate::serial::Sources<'_>,
+        &BTreeMap<String, PathBuf>,
+    ),
     front: &mut dyn FrontEnd,
     output: &Output,
 ) -> Result<BTreeMap<String, PathBuf>, Error> {
@@ -471,7 +494,7 @@ pub fn located(
         // the other is lent.
         let front = std::cell::RefCell::new(front);
         located.extend(attached::found(
-            here.root,
+            sources,
             &serials,
             (attached::RECORDED_WITHIN, &mut || {
                 front.borrow_mut().watching(here.root)

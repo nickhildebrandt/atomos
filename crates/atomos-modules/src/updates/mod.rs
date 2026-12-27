@@ -13,9 +13,10 @@
 //!   administrator: `atomos-update`. This module writes what the program is
 //!   told -- the project, the machine, the administrators, the recovery key
 //!   where the project has one, the velocity brake's limits it counts
-//!   what an update does to them by (decision 0097), and the floor the
+//!   what an update does to them by (decision 0097) -- the floor the
 //!   configuration alone holds the machine to, which the hardware's reader
-//!   holds it to at every start (Q-513, decision 0099) -- the account its
+//!   holds it to at every start (Q-513, decision 0099), is the image's
+//!   own, which `identity` writes into every image -- the account its
 //!   receiver runs as, `atomos-receive`, the keyring's table that gives
 //!   the receiver the key its project made for the machine, the packages
 //!   it needs, the units that run it (`units`) through the unit module,
@@ -60,7 +61,6 @@ use atomos_config::schema::update::{
     TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
-use atomos_hardware::requirements::FLOOR_IN_IMAGE;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -192,12 +192,7 @@ impl Legacy for Updates {
         .writes(Place::path(format!(
             "{DIRECTORY}/{CHECK}.d/{}",
             systemd::BOOT_CHECK
-        )))
-        // In every image: the floor its machine is held to, which the
-        // hardware's reader holds it to where it takes updates, and atomos
-        // Setup holds it to before it installs it (roadmap M8.29).
-        .with("floor", hardware_floor(config))
-        .writes(Place::path(FLOOR_IN_IMAGE));
+        )));
         if let Some(published) = published {
             step = step
                 .declared("administrators", published.at)
@@ -239,20 +234,6 @@ impl Legacy for Updates {
         // Decided here, as its unit asks: required by `boot-complete.target`.
         systemd::presets::enable(build.image, ID, CHECK)?;
         systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
-        if let Some(floor) = step.inputs.get("floor") {
-            systemfile::install(
-                build.image,
-                &SystemFile {
-                    path: FLOOR_IN_IMAGE.to_owned(),
-                    contents: floor.clone(),
-                    because: "updates: the least the configuration alone holds this machine to, \
-                              which the hardware's reader holds it to at every start where it \
-                              takes updates, and atomos Setup before it installs it (Q-513, \
-                              decision 0099)"
-                        .to_owned(),
-                },
-            )?;
-        }
         let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -447,15 +428,6 @@ fn settings(config: &Config, published: &Published) -> String {
         "project {}\nmachine {}\n",
         published.project, config.name.value
     )
-}
-
-/// The floor the machine `config` describes is held to -- its
-/// configuration's alone, none of what depends on the UKI's size (decision
-/// 0099, amended 2026-12-26) -- in the two lines a manifest writes, the
-/// floor at both.
-fn hardware_floor(config: &Config) -> String {
-    let floor = atomos_config::requirements::floor(config);
-    atomos_hardware::requirements::Requirements::new(&floor, &floor).lines()
 }
 
 /// The keyring's table of the receiver's key: this module's part of the
