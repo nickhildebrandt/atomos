@@ -286,11 +286,6 @@ pub fn serve<S: Screen + 'static>(
         turn(event_loop, session, longest)?;
     }
     say(Priority::Info, &session.statistics().said());
-    if session.desktop.is_attributing() {
-        session.set_attributing(false);
-    }
-    session.record_attributed(journal);
-    session.say_said(&mut say, journal);
     session.finish_record(session.now_us()?);
     session.say_records(journal);
     Ok(())
