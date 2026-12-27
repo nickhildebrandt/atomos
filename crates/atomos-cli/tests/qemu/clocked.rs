@@ -1648,7 +1648,7 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
 
 /// What systemd says as the raise of the minimum ran to its end: a pass its
 /// condition let through, not one it skipped.
-const RAISE_RAN: &str = "Finished atomos-update-raise.service";
+pub(crate) const RAISE_RAN: &str = "Finished atomos-update-raise.service";
 
 /// Where the raise of the minimum leaves the count the TPM's counter was
 /// last read at, as `od` prints it: the counter's day.
@@ -1778,13 +1778,14 @@ const A_SHORT_START: Duration = Duration::from_secs(60);
 
 /// The unit of the minimum's check, which `boot-complete.target` waits
 /// for.
-const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
+pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 
 /// How a wait for the clock is said as it ends, by `atomos-time wait` and
 /// by the minimum's check alike (`atomos_time_record::waiting::Waited`):
 /// the clock synchronised, or not. A line of either in the journal of
 /// [`THE_MINIMUM_S_CHECK`] is a wait it called.
-const A_WAIT_ENDED: [&str; 2] = ["the clock is synchronised", "the clock is not synchronised"];
+pub(crate) const A_WAIT_ENDED: [&str; 2] =
+    ["the clock is synchronised", "the clock is not synchronised"];
 
 /// What [`SAVED_CONFIGURATION`] is given to be a desktop: a person, and a
 /// desktop session for her.
