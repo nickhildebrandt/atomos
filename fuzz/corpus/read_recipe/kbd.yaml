@@ -286,3 +286,194 @@ outputs:
     # The manual pages are on the web only (D-20261223-0309).
     - path: /usr/share/man
       reason: {decision: D-20261223-0309}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# kernel.org's snapshot of the tag v2.10.0. One file the
+# tarball adds is in no branch of kbd's repository:
+# contrib/xkb-led-layout-state.sh, an untracked file that EXTRA_DIST's
+# whole contrib directory carried in. No build file names it, and the
+# recipe removes it before the build (removed below).
+# The tarball adds 110 files to it and changes 2 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 3002455bf8ae761cf89d7c6b6526d556ba68f6e6
+  commit: 8eff1ed9100ed14e455f5438101037d6320474bd
+  tree: fe241dcded1861ddd3ce83c5c50048c8d3fa3c87
+  export_tree: fe241dcded1861ddd3ce83c5c50048c8d3fa3c87
+  url: https://git.kernel.org/pub/scm/linux/kernel/git/legion/kbd.git/snapshot/kbd-2.10.0.tar.gz
+  content: 3745c4e836565a199511af5183ed584a00b8e3b3620a6bfd3b17bbdfd5ec90da
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: config/ar-lib, sha256: 8e211dd0df621bf4985c1d3466548564a835e379acfc12dc0c1009ced4f90417}
+        - {path: config/compile, sha256: 92ed7feeda61ad958dc3c4cc4efd724e1414482f1cad60b74b09e0633a93dfd6}
+        - {path: config/depcomp, sha256: ac3ae010382a83144ff6ec1a4c368a3f16a14ea2b12751aa73ddfb548d931574}
+        - {path: config/install-sh, sha256: 776876b3909b096439109a4c7642eb0f9100f6ba3fb42fa93d05351e50a0a7ef}
+        - {path: config/missing, sha256: 4f17c4a66ec5b8000d44573a576f6b5d9c0c84848e8fd1286f84a52f439db4e9}
+        - {path: config/ylwrap, sha256: 2429c34e7f0e95b15fa7ae944c42de4454447af7302586b123b7dff2d4e01cdc}
+    - why: "compiled catalogues msgfmt makes from the .po beside each (msgfmt of that .po gives the same bytes)"
+      row: M24.87
+      files:
+        - {path: po/ar.gmo, sha256: a3ec6630bb370e09aa2f74a4fec45d215374a3f44e6767965ad4a5043b3a6b91}
+        - {path: po/cs.gmo, sha256: 98e01ac6eba9b261b05abc628c4b67211d39f85984995bf0ef7e7960fe05e89b}
+        - {path: po/da.gmo, sha256: 708e58d892387e1a16304ff4a493c209ce0e450d5711d53df7d2add4f3204485}
+        - {path: po/de.gmo, sha256: 4e8c53a9e6b091d2cca96686d80ffaaf18453793a80bec0a94c626934216196d}
+        - {path: po/el.gmo, sha256: 53f06ad8062ca9813e931cb29373d43a4a6a650297c217299d54791246b165fc}
+        - {path: po/eo.gmo, sha256: 7f9c13e2230b0b580f43f968a2d84a09b6a85095d5ba5daf71cd6d9bb7a2062b}
+        - {path: po/es.gmo, sha256: 7e7822577045a0859e638cf5058c94882080fb4e6df79666cd9909bc336373f1}
+        - {path: po/fr.gmo, sha256: 9b7d383f61058ee7cbdd2804c0cc5217b5080605612c662f98ce2d35bac1ae76}
+        - {path: po/hu.gmo, sha256: b70653274eca22623b9b4046ab503e48e3265fc07a7e1df7ecbdf66cb7050f06}
+        - {path: po/id.gmo, sha256: 3c4fa864f299fe2426b997206a360a6e6581dfd0b5e9dfd7b87a3942f31faed6}
+        - {path: po/it.gmo, sha256: 1460ff127be0e1981fec3d3934318d8b5e23df0ee10c2868402854921bd53941}
+        - {path: po/ka.gmo, sha256: 01f9dd237a2b06e525a0ab72cf31fc2ceea95c7d43582af86fc668940a2b4371}
+        - {path: po/kk.gmo, sha256: a17c3b21e76ac695fdec9eec922880e633ec2dd1b11c5246755987d3b59f9a32}
+        - {path: po/nl.gmo, sha256: f6f5c391a115ce777212526334f733aced482f30c8f7c30d16590a33f8fbe38e}
+        - {path: po/pl.gmo, sha256: 60b4eb9be80ed7ec67ad0dab79696574f32dfcd23e13e37fb89626f898349343}
+        - {path: po/pt.gmo, sha256: 47e5556ff4c9e08e3bcb5e695ffd4a1ede7d83c256579920dea2e45cc95d5231}
+        - {path: po/pt_BR.gmo, sha256: b50de03e269d1d03237c8f85528e0bc2a9233e5026f449b029603df52e851a16}
+        - {path: po/ro.gmo, sha256: d0792716ffad4af3efbea904aaf11b4169869da453b05f85375914592a8c504b}
+        - {path: po/ru.gmo, sha256: 86dc4031f9da44a715f0d51b5024e4bf8438f8945e8ddb4c402ad69d0d681960}
+        - {path: po/sq.gmo, sha256: 7116aac784f800029cd873c804cea86706ad34530b2e4e57d9ed61a91cdf6f54}
+        - {path: po/sr.gmo, sha256: fd1c993e1638663bf3f9e0400894680a2c5ef3f2b01c59c74c22c882192d1f59}
+        - {path: po/sv.gmo, sha256: 62412c2d0913c9542b3b7c16e36ea952d9cf674499dd38d288278e88a8bffdad}
+        - {path: po/tr.gmo, sha256: 3c7c2ff2dbee93f2f8f30a74563ea5a115db14ae10025ed7daa550c121eacfe2}
+        - {path: po/uk.gmo, sha256: 4c11b3fe17f06978d1965e36624913aef1a4e56ff6b6450c47fb004f30a375eb}
+        - {path: po/vi.gmo, sha256: d394307fd3ec6d047ced826b31542cc88f3c0dd655e9d7aee9e8961a8eac6bb0}
+        - {path: po/zh_CN.gmo, sha256: adf91b00abe8baafd137be79c409f1eeff94e95d13cd0f05ad48214c5146be42}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 9236315f6ceadabc119b8b3ceb41da9798fc85952ea068a9ef5159485e32386f}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config/config.guess, sha256: 50205cf3ec5c7615b17f937a0a57babf4ec5cd0aade3d7b3cccbe5f1bf91a7ef}
+        - {path: config/config.sub, sha256: 26b852f75a637448360a956931439f7e818bf63150eaadb9b85484347628d1fd}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.5.4 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: config/ltmain.sh, sha256: cfe6b2ec0d14db01196534cd732c8153769b5c230d93447b92ec505c1472cdd1}
+        - {path: m4/libtool.m4, sha256: 3156bb5dc23c7ca5f71d680c7d215c5765894689808692a2e669117f3def7447}
+        - {path: m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+        - {path: m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+        - {path: m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+        - {path: "m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+    - why: "gettext infrastructure autopoint copies for AM_GNU_GETTEXT in configure.ac (file names and headers of GNU gettext)"
+      row: M24.87
+      files:
+        - {path: config/config.rpath, sha256: b522487f9c47661d321367d133f3d41247dd16d435f2d4b9c643dee95bf65eee}
+        - {path: m4/gettext.m4, sha256: 05781043516ad3ce11ac9a0302dae8f2b82f0cde1c2f6711467bc24251dc5a17}
+        - {path: m4/intlmacosx.m4, sha256: c8a4436aa757d9eb81596b5300d0e165626b0fb0280c08f9cdb4c36f50d8262f}
+        - {path: po/Makefile.in.in, sha256: ed85e3a2a4ce7157180b40ffab00bd8a24b4891c9ffc3e3bc94cb161d62e744c}
+        - {path: po/Rules-quot, sha256: 01b364b311c593a1a80c02fe2dd68cbeff7014515f4d54b3bf62dc74370a1790}
+        - {path: po/boldquot.sed, sha256: 33234736a58f1610c73e1c8c08faf1b2ef1397d878dd7d2cbd888ca0f2da4ffc}
+        - {path: "po/en@boldquot.header", sha256: 3b0b89aa6625c051e69cce1e341f973f62ca94aff62cbb36b4a452ce67eb261c}
+        - {path: "po/en@quot.header", sha256: 90e35325bf9b6b9562bd0882128ea4650b65c9389b35edf9ff534dc3a48e8bed}
+        - {path: po/insert-header.sin, sha256: 73e650aeccc3ef0a7c2e1bbab934b0882b61f19569e96e4615d069dc50b6becd}
+        - {path: po/quot.sed, sha256: d19ab2cc69000c1206f1b8460952857f05d154158da8b89273ac2900a5c80ec0}
+        - {path: po/remove-potcdate.sin, sha256: 9a36cf3e93b6374521c81fa4f302350d3c04b95573f5570717284107689188e6}
+    - why: "made by GNU Bison 3.8.2 from the .y beside it (header and #line name it)"
+      row: M24.87
+      files:
+        - {path: src/libkeymap/parser.c, sha256: 2574614d8dce3424925c4469fb28e2fecddc64e50a0a02f8b7f888f53d15e634}
+        - {path: src/libkeymap/parser.h, sha256: 0bb5b1464016d62155193142c2c8d4ff06e73b11fb88e973dd34af8ab426a448}
+    - why: "made by aclocal 1.18.1 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 4041583a98944f91172dbad86fa263e2325fc80c8d6a255ea63c59b4b7dac101}
+    - why: "made by autoconf 2.73 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 6f223c07f1fdf5e0a3456a882ea32c4bb706eada80248e6478ebf19aa2b83ed5}
+    - why: "made by automake 1.18.1 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 8e51d67442a934d04efdb754a0b57f8b0cf9d3d0c9b57f13b0f1b2a8fab4039d}
+        - {path: data/Makefile.in, sha256: 757f612beb671d1d9695f6942a94ace4bc4e5b3ee714d8aef9371919ffbffa73}
+        - {path: docs/Makefile.in, sha256: fccc264be4be6adde84929f5229911474684652fb289cdd5d89cd6570bb28814}
+        - {path: docs/man/Makefile.in, sha256: bbe59839f9b026387e2d36a6d91b00b1410174e9bd43a5133142336947797125}
+        - {path: docs/man/man1/Makefile.in, sha256: 0b86ceefcbc07b3d3812dafca5a2a9b44f8e06e775fcc18e1abbb228ba23ab2c}
+        - {path: docs/man/man1misc/Makefile.in, sha256: 64428db78a8a3537b45531d0031685f8e2ac083ac58a81c41bbcb4297e6a8434}
+        - {path: docs/man/man5/Makefile.in, sha256: e8cab96e8a901f39b46a45248a69c9de9be2cc2557eaddfe14287acb89e9c87b}
+        - {path: docs/man/man8/Makefile.in, sha256: e143c9e631f17842412f1e3d123fe57fa6f5cd1ca44b0ffaba467a241b6ed759}
+        - {path: docs/man/man8misc/Makefile.in, sha256: 176309fd0f223b8266321d52f37698e2eb75435c16960a303619889e8766da2a}
+        - {path: docs/reference/Makefile.in, sha256: 6e372a17c46c3cbe65d9ca828f39c7d6faee228074957cf34b2859d9b89e063a}
+        - {path: docs/reference/libkeymap/Makefile.in, sha256: 72bcdc75c25e01bc88bc14856611ad1d95470d718de521f0d197b7a41e29da26}
+        - {path: src/Makefile.in, sha256: 5a773b75b4de094a2479d6f4af8c3bdcb382248d2f75961d8c2ab83d46c0df40}
+        - {path: src/libcommon/Makefile.in, sha256: 6ed84148d40097f57ead9b950334402942a2eada880b8e928848a44c6f958f1d}
+        - {path: src/libkbdfile/Makefile.in, sha256: 7a0a880b989afa3ac0d85434d79753b5b5385e3011a26537261c5e3429b2d8bd}
+        - {path: src/libkeymap/Makefile.in, sha256: 57edebed326ac489a4b1e265838b873851184d7415ff075cc9144a34f74ea397}
+        - {path: src/libkfont/Makefile.in, sha256: ac5c3c05acb414654522ac8ae67d132663dd587a6931d7219fd05c3bcf9d38de}
+        - {path: src/vlock/Makefile.in, sha256: 7db703b3271df6f97622241f3b956324cab2ee7f171f1235480c059b8c28eecf}
+        - {path: tests/Makefile.in, sha256: 75dcbf28d885997a721e6f9a5e2201216ab0a6a67f27b019f62574e6f001eccf}
+        - {path: tests/helpers/Makefile.in, sha256: 0dcf925e62e1c34d6e4488f5337f4efe80780521559e4fff3950c950b3dce838}
+        - {path: tests/libcommon/Makefile.in, sha256: f3b947d9591c1c15f39d812d1d4865babb8c6cfc40e2edaf41995410886e5d32}
+        - {path: tests/libkbdfile/Makefile.in, sha256: d24f422d01c5974886fc08438c0ea06d96860713e8a1ba9a3aca7cfca16ede7c}
+        - {path: tests/libkeymap/Makefile.in, sha256: 18057f4221e0dd4c6f03ea6912af9d57d50723f5c19e39552b24be0935dd4982}
+        - {path: tests/libkfont/Makefile.in, sha256: df263a69ce9cbfc21d33d5a62cb9bd44184c45e0b983ce9074adecae0fc21792}
+    - why: "made by contrib/gen_charset_syms.pl from the charset tables (SYMS list in src/libkeymap/Makefile.am)"
+      row: M24.87
+      files:
+        - {path: src/libkeymap/syms.cp1250.h, sha256: 3cf00a6736243f3cc0b18cf2978e601ebd44f1905a7f15a291d9812fe2f3d671}
+        - {path: src/libkeymap/syms.iso8859_15.h, sha256: c53c65a1f6db4172a29ec66b5e8a3791857a027ec32b83b116905571bd66eca4}
+        - {path: src/libkeymap/syms.iso8859_5.h, sha256: 20ed2154512ad9355baed733fa21996630a8cead9576d9a0acb71191f53a6a87}
+        - {path: src/libkeymap/syms.iso8859_7.h, sha256: d54e627b3f511bde08c597cde6eae2f3209202c538317f407f6ba02385eb895a}
+        - {path: src/libkeymap/syms.iso8859_8.h, sha256: dc8168599de92fd9983015e4721e89a0e25125c334c37aac3b8673e73b60c835}
+        - {path: src/libkeymap/syms.iso8859_9.h, sha256: 7c35ebbbbbf4445d4b0a53731fb48170bca1a24d030a2d8420f2bbbccf781303}
+        - {path: src/libkeymap/syms.koi8.h, sha256: 917a29aca1d416497ca5329ceae9f6b6409dd8d3284998471e15c50f71d7dfeb}
+        - {path: src/libkeymap/syms.latin1.h, sha256: 9cc23fb4ca03e30709610da22729d7a19a388844fab73af7d2ff4101fa628b55}
+        - {path: src/libkeymap/syms.latin2.h, sha256: 48a785f52d2cbe18f6342b5a4e5132b8063b75ef12e8427e00d786ce390bc7a3}
+        - {path: src/libkeymap/syms.latin3.h, sha256: 895e43c8b9b45ace32023b91121c38ce7a0b92af6d5c71ab7002d78ba80b2ea8}
+        - {path: src/libkeymap/syms.latin4.h, sha256: 13b56e64b2d32e55806d556cf49c550fa06dc97d9b18edd67f2c90852a020ce3}
+    - why: "made by flex from the .l beside it (#line names it)"
+      row: M24.87
+      files:
+        - {path: src/libkeymap/analyze.c, sha256: 90d2821a94224df2347590ed6635c7478a0ccbdd7a51b0a4c08dea78f9a3ada1}
+        - {path: src/libkeymap/analyze.h, sha256: b38d68e09e87cfcf5a8e81b780a88f55b40fdd467dbee838865732becf5821c8}
+    - why: "timestamp file the stamp-po rule of the gettext po/Makefile.in.in writes"
+      row: M24.87
+      files:
+        - {path: po/stamp-po, sha256: 2cd8ec3de6a07e1fd39676100db57ba62372e820c19812fee55899f65746e192}
+    - why: "written by configure through AX_AM_MACROS_STATIC of m4/ax_am_macros_static.m4 (header says so)"
+      row: M24.87
+      files:
+        - {path: aminclude_static.am, sha256: 50ae41e4d96f44d030efb6a5529e6d4ad6f0380e28f61e9196941e1a0fdcf7f7}
+  removed:
+    - reason: "an untracked file of the maintainer's checkout, which no branch of kbd's repository holds (checked 2026-12-27): Makefile.am:32-34 puts the whole contrib directory into the tarball (EXTRA_DIST); a user's shell script that binds two LEDs to the kbd-shiftllock and kbd-shiftrlock triggers and prints the layout they show. No Makefile.am, Makefile.in or configure names it, and contrib is neither built nor installed (SUBDIRS, Makefile.am:36)"
+      files:
+        - contrib/xkb-led-layout-state.sh
+  exceptions:
+    - reason: "Makefiles configure wrote from the Makefile.in beside each; build outputs left in the tarball (second line says so)"
+      files:
+        - docs/Makefile
+        - docs/man/Makefile
+        - docs/man/man1/Makefile
+        - docs/man/man1misc/Makefile
+        - docs/man/man5/Makefile
+        - docs/man/man8/Makefile
+        - docs/man/man8misc/Makefile
+        - docs/reference/Makefile
+        - docs/reference/libkeymap/Makefile
+    - reason: "made by the %: %.gen rule of Makefile.common from the .gen beside each (only @VAR@ lines differ)"
+      files:
+        - docs/man/man1/dumpkeys.1
+        - docs/man/man1/loadkeys.1
+        - docs/man/man8/loadunimap.8
+        - docs/man/man8/mapscrn.8
+        - docs/man/man8/setfont.8
+    - reason: "symbolic links in the tag (COPYING to LICENSE, README to README.md) stored as regular files with the target's bytes"
+      files:
+        - COPYING
+        - README
+    - reason: "the chapter on native language support autopoint copies for AM_GNU_GETTEXT (GNU gettext's ABOUT-NLS); documentation the build reads not"
+      files:
+        - ABOUT-NLS
