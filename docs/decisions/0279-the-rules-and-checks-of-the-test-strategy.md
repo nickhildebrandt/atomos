@@ -476,3 +476,11 @@ its own entry in the base's register and the removing row on the base's
 paper, a last day at most 14 days after the row's first commit, and no
 test of security, safety, a critical requirement or no known class
 (section 1's registry).
+
+**Amended 2026-12-27** (train U, the coordinator's ruling on the desktop
+kit's marked translations, roadmap M0.173): a debt whose columns go is
+paid, and no breach made data, only where its list's own rule proves from
+the step's tree that the breach is over -- for `ci/generated.tsv`, that
+every file of the row carries the mark as C-GENERATED-1 reads it. The
+proof is the rule's function, never a word a row writes; a list without
+one holds a debt made data as section 5 says.
