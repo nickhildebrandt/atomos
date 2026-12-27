@@ -10,7 +10,6 @@
 <gresources>
   <gresource prefix="/de/ts13/atomos/SystemSettings">
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-about-symbolic.svg</file>
-    <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-bluetooth-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-display-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-keyboard-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-network-symbolic.svg</file>

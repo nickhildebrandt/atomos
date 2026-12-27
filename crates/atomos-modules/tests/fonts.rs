@@ -168,8 +168,7 @@ impl Downloads for WithoutTheLicence {
 }
 
 impl Sandbox for WithoutTheLicence {
-    fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-        common::installed_into(image, &common::sandboxes::handed(grant.commands()));
+    fn run(&self, _: &mut Rootfs, _: &Grant) -> Result<(), Refusal> {
         Ok(())
     }
 

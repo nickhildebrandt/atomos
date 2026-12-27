@@ -27,11 +27,6 @@ Window AtomosSystemSettingsWindow
                                 Generic GtkBox
                                   Presentation GtkImage
                                   Generic GtkBox
-                                    Label GtkLabel "Bluetooth" [named]
-                              ListItem AtomosKitSidebarRow [named] [described]
-                                Generic GtkBox
-                                  Presentation GtkImage
-                                  Generic GtkBox
                                     Label GtkLabel "Displays" [named]
                               ListItem AtomosKitSidebarRow [named] [described]
                                 Generic GtkBox

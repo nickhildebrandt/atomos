@@ -1332,7 +1332,7 @@ fn a_unit_whose_ceiling_is_below_its_start_is_refused_by_name() {
     assert_eq!(ceilings_below_their_starts(&[]), None);
     let refused = ceilings_below_their_starts(&[
         Starting {
-            unit: "bluetooth.service".to_owned(),
+            unit: "atomos-scand.service".to_owned(),
             most: 1,
             start: 2,
         },
@@ -1346,9 +1346,10 @@ fn a_unit_whose_ceiling_is_below_its_start_is_refused_by_name() {
     assert_eq!(refused.id(), "unit-tasks-below-its-start");
     assert_eq!(
         refused.text,
-        "bluetooth.service holds 1 at most and its start 2; a.service holds 2 at most and its \
-         start 3: systemd's executor and the helpers it forks beside itself while it sets a \
-         unit up are refused a task, and the unit fails at every start before its program runs"
+        "atomos-scand.service holds 1 at most and its start 2; a.service holds 2 at most and \
+         its start 3: systemd's executor and the helpers it forks beside itself while it sets \
+         a unit up are refused a task, and the unit fails at every start before its program \
+         runs"
     );
 }
 

@@ -14,8 +14,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability, Root, Variable};
-use atomos_unit_file::UnitFile;
-use atomos_unit_file::written::{Line, Part, Unit, command_line, literal};
+use atomos_unit_file::written::{Part, Unit, command_line, literal};
 
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
 use super::{DIRECTORY, ID, PACKAGED, doing, text_or_refusal};
@@ -39,13 +38,6 @@ pub struct Daemon<'a> {
     /// said for every daemon, as nothing a package ships knows atomos's
     /// layers.
     pub layer: Layer,
-    /// The most tasks its program holds, where its own configuration bounds
-    /// them: its unit's `TasksMax=` is that, or what its start holds
-    /// ([`atomos_config::layers::start_tasks`]) where that is more, as the
-    /// drop-in's settings over its package's unit say -- the build sums it
-    /// for the workload's bound (decision 0152 §4); none leaves systemd's
-    /// default.
-    pub tasks: Option<u32>,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
     /// The socket families it opens, of the one list of them
@@ -62,15 +54,6 @@ pub struct Daemon<'a> {
     /// when the daemon stops, as the directory it made itself would be, so
     /// that a restart finds what it left there.
     pub runtime: Option<&'a str>,
-    /// The directory under `/var/lib` systemd makes for it and gives its
-    /// account, if it has one: where it keeps what outlives a restart -- and,
-    /// where a pool's dataset is mounted there, a boot.
-    pub state: Option<&'a str>,
-    /// The mode its package gives the directory its unit names in
-    /// `ConfigurationDirectory=`, where that is not systemd's 0755: told to
-    /// systemd, which otherwise says at every start that the two differ, and
-    /// leaves the package's as it is.
-    pub configuration_mode: Option<u32>,
     /// The devices it opens, as `DeviceAllow=` takes them; none at all is
     /// `PrivateDevices`, which is the usual answer.
     pub devices: &'a [&'a str],
@@ -147,16 +130,13 @@ pub(super) fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
         return Some(format!("{directive} is not the baseline's to lift"));
     }
     // A directory systemd makes is one name under its parent.
-    if let Some(name) = daemon.runtime.iter().chain(&daemon.state).find(|name| {
+    if let Some(name) = daemon.runtime.filter(|name| {
         name.is_empty()
             || !name
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
     }) {
         return Some(format!("{name:?} is not a directory's name"));
-    }
-    if let Some(mode) = daemon.configuration_mode.filter(|mode| *mode > 0o7777) {
-        return Some(format!("{mode:o} is not a directory's mode"));
     }
     match daemon.user {
         DaemonUser::Account(user)
@@ -212,9 +192,8 @@ fn with_ceiling(part: &mut Part, packaged: &str) {
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a unit name that is not one, a reason that is
-/// not one line, a path or a device a unit cannot list, a mode no directory
-/// has, a mask no mode has or one `UMask` also lifted, or a lift of a
-/// directive the baseline does not have; [`Error::Tree`],
+/// not one line, a path or a device a unit cannot list, a directory's name
+/// that is none, or a lift of a directive the baseline does not have; [`Error::Tree`],
 /// naming the drop-in.
 pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(problem) = unsayable_daemon(daemon) {
@@ -296,25 +275,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(runtime) = daemon.runtime {
         part.directive("RuntimeDirectory", runtime)
             .directive("RuntimeDirectoryPreserve", "yes");
-    }
-    if let Some(state) = daemon.state {
-        part.directive("StateDirectory", state);
-    }
-    if let Some(mode) = daemon.configuration_mode {
-        part.directive("ConfigurationDirectoryMode", format!("{mode:04o}"));
-    }
-    if let Some(tasks) = daemon.tasks {
-        // Its program's tasks, or what its start holds where that is more,
-        // as this drop-in's settings over its package's unit say them
-        // (decision 0152 §4).
-        // A package's unit systemd loads nothing of says nothing.
-        let shipped = UnitFile::read(&packaged).unwrap_or_default();
-        let start = atomos_config::layers::start_tasks(|key| {
-            last(&part, key)
-                .or_else(|| shipped.last("Service", key))
-                .map(str::to_owned)
-        });
-        part.directive("TasksMax", u64::from(tasks).max(start).to_string());
     }
     for (directive, why) in daemon.lifted {
         part.comment(format!(
@@ -414,15 +374,6 @@ impl Prerequisite {
             Self::Tpm => &["tpm2.target", "dev-tpmrm0.device"],
         }
     }
-}
-
-/// The value of the last directive `key` in `part`, as the drop-in says it
-/// so far: none where nothing in it sets it.
-fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
-    part.lines().iter().rev().find_map(|line| match line {
-        Line::Directive { name, value } if name == key => Some(value.as_str()),
-        Line::Directive { .. } | Line::Comment(_) | Line::Blank => None,
-    })
 }
 
 /// Make a unit the image already has a check of the boot's assessment

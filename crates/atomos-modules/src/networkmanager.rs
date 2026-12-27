@@ -138,7 +138,6 @@ pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
     layer: Layer::Network,
-    tasks: None,
     because: &[
         "NetworkManager brings up every network this machine is on.",
         "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
@@ -166,8 +165,6 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     user: systemd::DaemonUser::Root(Root::NetworkManager),
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
-    state: None,
-    configuration_mode: None,
     // Granted for what is built and booted, and nothing ahead of it: a PPPoE
     // session's are `DIALS`', granted with its profile, and a VPN will need
     // /dev/net/tun (Q-017) -- added with the profile that needs it.

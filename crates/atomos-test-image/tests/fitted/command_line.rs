@@ -2,7 +2,7 @@
 
 //! The command line an image or its test image boots with, held to the
 //! most an x86-64 kernel takes of one -- the module blocklist's word
-//! (`module_blacklist=`) is some 580 bytes of it.
+//! (`module_blacklist=`) is some 700 bytes of it.
 
 use atomos_image::uki::{Section, carried};
 use atomos_test_image::fitting::TestFitting;
@@ -25,7 +25,7 @@ fn every_line_an_image_or_its_test_image_boots_with_fits_the_kernel_s_command_li
     // Setup's, whose line is the system's and the target it starts into
     // after it -- and, for a measured image, the parameter that starts its
     // share's init first -- one word more than the line built here, which
-    // an instrumented init alone makes. The blocklist's word, some 580
+    // an instrumented init alone makes. The blocklist's word, some 700
     // bytes, is on every one.
     let image = bootable(CAPABLE);
     let mut longest = String::new();

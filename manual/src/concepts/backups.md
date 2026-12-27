@@ -214,8 +214,8 @@ backups yet: see the limit below.
   on a member of a cluster, k3s's data -- are never put back: a pool made
   anew holds them made anew.
 - **A machine's own state is never backed up.** What its own services keep
-  -- the time its clock was last synchronised, Bluetooth bonds, the
-  scanners' pins, the leases -- and its device vault never leave it: a
+  -- the time its clock was last synchronised, the scanners' pins, the
+  leases -- and its device vault never leave it: a
   machine that took them back from a copy would roll back its counters and
   its seals, and a machine made anew makes its own. What a pool sends is
   what the configuration declares on it, what the project's services keep,

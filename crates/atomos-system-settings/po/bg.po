@@ -41,17 +41,8 @@ msgstr "Мрежа"
 msgid "Control how you connect to the Internet"
 msgstr "Настройки на връзката към Интернет"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "мрежа;адрес;локален;локална;глобална;широколентов;модем;виртуален;виртуална;частна;връзка;име;имена;network;ip;lan;proxy;wan;broadband;modem;bluetooth;vpn;dns;"
-
-msgid "Bluetooth"
-msgstr "Връзка по Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Включване и изключване на Bluetooth и свързване на устройствата"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "блутут;син;зъб;споделяне;файл;слушалки;телефон;пренасяне;share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "мрежа;адрес;локален;локална;глобална;широколентов;модем;виртуален;виртуална;частна;връзка;име;имена;network;ip;lan;proxy;wan;broadband;modem;vpn;dns;"
 
 msgid "Displays"
 msgstr "Екрани"
@@ -70,8 +61,8 @@ msgstr "Звук"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Промяна на силата на звука, звуците свързани със събития, аудио входовете и изходите"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "карта;микрофон;сила;звука;затихване;баланс;блутут;син;зъб;слушалки;звук;аудио;увеличаване;намаляване;заглушаване;млъкване;вход;изход;жак;чинч;card;microphone;volume;fade;balance;bluetooth;headset;audio;output;input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "карта;микрофон;сила;звука;затихване;баланс;слушалки;звук;аудио;увеличаване;намаляване;заглушаване;млъкване;вход;изход;жак;чинч;card;microphone;volume;fade;balance;headset;audio;output;input;"
 
 msgid "Power"
 msgstr "Захранване"
@@ -434,36 +425,6 @@ msgstr "_Име"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Зададено от системната конфигурация или от услугата за самоличност на организацията"
-
-msgid "No Bluetooth Found"
-msgstr "Няма адаптери за Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Добавете адаптер за Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth е изключен"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Включете, за да свържете устройства"
-
-msgid "Devices"
-msgstr "Устройства"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Търсене на устройства…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Несвързано"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Не е настроено"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

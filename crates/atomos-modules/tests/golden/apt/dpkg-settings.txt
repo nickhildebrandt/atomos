@@ -138,6 +138,40 @@ path-exclude /etc/wpa_supplicant/functions.sh
 path-exclude /usr/sbin/wpa_action
 path-exclude /usr/share/man/*/wpa_action.8.gz
 
+# Bluetooth, which atomos 1.0 has none of (decision 0406), as a package
+# that stays still brings it: network-manager's Bluetooth device plugin,
+# which NetworkManager loads only where its file is. BlueZ's library,
+# libbluetooth3's, stays whole: another package an image may take links it
+# (brltty, for one), and with no Bluetooth in the kernel it reaches
+# nothing.
+path-exclude /usr/lib/x86_64-linux-gnu/NetworkManager/*/libnm-device-plugin-bluetooth.so
+
+# The firmware of Bluetooth controllers, which no driver of an image loads
+# (decision 0406), shipped beside the Wi-Fi cards' in their packages and
+# in the general firmware: Intel's (btintel) in firmware-iwlwifi,
+# Realtek's (btrtl) in firmware-realtek, MediaTek's (btmtk) in
+# firmware-mediatek, Qualcomm's (btqca) and Atheros' AR3011 and AR3012
+# (ath3k) in firmware-atheros, TI's WiLink scripts (hci_ll) in
+# firmware-ti-connectivity, and Broadcom's patches (btbcm) and NXP's
+# (btnxpuart) in firmware-misc-nonfree. A file a Wi-Fi driver names as
+# well stays: MediaTek's MT7663 patch, and Marvell's combined firmware
+# under mrvl/, which one chip's Wi-Fi and Bluetooth both load.
+path-exclude /usr/lib/firmware/intel/ibt-*
+path-exclude /usr/lib/firmware/rtl_bt
+path-exclude /usr/lib/firmware/rtl_bt/*
+path-exclude /usr/lib/firmware/mediatek/*BT_RAM_CODE_*
+path-exclude /usr/lib/firmware/mediatek/mt7622pr2h.bin
+path-exclude /usr/lib/firmware/mediatek/mt7668pr2h.bin
+path-exclude /usr/lib/firmware/qca
+path-exclude /usr/lib/firmware/qca/*
+path-exclude /usr/lib/firmware/ar3k
+path-exclude /usr/lib/firmware/ar3k/*
+path-exclude /usr/lib/firmware/ath3k-1.fw
+path-exclude /usr/lib/firmware/ti-connectivity/TIInit_*
+path-exclude /usr/lib/firmware/brcm/*.hcd
+path-exclude /usr/lib/firmware/nxp/uart*
+path-exclude /usr/lib/firmware/nxp/helper_uart_*
+
 # wireguard-tools' wg-quick, a bash script, with its units, its manual
 # page and its completion: a tunnel is NetworkManager's connection. No
 # product image installs wireguard-tools; the prober's image, the test
@@ -406,6 +440,35 @@ path-exclude /usr/lib/modules/*/typec_nvidia.ko*
 path-exclude /usr/lib/modules/*/i2c-nvidia-gpu.ko*
 path-exclude /usr/lib/modules/*/nvidiafb.ko*
 path-exclude /usr/lib/modules/*/rivafb.ko*
+path-exclude /usr/lib/modules/*/bluetooth.ko*
+path-exclude /usr/lib/modules/*/bluetooth_6lowpan.ko*
+path-exclude /usr/lib/modules/*/bnep.ko*
+path-exclude /usr/lib/modules/*/hidp.ko*
+path-exclude /usr/lib/modules/*/rfcomm.ko*
+path-exclude /usr/lib/modules/*/ath3k.ko*
+path-exclude /usr/lib/modules/*/bcm203x.ko*
+path-exclude /usr/lib/modules/*/bfusb.ko*
+path-exclude /usr/lib/modules/*/bluecard_cs.ko*
+path-exclude /usr/lib/modules/*/bpa10x.ko*
+path-exclude /usr/lib/modules/*/bt3c_cs.ko*
+path-exclude /usr/lib/modules/*/btbcm.ko*
+path-exclude /usr/lib/modules/*/btintel.ko*
+path-exclude /usr/lib/modules/*/btintel_pcie.ko*
+path-exclude /usr/lib/modules/*/btmrvl.ko*
+path-exclude /usr/lib/modules/*/btmrvl_sdio.ko*
+path-exclude /usr/lib/modules/*/btmtk.ko*
+path-exclude /usr/lib/modules/*/btmtkuart.ko*
+path-exclude /usr/lib/modules/*/btqca.ko*
+path-exclude /usr/lib/modules/*/btrsi.ko*
+path-exclude /usr/lib/modules/*/btrtl.ko*
+path-exclude /usr/lib/modules/*/btsdio.ko*
+path-exclude /usr/lib/modules/*/btusb.ko*
+path-exclude /usr/lib/modules/*/dtl1_cs.ko*
+path-exclude /usr/lib/modules/*/hci_nokia.ko*
+path-exclude /usr/lib/modules/*/hci_uart.ko*
+path-exclude /usr/lib/modules/*/hci_vhci.ko*
+path-exclude /usr/lib/modules/*/rsi_91x.ko*
+path-exclude /usr/lib/modules/*/rsi_usb.ko*
 
 # A package's policy for a name on the system bus that atomos's own policy
 # covers whole is not unpacked: the bus merges every policy file into one

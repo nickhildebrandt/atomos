@@ -10,7 +10,7 @@ context.properties = {
     default.clock.quantum       = 1024
 }
 == /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
-# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
+# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and no Bluetooth (media).
 # Changes here are replaced on the next build; change the configuration instead.
 wireplumber.profiles = {
   main = {
@@ -158,7 +158,6 @@ ConditionUser=!nobody
 [Service]
 # WirePlumber, PipeWire's session manager, finds the devices as udev announces them
 # (AF_NETLINK) and keeps the person's choices of devices and volumes in its state.
-# Bluetooth headsets, and the family they need, are M22.20's to add.
 #
 # The unit is a package's, run by the person's own service manager; this is
 # what such a manager can lay on it that the service lives with (decision 0220).

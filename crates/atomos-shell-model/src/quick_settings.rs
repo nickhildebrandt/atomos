@@ -51,7 +51,7 @@ pub const COLUMNS: u8 = 2;
 /// before [`Item::DoNotDisturb`] and airplane mode after it (roadmap
 /// M22.12's third part), the location before the network (M12.67) and the
 /// power profile before [`Item::KeepAwake`] (M12.51), which is beside it;
-/// Bluetooth has none, left out of atomos 1.0 (D-20261227-1045). Every
+/// Bluetooth has none, left out of atomos 1.0 (decision 0406). Every
 /// variant is a row marked built of the rulebook's R21.9, the one list of
 /// the quick settings' tiles and buttons, built or not, which this module's
 /// tests read.

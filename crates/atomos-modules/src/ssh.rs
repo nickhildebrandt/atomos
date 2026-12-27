@@ -747,7 +747,6 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         &Daemon {
             unit: KEYGEN,
             layer: Layer::Agent,
-            tasks: None,
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in /etc/ssh, and -- where the machine keeps it -- hands it",
@@ -758,8 +757,6 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             user: DaemonUser::Root(Root::HostKeyMaking),
             writes: &["/etc/ssh"],
             runtime: None,
-            state: None,
-            configuration_mode: None,
             devices: &[],
             system_calls: &[],
             lifted: &[],

@@ -11,9 +11,9 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
 
     let config = on(
         "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
-        "hardware: [bluetooth, wifi, audio, intel_graphics, amd_graphics]\n",
+        "hardware: [wifi, audio, intel_graphics, amd_graphics]\n",
     )
-    .expect("all five are categories");
+    .expect("all four are categories");
 
     // Sorted, not as written: two files that name the same hardware in a
     // different order are the same build (§13).
@@ -24,7 +24,6 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
             Hardware::IntelGraphics,
             Hardware::Audio,
             Hardware::Wifi,
-            Hardware::Bluetooth,
         ]
     );
     assert!(chosen(&[]).is_empty(), "and a file that names none says so");
@@ -54,7 +53,7 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
     let said = error.to_string();
     assert!(
         said.contains(":1:12:")
-            && said.contains("amd_graphics, intel_graphics, audio, wifi, bluetooth")
+            && said.contains("amd_graphics, intel_graphics, audio, wifi")
             && !said.contains("radeon"),
         "{said}"
     );
@@ -68,7 +67,6 @@ fn the_two_graphics_vendors_and_nothing_else_need_a_graphics_stack() {
         (Hardware::IntelGraphics, true),
         (Hardware::Audio, false),
         (Hardware::Wifi, false),
-        (Hardware::Bluetooth, false),
     ] {
         assert_eq!(driver.is_graphics(), graphics, "{driver:?}");
     }
@@ -86,6 +84,21 @@ fn nvidia_graphics_is_refused_at_its_word_naming_the_decision() {
         said.contains(":1:19:")
             && said.contains("atomos 1.0 supports no NVIDIA graphics (decision 0407)")
             && said.contains("`intel_graphics` or `amd_graphics`"),
+        "{said}"
+    );
+}
+
+#[test]
+fn bluetooth_is_refused_at_its_word_naming_the_decision() {
+    // atomos 1.0 has no Bluetooth (decision 0406): the word is no
+    // category, refused where it is written with why, and nothing is read
+    // in its place.
+    let error = alone("hardware: [audio, bluetooth]\n").expect_err("Bluetooth is no category");
+    let said = error.to_string();
+    assert!(
+        said.contains(":1:19:")
+            && said.contains("atomos 1.0 has no Bluetooth (decision 0406)")
+            && said.contains("keeps its Wi-Fi under `wifi`"),
         "{said}"
     );
 }

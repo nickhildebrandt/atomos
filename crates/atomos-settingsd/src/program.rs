@@ -121,7 +121,6 @@ use atomos_varlink::connection::{self as varlink, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message as VarlinkMessage};
 
 use crate::backlight::{self, Backlight};
-use crate::bluetooth::{self, Hosted};
 use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
 use crate::idling::{self, Heard, Idling};
 use crate::interface::{self, Handled, Published};
@@ -184,9 +183,6 @@ pub struct Places {
     /// The connection the compositor made for the daemon and handed it,
     /// where it did.
     pub compositor: Option<UnixStream>,
-    /// Where Bluetooth is served, where the person has a runtime
-    /// directory.
-    pub bluetooth: Option<bluetooth::Place>,
     /// The sound server's socket, where the person has a runtime
     /// directory.
     pub sound: Option<PathBuf>,
@@ -209,9 +205,6 @@ impl Places {
     /// - the compositor's connection, `compositor`: the descriptor
     ///   `WAYLAND_SOCKET` names, which the program takes first
     ///   ([`COMPOSITOR_SOCKET`]); none where it names none;
-    /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
-    ///   directory, its callers read in `/proc`; none where no runtime
-    ///   directory is named;
     /// - the sound server's socket in the person's runtime directory,
     ///   [`atomos_pulseaudio::socket`], where libpulse and the Settings find
     ///   it; none where no runtime directory is named.
@@ -232,10 +225,6 @@ impl Places {
                 runtime.map(|directory| Address::of_socket(&directory.join("bus")).to_string())
             })
             .ok_or(Error::NoSessionBus)?;
-        let bluetooth = runtime.map(|directory| bluetooth::Place {
-            socket: directory.join(bluetooth::SOCKET),
-            processes: PathBuf::from("/proc"),
-        });
         let sound = runtime.map(atomos_pulseaudio::socket);
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
@@ -244,7 +233,6 @@ impl Places {
             power: PathBuf::from(power::SOCKET),
             backlights: PathBuf::from(backlight::BACKLIGHTS),
             compositor: compositor.map(UnixStream::from),
-            bluetooth,
             sound,
             uid,
             users: PathBuf::from("/run/systemd/users"),
@@ -334,8 +322,6 @@ pub struct Daemon {
     notified: [Option<u32>; 2],
     /// When systemd is next told the daemon is alive, where it watches.
     beat_at: Option<Instant>,
-    /// Bluetooth, where it is served.
-    bluetooth: Option<Hosted>,
     /// The sound server, where the person has a runtime directory.
     sound: Option<Sound>,
     /// What the sound's object publishes.
@@ -389,14 +375,6 @@ impl Daemon {
         let showing =
             atomos_syscall::time::timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::NONBLOCK)?;
         let published = published(&state);
-        let bluetooth = places.bluetooth.as_ref().and_then(|place| {
-            Hosted::start(
-                place,
-                &places.system_bus,
-                atomos_syscall::process::geteuid().as_raw(),
-                journal,
-            )
-        });
         let sound = places.sound.as_deref().map(|place| {
             Sound::start(
                 place,
@@ -424,7 +402,6 @@ impl Daemon {
             published,
             notified: [None, None],
             beat_at: None,
-            bluetooth,
             sound,
             sound_published: sound::Published::default(),
         };
@@ -440,7 +417,6 @@ impl Daemon {
             Err(error) => unread(&error, journal),
         };
         daemon.apply(effects, journal)?;
-        daemon.bluetooth_held(journal);
         journal.say(
             Priority::Info,
             &SETTINGSD_SERVING,
@@ -516,12 +492,6 @@ impl Daemon {
             let effects = self.state.shown();
             self.apply(effects, journal)?;
         }
-        // Held as the session is now, then served: a pairing is withdrawn
-        // before a call that came with the lock is answered.
-        self.bluetooth_held(journal);
-        if let Some(bluetooth) = &mut self.bluetooth {
-            bluetooth.serve(Instant::now(), journal);
-        }
         if let Some(sound) = &mut self.sound {
             sound.serve(Instant::now(), journal);
         }
@@ -535,16 +505,6 @@ impl Daemon {
             self.beat_at = Some(now + beat);
         }
         Ok(())
-    }
-
-    /// Bluetooth held as locked while the session is locked or not the
-    /// active one of its seat: nothing pairs while nobody may (Q-594).
-    fn bluetooth_held(&mut self, journal: &mut dyn atomos_journal::Journal) {
-        let conditions = self.state.conditions();
-        let locked = conditions.locked || !conditions.active;
-        if let Some(bluetooth) = &mut self.bluetooth {
-            bluetooth.lock(locked, journal);
-        }
     }
 
     /// Who holds logind's name asked again, and logind's state read again,
@@ -677,20 +637,12 @@ impl Daemon {
         }
         let now = Instant::now();
         let beat = self.beat_at.map(|at| at.saturating_duration_since(now));
-        let bluetooth = self
-            .bluetooth
-            .as_ref()
-            .and_then(|hosted| hosted.longest(now));
         let sound = self.sound.as_ref().and_then(|sound| sound.longest(now));
-        let longest = [beat, bluetooth, sound]
+        let longest = [beat, sound]
             .into_iter()
             .flatten()
             .min()
             .map(Timespec::from);
-        let served = self
-            .bluetooth
-            .as_ref()
-            .map_or_else(Vec::new, Hosted::watched);
         let mut watched = vec![
             PollFd::new(&self.system, PollFlags::IN),
             PollFd::new(&self.session, PollFlags::IN),
@@ -702,13 +654,7 @@ impl Daemon {
         if let Some(idling) = &self.idling {
             watched.push(PollFd::new(idling, PollFlags::IN));
         }
-        // Bluetooth's and the sound server's last: a round follows whatever
-        // woke the wait.
-        watched.extend(
-            served
-                .iter()
-                .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
-        );
+        // The sound server's last: a round follows whatever woke the wait.
         let sound = self.sound.as_ref().and_then(Sound::watched);
         if let Some((descriptor, flags)) = &sound {
             watched.push(PollFd::new(descriptor, *flags));
