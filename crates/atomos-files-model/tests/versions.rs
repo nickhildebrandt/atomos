@@ -30,12 +30,12 @@ use std::sync::atomic::AtomicBool;
 use atomos_backup_moment::Moment;
 use atomos_files_model::conflict::Appendix;
 use atomos_files_model::operation::{self, Bounds, Placed};
-use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{
     self, Error, Kind, Present, SNAPSHOTS, Unkept, Unreplaced, Version, Versions,
 };
 use atomos_mounts::Mount;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_trash::Trash;
 use jiff::civil::DateTime;
 use proptest::prelude::*;
 
@@ -84,6 +84,16 @@ impl Dataset {
     /// A person's home dataset, theirs and shown whole.
     fn home() -> Self {
         Self::of("pool/atomos-homes/ada", "zfs", "/")
+    }
+
+    /// The person's trash, its data directory beside the dataset on its
+    /// file system: the home trash is the one that takes the dataset's
+    /// files, and the mount table is never read.
+    fn trash(&self) -> Trash {
+        Trash::of_this_process(
+            &self.scratch.path().join("data"),
+            Path::new(atomos_mounts::MOUNTINFO),
+        )
     }
 
     /// The dataset's root.
@@ -681,7 +691,7 @@ fn a_replace_keeps_the_file_now_in_the_trash_and_puts_the_version_in_its_place()
     dataset.save("plan.txt", "kept");
     dataset.snapshot(MOMENTS[0]);
     dataset.save("plan.txt", "now");
-    let trash = Trash::home(&dataset.scratch.path().join("data"));
+    let trash = dataset.trash();
     let [version] = sure(dataset.versions("plan.txt"))
         .versions
         .try_into()
@@ -700,7 +710,7 @@ fn a_replace_keeps_the_file_now_in_the_trash_and_puts_the_version_in_its_place()
     assert_eq!(replaced.copied.placed.len(), 1);
     assert_eq!(replaced.copied.placed[0].to, dataset.at("plan.txt"));
     assert_eq!(replaced.trashed.original, dataset.at("plan.txt"));
-    assert_eq!(sure(fs::read_to_string(&replaced.trashed.file)), "now");
+    assert_eq!(sure(fs::read_to_string(replaced.trashed.file())), "now");
 }
 
 #[test]
@@ -716,7 +726,7 @@ fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
         dataset.at("fixed"),
         fs::Permissions::from_mode(0o500),
     ));
-    let trash = Trash::home(&dataset.scratch.path().join("data"));
+    let trash = dataset.trash();
     let refused = versions::replace(
         &version.path,
         &dataset.at("fixed/plan.txt"),
@@ -748,7 +758,7 @@ fn a_replace_whose_copy_stops_keeps_the_file_now_in_the_trash() {
     dataset.save("plan.txt", "now");
     let version = sure(dataset.versions("plan.txt")).versions.remove(0);
     sure(fs::remove_dir_all(&taken));
-    let trash = Trash::home(&dataset.scratch.path().join("data"));
+    let trash = dataset.trash();
     let stopped = versions::replace(
         &version.path,
         &dataset.at("plan.txt"),
@@ -763,7 +773,7 @@ fn a_replace_whose_copy_stops_keeps_the_file_now_in_the_trash() {
         panic!("the copy stops: {stopped:?}");
     };
     assert_eq!(stopped.outcome.placed, [] as [Placed; 0]);
-    assert_eq!(sure(fs::read_to_string(&trashed.file)), "now");
+    assert_eq!(sure(fs::read_to_string(trashed.file())), "now");
     assert!(!dataset.at("plan.txt").exists());
 }
 
@@ -820,7 +830,7 @@ proptest! {
         steps in proptest::collection::vec(step(), 1..24),
     ) {
         let dataset = Dataset::home();
-        let trash = Trash::home(&dataset.scratch.path().join("data"));
+        let trash = dataset.trash();
         let name = "file.txt";
         // The model: the file now -- its object, a number each write of a
         // whole file gives anew, and its content -- and each snapshot kept,
@@ -905,7 +915,7 @@ proptest! {
                         &mut |_| {},
                     ));
                     prop_assert_eq!(
-                        Some(sure(fs::read_to_string(&replaced.trashed.file))),
+                        Some(sure(fs::read_to_string(replaced.trashed.file()))),
                         now.as_ref().map(|(_, content)| content.clone())
                     );
                     objects += 1;
