@@ -544,7 +544,7 @@ impl Site {
     /// hub holds.
     pub(crate) fn replayed(&mut self) -> String {
         let patience = Timeout::Scenario.duration();
-        let broke = self.files.machine.broken(MOMENT_CLAIM, patience);
+        let broke = self.files.machine.broke(MOMENT_CLAIM, patience);
         assert_eq!(broke, format!("TESTD broke {MOMENT_CLAIM}"));
         let machine = &mut self.files.machine;
         let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
