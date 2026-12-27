@@ -255,10 +255,14 @@ pub static FRAMES_ATTRIBUTED: Message = Message {
                   ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the \
                   frames, each ATOMOS_COMPOSITOR_ field the compositor's own \
                   frames of one cause, and each ATOMOS_FRAME_SOURCE one \
-                  surface: its client, the surface, whether it was seen, its \
-                  commits and its frames by cause and outcome. No title and \
-                  nothing a client shows is said. A desktop at rest says \
-                  none.",
+                  surface: the surface, whether it was seen, its commits and \
+                  its frames by cause and outcome, and last its client by who \
+                  named it -- role= and the role the compositor granted a part \
+                  of the shell, app= and the id a sandbox gave an app, or \
+                  claimed= and the id an app's own window claims, each name \
+                  an app or a sandbox gave quoted whole. No \
+                  title and nothing a client shows is said. A desktop at rest \
+                  says none.",
     remedy: "Nothing while a person works at the machine. Where frames are \
              drawn with nobody at it, the surface with the most frames is \
              the one that draws: a client asking for a frame callback at \
