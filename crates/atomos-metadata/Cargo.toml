@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A picture's metadata, the one reader and writer of it: the EXIF of a JPEG, a PNG or a TIFF read bounded through its allow-list, the orientation the picture is shown in, and a fresh EXIF block written into a JPEG or a PNG"
+description = "A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,8 +15,27 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# MD5 as two formats name content by it, through the one cryptography
+# library (CONTRIBUTING section 4): IPTC's digest of its datasets in a
+# Photoshop resource, and the GUID of an Extended XMP (XMP Part 3).
+atomos-cryptography = { workspace = true }
+# A refusal of the cryptography library said whole, its causes with it
+# (section 5d rule 39).
+atomos-error = { workspace = true }
 # A PNG's chunks, walked by the one reader of its framing (decision 0251).
 atomos-png = { workspace = true }
+# The one place type of every text format's refusal, the line and column
+# an XMP packet is refused at (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
+# An XMP packet's RDF/XML, read by atomos's one XML reader with its
+# namespaces open (decision 0315 point 3).
+atomos-xml = { workspace = true }
+# An Extended XMP's GUID and an XMP identifier written as hexadecimal by
+# the one place for it (decision 0053).
+hex = { workspace = true }
+# A moment's date held to the proleptic Gregorian calendar by atomos's one
+# calendar (decision 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
