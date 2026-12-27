@@ -100,7 +100,7 @@ use netlink_packet_core::{
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
 // The flag a request for every object of a kind is framed with, so that a
 // caller asks a dump of this crate and of no other reader of netlink's
-// (C-FORMATS-1).
+// (C-TECHNOLOGIES-1).
 // The flag a request for every object of a kind carries, a dump's.
 pub use netlink_packet_core::NLM_F_DUMP;
 // The route family's messages, which `route` reads into its objects and a

@@ -53,6 +53,7 @@ networks:
 const RECORD: &str = "/var/lib/systemd/deb-systemd-helper-enabled";
 
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
