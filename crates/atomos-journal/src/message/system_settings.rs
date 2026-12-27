@@ -34,7 +34,7 @@ messages! {
         category: Reliability,
         title: "A service a page of Settings shows could not be reached",
         explanation: "Each page of Settings shows and changes what a \
-                      service holds: the network manager, Bluetooth, the \
+                      service holds: the network manager, the \
                       power service, the sound server, timedated, localed, \
                       AccountsService. The one the entry names could not be \
                       followed, asked or read again, for the reason it says: \

@@ -95,11 +95,11 @@ fn udisks_beside_polkit_s_daemon_is_refused_at_the_entry_that_makes_the_pair() {
 /// layer for it, or none, or the configuration's way to it -- and the
 /// layer a package may take in its stead: written from the index (R18.7,
 /// Q-593), never from the list under test.
-const SERVERS: [(&str, &str, &str, Option<&str>); 9] = [
+const SERVERS: [(&str, &str, &str, Option<&str>); 10] = [
     (
         "bluez-alsa-utils",
         "Bluetooth audio server",
-        "name `bluetooth` beside `audio` in the machine's `hardware`",
+        "atomos 1.0 has no Bluetooth (decision 0406)",
         None,
     ),
     (
@@ -119,6 +119,12 @@ const SERVERS: [(&str, &str, &str, Option<&str>); 9] = [
         "JACK's server",
         "pipewire-jack",
         Some("pipewire-jack"),
+    ),
+    (
+        "libspa-0.2-bluetooth",
+        "PipeWire's own Bluetooth plugin",
+        "atomos 1.0 has no Bluetooth (decision 0406)",
+        None,
     ),
     ("nas", "Network Audio System's server", "no layer", None),
     ("osspd", "OSS Proxy Daemon", "no layer", None),
@@ -181,8 +187,9 @@ fn every_other_sound_server_is_refused_at_its_line() {
 /// Verifies: R18.7. Technique: partition. Oracle: specification.
 ///
 /// PipeWire with each of its own layers -- for PulseAudio's programs,
-/// ALSA's, JACK's and Bluetooth's -- and the clients' library and tools of
-/// PulseAudio and JACK, which serve nobody, are accepted.
+/// ALSA's and JACK's -- and the clients' library and tools of PulseAudio
+/// and JACK, which serve nobody, are accepted; its Bluetooth plugin is
+/// refused with the other servers (decision 0406).
 #[test]
 fn pipewire_s_own_layers_and_the_clients_libraries_are_accepted() {
     let source = indoc! {"
@@ -192,14 +199,13 @@ fn pipewire_s_own_layers_and_the_clients_libraries_are_accepted() {
           - pipewire-pulse
           - pipewire-alsa
           - pipewire-jack
-          - libspa-0.2-bluetooth
           - libpulse0
           - pulseaudio-utils
           - libjack-jackd2-0
     "};
     let config =
         alone(source).unwrap_or_else(|error| panic!("accepted: {}", atomos_error::said(&error)));
-    assert_eq!(config.packages.len(), 9);
+    assert_eq!(config.packages.len(), 8);
 }
 
 /// Verifies: R18.7. Technique: partition. Oracle: approved.

@@ -27,6 +27,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
+mod bluetooth;
 mod command_line;
 mod consoles;
 mod enforced;
@@ -52,6 +53,7 @@ use crate::schema::desktop::{CONSOLES_HALTED_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Served};
+use bluetooth::no_bluetooth;
 use command_line::command_line;
 use consoles::consoles;
 use enforced::enforced_profiles;
@@ -63,6 +65,7 @@ use write_xor_execute::{
     write_xor_execute_in_every_unit,
 };
 
+pub use bluetooth::{BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY};
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
     Console, ConsoleSession, EMERGENCY_RUNS, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
@@ -1890,11 +1893,9 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
             origin: Origin::defaulted("hardening"),
             check: under_its_ceiling(unit),
         });
-        // smartd runs on real hardware alone, which its own claim knows, and
-        // bluetoothd only once a controller has appeared, which a machine
-        // without one never sees -- the acceptance test gives one a virtual
-        // controller and asks it running there; a service that runs once
-        // and ends is not running after, and what it did is its own claims'
+        // smartd runs on real hardware alone, which its own claim knows; a
+        // service that runs once and ends is not running after, and what it
+        // did is its own claims'
         // (`dns:threats/`, `ingress:`); the grant of realtime scheduling is
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make; the time service's
@@ -1907,7 +1908,6 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // halting unit's failure starts runs only as such a failure halts
         // the machine, so no running claim of it exists.
         if unit == super::health::UNIT
-            || unit == BLUETOOTH
             || unit == REALTIME_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
@@ -2024,9 +2024,6 @@ pub fn under_its_ceiling(unit: &str) -> Check {
 
 /// The keyring's unit, which runs where there is a vault.
 const KEYRING: &str = crate::schema::vault::KEYRING_UNIT;
-
-/// Bluetooth's daemon's unit, which runs where a controller is.
-const BLUETOOTH: &str = "bluetooth.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
@@ -2229,7 +2226,7 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         daemons.extend(pod_tasks_watch(config));
     }
     daemons.extend(links_owner(config));
-    daemons.extend(radios(config));
+    daemons.extend(supplicant(config));
     // The resolver, wherever the machine runs one: for the networks it
     // serves, or to ask what its `dns` block names (Q-053).
     if matches!(
@@ -2380,22 +2377,16 @@ fn scan_service(runs: bool) -> Option<String> {
     runs.then(|| SCAND_UNIT.to_owned())
 }
 
-/// The daemons of the radios `config` declares, each with its ceiling: the
-/// supplicant, which a Wi-Fi radio brings and Debian starts on every boot, a
-/// WLAN to join or not, and Bluetooth's daemon, which starts when a
-/// controller appears.
-fn radios(config: &Config) -> Vec<String> {
+/// The supplicant, where `config` declares a Wi-Fi radio: the radio's one
+/// daemon, which Debian starts on every boot, a WLAN to join or not.
+fn supplicant(config: &Config) -> Option<String> {
     use crate::schema::hardware::Hardware;
 
-    let declared = |radio: Hardware| config.hardware.iter().any(|driver| driver.value == radio);
-    let mut daemons = Vec::new();
-    if declared(Hardware::Wifi) {
-        daemons.push(SUPPLICANT_UNIT.to_owned());
-    }
-    if declared(Hardware::Bluetooth) {
-        daemons.push(BLUETOOTH.to_owned());
-    }
-    daemons
+    config
+        .hardware
+        .iter()
+        .any(|driver| driver.value == Hardware::Wifi)
+        .then(|| SUPPLICANT_UNIT.to_owned())
 }
 
 /// The status agent every machine runs (decision 0302), the shipper of the
@@ -2816,6 +2807,7 @@ fn modules() -> Vec<Expectation> {
         },
     });
     out.extend(module_tree());
+    out.extend(no_bluetooth());
     out.push(udf_read_only());
     out.push(graphics_device());
     out.push(undriven_graphics());
@@ -2920,6 +2912,7 @@ fn module_tree() -> Vec<Expectation> {
         ("test_drivers", "vivid"),
         ("iscsi", "iscsi_tcp"),
         ("nvidia", "nouveau"),
+        ("bluetooth", "bluetooth"),
         ("hid_bridges", "hid-cp2112"),
     ] {
         out.push(Expectation {

@@ -308,9 +308,6 @@ pub enum Standard {
     Dconf,
     /// `wpa_supplicant`'s, the wireless supplicant's: `fi.w1`.
     WpaSupplicant,
-    /// BlueZ's, the Bluetooth stack's: `org.bluez`, which is also the name
-    /// its service owns on the system bus.
-    BlueZ,
     /// GNOME's, `org.gnome`: an interface or a settings schema foreign
     /// software calls or reads by GNOME's name alone -- an app asking the
     /// session manager to hold off the session's end, the shell asking an
@@ -329,10 +326,6 @@ pub enum Standard {
     /// which the test kit tells a machine's monitors by, and the name the
     /// display owns on its bus.
     Qemu,
-    /// The MPRIS D-Bus interface specification's, the media players':
-    /// `org.mpris`, which the Bluetooth stack's media control calls a
-    /// player by (`org.mpris.MediaPlayer2.Player`).
-    Mpris,
     /// AT-SPI's, the accessibility interfaces of at-spi2-core: `org.a11y`,
     /// of which atomos names the accessibility bus's launcher alone,
     /// `org.a11y.Bus` ([`Standard::names`]), which a GTK program with
@@ -362,18 +355,16 @@ const GNOME: [&str; 9] = [
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 12] = [
+    pub const EVERY: [Self; 10] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
         Self::Dconf,
         Self::WpaSupplicant,
-        Self::BlueZ,
         Self::Gnome,
         Self::Systemd,
         Self::SdBus,
         Self::Qemu,
-        Self::Mpris,
         Self::AtSpi,
     ];
 
@@ -386,12 +377,10 @@ impl Standard {
             Self::Gtk => "org.gtk",
             Self::Dconf => "ca.desrt",
             Self::WpaSupplicant => "fi.w1",
-            Self::BlueZ => "org.bluez",
             Self::Gnome => "org.gnome",
             Self::Systemd => "io.systemd",
             Self::SdBus => "System.Error",
             Self::Qemu => "org.qemu",
-            Self::Mpris => "org.mpris",
             Self::AtSpi => "org.a11y",
         }
     }
@@ -411,11 +400,9 @@ impl Standard {
             | Self::Gtk
             | Self::Dconf
             | Self::WpaSupplicant
-            | Self::BlueZ
             | Self::Systemd
             | Self::SdBus
-            | Self::Qemu
-            | Self::Mpris => None,
+            | Self::Qemu => None,
         }
     }
 }
@@ -578,9 +565,9 @@ impl ReverseDomainName {
 
     /// `name`, one `standard` defines: a name within the standard's
     /// namespace, or the namespace itself, which a standard's service may
-    /// own as its name on a bus (BlueZ's `org.bluez`) -- and, where the
-    /// standard lists its names ([`Standard::names`]), one of them. atomos's
-    /// own namespace is never a name by itself
+    /// own as its name on a bus (QEMU's display's `org.qemu`) -- and, where
+    /// the standard lists its names ([`Standard::names`]), one of them.
+    /// atomos's own namespace is never a name by itself
     /// ([`ReverseDomainName::atomos`]).
     ///
     /// # Panics
@@ -726,16 +713,10 @@ mod tests {
             (Standard::Gtk, "org.gtk", "org.gtk.Notifications"),
             (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
-            (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
             (Standard::Gnome, "org.gnome", "org.gnome.SessionManager"),
             (Standard::Systemd, "io.systemd", "io.systemd.Metrics"),
             (Standard::SdBus, "System.Error", "System.Error.EBUSY"),
             (Standard::Qemu, "org.qemu", "org.qemu.Display1.Console"),
-            (
-                Standard::Mpris,
-                "org.mpris",
-                "org.mpris.MediaPlayer2.Player",
-            ),
             (Standard::AtSpi, "org.a11y", "org.a11y.Bus"),
         ] {
             assert_eq!(standard.namespace(), namespace);
@@ -745,7 +726,7 @@ mod tests {
         }
         assert_eq!(every, Standard::EVERY);
         // A standard's namespace is a name of the standard's by itself, as
-        // BlueZ's service owns `org.bluez`, where it lists no names; atomos's
+        // QEMU's display owns `org.qemu`, where it lists no names; atomos's
         // own is not.
         for standard in Standard::EVERY
             .into_iter()
@@ -761,7 +742,7 @@ mod tests {
         // A text as long as the namespace but of other bytes is neither the
         // namespace nor a name within it.
         let refused =
-            std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::BlueZ, "org.blues"))
+            std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::Qemu, "org.qemv"))
                 .expect_err("refused");
         let said = refused
             .downcast_ref::<String>()
@@ -867,6 +848,7 @@ mod tests {
         for (text, said) in [
             ("atomos.ts13.de", prefix),
             ("atomos.ts13.dekvm", prefix),
+            ("atomos.ts13.ed/kvm", prefix),
             ("atomos.ts13.org/kvm", prefix),
             ("kubevirt.io/kvm", prefix),
             ("atomos.ts13.de/", length),
