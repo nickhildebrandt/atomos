@@ -268,15 +268,22 @@ pub(crate) fn fresh_settings() -> gio::Settings {
 /// service holding nothing at its time. The settings are the application's
 /// too, as a launch opens them: the kit keeps the window's size in them.
 pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
-    let application = registered();
-    program::set_settings(&application, settings);
-    serve(clock);
-    let window = Window::new(&application, settings, clock, None);
+    let window = window_unread(clock, settings);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let world = window.world();
     until_undrained("the world clocks' zones", || world.is_ready());
     bus_drained();
     window
+}
+
+/// A window on `clock` with `settings`, made and not yet presented: the
+/// main context has not run since, so the world clocks' zones, read off the
+/// main thread, are not yet handed to the face.
+pub(crate) fn window_unread(clock: &Clock, settings: &gio::Settings) -> Window {
+    let application = registered();
+    program::set_settings(&application, settings);
+    serve(clock);
+    Window::new(&application, settings, clock, None)
 }
 
 /// A window on the fixed clock, its settings fresh, showing a face.

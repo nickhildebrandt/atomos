@@ -25,7 +25,7 @@ use atomos_places::{Kind, Name, Place};
 
 use crate::{
     MINUTE, act, bus_drained, clock, dialog, fresh_settings, key_pressed, looks, narrowest,
-    of_type, said, test, until_undrained, window_with,
+    of_type, said, test, until_undrained, window_unread, window_with,
 };
 
 /// Berlin's identifier.
@@ -69,6 +69,10 @@ pub(crate) fn tests() -> Vec<Test> {
             cancelled,
         ),
         test("a_world_clock_is_shown_alone_with_its_seconds", standalone),
+        test(
+            "a_place_located_before_the_zones_are_read_is_shown_once_they_are",
+            located_unread,
+        ),
         test(
             "a_narrow_standalone_page_shows_the_small_time",
             standalone_small,
@@ -528,6 +532,35 @@ fn standalone() {
     });
     assert_eq!(window.page(), "main");
     assert!(!clock.seconds());
+    window.destroy();
+}
+
+/// Verifies: R21.6. Technique: state transition (a place located while the
+/// kept clocks' zones are still read, then the read handed over). Oracle:
+/// specification (`WorldFace::locate`: asked before the clocks kept are
+/// read, it is done once they are). The zones are handed over only when the
+/// main context runs, which it has not between the window's making and the
+/// ask: the order is the test's, never the clock's.
+fn located_unread() {
+    let clock = clock();
+    let settings = fresh_settings();
+    settings
+        .set_strv(setting::WORLD_CLOCKS, [BERLIN])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window_unread(&clock, &settings);
+    let world = window.world();
+    assert!(!world.is_ready(), "the zones are not read yet");
+    world.locate(BERLIN);
+    assert_eq!(window.page(), "main", "nothing shown before the read");
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until_undrained("the zones read", || world.is_ready());
+    bus_drained();
+    assert_eq!(window.page(), "standalone");
+    let page: WorldStandalone = descendant(&window);
+    assert_eq!(
+        page.item().map(|item| item.identifier()).as_deref(),
+        Some(BERLIN)
+    );
     window.destroy();
 }
 
