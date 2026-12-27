@@ -212,7 +212,7 @@ fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
         assert_eq!(
             said.contains(
                 "<4>atomos-drawing.service found the machine drawing with the GPU, so the \
-                 shell's parts started for it, but the compositor draws in software"
+                 desktop shell's parts started for it, but the compositor draws in software"
             ),
             warned,
             "{arguments:?} {told}: {said}"

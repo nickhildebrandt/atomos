@@ -43,10 +43,10 @@ protocols:
     upstream: wayland-protocols
     path: stable/linux-dmabuf/linux-dmabuf-v1.xml
     sha256: d4feffb8c0a3dbdecfff141f4d65d88d91ff2b022cb343c988b73e3c358d9a76
-  - module: atomos_shell
+  - module: desktop_shell
     sides: [server, client]
-    path: atomos-shell-v1.xml
-    sha256: d456ce6acd1e01cab20f87f625e1c8273a54b962607788646f74b377148053cd
+    path: atomos-desktop-shell-v1.xml
+    sha256: 82b10731a3e220e50aa680ce439cc071c63a36fe2235c808872c7123488a4523
   - module: text_input
     sides: [server, client]
     upstream: wayland-protocols

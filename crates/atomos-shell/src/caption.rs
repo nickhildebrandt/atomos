@@ -2,7 +2,7 @@
 
 //! A window's caption in the overview, drawn for the compositor: its
 //! application's icon and its title, each a picture the compositor shows
-//! with the window at every frame of its motion (`atomos_shell_v1`'s
+//! with the window at every frame of its motion (`atomos_desktop_shell_v1`'s
 //! `set_caption`), as gnome-shell's `WindowPreview` (`js/ui/windowPreview.js`,
 //! main at 9f080c59) carries its `_icon` and `_title` as children of the
 //! window it previews.

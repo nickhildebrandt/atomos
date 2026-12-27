@@ -23,16 +23,16 @@
 //! its connection was inserted in a role that plays it** (the rulebook's
 //! R22.34: a part by insertion, never by what a client says); **the focus is
 //! on one window the desktop holds, or none**; **every window shown has
-//! a number of its own**, by which `atomos_shell_v1` names it; and **every
+//! a number of its own**, by which `atomos_desktop_shell_v1` names it; and **every
 //! surface of a mapped window or popup has a role**: the root its own, each
 //! beneath it a subsurface's. What the desktop changed
 //! is told to the shell's components after each dispatch, as the session
 //! tells it (`Desktop::tell_shell`: a piece where the connection has room),
-//! so that the protocol's own server -- `atomos_shell_v1` bound by a
+//! so that the protocol's own server -- `atomos_desktop_shell_v1` bound by a
 //! component -- is driven with the windows' changes as well as with its
 //! requests.
 //!
-//! And **a protocol error on `atomos_shell_v1` is the one its specification
+//! And **a protocol error on `atomos_desktop_shell_v1` is the one its specification
 //! names, for a request it names**: `invalid_value`, after a `set_overview`
 //! above 1 or an area of a negative size, `unpermitted`, after a choice of
 //! the close dialog asked by another component, and `role`, after a
@@ -130,7 +130,7 @@ use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland_protocols::WireString;
-use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{self, AtomosDesktopShellV1};
 use atomos_wayland_protocols::ext_session_lock::server::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
@@ -236,7 +236,7 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         ZwpInputMethodManagerV2::interface(),
         ZwpVirtualKeyboardManagerV1::interface(),
         ExtSessionLockManagerV1::interface(),
-        AtomosShellV1::interface(),
+        AtomosDesktopShellV1::interface(),
     ]
     .into_iter()
     .find(|interface| interface.name == name)
@@ -301,7 +301,7 @@ struct Client {
     /// The protocol error the compositor ended it with, if it did: the
     /// object's id and the error's code.
     error: Option<(u32, u32)>,
-    /// Whether it sent `atomos_shell_v1.set_caption`, which alone may be
+    /// Whether it sent `atomos_desktop_shell_v1.set_caption`, which alone may be
     /// refused with `role`.
     captioned: bool,
 }
@@ -497,7 +497,7 @@ impl Driven {
         }
     }
 
-    /// A request `atomos_shell_v1`'s specification refuses ends the client
+    /// A request `atomos_desktop_shell_v1`'s specification refuses ends the client
     /// that made it: where the client made one the decoder read, and sent
     /// nothing that may frame a request it did not make, it was ended by a
     /// protocol error. A message the wire refuses outright, read, ended its
@@ -516,7 +516,7 @@ impl Driven {
         if self.client.decoding.refusable_read().next().is_some() {
             assert!(
                 self.client.error.is_some(),
-                "atomos_shell_v1 obeyed a request its specification refuses"
+                "atomos_desktop_shell_v1 obeyed a request its specification refuses"
             );
         }
     }
@@ -620,7 +620,7 @@ impl Driven {
         text
     }
 
-    /// A protocol error on `atomos_shell_v1` is the one its specification
+    /// A protocol error on `atomos_desktop_shell_v1` is the one its specification
     /// names for a request it refuses, after that request: the backend
     /// posts its own refusals on `wl_display`, so an error on the shell's
     /// object is its handler's.
@@ -629,20 +629,20 @@ impl Driven {
             return;
         };
         let shell = self.client.held.iter().any(|(id, interface)| {
-            *id == object && interface.name == AtomosShellV1::interface().name
+            *id == object && interface.name == AtomosDesktopShellV1::interface().name
         });
         if !shell || self.client.unframed {
             return;
         }
         assert!(
-            (self.client.captioned && code == u32::from(atomos_shell_v1::Error::Role))
+            (self.client.captioned && code == u32::from(atomos_desktop_shell_v1::Error::Role))
                 || self
                     .client
                     .decoding
                     .refusable_read()
                     .any(|refusable| refusable == (object, code)),
-            "atomos_shell_v1 ended a component with an error its specification does not name \
-             for a request it made"
+            "atomos_desktop_shell_v1 ended a component with an error its specification does not \
+             name for a request it made"
         );
     }
 
@@ -852,12 +852,12 @@ impl Driven {
             self.client.unframed |= size != framed;
         }
         let left_out = instruction & 0x20 != 0;
-        let refusable = (interface.name == AtomosShellV1::interface().name)
+        let refusable = (interface.name == AtomosDesktopShellV1::interface().name)
             .then(|| refused_by_the_shell(request, &words, self.role))
             .flatten()
             .map(|code| (object, code));
-        self.client.captioned |=
-            interface.name == AtomosShellV1::interface().name && request.name == "set_caption";
+        self.client.captioned |= interface.name == AtomosDesktopShellV1::interface().name
+            && request.name == "set_caption";
         let hold_again = self.decode(
             framing(request.signature, &words),
             files.len(),
@@ -992,7 +992,7 @@ struct Decoding {
     /// The first message the decoder cannot read, and the descriptors
     /// taken up to it: nothing behind it is read.
     cut: Option<(Framing, usize)>,
-    /// Each `atomos_shell_v1` object a request its specification refuses
+    /// Each `atomos_desktop_shell_v1` object a request its specification refuses
     /// was sent to and the error it names, before any cut, and the
     /// descriptors taken up to it.
     refusable: Vec<(u32, u32, usize)>,
@@ -1052,7 +1052,7 @@ impl Decoding {
     }
 }
 
-/// The error `atomos_shell_v1`'s specification refuses `request` with
+/// The error `atomos_desktop_shell_v1`'s specification refuses `request` with
 /// `words` from a component in `role` with, where it refuses it:
 /// `invalid_value` for `set_overview` shown above 1, or
 /// `set_overview_areas` with an area -- the windows' or the strip's, each
@@ -1068,11 +1068,11 @@ fn refused_by_the_shell(
         "set_overview" => words.first().is_some_and(|shown| *shown > 1),
         "set_overview_areas" => [2, 3, 6, 7].into_iter().any(negative),
         "wait_for_window" | "force_quit_window" if role != Some(ShellRole::CloseDialog) => {
-            return Some(u32::from(atomos_shell_v1::Error::Unpermitted));
+            return Some(u32::from(atomos_desktop_shell_v1::Error::Unpermitted));
         }
         _ => false,
     };
-    invalid.then(|| u32::from(atomos_shell_v1::Error::InvalidValue))
+    invalid.then(|| u32::from(atomos_desktop_shell_v1::Error::InvalidValue))
 }
 
 /// How a request is made wrong: bits 2 to 4 of its instruction.

@@ -9,7 +9,7 @@
 //! of the unit the process runs in.
 //!
 //! The application is not unique (`NON_UNIQUE`): the three components run
-//! side by side under one identifier, `de.ts13.atomos.Shell`, and none
+//! side by side under one identifier, `de.ts13.atomos.DesktopShell`, and none
 //! answers another's start. Each makes its one undecorated window, which
 //! the compositor places by the component's role. Without the socket --
 //! the window tests on the harness's headless display -- a component
@@ -42,7 +42,7 @@ use crate::switcher::Switcher;
 use crate::wall_clock::{self, WallClock};
 
 /// The shell's application identifier.
-pub const IDENTIFIER: &str = "de.ts13.atomos.Shell";
+pub const IDENTIFIER: &str = "de.ts13.atomos.DesktopShell";
 
 /// The shell's stylesheet: gnome-shell's look, ported (rules R10.1).
 pub const STYLESHEET: &str = include_str!("../data/style.css");

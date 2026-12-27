@@ -899,7 +899,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
 /// An introspection of the live items whose `GetItems` answers nothing,
 /// as a provider of another make may describe it.
 const ANSWERING_NOTHING: &str = r#"<node>
-  <interface name="de.ts13.atomos.Shell.LiveItems1">
+  <interface name="de.ts13.atomos.DesktopShell.LiveItems1">
     <method name="GetItems"/>
   </interface>
 </node>"#;

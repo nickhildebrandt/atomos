@@ -673,11 +673,14 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
         "root",
         port,
         root,
-        "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
-         atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service) \
-         $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
-         do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \
-         $(cat /proc/$pid/oom_score) $(grep VmRSS /proc/$pid/status)\"; done",
+        &format!(
+            "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
+             {shell}-panel.service {shell}-overview.service {shell}-switcher.service) \
+             $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
+             do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \
+             $(cat /proc/$pid/oom_score) $(grep VmRSS /proc/$pid/status)\"; done",
+            shell = atomos_programs::SHELL.name
+        ),
     )
     .1;
     // Each with its size when the program begins: pid, name, weight, the
