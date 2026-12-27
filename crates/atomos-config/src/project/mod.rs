@@ -57,7 +57,7 @@ pub use metadata::{
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
 pub use types::{
-    Attachment, DEVICE, Entry, FILE, Instances, ImageFile, Project, ProjectNetwork, Site,
+    Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, Site,
     Tunnelled, image, image_with, read, read_with,
 };
 
