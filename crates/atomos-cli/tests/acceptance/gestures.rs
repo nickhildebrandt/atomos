@@ -175,7 +175,7 @@ fn the_harness_played(port: u16, root: &Path) -> Record {
     let said = as_root(port, root, &format!("{PROGRAM} gestures"));
     let record: Record = said
         .lines()
-        .find_map(|line| serde_json::from_str(line).ok())
+        .find_map(|line| atomos_json::from_str(line).ok())
         .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));
     println!("{}", record.line());
     assert_eq!(
