@@ -54,7 +54,7 @@
 //!   ([`crate::restructure`]), `landing` ([`crate::landing`]), `base` and
 //!   `evidence`;
 //! - `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`,
-//!   `sysroot`, `intrusion-rules` and `rust-release`, and `build`'s,
+//!   `sysroot`, `intrusion-rules`, `icons` and `rust-release`, and `build`'s,
 //!   `validate`'s and `setup`'s things of the manual --
 //!   handed to `atomos-manual-build`, which links the product the driver
 //!   does not, and reads the same words by the same tree ([`manual`]);
@@ -397,7 +397,8 @@ fn handed_to_manual(path: &[&str]) -> bool {
                     | "corpus"
                     | "compliance"
                     | "sysroot"
-                    | "intrusion-rules",
+                    | "intrusion-rules"
+                    | "icons",
                 "update",
             ]
             | ["__sandbox"]

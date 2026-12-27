@@ -707,7 +707,13 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .map(|(name, metadata)| (*name, metadata))
         .collect();
     let held = licences::held(&workspaces, &policy, &beside(tree, root));
-    let desktop = licences::members_under(&workspaces, licences::DESKTOP);
+    // The ports' licence is every member's that holds a port's work: the
+    // ports' own, and the icon pack's, which holds the Adwaita theme's
+    // beside it (decision 0393).
+    let themed = licences::members_under(&workspaces, licences::THEMED);
+    let mut desktop = licences::members_under(&workspaces, licences::DESKTOP);
+    desktop.extend(themed.iter().cloned());
+    desktop.sort();
     let shared = licences::members_under(&workspaces, licences::SHARED);
     let offered: Vec<String> = licences::alternatives(licences::SHARED)
         .into_iter()
@@ -715,14 +721,21 @@ fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mu
         .flatten()
         .collect();
     // Each licence a member or a program is under has its text in
-    // LICENSES/: the ports' GPL-3.0-or-later, each a shared part is offered
-    // under, and each a program is conveyed under.
+    // LICENSES/: the ports' GPL-3.0-or-later, the Adwaita theme's
+    // LGPL-3.0-only, each a shared part is offered under, and each a
+    // program is conveyed under.
     let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     if !desktop.is_empty() {
         texts
             .entry(licences::DESKTOP)
             .or_default()
             .extend(desktop.iter().map(String::as_str));
+    }
+    if !themed.is_empty() {
+        texts
+            .entry(licences::ADWAITA)
+            .or_default()
+            .extend(themed.iter().map(String::as_str));
     }
     if !shared.is_empty() {
         for licence in &offered {

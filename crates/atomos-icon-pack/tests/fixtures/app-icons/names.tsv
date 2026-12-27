@@ -1,0 +1,250 @@
+# Every icon name atomos's applications and the shell ask the icon theme
+# for today (block uiiconpack, 2026-12-26), each with the crates that ask
+# it and one place it is asked: a name of a `.ui` file's icon property, a
+# literal of the code, and every name a formula of the code computes --
+# the battery's levels, the weather's conditions, the settings' panels.
+# tests/app_icons.rs holds that the shipped pack finds each: as itself,
+# or, where `found` names another, as that one, by GTK's fallbacks.
+# A full-colour icon (`colour`) the pack does not hold, and the test says
+# so by its name: an application's own app icon or picture stays in its
+# application's crate (`its application's`), and the theme's full-colour
+# icons are drawn into the pack by their own block (`02-uiiconpack2`).
+#
+# Open-ended families are not here: a file's type icon, which GIO names
+# by its MIME type, is here by the generic names every one of them falls
+# back to; an installed program's icon, by atomos's own programs' alone.
+#
+# A row is a fact a test needs: a list of data, each row with where.
+# kind: data
+# columns:	name	crates	where	[found]	[colour]
+alarm-centered-symbolic	atomos-clocks	crates/atomos-clocks/data/ui/alarm_face.ui:17
+alarm-symbolic	atomos-clocks,atomos-clocks-alarms,atomos-shell	crates/atomos-clocks/data/ui/window.ui:102
+application-x-executable	atomos-archive-manager,atomos-files,atomos-shell	crates/atomos-shell/src/app_item/mod.rs:20	colour: 02-uiiconpack2
+application-x-executable-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+application-x-generic	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+audio-headphones-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:202
+audio-speakers-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:203
+audio-volume-high-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:132
+audio-volume-low-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:130
+audio-volume-medium-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:131
+audio-volume-muted-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:129
+audio-x-generic	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+audio-x-generic-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+battery-level-0-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:229
+battery-level-0-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:228
+battery-level-10-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:233
+battery-level-10-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:232
+battery-level-100-charged-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-shell-model/src/quick_settings.rs:169
+battery-level-100-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:268
+battery-level-20-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:237
+battery-level-20-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:236
+battery-level-30-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:241
+battery-level-30-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:240
+battery-level-40-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:245
+battery-level-40-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:244
+battery-level-50-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:249
+battery-level-50-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:248
+battery-level-60-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:253
+battery-level-60-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:252
+battery-level-70-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:257
+battery-level-70-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:256
+battery-level-80-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:261
+battery-level-80-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:260
+battery-level-90-charging-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:265
+battery-level-90-symbolic	atomos-shell,atomos-shell-model,atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/power.rs:264
+bell-outline-none-symbolic	atomos-clocks	crates/atomos-clocks/src/sound_row/mod.rs:40
+bell-outline-symbolic	atomos-console	crates/atomos-console/src/window/mod.rs:67
+bluetooth-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:212
+calculator-basic-symbolic	atomos-calculator	crates/atomos-calculator/src/window/mod.rs:854
+calculator-conversion-symbolic	atomos-calculator	crates/atomos-calculator/src/window/mod.rs:858
+calculator-financial-symbolic	atomos-calculator	crates/atomos-calculator/src/window/mod.rs:857
+calculator-programming-symbolic	atomos-calculator	crates/atomos-calculator/src/window/mod.rs:856
+calculator-scientific-symbolic	atomos-calculator	crates/atomos-calculator/src/window/mod.rs:855
+camera-disabled-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:76
+camera-photo-symbolic	atomos-camera,atomos-system-settings,atomos-system-settings-model	crates/atomos-camera/data/ui/window.ui:272
+camera-switch-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:339
+camera-web-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:279
+changes-prevent-symbolic	atomos-text-editor	crates/atomos-text-editor/src/window/mod.rs:565
+computer-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:209
+de.ts13.atomos.ArchiveManager	atomos-archive-manager,atomos-desktop-kit,atomos-shell	crates/atomos-archive-manager/data/ui/window.ui:238	colour: its application's
+de.ts13.atomos.Calculator	atomos-calculator,atomos-desktop-kit,atomos-shell	crates/atomos-calculator/data/de.ts13.atomos.Calculator.desktop.in:9	colour: its application's
+de.ts13.atomos.Camera	atomos-camera,atomos-desktop-kit,atomos-shell	crates/atomos-camera/data/de.ts13.atomos.Camera.desktop.in:9	colour: its application's
+de.ts13.atomos.Camera.camera-timer-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:30
+de.ts13.atomos.Camera.external-link-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:237
+de.ts13.atomos.Camera.qr-code-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:286
+de.ts13.atomos.Clocks	atomos-clocks,atomos-desktop-kit,atomos-modules,atomos-shell	crates/atomos-clocks/data/de.ts13.atomos.Clocks.desktop.in:10	colour: its application's
+de.ts13.atomos.Console	atomos-console,atomos-desktop-kit,atomos-files,atomos-shell,atomos-shell-interface,atomos-text-editor	crates/atomos-console/data/de.ts13.atomos.Console.desktop.in:9	colour: its application's
+de.ts13.atomos.DocumentScanner	atomos-desktop-kit,atomos-document-scanner,atomos-shell	crates/atomos-document-scanner/data/de.ts13.atomos.DocumentScanner.desktop.in:7	colour: its application's
+de.ts13.atomos.DocumentScanner-symbolic	atomos-document-scanner	crates/atomos-document-scanner/data/ui/window.ui:209
+de.ts13.atomos.DocumentScanner.crop-symbolic	atomos-document-scanner	crates/atomos-document-scanner/data/ui/window.ui:321
+de.ts13.atomos.Files	atomos-desktop-kit,atomos-files,atomos-modules,atomos-shell	crates/atomos-files/data/de.ts13.atomos.Files.desktop.in:9	colour: its application's
+de.ts13.atomos.SoundRecorder	atomos-desktop-kit,atomos-shell,atomos-sound-recorder	crates/atomos-sound-recorder/data/de.ts13.atomos.SoundRecorder.desktop.in:9	colour: its application's
+de.ts13.atomos.SoundRecorder-symbolic	atomos-sound-recorder	crates/atomos-sound-recorder/data/ui/window.ui:135
+de.ts13.atomos.SystemMonitor	atomos-desktop-kit,atomos-shell,atomos-system-monitor	crates/atomos-system-monitor/data/de.ts13.atomos.SystemMonitor.desktop.in:7	colour: its application's
+de.ts13.atomos.SystemMonitor-processes-symbolic	atomos-system-monitor	crates/atomos-system-monitor/data/ui/preferences.ui:108
+de.ts13.atomos.SystemMonitor-resources-symbolic	atomos-system-monitor	crates/atomos-system-monitor/data/ui/preferences.ui:23
+de.ts13.atomos.SystemSettings	atomos-desktop-kit,atomos-shell,atomos-system-settings	crates/atomos-system-settings/data/de.ts13.atomos.SystemSettings.desktop.in:9	colour: its application's
+de.ts13.atomos.SystemSettings-symbolic	atomos-shell	crates/atomos-shell/src/quick_settings_menu/mod.rs:346
+de.ts13.atomos.TextEditor	atomos-desktop-kit,atomos-shell,atomos-text-editor	crates/atomos-text-editor/data/de.ts13.atomos.TextEditor.desktop.in:10	colour: its application's
+de.ts13.atomos.Weather	atomos-desktop-kit,atomos-shell,atomos-weather	crates/atomos-weather/data/ui/window.ui:128	colour: its application's
+de.ts13.atomos.Weather-symbolic	atomos-weather	crates/atomos-weather/data/ui/window.ui:381
+dialog-error-symbolic	atomos-files	crates/atomos-files/src/window/mod.rs:270
+dialog-information-symbolic	atomos-system-settings	crates/atomos-system-settings/src/page/mod.rs:263
+dialog-warning-symbolic	atomos-desktop-kit,atomos-text-editor	crates/atomos-desktop-kit/src/operations/operation/mod.rs:37
+display-brightness-symbolic	atomos-shell	crates/atomos-shell/data/ui/quick_settings_menu.ui:251
+document-edit-symbolic	atomos-calculator,atomos-sound-recorder,atomos-text-editor	crates/atomos-sound-recorder/data/ui/row.ui:291
+document-open-recent-symbolic	atomos-calculator,atomos-files,atomos-text-editor	crates/atomos-calculator/data/ui/history_view.ui:59
+document-open-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/open_popover.ui:36
+document-properties-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/window.ui:278
+document-save-symbolic	atomos-calculator,atomos-document-scanner,atomos-sound-recorder	crates/atomos-calculator/data/ui/variable_popover.ui:77
+drive-harddisk-symbolic	atomos-files,atomos-system-monitor	crates/atomos-system-monitor/data/ui/preferences.ui:161
+drive-removable-media-symbolic	atomos-files	crates/atomos-files/src/places.rs:148
+edit-clear-symbolic	atomos-calculator,atomos-text-editor	crates/atomos-calculator/data/ui/conversion_panel.ui:56
+edit-copy-symbolic	atomos-camera	crates/atomos-camera/data/ui/window.ui:222
+edit-delete-symbolic	atomos-clocks	crates/atomos-clocks/data/ui/alarm_row.ui:120
+edit-find-replace-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/search_bar.ui:28
+edit-find-symbolic	atomos-archive-manager,atomos-calculator,atomos-clocks,atomos-console,atomos-desktop-kit,atomos-files,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather	crates/atomos-archive-manager/data/ui/window.ui:633
+edit-redo-symbolic	atomos-calculator	crates/atomos-calculator/data/ui/window.ui:196
+edit-undo-symbolic	atomos-calculator,atomos-sound-recorder	crates/atomos-calculator/data/ui/window.ui:180
+emblem-symbolic-link	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+emoji-flags-symbolic	atomos-clocks	crates/atomos-clocks/data/ui/stopwatch_page.ui:134
+find-location-symbolic	atomos-weather	crates/atomos-weather/data/ui/place_row.ui:22
+folder	atomos-archive-manager,atomos-files,atomos-search,atomos-shell	crates/atomos-archive-manager/src/item/mod.rs:48	colour: 02-uiiconpack2
+folder-documents-symbolic	atomos-files,atomos-text-editor	crates/atomos-files/src/places.rs:22
+folder-download-symbolic	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-archive-manager/data/ui/window.ui:356
+folder-music-symbolic	atomos-files,atomos-text-editor	crates/atomos-files/src/places.rs:24
+folder-new-symbolic	atomos-files	crates/atomos-files/data/ui/window.ui:281
+folder-open-symbolic	atomos-archive-manager,atomos-sound-recorder,atomos-text-editor	crates/atomos-archive-manager/data/ui/extract_dialog.ui:49
+folder-pictures-symbolic	atomos-files,atomos-text-editor	crates/atomos-files/src/places.rs:25
+folder-publicshare-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+folder-symbolic	atomos-archive-manager,atomos-desktop-kit,atomos-files,atomos-text-editor	crates/atomos-files/data/ui/window.ui:597
+folder-templates-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+folder-videos-symbolic	atomos-files,atomos-text-editor	crates/atomos-files/src/places.rs:26
+font-x-generic	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+font-x-generic-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+globe-centered-symbolic	atomos-clocks	crates/atomos-clocks/data/ui/world_face.ui:17
+globe-symbolic	atomos-clocks,atomos-shell	crates/atomos-clocks/data/ui/window.ui:91
+go-down-symbolic	atomos-console,atomos-text-editor	crates/atomos-console/data/ui/tab.ui:65
+go-next-symbolic	atomos-archive-manager,atomos-calculator,atomos-clocks,atomos-console,atomos-desktop-kit,atomos-files,atomos-shell,atomos-system-settings,atomos-text-editor,atomos-weather	crates/atomos-archive-manager/data/ui/window.ui:342
+go-previous-symbolic	atomos-archive-manager,atomos-calculator,atomos-files,atomos-login-client,atomos-text-editor,atomos-weather	crates/atomos-archive-manager/data/ui/window.ui:332
+go-up-symbolic	atomos-console,atomos-text-editor	crates/atomos-console/data/ui/tab.ui:56
+image-x-generic	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+image-x-generic-symbolic	atomos-camera,atomos-text-editor	crates/atomos-camera/src/gallery.rs:54
+input-gaming-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:207
+input-keyboard-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:204
+input-mouse-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:205
+input-tablet-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:206
+list-add-symbolic	atomos-archive-manager,atomos-calculator,atomos-clocks,atomos-document-scanner	crates/atomos-archive-manager/data/ui/window.ui:376
+media-floppy	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	found: media-floppy-symbolic
+media-floppy-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+media-optical	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+media-optical-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+media-playback-pause-symbolic	atomos-clocks,atomos-sound-recorder	crates/atomos-clocks/data/ui/sound_row.ui:16
+media-playback-start-symbolic	atomos-clocks,atomos-sound-recorder	crates/atomos-clocks/data/ui/stopwatch_page.ui:186
+media-playback-stop-symbolic	atomos-camera,atomos-sound-recorder	crates/atomos-sound-recorder/data/ui/recorder_page.ui:112
+media-record-symbolic	atomos-camera,atomos-sound-recorder	crates/atomos-sound-recorder/data/ui/window.ui:45
+media-seek-backward-symbolic	atomos-sound-recorder	crates/atomos-sound-recorder/data/ui/row.ui:167
+media-seek-forward-symbolic	atomos-sound-recorder	crates/atomos-sound-recorder/data/ui/row.ui:241
+microphone-sensitivity-high-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:138
+microphone-sensitivity-low-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:136
+microphone-sensitivity-medium-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:137
+microphone-sensitivity-muted-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/sound.rs:135
+network-wired-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/network.rs:211
+network-wireless-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:312
+notifications-disabled-symbolic	atomos-shell	crates/atomos-shell/data/ui/panel.ui:116
+object-rotate-left-symbolic	atomos-document-scanner	crates/atomos-document-scanner/data/ui/window.ui:301
+object-rotate-right-symbolic	atomos-document-scanner	crates/atomos-document-scanner/data/ui/window.ui:311
+object-select-symbolic	atomos-calculator,atomos-clocks,atomos-desktop-kit,atomos-sound-recorder,atomos-text-editor,atomos-weather	crates/atomos-clocks/data/ui/location_row.ui:75
+open-menu-symbolic	atomos-archive-manager,atomos-calculator,atomos-camera,atomos-clocks,atomos-console,atomos-document-scanner,atomos-files,atomos-sound-recorder,atomos-system-monitor,atomos-system-settings,atomos-text-editor,atomos-weather	crates/atomos-archive-manager/data/ui/window.ui:221
+org.gnome.Settings-about-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:322
+org.gnome.Settings-bluetooth-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:314
+org.gnome.Settings-display-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:315
+org.gnome.Settings-keyboard-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:318
+org.gnome.Settings-network-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:313
+org.gnome.Settings-power-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:317
+org.gnome.Settings-sound-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:316
+org.gnome.Settings-system-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:319
+org.gnome.Settings-time-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:320
+org.gnome.Settings-users-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/panel.rs:321
+package-x-generic	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+package-x-generic-symbolic	atomos-archive-manager,atomos-text-editor	crates/atomos-archive-manager/data/ui/window.ui:386
+pan-down-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/window.ui:206
+pan-end-symbolic	atomos-shell	crates/atomos-shell/data/ui/date_menu.ui:113
+pan-start-symbolic	atomos-shell	crates/atomos-shell/data/ui/date_menu.ui:85
+phone-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:208
+preferences-desktop-accessibility-symbolic	atomos-greeter	crates/atomos-greeter/data/ui/window.ui:38
+preferences-system-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/search_bar.ui:107
+printer-symbolic	atomos-system-settings,atomos-system-settings-model	crates/atomos-system-settings-model/src/bluetooth.rs:210
+process-stop-symbolic	atomos-camera,atomos-desktop-kit	crates/atomos-desktop-kit/data/ui/operation_row.ui:67
+scanner-symbolic	atomos-document-scanner	crates/atomos-document-scanner/data/ui/window.ui:163
+selection-mode-symbolic	atomos-clocks	crates/atomos-clocks/data/ui/window.ui:73
+sidebar-show-right-symbolic	atomos-calculator	crates/atomos-calculator/data/ui/window.ui:251
+sidebar-show-symbolic	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-archive-manager/data/ui/window.ui:322
+starred-symbolic	atomos-files	crates/atomos-files/src/browser/mod.rs:274
+status-playbox-symbolic	atomos-console	crates/atomos-console/src/window/mod.rs:59
+status-privileged-symbolic	atomos-console	crates/atomos-console/src/window/mod.rs:57
+status-regular-symbolic	atomos-console	crates/atomos-console/src/window/mod.rs:64
+status-remote-symbolic	atomos-console	crates/atomos-console/src/window/mod.rs:58
+stopwatch-symbolic	atomos-clocks,atomos-shell	crates/atomos-clocks/data/ui/stopwatch_face.ui:17
+system-shutdown-symbolic	atomos-greeter,atomos-shell,atomos-shell-model	crates/atomos-greeter/data/ui/window.ui:46
+tab-new-symbolic	atomos-console,atomos-text-editor	crates/atomos-console/data/ui/window.ui:165
+temperature-symbolic	atomos-weather	crates/atomos-weather/data/ui/day_row.ui:23
+text-html	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+text-x-generic	atomos-archive-manager,atomos-files,atomos-search,atomos-shell	crates/atomos-files/src/icon/mod.rs:38	colour: 02-uiiconpack2
+text-x-generic-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+text-x-generic-template	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-files/src/item/mod.rs:32	found: text-x-generic	colour: 02-uiiconpack2
+text-x-script	atomos-archive-manager,atomos-files,atomos-text-editor	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+timer-symbolic	atomos-clocks,atomos-clocks-alarms,atomos-shell	crates/atomos-clocks/data/ui/timer_face.ui:17
+user-desktop-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+user-home-symbolic	atomos-files,atomos-text-editor	crates/atomos-files/src/browser/mod.rs:250
+user-trash-symbolic	atomos-calculator,atomos-document-scanner,atomos-files,atomos-sound-recorder	crates/atomos-document-scanner/data/ui/window.ui:331
+video-x-generic	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+video-x-generic-symbolic	atomos-camera,atomos-text-editor	crates/atomos-camera/src/gallery.rs:52
+view-grid-symbolic	atomos-files	crates/atomos-files/src/window/mod.rs:296
+view-list-symbolic	atomos-files	crates/atomos-files/data/ui/window.ui:325
+view-more-symbolic	atomos-clocks,atomos-sound-recorder,atomos-system-monitor,atomos-text-editor,atomos-weather	crates/atomos-clocks/data/ui/stopwatch_page.ui:42
+view-refresh-symbolic	atomos-clocks,atomos-document-scanner,atomos-weather	crates/atomos-clocks/data/ui/stopwatch_page.ui:154
+view-restore-symbolic	atomos-text-editor	crates/atomos-text-editor/data/ui/window.ui:243
+view-sort-descending-symbolic	atomos-desktop-kit	crates/atomos-desktop-kit/data/ui/view_options.ui:11
+weather-clear-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:602	colour: its application's
+weather-clear-night-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:603	colour: its application's
+weather-clear-night-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:621	colour: its application's
+weather-clear-night-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:638
+weather-clear-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:620	colour: its application's
+weather-clear-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:637
+weather-few-clouds-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:604	colour: its application's
+weather-few-clouds-night-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:605	colour: its application's
+weather-few-clouds-night-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:623	colour: its application's
+weather-few-clouds-night-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:640
+weather-few-clouds-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:622	colour: its application's
+weather-few-clouds-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:639
+weather-fog-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:607	colour: its application's
+weather-fog-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:625	colour: its application's
+weather-fog-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:642
+weather-hourly-symbolic	atomos-weather	crates/atomos-weather/data/ui/window.ui:423
+weather-overcast-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:606	colour: its application's
+weather-overcast-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:624	colour: its application's
+weather-overcast-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:641
+weather-showers-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:609	colour: its application's
+weather-showers-scattered-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:608	colour: its application's
+weather-showers-scattered-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:626	colour: its application's
+weather-showers-scattered-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather/data/ui/day_row.ui:36
+weather-showers-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:627	colour: its application's
+weather-showers-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:644
+weather-snow-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:610	colour: its application's
+weather-snow-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:628	colour: its application's
+weather-snow-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:645
+weather-storm-large	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:611	colour: its application's
+weather-storm-small	atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:629	colour: its application's
+weather-storm-symbolic	atomos-shell,atomos-weather,atomos-weather-model	crates/atomos-weather-model/src/condition.rs:646
+weather-windy-symbolic	atomos-weather	crates/atomos-weather/data/ui/day_row.ui:49
+window-close-symbolic	atomos-text-editor,atomos-weather	crates/atomos-text-editor/data/ui/page.ui:238
+x-office-calendar-symbolic	atomos-weather	crates/atomos-weather/data/ui/window.ui:486
+x-office-document	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+x-office-document-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+x-office-presentation	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+x-office-presentation-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+x-office-spreadsheet	atomos-archive-manager,atomos-files	crates/atomos-files/src/item/mod.rs:32	colour: 02-uiiconpack2
+x-office-spreadsheet-symbolic	atomos-text-editor	crates/atomos-text-editor/src/folder_pane/mod.rs:262
+zoom-in-symbolic	atomos-console,atomos-text-editor	crates/atomos-console/data/ui/window.ui:84
+zoom-out-symbolic	atomos-console,atomos-text-editor	crates/atomos-console/data/ui/window.ui:58
