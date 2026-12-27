@@ -40,8 +40,8 @@ use atomos_ntp::key_exchange;
 use atomos_publicsuffix::SuffixList;
 use serde::Deserialize;
 
-/// Where the file is.
-pub const FILE: &str = "/etc/atomos/time.yaml";
+/// Where the file is: the interface's, which the build names too.
+pub use atomos_time_interface::CONFIGURATION as FILE;
 
 /// What the time service is told.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
