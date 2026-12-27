@@ -1532,7 +1532,7 @@ ends with what ours' begins with, joined there -- each side's run whole;
 a sentence both changed, or one deleted and the other changed, is a
 conflict with both rows whole. A word is never a unit: two sentences
 appended to one cell share words, and a merge that aligned them by their
-words kept of each only what the other did not match (escape ESC-n in
+words kept of each only what the other did not match (escape ESC-10 in
 [the ledger](escapes.md#the-entries): seven rows of
 `ci/dependency-direction.tsv`; decision 0252, amended 2026-12-27).
 

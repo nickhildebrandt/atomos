@@ -259,7 +259,7 @@ fn a_row_deleted_on_one_side_and_changed_on_the_other_is_unresolved() {
 }
 
 /// A list's row both blocks appended a sentence to, sharing words: the
-/// kind of row a merge by words mixed (escape ESC-n).
+/// kind of row a merge by words mixed (escape ESC-10).
 const DIRECTIONS: [&str; 3] = [
     "atomos-cli\tlinks: atomos-a\tThe tool. And a coverage run's answers, read by the one reader.\n",
     "atomos-cli\tlinks: atomos-a atomos-c\tThe tool. And a coverage run's answers, read by the one reader. \
@@ -269,7 +269,7 @@ const DIRECTIONS: [&str; 3] = [
 ];
 
 /// Verifies: REQ-CI-6098. Technique: scenario. Oracle: the specification:
-/// the base, then ours' sentences, then theirs', each whole. Escape: ESC-n.
+/// the base, then ours' sentences, then theirs', each whole. Escape: ESC-10.
 #[test]
 fn sentences_both_blocks_appended_to_a_cell_are_kept_whole_ours_first() {
     let fixture = Repository::new(&[("ci/directions.tsv", DIRECTIONS[0])]);

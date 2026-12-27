@@ -823,7 +823,7 @@ mod tests {
     }
 
     /// The seven rows of `ci/dependency-direction.tsv` a fold merged word
-    /// by word into words without sentences (escape ESC-n): for each, the
+    /// by word into words without sentences (escape ESC-10): for each, the
     /// stack's row before the first pick, each pick's base and theirs as
     /// the fold read them, and the row QA mended by hand, each block's
     /// sentence whole -- and where both sides changed one sentence, as QA
@@ -861,7 +861,7 @@ mod tests {
 
     /// Verifies: REQ-CI-6098. Technique: scenario. Oracle: QA's mend by
     /// hand: six rows merge into it, and the seventh, whose sentence both
-    /// sides changed, is a conflict QA resolved so. Escape: ESC-n.
+    /// sides changed, is a conflict QA resolved so. Escape: ESC-10.
     #[test]
     fn sentences_blocks_appended_to_one_cell_merge_whole_as_a_person_mends_them() {
         let rows = Rows {
