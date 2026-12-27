@@ -482,8 +482,8 @@ vault:
             .unwrap_or_else(|| panic!("no claim {id}"));
         (
             claim.origin.file(),
-            claim.origin.field.clone(),
-            claim.origin.line,
+            claim.origin.field().to_owned(),
+            claim.origin.line(),
         )
     };
     let project_file = format!("{}: ", project::FILE);
@@ -520,7 +520,7 @@ vault:
     );
     let wire = atomos_config::expectations::wire::write(&claims);
     assert!(
-        wire.contains("\tatomos.project.yaml: sites.timezone:4\t"),
+        wire.contains("\tatomos.project.yaml: sites.timezone:4:15\t"),
         "{wire}"
     );
 }

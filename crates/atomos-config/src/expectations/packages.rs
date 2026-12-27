@@ -38,7 +38,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
                 breaker: off_the_list(name),
                 id: format!("packages:installed/{name}"),
                 level: Level::Two,
-                origin: Origin::declared("packages", package.defined.line()),
+                origin: Origin::placed("packages", package),
                 check: super::installed(name),
             }
         })
