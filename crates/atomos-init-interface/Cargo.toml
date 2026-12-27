@@ -1,0 +1,43 @@
+[package]
+name = "atomos-init-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A sealing that is none of systemd's named, said by its ID's bytes
+# (decision 0053).
+hex = { workspace = true }
+# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The one base64 (Q-205, decision 0074): the tests write a credential
+# changed field by field with it, and hold PID 1's own reader to it. A
+# development dependency alone: nothing PID 1 links reaches OpenSSL.
+atomos-cryptography = { workspace = true }
+# An error said whole, as the console says it.
+atomos-error = { workspace = true }
+# Credentials systemd 257 sealed itself, every way it seals one, and the
+# configuration every property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The credential's headers are a parser boundary (§7): asked for their
+# properties on every run, and fuzzed by fuzz/targets/check_sealed_key.rs.
+proptest = { workspace = true }
+# A test's image root, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
