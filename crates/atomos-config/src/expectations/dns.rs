@@ -498,6 +498,10 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
     ]
 }
 
+/// The test daemon, which asks the resolver what Debian's client is not
+/// in an image to ask (decision 0313).
+const TESTD: &str = super::reading::TESTD;
+
 /// The table of nftables' the claim that nothing leaves in the clear counts
 /// in, for the claim's moment.
 const COUNTED: &str = "atomos_claimed";
@@ -517,8 +521,11 @@ const UNHELD: &str = "unheld-by-any-zone";
 /// is refused at once, as a resolver that is not listening refuses it, and
 /// what would leave for port 53 is counted and kept from the wire. The
 /// zones are asked by Unbound's own list of them, so that a zone added
-/// later is asked too. Broken by a zone of a policy's told the resolver
-/// without its cover.
+/// later is asked too -- asked, and the resolvers it found out of reach
+/// forgotten at the end, by the test daemon over Unbound's control socket
+/// through atomos's own client (`list-auth-zones`, `flush-infra`, decision
+/// 0313), as no image carries Debian's. Broken by a zone of a policy's told
+/// the resolver without its cover.
 fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
     // The project's resolvers, asked on port 53 for the project's zones
     // alone, by its machines' own networks: neither cut nor counted.
@@ -552,12 +559,13 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                 // keeps Unbound's infrastructure cache (`infra_adjust`), both
                 // resolvers in it out of reach for 900 s as its `dump_infra`
                 // says, so it is flushed apart. Held only where Unbound
-                // started, listed its zones and answered every name asked: a
-                // count of nothing asked is no claim. How long its start took
-                // is said beside the count.
+                // started, listed its zones -- a name a line, each one word
+                // of the shell's -- and answered every name asked: a count of
+                // nothing asked is no claim. How long its start took is said
+                // beside the count.
                 &format!(
                     "trap 'nft delete table inet {COUNTED}; systemctl reload {RESOLVER}; \
-                     unbound-control flush_infra all' EXIT; \
+                     {TESTD} flush-infra all' EXIT; \
                      trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority 0; }}' && nft add rule inet {COUNTED} out oifname != lo \
@@ -565,8 +573,8 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                      drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
                      restart {RESOLVER} && started=$(( ($(date +%s%N) - began) / 1000000 )) && \
-                     zones=$(unbound-control list_auth_zones) && asked=all && for zone in \
-                     $(printf '%s\\n' \"$zones\" | cut -f1) {REACHED}.; do dig +time=5 +tries=1 \
+                     zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
+                     {REACHED}.; do dig +time=5 +tries=1 \
                      \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
                      counter inet {COUNTED} clear); printf 'started again in %s ms; %s\\n' \
                      \"$started\" \"$said\" >&2; [ \"$asked\" = all ] && printf '%s\\n' \
