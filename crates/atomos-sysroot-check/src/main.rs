@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-sysroot`: whether the sysroot `ATOMOS_SYSROOT` names is every
-//! component's pin, said in one line -- what `cargo xtask sysroot check`,
-//! `cargo xtask setup --check` and the CI's driver run before anything
-//! compiles. `atomos-sysroot components` also answers, on its standard
-//! output, the sysroot and each component's release and pin
+//! `atomos-sysroot-check`: whether the sysroot `ATOMOS_SYSROOT` names is
+//! every component's pin, said in one line -- what `cargo xtask sysroot
+//! check`, `cargo xtask setup --check` and the CI's driver run before
+//! anything compiles. `atomos-sysroot-check components` also answers, on
+//! its standard output, the sysroot and each component's release and pin
 //! ([`atomos_sysroot::identified`]), what the generator of the bindings
-//! reads (atomos-ci's `binding`). It links this crate alone, so that a
-//! sysroot already laid costs the compile of this crate and a read of its
-//! files, never the build of the program that lays one
-//! (`atomos-manual-build`, `cargo xtask sysroot lay`). Never shipped.
+//! reads (atomos-ci's `binding`). It links the sysroot's own crate,
+//! `atomos-sysroot`, a library alone, so that a build script may link it
+//! too (C-DEPS-3), and a sysroot already laid costs the compile of the two
+//! crates and a read of its files, never the build of the program that
+//! lays one (`atomos-manual-build`, `cargo xtask sysroot lay`). Never
+//! shipped.
 
 #![forbid(unsafe_code)]
 
@@ -23,7 +25,7 @@ fn main() -> ExitCode {
         [word] if word == atomos_sysroot::ANSWER => true,
         _ => {
             output.error(&format!(
-                "atomos-sysroot takes no argument but `{}`: it checks the sysroot \
+                "atomos-sysroot-check takes no argument but `{}`: it checks the sysroot \
                  ATOMOS_SYSROOT names, and with `{0}` answers each component's release and pin",
                 atomos_sysroot::ANSWER
             ));
