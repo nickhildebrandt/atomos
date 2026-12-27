@@ -683,7 +683,7 @@ fn expectations_are_one_text_in_the_order_of_their_ids_equal_ones_merged() {
     assert_eq!(
         finished.canonical(),
         format!(
-            "atomos-catalogue 1\ndeclarations 0\nexpectations 3\n{first}\t(other/other)\n\
+            "atomos-catalogue\ndeclarations 0\nexpectations 3\n{first}\t(other/other)\n\
              {first}\t(user/user)\n{second}\t(user/user base/inner)\n",
             first = line("files:first"),
             second = line("users:second"),
@@ -730,7 +730,7 @@ fn two_different_claims_under_one_id_are_refused() {
     assert_eq!(
         finished.canonical(),
         format!(
-            "atomos-catalogue 1\ndeclarations 0\nexpectations 1\n{}\t-\t(user/user)\n",
+            "atomos-catalogue\ndeclarations 0\nexpectations 1\n{}\t-\t(user/user)\n",
             wire::write(&[broken]).trim_end()
         )
     );
@@ -899,7 +899,7 @@ fn every_fact_read_is_recorded_and_one_not_read_changes_nothing() {
     assert_eq!(beside.read(BASE), None);
     assert_eq!(
         beside.canonical(),
-        "atomos-catalogue 1\ndeclarations 1\n(group g-16-7-12-15-true allocated)\t(user/user)\n\
+        "atomos-catalogue\ndeclarations 1\n(group g-16-7-12-15-true allocated)\t(user/user)\n\
          expectations 0\n"
     );
     // The unread facts removed, the record and the resources are the same.
@@ -1068,7 +1068,7 @@ fn a_module_that_has_not_converted_declares_nothing() {
     let nothing = finished(Vec::new(), &[]);
     assert_eq!(
         nothing.canonical(),
-        "atomos-catalogue 1\ndeclarations 0\nexpectations 0\n"
+        "atomos-catalogue\ndeclarations 0\nexpectations 0\n"
     );
     assert_eq!(nothing.expectations(), &[]);
     assert_eq!(finished(vec![Box::new(Planning)], &[USER]), nothing);

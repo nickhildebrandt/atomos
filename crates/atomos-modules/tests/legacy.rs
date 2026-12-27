@@ -110,7 +110,7 @@ fn no_module_of_the_standard_library_declares_before_the_executor_realises() {
         .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
         assert_eq!(
             finished.canonical(),
-            "atomos-catalogue 1\ndeclarations 0\nexpectations 0\n",
+            "atomos-catalogue\ndeclarations 0\nexpectations 0\n",
             "{from}"
         );
         assert_eq!(finished.expectations(), &[], "{from}");
