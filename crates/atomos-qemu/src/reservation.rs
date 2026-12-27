@@ -17,7 +17,10 @@
 //! So both sides that start machines reserve their memory first
 //! ([`Reservation::named_by`]) where their run names a broker of the host's
 //! memory in their environment ([`BROKER`], and the test's account at it in
-//! [`ACCOUNT`]), and hold the reservation until the machines have ended:
+//! [`ACCOUNT`]) -- the whole of what each machine is given and what its
+//! QEMU and its TPM hold of their own beside it ([`needed`]), never a figure
+//! of an earlier run -- and hold the reservation until the machines have
+//! ended:
 //! `atomos test` the memory of every machine a boot of its starts, in one
 //! request before the first of them, and the acceptance tests' harness each
 //! machine's as it starts it. The broker answers when the memory is free:
@@ -38,8 +41,35 @@
 //! (`atomos_ci::admission`).
 
 use std::io::{BufRead as _, BufReader, Write as _};
+use std::num::NonZeroU64;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+
+use crate::machine::Display;
+
+/// What a machine's QEMU and its TPM's emulator hold of their own beside
+/// the memory the machine is given, in mebibytes, where nothing shows on
+/// its screen: the most measured, rounded up to a whole sixteen
+/// (measurement 0436).
+pub const OWN: u64 = 64;
+
+/// What QEMU holds beside [`OWN`] for a machine with a display adapter, in
+/// mebibytes: the adapter's memory -- the most measured of a desktop's
+/// QEMU and its TPM's emulator, 85 MiB, less [`OWN`], rounded up to a whole
+/// sixteen (measurement 0436).
+pub const OWN_SHOWN: u64 = 32;
+
+/// What a machine given `memory` mebibytes, showing on `display`, is
+/// reserved at: all of it -- its kernel touches every page as it starts --
+/// and what its QEMU and its TPM hold of their own ([`OWN`], [`OWN_SHOWN`]).
+#[must_use]
+pub fn needed(memory: NonZeroU64, display: Display) -> u64 {
+    let shown = match display {
+        Display::None => 0,
+        Display::Vga | Display::VirtioVga => OWN_SHOWN,
+    };
+    memory.get().saturating_add(OWN).saturating_add(shown)
+}
 
 /// The variable that names the broker's socket.
 pub const BROKER: &str = "ATOMOS_MEMORY_BROKER";
@@ -209,6 +239,27 @@ mod tests {
             let closed = reader.read_to_end(&mut rest).is_ok() && rest.is_empty();
             (request, closed)
         })
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (each display; the
+    /// largest memory). Oracle: specification: a machine is reserved at the
+    /// whole memory it is given and QEMU's own beside it, never less.
+    #[test]
+    fn a_machine_is_reserved_at_all_it_is_given_and_what_qemu_holds_of_its_own() {
+        use crate::machine::{Display, mebibytes};
+        let plane = mebibytes(16_384);
+        assert_eq!(super::needed(plane, Display::None), 16_384 + super::OWN);
+        for shown in [Display::Vga, Display::VirtioVga] {
+            assert_eq!(
+                super::needed(mebibytes(1536), shown),
+                1536 + super::OWN + super::OWN_SHOWN
+            );
+        }
+        assert_eq!(
+            super::needed(std::num::NonZeroU64::MAX, Display::VirtioVga),
+            u64::MAX,
+            "never wraps to less"
+        );
     }
 
     /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
