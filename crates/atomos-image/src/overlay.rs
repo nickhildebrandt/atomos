@@ -67,6 +67,21 @@ pub enum Error {
     /// The overlay could not be written.
     #[error("the overlay")]
     Overlay(#[from] qcow2::Error),
+    /// Which UKI the image's ESP starts is not known.
+    #[error("the UKI the image's EFI System Partition starts")]
+    Started(#[source] read::Unreadable),
+    /// The ESP written again would start another UKI than the test's: the
+    /// test's says another version, or none, than the one it is laid over.
+    #[error(
+        "systemd-boot would start {started} of the EFI System Partition written again, not the \
+         test's UKI laid under {laid}"
+    )]
+    Unstarted {
+        /// Where the test's UKI is laid.
+        laid: String,
+        /// What would start instead.
+        started: String,
+    },
 }
 
 /// Write the disk the disk image at `image` is started from as `started`
@@ -100,7 +115,7 @@ fn written(
     // the most it does, as nothing reads it to find the partition.
     let first = u32::try_from(esp.at / esp.sector.bytes()).unwrap_or(u32::MAX);
     let volume = crate::fat::written(
-        self::esp(esp, started).into_iter(),
+        self::esp(esp, started)?.into_iter(),
         (first, sectors),
         esp.sector,
     )?;
@@ -127,18 +142,26 @@ fn written(
 }
 
 /// The files of the ESP `esp` again, as `started` says: each under the
-/// path it has there, in its order, but the UKI the disk starts -- the
-/// test's in its place -- and the list of the pools' members, the test's
-/// at the end, where it has one. A path is matched as FAT matches a name, in
-/// any case.
-#[must_use]
-pub fn esp<'a>(esp: &'a Esp, started: Started<'a>) -> Vec<(&'a str, &'a [u8])> {
+/// path it has there, in its order, but the UKI the disk starts
+/// ([`Esp::started`]) -- the test's in its place -- and the list of the
+/// pools' members, the test's at the end, where it has one. A path is
+/// matched as FAT matches a name, in any case. What systemd-boot starts of
+/// them is held to be the test's UKI ([`read::started_in`]), so that the
+/// machine starts the image under test and no other version beside it.
+///
+/// # Errors
+///
+/// [`Error::Started`] where which UKI the image's ESP starts is not known,
+/// and [`Error::Unstarted`] where systemd-boot would start another than the
+/// test's.
+pub fn esp<'a>(esp: &'a Esp, started: Started<'a>) -> Result<Vec<(&'a str, &'a [u8])>, Error> {
+    let laid = esp.started().map_err(Error::Started)?;
     let mut files: Vec<(&str, &[u8])> = esp
         .files
         .iter()
         .filter(|(path, _)| !path.eq_ignore_ascii_case(MEMBERS_FILE))
         .map(|(path, contents)| {
-            if path.eq_ignore_ascii_case(&esp.started) {
+            if path.eq_ignore_ascii_case(&laid) {
                 (path.as_str(), started.uki)
             } else {
                 (path.as_str(), contents.as_slice())
@@ -148,13 +171,25 @@ pub fn esp<'a>(esp: &'a Esp, started: Started<'a>) -> Vec<(&'a str, &'a [u8])> {
     if !started.members.is_empty() {
         files.push((MEMBERS_FILE, started.members));
     }
-    files
+    match read::started_in(&files) {
+        Ok(again) if again.eq_ignore_ascii_case(&laid) => Ok(files),
+        Ok(again) => Err(Error::Unstarted {
+            laid,
+            started: again,
+        }),
+        Err(why) => Err(Error::Started(why)),
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::uki::of_version;
+
     use super::{Error, Started, esp, written};
     use crate::read::{Esp, Format};
+
+    /// The version the image's UKI says.
+    const VERSION: &str = "20261214T0900Z";
 
     /// An ESP read off a disk: its loader, a version's UKI, a list of its
     /// pools' members and a file of another's.
@@ -172,34 +207,37 @@ mod tests {
                 ),
                 (
                     "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
-                    b"MZ, the UKI that ships".to_vec(),
+                    of_version(VERSION, "the UKI that ships"),
                 ),
                 ("EFI/ATOMOS/MEMBERS.ID".to_owned(), b"data:1 own\n".to_vec()),
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
-            started: "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
             state: crate::fat::State::CLEAN,
         }
     }
 
+    /// Verifies: REQ-BOOT-216. Technique: scenario. Oracle: specification.
     #[test]
     fn the_esp_again_starts_the_test_s_uki_under_the_version_s_name() {
+        // decision 0067, roadmap M9.84 -- the test's UKI is laid
+        // over the one systemd-boot starts, and is the one it starts then.
+        // Technique: equivalence partition, a version's UKI and the
+        // fallback path's. Oracle: the one model of the menu.
         let read = read_off();
+        let test = of_version(VERSION, "the test's UKI");
         let again = esp(
             &read,
             Started {
-                uki: b"MZ, the test's UKI",
+                uki: &test,
                 members: b"data:1 own\ndata:2 stood-in\n",
             },
-        );
+        )
+        .expect("laid");
         assert_eq!(
             again,
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
-                (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
-                    b"MZ, the test's UKI".as_slice()
-                ),
+                ("EFI/Linux/atomos_20261214T0900Z+3-0.efi", test.as_slice()),
                 ("loader/random-seed", b"seed".as_slice()),
                 (
                     "EFI/ATOMOS/MEMBERS.ID",
@@ -208,27 +246,86 @@ mod tests {
             ]
         );
         // An empty list is none, whatever the image's said; and a disk that
-        // starts the UKI at the fallback path -- found in any case -- has it
-        // replaced there.
+        // starts the UKI at the fallback path -- no UKI under `EFI/Linux` --
+        // has it replaced there.
         let mut fallback = read_off();
-        fallback.started = "efi/boot/bootx64.efi".to_owned();
+        fallback.files.remove(1);
         let again = esp(
             &fallback,
             Started {
                 uki: b"MZ, the test's UKI",
                 members: b"",
             },
-        );
+        )
+        .expect("laid");
         assert_eq!(
             again,
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, the test's UKI".as_slice()),
-                (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
-                    b"MZ, the UKI that ships".as_slice()
-                ),
                 ("loader/random-seed", b"seed".as_slice()),
             ]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-216, REQ-BOOT-217. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_test_s_uki_that_would_not_start_where_it_is_laid_is_refused() {
+        // roadmap M9.84 -- the machine starts the image under
+        // test, never a version beside it. Technique: equivalence partition,
+        // a test's UKI that says an older version than another beside it,
+        // one that says none, and an ESP whose start is not known. Oracle:
+        // the one model of the menu.
+        let mut read = read_off();
+        read.files.push((
+            "EFI/Linux/atomos_20261101T0900Z.efi".to_owned(),
+            of_version("20261101T0900Z", "the version before"),
+        ));
+        let older = of_version("20261001T0900Z", "the test's UKI");
+        let refused = esp(
+            &read,
+            Started {
+                uki: &older,
+                members: b"",
+            },
+        )
+        .expect_err("another starts");
+        assert!(
+            matches!(
+                &refused,
+                Error::Unstarted { laid, started }
+                    if laid == "EFI/Linux/atomos_20261214T0900Z+3-0.efi"
+                        && started == "EFI/Linux/atomos_20261101T0900Z.efi"
+            ),
+            "{refused:?}"
+        );
+        let refused = esp(
+            &read_off(),
+            Started {
+                uki: b"MZ, no UKI",
+                members: b"",
+            },
+        )
+        .expect_err("no entry");
+        assert!(matches!(refused, Error::Started(_)), "{refused:?}");
+        // An ESP of two UKIs systemd-boot ranks the same, of other bytes: one
+        // name all in lower case, counted and uncounted.
+        let mut tied = read_off();
+        tied.files[1].0 = "EFI/Linux/atomos_20261214t0900z+3-0.efi".to_owned();
+        tied.files.push((
+            "EFI/Linux/atomos_20261214t0900z.efi".to_owned(),
+            of_version(VERSION, "a copy, not the same bytes"),
+        ));
+        let refused = esp(
+            &tied,
+            Started {
+                uki: &older,
+                members: b"",
+            },
+        )
+        .expect_err("a tie");
+        assert!(
+            matches!(&refused, Error::Started(crate::read::Unreadable::Tie(_))),
+            "{refused:?}"
         );
     }
 
@@ -236,8 +333,9 @@ mod tests {
     fn an_esp_larger_than_fat32_counts_or_holds_is_refused() {
         let mut read = read_off();
         read.size = (u64::from(u32::MAX) + 1) * 512;
+        let test = of_version(VERSION, "the test's UKI");
         let started = Started {
-            uki: b"MZ",
+            uki: &test,
             members: b"",
         };
         let refused = written(
