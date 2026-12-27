@@ -205,7 +205,11 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   uses the store at a time: a publication holds its lock,
   `<keys>/published/lock` (`flock(2)`), from keeping its version to the
   prune, and another waits two minutes for it, then is refused naming it
-  (2026-12-20, M0.62).
+  (2026-12-20, M0.62). A version kept under its name whose record's
+  generation does not read is passed over by the chain and the prune and
+  said, the warning
+  [`version-passed-over`](../warnings/version-passed-over.md), naming its
+  directory and why (amended 2026-12-27, REQ-UPDATE-240).
 - **Each hop waited for.** After `written`, the machine starts again into
   the version, on trial. `atomos publish` asks for its report every
   quarter of a minute, for an hour at most -- a start, a trial window of a
