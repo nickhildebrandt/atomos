@@ -857,15 +857,13 @@ fn asked(tier: Tier, variable: &dyn Fn(&str) -> Option<String>) -> Result<Asked,
             .map(|seed| seed.trim().to_owned())
             .filter(|seed| !seed.is_empty()),
         programs: programs(variable("ATOMOS_FLAKES_PROGRAMS").as_deref())?,
-        left_out: variable(crate::obsolete::VARIABLE)
-            .map(|words| {
-                words
-                    .lines()
-                    .filter(|word| !word.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        left_out: variable(crate::obsolete::VARIABLE).map_or_default(|words| {
+            words
+                .lines()
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect()
+        }),
     })
 }
 

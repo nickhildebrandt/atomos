@@ -3357,7 +3357,7 @@ check_left_out_handed() {
         [ "$rows" = $'test a/lib/a/old\tplanted::old\nprogram a/test/b\tplanted::older\tplanted::oldest' ] \
             || printf 'FAIL\tcoverage\x27s passes of the tests ci/obsolete.tsv leaves out are not one a row: %s\n' \
                 "$(tr '\n\t' '| ' <<<"$rows")"
-        printf 'NOTE\tthe words ci/obsolete.tsv leaves out are handed the flakes\x27 plan and coverage, its passes one a row\n'
+        printf 'NOTE\tthe words ci/obsolete.tsv leaves out are handed coverage, its passes one a row\n'
     )"
     said_by_planted_cases "the words left out" "check_left_out_handed's planted words" 0 "$said" \
         "coverage_skips and coverage_left_out_rows hand every program what ci/obsolete.tsv leaves out; mend them, not the case"
