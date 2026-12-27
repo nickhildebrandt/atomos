@@ -31,7 +31,7 @@ use atomos_clocks::timer_face::TimerFace;
 use atomos_clocks::window::Window;
 use atomos_clocks_interface::interface::{self, Call};
 use atomos_clocks_interface::records;
-use atomos_clocks_model::alarm::{self, Alarm, State};
+use atomos_clocks_model::alarm::{Alarm, State};
 use atomos_clocks_model::clock_face::Period;
 use atomos_clocks_model::record::{self, Record, Value};
 use atomos_clocks_model::sound::Sound;
@@ -144,7 +144,7 @@ fn alarm_window(clock: &Clock) -> Window {
 
 /// An alarm at a time, named, set to ring from the clock's time.
 fn set(clock: &Clock, hour: u8, minute: u8, name: &str) -> Alarm {
-    let mut alarm = Alarm::new(alarm::new_id(), hour, minute);
+    let mut alarm = Alarm::new(crate::new_id(), hour, minute);
     name.clone_into(&mut alarm.name);
     alarm.reset(&clock.now());
     alarm
@@ -855,7 +855,7 @@ fn rezoned() {
 
 /// An alarm at a time, with a ring time where it is on.
 fn alarm_of(hour: u8, minute: u8, name: &str, days: Weekdays, ring: Option<i64>) -> Alarm {
-    let mut alarm = Alarm::new(alarm::new_id(), hour, minute);
+    let mut alarm = Alarm::new(crate::new_id(), hour, minute);
     name.clone_into(&mut alarm.name);
     alarm.days = days;
     alarm.ring_minutes = 1;
@@ -876,7 +876,13 @@ fn listed() {
     let clock = clock();
     let earlier =
         Timestamp::from_second(START - 12 * 60).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let early = Clock::fixed(earlier, clock.zone(), crate::BOOT, clock.words());
+    let early = Clock::fixed(
+        earlier,
+        clock.zone(),
+        crate::BOOT,
+        clock.words(),
+        crate::identifiers(),
+    );
     let alarms = vec![
         alarm_of(18, 0, "Gym", Weekdays::NONE, None),
         alarm_of(
@@ -987,7 +993,7 @@ fn face_alone() {
     assert!(face.is_read());
     let item = alarm_added(&face, set(&clock, 10, 0, ""));
     assert_eq!(face.toast_title(), None, "outside a window, no toast");
-    let other = alarm_added(&face, Alarm::new(alarm::new_id(), 7, 0));
+    let other = alarm_added(&face, Alarm::new(crate::new_id(), 7, 0));
     assert!(other.active(), "an alarm added is set to ring");
     assert_eq!(held_alarms().len(), 2);
     face.remove(&other.identifier());
@@ -1359,7 +1365,7 @@ fn unserved() {
     assert_eq!(refused.get(), 0, "a reading is no change a person asked");
     assert!(!alarms.is_read() && !timers.is_read());
     alarms.add(set(&clock, 10, 0, ""));
-    timers.start(&Timer::new(5, String::new()));
+    timers.start(&Timer::new(crate::new_id(), 5, String::new()));
     until_undrained("the changes refused", || refused.get() == 3);
     assert!(alarms.alarms().is_empty() && timers.timers().is_empty());
     let failure = nobody.failure().unwrap_or_default();
