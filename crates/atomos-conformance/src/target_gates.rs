@@ -28,8 +28,9 @@ use crate::syntax;
 use crate::test_code::TestCode;
 use crate::{Finding, Tree};
 
-/// The paragraph.
-const RULE: &str = "\u{a7}5d rule 33";
+/// The id of the rule a finding here breaks: the gates of a test, rule 33
+/// of CONTRIBUTING's 5d (`testing::gates`).
+const RULE: &str = "C-TESTCODE-4";
 
 /// Where the test functions compiled under one set of a crate's features
 /// lie: the first file of the crate (from the repository's root) that

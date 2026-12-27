@@ -8,7 +8,7 @@
 //! the test is there wherever the modules are, so that the contract cannot
 //! leave with a move of the file.
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MODULES-1";
@@ -38,8 +38,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "Q-230 contract",
-    holds: "the module contract's test, every module's row, is where the modules are",
+    statement: "the module contract's test, every module's row, is where the modules are",
+    verifies: &[],
     // Positive (decision 0279): the registry's test of the contract is
     // there; its rows are its own assertions.
     class: Class::Positive,
@@ -47,17 +47,22 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &[MODULES],
     check,
-    breakers: &[Case {
+    breakers: Cases::of(&[Breaker {
         name: "the modules without their contract",
         files: &[("crates/atomos-modules/src/lib.rs", "//! The modules.\n")],
         links: &[],
-    }],
-    passers: &[Case {
+        expects: Cases::of(&[Expected {
+            path: CONTRACT,
+            line: 0,
+            says: "is not in the index, and with it every module's row of the contract",
+        }]),
+    }]),
+    passers: Cases::of(&[Case {
         name: "the modules with their contract",
         files: &[
             ("crates/atomos-modules/src/lib.rs", "//! The modules.\n"),
             (CONTRACT, "//! The contract.\n"),
         ],
         links: &[],
-    }],
+    }]),
 };

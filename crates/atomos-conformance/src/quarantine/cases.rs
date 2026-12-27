@@ -6,7 +6,7 @@
 //! day of every case is [`TODAY`], 2026-12-23; an entry of that day may
 //! stand until 2026-12-30, seven days later.
 
-use crate::Pair;
+use crate::{Cases, Expected, Pair, PairBreaker};
 
 /// The day every case is judged on.
 const TODAY: &str = "2026-12-23";
@@ -110,21 +110,24 @@ const NO_ENTRY: (&str, &str) = ("ci/quarantine-entries.tsv", ledger!());
 const PROVEN: (&str, &str) = ("ci/quarantine.tsv", list!(proven!()));
 
 /// The breakers of [`super::PROOF`].
-pub(super) const PROOF_BREAKERS: &[Pair] = &[
+pub(super) const PROOF_BREAKERS: &[PairBreaker] = &[
     REDATED,
-    Pair {
+    PairBreaker {
         name: "a list that declares no kind",
-        says: "declares no kind",
         base: &[NO_ENTRY],
         tree: &[
             ("ci/quarantine.tsv", "# columns:\tcrate\twhy\na\twhy\n"),
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 0,
+            says: "declares no kind",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a list declared otherwise than the quarantine",
-        says: "declares another list than the quarantine",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -135,10 +138,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 0,
+            says: "declares another list than the quarantine",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a row with an empty column",
-        says: "has an empty column",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -148,10 +155,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "has an empty column",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a count that is no whole number",
-        says: "`failed: three` is no whole number",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -169,10 +180,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "`failed: three` is no whole number",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a day of entry the calendar has not",
-        says: "`entered: 2026-02-30` is no day of the calendar",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -190,10 +205,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "`entered: 2026-02-30` is no day of the calendar",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a row without its condition",
-        says: "has no `condition:` column: write `condition: <the condition it failed under>`",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -208,11 +227,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "has no `condition:` column: write `condition: <the condition it failed under>`",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "one capture written twice",
-        says: "`captured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-1.log` is not a \
-               commit and two captures",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -230,11 +252,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "`captured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-1.log` is not a commit and two captures: write `captured: <the commit both ran on, 40 hexadecimal digits> <a run where it failed> <a run where it passed>`, the runs distinct, one space between -- the commit a tree without the change a run judges (decision 0358)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test named without its target's kind",
-        says: "names the test `atomos-files/window/browser::tests::a_window_opens`: write it as \
-               the lists' one identity names a test",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -249,11 +274,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "names the test `atomos-files/window/browser::tests::a_window_opens`: write it as the lists' one identity names a test",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a quarantine on a grant alone",
-        says: "has no last day: write `until: <YYYY-MM-DD>` before its why -- a quarantine is a \
-               debt",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -268,10 +296,21 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/quarantine.tsv",
+                line: 3,
+                says: "has no last day",
+            },
+            Expected {
+                path: "ci/quarantine.tsv",
+                line: 3,
+                says: "names no roadmap row that ends it",
+            },
+        ]),
     },
-    Pair {
+    PairBreaker {
         name: "a last day without the row that mends it",
-        says: "names no roadmap row that ends it: write `row: M<milestone>.<item>`",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -286,11 +325,15 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "names no roadmap row that ends it",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a row that mends it not of a roadmap row's form",
-        says: "`row: soon` is no roadmap row: write `row: M<milestone>.<item>`",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -304,12 +347,15 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "`row: soon` is no roadmap row: write `row: M<milestone>.<item>`",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a list of the former columns crate, target and test",
-        says: "declares the quarantine's former columns crate, target and test, which one test \
-               column replaced (archreview-r50 R50-9(a); decision 0082",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -319,10 +365,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 0,
+            says: "declares the quarantine's former columns crate, target and test, which one test column replaced (archreview-r50 R50-9(a); decision 0082",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test that failed every run: broken, not flaky",
-        says: "failed 41 of 41 runs: failing each time it is broken, not flaky",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -340,10 +390,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "failed 41 of 41 runs: failing each time it is broken, not flaky",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test that never failed: no proof",
-        says: "failed in none of its 41 runs: a quarantine stands on proof",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -361,10 +415,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "failed in none of its 41 runs: a quarantine stands on proof",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an owner that is no lane",
-        says: "is owned by `Window flakes`, which is no lane",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -382,10 +440,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             LEDGER,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "is owned by `Window flakes`, which is no lane",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an entry dated after today",
-        says: "entered on 2026-12-24, after today, 2026-12-23",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -406,12 +468,15 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "entered on 2026-12-24, after today, 2026-12-23",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an entry of six days",
-        says: "stands until 2026-12-29, where it entered on 2026-12-23: its last day is 7 days \
-               after it entered",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -431,12 +496,15 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-files/test/window/browser::tests::a_window_opens stands until 2026-12-29, where it entered on 2026-12-23",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a proof without its commit",
-        says: "`captured: 0123456789abcdef0123456789abcdef01234567 a.log` is not a commit and two \
-               captures",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -456,11 +524,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "`captured: 0123456789abcdef0123456789abcdef01234567 a.log` is not a commit and two captures: write `captured: <the commit both ran on, 40 hexadecimal digits> <a run where it failed> <a run where it passed>`, the runs distinct, one space between -- the commit a tree without the change a run judges (decision 0358)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an entry of eight days",
-        says: "stands until 2026-12-30, where it entered on 2026-12-22: its last day is 7 days \
-               after it entered",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -481,10 +552,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-files/test/window/browser::tests::a_window_opens stands until 2026-12-30, where it entered on 2026-12-22",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a signature not in its normal form",
-        says: "is not in its normal form: write `src/window.rs:61: assertion failed: <n> windows`",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -508,32 +583,48 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "is not in its normal form: write `src/window.rs:61: assertion failed: <n> \
+                   windows`",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an entry the ledger does not hold",
-        says: "browser::tests::a_window_opens is in no row of the ledger",
         base: &[NO_ENTRY],
         tree: &[PROVEN, ("ci/quarantine-entries.tsv", ledger!())],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "browser::tests::a_window_opens is in no row of the ledger",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a ledger brought in from a base without one, by no introduction",
-        says: "no verdict: the change holds ci/quarantine-entries.tsv, and the base before it \
-               holds none",
         base: &[],
         tree: &[PROVEN, LEDGER],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine-entries.tsv",
+            line: 0,
+            says: "no verdict: the change holds ci/quarantine-entries.tsv, and the base before it holds none",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "an entry without the ledger",
-        says: "ci/quarantine-entries.tsv is not there",
         base: &[],
         tree: &[PROVEN],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine-entries.tsv",
+            line: 0,
+            says: "ci/quarantine-entries.tsv is not there",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a ledger declared as exceptions",
-        says: "does not read as the ledger",
         base: &[NO_ENTRY],
         tree: &[
             PROVEN,
@@ -543,11 +634,14 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine-entries.tsv",
+            line: 0,
+            says: "does not read as the ledger",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a row of the ledger taken off",
-        says: "the row of atomos-files/test/window/browser::tests::a_window_opens entered \
-               2026-12-01 that the ledger before holds is gone or changed: the ledger only grows",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(
@@ -557,11 +651,21 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
         )],
         tree: &[PROVEN, LEDGER],
         today: TODAY,
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/quarantine-entries.tsv",
+                line: 3,
+                says: "the row of atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01",
+            },
+            Expected {
+                path: "ci/quarantine.tsv",
+                line: 3,
+                says: "atomos-files/test/window/browser::tests::a_window_opens entered the quarantine for the",
+            },
+        ]),
     },
-    Pair {
+    PairBreaker {
         name: "a cause entered a second time",
-        says: "entered the quarantine for the cause `src/window.rs:61: assertion failed: <n> \
-               windows` before, as the ledger before says",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(entered!(cause!(), "2026-12-01")),
@@ -577,15 +681,26 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/quarantine-entries.tsv",
+                line: 4,
+                says: "enters `atomos-files/test/window/browser::tests::a_window_opens src/window.rs",
+            },
+            Expected {
+                path: "ci/quarantine.tsv",
+                line: 3,
+                says: "atomos-files/test/window/browser::tests::a_window_opens entered the quarantine for the",
+            },
+        ]),
     },
 ];
 
 /// The breakers of the standing grant in C-LISTS-2 and of the ledger's one
 /// row a cause: a quarantine dated again, its old day kept in the ledger
 /// beside the new.
-pub(super) const REDATED: Pair = Pair {
+pub(super) const REDATED: PairBreaker = PairBreaker {
     name: "a quarantine dated again",
-    says: "a second time: the ledger holds one row a cause",
     base: &[
         (
             "ci/quarantine.tsv",
@@ -615,20 +730,23 @@ pub(super) const REDATED: Pair = Pair {
         ),
     ],
     today: TODAY,
+    expects: Cases::of(&[Expected {
+        path: "ci/quarantine-entries.tsv",
+        line: 4,
+        says: "a second time: the ledger holds one row a cause",
+    }]),
 };
 
 /// The passers of [`super::PROOF`].
 pub(super) const PROOF_PASSERS: &[Pair] = &[
     Pair {
         name: "a tree with no quarantine",
-        says: "",
         base: &[],
         tree: &[],
         today: TODAY,
     },
     Pair {
         name: "an entry at its bounds: one run passed, seven days, its ledger row beside it",
-        says: "",
         base: &[NO_ENTRY],
         tree: &[
             (
@@ -649,7 +767,6 @@ pub(super) const PROOF_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "an entry kept from the base, its runs counted on",
-        says: "",
         base: &[PROVEN, LEDGER],
         tree: &[
             (
@@ -670,7 +787,6 @@ pub(super) const PROOF_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "the same test entered again for another cause",
-        says: "",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(entered!("src/window.rs:9: an old cause", "2026-12-01")),
@@ -689,7 +805,6 @@ pub(super) const PROOF_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a test mended and gone from the quarantine, its ledger row kept",
-        says: "",
         base: &[PROVEN, LEDGER],
         tree: &[LEDGER],
         today: TODAY,
@@ -737,10 +852,9 @@ macro_rules! port {
 }
 
 /// The breakers of [`super::SECURITY`].
-pub(super) const SECURITY_BREAKERS: &[Pair] = &[
-    Pair {
+pub(super) const SECURITY_BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a test of the firewall whose trace runs on after a comma",
-        says: "its `Verifies:` line does not end its list on its line",
         base: &[],
         tree: &[
             FIREWALL,
@@ -748,10 +862,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-NET-1,\n    /// REQ-SEC-3.\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "its `Verifies:` line does not end its list on its line",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall whose trace runs on without a comma",
-        says: "its `Verifies:` line does not end its list on its line",
         base: &[],
         tree: &[
             FIREWALL,
@@ -759,10 +877,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-NET-1\n    /// and REQ-SEC-3.\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "its `Verifies:` line does not end its list on its line",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall whose documentation a macro writes",
-        says: "its `Verifies:` line does not end its list on its line",
         base: &[],
         tree: &[
             FIREWALL,
@@ -772,18 +894,26 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "its `Verifies:` line does not end its list on its line",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall without a trace",
-        says: "a test of the firewall is never in quarantine (decision 0259 §9): its \
-               documentation says no `Verifies:` trace",
         base: &[],
         tree: &[FIREWALL, SPECIFICATION, port!("")],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "a test of the firewall is never in quarantine (decision 0259 §9): its \
+                   documentation says no `Verifies:` trace",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall traced to a requirement of security",
-        says: "it verifies REQ-SEC-3, a requirement of security",
         base: &[],
         tree: &[
             FIREWALL,
@@ -791,10 +921,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-SEC-3. Technique: example.\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "it verifies REQ-SEC-3, a requirement of security",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall traced to a requirement whose characteristic is security",
-        says: "it verifies REQ-NET-2, whose quality characteristic is security",
         base: &[],
         tree: &[
             FIREWALL,
@@ -802,10 +936,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-NET-1, REQ-NET-2\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "it verifies REQ-NET-2, whose quality characteristic is security",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall traced to a requirement the specification has not",
-        says: "it verifies REQ-NET-3, which no table of docs/specification/ holds",
         base: &[],
         tree: &[
             FIREWALL,
@@ -813,11 +951,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-NET-3\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "it verifies REQ-NET-3, which no table of docs/specification/ holds",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall whose function is not found",
-        says: "its function is found in no file of the test program lib/atomos_ingress of \
-               atomos-ingress",
         base: &[],
         tree: &[
             FIREWALL,
@@ -829,10 +970,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ("crates/atomos-ingress/src/broken.rs", "fn ("),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens is a test of the firewall,",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the firewall's main program traced to a requirement of security",
-        says: "it verifies REQ-SEC-3, a requirement of security",
         base: &[],
         tree: &[
             (
@@ -850,11 +995,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "it verifies REQ-SEC-3, a requirement of security",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of another program of the firewall, untraced",
-        says: "a test of the firewall is never in quarantine (decision 0259 §9): its \
-               documentation says no `Verifies:` trace",
         base: &[],
         tree: &[
             (
@@ -872,11 +1020,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "a test of the firewall is never in quarantine (decision 0259 §9): its documentation says no `Verifies:` trace",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of a library of the firewall named otherwise than its crate",
-        says: "its function is found in no file of the test program lib/ingress of \
-               atomos-ingress",
         base: &[],
         tree: &[
             (
@@ -891,10 +1042,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             port!("    /// Verifies: REQ-NET-1.\n"),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "its function is found in no file of the test program lib/ingress of atomos-ingress",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of a firewall's test program, untraced",
-        says: "is a test of the firewall",
         base: &[],
         tree: &[
             (
@@ -911,13 +1066,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "is a test of the firewall",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of no guarded part, traced to a requirement whose quality is security",
-        says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what \
-               it verifies, read whole and all outside security, since a test of security never is \
-               (decision 0259 §9; decision 0358): it verifies REQ-NET-2, whose quality \
-               characteristic is security",
         base: &[],
         tree: &[
             FILES,
@@ -928,10 +1084,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what it verifies, read whole and all outside security, since a test of security never is (decision 0259 §9; decision 0358)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of no guarded part, traced to an id of security",
-        says: "is in quarantine only by the class of what it verifies",
         base: &[],
         tree: &[
             FILES,
@@ -942,10 +1102,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what it verifies, read whole and all outside security, since a test of security never is (decision 0259 §9; decision 0358)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of no guarded part with no trace: its class unread",
-        says: "its documentation says no `Verifies:` trace",
         base: &[],
         tree: &[
             FILES,
@@ -956,11 +1120,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-files/test/window/a_file_opens is in quarantine only by the class of what it verifies, read whole and all outside security, since a test of security never is (decision 0259 §9; decision 0358)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the updates' module of the configuration, traced to security",
-        says: "a test of updates is never in quarantine (decision 0259 §9): it verifies \
-               STD-SEC-4",
         base: &[],
         tree: &[
             (
@@ -978,11 +1145,15 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "a test of updates is never in quarantine (decision 0259 §9): it verifies \
+                   STD-SEC-4",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of the packet socket's module of the system calls, untraced",
-        says: "a test of permissions is never in quarantine (decision 0259 §9): its \
-               documentation says no `Verifies:` trace",
         base: &[],
         tree: &[
             (
@@ -999,11 +1170,14 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-syscall/lib/atomos_syscall/net::tests::one_card_alone_is_heard is a test of permissions, and a test of permissions is never in quarantine (decision 0259 §9)",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a test of a binary named as a guarded test program, untraced",
-        says: "atomos-modules/bin/pair/a_pair_forms is in quarantine only by the class of what it \
-               verifies",
         base: &[],
         tree: &[
             (
@@ -1021,6 +1195,11 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             SPECIFICATION,
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/quarantine.tsv",
+            line: 3,
+            says: "atomos-modules/bin/pair/a_pair_forms is in quarantine only by the class of what it verifies, read whole and all outside security, since a test of security never is (decision 0259 §9; decision 0358)",
+        }]),
     },
 ];
 
@@ -1039,7 +1218,6 @@ const FILES: (&str, &str) = (
 pub(super) const SECURITY_PASSERS: &[Pair] = &[
     Pair {
         name: "a test of no guarded part, traced to a requirement outside security",
-        says: "",
         base: &[],
         tree: &[
             FILES,
@@ -1053,7 +1231,6 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a test of the firewall whose trace ends at another key, ignored by a reason",
-        says: "",
         base: &[],
         tree: &[
             FIREWALL,
@@ -1067,7 +1244,6 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a test of the firewall traced to a requirement outside security",
-        says: "",
         base: &[],
         tree: &[
             FIREWALL,
@@ -1078,7 +1254,6 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a test of a firewall's program of a directory, traced outside security",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -1101,7 +1276,6 @@ pub(super) const SECURITY_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a tree with no quarantine",
-        says: "",
         base: &[],
         tree: &[SPECIFICATION],
         today: TODAY,

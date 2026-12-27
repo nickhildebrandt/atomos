@@ -34,7 +34,7 @@ use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
 use crate::syntax::place;
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-4";
@@ -59,9 +59,10 @@ const SERDE: [&str; 2] = ["de", "ser"];
 /// §5d rule 22, an error made by its derive.
 pub(crate) const IMPLS: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 22 impls",
-    holds: "outside the tests, no crate's src/ implements Error by hand but the files \
-            ci/hand-written-errors.tsv lists, each with its reason, and the list names no other",
+    statement: "outside the tests, no crate's src/ implements Error by hand but the files \
+                ci/hand-written-errors.tsv lists, each with its reason, and the list names no \
+                other",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): the impls written by hand, read from the
     // syntax tree, matched to the list both ways.
     class: Class::Positive,
@@ -69,24 +70,34 @@ pub(crate) const IMPLS: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an impl of std's Error by hand",
             files: &[(
                 "crates/atomos-image/src/disk.rs",
                 "pub struct TooSmall;\nimpl std::error::Error for TooSmall {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-image/src/disk.rs",
+                line: 2,
+                says: "implements Error by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an impl of a bare Error, generic, in a function's body",
             files: &[(
                 "crates/atomos-engine/src/watchdog.rs",
                 "use std::error::Error;\nfn f() { impl<'a, T: Into<Vec<u8>>> Error for Overran<'a, T> {} }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/watchdog.rs",
+                line: 2,
+                says: "implements Error by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed file that implements no Error by hand",
             files: &[
                 (
@@ -99,8 +110,13 @@ pub(crate) const IMPLS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "which implements no Error by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without its reason",
             files: &[
                 (LIST, "crates/atomos-jinja/src/error.rs\n"),
@@ -110,19 +126,34 @@ pub(crate) const IMPLS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-jinja/src/error.rs", "impl {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-jinja/src/error.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[],
             links: &["crates/atomos-jinja/src/error.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-jinja/src/error.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the listed file's impl, serde's traits, and a negative impl",
             files: &[
@@ -156,7 +187,7 @@ pub(crate) const IMPLS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every impl of `Error` by hand in the crates' product that the list does
@@ -261,7 +292,7 @@ mod tests {
     #[test]
     fn each_failure_of_the_check_is_said_as_it_said_it() {
         let said = |case: usize| -> Vec<String> {
-            (IMPLS.check)(&IMPLS.breakers[case].tree())
+            (IMPLS.check)(&IMPLS.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -271,7 +302,7 @@ mod tests {
             [
                 "crates/atomos-image/src/disk.rs:2:1: implements Error by hand: derive \
                  thiserror::Error, the message in #[error(...)], the cause a #[source] field \
-                 (C-ERROR-4, \u{a7}5d rule 22 impls)"
+                 (C-ERROR-4)"
             ]
         );
         assert!(said(1)[0].starts_with("crates/atomos-engine/src/watchdog.rs:2:10: "));
@@ -280,7 +311,7 @@ mod tests {
             [
                 "ci/hand-written-errors.tsv:2:0: lists crates/atomos-jinja/src/error.rs, which \
                  implements no Error by hand: take the row out, the list only shrinks \
-                 (C-ERROR-4, \u{a7}5d rule 22 impls)"
+                 (C-ERROR-4)"
             ]
         );
         assert_eq!(
@@ -288,7 +319,7 @@ mod tests {
             [
                 "ci/hand-written-errors.tsv:1:0: lists crates/atomos-jinja/src/error.rs without \
                  all of its columns: write <path>, a tab, why the derive cannot be used there \
-                 and what would end the exception (C-ERROR-4, \u{a7}5d rule 22 impls)"
+                 and what would end the exception (C-ERROR-4)"
             ]
         );
     }

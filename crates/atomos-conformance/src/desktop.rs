@@ -32,7 +32,9 @@
 //!   a `crates/<app>/data/*.gschema.xml` -- holds a key of its window's
 //!   size ([`SIZE_KEYS`]), GNOME's names for them.
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax, workspace};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, syntax, workspace,
+};
 
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
@@ -452,9 +454,9 @@ const ON_THE_KIT: [(&str, &str); 6] = [
 /// The rulebook's §23.
 pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     id: CONFORMANCE,
-    paragraph: "R15.3",
-    holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
+    statement: "every app on the desktop's kit is held to the rulebook by the test kit's \
             conformance calls, and Help opens the manual where a desktop session lays it",
+    verifies: &["REQ-CI-48"],
     // Positive (decision 0279): every app of the workspace matched to each
     // call its tests make; two constants matched to each other.
     class: Class::Positive,
@@ -462,8 +464,8 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
     check: conformance,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app whose tests make no conformance call",
             files: &[
                 ON_THE_KIT[0],
@@ -480,8 +482,20 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/Cargo.toml",
+                    line: 0,
+                    says: "is an app on the desktop's kit, and its tests make no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/Cargo.toml",
+                    line: 0,
+                    says: "crates/atomos-alpha is an app on the desktop's kit, and its tests make no atomos_desktop_testkit::conformance::every_language call, which holds it to the smallest size in each language it ships (R23.7)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "Help and the session naming two directories",
             files: &[
                 CONSTANTS[0],
@@ -492,8 +506,13 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ("Cargo.toml", "[workspace]\nmembers = []\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: HELP.0,
+                line: 0,
+                says: "name one directory in both",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app whose tests hold it to the patterns and to no language",
             files: &[
                 ON_THE_KIT[0],
@@ -510,9 +529,14 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "crates/atomos-alpha is an app on the desktop's kit, and its tests make no atomos_desktop_testkit::conformance::every_language call, which holds it to the smallest size in each language it ships (R23.7)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app that makes both calls in a test of a module of its own; the test kit, \
                the polkit agent and the greeter, which are no apps",
         files: &[
@@ -531,7 +555,7 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A workspace whose root names GTK and libadwaita under names of its
@@ -571,8 +595,8 @@ const ON_GTK_WORKSPACE: [(&str, &str); 6] = [
 /// The rulebook's R13.4.
 pub(crate) const INSTALLED_RULE: Rule = Rule {
     id: INSTALLED,
-    paragraph: INSTALLED,
-    holds: "every program on GTK installs the kit's writer of GLib's messages first in its main",
+    statement: "every program on GTK installs the kit's writer of GLib's messages first in its main",
+    verifies: &[],
     // Positive (decision 0279): each program on GTK matched to the one
     // call its main makes first.
     class: Class::Positive,
@@ -581,7 +605,7 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
     check: installed,
-    breakers: &[Case {
+    breakers: Cases::of(&[Breaker {
         name: "a program on GTK installing it second; one on libadwaita whose binary of \
                src/bin calls another install; one whose main is not in its root; one whose \
                root is no Rust the rule reads",
@@ -609,8 +633,30 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
             ("crates/atomos-delta/src/main.rs", "mod run;\n"),
         ],
         links: &[],
-    }],
-    passers: &[Case {
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-alpha/src/main.rs",
+                line: 1,
+                says: "is a program of atomos-alpha, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first",
+            },
+            Expected {
+                path: "crates/atomos-beta/src/bin/second.rs",
+                line: 1,
+                says: "is a program of atomos-beta, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first",
+            },
+            Expected {
+                path: "crates/atomos-delta/src/main.rs",
+                line: 0,
+                says: "is a program of atomos-delta, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first",
+            },
+            Expected {
+                path: "crates/atomos-epsilon/src/main.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 10",
+            },
+        ]),
+    }]),
+    passers: Cases::of(&[Case {
         name: "programs on GTK and libadwaita installing it first; a program naming GTK only \
                for its tests, and a library on GTK, neither installing it",
         files: &[
@@ -635,15 +681,15 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
             ("crates/atomos-delta/src/window/main.rs", "fn main() {}\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rulebook's R9.5.
 pub(crate) const SHIPPED_RULE: Rule = Rule {
     id: SHIPPED,
-    paragraph: SHIPPED,
-    holds: "an app that ships no language of its catalogues says why in its port document, \
+    statement: "an app that ships no language of its catalogues says why in its port document, \
             and only while it is so",
+    verifies: &["REQ-CI-48"],
     // Positive (decision 0279): each app's list of languages matched to
     // what its port document says of it.
     class: Class::Positive,
@@ -651,8 +697,8 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["crates/", PORTS],
     check: shipped,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app shipping none, its document saying so without why; another app whose \
                    reason Markdown wraps, and a test's fixture list",
             files: &[
@@ -679,8 +725,13 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/po/LINGUAS",
+                line: 0,
+                says: "its port document does not say why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a port document saying none ships, beside a list naming one",
             files: &[
                 ("crates/atomos-alpha/po/LINGUAS", "de\n"),
@@ -692,8 +743,13 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/desktop/ports/alpha.md",
+                line: 0,
+                says: "says its po/LINGUAS names no language, and it names",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app shipping none, with no port document",
             files: &[
                 ("crates/atomos-alpha/po/LINGUAS", "\n"),
@@ -704,9 +760,14 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/po/LINGUAS",
+                line: 0,
+                says: "and no port document names it",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app shipping its languages, one shipping none saying why, one with no catalogue",
         files: &[
             ("crates/atomos-alpha/po/LINGUAS", "# languages\nde fr\n"),
@@ -725,15 +786,15 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rulebook's R23.13.
 pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     id: WINDOW_STATE,
-    paragraph: WINDOW_STATE,
-    holds: "no app's settings schema keeps its window's size: the compositor keeps every \
+    statement: "no app's settings schema keeps its window's size: the compositor keeps every \
             window's place, size and state",
+    verifies: &[],
     // Positive (decision 0279): every key of each app's schema matched to
     // the keys the compositor alone keeps.
     class: Class::Positive,
@@ -741,7 +802,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &["crates/"],
     check: window_state,
-    breakers: &[Case {
+    breakers: Cases::of(&[Breaker {
         name: "an app's schema keeping its window's width, height and maximised state",
         files: &[(
             "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
@@ -752,8 +813,25 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
              </schema>\n</schemalist>\n",
         )],
         links: &[],
-    }],
-    passers: &[Case {
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 3,
+                says: "the key window-width keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361)",
+            },
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 4,
+                says: "the key window-height keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361)",
+            },
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 5,
+                says: "the key window-maximized keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361)",
+            },
+        ]),
+    }]),
+    passers: Cases::of(&[Case {
         name: "an app's schema of other keys, one naming the window's size in its summary, and \
                a test's fixture",
         files: &[
@@ -770,7 +848,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -789,7 +867,7 @@ mod tests {
             &INSTALLED_RULE,
             &WINDOW_STATE_RULE,
         ] {
-            for case in rule.passers {
+            for case in rule.passers.all() {
                 let found = (rule.check)(&case.tree());
                 assert!(found.is_empty(), "{}: {found:?}", case.name);
             }
@@ -798,7 +876,7 @@ mod tests {
 
     /// What `rule` says of its breaker `case`, a line each, in order.
     fn said(rule: &Rule, case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (rule.check)(&rule.breakers[case].tree())
+        let mut said: Vec<String> = (rule.check)(&rule.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();

@@ -41,7 +41,7 @@ pub mod units;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::manifests::crate_manifests;
-use crate::{Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Cases, Class, Finding, Reach, Rule, Set, Tree};
 use declaration::{Kind, Origin, TABLE, Upstream};
 
 /// The rule's id.
@@ -693,19 +693,19 @@ fn held_orphans<T>(tree: &Tree, declared: &BTreeMap<&str, T>, found: &mut Vec<Fi
 /// C-ORIGIN-1's rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 47",
-    holds: "every crate declares its origin in its manifest; a crate of any kind but own has an \
-            ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate lists every \
-            file of its src/, and the upstream files listed are those ci/adopted/ keeps, each \
-            listed once; every unit of an upstream, a path beneath its root, is followed or said \
-            not taken, and why",
+    statement: "every crate declares its origin in its manifest; a crate of any kind but own has an \
+                ATTRIBUTION.md whose head is the manifest's upstreams; an adopted crate lists every \
+                file of its src/, and the upstream files listed are those ci/adopted/ keeps, each \
+                listed once; every unit of an upstream, a path beneath its root, is followed or said \
+                not taken, and why",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: cases::BREAKERS,
-    passers: cases::PASSERS,
+    breakers: Cases::of(cases::BREAKERS),
+    passers: Cases::of(cases::PASSERS),
 };
 
 #[cfg(test)]

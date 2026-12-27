@@ -17,7 +17,7 @@
 
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LENGTH-1";
@@ -57,9 +57,9 @@ const AT: &str = match OVER.split_at_checked(LIMIT) {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 10",
-    holds: "no Rust file is longer than 3,000 lines but those ci/long-files.tsv names with their \
-            reasons, and the list names no other",
+    statement: "no Rust file is longer than 3,000 lines but those ci/long-files.tsv names with \
+                their reasons, and the list names no other",
+    verifies: &["REQ-CI-51"],
     // Positive (decision 0279): every Rust file's length is stated against
     // the limit, and the list of exceptions is matched to the files over
     // it, both ways.
@@ -71,45 +71,75 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a Rust file one line over the limit, unlisted",
             files: &[HEADER, ("crates/atomos-testd/src/counter_example.rs", OVER)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testd/src/counter_example.rs",
+                line: 0,
+                says: "is 3001 lines long, over 3000",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a long test file outside a crate's src",
             files: &[HEADER, ("fuzz/targets/read.rs", OVER)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 0,
+                says: "is 3001 lines long, over 3000",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed file at the limit",
             files: &[
                 (LIST, "crates/a/src/lib.rs\tgenerated\n"),
                 ("crates/a/src/lib.rs", AT),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "lists crates/a/src/lib.rs, which is no file over 3000 lines now",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed file that is gone",
             files: &[(LIST, "crates/a/src/gone.rs\tgenerated\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "lists crates/a/src/gone.rs, which is no file over 3000 lines now",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a long file listed without its reason",
             files: &[
                 (LIST, "crates/a/src/lib.rs\n"),
                 ("crates/a/src/lib.rs", OVER),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "lists crates/a/src/lib.rs without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/a/src/lib.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a file at the limit, a long one listed with its reason, and a long file that is \
                    no Rust",
@@ -131,7 +161,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[HEADER, ("crates/a/src/lib.rs", "fn f() {}")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// How many lines `bytes` has, as `wc -l` counts them: its line feeds,
@@ -198,7 +228,7 @@ mod tests {
     #[test]
     fn each_failure_is_said_at_its_place() {
         let said = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -208,14 +238,14 @@ mod tests {
             [
                 "crates/atomos-testd/src/counter_example.rs:0:0: is 3001 lines long, over 3000: \
                  split it along its seams, a module a file; a file that must be longer goes on \
-                 ci/long-files.tsv with why (C-LENGTH-1, \u{a7}5d rule 10)"
+                 ci/long-files.tsv with why (C-LENGTH-1)"
             ]
         );
         assert_eq!(
             said(2),
             [
                 "ci/long-files.tsv:1:0: lists crates/a/src/lib.rs, which is no file over 3000 \
-                 lines now: take the row out, the list only shrinks (C-LENGTH-1, \u{a7}5d rule 10)"
+                 lines now: take the row out, the list only shrinks (C-LENGTH-1)"
             ]
         );
         assert_eq!(said(3).len(), 1);
@@ -232,7 +262,7 @@ mod tests {
             [
                 "ci/long-files.tsv:0:0: is no file of the tree, and the rule reads its exceptions \
                  there: restore the list -- its header alone, where nothing is excepted \
-                 (C-LENGTH-1, \u{a7}5d rule 10)"
+                 (C-LENGTH-1)"
             ]
         );
     }

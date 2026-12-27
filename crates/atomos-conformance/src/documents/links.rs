@@ -28,7 +28,7 @@ use pulldown_cmark::LinkType;
 
 use super::{anchor, missing, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-6";
@@ -36,65 +36,111 @@ const ID: &str = "C-DOCS-6";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8",
-    holds: "every internal link, anchor, reference and reference definition of every page resolves",
+    statement: "every internal link, anchor, reference and reference definition of every page \
+                resolves",
+    verifies: &[],
     // The links matched to the tree they name.
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[""],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a tree without a page, whose links none could read",
             files: &[("a.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "*.md",
+                line: 0,
+                says: "is not there, and the links check reads it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reference definition to no file",
             files: &[("a.md", "See [the page][page].\n\n[page]: missing.md\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "a.md",
+                line: 3,
+                says: "links to \"missing.md\": no such file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reference no line defines",
             files: &[("a.md", "See [the page][nowhere].\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "a.md",
+                line: 1,
+                says: "uses the reference [nowhere], which no line defines",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a dead link on the page after one in Latin-1, whose bytes a case cannot hold",
             files: &[("z.md", "[gone](gone.md)\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "z.md",
+                line: 1,
+                says: "links to \"gone.md\": no such file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a dead link on a page whose name has a blank",
             files: &[("a page.md", "[gone](gone.md)\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "a page.md",
+                line: 1,
+                says: "links to \"gone.md\": no such file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an anchor no heading of the page it names gives",
             files: &[
                 ("docs/a.md", "See [b](b.md#gone).\n"),
                 ("docs/b.md", "# Here\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "links to \"b.md#gone\": no such heading",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an anchor of the page itself that its headings do not give",
             files: &[("a.md", "## A \u{2014} B\n\nSee [up](#a-b).\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "a.md",
+                line: 3,
+                says: "links to \"#a-b\": no such heading",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a link above the root",
             files: &[("docs/a.md", "[up](../../a.md)\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "links to \"../../a.md\": no such file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a collapsed reference no line defines",
             files: &[("a.md", "See [page][].\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "a.md",
+                line: 1,
+                says: "uses the reference [page], which no line defines",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "links to a page, a directory, a heading and the root",
             files: &[
@@ -128,7 +174,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("a.md", "[l](l.md) [d](d/x)\n")],
             links: &["l.md", "d/x/y"],
         },
-    ],
+    ]),
 };
 
 /// The paths of the tree that exist: its files, its symbolic links, and
@@ -292,6 +338,7 @@ mod tests {
         // link is on.
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| said(&case.tree()))
             .collect();

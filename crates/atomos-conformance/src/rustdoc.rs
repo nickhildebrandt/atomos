@@ -53,7 +53,7 @@ use syn::visit::Visit;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct, is_rust, is_test, lexed, place, within_crate};
 use crate::unsafety::{links, streams, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`MODULE_DOCS`] (decision 0279).
 const MODULE_ID: &str = "C-RUSTDOC-1";
@@ -77,8 +77,8 @@ const INCLUDED: &str = "is included with include! and says what it holds in no p
 /// §5d rule 5.
 pub(crate) const MODULE_DOCS: Rule = Rule {
     id: MODULE_ID,
-    paragraph: "\u{a7}5d rule 5",
-    holds: "every file of a crate's src/ opens with its //!, or, included, with a plain comment",
+    statement: "every file of a crate's src/ opens with its //!, or, included, with a plain comment",
+    verifies: &["REQ-CI-37"],
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every source file says what it holds.
     class: Class::Positive,
@@ -86,24 +86,34 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check: module_docs,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a file of src without its //!",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "// SPDX-License-Identifier: Apache-2.0\n\nuse std::fs;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "has no //! after its SPDX line",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inner attribute before the //!",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "// SPDX-License-Identifier: Apache-2.0\n\n#![forbid(unsafe_code)]\n//! A crate.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "has no //! after its SPDX line",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an outer doc, and an inner doc attribute, in the //!'s place",
             files: &[
                 (
@@ -116,16 +126,33 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 0,
+                    says: "has no //! after its SPDX line",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/run.rs",
+                    line: 0,
+                    says: "has no //! after its SPDX line",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of nothing but its SPDX line",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "// SPDX-License-Identifier: Apache-2.0\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "has no //! after its SPDX line",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an included file with an inner doc",
             files: &[
                 (
@@ -139,8 +166,13 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/reach.rs",
+                line: 0,
+                says: "is included with include! and says what it holds in no plain comment",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file a build script and a test include that says nothing",
             files: &[
                 (
@@ -157,24 +189,44 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/reach.rs",
+                line: 0,
+                says: "is included with include! and says what it holds in no plain comment",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[("crates/atomos-a/tests/plan.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
             links: &["crates/atomos-a/src/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/linked.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("crates/atomos-a/Cargo.toml", "[package]\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "files that open with their //!, after the SPDX line and a provenance",
             files: &[
@@ -221,14 +273,14 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// §5d rule 13.
 pub(crate) const ITEM_DOCS: Rule = Rule {
     id: ITEM_ID,
-    paragraph: "\u{a7}5d rule 13",
-    holds: "every item of a crate's src/ visible beyond its module carries a doc",
+    statement: "every item of a crate's src/ visible beyond its module carries a doc",
+    verifies: &["REQ-CI-35"],
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every item a caller beyond its module reaches says what it is.
     class: Class::Positive,
@@ -239,21 +291,31 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
     },
     places: PLACES,
     check: item_docs,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a public function without its doc",
             files: &[("crates/atomos-a/src/plan.rs", "pub fn plan() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "has no /// on fn plan",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an item after an attribute on its line",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[derive(Debug)] pub(crate) struct Plan;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "has no /// on struct Plan",
+            }]),
         },
-        Case {
+        Breaker {
             name: "every kind of item, each at a visibility beyond its module",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
@@ -263,8 +325,50 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
                  pub(crate) mod m {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 1,
+                    says: "has no /// on enum E",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 2,
+                    says: "has no /// on union U",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "has no /// on trait T",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 4,
+                    says: "has no /// on type A",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 5,
+                    says: "has no /// on const C",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 6,
+                    says: "has no /// on static S",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 7,
+                    says: "has no /// on fn x",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 8,
+                    says: "has no /// on mod m",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the items an inherent impl and an extern block hold",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
@@ -273,8 +377,30 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
                  unsafe extern \"C\" { pub fn getpid() -> i32; pub static errno: i32; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "has no /// on fn new",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "has no /// on const N",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 4,
+                    says: "has no /// on fn getpid",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 4,
+                    says: "has no /// on static errno",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an exported macro, and one its file re-exports",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
@@ -282,40 +408,91 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
                  macro_rules! named { () => {} }\npub(crate) use named;\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 2,
+                    says: "has no /// on macro said",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "has no /// on macro named",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a doc that hides the item, and a doc a cfg_attr applies",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[doc(hidden)]\npub fn plan() {}\n#[cfg_attr(doc, doc = \"Runs.\")]\npub fn run() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 2,
+                    says: "has no /// on fn plan",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 4,
+                    says: "has no /// on fn run",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "items in a function's body and in code outside the tests",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "fn f() { pub struct Inner; }\n#[cfg(not(test))]\nmod m { pub fn g() {} }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 1,
+                    says: "has no /// on struct Inner",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "has no /// on fn g",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not parse",
             files: &[("crates/atomos-a/src/plan.rs", "pub fn {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
             links: &["crates/atomos-a/src/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/linked.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("crates/atomos-a/Cargo.toml", "[package]\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "items documented in every way",
             files: &[(
@@ -356,7 +533,7 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A place that breaks a rule in a file: its line, its column, and what is
@@ -678,102 +855,6 @@ mod tests {
         found
     }
 
-    /// What each breaker of each rule is found for: its name, and how each
-    /// of its findings' messages starts.
-    const FOUND_FOR: &[(&str, &str)] = &[
-        (
-            "a file of src without its //!",
-            "has no //! after its SPDX line",
-        ),
-        (
-            "an inner attribute before the //!",
-            "has no //! after its SPDX line",
-        ),
-        (
-            "an outer doc, and an inner doc attribute, in the //!'s place",
-            "has no //! after its SPDX line",
-        ),
-        (
-            "a file of nothing but its SPDX line",
-            "has no //! after its SPDX line",
-        ),
-        (
-            "an included file with an inner doc",
-            "is included with include! and says what it holds in no plain comment",
-        ),
-        (
-            "a file a build script and a test include that says nothing",
-            "is included with include! and says what it holds in no plain comment",
-        ),
-        (
-            "a Rust file that does not lex",
-            "is no Rust the rule can read",
-        ),
-        ("a symbolic link to a Rust file", "is a symbolic link"),
-        (
-            "no Rust file of the crates to read",
-            "holds no Rust file to read",
-        ),
-        ("a public function without its doc", "has no /// on fn plan"),
-        (
-            "an item after an attribute on its line",
-            "has no /// on struct Plan",
-        ),
-        (
-            "every kind of item, each at a visibility beyond its module",
-            "has no /// on ",
-        ),
-        (
-            "the items an inherent impl and an extern block hold",
-            "has no /// on ",
-        ),
-        (
-            "an exported macro, and one its file re-exports",
-            "has no /// on macro ",
-        ),
-        (
-            "a doc that hides the item, and a doc a cfg_attr applies",
-            "has no /// on fn ",
-        ),
-        (
-            "items in a function's body and in code outside the tests",
-            "has no /// on ",
-        ),
-        (
-            "a Rust file that does not parse",
-            "is no Rust the rule can read",
-        ),
-        ("a symbolic link to a Rust file", "is a symbolic link"),
-        (
-            "no Rust file of the crates to read",
-            "holds no Rust file to read",
-        ),
-    ];
-
-    /// Verifies: REQ-CI-35, REQ-CI-37. Technique: partition. Oracle:
-    /// specification.
-    /// Each breaker of each rule -- a class of what §5d rules 5 and 13
-    /// refuse -- is found for what it breaks, and not for being unread.
-    #[test]
-    fn each_breaker_is_found_for_what_it_breaks_not_for_being_unread() {
-        let breakers: Vec<_> = [MODULE_DOCS, ITEM_DOCS]
-            .iter()
-            .flat_map(|rule| rule.breakers.iter().map(move |breaker| (rule, breaker)))
-            .collect();
-        assert_eq!(breakers.len(), FOUND_FOR.len());
-        for ((rule, breaker), (name, starts)) in breakers.into_iter().zip(FOUND_FOR) {
-            assert_eq!(breaker.name, *name);
-            let found = (rule.check)(&breaker.tree());
-            assert!(
-                !found.is_empty()
-                    && found
-                        .iter()
-                        .all(|finding| finding.message.starts_with(starts)),
-                "{name}: {found:?}"
-            );
-        }
-    }
-
     /// Verifies: REQ-CI-37. Technique: partition. Oracle: specification.
     /// A file is found as a whole, and told what to write; an included one
     /// for its own form, wherever it is included from.
@@ -782,20 +863,20 @@ mod tests {
         assert_eq!(
             found(
                 &MODULE_DOCS,
-                &MODULE_DOCS.breakers[0]
+                &MODULE_DOCS.breakers.all()[0]
                     .files
                     .iter()
                     .copied()
-                    .chain(MODULE_DOCS.breakers[5].files.iter().copied())
+                    .chain(MODULE_DOCS.breakers.all()[5].files.iter().copied())
                     .collect::<Vec<_>>()
             ),
             [
                 "crates/atomos-a/src/plan.rs:0:0: has no //! after its SPDX line: say, in a //! \
                  after the SPDX line and before any code, what the file holds and why it is a \
-                 module of its own (C-RUSTDOC-1, \u{a7}5d rule 5)",
+                 module of its own (C-RUSTDOC-1)",
                 "crates/atomos-a/src/reach.rs:0:0: is included with include! and says what it \
                  holds in no plain comment: write it as a // comment after the SPDX line, since \
-                 rustc refuses an inner doc in an included file (C-RUSTDOC-1, \u{a7}5d rule 5)",
+                 rustc refuses an inner doc in an included file (C-RUSTDOC-1)",
             ]
         );
         // A comment on the first line, the SPDX line's place, says nothing
@@ -825,13 +906,13 @@ mod tests {
     /// each kind of item, at each visibility beyond its module, once.
     #[test]
     fn an_undocumented_item_is_found_at_its_name_by_its_kind() {
-        let said = |case: usize| found(&ITEM_DOCS, ITEM_DOCS.breakers[case].files);
+        let said = |case: usize| found(&ITEM_DOCS, ITEM_DOCS.breakers.all()[case].files);
         assert_eq!(
             said(1),
             [
                 "crates/atomos-a/src/plan.rs:1:36: has no /// on struct Plan, which is visible \
               beyond its module: say in a /// what it is or does, and why a caller beyond the \
-              module needs it (C-RUSTDOC-2, \u{a7}5d rule 13)"
+              module needs it (C-RUSTDOC-2)"
             ]
         );
         let kinds = |case: usize| -> Vec<String> {

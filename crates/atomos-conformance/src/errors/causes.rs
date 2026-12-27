@@ -34,7 +34,7 @@ use syn::visit::Visit;
 
 use super::{Place, judged};
 use crate::syntax::{is_rust, place, unraw};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-6";
@@ -49,8 +49,8 @@ const SOURCE: &str = "source";
 /// §6, an error says its cause once.
 pub(crate) const CAUSES: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6 causes",
-    holds: "no thiserror message prints a field its error also returns as source()",
+    statement: "no thiserror message prints a field its error also returns as source()",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): every error's message and fields, read
     // from the syntax tree, against the paragraph's form: the cause once.
     class: Class::Positive,
@@ -61,8 +61,8 @@ pub(crate) const CAUSES: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a struct that prints its source by name",
             files: &[(
                 "crates/atomos-image/src/disk.rs",
@@ -70,8 +70,13 @@ pub(crate) const CAUSES: Rule = Rule {
                  pub struct Unreadable { path: String, source: std::io::Error }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-image/src/disk.rs",
+                line: 2,
+                says: "Unreadable prints {source} in its message and returns it as source()",
+            }]),
         },
-        Case {
+        Breaker {
             name: "variants that print a #[from] by index and a #[source] by an argument",
             files: &[(
                 "crates/atomos-dyndns/src/update.rs",
@@ -81,27 +86,54 @@ pub(crate) const CAUSES: Rule = Rule {
                  Refused { server: String, #[source] cause: Refusal },\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-dyndns/src/update.rs",
+                    line: 3,
+                    says: "Unreachable prints {0} in its message and returns it as source()",
+                },
+                Expected {
+                    path: "crates/atomos-dyndns/src/update.rs",
+                    line: 5,
+                    says: "Refused prints {cause} in its message and returns it as source()",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a message in a fuzz target",
             files: &[(
                 "fuzz/targets/read_x.rs",
                 "#[derive(Debug, thiserror::Error)]\n#[error(\"{0:?}\")]\nstruct Broken(#[source] Inner);\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_x.rs",
+                line: 2,
+                says: "Broken prints {0} in its message and returns it as source()",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-image/tests/disk.rs", "struct {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-image/tests/disk.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[],
             links: &["crates/atomos-image/src/disk.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-image/src/disk.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a cause said once, escaped braces, shadowed names and no message",
         files: &[
             (
@@ -129,7 +161,7 @@ pub(crate) const CAUSES: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Every message of the tree's Rust that prints what its error returns as
@@ -435,7 +467,7 @@ mod tests {
     #[test]
     fn each_message_that_prints_its_source_is_said_at_its_attribute() {
         let said = |case: usize| -> Vec<String> {
-            (CAUSES.check)(&CAUSES.breakers[case].tree())
+            (CAUSES.check)(&CAUSES.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -447,7 +479,7 @@ mod tests {
                  and returns it as source() as well, where an error says its cause once: take \
                  the field out of #[error(...)] and keep it as source() where the cause is an \
                  error a caller may inspect; print it and return no source where it is a text \
-                 only read (C-ERROR-6, \u{a7}6 causes)"
+                 only read (C-ERROR-6)"
             ]
         );
         let heads: Vec<String> = said(1)

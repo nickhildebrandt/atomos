@@ -24,7 +24,7 @@
 use super::{Declared, Place, judged, sources};
 use crate::syntax::{place, unraw};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-3";
@@ -38,8 +38,8 @@ const ERROR: &str = "Error";
 /// §5d rule 16.
 pub(crate) const NAMES: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 16",
-    holds: "outside the tests, no type of a crate's src/ is named ...Error but Error itself",
+    statement: "outside the tests, no type of a crate's src/ is named ...Error but Error itself",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): every type's name, read from the syntax
     // tree, against the rule's form of it.
     class: Class::Positive,
@@ -47,16 +47,21 @@ pub(crate) const NAMES: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a struct named with an Error suffix",
             files: &[(
                 "crates/atomos-config/src/lib.rs",
                 "#[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub struct ConfigError;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/lib.rs",
+                line: 3,
+                says: "names a type ConfigError: name the module's main error Error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an enum, a union, an alias and a trait's type in a module",
             files: &[
                 ("crates/atomos-oci/src/lib.rs", "mod reference;\n"),
@@ -67,27 +72,64 @@ pub(crate) const NAMES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-oci/src/reference.rs",
+                    line: 1,
+                    says: "names a type ParseError",
+                },
+                Expected {
+                    path: "crates/atomos-oci/src/reference.rs",
+                    line: 2,
+                    says: "names a type RawError",
+                },
+                Expected {
+                    path: "crates/atomos-oci/src/reference.rs",
+                    line: 3,
+                    says: "names a type ReadError",
+                },
+                Expected {
+                    path: "crates/atomos-oci/src/reference.rs",
+                    line: 4,
+                    says: "names a type FormatError",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a type named so in a function's body",
             files: &[(
                 "crates/atomos-oci/src/lib.rs",
                 "fn f() { struct LocalError; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-oci/src/lib.rs",
+                line: 1,
+                says: "names a type LocalError",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-oci/src/lib.rs", "struct {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-oci/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[],
             links: &["crates/atomos-oci/src/lib.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-oci/src/lib.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "Error itself, and names that only hold the word",
             files: &[(
@@ -113,7 +155,7 @@ pub(crate) const NAMES: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every type of the crates' product named `...Error`.
@@ -171,7 +213,7 @@ mod tests {
     #[test]
     fn each_type_named_with_the_suffix_is_said_at_its_name() {
         let said = |case: usize| -> Vec<String> {
-            (NAMES.check)(&NAMES.breakers[case].tree())
+            (NAMES.check)(&NAMES.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -181,7 +223,7 @@ mod tests {
             [
                 "crates/atomos-config/src/lib.rs:3:12: names a type ConfigError: name the \
                  module's main error Error, and one beside it for its condition -- Unresolved, \
-                 Malformed -- never with an Error suffix (C-ERROR-3, \u{a7}5d rule 16)"
+                 Malformed -- never with an Error suffix (C-ERROR-3)"
             ]
         );
         let places: Vec<String> = said(1)

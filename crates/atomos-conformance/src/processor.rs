@@ -38,7 +38,7 @@ use atomos_cargo::configuration::{Processor, read};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 use crate::{manifests, syntax};
 
 /// Cargo's configuration.
@@ -382,9 +382,9 @@ fn guard(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5 processor",
-    holds: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
+    statement: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
             nothing else",
+    verifies: &["REQ-CI-44"],
     // Positive (decision 0279): the one file that says the level says it,
     // read by its one reader.
     class: Class::Positive,
@@ -392,16 +392,21 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &[CONFIGURATION],
     check: processor,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the level given to Rust alone",
             files: &[(
                 CONFIGURATION,
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "the file names no processor for C",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level given to C alone, and Rust's in another table",
             files: &[(
                 CONFIGURATION,
@@ -409,8 +414,13 @@ pub(crate) const RULE: Rule = Rule {
                  [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "is no setting of Cargo's configuration the repository uses",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a newer level than the baseline",
             files: &[(
                 CONFIGURATION,
@@ -418,8 +428,13 @@ pub(crate) const RULE: Rule = Rule {
                  [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v4\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "builds for another processor than atomos's baseline",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level for rustc and C, none for rustdoc",
             files: &[(
                 CONFIGURATION,
@@ -427,9 +442,14 @@ pub(crate) const RULE: Rule = Rule {
                  [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ".cargo/config.toml",
+                line: 0,
+                says: "the file names no processor for rustdoc, in [target.x86_64-unknown-linux-gnu] rustdocflags, so `cargo doc` and every doctest compile for the oldest x86-64 -- name -C target-cpu=x86-64-v3 (decision 0301)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the level for rustc, rustdoc and C, and the workspace's tasks",
         files: &[(
             CONFIGURATION,
@@ -439,16 +459,16 @@ pub(crate) const RULE: Rule = Rule {
              [alias]\nxtask = \"run --quiet --profile tooling --package atomos-xtask --\"\n",
         )],
         links: &[],
-    }],
+    }]),
 };
 
 /// The guard's rule.
 pub(crate) const GUARD: Rule = Rule {
     id: GUARD_ID,
-    paragraph: "§5 processor",
-    holds: "every workspace-wide build and the fuzz build, in every mode -- rustc's and \
+    statement: "every workspace-wide build and the fuzz build, in every mode -- rustc's and \
             rustdoc's -- is built for x86-64-v3, neither for less nor for more, refused at compile \
             time otherwise, by a module those builds hold",
+    verifies: &[],
     // A construction (decision 0279): the compiler refuses a build of
     // another level, whatever flags a mode hands it; the rule holds the
     // two refusals in their place and whole, and their module in every
@@ -458,8 +478,8 @@ pub(crate) const GUARD: Rule = Rule {
     reach: Reach::Tree,
     places: &[LEVEL_MODULE, HARDWARE_ROOT, FUZZ_MANIFEST],
     check: guard,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the level module without its guards",
             files: &[
                 (
@@ -473,8 +493,20 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-hardware/src/level.rs",
+                    line: 0,
+                    says: "holds no compile_error! under #[cfg(not(all(target_feature = ...)))], so a build whose flags left .cargo/config.toml's out -- RUSTFLAGS set, rustdoc without its rustdocflags -- compiles for the oldest x86-64 unrefused (decision 0301)",
+                },
+                Expected {
+                    path: "crates/atomos-hardware/src/level.rs",
+                    line: 0,
+                    says: "holds no compile_error! under #[cfg(any(target_feature = ...))], so a build for a processor beyond x86-64-v3 -- cargo-afl's -C target-cpu=native, say -- compiles unrefused, its programs differing by the machine that built them (decision 0301)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the first guard without FMA",
             files: &[
                 (
@@ -497,8 +529,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 4,
+                says: "the baseline's guard names no fma, so a build without it is not refused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the first guard under any of the sets, not all of them",
             files: &[
                 (
@@ -522,8 +559,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 0,
+                says: "holds no compile_error! under #[cfg(not(all(target_feature = ...)))], so a build whose flags left .cargo/config.toml's out -- RUSTFLAGS set, rustdoc without its rustdocflags -- compiles for the oldest x86-64 unrefused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the first guard where the sets are there, not where they are missing",
             files: &[
                 (
@@ -547,8 +589,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 0,
+                says: "holds no compile_error! under #[cfg(not(all(target_feature = ...)))], so a build whose flags left .cargo/config.toml's out -- RUSTFLAGS set, rustdoc without its rustdocflags -- compiles for the oldest x86-64 unrefused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the first guard on a condition that is not an instruction set",
             files: &[
                 (
@@ -572,8 +619,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 0,
+                says: "holds no compile_error! under #[cfg(not(all(target_feature = ...)))], so a build whose flags left .cargo/config.toml's out -- RUSTFLAGS set, rustdoc without its rustdocflags -- compiles for the oldest x86-64 unrefused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the second guard missing",
             files: &[
                 (
@@ -595,8 +647,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 0,
+                says: "holds no compile_error! under #[cfg(any(target_feature = ...))], so a build for a processor beyond x86-64-v3 -- cargo-afl's -C target-cpu=native, say -- compiles unrefused, its programs differing by the machine that built them (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the second guard without AES-NI",
             files: &[
                 (
@@ -619,8 +676,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 7,
+                says: "the baseline's guard names no aes, so a build with it is not refused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level module declared under a condition",
             files: &[
                 (
@@ -647,8 +709,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/lib.rs",
+                line: 0,
+                says: "declares no module level under no condition and at its own path, so a build may leave the baseline's guard out (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets' build without the level module's crate",
             files: &[
                 (
@@ -672,8 +739,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "links no atomos-hardware in its [dependencies], so the fuzz targets' build is not held by the baseline's guard (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the first guard under a further condition",
             files: &[
                 (
@@ -697,8 +769,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 5,
+                says: "the baseline's guard stands under an attribute beside its condition, so a build that attribute leaves out -- rustdoc's, the fuzz targets' -- is not refused (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level module compiled out by an inner condition",
             files: &[
                 (
@@ -722,8 +799,13 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/level.rs",
+                line: 2,
+                says: "holds an inner #![cfg] or #![cfg_attr], so a build its condition leaves out -- rustdoc's, the fuzz targets' -- compiles without the baseline's guards (decision 0301)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level module declared at another path",
             files: &[
                 (
@@ -750,9 +832,14 @@ pub(crate) const GUARD: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-hardware/src/lib.rs",
+                line: 0,
+                says: "declares no module level under no condition and at its own path, so a build may leave the baseline's guard out (decision 0301)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "both guards whole, the module declared and linked by the fuzz targets",
         files: &[
             (
@@ -780,7 +867,7 @@ pub(crate) const GUARD: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -792,7 +879,7 @@ mod tests {
 
     /// What the rule says of its breaker `case`, a line each.
     fn said(case: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -810,7 +897,7 @@ mod tests {
             [
                 ".cargo/config.toml:0:0: the file names no processor for C, in [env] \
                  CFLAGS_x86_64_unknown_linux_gnu, so its programs would be built for the oldest x86-64, which is not what they are tested on -- \
-                 name -march=x86-64-v3 (decision 0301) (C-PROCESSOR-1, §5 processor)"
+                 name -march=x86-64-v3 (decision 0301) (C-PROCESSOR-1)"
             ]
         );
         assert!(
@@ -835,14 +922,14 @@ mod tests {
             found(&unreadable),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is no UTF-8, so nothing says which \
-                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
+                 processor the code assumes (C-PROCESSOR-1)"
             ]
         );
         assert_eq!(
             found(&Tree::new()),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is not there, so nothing says which \
-                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
+                 processor the code assumes (C-PROCESSOR-1)"
             ]
         );
     }
@@ -866,14 +953,14 @@ mod tests {
                 ".cargo/config.toml:0:0: the file names no processor for rustdoc, in \
                  [target.x86_64-unknown-linux-gnu] rustdocflags, so `cargo doc` and every \
                  doctest compile for the oldest x86-64 -- name -C target-cpu=x86-64-v3 (decision \
-                 0301) (C-PROCESSOR-1, §5 processor)"
+                 0301) (C-PROCESSOR-1)"
             ]
         );
     }
 
     /// The line the guard's rule says, without its rule.
     fn line(place: &str, message: &str) -> String {
-        format!("{place}: {message} (C-PROCESSOR-2, §5 processor)")
+        format!("{place}: {message} (C-PROCESSOR-2)")
     }
 
     /// The finding of a module without the guard against a lesser build.
@@ -897,7 +984,8 @@ mod tests {
     /// (decision 0301).
     #[test]
     fn each_build_another_level_could_make_unrefused_is_said() {
-        let case = |index: usize| guarded(&GUARD.breakers[index].tree());
+        let breakers = GUARD.breakers.all();
+        let case = |index: usize| guarded(&breakers[index].tree());
         let level = |at: usize| format!("{LEVEL_MODULE}:{at}:0");
         assert_eq!(
             case(0),
@@ -912,12 +1000,7 @@ mod tests {
             )]
         );
         for index in 2..=4 {
-            assert_eq!(
-                case(index),
-                [line(&level(0), NO_FIRST)],
-                "{}",
-                GUARD.breakers.get(index).map_or("", |breaker| breaker.name)
-            );
+            assert_eq!(case(index), [line(&level(0), NO_FIRST)], "breaker {index}");
         }
         assert_eq!(case(5), [line(&level(0), NO_SECOND)]);
         assert_eq!(
@@ -961,7 +1044,7 @@ mod tests {
             )]
         );
         assert_eq!(case(11), [undeclared.as_str()]);
-        assert_eq!(GUARD.breakers.len(), 12);
+        assert_eq!(breakers.len(), 12);
         assert_eq!(
             guarded(&Tree::new()),
             [
@@ -995,7 +1078,7 @@ mod tests {
             .zip([LEVEL_MODULE, HARDWARE_ROOT, FUZZ_MANIFEST])
         {
             assert!(said.starts_with(&format!("{path}:")), "{said}");
-            assert!(said.ends_with("(C-PROCESSOR-2, §5 processor)"), "{said}");
+            assert!(said.ends_with("(C-PROCESSOR-2)"), "{said}");
         }
     }
 

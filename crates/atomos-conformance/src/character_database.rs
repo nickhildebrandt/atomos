@@ -28,9 +28,9 @@
 
 use std::fmt::Write as _;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
-/// The paragraph.
+/// The rule's id (decision 0279).
 const ID: &str = "C-UNICODE-1";
 
 /// Where the files are, from the repository's root.
@@ -489,12 +489,53 @@ const SMALL_TABLE: &str = "// SPDX-License-Identifier: Apache-2.0\n\
      \x20   ('\\u{2764}', '\\u{2764}'),\n\
      ];\n";
 
+/// The breaker's files: the small database, the table edited by hand.
+const EDITED_BY_HAND: [(&str, &str); 6] = {
+    let [general, width, emoji, hangul, core] = SMALL;
+    [
+        general,
+        width,
+        emoji,
+        hangul,
+        core,
+        (TABLE, "// Edited by hand.\n"),
+    ]
+};
+
+/// The breaker's files: one file of the database of another version than the rest.
+const ANOTHER_VERSION: [(&str, &str); 6] = {
+    let [_, width, emoji, hangul, core] = SMALL;
+    [
+        (
+            "crates/atomos-terminal-text/data/character-database/DerivedGeneralCategory.txt",
+            "# DerivedGeneralCategory-16.0.0.txt\n",
+        ),
+        width,
+        emoji,
+        hangul,
+        core,
+        (TABLE, SMALL_TABLE),
+    ]
+};
+
+/// The breaker's files: the database without one of its files.
+const ONE_MISSING: [(&str, &str); 5] = {
+    let [general, width, emoji, hangul, _] = SMALL;
+    [general, width, emoji, hangul, (TABLE, SMALL_TABLE)]
+};
+
+/// The passer's files: the small database and the table it makes.
+const MADE: [(&str, &str); 6] = {
+    let [general, width, emoji, hangul, core] = SMALL;
+    [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
+};
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6b",
-    holds: "the width table is what the Unicode Character Database's files make of it, byte for \
-            byte",
+    statement: "the width table is what the Unicode Character Database's files make of it, \
+                byte for byte",
+    verifies: &["REQ-OUT-4"],
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
@@ -502,58 +543,46 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a table edited by hand",
-            files: &{
-                let [general, width, emoji, hangul, core] = SMALL;
-                [
-                    general,
-                    width,
-                    emoji,
-                    hangul,
-                    core,
-                    (TABLE, "// Edited by hand.\n"),
-                ]
-            },
+            files: &EDITED_BY_HAND,
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: TABLE,
+                line: 0,
+                says: "the table is not what the Unicode Character Database's files beside it \
+                       make",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file of another version than the rest",
-            files: &{
-                let [_, width, emoji, hangul, core] = SMALL;
-                [
-                    (
-                        "crates/atomos-terminal-text/data/character-database/\
-                         DerivedGeneralCategory.txt",
-                        "# DerivedGeneralCategory-16.0.0.txt\n",
-                    ),
-                    width,
-                    emoji,
-                    hangul,
-                    core,
-                    (TABLE, SMALL_TABLE),
-                ]
-            },
+            files: &ANOTHER_VERSION,
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DIRECTORY,
+                line: 0,
+                says: "EastAsianWidth.txt is of Unicode 17.0.0, and DerivedGeneralCategory.txt of \
+                       16.0.0",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file of the database missing",
-            files: &{
-                let [general, width, emoji, hangul, _] = SMALL;
-                [general, width, emoji, hangul, (TABLE, SMALL_TABLE)]
-            },
+            files: &ONE_MISSING,
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-terminal-text/data/character-database/\
+                       DerivedCoreProperties.txt",
+                line: 0,
+                says: "the table's file of the Unicode Character Database is missing",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the table the files make",
-        files: &{
-            let [general, width, emoji, hangul, core] = SMALL;
-            [general, width, emoji, hangul, core, (TABLE, SMALL_TABLE)]
-        },
+        files: &MADE,
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

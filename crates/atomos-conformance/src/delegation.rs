@@ -36,7 +36,7 @@ use std::collections::BTreeSet;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DISPATCH-1";
@@ -241,9 +241,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5d.53",
-    holds: "the compositor hands every interface to its handlers through the delegation that \
+    statement: "the compositor hands every interface to its handlers through the delegation that \
             accounts it",
+    verifies: &[],
     // A construction (decision 0279): the account is the delegation's,
     // and no code bypasses it.
     class: Class::Construction,
@@ -251,16 +251,21 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the state's own Dispatch, named from wayland_server",
             files: &[(
                 "crates/atomos-compositor/src/desktop/mod.rs",
                 "impl wayland_server::Dispatch<WlSurface, ()> for Desktop {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-compositor/src/desktop/mod.rs",
+                line: 1,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the state's own GlobalDispatch, imported in a group",
             files: &[(
                 "crates/atomos-wayland/src/output.rs",
@@ -268,8 +273,13 @@ pub(crate) const RULE: Rule = Rule {
                  impl GlobalDispatch<WlOutput, ()> for State {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-wayland/src/output.rs",
+                line: 2,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the state named as the third parameter, the trait renamed",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -277,46 +287,76 @@ pub(crate) const RULE: Rule = Rule {
                  impl Handed<WlRegion, (), State> for State {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a generic impl for a handler whose third parameter is no parameter of it",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "use wayland_server::*;\nimpl<D> Dispatch<WlRegion, (), Desktop> for Handler {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the state's own Dispatch named without its parameters",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "impl wayland_server::Dispatch for State {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lifetime among the parameters, the state the third of them",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "impl<'a, D> wayland_server::Dispatch<'a, A, B, State> for State {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an impl inside a module",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "mod inner { impl wayland_server::Dispatch<A, B> for S {} }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "implements wayland_server's trait for the state",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "impl {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 6",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "handlers generic over the state, a client's traits, and the tests",
         files: &[
             (
@@ -345,7 +385,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

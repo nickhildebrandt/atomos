@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use atomos_tsv::list;
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, workspace};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-CRATES-2";
@@ -255,9 +255,9 @@ const PAM: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5 direction",
-    holds: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
+    statement: "every crate links only the crates its row of ci/dependency-direction.tsv names, \
             and every member is a row",
+    verifies: &["REQ-CI-38"],
     // Positive (decision 0279): the table matched to the manifests, both
     // ways.
     class: Class::Positive,
@@ -265,8 +265,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an edge the table does not permit, renamed by the workspace",
             files: &[
                 ROOT_OF_TWO,
@@ -278,8 +278,14 @@ pub(crate) const RULE: Rule = Rule {
                 LEAVES,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gettext/Cargo.toml",
+                line: 0,
+                says: "depends on atomos-textdomain, which \u{a7}5 does not permit (a normal \
+                       dependency)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an edge of a build script the table does not permit",
             files: &[
                 ROOT_OF_TWO,
@@ -291,8 +297,13 @@ pub(crate) const RULE: Rule = Rule {
                 LEAVES,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gettext/Cargo.toml",
+                line: 0,
+                says: "does not permit (a build dependency)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an edge declared for a target alone, which the shell's parser let through (D6)",
             files: &[
                 ROOT_OF_TWO,
@@ -304,8 +315,13 @@ pub(crate) const RULE: Rule = Rule {
                 LEAVES,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gettext/Cargo.toml",
+                line: 0,
+                says: "does not permit (a normal dependency)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an edge renamed in the crate's own manifest, which the shell's parser let \
                    through (D6)",
             files: &[
@@ -318,8 +334,14 @@ pub(crate) const RULE: Rule = Rule {
                 LEAVES,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gettext/Cargo.toml",
+                line: 0,
+                says: "depends on atomos-textdomain, which \u{a7}5 does not permit (a normal \
+                       dependency)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the harness and the revision linked by a build",
             files: &[
                 (
@@ -345,8 +367,21 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/Cargo.toml",
+                    line: 0,
+                    says: "atomos-revision is only ever a build dependency",
+                },
+                Expected {
+                    path: "crates/atomos-a/Cargo.toml",
+                    line: 0,
+                    says: "depends on atomos-testkit, which \u{a7}5 does not permit (a normal \
+                           dependency): list it under [dev-dependencies]",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a member that is no row, a row that is no member, a row twice and a line that is no row",
             files: &[
                 ROOT_OF_TWO,
@@ -362,13 +397,40 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: TABLE,
+                    line: 6,
+                    says: "\"no row\" is no row",
+                },
+                Expected {
+                    path: TABLE,
+                    line: 4,
+                    says: "names atomos-textdomain a second time",
+                },
+                Expected {
+                    path: "crates/atomos-gettext/Cargo.toml",
+                    line: 0,
+                    says: "declares crate \"atomos-gettext\", not one of the crates in",
+                },
+                Expected {
+                    path: TABLE,
+                    line: 5,
+                    says: "names atomos-gone, which is no member of the workspace",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the table moved away",
             files: &[ROOT_OF_TWO, TEXTDOMAIN],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: TABLE,
+                line: 0,
+                says: "is not in the index, so nothing says which way the crates may depend",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate that links the login daemon's binding of Linux-PAM, which its row \
                    permits",
             files: &[
@@ -385,8 +447,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-keyring/Cargo.toml",
+                line: 0,
+                says: "atomos-keyring depends on atomos-pam (a normal dependency), whose library atomos-login",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a table whose header declares other columns",
             files: &[
                 ROOT_OF_TWO,
@@ -402,9 +469,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/dependency-direction.tsv",
+                line: 0,
+                says: "declares the columns `crate [uses:] why`, where its reader reads `crate [links:] why`",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the login daemon, the one crate that links its binding of Linux-PAM",
             files: &[
@@ -442,7 +514,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -461,7 +533,7 @@ mod tests {
     #[test]
     fn each_departure_from_the_table_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
-            let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+            let mut said: Vec<String> = (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect();
@@ -473,7 +545,7 @@ mod tests {
             [
                 "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
                  which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
+                 the shared type down into a crate both may see (C-CRATES-2)"
             ]
         );
         assert!(said(1)[0].contains("which §5 does not permit (a build dependency)"));
@@ -482,7 +554,7 @@ mod tests {
             [
                 "crates/atomos-gettext/Cargo.toml:0:0: atomos-gettext depends on atomos-textdomain, \
                  which §5 does not permit (a normal dependency): invert the dependency, or move \
-                 the shared type down into a crate both may see (C-CRATES-2, §5 direction)"
+                 the shared type down into a crate both may see (C-CRATES-2)"
             ]
         );
         assert_eq!(said(3), said(2));
@@ -500,22 +572,22 @@ mod tests {
             said(5),
             [
                 "ci/dependency-direction.tsv:4:0: names atomos-textdomain a second time: a crate \
-                 has one row (C-CRATES-2, §5 direction)",
+                 has one row (C-CRATES-2)",
                 "ci/dependency-direction.tsv:5:0: names atomos-gone, which is no member of the \
                  workspace: the table and the members in Cargo.toml are two halves of one \
-                 statement; change both (C-CRATES-2, §5 direction)",
+                 statement; change both (C-CRATES-2)",
                 "ci/dependency-direction.tsv:6:0: \"no row\" is no row: write the crate, a tab, \
-                 `links:` and the crates it may link, a tab, and why (C-CRATES-2, §5 direction)",
+                 `links:` and the crates it may link, a tab, and why (C-CRATES-2)",
                 "crates/atomos-gettext/Cargo.toml:0:0: declares crate \"atomos-gettext\", not one \
                  of the crates in §5: either rename it or amend §5 and \
-                 ci/dependency-direction.tsv together (C-CRATES-2, §5 direction)",
+                 ci/dependency-direction.tsv together (C-CRATES-2)",
             ]
         );
         assert_eq!(
             said(6),
             [
                 "ci/dependency-direction.tsv:0:0: is not in the index, so nothing says which way \
-              the crates may depend (C-CRATES-2, §5 direction)"
+              the crates may depend (C-CRATES-2)"
             ]
         );
         assert_eq!(
@@ -524,17 +596,17 @@ mod tests {
                 "crates/atomos-keyring/Cargo.toml:0:0: atomos-keyring depends on atomos-pam (a \
                  normal dependency), whose library atomos-login alone links, whatever a row \
                  permits (decision 0039): every build that links atomos-pam asks for the library \
-                 too; ask atomos-login for what the crate needs (C-CRATES-2, §5 direction)"
+                 too; ask atomos-login for what the crate needs (C-CRATES-2)"
             ]
         );
         assert_eq!(
             said(8),
             [
                 "ci/dependency-direction.tsv:0:0: declares the columns `crate [uses:] why`, where \
-                 its reader reads `crate [links:] why` (C-CRATES-2, §5 direction)"
+                 its reader reads `crate [links:] why` (C-CRATES-2)"
             ]
         );
-        assert_eq!(RULE.breakers.len(), 9);
+        assert_eq!(RULE.breakers.all().len(), 9);
     }
 
     /// Verifies: REQ-CI-38. Technique: fault-injection. Oracle: specification
@@ -544,7 +616,7 @@ mod tests {
     /// no row is called a row of no member for it.
     #[test]
     fn a_manifest_unread_calls_no_row_one_of_no_member() {
-        let mut tree = RULE.breakers[0].tree();
+        let mut tree = RULE.breakers.all()[0].tree();
         tree.insert("crates/atomos-gettext/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
     }

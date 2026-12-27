@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 use atomos_cargo::resolved::{self, NONE};
 
 use crate::manifests;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-CRYPTO-3";
@@ -209,8 +209,8 @@ const THE_POLICY: (&str, &str) = (
 /// The rule.
 pub(crate) const FUZZING: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- as the resolved features cargo unifies say",
+    statement: "every build root of the main workspace leaves off each feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets -- as the resolved features cargo unifies say",
+    verifies: &[],
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep (decision 0279, class S).
     class: Class::Security,
@@ -220,8 +220,8 @@ pub(crate) const FUZZING: Rule = Rule {
     reach: Reach::Tree,
     places: &["crates/"],
     check: held,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a build root that turns the feature on",
             files: &[
                 THE_POLICY,
@@ -231,8 +231,13 @@ pub(crate) const FUZZING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-cryptography's feature `harness`, which crates/atomos-cryptography/Cargo.toml names `fuzzing-only`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test's build that turns it on alone",
             files: &[
                 THE_POLICY,
@@ -242,13 +247,23 @@ pub(crate) const FUZZING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 3,
+                says: "the build root workspace-tests turns on atomos-cryptography's feature `harness`, which crates/atomos-cryptography/Cargo.toml names `fuzzing-only`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence named but the resolution not there",
             files: &[THE_POLICY],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 0,
+                says: "crates/atomos-epoch/data/resolved-features.tsv is not there, so what the build roots turn on in the crates that name `fuzzing-only` cannot be read; `cargo xtask features regenerate` writes it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence of no feature of the crate's",
             files: &[
                 (
@@ -261,8 +276,13 @@ pub(crate) const FUZZING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography's `fuzzing-only` names `harnes`, no feature of its [features]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence that is no list",
             files: &[
                 (
@@ -275,8 +295,13 @@ pub(crate) const FUZZING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography's `fuzzing-only` is no list of the names of its features",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a resolution not in its form",
             files: &[
                 THE_POLICY,
@@ -286,9 +311,14 @@ pub(crate) const FUZZING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "crates/atomos-epoch/data/resolved-features.tsv is not in its form",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every root leaves the fenced feature off, another feature of the crate on",
             files: &[
@@ -308,7 +338,7 @@ pub(crate) const FUZZING: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

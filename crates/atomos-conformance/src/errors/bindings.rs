@@ -25,7 +25,7 @@ use proc_macro2::{Spacing, TokenTree};
 
 use crate::syntax::{is_rust, lexed};
 use crate::unsafety::{attribute, links};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-2";
@@ -39,9 +39,9 @@ const NAMES: [&str; 2] = ["e", "err"];
 /// The rule.
 pub(crate) const BINDINGS: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 16 bindings",
-    holds: "a value is bound as the word for what it is: an error as error, a reason as why, \
-            nothing as e or err",
+    statement: "a value is bound as the word for what it is: an error as error, a reason as why, \
+                nothing as e or err",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): every binding of the repository's Rust is
     // named by a word, the form §5d rule 16 writes.
     class: Class::Positive,
@@ -52,38 +52,65 @@ pub(crate) const BINDINGS: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an error bound as e in a match, and printed inline",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f() {\n    match g() {\n        Err(e) => println\u{21}(\"\u{7b}e}\"),\n        Ok(_) => {}\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "binds a value as e:",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a closure's argument bound as err in a test",
             files: &[(
                 "crates/atomos-a/tests/plan.rs",
                 "#[test]\nfn a_plan_is_read() {\n    let _ = g().map_err(|err| err);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/plan.rs",
+                line: 3,
+                says: "binds a value as err:",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a format string's inline argument alone",
             files: &[(
                 "fuzz/targets/read_plan.rs",
                 "fn f(error: u8) { let _ = format!(\"\u{7b}err:?} and \u{7b}e}\", err = error, e = error); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "fuzz/targets/read_plan.rs",
+                    line: 1,
+                    says: "binds a value as err:",
+                },
+                Expected {
+                    path: "fuzz/targets/read_plan.rs",
+                    line: 1,
+                    says: "binds a value as e:",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not lex",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "fields, methods, paths, lifetimes, words in comments and literals",
         files: &[(
             "crates/atomos-a/src/lib.rs",
@@ -94,7 +121,7 @@ pub(crate) const BINDINGS: Rule = Rule {
              let _ = \"e, err, {{e}} and {error}\";\n    let _ = 1e5;\n    *key.e\n}\n",
         )],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rule's findings in `tree`: each binding once per line.
@@ -283,7 +310,7 @@ mod tests {
     /// word in a comment, a documentation or a literal binds nothing.
     #[test]
     fn fields_methods_paths_lifetimes_and_prose_bind_nothing() {
-        for passer in BINDINGS.passers {
+        for passer in BINDINGS.passers.all() {
             assert_eq!(check(&passer.tree()), [], "{}", passer.name);
         }
         assert_eq!(

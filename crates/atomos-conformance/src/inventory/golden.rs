@@ -30,7 +30,7 @@ use proc_macro2::{Delimiter, TokenTree};
 use super::{MODULES, modules};
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-MODULES-2";
@@ -57,8 +57,8 @@ const LISTED: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "Q-230",
-    holds: "every module of atomos-modules has golden cases, or is listed as writing nothing of its own",
+    statement: "every module of atomos-modules has golden cases, or is listed as writing nothing of its own",
+    verifies: &["REQ-CI-42"],
     // A property over the inventory of the tests (decision 0279): each
     // module has the golden test's cases, or the test's own word that it
     // needs none.
@@ -67,8 +67,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a module without golden cases, and not listed",
             files: &[
                 LISTED,
@@ -82,8 +82,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-modules/tests/golden/time/.a.txt", "x\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/time.rs",
+                line: 1,
+                says: "has no golden cases",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the golden test gone",
             files: &[
                 (
@@ -93,8 +98,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: GOLDEN_TEST,
+                line: 0,
+                says: "is gone, and with it every module's golden cases",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module named only in a reason or a comment of the list",
             files: &[
                 (
@@ -108,8 +118,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/time.rs",
+                line: 1,
+                says: "has no golden cases",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a golden test that does not lex",
             files: &[
                 (
@@ -122,8 +137,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: GOLDEN_TEST,
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module that does not lex",
             files: &[
                 LISTED,
@@ -137,9 +157,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a module with cases, one listed by a tuple and one by its id",
         files: &[
             (
@@ -162,7 +187,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Every module without golden cases that the golden test does not list,
@@ -330,6 +355,7 @@ mod tests {
     fn each_breaker_is_found_at_the_module_s_id_or_the_golden_test() {
         let said: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|breaker| {
                 check(&breaker.tree())
@@ -342,13 +368,13 @@ mod tests {
                        in crates/atomos-modules/tests/golden/time/ and is not on \
                        crates/atomos-modules/tests/golden.rs's WRITE_NOTHING: write a case in the \
                        golden test with ATOMOS_BLESS=1, read before it is committed, or list the \
-                       module there with why it writes nothing of its own (C-MODULES-2, Q-230)";
+                       module there with why it writes nothing of its own (C-MODULES-2)";
         assert_eq!(said[0], [uncased]);
         assert_eq!(
             said[1],
             [
                 "crates/atomos-modules/tests/golden.rs:0:0: is gone, and with it every module's \
-              golden cases (Q-230): restore the golden test (C-MODULES-2, Q-230)"
+              golden cases (Q-230): restore the golden test (C-MODULES-2)"
             ]
         );
         assert_eq!(said[2], [uncased]);

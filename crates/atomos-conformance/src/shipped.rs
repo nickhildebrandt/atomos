@@ -31,7 +31,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, workspace};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, workspace};
 
 /// The rule's id (decision 0279, section 1).
 const ID: &str = "C-CRATES-4";
@@ -252,9 +252,9 @@ const TOOL_CRATE: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5 what a release links",
-    holds: "no program a release ships links atomos-epoch, atomos-cargo-workspace or toml, \
+    statement: "no program a release ships links atomos-epoch, atomos-cargo-workspace or toml, \
             through whatever crate between",
+    verifies: &[],
     // Positive (decision 0279): the closure of what ships, held to the
     // crates it may not reach.
     class: Class::Positive,
@@ -262,8 +262,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the cache epochs' crate linked by a crate a shipped program links, renamed by \
                    the workspace",
             files: &[
@@ -279,8 +279,13 @@ pub(crate) const RULE: Rule = Rule {
                 TOOL_CRATE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/Cargo.toml",
+                line: 0,
+                says: "atomos-engine links atomos-epoch under [dependencies], and a release ships it (atomos-cli -> atomos-engine -> atomos-epoch)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the reader of the workspace linked by a target's dependencies",
             files: &[
                 ROOT_OF_FIVE,
@@ -295,8 +300,13 @@ pub(crate) const RULE: Rule = Rule {
                 TOOL_CRATE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/Cargo.toml",
+                line: 0,
+                says: "atomos-engine links atomos-cargo-workspace under [dependencies], and a release ships it (atomos-cli -> atomos-engine -> atomos-cargo-workspace)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "TOML's reading linked by a crate a shipped program links",
             files: &[
                 ROOT_OF_FIVE,
@@ -311,14 +321,24 @@ pub(crate) const RULE: Rule = Rule {
                 TOOL_CRATE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/Cargo.toml",
+                line: 0,
+                says: "atomos-engine links toml under [dependencies], and a release ships it (atomos-cli -> atomos-engine)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a release set that is not there",
             files: &[ROOT_OF_FIVE, CLI, EPOCH, READER, TOOL_CRATE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/release-set.tsv",
+                line: 0,
+                says: "is not in the index, so nothing says which programs a release ships",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the cache epochs' crate a build dependency, the reader a development dependency, \
                and both with TOML's reading in the tool the release is made with",
         files: &[
@@ -335,7 +355,7 @@ pub(crate) const RULE: Rule = Rule {
             TOOL_CRATE,
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -350,7 +370,7 @@ mod tests {
     #[test]
     fn each_edge_a_shipped_program_may_not_make_is_said_with_its_way() {
         let said = |case: usize| -> Vec<(String, String)> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .into_iter()
                 .map(|finding| (finding.path, finding.message))
                 .collect()
@@ -397,7 +417,7 @@ mod tests {
     /// over.
     #[test]
     fn a_build_script_s_reading_of_toml_and_a_package_no_member_say_nothing() {
-        let mut tree = RULE.passers[0].tree();
+        let mut tree = RULE.passers.all()[0].tree();
         tree.insert(
             "crates/atomos-engine/Cargo.toml",
             "[package]\nname = \"atomos-engine\"\n\n[build-dependencies]\ntoml = { workspace = true }\n",

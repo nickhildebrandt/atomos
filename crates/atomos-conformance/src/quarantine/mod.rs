@@ -58,7 +58,7 @@ use atomos_tsv::list::{Row, rows};
 
 use crate::lists::debt::{Debt, Unstated};
 use crate::lists::identity::{TargetKind, TestIdentity};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree};
+use crate::{Cases, Change, ChangeRule, Class, Compared, Day, Finding, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
 pub const LIST: &str = "ci/quarantine.tsv";
@@ -836,12 +836,12 @@ const INTRODUCED: &str = "f8a00dccdb62a32fe9b90f7aae41fae6a1f476dd";
 /// The rule over the quarantine's proof.
 pub(crate) const PROOF: ChangeRule = ChangeRule {
     id: PROOF_ID,
-    paragraph: "\u{a7}10",
-    holds: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
+    statement: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
             and it passed, two captures of one commit prove it, a lane owns it, its debt ends seven \
             days after it entered, not later than today, its signature is in its normal form and \
             the ledger keeps its entry; commit by commit, the ledger only grows and no cause it \
             held enters again",
+    verifies: &[],
     class: Class::Positive,
     places: &[LIST, LEDGER],
     compared: Some(Compared {
@@ -853,8 +853,8 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
         grown,
     }),
     held: Some(proven),
-    breakers: cases::PROOF_BREAKERS,
-    passers: cases::PROOF_PASSERS,
+    breakers: Cases::of(cases::PROOF_BREAKERS),
+    passers: Cases::of(cases::PROOF_PASSERS),
 };
 
 /// The places the rule over the tests of security reads: the list, the
@@ -864,18 +864,18 @@ const SECURITY_PLACES: &[&str] = &[LIST, SPECIFICATION, "crates/"];
 /// The rule over the tests of security.
 pub(crate) const SECURITY: ChangeRule = ChangeRule {
     id: SECURITY_ID,
-    paragraph: "\u{a7}10",
-    holds: "no row of ci/quarantine.tsv names a test of security: one whose Verifies: trace names \
+    statement: "no row of ci/quarantine.tsv names a test of security: one whose Verifies: trace names \
             a requirement whose quality key is security's, wherever it lies, or one of the vault \
             and its keys, signatures, updates, boot, login, permissions or the firewall but one \
             whose trace names requirements of the specification all outside the security \
             characteristic",
+    verifies: &[],
     class: Class::Security,
     places: SECURITY_PLACES,
     compared: None,
     held: Some(unguarded),
-    breakers: cases::SECURITY_BREAKERS,
-    passers: cases::SECURITY_PASSERS,
+    breakers: Cases::of(cases::SECURITY_BREAKERS),
+    passers: Cases::of(cases::SECURITY_PASSERS),
 };
 
 /// A finding of the rule `rule` at `line` of `path`.

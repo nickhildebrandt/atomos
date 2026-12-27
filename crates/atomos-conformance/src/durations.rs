@@ -64,7 +64,7 @@ use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use crate::syntax::{is_rust, is_test_attribute, lexed, place};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, is_separator};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-TEST-35";
@@ -470,10 +470,10 @@ const WAITS: &str = "fn waits(r: R) {\n    r.recv_timeout(Duration::from_secs(30
 /// C-TEST-35.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 35",
-    holds: "every literal duration a test writes is a pause or a duration ci/test-durations.tsv \
+    statement: "every literal duration a test writes is a pause or a duration ci/test-durations.tsv \
             lists for its file as the test's subject, never a timeout, and every row of the list \
             a literal its file's tests write",
+    verifies: &[],
     // A table matched to the tree (decision 0279's classes), both ways, as
     // C-TEST-44's.
     class: Class::Positive,
@@ -483,18 +483,28 @@ pub(crate) const RULE: Rule = Rule {
     places: &[LIST, CRATES],
     set: Set::Lint,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a literal timeout in a crate's tests",
             files: &[("crates/a/tests/t.rs", WAITS)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 2,
+                says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a literal timeout in the tests of a crate in its domain's folder",
             files: &[("crates/foundation/atomos-b/tests/t.rs", WAITS)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/foundation/atomos-b/tests/t.rs",
+                line: 2,
+                says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a literal in the test module of a library's file",
             files: &[(
                 "crates/a/src/lib.rs",
@@ -502,8 +512,13 @@ pub(crate) const RULE: Rule = Rule {
                  r.recv_timeout(std::time::Duration::from_millis(60 * 5));\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 5,
+                says: "writes Duration::from_millis(60 * 5), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a literal in the tests.rs a #[cfg(test)] mod tests; takes",
             files: &[
                 (
@@ -513,8 +528,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/task/tests.rs", WAITS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/task/tests.rs",
+                line: 2,
+                says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a literal in a file a test's #[path] module takes",
             files: &[
                 (
@@ -524,16 +544,26 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/cases/waits.rs", WAITS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/cases/waits.rs",
+                line: 2,
+                says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a literal under #[test] in a product's file, and in a macro's tokens",
             files: &[(
                 "crates/a/src/lib.rs",
                 "#[test]\nfn waits() {\n    assert!(r.recv_timeout(Duration::from_secs_f64(0.5)).is_ok());\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 3,
+                says: "writes Duration::from_secs_f64(0.5), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row its file writes no more",
             files: &[
                 (
@@ -543,8 +573,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/test-durations.tsv",
+                line: 3,
+                says: "lists Duration::from_secs(7) in crates/a/tests/t.rs, which no test of that file writes -- a pause, the product's code and another spelling are none",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose literal stands in its file's product code alone",
             files: &[
                 (
@@ -557,8 +592,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/test-durations.tsv",
+                line: 3,
+                says: "lists Duration::from_secs(7) in crates/a/src/lib.rs, which no test of that file writes -- a pause, the product's code and another spelling are none",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a second row of one literal in one file",
             files: &[
                 (
@@ -568,8 +608,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", WAITS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/test-durations.tsv",
+                line: 4,
+                says: "lists Duration::from_secs(30) in crates/a/tests/t.rs a second time, beside line 3",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list of other columns",
             files: &[
                 (
@@ -579,8 +624,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", WAITS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/test-durations.tsv",
+                line: 0,
+                says: "does not declare the columns path, the literal and why, by which the rule reads its rows",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without its reason, which lists nothing",
             files: &[
                 (
@@ -590,16 +640,26 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", WAITS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 2,
+                says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test's file with a literal that is no Rust",
             files: &[(
                 "crates/a/tests/t.rs",
                 "fn waits() { Duration::from_secs(30); \"open }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 39",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a hexadecimal count, every operator, and a sleep handed more than a pause",
             files: &[(
                 "crates/a/tests/t.rs",
@@ -608,8 +668,25 @@ pub(crate) const RULE: Rule = Rule {
                  sleep(x + Duration::from_millis(5));\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "writes Duration::from_nanos(0x1_2345_6789), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 3,
+                    says: "writes Duration::from_mins(10 + 200 * 75 / 60 % 7 - 1), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 4,
+                    says: "writes Duration::from_millis(5), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test's constant whose value holds a block, and a test's impl of a const \
                    generic argument",
             files: &[(
@@ -618,17 +695,34 @@ pub(crate) const RULE: Rule = Rule {
                  #[cfg(test)]\nimpl Foo<{ N }> {\n    fn f() { g(Duration::from_secs(4)) }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 2,
+                    says: "writes Duration::from_secs(30), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+                },
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 5,
+                    says: "writes Duration::from_secs(4), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test case's argument in its attribute",
             files: &[(
                 "crates/a/src/lib.rs",
                 "#[rstest]\n#[case(Duration::from_secs(5))]\n#[test]\nfn waits(#[case] bound: Duration) {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 2,
+                says: "writes Duration::from_secs(5), a literal duration in a test that ci/test-durations.tsv does not list for this file",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a subject listed, a debt's columns beside it, a pause and the categories' home",
             files: &[
@@ -697,7 +791,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/a/src/lib.rs", "fn f() {}\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -719,6 +813,7 @@ mod tests {
     fn said(name: &str) -> Vec<String> {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|case| case.name == name)
             .unwrap_or_else(|| panic!("no breaker '{name}'"));
@@ -732,7 +827,7 @@ mod tests {
              ci/test-durations.tsv does not list for this file: a timeout is one of \
              atomos_testkit::timeout::Timeout's categories, named for what is waited for; a \
              duration that is the test's subject is listed there by its file and literal, with \
-             why (C-TEST-35, \u{a7}5d rule 35)"
+             why (C-TEST-35)"
         )
     }
 
@@ -844,7 +939,7 @@ mod tests {
         let stale = "ci/test-durations.tsv:3:0: lists Duration::from_secs(7) in \
                      crates/a/tests/t.rs, which no test of that file writes -- a pause, the \
                      product's code and another spelling are none: take the row out, the list \
-                     only shrinks (C-TEST-35, \u{a7}5d rule 35)";
+                     only shrinks (C-TEST-35)";
         assert_eq!(said("a row its file writes no more"), [stale]);
         assert_eq!(
             said("a row whose literal stands in its file's product code alone"),
@@ -855,7 +950,7 @@ mod tests {
             [
                 "ci/test-durations.tsv:4:0: lists Duration::from_secs(30) in crates/a/tests/t.rs \
               a second time, beside line 3: one row covers each time the file writes it; keep \
-              one of the two, the debt where either is one (C-TEST-35, \u{a7}5d rule 35)"
+              one of the two, the debt where either is one (C-TEST-35)"
             ]
         );
         assert_eq!(
@@ -863,8 +958,7 @@ mod tests {
             [
                 "ci/test-durations.tsv:0:0: does not declare the columns path, the literal and \
               why, by which the rule reads its rows: write `# kind: data` and `# \
-              columns:<TAB>path<TAB>the literal<TAB>why` before its first row (C-TEST-35, \
-              \u{a7}5d rule 35)"
+              columns:<TAB>path<TAB>the literal<TAB>why` before its first row (C-TEST-35)"
             ]
         );
         // Columns of a figure and a key beside the three: no list the rule
@@ -881,8 +975,7 @@ mod tests {
             [
                 "ci/test-durations.tsv:0:0: does not declare the columns path, the literal and \
               why, by which the rule reads its rows: write `# kind: data` and `# \
-              columns:<TAB>path<TAB>the literal<TAB>why` before its first row (C-TEST-35, \
-              \u{a7}5d rule 35)"
+              columns:<TAB>path<TAB>the literal<TAB>why` before its first row (C-TEST-35)"
             ]
         );
         assert_eq!(
@@ -897,8 +990,7 @@ mod tests {
         assert_eq!(unread.len(), 1, "{unread:?}");
         assert!(
             unread[0].starts_with("crates/a/tests/t.rs:0:0: is no Rust the rule can read (")
-                && unread[0]
-                    .ends_with("; the compiler refuses it too) (C-TEST-35, \u{a7}5d rule 35)"),
+                && unread[0].ends_with("; the compiler refuses it too) (C-TEST-35)"),
             "{unread:?}"
         );
         let mut binary = Tree::new();
@@ -908,7 +1000,7 @@ mod tests {
             said_of(&binary),
             [
                 "ci/test-durations.tsv:0:0: is no UTF-8 text, so no duration of a test is listed: \
-              write the list as text (C-TEST-35, \u{a7}5d rule 35)"
+              write the list as text (C-TEST-35)"
             ]
         );
     }

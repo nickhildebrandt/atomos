@@ -37,7 +37,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use crate::listed::Listed;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BINARIES-1";
@@ -66,9 +66,9 @@ const HEADER: (&str, &str) = (LIST, "# Sources that name the test build's direct
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}10 own binaries",
-    holds: "no Rust source of the crates names a path of the test build's directory but those \
-            ci/own-binaries.tsv names with their reasons, and the list names no other",
+    statement: "no Rust source of the crates names a path of the test build's directory but \
+                those ci/own-binaries.tsv names with their reasons, and the list names no other",
+    verifies: &["REQ-CI-52"],
     // Measurement 0182 classes this a rule scan, with no construction it
     // can be replaced by today. The positive property it approximates: a
     // test locates its crate's binaries only through `CARGO_BIN_EXE_*`;
@@ -84,8 +84,8 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test that starts another crate's binary by its path in the test build's \
                    directory",
             files: &[
@@ -96,32 +96,52 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "names a path of the test build's directory, target/debug/,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed source that names none any more",
             files: &[
                 (LIST, "crates/atomos-alpha/tests/a.rs\tonce named one\n"),
                 ("crates/atomos-alpha/tests/a.rs", "fn a() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "which names no path of the test build's directory any more",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no crates to read",
             files: &[HEADER],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the coverage build's directory in a raw string in a macro's tokens",
             files: &[
                 HEADER,
                 (
                     "crates/atomos-alpha/src/lib.rs",
-                    "fn f() { run!(r#\"target/llvm-cov-target/debug/a\"#); }\n",
+                    "fn f() { run!(r#\"target/llvm-cov-target/a\"#); }\n",
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "names a path of the test build's directory, llvm-cov-target,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the path written with an escape, in a byte string",
             files: &[
                 HEADER,
@@ -131,8 +151,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "names a path of the test build's directory, target/debug/,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed source without its reason",
             files: &[
                 (LIST, "crates/atomos-alpha/tests/a.rs\n"),
@@ -142,21 +167,36 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "lists crates/atomos-alpha/tests/a.rs without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/atomos-alpha/tests/a.rs", "fn a() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not lex",
             files: &[
                 HEADER,
                 ("crates/atomos-alpha/tests/a.rs", "fn a() { \"open }"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the path in an array that begins with a word doc, which is no doc comment",
             files: &[
                 HEADER,
@@ -166,14 +206,24 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "names a path of the test build's directory, target/debug/,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[HEADER, ("crates/atomos-alpha/src/lib.rs", "fn a() {}\n")],
             links: &["crates/atomos-alpha/tests/linked.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/linked.rs",
+                line: 0,
+                says: "is a symbolic link, which the compiler follows and the rule does not",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a listed source, its own binary by CARGO_BIN_EXE, and the path in comments and \
                    other places",
@@ -211,7 +261,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[HEADER, ("crates/atomos-alpha/src/lib.rs", "fn a() {}\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The value of the string literal `literal` -- plain, raw, byte or C --
@@ -322,7 +372,7 @@ mod tests {
 
     /// The findings of the breaker `case`, as they are said.
     fn said(case: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -376,7 +426,7 @@ mod tests {
                  directory, target/debug/, whose binaries a step built beside this one replaces \
                  unseen: a test starts its own crate's binaries by CARGO_BIN_EXE_<name> alone (decision \
                  0144); a source that names such a path for another reason goes on \
-                 ci/own-binaries.tsv with why (C-BINARIES-1, \u{a7}10 own binaries)"
+                 ci/own-binaries.tsv with why (C-BINARIES-1)"
             ]
         );
         assert_eq!(
@@ -384,14 +434,14 @@ mod tests {
             [
                 "ci/own-binaries.tsv:1:0: lists crates/atomos-alpha/tests/a.rs, which names no \
                  path of the test build's directory any more: take the row out, the list only \
-                 shrinks (C-BINARIES-1, \u{a7}10 own binaries)"
+                 shrinks (C-BINARIES-1)"
             ]
         );
         assert_eq!(
             said(2),
             [
                 "crates/:0:0: holds no Rust file to read: nothing to read is no pass \
-                 (C-BINARIES-1, \u{a7}10 own binaries)"
+                 (C-BINARIES-1)"
             ]
         );
         // A listed source without its reason is still excepted: the row's
