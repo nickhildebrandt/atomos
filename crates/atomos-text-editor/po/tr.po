@@ -495,17 +495,6 @@ msgstr "%u/%u"
 msgid "A_bout Text Editor"
 msgstr "Metin Düzenleyici _Hakkında"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "%u yıl önce"
-
-msgid "About a year ago"
-msgstr "Bir yıl önce"
-
-msgid "An hour ago"
-msgstr "Bir saat önce"
-
 msgid "Clear File History?"
 msgstr "Dosya Geçmişi Temizlensin Mi?"
 
@@ -548,9 +537,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Şimdi"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -656,9 +642,6 @@ msgstr "Kaydedilmemiş belgeler var"
 msgid "This action cannot be undone"
 msgstr "Bu işlem geri alınamaz"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -670,9 +653,6 @@ msgstr "Metin dosyalarını görüntüle ve düzenle"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Dün"
 
 msgid "Zoom In"
 msgstr "Yakınlaştır"

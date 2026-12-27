@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The strings laid out: every message of every app's catalogues -- each
-//! crate of the workspace with a `po/` directory, the 15 apps, [`APPS`] -- the
+//! crate of the workspace with a `po/` directory, the 15 apps, [`APPS`], and
+//! the libraries with a domain of their own, [`LIBRARIES`], whose words and
+//! formats the apps show -- the
 //! template's messages in their original language, English, and every
 //! language's translations, each plural form among them; and the strings
 //! the apps' and the kit's window tests show beyond them, read from the
@@ -90,6 +92,16 @@ const APPS: [&str; 15] = [
     "../atomos-weather",
 ];
 
+/// The libraries with a message domain of their own
+/// (`atomos_programs::CATALOGUE_LIBRARIES`), whose words and formats the
+/// apps show: their catalogues are laid out as an app's, at the smallest
+/// width alone, as they name no window. One line each, so that a library
+/// joins in a line of its own.
+const LIBRARIES: &[&str] = &[
+    // The desktop's one writer of times (roadmap M22.352).
+    "../atomos-time-notation",
+];
+
 /// The kit, whose window tests show strings of their own.
 const KIT: &str = "../atomos-desktop-kit";
 
@@ -106,9 +118,18 @@ fn apps() -> Vec<PathBuf> {
     APPS.iter().map(|app| from_this_crate(app)).collect()
 }
 
+/// The directory of every crate whose catalogues are laid out: the apps',
+/// then the libraries'.
+fn catalogued() -> Vec<PathBuf> {
+    APPS.iter()
+        .chain(LIBRARIES)
+        .map(|holder| from_this_crate(holder))
+        .collect()
+}
+
 /// The crates of a workspace's manifest, by their directories under
 /// `crates/`, with a catalogue -- `has_catalogue` says which -- that
-/// [`APPS`] does not list.
+/// neither [`APPS`] nor [`LIBRARIES`] lists.
 pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) -> Vec<String> {
     manifest
         .lines()
@@ -122,13 +143,16 @@ pub(crate) fn unlisted_in(manifest: &str, has_catalogue: impl Fn(&str) -> bool) 
                 .strip_prefix("crates/")
         })
         .filter(|directory| has_catalogue(directory))
-        .filter(|directory| !APPS.contains(&format!("../{directory}").as_str()))
+        .filter(|directory| {
+            let named = format!("../{directory}");
+            !APPS.contains(&named.as_str()) && !LIBRARIES.contains(&named.as_str())
+        })
         .map(str::to_owned)
         .collect()
 }
 
-/// The crates of the workspace with a catalogue that [`APPS`] does not
-/// list. A crate added is a change to the workspace's manifest, which runs
+/// The crates of the workspace with a catalogue that neither [`APPS`] nor
+/// [`LIBRARIES`] lists. A crate added is a change to the workspace's manifest, which runs
 /// every crate's tests, this target's too.
 pub(crate) fn unlisted() -> Vec<String> {
     let path = from_this_crate(WORKSPACE);
@@ -174,10 +198,10 @@ fn add(corpus: &mut Corpus, language: &str, text: &str, widths: &BTreeSet<i32>) 
         .extend(widths);
 }
 
-/// Every app's messages and translations, by language.
+/// Every app's and library's messages and translations, by language.
 pub(crate) fn catalogues() -> Corpus {
     let mut corpus = Corpus::new();
-    for app in apps() {
+    for app in catalogued() {
         let widths: BTreeSet<i32> = std::iter::once(MINIMUM_WIDTH)
             .chain(default_width(&app))
             .collect();

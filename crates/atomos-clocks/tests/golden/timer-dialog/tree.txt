@@ -24,8 +24,8 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Timer" [named]
-                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 00" [named]
-                                        Label GtkLabel "00 \u{2236} 01 \u{2236} 00" [named]
+                                        Label GtkLabel "1\u{2236}00" [named]
+                                        Label GtkLabel "1\u{2236}00" [named]
                                       Group GtkStack
                                         TabPanel GtkStackPage
                                         TabPanel GtkStackPage

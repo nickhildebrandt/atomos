@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	96c86140878d4870
+inputs	3cf79a17d2097673
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -248,6 +248,7 @@ workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
+workspace	atomos-time-notation 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
@@ -838,6 +839,7 @@ workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
+workspace-tests	atomos-time-notation 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
@@ -1229,6 +1231,7 @@ atomos-cli	atomos-escl 0.1.0	-
 atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
@@ -1294,6 +1297,7 @@ atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
+atomos-cli	atomos-time-notation 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tsv 0.1.0	-
@@ -1503,6 +1507,7 @@ atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
+atomos-manual-build	atomos-time-notation 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tsv 0.1.0	-

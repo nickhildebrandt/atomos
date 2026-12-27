@@ -492,17 +492,6 @@ msgstr "%u จาก %u"
 msgid "A_bout Text Editor"
 msgstr "เ_กี่ยวกับเครื่องมือแก้ไขข้อความ"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "ประมาณ %u ปีที่แล้ว"
-
-msgid "About a year ago"
-msgstr "ประมาณหนึ่งปีที่แล้ว"
-
-msgid "An hour ago"
-msgstr "หนึ่งชั่วโมงที่แล้ว"
-
 msgid "Clear File History?"
 msgstr "ต้องการล้างประวัติไฟล์ไหม?"
 
@@ -545,9 +534,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "เมื่อสักครู่"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -653,9 +639,6 @@ msgstr "มีเอกสารที่ยังไม่ได้บันท
 msgid "This action cannot be undone"
 msgstr "การกระทำนี้ไม่สามารถเรียกกลับคืนได้"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -667,9 +650,6 @@ msgstr "ดูและแก้ไขไฟล์ข้อความ"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "เมื่อวาน"
 
 msgid "Zoom In"
 msgstr "ซูมเข้า"

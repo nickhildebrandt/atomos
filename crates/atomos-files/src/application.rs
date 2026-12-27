@@ -22,14 +22,18 @@
 //! aborting it, and gives every main window the size the last one closed
 //! at (R23.13).
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
+use atomos_desktop_kit::journal;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_files_model::location::Location;
+use atomos_journal::Priority;
+use atomos_system_clock::{Event, SystemClock};
+use jiff::tz::TimeZone;
 
 use crate::history::History;
 use crate::keys;
@@ -64,8 +68,9 @@ pub const OPEN_FILE: &str = "open-file";
 pub const THUMBNAILER: &str = atomos_programs::FILES_THUMBNAILER.path;
 
 /// The files of the machine Files reads beyond a person's: the
-/// thumbnailer it starts and the mount table its drives come from.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// thumbnailer it starts and the mount table its drives come from; and its
+/// clock.
+#[derive(Debug, Clone)]
 pub struct Machine {
     /// The thumbnailer's program.
     pub thumbnailer: PathBuf,
@@ -74,18 +79,54 @@ pub struct Machine {
     /// Where the apps whose entries declare actions on files are installed:
     /// the image's read-only `/usr` (decision 0329).
     pub installed: PathBuf,
+    /// The clock the views date files by, in the machine's zone: the
+    /// desktop's one system clock (decision 0331), which tells Files when
+    /// the zone changes ([`told`]).
+    pub clock: SystemClock,
 }
 
 impl Machine {
     /// The running system's: the installed thumbnailer, the kernel's
-    /// table.
-    #[must_use]
-    pub fn installed() -> Self {
-        Self {
+    /// table, the system's clock -- in `zone` from the start, the machine's
+    /// as the program read it before its first window (`TimeZone::system`),
+    /// so that the first folder listed is dated in it, and then in the zone
+    /// its file names, read again off the main thread and followed.
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_system_clock::Error::Timer`] where the kernel refuses the
+    /// clock's timer.
+    pub fn installed(zone: TimeZone) -> Result<Self, atomos_system_clock::Error> {
+        let own = Rc::default();
+        let clock = SystemClock::system(zone, told(Rc::clone(&own)))?;
+        let _ = own.set(clock.clone());
+        drop(clock.reread_zone());
+        Ok(Self {
             thumbnailer: PathBuf::from(THUMBNAILER),
             mount_table: PathBuf::from(atomos_files_model::drives::MOUNT_TABLE),
             installed: PathBuf::from(atomos_shell_interface::declaration::INSTALLED),
+            clock,
+        })
+    }
+}
+
+/// What Files's clock, held in `own` once it is made, tells it: a change
+/// of the zone is said to the journal as the Clocks say it, and a fault;
+/// a folder listed from then on is dated in the new zone. That a window
+/// open writes its dates again at once is the UI library's requirement
+/// (roadmap M22.352).
+pub fn told(own: Rc<OnceCell<SystemClock>>) -> impl Fn(Event) + 'static {
+    move |event| match event {
+        Event::Fault(fault) => journal::say(Priority::Warning, &atomos_error::said(&fault)),
+        Event::Zone => {
+            if let Some(clock) = own.get() {
+                journal::say(
+                    Priority::Info,
+                    &atomos_system_clock::zone_change_said(&clock.zone()),
+                );
+            }
         }
+        Event::Wall | Event::WallSet => {}
     }
 }
 
@@ -117,10 +158,24 @@ pub static PROGRAM: Program = Program {
     command_line: &atomos_files_model::command_line::COMMAND_LINE,
 };
 
-/// Runs Files with the process's arguments, and returns its exit code.
+/// Runs Files with the process's arguments, and returns its exit code:
+/// 1 where the machine's clock could not be watched ([`watched`]).
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    PROGRAM.run(|| application(&Machine::installed()))
+    watched(Machine::installed(TimeZone::system())).map_or(glib::ExitCode::FAILURE, |machine| {
+        PROGRAM.run(|| application(&machine))
+    })
+}
+
+/// The machine Files runs on; none, said to the journal, where its clock
+/// could not be watched.
+#[must_use]
+pub fn watched(machine: Result<Machine, atomos_system_clock::Error>) -> Option<Machine> {
+    machine
+        .inspect_err(|error| {
+            journal::failed(Priority::Error, "the clock could not be watched", error);
+        })
+        .ok()
 }
 
 /// Files's application, its options and actions in place, reading the

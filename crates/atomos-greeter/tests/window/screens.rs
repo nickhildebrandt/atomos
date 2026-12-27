@@ -115,7 +115,7 @@ fn a_wait_as_drawn() {
     }));
     assert_eq!(
         window.prompt().message_label().label(),
-        "Too many failed attempts. Try again in 1:30."
+        "Too many failed attempts. Try again in 1\u{a0}min 30\u{a0}s."
     );
     pictured(&window, "lockout", "window");
     window.destroy();

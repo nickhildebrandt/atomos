@@ -19,6 +19,8 @@
 	Select _All	new in the port: the selection's action bar button that selects every item (decision 0267)
 	Stopwatch	new in the port: the title of a stopwatch without a name, and of its page
 	No World Clocks	new in the port: the title of the list of world clocks without any (decision 0267)
+	%s behind	new in the port: a world clock's offset, a span the desktop's one duration writer writes, "4 h 45 min", where upstream counted hours in a plural of its own (rulebook R24-7)
+	%s ahead	new in the port: a world clock's offset, a span the desktop's one duration writer writes, "4 h 45 min", where upstream counted hours in a plural of its own (rulebook R24-7)
 Units of a duration	%1$s, %2$s	new in the port: the list pattern of two units of the "Alarm set for %s from now" toast, which upstream had ICU write
 Units of a duration	%1$s, %2$s, %3$s	new in the port: the list pattern of three units of the "Alarm set for %s from now" toast, which upstream had ICU write
 Columns of the laps copied	Lap	new in the port: a column of the laps copied as a table

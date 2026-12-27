@@ -4,7 +4,8 @@
 //! while GTK is still in the tree (the UI library that replaces GTK;
 //! roadmap M22.462), so that the library's own paragraph layout is held to today's
 //! text without Pango (uiparagraph2): every message and translation of the
-//! 15 apps' catalogues and the strings the window tests show
+//! 15 apps' catalogues and of the libraries' with a domain of their own,
+//! and the strings the window tests show
 //! (`positions/corpus.rs`), each laid out as a `GtkLabel` lays it out --
 //! in a label's own Pango context, as GTK 4.18 makes it in its automatic
 //! font rendering, with the font the desktop's session asks for and the
@@ -454,5 +455,11 @@ fn an_app_unlisted() {
     assert_eq!(
         corpus::unlisted_in(manifest, catalogued),
         vec!["atomos-maps".to_owned()]
+    );
+    // A library with a domain of its own is listed as one.
+    let manifest = "[workspace]\nmembers = [\n    \"crates/atomos-time-notation\",\n]\n";
+    assert_eq!(
+        corpus::unlisted_in(manifest, |_| true),
+        Vec::<String>::new()
     );
 }

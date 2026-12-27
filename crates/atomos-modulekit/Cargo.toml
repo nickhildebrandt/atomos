@@ -23,12 +23,18 @@ atomos-accounts = { workspace = true }
 # roadmap M3.136).
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
+# A limit said as a span, by the one writer of a duration (roadmap
+# M22.352).
+atomos-time-notation = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

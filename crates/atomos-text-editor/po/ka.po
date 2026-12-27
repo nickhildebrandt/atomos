@@ -496,18 +496,6 @@ msgstr "%u %u-დან"
 msgid "A_bout Text Editor"
 msgstr "ტექსტური რედაქტორის _შესახებ"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "დაახლოებით %u წლის წინ"
-msgstr[1] "დაახლოებით %u წლის წინ"
-
-msgid "About a year ago"
-msgstr "დაახლოებით ერთ წლის წინ"
-
-msgid "An hour ago"
-msgstr "1 საათის წინ"
-
 msgid "Clear File History?"
 msgstr "გავასუფთავო ფაილის ისტორია?"
 
@@ -550,9 +538,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "ახლა"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -658,9 +643,6 @@ msgstr "არსებობს არ-შენახული დოკუმ
 msgid "This action cannot be undone"
 msgstr "ეს ქმედება შეუქცევადია"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -672,9 +654,6 @@ msgstr "დაათვალიერეთ და ჩაასწორეთ 
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "გუშინ"
 
 msgid "Zoom In"
 msgstr "გადიდება"

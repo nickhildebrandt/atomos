@@ -384,11 +384,13 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-gettext",
  "atomos-intake",
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-statistics",
  "atomos-syscall-process",
+ "atomos-time-notation",
  "atomos-toolchain-file",
  "atomos-tsv",
  "jiff",
@@ -408,6 +410,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-palette",
  "atomos-places",
+ "atomos-time-notation",
  "jiff",
  "thiserror",
 ]
@@ -866,6 +869,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-gettext",
  "atomos-https",
  "atomos-journal",
  "atomos-metrics",
@@ -874,6 +878,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-time-notation",
  "atomos-unbound-control",
  "atomos-version",
  "jiff",
@@ -1428,6 +1433,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
+ "atomos-gettext",
  "atomos-journal",
  "atomos-namespace",
  "atomos-pam",
@@ -1437,6 +1443,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-time-notation",
  "atomos-varlink",
  "atomos-version",
  "serde",
@@ -1512,8 +1519,10 @@ dependencies = [
  "atomos-accounts",
  "atomos-composition",
  "atomos-config",
+ "atomos-gettext",
  "atomos-graph",
  "atomos-programs",
+ "atomos-time-notation",
  "thiserror",
 ]
 
@@ -1706,8 +1715,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-error",
+ "atomos-gettext",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-time-notation",
  "serde",
  "serde_json",
  "thiserror",
@@ -2171,10 +2182,12 @@ dependencies = [
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
+ "atomos-gettext",
  "atomos-https",
  "atomos-intake",
  "atomos-output",
  "atomos-security-documents",
+ "atomos-time-notation",
  "flate2",
  "hex",
  "jiff",
@@ -2373,6 +2386,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
+ "atomos-time-notation",
  "thiserror",
 ]
 
@@ -2594,6 +2608,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-time-notation"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "jiff",
+]
+
+[[package]]
 name = "atomos-time-record"
 version = "0.1.0"
 dependencies = [
@@ -2772,6 +2794,7 @@ dependencies = [
  "atomos-matching",
  "atomos-namespace",
  "atomos-places",
+ "atomos-time-notation",
  "jiff",
  "serde_json",
  "thiserror",

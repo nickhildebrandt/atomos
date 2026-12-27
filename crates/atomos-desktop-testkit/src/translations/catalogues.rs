@@ -266,6 +266,41 @@ impl Catalogues {
         )]
     }
 
+    /// Each catalogue whose header's `Plural-Forms` the C library cannot
+    /// choose a form by: a number of forms not said, or a rule that cannot
+    /// be read, or that gives a count no form below that number -- the C
+    /// library then falls back to English's two forms. Counts 0 to 1000 and
+    /// the largest are asked, past every period the languages' rules have.
+    #[must_use]
+    pub fn unreadable_plural_rules(&self) -> Vec<String> {
+        let counts = (0..=1000).chain([u64::MAX]);
+        let mut found = Vec::new();
+        for language in &self.languages {
+            let catalogue = &language.catalogue;
+            if catalogue.header("Plural-Forms").is_none() {
+                continue;
+            }
+            let Some(forms) = catalogue.plural_forms() else {
+                found.push(format!(
+                    "{}: its Plural-Forms says no nplurals",
+                    language.name
+                ));
+                continue;
+            };
+            if let Some(count) = counts.clone().find(|count| {
+                catalogue
+                    .plural_form(*count)
+                    .is_none_or(|form| form >= forms)
+            }) {
+                found.push(format!(
+                    "{}: its Plural-Forms rule gives {count} no form of its {forms}",
+                    language.name
+                ));
+            }
+        }
+        found
+    }
+
     /// Each language `LINGUAS` names that has no catalogue, or leaves a
     /// message `untranslated.tsv` does not list untranslated or fuzzy: a
     /// language that ships translates every one.
@@ -780,6 +815,35 @@ mod tests {
             Ok(read) => panic!("read {read:?}"),
             Err(error) => error,
         }
+    }
+
+    #[test]
+    fn a_plural_rule_that_chooses_no_form_of_its_own_is_found() {
+        // Requirement: a catalogue whose Plural-Forms the C library cannot
+        // choose a form by is named (roadmap M22.352). Technique: one
+        // catalogue per way of failing beside one that passes. Oracle: the
+        // languages named, each with its count.
+        let directory = directory();
+        let headed = |header: &str| {
+            String::from_utf8_lossy(&catalogue(&[("Open", None, &["x"], false)]))
+                .replace("nplurals=2; plural=(n != 1);", header)
+                .into_bytes()
+        };
+        written(directory.path(), "fr.po", &headed("plural=(n != 1);"));
+        written(directory.path(), "it.po", &headed("nplurals=2; plural=n;"));
+        written(
+            directory.path(),
+            "ru.po",
+            &headed("nplurals=3; plural=n%10=20;"),
+        );
+        assert_eq!(
+            read(directory.path(), Mode::Compare).unreadable_plural_rules(),
+            [
+                "fr: its Plural-Forms says no nplurals",
+                "it: its Plural-Forms rule gives 2 no form of its 2",
+                "ru: its Plural-Forms rule gives 0 no form of its 3",
+            ]
+        );
     }
 
     /// Every check's findings, in the order a test file asserts them.

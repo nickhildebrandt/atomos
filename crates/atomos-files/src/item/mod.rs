@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use adw::subclass::prelude::*;
 use atomos_files_model::listing::{Entry, Kind};
+use atomos_system_clock::SystemClock;
 
 use crate::format;
 
@@ -22,9 +23,16 @@ glib::wrapper! {
 impl Item {
     /// The item of the file at `path`, whose entry is `entry` and whose
     /// content type is `content_type`; `location` is what a view of files
-    /// of many folders says of where it is, empty in a folder's view.
+    /// of many folders says of where it is, empty in a folder's view; its
+    /// modification dated by `clock`.
     #[must_use]
-    pub fn new(path: &Path, entry: &Entry, content_type: &str, location: &str) -> Self {
+    pub fn new(
+        path: &Path,
+        entry: &Entry,
+        content_type: &str,
+        location: &str,
+        clock: &SystemClock,
+    ) -> Self {
         let folder = matches!(entry.kind, Kind::Folder | Kind::Link { to_folder: true });
         let modified = entry.modified.unwrap_or(i64::MIN);
         let item: Self = glib::Object::builder()
@@ -42,7 +50,9 @@ impl Item {
             .property("modified", modified)
             .property(
                 "modified-text",
-                entry.modified.map_or_else(String::new, format::date),
+                entry
+                    .modified
+                    .map_or_else(String::new, |modified| format::date(modified, clock)),
             )
             .property("content-type", content_type)
             .property(

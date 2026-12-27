@@ -501,18 +501,6 @@ msgstr "%u από %u"
 msgid "A_bout Text Editor"
 msgstr "_Περί Επεξεργαστή Κειμένου"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Περίπου %u χρόνο πριν"
-msgstr[1] "Περίπου %u χρόνια πριν"
-
-msgid "About a year ago"
-msgstr "Περίπου ένα χρόνο πριν"
-
-msgid "An hour ago"
-msgstr "Πριν μια ώρα"
-
 msgid "Clear File History?"
 msgstr "Εκκαθάριση ιστορικού αρχείων;"
 
@@ -555,9 +543,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Μόλις τώρα"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -663,9 +648,6 @@ msgstr "Υπάρχουν μη αποθηκευμένα έγγραφα"
 msgid "This action cannot be undone"
 msgstr "Αυτή η ενέργεια δεν μπορεί να αναιρεθεί"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -677,9 +659,6 @@ msgstr "Προβολή και επεξεργασία αρχείων κειμέν
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Χθες"
 
 msgid "Zoom In"
 msgstr "Μεγέθυνση"

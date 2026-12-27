@@ -25,7 +25,7 @@ Window AtomosClocksWindow [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                           Label GtkLabel "Work" [named]
-                                        Label GtkLabel "07\u{200e}\u{2236}00" [named]
+                                        Label GtkLabel "07\u{2236}00" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage
@@ -37,7 +37,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Alarm" [named]
-                                        Label GtkLabel "09\u{200e}\u{2236}00" [named]
+                                        Label GtkLabel "09\u{2236}00" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage
@@ -50,7 +50,7 @@ Window AtomosClocksWindow [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                           Label GtkLabel "Lunch" [named]
-                                        Label GtkLabel "11\u{200e}\u{2236}00" [named]
+                                        Label GtkLabel "11\u{2236}00" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage

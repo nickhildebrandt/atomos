@@ -502,19 +502,6 @@ msgstr "%u din %u"
 msgid "A_bout Text Editor"
 msgstr "D_espre Text"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Acum %u an"
-msgstr[1] "Acum %u ani"
-msgstr[2] "Acum %u de ani"
-
-msgid "About a year ago"
-msgstr "Acum un an"
-
-msgid "An hour ago"
-msgstr "Acum o oră"
-
 msgid "Clear File History?"
 msgstr "Să șterg cronologia fișierelor?"
 
@@ -557,9 +544,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Acum"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -665,9 +649,6 @@ msgstr "Există documente nesalvate"
 msgid "This action cannot be undone"
 msgstr "Această acțiune nu poate fi anulată"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -679,9 +660,6 @@ msgstr "Vizualizează și modifică fișiere care conțin text"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Ieri"
 
 msgid "Zoom In"
 msgstr "Mărește"

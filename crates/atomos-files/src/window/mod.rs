@@ -54,7 +54,7 @@ impl Window {
             .property("application", application)
             .property("settings", settings)
             .property("history", history)
-            .property("browser", Browser::new(&home))
+            .property("browser", Browser::new(&home, &machine.clock))
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
         window
@@ -66,6 +66,14 @@ impl Window {
         places::drives(&window);
         window.browser().go(place);
         window
+    }
+
+    /// The local time now by the browser's clock, as the trash
+    /// specification writes a deletion; the epoch's without a clock.
+    fn civil_now(&self) -> jiff::civil::DateTime {
+        self.browser()
+            .clock()
+            .map_or_default(|clock| clock.zoned().datetime())
     }
 
     /// Builds what the template cannot: the pages' motion, the views over

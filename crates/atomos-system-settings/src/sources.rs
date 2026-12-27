@@ -56,7 +56,7 @@ pub struct Sources {
     /// How long a service, or the decode helper, is given to answer.
     pub answer: std::time::Duration,
     /// The time now, in the machine's zone.
-    pub clock: fn() -> Result<glib::DateTime, glib::BoolError>,
+    pub clock: fn() -> jiff::ZonedDateTime,
     /// The machine's time zone, as its configuration names it.
     pub zone: fn() -> String,
     /// What the machine says of itself, which About shows.
@@ -76,7 +76,7 @@ impl Sources {
             layouts: PathBuf::from(atomos_system_settings_model::keyboard::LIST),
             decode_helper: PathBuf::from(atomos_picture::client::PROGRAM),
             answer: ANSWER,
-            clock: glib::DateTime::now_local,
+            clock: jiff::ZonedDateTime::now,
             zone: local_zone,
             release: machine_release,
         }

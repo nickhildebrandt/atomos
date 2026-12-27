@@ -58,11 +58,13 @@
                 <property name="model">
                   <object class="GtkStringList">
                     <items>
-                      <item>0</item>
-                      <item>3</item>
-                      <item>6</item>
-                      <item>10</item>
-                      <item>15</item>
+                      <!-- Each delay a span, as the desktop's one writer of spans writes
+                           it (roadmap M22.352); a test holds each to the writer. -->
+                      <item>0&#160;s</item>
+                      <item>3&#160;s</item>
+                      <item>6&#160;s</item>
+                      <item>10&#160;s</item>
+                      <item>15&#160;s</item>
                     </items>
                   </object>
                 </property>

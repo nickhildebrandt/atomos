@@ -499,18 +499,6 @@ msgstr "%u/ %u"
 msgid "A_bout Text Editor"
 msgstr "تېكىست تەھرىرلىگۈچ ھەققىدە(_B)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "تەخمىنەن %u يىل ئىلگىرى"
-msgstr[1] "تەخمىنەن %u يىل ئىلگىرى"
-
-msgid "About a year ago"
-msgstr "تەخمىنەن 1 يىل ئىلگىرى"
-
-msgid "An hour ago"
-msgstr "بىر سائەت ئىلگىرى"
-
 msgid "Clear File History?"
 msgstr "ھۆججەت تارىخىنى تازىلامدۇ؟"
 
@@ -553,9 +541,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "ھازىر"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -661,9 +646,6 @@ msgstr "ساقلانمىغان پۈتۈكلەر بار"
 msgid "This action cannot be undone"
 msgstr "بۇ مەشغۇلاتتىن يېنىۋالغىلى بولمايدۇ"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -675,9 +657,6 @@ msgstr "تېكىست ھۆججىتىنى كۆرسىتىپ ۋە تەھرىرلەي
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "تۈنۈگۈن"
 
 msgid "Zoom In"
 msgstr "چوڭايت"

@@ -500,19 +500,6 @@ msgstr "%u з %u"
 msgid "A_bout Text Editor"
 msgstr "Пр_а Тэкставы рэдактар"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Прыблізна %u год таму"
-msgstr[1] "Прыблізна %u гады таму"
-msgstr[2] "Прыблізна %u гадоў таму"
-
-msgid "About a year ago"
-msgstr "Прыблізна год таму"
-
-msgid "An hour ago"
-msgstr "Гадзіну таму"
-
 msgid "Clear File History?"
 msgstr "Ачысціць гісторыю файлаў?"
 
@@ -555,9 +542,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Толькі што"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -663,9 +647,6 @@ msgstr "Маюцца дакументы з незахаванымі зменам
 msgid "This action cannot be undone"
 msgstr "Гэта дзеянне немагчыма скасаваць"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -677,9 +658,6 @@ msgstr "Прагляд і рэдагаванне тэкставых файлаў
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Учора"
 
 msgid "Zoom In"
 msgstr "Павялічыць"

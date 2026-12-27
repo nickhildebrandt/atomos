@@ -265,21 +265,13 @@ msgstr "Saulėlydis"
 msgid "Current timezone"
 msgstr "Dabartinė laiko juosta"
 
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "Prieš %s valandą"
-msgstr[1] "Prieš %s valandas"
-msgstr[2] "Prieš %s valandų"
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr ""
 
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "Po %s valandos"
-msgstr[1] "Po %s valandų"
-msgstr[2] "Po %s valandų"
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr ""
 
 #. Translators: This is used in the repeat toggle for Monday
 msgctxt "Alarm|Repeat-On|Monday"

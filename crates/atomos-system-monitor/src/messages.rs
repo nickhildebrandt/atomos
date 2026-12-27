@@ -175,7 +175,7 @@ pub const LABELS: [Label; 4] = [ABOUT, CLOSE, CANCEL, INFORMATION_FIELDS];
 /// lists them.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    let mut all = vec![
+    vec![
         SYSTEM_MONITOR,
         SUMMARY,
         ABOUT.message(),
@@ -233,10 +233,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_RESOURCES.message(),
         SHORTCUT_PROCESSES.message(),
         SHORTCUT_FILE_SYSTEMS.message(),
-    ];
-    // The Started column's formats.
-    all.extend(crate::dates::all());
-    all
+    ]
 }
 
 /// What a cell shows for a value of nought or one not known, upstream's
@@ -290,6 +287,21 @@ pub fn rate(bytes: Option<f64>, units: Units) -> String {
         Some(bytes) if bytes >= 1.0 => filled(RATE, &[&size(whole(bytes), units)]),
         _ => NONE.to_owned(),
     }
+}
+
+/// A process's processor time, `centiseconds`, as the desktop's one span
+/// in words writes it (roadmap M22.352): its tenths after the locale's
+/// radix below a minute, then its two largest units -- `0.4 s`,
+/// `3 min 7 s`, `1 h 1 min`, `9 d 3 h` --, where upstream wrote
+/// `1:01:01`, `3:07.25` and `1w2d` with a fixed full stop.
+#[must_use]
+pub fn cpu_time(centiseconds: u64) -> String {
+    atomos_time_notation::duration::span(
+        std::time::Duration::from_millis(centiseconds.saturating_mul(10)),
+        atomos_time_notation::duration::Precision::Tenths,
+        &atomos_desktop_kit::calendar::Notation,
+        atomos_desktop_kit::numbers::radix(),
+    )
 }
 
 /// `percent` as upstream's `percentage_cell_data_func` writes it, `%.1f

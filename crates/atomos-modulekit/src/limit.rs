@@ -94,18 +94,15 @@ impl Limit {
 }
 
 impl fmt::Display for Limit {
+    /// The limit as a span, by the one writer of a duration: `1 min 30 s`,
+    /// `2 h`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (hours, minutes, seconds) = (
-            self.seconds / 3600,
-            self.seconds % 3600 / 60,
-            self.seconds % 60,
-        );
-        match (hours, minutes, seconds) {
-            (0, 0, s) => write!(f, "{s} s"),
-            (0, m, 0) => write!(f, "{m} min"),
-            (0, m, s) => write!(f, "{m} min {s} s"),
-            (h, m, _) => write!(f, "{h} h {m} min"),
-        }
+        f.write_str(&atomos_time_notation::duration::span(
+            self.duration(),
+            atomos_time_notation::duration::Precision::Seconds,
+            &atomos_gettext::English,
+            '.',
+        ))
     }
 }
 
@@ -120,13 +117,13 @@ mod tests {
         const SHORT: Limit = Limit::seconds(90);
         assert_eq!(SHORT.duration(), Duration::from_secs(90));
         assert_eq!(SHORT.why(), None);
-        assert_eq!(SHORT.to_string(), "1 min 30 s");
-        assert_eq!(Limit::minutes(2).to_string(), "2 min");
-        assert_eq!(Limit::seconds(30).to_string(), "30 s");
+        assert_eq!(SHORT.to_string(), "1\u{a0}min 30\u{a0}s");
+        assert_eq!(Limit::minutes(2).to_string(), "2\u{a0}min");
+        assert_eq!(Limit::seconds(30).to_string(), "30\u{a0}s");
 
         let long = Limit::long(2 * 3600, "a toolchain built from source");
         assert_eq!(long.why(), Some("a toolchain built from source"));
-        assert_eq!(long.to_string(), "2 h 0 min");
+        assert_eq!(long.to_string(), "2\u{a0}h");
     }
 
     #[test]

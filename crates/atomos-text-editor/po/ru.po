@@ -502,19 +502,6 @@ msgstr "%u из %u"
 msgid "A_bout Text Editor"
 msgstr "_О приложении"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Около %u года назад"
-msgstr[1] "Около %u лет назад"
-msgstr[2] "Около %u лет назад"
-
-msgid "About a year ago"
-msgstr "Около года назад"
-
-msgid "An hour ago"
-msgstr "Час назад"
-
 msgid "Clear File History?"
 msgstr "Очистить историю файлов?"
 
@@ -557,9 +544,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Прямо сейчас"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -665,9 +649,6 @@ msgstr "Имеются несохранённые документы"
 msgid "This action cannot be undone"
 msgstr "Это действие не может быть отменено"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -679,9 +660,6 @@ msgstr "Просмотр и редактирование текстовых фа
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Вчера"
 
 msgid "Zoom In"
 msgstr "Увеличить"

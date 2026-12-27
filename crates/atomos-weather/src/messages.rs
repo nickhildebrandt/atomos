@@ -15,7 +15,7 @@
 //! places ([`atomos_weather_model::text::Domain`]).
 
 use atomos_desktop_kit::label::Label;
-use atomos_desktop_kit::translation;
+use atomos_desktop_kit::{calendar, translation};
 use atomos_gettext::Message;
 use atomos_places::Name;
 use atomos_weather_model::forecast::{self, Cause};
@@ -231,7 +231,7 @@ pub fn translated(message: Message) -> String {
 /// filled in after their own lookup.
 #[must_use]
 pub fn text(text: &Text) -> String {
-    text.translated(&lookup)
+    text.translated(&lookup, &calendar::words())
 }
 
 /// A message's translation in `domain`, the form of `count` where it is a

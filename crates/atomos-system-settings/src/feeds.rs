@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_desktop_kit::{journal, translation};
+use atomos_desktop_kit::{calendar, journal, translation};
 use atomos_journal::Priority;
 use atomos_pulseaudio::{self as pulse, Direction, Request};
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
@@ -481,9 +481,12 @@ fn datetime_fed(page: &Page, interface: &gio::Settings, sources: &Sources) {
             } else {
                 ClockFormat::Hours24
             };
-            let now = clock()
-                .and_then(|now| now.format(&messages::translated(format.format())))
-                .map_or_else(|_| String::new(), |now| now.to_string());
+            let now = atomos_time_notation::age::dated(
+                clock().datetime(),
+                format == ClockFormat::Hours12,
+                &calendar::Notation,
+                &calendar::words(),
+            );
             page.show(datetime::view(
                 synchronisation.get(),
                 &now,
@@ -525,7 +528,7 @@ async fn minutely(
             journal::failed(Priority::Notice, "timedated could not be asked", error);
         }
         shown();
-        let second = (sources.clock)().map_or(0, |now| now.second());
+        let second = (sources.clock)().second();
         let wait = u64::try_from(60 - second.clamp(0, 59)).unwrap_or(60);
         glib::timeout_future(std::time::Duration::from_secs(wait)).await;
         shown();

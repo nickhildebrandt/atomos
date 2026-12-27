@@ -494,17 +494,6 @@ msgstr "%2$u 중 %1$u"
 msgid "A_bout Text Editor"
 msgstr "텍스트 편집기 정보(_B)"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "약 %u년 전"
-
-msgid "About a year ago"
-msgstr "1년 전"
-
-msgid "An hour ago"
-msgstr "1시간 전"
-
 msgid "Clear File History?"
 msgstr "파일 기록을 지우겠습니까?"
 
@@ -547,9 +536,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "지금"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -655,9 +641,6 @@ msgstr "저장하지 않은 문서가 있습니다"
 msgid "This action cannot be undone"
 msgstr "이 작업은 취소할 수 없습니다"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "유닉스/리눅스 (LF)"
 
@@ -669,9 +652,6 @@ msgstr "텍스트 파일을 보고 편집합니다"
 
 msgid "Windows (CR+LF)"
 msgstr "윈도우 (CR+LF)"
-
-msgid "Yesterday"
-msgstr "어제"
 
 msgid "Zoom In"
 msgstr "확대"

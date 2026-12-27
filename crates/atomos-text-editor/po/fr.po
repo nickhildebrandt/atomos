@@ -500,18 +500,6 @@ msgstr "%u sur %u"
 msgid "A_bout Text Editor"
 msgstr "À _propos de l’Éditeur de texte"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Il y a %u an"
-msgstr[1] "Il y a %u ans"
-
-msgid "About a year ago"
-msgstr "Il y a un an"
-
-msgid "An hour ago"
-msgstr "Il y a une heure"
-
 msgid "Clear File History?"
 msgstr "Effacer l’historique des fichiers ?"
 
@@ -554,9 +542,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "À l’instant"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -662,9 +647,6 @@ msgstr "Il y a des documents non enregistrés"
 msgid "This action cannot be undone"
 msgstr "Cette action est irréversible"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -676,9 +658,6 @@ msgstr "Voir et modifier des fichiers texte"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Hier"
 
 msgid "Zoom In"
 msgstr "Zoom avant"

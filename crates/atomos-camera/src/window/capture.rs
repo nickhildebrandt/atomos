@@ -24,11 +24,12 @@ use adw::subclass::prelude::*;
 use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
-use atomos_desktop_kit::journal;
+use atomos_desktop_kit::{journal, numbers};
 use atomos_encoding::codec::SoundCodec;
 use atomos_encoding::recording::{self, Chosen, Recording};
 use atomos_encoding::step;
 use atomos_journal::Priority;
+use atomos_time_notation::duration::{Precision, running};
 
 use super::Window;
 use crate::gallery::{self, Capture};
@@ -434,17 +435,18 @@ impl Window {
         self.happen(Event::Written);
     }
 
-    /// The recording's time, as upstream writes it: minutes and seconds
-    /// apart by U+2236 RATIO.
+    /// The recording's time, the desktop's one running face (roadmap
+    /// M22.352): minutes and seconds apart by U+2236 RATIO, as upstream
+    /// writes them, and the hours from an hour on.
     fn tick(&self) {
         let seconds = self
             .pipeline()
             .and_then(|pipeline| pipeline.recorded())
             .map_or(0, gstreamer::ClockTime::seconds);
-        self.imp().recording_label.set_label(&format!(
-            "{}\u{2236}{:02}",
-            seconds / 60,
-            seconds % 60
+        self.imp().recording_label.set_label(&running(
+            Duration::from_secs(seconds),
+            Precision::Seconds,
+            numbers::radix(),
         ));
     }
 

@@ -496,18 +496,6 @@ msgstr "%u / %u"
 msgid "A_bout Text Editor"
 msgstr "Testu-editoreari b_uruz"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Duela urte %u inguru"
-msgstr[1] "Duela %u urte inguru"
-
-msgid "About a year ago"
-msgstr "Duela urtebete"
-
-msgid "An hour ago"
-msgstr "Duela ordubete"
-
 msgid "Clear File History?"
 msgstr "Garbitu fitxategi-historia?"
 
@@ -550,9 +538,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Orain"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -658,9 +643,6 @@ msgstr "Gorde gabeko dokumentuak daude"
 msgid "This action cannot be undone"
 msgstr "Ekintza hau ezin da desegin"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -672,9 +654,6 @@ msgstr "Bistaratu eta editatu testu-fitxategiak"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Atzo"
 
 msgid "Zoom In"
 msgstr "Handiagotu"

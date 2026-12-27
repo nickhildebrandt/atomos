@@ -125,6 +125,42 @@ a_desktop_session_s_clocks_and_alarm_service_follow_a_change_of_zone`).
 The top bar joins it once the shell's parts run in the session, which
 00-sessioncompose lays. Item 4 went to 02-togglenames.
 
+M22.352 built the continuation in the leaf crate `atomos-time-notation`,
+on no GTK and no GLib, in a message domain of its own that the kit binds
+beside every app's: the time of day by gnome-desktop's sixteen layouts,
+an hour of 12 unpadded and the ratio colon between hour and minute
+(R31-10); one scheme of ages and dates, its days unpadded; one duration
+writer, the running face and the span (R24-7). Files reads "now" and the
+zone from `atomos-system-clock`, says a change of zone and dates a folder
+it lists from then on in the new zone, and joins the QEMU claim above (a
+window open dating itself anew at once is the UI library's requirement); the
+shell's live items count from `SystemClock::since_boot`, their own
+`boot_time` deleted.
+
+Beside the items granted above, M22.352 reads ten more of `LC_CTYPE`,
+`_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB` (the coordinator's
+ruling of 2026-12-27 under D-20261224-0545-3 and D-20261227-1526-33).
+Each is needed: a pattern's `%O` numbers -- the shell's calendar grid's
+day, a time's hour and minute where the catalogue asks for them -- are
+written in the locale's own digits, as GLib's `g_date_time_format` writes
+them from the same items; Persian's `fa_IR` names "۰" to "۹", and no
+other source of them is in the C library. Each is read as the radix and
+the separator are, by `nl_langinfo_l` on the crate's own locale object:
+the answer is a zero-ended string in that object's data, copied up to its
+zero byte before the object is freed, and taken only where it is exactly
+one character of UTF-8 -- four bytes at most -- else the conventions are
+refused (`Unread::Character`) and the C locale's ASCII digits stand. The
+unsafe calls stay in `raw.rs`; the oracle test of `tests/conventions.rs`
+reads them in five locales compiled from glibc's sources, `fa_IR`'s
+Persian digits among them (its row in `ci/oracles.tsv`).
+
+Which locale a category is in is resolved once, by
+`atomos_textdomain::locale_of` (the coordinator's ruling of 2026-12-27):
+`LC_ALL`, then the category's own variable, then `LANG`, an empty value
+counting as unset, as POSIX orders them; its tests run the whole table.
+The polkit agent's messages and the Weather's measurements are read by it;
+the compositor's and the portal's sites follow with train X's next line.
+
 ## Licence
 
 `atomos-system-clock` is Apache-2.0, as the kit and the microphones are:

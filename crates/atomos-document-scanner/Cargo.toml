@@ -74,6 +74,9 @@ atomos-desktop-entry = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The desktop's one writer of spans, which each page delay of the interface
+# definition is held to (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The scan service the window tests stand up in its place: Varlink,
 # answering de.ts13.atomos.Scanner as the service does.
 atomos-varlink = { workspace = true }

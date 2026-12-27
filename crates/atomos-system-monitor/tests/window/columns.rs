@@ -183,7 +183,7 @@ fn editor() -> Value {
 /// not known; the start without a clock is the dash too.
 fn texts() {
     let value = editor();
-    let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let now = jiff::ZonedDateTime::now();
     let units = Units::default();
     let expected = [
         (Column::Name, "editor".to_owned()),
@@ -194,7 +194,7 @@ fn texts() {
         (Column::WritableMemory, "250.0\u{a0}MB".to_owned()),
         (Column::SharedMemory, "10.0\u{a0}MB".to_owned()),
         (Column::Cpu, "12.5 %".to_owned()),
-        (Column::CpuTime, "1:01:01".to_owned()),
+        (Column::CpuTime, "1\u{a0}h 1\u{a0}min".to_owned()),
         (Column::Started, dates::started(boot(), &now)),
         (Column::Nice, "5".to_owned()),
         (Column::Pid, "4242".to_owned()),
@@ -220,7 +220,7 @@ fn texts() {
             "{column:?}"
         );
     }
-    assert!(dates::started(boot(), &now).ends_with("2025"));
+    assert!(dates::started(boot(), &now).contains(" 2025, "));
     assert_eq!(written(&value, Column::Started, units, None), NONE);
     let unknown = Value {
         writable_memory: None,

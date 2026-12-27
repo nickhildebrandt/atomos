@@ -492,17 +492,6 @@ msgstr "%u, барлығы %u"
 msgid "A_bout Text Editor"
 msgstr "Мәтін түзеткіші ту_ралы"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Шамамен %u жыл бұрын"
-
-msgid "About a year ago"
-msgstr "Шамамен бір жыл бұрын"
-
-msgid "An hour ago"
-msgstr "%d сағат бұрын"
-
 msgid "Clear File History?"
 msgstr "Файлдар тарихын тазарту ма?"
 
@@ -545,9 +534,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Жаңа ғана"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -653,9 +639,6 @@ msgstr "Сақталмаған құжаттар бар"
 msgid "This action cannot be undone"
 msgstr "Бұл әрекетті болдырмау мүмкін емес"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -667,9 +650,6 @@ msgstr "Мәтіндік файлдарды қарау және түзету"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Кеше"
 
 msgid "Zoom In"
 msgstr "Үлкейту"

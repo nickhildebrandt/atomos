@@ -1080,23 +1080,23 @@ mod tests {
         let said = |within, basis| Deadline { within, basis }.to_string();
         assert_eq!(
             said(seconds(900), Basis::Measured { runs: 5 }),
-            "15 min 00 s (three times the most its last 5 runs here took)"
+            "15\u{a0}min (three times the most its last 5 runs here took)"
         );
         assert_eq!(
             said(seconds(30), Basis::Measured { runs: 1 }),
-            "30.0 s (three times what its one run here took)"
+            "30.0\u{a0}s (three times what its one run here took)"
         );
         assert_eq!(
             said(seconds(1_800), Basis::Hung),
-            "30 min 00 s (held down, as runs of it here hung)"
+            "30\u{a0}min (held down, as runs of it here hung)"
         );
         assert_eq!(
             said(seconds(1_800), Basis::Unmeasured),
-            "30 min 00 s (never measured here)"
+            "30\u{a0}min (never measured here)"
         );
         assert_eq!(
             said(seconds(300), Basis::Floor),
-            "5 min 00 s (the least it is given)"
+            "5\u{a0}min (the least it is given)"
         );
     }
 

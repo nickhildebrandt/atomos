@@ -484,7 +484,7 @@ mod tests {
         });
         assert_eq!(more, Duration::from_millis(259_000 + 657_600));
         let limit = Limit::minutes(2).and(more);
-        assert_eq!(limit.to_string(), "17 min 17 s");
+        assert_eq!(limit.to_string(), "17\u{a0}min 17\u{a0}s");
         assert_eq!(
             super::allowance(crate::index::Weight::default()),
             Duration::ZERO
@@ -525,7 +525,7 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2 min: package \
+            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2\u{a0}min: package \
              openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
              running, and was ended"
         );
@@ -536,7 +536,7 @@ mod tests {
         };
         assert!(
             long.to_string()
-                .ends_with("of 2 h 0 min (a measured reason): the build's own work was running, which cannot be interrupted, so the build ends"),
+                .ends_with("of 2\u{a0}h (a measured reason): the build's own work was running, which cannot be interrupted, so the build ends"),
             "{long}"
         );
     }
@@ -705,7 +705,7 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "stage \"Compress\" exceeded its limit of 30 s: `xz -9` (process 42) was running, \
+            "stage \"Compress\" exceeded its limit of 30\u{a0}s: `xz -9` (process 42) was running, \
              and was ended"
         );
     }

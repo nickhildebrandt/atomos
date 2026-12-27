@@ -506,20 +506,6 @@ msgstr "%u מתוך %u"
 msgid "A_bout Text Editor"
 msgstr "_על אודות עורך טקסט"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "בערך לפני שנה"
-msgstr[1] "בערך לפני שנתיים"
-msgstr[2] "בערך לפני %u שנים"
-msgstr[3] "בערך לפני %u שנים"
-
-msgid "About a year ago"
-msgstr "לפני כשנה"
-
-msgid "An hour ago"
-msgstr "לפני שעה"
-
 msgid "Clear File History?"
 msgstr "לנקות את היסטוריית הקבצים?"
 
@@ -562,9 +548,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "רק עכשיו"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -670,9 +653,6 @@ msgstr "ישנם מסמכים שלא נשמרו"
 msgid "This action cannot be undone"
 msgstr "פעולת זו לא ניתנת לביטול"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "יוניקס/לינוקס (LF)"
 
@@ -684,9 +664,6 @@ msgstr "הצגת ועריכת קובצי טקסט"
 
 msgid "Windows (CR+LF)"
 msgstr "חלונות (CR+LF)"
-
-msgid "Yesterday"
-msgstr "אתמול"
 
 msgid "Zoom In"
 msgstr "התקרבות"

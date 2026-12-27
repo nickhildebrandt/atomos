@@ -92,7 +92,7 @@ mod tests {
             assert!(!all[index + 1..].contains(message), "{message:?} twice");
         }
         // The panels' 33 and Appearance's 3, then the pages' 20, 11, 6,
-        // 13, 2, 13, 2, 8, 10 and 3.
-        assert_eq!(all.len(), 124);
+        // 11, 2, 13, 2, 8, 10 and 3.
+        assert_eq!(all.len(), 122);
     }
 }

@@ -501,18 +501,6 @@ msgstr "%u van %u"
 msgid "A_bout Text Editor"
 msgstr "_Over Tekstbewerker"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Ongeveer %u jaar geleden"
-msgstr[1] "Ongeveer %u jaar geleden"
-
-msgid "About a year ago"
-msgstr "Ongeveer een jaar geleden"
-
-msgid "An hour ago"
-msgstr "Een uur geleden"
-
 msgid "Clear File History?"
 msgstr "Bestandsgeschiedenis wissen?"
 
@@ -555,9 +543,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Zojuist"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -663,9 +648,6 @@ msgstr "Er zijn nog niet opgeslagen documenten"
 msgid "This action cannot be undone"
 msgstr "Deze actie kan niet ongedaan gemaakt worden"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -677,9 +659,6 @@ msgstr "Tekstbestanden bekijken en bewerken"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Gisteren"
 
 msgid "Zoom In"
 msgstr "Inzoomen"

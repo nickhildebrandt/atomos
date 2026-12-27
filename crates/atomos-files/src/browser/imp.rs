@@ -2,7 +2,7 @@
 
 //! The browser's subclass.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicBool;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_files_model::location::Location;
+use atomos_system_clock::SystemClock;
 
 use super::State;
 use crate::item::Item;
@@ -92,6 +93,9 @@ pub struct Browser {
     pub(super) monitor: RefCell<Option<gio::FileMonitor>>,
     /// A reading again the monitor asked for, not yet begun.
     pub(super) pending: RefCell<Option<glib::SourceId>>,
+    /// The clock its items' dates are written by, given once by
+    /// [`super::Browser::new`].
+    pub(super) clock: OnceCell<SystemClock>,
 }
 
 impl Default for Browser {
@@ -128,6 +132,7 @@ impl Default for Browser {
             cancel: RefCell::new(Arc::new(AtomicBool::new(false))),
             generation: Cell::new(0),
             monitor: RefCell::default(),
+            clock: OnceCell::new(),
             pending: RefCell::default(),
         }
     }

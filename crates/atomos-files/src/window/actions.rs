@@ -295,13 +295,13 @@ pub(super) fn enabled(window: &Window) {
     window.action_set_enabled("win.restore-version", some && back_to);
     window.action_set_enabled("win.current-folder", in_version);
     let banner = &window.imp().version_banner;
-    if let Some(present) = &version {
-        banner.set_title(&filled(
-            messages::AS_IT_WAS,
-            &[&crate::versions_dialog::day_and_time(
-                present.moment.seconds(),
-            )],
-        ));
+    if let Some((present, clock)) = version.as_ref().zip(browser.clock()) {
+        let kept = crate::format::kept(
+            present.moment.seconds(),
+            &present.moment.to_string(),
+            &clock,
+        );
+        banner.set_title(&filled(messages::AS_IT_WAS, &[&kept]));
     }
     banner.set_revealed(in_version);
     window.action_set_enabled("win.restore", some && in_trash);

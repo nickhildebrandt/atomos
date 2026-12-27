@@ -29,6 +29,7 @@ use atomos_files_model::order::{self, Sorted};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash::Trash;
+use atomos_system_clock::SystemClock;
 
 use crate::item::Item;
 use crate::messages::{self, said, translated};
@@ -80,12 +81,20 @@ type Read = (PathBuf, Entry, String, String);
 type Unread = String;
 
 impl Browser {
-    /// A browser of `home`'s files, showing nothing yet.
+    /// A browser of `home`'s files, showing nothing yet, its dates
+    /// written by `clock`.
     #[must_use]
-    pub fn new(home: &Path) -> Self {
+    pub fn new(home: &Path, clock: &SystemClock) -> Self {
         let browser: Self = glib::Object::new();
         browser.imp().home.replace(home.to_path_buf());
+        let _ = browser.imp().clock.set(clock.clone());
         browser
+    }
+
+    /// The clock its dates are written by: the machine's, or a test's.
+    #[must_use]
+    pub fn clock(&self) -> Option<SystemClock> {
+        self.imp().clock.get().cloned()
     }
 
     /// Gives the filter and the sort over the items their functions.
@@ -400,10 +409,11 @@ impl Browser {
     /// `first` batch.
     fn listed(&self, read: &[(Read, bool)], first: bool) {
         let imp = self.imp();
+        let Some(clock) = self.clock() else { return };
         let items: Vec<Item> = read
             .iter()
             .map(|((path, entry, content_type, location), starred)| {
-                let item = Item::new(path, entry, content_type, location);
+                let item = Item::new(path, entry, content_type, location, &clock);
                 item.set_starred(*starred);
                 item
             })

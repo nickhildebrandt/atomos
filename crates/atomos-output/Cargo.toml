@@ -22,6 +22,9 @@ atomos-catalogue = { workspace = true }
 # A timeline that could not be written on, said with the cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the
 # CI's driver among them -- shows its work while atomos-syscall does not
@@ -32,6 +35,9 @@ atomos-syscall-process = { workspace = true }
 # laid out and coloured, and every text measured by the one width table
 # (archreview R26-9).
 atomos-terminal-text = { workspace = true }
+# A duration as a person reads it, by the desktop's and the command line's
+# one writer of a span (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The one envelope of every `--json` answer (roadmap M3.19): its findings
 # and its result written as JSON, a failure to write it returned.
 serde = { features = ["derive"], workspace = true }

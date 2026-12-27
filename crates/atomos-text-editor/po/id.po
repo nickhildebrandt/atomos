@@ -495,17 +495,6 @@ msgstr "%u dari %u"
 msgid "A_bout Text Editor"
 msgstr "Tent_ang Penyunting Teks"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Sekitar %u tahun yang lalu"
-
-msgid "About a year ago"
-msgstr "Sekitar setahun lalu"
-
-msgid "An hour ago"
-msgstr "Satu jam yang lalu"
-
 msgid "Clear File History?"
 msgstr "Hapus Riwayat Berkas?"
 
@@ -548,9 +537,6 @@ msgstr ""
 
 msgid "Highlighting is off for this large document"
 msgstr ""
-
-msgid "Just now"
-msgstr "Baru saja"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -656,9 +642,6 @@ msgstr "Ada dokumen yang belum disimpan"
 msgid "This action cannot be undone"
 msgstr "Tindakan ini tidak dapat dibatalkan"
 
-msgid "Today"
-msgstr ""
-
 msgid "Unix/Linux (LF)"
 msgstr "Unix/Linux (LF)"
 
@@ -670,9 +653,6 @@ msgstr "Melihat dan menyunting berkas teks"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Kemarin"
 
 msgid "Zoom In"
 msgstr "Perbesar"

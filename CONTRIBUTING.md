@@ -287,9 +287,10 @@ PAM):
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
-  crate; and the locale's radix, digit group separator and first weekday,
-  read as GNOME reads them with `nl_langinfo` -- `RADIXCHAR`, `THOUSEP`,
-  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` -- in place of six
+  crate; and the locale's radix, digit group separator, first weekday and
+  digits, read as GNOME and GLib read them with `nl_langinfo` --
+  `RADIXCHAR`, `THOUSEP`, `_NL_TIME_WEEK_1STDAY`, `_NL_TIME_FIRST_WEEKDAY`
+  and `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB` -- in place of six
   scrapings of other programs' texts ([decision
   0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)):
   one reading, `newlocale(3)` into an object of its own, `nl_langinfo_l(3)`
@@ -298,7 +299,11 @@ PAM):
   `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY` (2026-12-22, D-20261222-2056-13,
   item 14.2 (a)), and beside it `newlocale(3)`, `nl_langinfo_l(3)`,
   `freelocale(3)` and the week's first day, `_NL_TIME_WEEK_1STDAY`, and
-  nothing else (2026-12-24, D-20261224-0545-3): one safe type owns the
+  nothing else (2026-12-24, D-20261224-0545-3); the ten digits,
+  `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB`, each copied to its
+  zero byte and taken only as one character of UTF-8, by the coordinator's
+  ruling of 2026-12-27 under that grant and D-20261227-1526-33 (decision
+  0331): one safe type owns the
   locale object, made by `newlocale` and freed on its drop; no
   `setlocale(3)` and no `uselocale(3)` anywhere; and a test reads two
   languages from two threads at once. Each binding function makes one call, and each
@@ -1688,7 +1693,7 @@ can test.
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in, written, a language's plural rule evaluated, and the one lookup of a message a shared library is handed |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -1759,7 +1764,7 @@ can test.
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
+| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), the locale's radix, digit group separator, first weekday and digits read by nl_langinfo_l(3), behind a safe interface, and which locale a category is in, as POSIX orders the environment's variables |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
@@ -1820,6 +1825,7 @@ can test.
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
 | `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
+| `atomos-time-notation` | atomos's one writer of times for a person, the desktop's and the command line's, on no GTK and no GLib: the time of day by gnome-desktop's sixteen translatable layouts on either clock, a date and a moment's age by one scheme -- the time today, "Yesterday", the weekday within the week, then the date, its year where it is not this year --, and a duration, its running face and its span in words, each in the crate's own message domain (roadmap M22.352) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3404,7 +3410,10 @@ inherited from the workspace, each by the crate it is:
   and `atomos-dbus`, the one client of the manager writing and reading the
   message GDBus carries (decision 0150, amended 2026-12-23);
   where it watches the machine's clocks, on `atomos-system-clock`, the
-  desktop's one watch of them (decision 0331); an
+  desktop's one watch of them (decision 0331); where it writes a time of
+  day, a date, an age or a duration, on `atomos-time-notation`, the
+  desktop's one writer of them, which the kit's `calendar` reads in the
+  person's words (roadmap M22.352); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -12235,7 +12244,9 @@ and the fifth narrowed to dpkg when apt left:
    `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
    `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
-   0331); OS the owner's of 2026-12-22, decision 0261; MC the owner's of
+   0331), and to the items `_NL_CTYPE_OUTDIGIT0_MB` to
+   `_NL_CTYPE_OUTDIGIT9_MB` by the coordinator's ruling of 2026-12-27 under
+   it and D-20261227-1526-33; OS the owner's of 2026-12-22, decision 0261; MC the owner's of
    2026-12-26 under his rule for C libraries, in the coordinator's ruling,
    decision 0399).
 2. **Withdrawn 2026-12-20** with the live installer image (reconciliation

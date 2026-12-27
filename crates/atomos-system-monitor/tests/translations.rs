@@ -92,6 +92,11 @@ fn a_command_s_label_ends_in_no_ellipsis_in_any_language() {
     assert_eq!(catalogues().ellipsized_commands(), Vec::<String>::new());
 }
 
+#[test]
+fn every_catalogue_s_plural_rule_chooses_one_of_its_forms() {
+    assert_eq!(catalogues().unreadable_plural_rules(), Vec::<String>::new());
+}
+
 /// The crate's `po/` directory, read against the template its sources make
 /// once, before any test reads it -- and under blessing written then.
 fn catalogues() -> &'static Catalogues {

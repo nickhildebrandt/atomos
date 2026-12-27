@@ -74,7 +74,6 @@ shortcut window	Quit	new in the port: the shortcuts dialog row for Ctrl+Q, which
 	The printing system gave no reason	new in the port: the body of the alert of a failed print where GTK gave no reason, which upstream only logged
 	The session could not be saved	new in the port: the alert of a session the program could not write at quit, which upstream only logged
 	The unsaved changes of “%s” could not be kept: %s	new in the port: the banner and the quit alert of a draft the program could not write, which upstream only logged
-	Today	new in the port: the age of a recent document used earlier the same day, which upstream called "Yesterday"
 	_Trim Trailing Whitespace	new in the port: the view's context menu item that trims the blanks lines end in (roadmap M12.22)
 	the list of drafts is full; save or discard other unsaved documents	new in the port: why the quit alert says a draft was not kept, the session's list of drafts being full, which upstream only logged
 	“%s” could be read only in part and is gone: this is the part that was read	new in the port: the banner over a remnant, the part a read in part took in, its draft and its file gone since (roadmap M12.96)

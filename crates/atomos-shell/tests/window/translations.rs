@@ -78,14 +78,18 @@ fn the_shell_in_german() {
         assert!(shown.contains(&text.to_owned()), "{text:?} in {shown:?}");
     }
     dialog.destroy();
-    // The clock in German's format: the day before the month.
+    // The clock in German's format and words: the day before the month.
     let clock = clock();
-    clock.set_format(atomos_shell_model::clock::Format {
+    clock.set_format(atomos_time_notation::clock::Format {
         date: true,
         weekday: true,
-        ..atomos_shell_model::clock::Format::default()
+        ..atomos_time_notation::clock::Format::default()
     });
-    assert!(clock.text().starts_with("Tue, 5. Mar"), "{}", clock.text());
+    assert!(
+        clock.text().starts_with("Di, 5. M\u{e4}r"),
+        "{}",
+        clock.text()
+    );
     let (panel, _, _) = panel(&crate::state().0);
     let menu = opened(&panel);
     let window = menu_window(&menu);
