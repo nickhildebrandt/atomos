@@ -358,9 +358,12 @@ fn run_where_zfs_is(
 /// The tests of `atomos-zfs`'s own, run as root on the machine reached
 /// through `port` by `root`'s key, where `/dev/zfs` is and the pool is
 /// imported: each precondition of its binding (CONTRIBUTING §3, ZF-1 to
-/// ZF-10) -- the half of ZF-2's, ZF-9's and ZF-10's oracles a host without
-/// ZFS never sees, a library and an init after the lock had where ZFS
-/// opens -- and the opening held to the module's release; then its tests on
+/// ZF-12) -- the half of ZF-2's, ZF-9's, ZF-10's and ZF-12's oracles a host
+/// without ZFS never sees, a library, an init after the lock and a hold's
+/// cleanup descriptor had where ZFS opens -- the opening held to the
+/// module's release, and its calls of snapshots, bookmarks, holds, sends,
+/// receives, delegation and members on pools of files of each test's own
+/// (its tests' `pools_of_files`, REQ-ZFS-13 to REQ-ZFS-18); then its tests on
 /// pools of their own (`tests/pooled.rs`, roadmap M0.358), on the disks of
 /// [`scratch_disks`]: every call and every refusal of OpenZFS's held to
 /// what the image's own OpenZFS answers, of the build the binding is of,
@@ -384,6 +387,15 @@ fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
         "raw::tests::a_library_is_had_only_where_zfs_opens_and_no_handle_is_copied",
         "raw::tests::an_init_waits_for_the_features_table_s_lock",
         "tests::the_libraries_open_only_beside_a_module_and_libraries_of_the_pin",
+        "raw::tests::a_cleanup_descriptor_is_had_only_where_zfs_opens_and_never_copied",
+        "tests::pools_of_files::a_raw_incremental_from_a_bookmark_is_received_and_its_key_stays_unloaded",
+        "tests::pools_of_files::a_held_snapshot_is_not_destroyed_until_its_hold_is_let_go",
+        "tests::pools_of_files::a_receive_over_a_changed_copy_is_refused_and_rolls_nothing_back",
+        "tests::pools_of_files::a_stream_cut_short_is_kept_only_on_the_inter_site_path_and_resumed_from_its_token",
+        "tests::pools_of_files::a_grant_is_set_and_read_back_as_it_was_meant",
+        "tests::pools_of_files::a_reservation_beyond_a_pool_s_room_is_refused_for_room_and_asked_once_more_only",
+        "tests::pools_of_files::a_member_is_attached_taken_offline_brought_back_detached_and_replaced",
+        "tests::pools_of_files::a_device_in_use_is_refused_before_it_is_attached_and_left_as_it_was",
     ] {
         assert!(
             said.contains(&format!("test {held} ... ok")),

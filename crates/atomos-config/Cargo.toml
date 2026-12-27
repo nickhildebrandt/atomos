@@ -120,6 +120,10 @@ atomos-vault = { workspace = true }
 # a file out from and reads every edit back with, so that the editor and
 # `validate` read a file alike (decisions 0101 and 0126).
 atomos-yaml = { workspace = true }
+# The permissions ZFS delegates, as one typed set (roadmap M10.24, M19.57):
+# the backup's accounts' sets are written once as that type, a leaf of
+# the binding's that links nothing.
+atomos-zfs-model = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }

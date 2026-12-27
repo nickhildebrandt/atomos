@@ -503,7 +503,7 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
         "{none}"
     );
     // Its properties: room read, a reservation larger than the pool has
-    // room for refused, a user's property set.
+    // room for refused for room, a user's property set.
     let room = zfs
         .dataset(&pool)
         .expect("the root")
@@ -513,8 +513,9 @@ fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
     let opened = zfs.dataset(&plain).expect("opened");
     let large = told(opened.set("reservation", "1P"));
     assert!(
-        large.starts_with(&format!("setting reservation of {plain} to 1P: "))
-            && large.ends_with("size is greater than available space (EZFS_PROPSPACE)"),
+        large.starts_with(&format!(
+            "setting reservation of {plain} to 1P: the pool has not the room for it ("
+        )) && large.ends_with("size is greater than available space, EZFS_PROPSPACE)"),
         "{large}"
     );
     opened.set("atomos:kept", "yes").expect("set");

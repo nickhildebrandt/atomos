@@ -772,6 +772,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-vault",
  "atomos-yaml",
+ "atomos-zfs-model",
  "hex",
  "indoc",
  "proc-macro2",
@@ -3890,6 +3891,7 @@ name = "atomos-zfs"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-pools-model",
  "atomos-syscall",
  "atomos-sysroot",
  "atomos-testkit",

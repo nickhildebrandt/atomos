@@ -37,14 +37,17 @@
 //!   `nvlist_free` when dropped, and never handed to a call that takes it
 //!   over -- none of the calls declared here does.
 //! - **ZF-5** A list the library answers is packed into bytes before the
-//!   next call on its handle: one it keeps (`zpool_get_config`) is
-//!   borrowed and never freed; one it hands over
-//!   (`zpool_search_import`, `zpool_get_history`) is
-//!   freed once, by `nvlist_free`, after it is packed.
+//!   next call on its handle: one it keeps (`zpool_get_config`,
+//!   `zfs_get_user_props`) is borrowed and never freed; one it hands over
+//!   (`zpool_search_import`, `zpool_get_history`, `zfs_get_fsacl`,
+//!   `zfs_send_resume_token_to_nvlist`, and the answers and failures of
+//!   the `lzc_*` calls) is freed once, by `nvlist_free`, after it is
+//!   packed.
 //! - **ZF-6** A buffer the library writes or reads is passed with its
 //!   length: a list packed by `nvlist_pack` into a buffer it allocates,
 //!   copied out of it by the size it said and the buffer freed once by
-//!   `free`, as libspl frees it; a
+//!   `free`, as libspl frees it; a pool's name `zpool_in_use` answers,
+//!   which `zfs_strdup` allocated, copied and freed once by `free`; a
 //!   property's text into an array of `ZFS_MAXPROPLEN` bytes, a key as a
 //!   slice whose length fits `uint_t`. A packed list's buffer needs no
 //!   alignment: libnvpair reads and writes XDR through libtirpc's memory
@@ -70,6 +73,15 @@
 //!   init writes libzfs's tables of properties too, which its calls read
 //!   without the lock: a second [`Library`] is opened on no other thread
 //!   while one is in use -- the program opens one, once.
+//! - **ZF-11** A function the library calls back is handed, as its data,
+//!   a pointer to a value the calling function owns, lends to nothing else
+//!   while the call runs and outlives it; the callback reads it as that
+//!   type alone, and closes the handle it is handed once.
+//! - **ZF-12** A file descriptor handed to the library is open for the
+//!   whole call: it is borrowed (`BorrowedFd`) from its owner for it, and
+//!   the library neither closes nor keeps it -- but a hold's cleanup
+//!   descriptor, which the kernel watches until it is closed, and which a
+//!   [`Cleanup`] owns and closes once.
 //!
 //! # Held
 //!
@@ -109,6 +121,7 @@ pub(crate) mod ffi;
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::marker::PhantomData;
+use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::ptr::NonNull;
 use std::sync::{Mutex, PoisonError};
 
@@ -648,13 +661,14 @@ impl Library {
 pub(crate) struct DatasetHandle<'a>(NonNull<ffi::zfs_handle_t>, PhantomData<&'a Library>);
 
 impl<'a> DatasetHandle<'a> {
-    /// The filesystem `name` opened, `zfs_open()`; none where there is no
-    /// such filesystem.
-    pub(crate) fn open(library: &'a Library, name: &CStr) -> Option<Self> {
-        let types = c_int::try_from(ffi::ZFS_TYPE_FILESYSTEM).unwrap_or(1);
-        // SAFETY: ZF-1, ZF-2, ZF-3: a live library, a C string, and a type
+    /// The dataset `name` of one of the kinds `kinds` -- a bitwise or of
+    /// `zfs_type_t`'s -- opened, `zfs_open()`; none where there is no such
+    /// dataset.
+    pub(crate) fn open(library: &'a Library, name: &CStr, kinds: ffi::zfs_type_t) -> Option<Self> {
+        let kinds = c_int::try_from(kinds).unwrap_or(0);
+        // SAFETY: ZF-1, ZF-2, ZF-3: a live library, a C string, and types
         // of the generated enumeration.
-        let handle = unsafe { ffi::zfs_open(library.as_ptr(), name.as_ptr(), types) };
+        let handle = unsafe { ffi::zfs_open(library.as_ptr(), name.as_ptr(), kinds) };
         NonNull::new(handle).map(|handle| Self(handle, PhantomData))
     }
 
@@ -690,6 +704,114 @@ impl<'a> DatasetHandle<'a> {
         };
         (error == 0).then(|| copied(text.as_ptr()))
     }
+
+    /// The dataset's user properties, `zfs_get_user_props()`, packed.
+    pub(crate) fn user_properties(&self) -> Result<Vec<u8>, c_int> {
+        // SAFETY: ZF-1, ZF-2: a live dataset; the answer is the handle's
+        // own (ZF-5).
+        let list = unsafe { ffi::zfs_get_user_props(self.as_ptr()) };
+        NonNull::new(list).map_or(Err(-1), |list| packed(list.as_ptr()))
+    }
+
+    /// The property `property` as a number, `zfs_prop_get_int()`.
+    pub(crate) fn number(&self, property: ffi::zfs_prop_t) -> u64 {
+        // SAFETY: ZF-1, ZF-2: a live dataset and a property of the
+        // generated enumeration.
+        unsafe { ffi::zfs_prop_get_int(self.as_ptr(), property) }
+    }
+
+    /// Its name, `zfs_get_name()`.
+    pub(crate) fn name(&self) -> String {
+        // SAFETY: ZF-1, ZF-2: a live dataset; the answer is the handle's
+        // own NUL-terminated buffer (ZF-3), copied at once.
+        let name = unsafe { ffi::zfs_get_name(self.as_ptr()) };
+        copied(name)
+    }
+
+    /// Its snapshots, each as [`each_snapshot`] reads it,
+    /// `zfs_iter_snapshots_v2()`; the library's error where the listing
+    /// failed.
+    pub(crate) fn snapshots(&self) -> Result<Vec<Listed>, c_int> {
+        let mut listed: Vec<Listed> = Vec::new();
+        // SAFETY: ZF-1, ZF-2, ZF-11: a live dataset, the callback of the
+        // generated type, and as its data the local `listed`, which nothing
+        // else borrows until the call has returned; every transaction group
+        // (noughts).
+        let error = unsafe {
+            ffi::zfs_iter_snapshots_v2(
+                self.as_ptr(),
+                0,
+                Some(each_snapshot),
+                (&raw mut listed).cast::<c_void>(),
+                0,
+                0,
+            )
+        };
+        (error == 0).then_some(listed).ok_or(error)
+    }
+
+    /// The grants `grants` added to the dataset's delegation,
+    /// `zfs_set_fsacl()`.
+    pub(crate) fn allow(&self, grants: &List) -> c_int {
+        // SAFETY: ZF-1, ZF-2, ZF-4: a live dataset, adding (`B_FALSE`, not
+        // taking away), and a list the call only reads.
+        unsafe { ffi::zfs_set_fsacl(self.as_ptr(), ffi::B_FALSE, grants.as_ptr()) }
+    }
+
+    /// The dataset's delegation and its ancestors', `zfs_get_fsacl()`,
+    /// packed.
+    pub(crate) fn granted(&self) -> Result<Vec<u8>, c_int> {
+        let mut list: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-2, ZF-8: a live dataset; the list written to a
+        // local and handed over (ZF-5).
+        let error = unsafe { ffi::zfs_get_fsacl(self.as_ptr(), &raw mut list) };
+        answer(error, list)
+    }
+}
+
+/// A snapshot as a listing reads it of the handle it is handed: its name,
+/// its GUID, the transaction group it was taken in, when, and its user
+/// properties.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Listed {
+    /// Its name, `<dataset>@<short>`.
+    pub(crate) name: String,
+    /// Its GUID.
+    pub(crate) guid: u64,
+    /// The transaction group it was taken in.
+    pub(crate) createtxg: u64,
+    /// When, in seconds since the epoch.
+    pub(crate) creation: u64,
+    /// Its user properties, `zfs_get_user_props()`, packed; empty where
+    /// the library answered none, which no reader takes for a list.
+    pub(crate) properties: Vec<u8>,
+}
+
+/// What `zfs_iter_snapshots_v2()` calls for each snapshot: its handle read
+/// into the listing `data` lends, then closed. Always nought: the listing
+/// goes on.
+// SAFETY: ZF-11: called by `zfs_iter_snapshots_v2()` alone, with `data` the
+// listing `DatasetHandle::snapshots` lends for the call, and a handle the
+// library hands over, closed here once.
+unsafe extern "C" fn each_snapshot(handle: *mut ffi::zfs_handle_t, data: *mut c_void) -> c_int {
+    let Some(handle) = NonNull::new(handle) else {
+        return 0;
+    };
+    // The handle is the callback's to close (`zfs_iter_snapshots`,
+    // `libzfs_iter.c`): owned here, closed once when dropped (ZF-2).
+    let handle: DatasetHandle<'_> = DatasetHandle(handle, PhantomData);
+    let snapshot = Listed {
+        name: handle.name(),
+        guid: handle.number(ffi::ZFS_PROP_GUID),
+        createtxg: handle.number(ffi::ZFS_PROP_CREATETXG),
+        creation: handle.number(ffi::ZFS_PROP_CREATION),
+        properties: handle.user_properties().unwrap_or_default(),
+    };
+    // SAFETY: ZF-11: `data` is the `Vec<Listed>` the listing lends for the
+    // call, alive and borrowed by nothing else while it runs.
+    let listed = unsafe { &mut *data.cast::<Vec<Listed>>() };
+    listed.push(snapshot);
+    0
 }
 
 impl Drop for DatasetHandle<'_> {
@@ -742,6 +864,353 @@ impl Library {
         // length, which the call copies and never writes; not a dry run.
         unsafe { ffi::lzc_load_key(name.as_ptr(), ffi::B_FALSE, key.as_ptr().cast_mut(), length) }
     }
+
+    /// The snapshots `snapshots` -- a list of their names, each a flag --
+    /// taken at one moment with the user properties `properties`,
+    /// `lzc_snapshot()`.
+    pub(crate) fn snapshot(&self, snapshots: &List, properties: &List) -> Answered {
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9: two lists the call only reads;
+        // its failures written to a local and handed over (ZF-5).
+        let code = unsafe {
+            ffi::lzc_snapshot(snapshots.as_ptr(), properties.as_ptr(), &raw mut failures)
+        };
+        Answered::of(code, failures)
+    }
+
+    /// The bookmarks `bookmarks` -- a list of each bookmark's name and its
+    /// snapshot's -- made, `lzc_bookmark()`.
+    pub(crate) fn bookmark(&self, bookmarks: &List) -> Answered {
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9: a list the call only reads; its
+        // failures written to a local and handed over (ZF-5).
+        let code = unsafe { ffi::lzc_bookmark(bookmarks.as_ptr(), &raw mut failures) };
+        Answered::of(code, failures)
+    }
+
+    /// The bookmarks of the dataset `dataset`, with the properties `asked`
+    /// names, `lzc_get_bookmarks()`, packed.
+    pub(crate) fn bookmarks(&self, dataset: &CStr, asked: &List) -> Result<Vec<u8>, c_int> {
+        let mut list: *mut ffi::nvlist_t = std::ptr::null_mut();
+        let (named, asked) = (dataset.as_ptr(), asked.as_ptr());
+        // SAFETY: ZF-1, ZF-3, ZF-4, ZF-8, ZF-9: a C string and a list the
+        // call only reads; the answer written to a local and handed over
+        // (ZF-5).
+        let error = unsafe { ffi::lzc_get_bookmarks(named, asked, &raw mut list) };
+        answer(error, list)
+    }
+
+    /// The bookmarks `bookmarks` -- a list of their names, each a flag --
+    /// destroyed, `lzc_destroy_bookmarks()`.
+    pub(crate) fn destroy_bookmarks(&self, bookmarks: &List) -> Answered {
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9: a list the call only reads; its
+        // failures written to a local and handed over (ZF-5).
+        let code = unsafe { ffi::lzc_destroy_bookmarks(bookmarks.as_ptr(), &raw mut failures) };
+        Answered::of(code, failures)
+    }
+
+    /// The holds `holds` -- a list of each snapshot's name and its tag --
+    /// put, `lzc_hold()`: lasting, or while `cleanup` is open.
+    pub(crate) fn hold(&self, holds: &List, cleanup: Option<&Cleanup>) -> Answered {
+        let cleanup = cleanup.map_or(-1, |cleanup| cleanup.0.as_raw_fd());
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9, ZF-12: a list the call only reads,
+        // and a cleanup descriptor of `/dev/zfs` a `Cleanup` owns, or none
+        // (-1); its failures written to a local and handed over (ZF-5).
+        let code = unsafe { ffi::lzc_hold(holds.as_ptr(), cleanup, &raw mut failures) };
+        Answered::of(code, failures)
+    }
+
+    /// The holds `holds` -- a list of each snapshot's name and a list of
+    /// its tags -- let go, `lzc_release()`.
+    pub(crate) fn release(&self, holds: &List) -> Answered {
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9: a list the call only reads; its
+        // failures written to a local and handed over (ZF-5).
+        let code = unsafe { ffi::lzc_release(holds.as_ptr(), &raw mut failures) };
+        Answered::of(code, failures)
+    }
+
+    /// The holds of the snapshot `snapshot`, `lzc_get_holds()`, packed.
+    pub(crate) fn holds(&self, snapshot: &CStr) -> Result<Vec<u8>, c_int> {
+        let mut list: *mut ffi::nvlist_t = std::ptr::null_mut();
+        // SAFETY: ZF-1, ZF-3, ZF-8, ZF-9: a C string; the answer written to
+        // a local and handed over (ZF-5).
+        let error = unsafe { ffi::lzc_get_holds(snapshot.as_ptr(), &raw mut list) };
+        answer(error, list)
+    }
+
+    /// The snapshot `snapshot` sent raw into `to`, whole or from `from`,
+    /// `lzc_send()` of [`SENT`]; its error number.
+    pub(crate) fn send(&self, snapshot: &CStr, from: Option<&CStr>, to: BorrowedFd<'_>) -> c_int {
+        let from = from.map_or(std::ptr::null(), CStr::as_ptr);
+        // SAFETY: ZF-1, ZF-3, ZF-9, ZF-12: C strings, or none for a whole
+        // send (null), and a descriptor open for the call.
+        unsafe { ffi::lzc_send(snapshot.as_ptr(), from, to.as_raw_fd(), SENT) }
+    }
+
+    /// The raw send of `snapshot`, whole or from `from`, resumed at the
+    /// object `object` and its offset `offset` into `to`,
+    /// `lzc_send_resume()` of [`SENT`]; its error number.
+    pub(crate) fn send_resumed(
+        &self,
+        snapshot: &CStr,
+        from: Option<&CStr>,
+        to: BorrowedFd<'_>,
+        object: u64,
+        offset: u64,
+    ) -> c_int {
+        let from = from.map_or(std::ptr::null(), CStr::as_ptr);
+        // SAFETY: ZF-1, ZF-3, ZF-9, ZF-12: C strings, or none for a whole
+        // send (null), and a descriptor open for the call.
+        unsafe {
+            ffi::lzc_send_resume(
+                snapshot.as_ptr(),
+                from,
+                to.as_raw_fd(),
+                SENT,
+                object,
+                offset,
+            )
+        }
+    }
+
+    /// The stream read from `from` received as the snapshot `snapshot`,
+    /// with the received properties `properties`, a clone of `origin` where
+    /// it is one, `lzc_receive()`: never forced; `raw` set, which picks the
+    /// newer receive (`ZFS_IOC_RECV_NEW`) that takes received properties
+    /// and holds no stream to being raw -- its records say what it is; its
+    /// error number.
+    pub(crate) fn receive(
+        &self,
+        snapshot: &CStr,
+        properties: &List,
+        origin: Option<&CStr>,
+        from: BorrowedFd<'_>,
+    ) -> c_int {
+        let origin = origin.map_or(std::ptr::null(), CStr::as_ptr);
+        // SAFETY: ZF-1, ZF-3, ZF-4, ZF-9, ZF-12: C strings, or no origin
+        // (null), a list the call only reads, never forced (`B_FALSE`), and
+        // a descriptor open for the call.
+        unsafe {
+            ffi::lzc_receive(
+                snapshot.as_ptr(),
+                properties.as_ptr(),
+                origin,
+                ffi::B_FALSE,
+                ffi::B_TRUE,
+                from.as_raw_fd(),
+            )
+        }
+    }
+
+    /// As [`Library::receive`], keeping what was received of a stream cut
+    /// short for a resume, `lzc_receive_resumable()`.
+    pub(crate) fn receive_resumable(
+        &self,
+        snapshot: &CStr,
+        properties: &List,
+        from: BorrowedFd<'_>,
+    ) -> c_int {
+        // SAFETY: ZF-1, ZF-3, ZF-4, ZF-9, ZF-12: a C string, no origin
+        // (null), a list the call only reads, never forced (`B_FALSE`), and
+        // a descriptor open for the call.
+        unsafe {
+            ffi::lzc_receive_resumable(
+                snapshot.as_ptr(),
+                properties.as_ptr(),
+                std::ptr::null(),
+                ffi::B_FALSE,
+                ffi::B_TRUE,
+                from.as_raw_fd(),
+            )
+        }
+    }
+
+    /// The snapshots `snapshots` -- a list of their names, each a flag --
+    /// destroyed, not deferred, `lzc_destroy_snaps()`.
+    pub(crate) fn destroy_snapshots(&self, snapshots: &List) -> Answered {
+        let mut failures: *mut ffi::nvlist_t = std::ptr::null_mut();
+        let named = snapshots.as_ptr();
+        // SAFETY: ZF-1, ZF-4, ZF-8, ZF-9: a list the call only reads, not
+        // deferred (`B_FALSE`); its failures written to a local and handed
+        // over (ZF-5).
+        let code = unsafe { ffi::lzc_destroy_snaps(named, ffi::B_FALSE, &raw mut failures) };
+        Answered::of(code, failures)
+    }
+
+    /// The dataset `from` renamed `to`, `lzc_rename()`; its error number.
+    pub(crate) fn rename(&self, from: &CStr, to: &CStr) -> c_int {
+        // SAFETY: ZF-1, ZF-3, ZF-9: two C strings.
+        unsafe { ffi::lzc_rename(from.as_ptr(), to.as_ptr()) }
+    }
+
+    /// The pool `pool`'s open transaction group synced, forced as
+    /// `arguments` says, `lzc_sync()`; its error number.
+    pub(crate) fn sync(&self, pool: &CStr, arguments: &List) -> c_int {
+        // SAFETY: ZF-1, ZF-3, ZF-4, ZF-9: a C string and a list the call
+        // only reads; nothing is answered (null).
+        unsafe { ffi::lzc_sync(pool.as_ptr(), arguments.as_ptr(), std::ptr::null_mut()) }
+    }
+}
+
+/// The flags of every send: raw (`LZC_SEND_FLAG_RAW`), so that an
+/// encrypted dataset is sent as it lies on disk, still encrypted -- and,
+/// as raw implies, with large blocks and compressed records
+/// (`setup_featureflags()`, `module/zfs/dmu_send.c`). No other value is
+/// ever handed: no send decrypts.
+const SENT: ffi::lzc_send_flags = ffi::LZC_SEND_FLAG_RAW;
+
+/// What a batch call answered: its error number, and its failures by name,
+/// packed, where it answered a list of them.
+#[derive(Debug)]
+pub(crate) struct Answered {
+    /// Its error number.
+    pub(crate) code: c_int,
+    /// Its failures, packed.
+    pub(crate) failures: Option<Vec<u8>>,
+}
+
+impl Answered {
+    /// The answer of a call that returned `code` and wrote `failures`,
+    /// which is handed over.
+    fn of(code: c_int, failures: *mut ffi::nvlist_t) -> Self {
+        Self {
+            code,
+            failures: NonNull::new(failures).and_then(|list| taken(list).ok()),
+        }
+    }
+}
+
+/// The answer `list` of a call that returned `error`, handed over: packed
+/// where it succeeded; its error -- or -1 where it gave no list -- where
+/// it did not, the list freed all the same.
+fn answer(error: c_int, list: *mut ffi::nvlist_t) -> Result<Vec<u8>, c_int> {
+    match NonNull::new(list) {
+        Some(list) if error == 0 => taken(list),
+        Some(list) => {
+            taken(list)?;
+            Err(error)
+        }
+        None if error == 0 => Err(-1),
+        None => Err(error),
+    }
+}
+
+/// A hold's cleanup descriptor: `/dev/zfs` opened for the holds put with
+/// it, which the kernel lets go the moment it is closed -- when this is
+/// dropped, or the process ends however it ends -- and, after a machine
+/// stopped uncleanly, when the pool is next imported (`lzc_hold()`,
+/// `<libzfs_core.h>`).
+#[derive(Debug)]
+pub(crate) struct Cleanup(OwnedFd);
+
+impl Cleanup {
+    /// `/dev/zfs` opened for reading and writing, closed on `exec`.
+    pub(crate) fn open() -> Result<Self, std::io::Error> {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open("/dev/zfs")?;
+        Ok(Self(file.into()))
+    }
+}
+
+impl Library {
+    /// The list a resume token is, `zfs_send_resume_token_to_nvlist()`,
+    /// packed; none where libzfs refuses the token.
+    pub(crate) fn resume_token(&self, token: &CStr) -> Option<Vec<u8>> {
+        // SAFETY: ZF-1, ZF-2, ZF-3: a live library and a C string whose
+        // header the safe layer held to its bounds; the answer handed over
+        // (ZF-5).
+        let list = unsafe { ffi::zfs_send_resume_token_to_nvlist(self.as_ptr(), token.as_ptr()) };
+        NonNull::new(list).and_then(|list| taken(list).ok())
+    }
+}
+
+impl Library {
+    /// The pool that holds the device open as `device` and the state it is
+    /// in, `zpool_in_use()`, which reads the device's labels: a member of
+    /// an exported pool, of an active one -- or one maybe active on another
+    /// machine -- or a spare or cache device of an imported pool; none
+    /// where no pool holds it, a destroyed pool's member among them; the
+    /// error number where its labels cannot be read.
+    pub(crate) fn in_use(
+        &self,
+        device: BorrowedFd<'_>,
+    ) -> Result<Option<(String, ffi::pool_state_t)>, c_int> {
+        let mut state: ffi::pool_state_t = ffi::POOL_STATE_UNINITIALIZED;
+        let mut name: *mut c_char = std::ptr::null_mut();
+        let mut held = ffi::B_FALSE;
+        let (library, descriptor) = (self.as_ptr(), device.as_raw_fd());
+        // SAFETY: ZF-1, ZF-2, ZF-8, ZF-12: a live library and a descriptor
+        // borrowed for the call; the state, the name and the answer written
+        // to locals.
+        let error = unsafe {
+            ffi::zpool_in_use(
+                library,
+                descriptor,
+                &raw mut state,
+                &raw mut name,
+                &raw mut held,
+            )
+        };
+        let named = copied(name);
+        // SAFETY: ZF-6: the name `zfs_strdup` allocated where a pool holds
+        // the device, freed once, here; still null where none does, which
+        // `free` leaves alone.
+        unsafe { ffi::free(name.cast()) };
+        (error == 0)
+            .then(|| (held != ffi::B_FALSE).then_some((named, state)))
+            .ok_or(error)
+    }
+}
+
+impl PoolHandle<'_> {
+    /// The device `new`, the only leaf of the tree `tree`, attached to the
+    /// member `member` -- a mirror's new member, or, `replacing`, its
+    /// replacement -- resilvered by healing, `zpool_vdev_attach()`.
+    pub(crate) fn attach(&self, member: &CStr, new: &CStr, tree: &List, replacing: bool) -> c_int {
+        // SAFETY: ZF-1, ZF-2, ZF-3, ZF-4: a live pool, two C strings and a
+        // list the call only reads; a healing resilver, not a rebuild
+        // (`B_FALSE`).
+        unsafe {
+            ffi::zpool_vdev_attach(
+                self.as_ptr(),
+                member.as_ptr(),
+                new.as_ptr(),
+                tree.as_ptr(),
+                c_int::from(replacing),
+                ffi::B_FALSE,
+            )
+        }
+    }
+
+    /// The member `member` detached from its mirror, `zpool_vdev_detach()`.
+    pub(crate) fn detach(&self, member: &CStr) -> c_int {
+        // SAFETY: ZF-1, ZF-2, ZF-3: a live pool and a C string.
+        unsafe { ffi::zpool_vdev_detach(self.as_ptr(), member.as_ptr()) }
+    }
+
+    /// The member `member` brought online, `zpool_vdev_online()`: its error
+    /// and the state it is in after.
+    pub(crate) fn online(&self, member: &CStr) -> (c_int, ffi::vdev_state_t) {
+        let mut state: ffi::vdev_state_t = ffi::VDEV_STATE_UNKNOWN;
+        let (pool, named) = (self.as_ptr(), member.as_ptr());
+        // SAFETY: ZF-1, ZF-2, ZF-3, ZF-8: a live pool, a C string, no flag
+        // (nought), and the state written to a local.
+        let error = unsafe { ffi::zpool_vdev_online(pool, named, 0, &raw mut state) };
+        (error, state)
+    }
+
+    /// The member `member` taken offline, until the pool is next imported
+    /// where `temporary`, `zpool_vdev_offline()`.
+    pub(crate) fn offline(&self, member: &CStr, temporary: bool) -> c_int {
+        let temporary = if temporary { ffi::B_TRUE } else { ffi::B_FALSE };
+        // SAFETY: ZF-1, ZF-2, ZF-3: a live pool, a C string and a flag.
+        unsafe { ffi::zpool_vdev_offline(self.as_ptr(), member.as_ptr(), temporary) }
+    }
 }
 
 #[cfg(test)]
@@ -752,8 +1221,8 @@ mod tests {
     use atomos_zfs_model::nvlist::{NvList, Value};
 
     use super::{
-        DatasetHandle, FEATURES, Library, List, PoolHandle, Unread, copied, ffi, history_answered,
-        packed, refreshed, taken,
+        Cleanup, DatasetHandle, FEATURES, Library, List, Listed, PoolHandle, Unread, answer,
+        copied, each_snapshot, ffi, history_answered, packed, refreshed, taken,
     };
 
     /// Requirement: §3, what C answers judged before it is used. Technique:
@@ -903,6 +1372,24 @@ mod tests {
         assert_eq!(history_answered(None, 5), Err(5));
     }
 
+    /// Requirement: §3, a list a call hands over -- `zfs_get_fsacl()`'s --
+    /// is freed once, also where the call failed. Technique: equivalence
+    /// partitioning of its answers: a list and no error, a list and an
+    /// error, no list and no error, no list and an error. Oracle:
+    /// specification (the list is the caller's to free, ZF-5; no list
+    /// with nought is an answer of none, -1).
+    ///
+    /// Verifies: ZF-5
+    #[test]
+    fn an_answer_handed_over_is_its_list_or_its_error_and_its_list_freed() {
+        let (bytes, list) = unpacked();
+        assert_eq!(answer(0, ManuallyDrop::new(list).0.as_ptr()), Ok(bytes));
+        let (_, list) = unpacked();
+        assert_eq!(answer(5, ManuallyDrop::new(list).0.as_ptr()), Err(5));
+        assert_eq!(answer(0, std::ptr::null_mut()), Err(-1));
+        assert_eq!(answer(5, std::ptr::null_mut()), Err(5));
+    }
+
     /// Requirement: §3, nothing is read through a pointer the library
     /// answers as null, and a list libnvpair cannot size is said by its
     /// error, never packed. Technique: boundary value, the null pointer.
@@ -916,6 +1403,46 @@ mod tests {
         assert_eq!(copied(c"zfs-2.4.5-1".as_ptr()), "zfs-2.4.5-1");
         // EINVAL, 22 in `<asm-generic/errno-base.h>`.
         assert_eq!(packed(std::ptr::null_mut()), Err(22));
+    }
+
+    /// The callback of a listing touches its data only for a handle the
+    /// library hands it: for none (null) it answers nought -- the listing
+    /// goes on -- and leaves the listing's own list as it was. Its reading
+    /// of a handle into that list is held where pools are, by the listings
+    /// of the tests on pools (`tests::pools_of_files`). Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Verifies: ZF-11
+    #[test]
+    fn a_listing_s_callback_leaves_its_data_alone_without_a_handle() {
+        let mut listed = vec![Listed {
+            name: "data@a".to_owned(),
+            guid: 1,
+            createtxg: 2,
+            creation: 3,
+            properties: Vec::new(),
+        }];
+        // SAFETY: ZF-11: the data is this local list, lent for the call.
+        let answered = unsafe {
+            each_snapshot(
+                std::ptr::null_mut(),
+                (&raw mut listed).cast::<std::ffi::c_void>(),
+            )
+        };
+        assert_eq!(answered, 0);
+        assert_eq!(listed.len(), 1);
+    }
+
+    /// A hold's cleanup descriptor is had only where `/dev/zfs` opens, and
+    /// is owned -- closed once, when dropped -- never copied: the test does
+    /// not compile where it is `Clone`. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// Verifies: ZF-12
+    #[test]
+    fn a_cleanup_descriptor_is_had_only_where_zfs_opens_and_never_copied() {
+        assert_eq!(Cleanup::open().is_ok(), zfs_opens());
+        <Cleanup as OneIfNotClone<_>>::named();
     }
 
     /// Requirement: §3, the features' table is never read while an init

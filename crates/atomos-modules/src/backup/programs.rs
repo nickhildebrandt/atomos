@@ -910,11 +910,11 @@ pub fn program(text: &str) -> String {
         .replace("@SNAPSHOT_ACCOUNT@", SNAPSHOT_ACCOUNT)
         .replace("@THIN_ACCOUNT@", THIN_ACCOUNT)
         .replace("@RESTORE_ACCOUNT@", RESTORE_ACCOUNT)
-        .replace("@SENDS@", SENDS)
-        .replace("@SNAPSHOTS@", SNAPSHOTS)
-        .replace("@RECEIVES@", RECEIVES)
-        .replace("@THINS@", THINS)
-        .replace("@RESTORES@", RESTORES)
+        .replace("@SENDS@", &SENDS.to_string())
+        .replace("@SNAPSHOTS@", &SNAPSHOTS.to_string())
+        .replace("@RECEIVES@", &RECEIVES.to_string())
+        .replace("@THINS@", &THINS.to_string())
+        .replace("@RESTORES@", &RESTORES.to_string())
 }
 
 #[cfg(test)]

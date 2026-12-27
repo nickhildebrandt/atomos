@@ -43,11 +43,48 @@ zfs_open
 zfs_close
 zfs_prop_set
 zfs_prop_get
+zfs_prop_get_int
+zfs_get_name
+# libzfs: a dataset's snapshots, listed by a callback, their user
+# properties, and a dataset's delegation.
+zfs_iter_snapshots_v2
+zfs_get_user_props
+zfs_set_fsacl
+zfs_get_fsacl
+# libzfs: a resume token read into its list.
+zfs_send_resume_token_to_nvlist
+# libzfs: a pool's members attached, replaced, detached, onlined and
+# offlined, and a device asked whether a pool holds it.
+zpool_vdev_attach
+zpool_vdev_detach
+zpool_vdev_online
+zpool_vdev_offline
+vdev_state
+zpool_in_use
+pool_state
 # libzfs_core: datasets, initialised by `libzfs_init` and ended by
 # `libzfs_fini`.
 lzc_exists
 lzc_create
 lzc_load_key
+# libzfs_core: snapshots, bookmarks and holds; raw sends and receives
+# without force; one snapshot or bookmark destroyed per call; a dataset
+# renamed; a pool's transaction groups synced.
+lzc_snapshot
+lzc_bookmark
+lzc_get_bookmarks
+lzc_destroy_bookmarks
+lzc_hold
+lzc_release
+lzc_get_holds
+lzc_send
+lzc_send_resume
+lzc_send_flags
+lzc_receive
+lzc_receive_resumable
+lzc_destroy_snaps
+lzc_rename
+lzc_sync
 # The enumerations an answer is read against: every libzfs error
 # (`zfs_error_t`, EZFS_*), every error of the kernel's own beyond errno
 # (`zfs_errno_t`, ZFS_ERR_*) and every error of the search for a pool on
@@ -62,3 +99,6 @@ zio_encrypt
 zfs_keyformat
 ZFS_IMPORT_NORMAL
 NV_ENCODE_XDR
+# How many transaction groups a free waits before its space is allocated
+# again (`<sys/txg.h>`).
+TXG_DEFER_SIZE

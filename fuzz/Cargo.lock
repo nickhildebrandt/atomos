@@ -419,6 +419,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-vault",
  "atomos-yaml",
+ "atomos-zfs-model",
  "hex",
  "serde",
  "serde_json",

@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A dataset, open (`zfs_handle_t`, `<libzfs.h>`, OpenZFS 2.4.5): its
-//! native properties, the room a root dataset's pool has, and each set.
+//! A dataset -- a filesystem, a volume or a snapshot -- open
+//! (`zfs_handle_t`, `<libzfs.h>`, OpenZFS 2.4.5): its native properties,
+//! the room a root dataset's pool has, its user properties -- a
+//! snapshot's `atomos:generation` -- and each set.
 
+use atomos_zfs_model::answer;
+use atomos_zfs_model::nvlist;
 use atomos_zfs_model::state::Room;
 
 use crate::raw::{self, ffi};
+use crate::snapshots::room_refused;
 use crate::{Error, Zfs, c_string};
 
-/// A filesystem, open.
+/// A filesystem, a volume or a snapshot, open.
+///
+/// Its native properties are read as libzfs fetched them when it was
+/// opened (`get_stats()`, `libzfs_dataset.c`), or as its own set left
+/// them: after another act on the dataset -- a key loaded, a receive --
+/// it is opened again to read them anew.
 #[derive(Debug)]
 pub struct Dataset<'a> {
     /// The libraries it was opened by.
@@ -30,6 +40,10 @@ pub enum Property {
     /// `available`, in bytes, ZFS's own reserve left out,
     /// `ZFS_PROP_AVAILABLE`.
     Available,
+    /// `receive_resume_token`: what a receive cut short on the inter-site
+    /// path kept of where it stood, for its sender to resume from
+    /// ([`crate::Zfs::send_resumed`]), `ZFS_PROP_RECEIVE_RESUME_TOKEN`.
+    ResumeToken,
 }
 
 impl Property {
@@ -39,6 +53,7 @@ impl Property {
             Self::KeyStatus => ffi::ZFS_PROP_KEYSTATUS,
             Self::Used => ffi::ZFS_PROP_USED,
             Self::Available => ffi::ZFS_PROP_AVAILABLE,
+            Self::ResumeToken => ffi::ZFS_PROP_RECEIVE_RESUME_TOKEN,
         }
     }
 }
@@ -51,6 +66,11 @@ impl<'a> Dataset<'a> {
             handle,
             name: name.to_owned(),
         }
+    }
+
+    /// Its handle, for the crate's other calls on it.
+    pub(crate) fn handle(&self) -> &raw::DatasetHandle<'a> {
+        &self.handle
     }
 
     /// The property `property`, as its exact text, bytes as a number
@@ -76,20 +96,93 @@ impl<'a> Dataset<'a> {
         })
     }
 
+    /// Its user property `name` -- a snapshot's `atomos:generation` -- where
+    /// it is set on it or inherited (`zfs_get_user_props()`, `<libzfs.h>`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`]; [`Error::Malformed`] or [`Error::Answer`] for a
+    /// list that cannot be read.
+    #[doc(alias = "zfs_get_user_props")]
+    pub fn user_property(&self, name: &str) -> Result<Option<String>, Error> {
+        let doing = format!("reading {}'s user properties", self.name);
+        let answered = self.handle.user_properties();
+        let packed = answered.map_err(|_| self.zfs.refused(doing))?;
+        let properties = answer::user_properties(&nvlist::read(&packed)?)?;
+        Ok(properties
+            .into_iter()
+            .find_map(|(property, value)| (property == name).then_some(value)))
+    }
+
     /// Its property `name` -- native or a user's -- set to `value`
     /// (`zfs_prop_set()`, `<libzfs.h>`).
     ///
     /// # Errors
     ///
-    /// [`Error::Library`], with libzfs's reason -- `EZFS_NOSPC` for a
-    /// reservation the pool has no room for; [`Error::Nul`].
+    /// [`Error::Room`] for a property the pool has no room for
+    /// (`EZFS_NOSPC`, or `EZFS_PROPSPACE` for a reservation), which
+    /// [`Zfs::settled`] asks again; [`Error::Library`], with libzfs's reason;
+    /// [`Error::Nul`].
     #[doc(alias = "zfs_prop_set")]
     pub fn set(&self, name: &str, value: &str) -> Result<(), Error> {
-        match self.handle.set(&c_string(name)?, &c_string(value)?) {
-            0 => Ok(()),
-            _ => Err(self
-                .zfs
-                .refused(format!("setting {name} of {} to {value}", self.name))),
-        }
+        let doing = format!("setting {name} of {} to {value}", self.name);
+        let code = self.handle.set(&c_string(name)?, &c_string(value)?);
+        let set = self.zfs.refused_unless(code, doing);
+        set.map_err(|refused| for_room(refused, name))
+    }
+}
+
+/// `refused`, said as [`Error::Room`] where libzfs refused the property
+/// `property` for the pool's room ([`room_refused`]), with libzfs's
+/// description and its error's name.
+fn for_room(refused: Error, property: &str) -> Error {
+    match refused {
+        Error::Library {
+            doing,
+            code,
+            description,
+        } if room_refused(code, property) => Error::Room {
+            doing,
+            said: format!("{description}, {code}"),
+        },
+        refused => refused,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::for_room;
+    use crate::raw::ffi;
+    use crate::{Error, LibraryCode};
+
+    /// Verifies: REQ-ZFS-16. Technique: decision-table. Oracle:
+    /// specification.
+    ///
+    /// A property's refusal said as one for room where libzfs refused it
+    /// for the pool's room, and as it was for anything else: another
+    /// error of libzfs's, or a quota one below what is used.
+    #[test]
+    fn a_property_refused_for_room_is_said_so_and_any_other_as_it_was() {
+        let refused = |code| Error::Library {
+            doing: "setting reservation".to_owned(),
+            code: LibraryCode(code),
+            description: "out of space".to_owned(),
+        };
+        assert!(matches!(
+            for_room(refused(ffi::EZFS_NOSPC), "reservation"),
+            Error::Room { doing, said } if doing == "setting reservation" && said == "out of space, EZFS_NOSPC"
+        ));
+        assert!(matches!(
+            for_room(refused(ffi::EZFS_PROPSPACE), "quota"),
+            Error::Library { .. }
+        ));
+        assert!(matches!(
+            for_room(refused(ffi::EZFS_BUSY), "reservation"),
+            Error::Library { .. }
+        ));
+        assert!(matches!(
+            for_room(Error::Nul("a".to_owned()), "reservation"),
+            Error::Nul(_)
+        ));
     }
 }

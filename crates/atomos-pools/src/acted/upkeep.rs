@@ -13,8 +13,10 @@ use atomos_pools_model::acts::upkeep::{self, Journal, Room};
 use atomos_zfs::Zfs;
 
 /// The room each dataset of `room` keeps on the pool `pool` set as its
-/// `reservation`, the journal's as `journal` says: one the pool has no
-/// room for said, and the unit failed, the rest set all the same.
+/// `reservation`, the journal's as `journal` says: one refused for room
+/// asked once more after the frees the pool defers are free
+/// ([`Zfs::settled`]), one the pool still has no room for said, and the
+/// unit failed, the rest set all the same.
 ///
 /// # Errors
 ///
@@ -29,9 +31,10 @@ pub(super) fn reserved(
     let size = sized(pool, size)?;
     for (one, kept) in room {
         let bytes = kept.bytes(size, journal);
-        let set = zfs
-            .dataset(one)
-            .and_then(|dataset| dataset.set("reservation", &bytes.to_string()));
+        let set = zfs.settled(pool, || {
+            zfs.dataset(one)
+                .and_then(|dataset| dataset.set("reservation", &bytes.to_string()))
+        });
         if let Err(why) = set {
             told.fail(upkeep::unreserved(
                 pool,

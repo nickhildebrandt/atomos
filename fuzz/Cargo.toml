@@ -418,7 +418,9 @@ atomos-places = { path = "../crates/atomos-places" }
 # (`read_weather_forecast`).
 atomos-weather-model = { path = "../crates/atomos-weather-model" }
 # A name-value list in its packed form, as ZFS's libraries pack it, and the
-# readers of a pool's state and history over it (`read_nvlist`).
+# readers of a pool's state and history over it (`read_nvlist`), and the
+# readers of its snapshots', bookmarks', holds' and grants' answers
+# (`read_zfs_answers`).
 atomos-zfs-model = { path = "../crates/atomos-zfs-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
@@ -2309,3 +2311,7 @@ path = "targets/admit_quic_datagram.rs"
 [[bin]]
 name = "read_nvlist"
 path = "targets/read_nvlist.rs"
+
+[[bin]]
+name = "read_zfs_answers"
+path = "targets/read_zfs_answers.rs"

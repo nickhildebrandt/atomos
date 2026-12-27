@@ -4,7 +4,11 @@
 //! in `zfs_error_t` and the description libzfs gives it; or the kernel's,
 //! by its errno or its name in `zfs_errno_t` -- never a text to match.
 
+use atomos_zfs_model::answer::Unread;
+use atomos_zfs_model::delegation::Unlisted;
+use atomos_zfs_model::names::Refused;
 use atomos_zfs_model::nvlist::{Malformed, Unencodable};
+use atomos_zfs_model::resume::{self, OutOfScope};
 use atomos_zfs_model::state::{Incomplete, Scan, Scanned};
 
 use crate::codes;
@@ -146,14 +150,95 @@ pub enum Error {
     /// A pool's configuration lacks what a pool's holds.
     #[error("a pool's configuration could not be read")]
     Incomplete(#[from] Incomplete),
+    /// The pool refused a destroy or a property for its room: what was
+    /// done, and what the kernel or libzfs said. While a pool is emptied
+    /// the room it frees is held for two transaction groups, which
+    /// [`crate::Zfs::settled`] waits out.
+    #[error("{doing}: the pool has not the room for it ({said})")]
+    Room {
+        /// What was done.
+        doing: String,
+        /// What the kernel or libzfs said of it.
+        said: String,
+    },
+    /// Snapshots of more than one pool asked to be taken at one moment,
+    /// which no transaction group holds: the first of another pool.
+    #[error("{snapshot} is of another pool than the snapshots taken with it at one moment")]
+    Pools {
+        /// The snapshot of another pool.
+        snapshot: String,
+    },
+    /// A name ZFS does not take, made of one atomos was given, or answered
+    /// by ZFS.
+    #[error("a name for ZFS was refused")]
+    Name(#[from] Refused),
+    /// An answer of ZFS's not of the form it answers in.
+    #[error("an answer of ZFS's could not be read")]
+    Answer(#[from] Unread),
+    /// The delegation ZFS answered could not be read.
+    #[error("the permissions ZFS answered could not be read")]
+    Delegation(#[from] Unlisted),
+    /// A grant set on a dataset that is not what ZFS answers back for it.
+    #[error("the permissions {permissions} granted on {dataset} are not what ZFS holds for them")]
+    Granted {
+        /// The dataset.
+        dataset: String,
+        /// What was granted.
+        permissions: String,
+    },
+    /// A resume token refused before libzfs read it.
+    #[error("a resume token was refused")]
+    Token(#[from] resume::Malformed),
+    /// A resume token libzfs did not read: corrupt, its checksum wrong,
+    /// or its list not one.
+    #[error("libzfs did not read the resume token: {0}")]
+    Unresumable(String),
+    /// A resume token of a send this sender does not serve.
+    #[error("a resume token was refused for the dataset served")]
+    Scope(#[from] OutOfScope),
+    /// A device to be attached to a pool that is in use, which nothing was
+    /// written to: a pool holds it, as its labels say, or it holds a file
+    /// system or another format, as its signature says.
+    #[error("{device} is not attached: it is {holds}; nothing was written to it")]
+    InUse {
+        /// The device.
+        device: String,
+        /// What holds it, or what it holds.
+        holds: String,
+    },
+    /// A device to be attached to a pool that could not be read, which
+    /// nothing was written to.
+    #[error("{device} is not attached: it could not be read")]
+    Unreadable {
+        /// The device.
+        device: String,
+        /// What reading it said.
+        #[source]
+        said: std::io::Error,
+    },
+    /// An incremental's start that the dataset served holds no bookmark
+    /// of: a resume starts from a bookmark alone.
+    #[error("{dataset} holds no bookmark of the GUID {guid} a resume token starts from")]
+    Unmarked {
+        /// The dataset served.
+        dataset: String,
+        /// The GUID the token starts from.
+        guid: u64,
+    },
 }
 
 impl Error {
-    /// Whether libzfs refused a property's value as more than the pool has
-    /// room for (`EZFS_PROPSPACE`), and for nothing else.
+    /// Whether the pool refused a property's value for its room -- a
+    /// [`Error::Room`], what [`crate::dataset::Dataset::set`] says of a
+    /// reservation the pool has not the room for, or libzfs's
+    /// `EZFS_PROPSPACE` -- and for nothing else.
     #[must_use]
     pub fn is_roomless(&self) -> bool {
-        matches!(self, Self::Library { code, .. } if code.0 == ffi::EZFS_PROPSPACE)
+        match self {
+            Self::Room { .. } => true,
+            Self::Library { code, .. } => code.0 == ffi::EZFS_PROPSPACE,
+            _ => false,
+        }
     }
 
     /// Whether libzfs refused as the pool busy (`EZFS_BUSY`): another
@@ -445,6 +530,11 @@ mod tests {
         assert!(refused(crate::raw::ffi::EZFS_PROPSPACE).is_roomless());
         assert!(!refused(crate::raw::ffi::EZFS_POOLREADONLY).is_roomless());
         assert!(!Error::KeyLength(31).is_roomless());
+        let room = Error::Room {
+            doing: "setting reservation of data/j to 9".to_owned(),
+            said: "size is greater than available space, EZFS_PROPSPACE".to_owned(),
+        };
+        assert!(room.is_roomless());
         // Refused as busy, and for anything else; one that lasted said
         // with its holders or with none seen, its refusal the cause.
         assert!(refused(crate::raw::ffi::EZFS_BUSY).is_busy());

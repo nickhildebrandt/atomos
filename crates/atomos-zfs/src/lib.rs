@@ -14,15 +14,26 @@
 //! - [`pool`]: an imported pool -- its state, the one reading every reader
 //!   takes ([`atomos_zfs_model::state`]), its status, its properties, its
 //!   scrub and trim, its history, its export.
-//! - [`dataset`]: a dataset's properties.
+//! - [`dataset`]: a dataset's properties, a snapshot's among them.
+//! - Snapshots taken at one moment, bookmarked, listed, held -- lasting, or
+//!   while a [`Held`] lives -- let go and destroyed one by one; a refusal
+//!   for the pool's room asked again once ([`Zfs::settled`]).
+//! - [`transfer`]: a snapshot sent raw, whole or from a bookmark, and
+//!   received, never forced; a resume on the inter-site copy path alone.
+//! - Delegation: a grant of the permissions atomos delegates
+//!   ([`atomos_zfs_model::delegation`]) set and read back ([`Zfs::allow`]).
 //!
 //! **What is not offered, by construction** (the owner's rule for every
 //! binding: what is insecure is not in it): no forced import, no forced
-//! export, no receive that rolls back, no channel program
-//! (`lzc_channel_program` is not in the binding), no key read from a file
-//! -- a key is handed over from memory -- and no batch of snapshots
-//! destroyed as one, which OpenZFS 2.4.5 does not keep atomic
-//! (zfsbinding's report, §2.4).
+//! export, no receive that rolls back or is forced, no send that is not
+//! raw, no incremental from a snapshot rather than a bookmark, no resumable
+//! receive but the inter-site path's, no channel program
+//! (`lzc_channel_program` is not in the binding), no change of a key to
+//! another's (`lzc_change_key` is not in it), no key read from a file --
+//! a key is handed over from memory -- no permission delegated that sends
+//! decrypted or receives with force, and no batch of snapshots destroyed
+//! as one, which OpenZFS 2.4.5 does not keep atomic (zfsbinding's report,
+//! §2.4). None of the calls it binds runs a channel program.
 //!
 //! Every public item names the C function it calls, as its doc alias, and
 //! the header that declares it.
@@ -31,20 +42,25 @@
 
 mod codes;
 pub mod dataset;
+mod delegated;
 mod error;
 pub mod pool;
 mod raw;
+mod snapshots;
+pub mod transfer;
 
-use std::ffi::CString;
+use std::ffi::{CString, c_int};
 use std::path::Path;
 
 use atomos_zfs_model::encryption::Encryption;
+use atomos_zfs_model::names::Snapshot;
 use atomos_zfs_model::nvlist::{self, NvList, Value};
 use atomos_zfs_model::pin;
 use atomos_zfs_model::state::{self, PoolState};
 use atomos_zfs_model::vdev::{self, Tree};
 
 pub use error::{Error, KernelCode, LibraryCode, SearchCode};
+pub use snapshots::{Held, Listed};
 
 /// Where the kernel's module says its release, as `2.4.5-1`.
 const MODULE_VERSION: &str = "/sys/module/zfs/version";
@@ -127,6 +143,12 @@ impl Zfs {
             ))
         })?;
         Ok(Self { library })
+    }
+
+    /// Nothing where a call of libzfs answered `code` nought; libzfs's
+    /// last error of what was `doing` else.
+    fn refused_unless(&self, code: c_int, doing: String) -> Result<(), Error> {
+        (code == 0).then_some(()).ok_or_else(|| self.refused(doing))
     }
 
     /// libzfs's last error, after a call that failed `doing`.
@@ -215,14 +237,26 @@ impl Zfs {
         properties: &[(&str, &str)],
         root: &[(&str, &str)],
     ) -> Result<(), Error> {
-        let named = c_string(name)?;
         // The block size on each leaf, as `zpool create -o ashift=` sets it:
         // a value that is no number is left to libzfs, which refuses it.
         let ashift = properties
             .iter()
             .find(|(property, _)| *property == vdev::ASHIFT)
             .and_then(|(_, value)| value.parse().ok());
-        let tree = list(&tree.nvroot(ashift))?;
+        self.created(name, &tree.nvroot(ashift), properties, root)
+    }
+
+    /// The pool `name` created on the vdev tree `nvroot`, as
+    /// [`Zfs::create`] creates it.
+    fn created(
+        &self,
+        name: &str,
+        nvroot: &NvList,
+        properties: &[(&str, &str)],
+        root: &[(&str, &str)],
+    ) -> Result<(), Error> {
+        let named = c_string(name)?;
+        let tree = list(nvroot)?;
         let sets = properties
             .iter()
             .find(|(property, _)| *property == COMPATIBILITY)
@@ -395,15 +429,40 @@ impl Zfs {
         }
     }
 
-    /// The filesystem `name`, opened (`zfs_open()`, `<libzfs.h>`).
+    /// The filesystem or volume `name`, opened (`zfs_open()`,
+    /// `<libzfs.h>`).
     ///
     /// # Errors
     ///
-    /// [`Error::Library`] where there is no such filesystem; [`Error::Nul`].
+    /// [`Error::Library`] where there is no such dataset; [`Error::Nul`].
     #[doc(alias = "zfs_open")]
     pub fn dataset(&self, name: &str) -> Result<dataset::Dataset<'_>, Error> {
+        self.handled(
+            name,
+            raw::ffi::ZFS_TYPE_FILESYSTEM | raw::ffi::ZFS_TYPE_VOLUME,
+        )
+    }
+
+    /// The snapshot `snapshot`, opened as a dataset whose properties --
+    /// its user properties among them -- are read and set as a
+    /// filesystem's (`zfs_open()`, `<libzfs.h>`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Library`] where there is no such snapshot; [`Error::Nul`].
+    #[doc(alias = "zfs_open")]
+    pub fn snapshot_dataset(&self, snapshot: &Snapshot) -> Result<dataset::Dataset<'_>, Error> {
+        self.handled(snapshot.as_str(), raw::ffi::ZFS_TYPE_SNAPSHOT)
+    }
+
+    /// The dataset `name` of one of the kinds `kinds`, opened.
+    fn handled(
+        &self,
+        name: &str,
+        kinds: raw::ffi::zfs_type_t,
+    ) -> Result<dataset::Dataset<'_>, Error> {
         let named = c_string(name)?;
-        raw::DatasetHandle::open(&self.library, &named)
+        raw::DatasetHandle::open(&self.library, &named, kinds)
             .map(|handle| dataset::Dataset::new(self, handle, name))
             .ok_or_else(|| self.refused(format!("opening the dataset {name}")))
     }
@@ -872,5 +931,818 @@ mod tests {
         <PoolHandle<'static> as OneIfNotSync<_>>::named();
         <DatasetHandle<'static> as OneIfNotSend<_>>::named();
         <DatasetHandle<'static> as OneIfNotSync<_>>::named();
+    }
+
+    mod pools_of_files {
+        //! The binding's calls of snapshots, bookmarks, holds, sends, receives,
+        //! delegation and members on real pools: pools of files, made in a
+        //! directory of the test's own and exported and deleted when it ends.
+        //!
+        //! They run where `/dev/zfs` opens -- as root on the pooled machine, where
+        //! the M19.51 QEMU test runs this crate's tests
+        //! (`crates/atomos-cli/tests/acceptance/pooled.rs`, `binding_held_where_zfs_is`)
+        //! with the image's own OpenZFS, the pinned release -- and never on a
+        //! build machine, where pools would be the kernel's, shared by every run
+        //! (the build VMs have no ZFS module). There each test holds the other
+        //! half of its partition: ZFS cannot be reached, and nothing is made.
+
+        use std::fs::File;
+        use std::hash::{DefaultHasher, Hasher as _};
+        use std::io::{Read as _, Write as _};
+        use std::os::fd::AsFd as _;
+        use std::os::unix::fs::FileExt as _;
+        use std::path::{Path, PathBuf};
+
+        use atomos_syscall::mount::{MountFlags, UnmountFlags, mount, unmount};
+        use atomos_zfs_model::delegation::{Grant, Permission, Permissions, Scope, Who};
+        use atomos_zfs_model::names::{Dataset, HoldTag, Snapshot, UserProperty};
+        use atomos_zfs_model::nvlist::{NvList, Value};
+        use atomos_zfs_model::state::{Device, Health};
+        use atomos_zfs_model::vdev;
+
+        use crate::dataset::Property;
+        use crate::pool::Offline;
+        use crate::transfer::{InterSite, Stream};
+        use crate::{Encryption, Error, Zfs};
+
+        /// A wrapping key, 32 bytes.
+        const KEY: [u8; 32] = [7; 32];
+
+        /// The size of each file a pool is made of: 256 MiB, four times ZFS's
+        /// least (`SPA_MINDEVSIZE`, 64 MiB), sparse until written.
+        const FILE: u64 = 256 << 20;
+
+        /// `ZPOOL_CONFIG_SPARES` (`<sys/fs/zfs.h>`): a pool's spares in its vdev
+        /// tree, which the model's layout has none of.
+        const SPARES: &str = "spares";
+
+        /// `EBUSY`.
+        const BUSY: i32 = 16;
+
+        /// `ETXTBSY`: what the kernel answers a receive over a dataset changed
+        /// since its newest snapshot, without force.
+        const CHANGED: i32 = 26;
+
+        /// `ENOENT`: what the kernel names a hold of a snapshot that is not there,
+        /// and a release of a hold that is not, in the call's failures.
+        const GONE: i32 = 2;
+
+        /// Whether this machine's `/dev/zfs` opens for reading and writing.
+        fn zfs_opens() -> bool {
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open("/dev/zfs")
+                .is_ok()
+        }
+
+        /// The libraries opened where ZFS is; none where it is not, after holding
+        /// that they are refused there as unreachable.
+        fn opened() -> Option<Zfs> {
+            if !zfs_opens() {
+                assert!(
+                    matches!(Zfs::open(), Err(Error::Unreachable(_))),
+                    "ZFS was reached where /dev/zfs does not open"
+                );
+                return None;
+            }
+            match Zfs::open() {
+                Ok(zfs) => Some(zfs),
+                Err(error) => panic!(
+                    "ZFS did not open where /dev/zfs does: {}",
+                    atomos_error::said(&error)
+                ),
+            }
+        }
+
+        /// A pool of files in a directory of the test's own, and the mounts made
+        /// of it: each mount let go and the pool exported when dropped -- what the
+        /// directory's own guard cannot release, a pool and a mount being the
+        /// kernel's -- and the directory removed after them.
+        struct Lab<'a> {
+            /// The libraries.
+            zfs: &'a Zfs,
+            /// The pool's name.
+            pool: String,
+            /// The directory of its files and mounts, removed after the pool is
+            /// exported.
+            directory: tempfile::TempDir,
+            /// Its mounts, newest last.
+            mounts: Vec<PathBuf>,
+            /// Whether its pool was exported already, which its drop then leaves.
+            exported: bool,
+        }
+
+        impl<'a> Lab<'a> {
+            /// The pool `name` made of `files` files of [`FILE`] bytes -- a mirror
+            /// of them where `mirrored`, else the first alone -- and the file
+            /// `spare` its spare where asked; compression off, so that what is
+            /// written takes its size.
+            fn new(
+                zfs: &'a Zfs,
+                name: &str,
+                files: &[&str],
+                mirrored: bool,
+                spare: Option<&str>,
+            ) -> Self {
+                let pool = format!("{name}{}", std::process::id());
+                let directory = tempfile::tempdir().expect("the lab's directory");
+                let made = |file: &str| {
+                    let path = directory.path().join(file);
+                    File::create(&path)
+                        .and_then(|made| made.set_len(FILE))
+                        .expect("a pool's file");
+                    path.to_string_lossy().into_owned()
+                };
+                let leaves: Vec<NvList> = files.iter().map(|file| file_leaf(&made(file))).collect();
+                let children = if mirrored {
+                    vec![
+                        NvList::new()
+                            .with(vdev::TYPE, Value::String(vdev::MIRROR.to_owned()))
+                            .with(vdev::IS_LOG, Value::Uint64(0))
+                            .with(vdev::CHILDREN, Value::NvListArray(leaves)),
+                    ]
+                } else {
+                    leaves
+                        .into_iter()
+                        .map(|leaf| leaf.with(vdev::IS_LOG, Value::Uint64(0)))
+                        .collect()
+                };
+                let mut root = NvList::new()
+                    .with(vdev::TYPE, Value::String(vdev::ROOT.to_owned()))
+                    .with(vdev::CHILDREN, Value::NvListArray(children));
+                if let Some(spare) = spare {
+                    root = root.with(SPARES, Value::NvListArray(vec![file_leaf(&made(spare))]));
+                }
+                let created = zfs.created(
+                    &pool,
+                    &root,
+                    &[("cachefile", "none")],
+                    &[("compression", "off"), ("mountpoint", "none")],
+                );
+                if let Err(error) = created {
+                    panic!(
+                        "the pool {pool} was not made: {}",
+                        atomos_error::said(&error)
+                    );
+                }
+                Self {
+                    zfs,
+                    pool,
+                    directory,
+                    mounts: Vec::new(),
+                    exported: false,
+                }
+            }
+
+            /// The pool exported while its files stay, as a pool another machine
+            /// left behind.
+            fn exported(&mut self) {
+                self.opened().export().expect("the lab's pool exported");
+                self.exported = true;
+            }
+
+            /// The path of the lab's file `file`.
+            fn file(&self, file: &str) -> String {
+                self.directory
+                    .path()
+                    .join(file)
+                    .to_string_lossy()
+                    .into_owned()
+            }
+
+            /// The dataset `name` below the pool.
+            fn dataset(&self, name: &str) -> Dataset {
+                Dataset::new(&format!("{}/{name}", self.pool)).expect("a dataset's name")
+            }
+
+            /// The filesystem `name` made below the pool, encrypted by [`KEY`]
+            /// where `encrypted`.
+            fn made(&self, name: &str, encrypted: bool) -> Dataset {
+                let dataset = self.dataset(name);
+                let key = encrypted.then_some((Encryption::Aes256Gcm, KEY.as_slice()));
+                if let Err(error) = self.zfs.make(dataset.as_str(), key) {
+                    panic!("{dataset} was not made: {}", atomos_error::said(&error));
+                }
+                dataset
+            }
+
+            /// `dataset` mounted in the lab's directory, where it is answered.
+            fn mounted(&mut self, dataset: &Dataset) -> PathBuf {
+                let at = self
+                    .directory
+                    .path()
+                    .join(format!("mount-{}", self.mounts.len()));
+                std::fs::create_dir_all(&at).expect("a mount point");
+                mount(dataset.as_str(), &at, "zfs", MountFlags::empty(), "zfsutil")
+                    .unwrap_or_else(|errno| panic!("{dataset} was not mounted: {errno:?}"));
+                self.mounts.push(at.clone());
+                at
+            }
+
+            /// The newest mount let go.
+            fn unmounted(&mut self) {
+                if let Some(at) = self.mounts.pop() {
+                    unmount(&at, UnmountFlags::empty()).unwrap_or_else(|errno| {
+                        panic!("{} was not unmounted: {errno:?}", at.display())
+                    });
+                }
+            }
+
+            /// `stream` sent into a file of the lab's, named `name`.
+            fn sent(&self, stream: &Stream, name: &str) -> PathBuf {
+                let path = self.directory.path().join(name);
+                let file = File::create(&path).expect("a stream's file");
+                if let Err(error) = self.zfs.send(stream, file.as_fd()) {
+                    panic!("{stream:?} was not sent: {}", atomos_error::said(&error));
+                }
+                path
+            }
+
+            /// The stream in the file `path` received as `into`, with the received
+            /// properties `properties`.
+            fn received(
+                &self,
+                path: &Path,
+                into: &Snapshot,
+                properties: &[(&UserProperty, &str)],
+            ) -> Result<(), Error> {
+                let file = File::open(path).expect("a stream's file");
+                self.zfs.receive(into, properties, file.as_fd())
+            }
+
+            /// The pool, opened.
+            fn opened(&self) -> crate::pool::Pool<'a> {
+                self.zfs.pool(&self.pool).expect("the lab's pool")
+            }
+        }
+
+        impl Drop for Lab<'_> {
+            fn drop(&mut self) {
+                while !self.mounts.is_empty() {
+                    self.unmounted();
+                }
+                if self.exported {
+                    return;
+                }
+                let exported = self
+                    .zfs
+                    .pool(&self.pool)
+                    .and_then(crate::pool::Pool::export);
+                if !std::thread::panicking() {
+                    assert!(
+                        exported.is_ok(),
+                        "the lab's pool was not exported: {exported:?}"
+                    );
+                }
+            }
+        }
+
+        /// A file's leaf of a vdev tree: as `make_leaf_vdev` makes one of a regular
+        /// file.
+        fn file_leaf(path: &str) -> NvList {
+            NvList::new()
+                .with(vdev::PATH, Value::String(path.to_owned()))
+                .with(vdev::TYPE, Value::String("file".to_owned()))
+        }
+
+        /// `bytes` bytes written to the file `path`, which is made, and synced.
+        fn written(path: &Path, bytes: usize) {
+            let mut file = File::create(path).expect("a file to write");
+            let block: Vec<u8> = (0..1_u32 << 20)
+                .map(|at| (at.wrapping_mul(2_654_435_761) >> 24).to_le_bytes()[0])
+                .collect();
+            let mut left = bytes;
+            while left > 0 {
+                let now = left.min(block.len());
+                file.write_all(&block[..now]).expect("written");
+                left -= now;
+            }
+            file.sync_all().expect("synced");
+        }
+
+        /// The GUIDs of `dataset`'s snapshots, oldest first.
+        fn guids(zfs: &Zfs, dataset: &Dataset) -> Vec<u64> {
+            zfs.snapshots(dataset)
+                .expect("the snapshots")
+                .iter()
+                .map(|listed| listed.guid)
+                .collect()
+        }
+
+        /// The user properties of `dataset`'s snapshots, oldest first, as
+        /// the listing carries them.
+        fn generations(zfs: &Zfs, dataset: &Dataset) -> Vec<Vec<(String, String)>> {
+            zfs.snapshots(dataset)
+                .expect("the snapshots")
+                .into_iter()
+                .map(|listed| listed.properties)
+                .collect()
+        }
+
+        /// The one user property `atomos:generation`, of `value`.
+        fn named(value: &str) -> Vec<(String, String)> {
+            vec![("atomos:generation".to_owned(), value.to_owned())]
+        }
+
+        /// The kernel's error number of `result`, where it is the kernel's.
+        fn kernel<T: std::fmt::Debug>(result: Result<T, Error>) -> i32 {
+            match result {
+                Err(Error::Kernel { code, .. }) => code.number(),
+                other => panic!("not the kernel's refusal: {other:?}"),
+            }
+        }
+
+        /// The leaves under `device`, by their paths and health.
+        fn leaves(device: &Device) -> Vec<(String, Health)> {
+            if device.children.is_empty() {
+                return vec![(device.path.clone().unwrap_or_default(), device.health)];
+            }
+            device.children.iter().flat_map(leaves).collect()
+        }
+
+        /// Verifies: REQ-ZFS-13, REQ-ZFS-15. Technique: scenario. Oracle: observation.
+        ///
+        /// The backup's chain on a real pool (roadmap M10.24, M19.56): an encrypted
+        /// dataset snapshotted with a user property and bookmarked; its first
+        /// snapshot sent raw whole, its second raw from the first's bookmark after
+        /// the sender destroyed that snapshot; both received without force; the
+        /// receiver's snapshots of the sender's GUIDs, its key never loaded,
+        /// and the sender's own key opening it. The listing carries each
+        /// snapshot's `atomos:generation`: the sender's, set with each
+        /// snapshot; the receiver's, received onto the copy itself
+        /// (`lzc_receive()`'s received properties) and so inherited by every
+        /// snapshot, until a received snapshot's own is set on it.
+        #[test]
+        fn a_raw_incremental_from_a_bookmark_is_received_and_its_key_stays_unloaded() {
+            let Some(zfs) = opened() else { return };
+            let mut lab = Lab::new(&zfs, "zsend", &["a"], false, None);
+            let generation = UserProperty::new("atomos:generation").expect("a property");
+            let source = lab.made("source", true);
+            let at = lab.mounted(&source);
+            written(&at.join("one"), 4 << 20);
+            let first = source.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&first), &[(&generation, "0.1")])
+                .expect("snapshotted");
+            let mark = zfs.bookmark(&first, "atomos-1").expect("bookmarked");
+            written(&at.join("two"), 4 << 20);
+            let second = source.snapshot("atomos-2").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&second), &[(&generation, "0.2")])
+                .expect("snapshotted");
+            lab.unmounted();
+            assert_eq!(generations(&zfs, &source), [named("0.1"), named("0.2")]);
+            let whole = lab.sent(&Stream::Whole(first.clone()), "whole");
+            zfs.destroy_snapshot(&first)
+                .expect("the sender thins its first");
+            let marked = zfs.bookmarks(&source).expect("the bookmarks");
+            assert_eq!(marked.len(), 1);
+            assert_eq!(mark.short(), marked[0].short);
+            let incremental = lab.sent(
+                &Stream::Incremental {
+                    from: mark,
+                    to: second.clone(),
+                },
+                "incremental",
+            );
+            let target = lab.dataset("target");
+            lab.received(
+                &whole,
+                &target.snapshot("atomos-1").expect("a name"),
+                &[(&generation, "0.1")],
+            )
+            .expect("the whole stream received");
+            lab.received(
+                &incremental,
+                &target.snapshot("atomos-2").expect("a name"),
+                &[(&generation, "0.2")],
+            )
+            .expect("the incremental received");
+            let sent_second = guids(&zfs, &source);
+            assert_eq!(guids(&zfs, &target), vec![marked[0].guid, sent_second[0]]);
+            assert_eq!(
+                generations(&zfs, &target),
+                [named("0.2"), named("0.2")],
+                "the received generation is the copy's own, which each snapshot inherits"
+            );
+            zfs.snapshot_dataset(&target.snapshot("atomos-1").expect("a name"))
+                .and_then(|kept| kept.set("atomos:generation", "0.1"))
+                .expect("a received snapshot's own generation set");
+            assert_eq!(generations(&zfs, &target), [named("0.1"), named("0.2")]);
+            let received = zfs.dataset(target.as_str()).expect("the target");
+            assert_eq!(
+                received.property(Property::KeyStatus).as_deref(),
+                Some("unavailable")
+            );
+            assert_eq!(
+                received
+                    .user_property("atomos:generation")
+                    .expect("read")
+                    .as_deref(),
+                Some("0.2")
+            );
+            let own = zfs
+                .snapshot_dataset(&second)
+                .expect("the source's snapshot");
+            assert_eq!(
+                own.user_property("atomos:generation")
+                    .expect("read")
+                    .as_deref(),
+                Some("0.2")
+            );
+            zfs.load_key(target.as_str(), &KEY)
+                .expect("the sender's key opens the copy");
+            let opened = zfs.dataset(target.as_str()).expect("the target, again");
+            assert_eq!(
+                opened.property(Property::KeyStatus).as_deref(),
+                Some("available")
+            );
+        }
+
+        /// Verifies: REQ-ZFS-14, REQ-ZFS-16. Technique: state-transition. Oracle: observation.
+        ///
+        /// A snapshot held, lasting and while a [`crate::Held`] lives: refused
+        /// destroy while held (`EBUSY`), destroyed once let go -- the hold of a
+        /// send let go the moment its descriptor closes; a bookmark destroyed
+        /// alone. A hold that is let go twice, and a hold of a snapshot that is
+        /// not there, are refused (`ENOENT`), though the kernel answers both with
+        /// nought and names them only in their failures.
+        #[test]
+        fn a_held_snapshot_is_not_destroyed_until_its_hold_is_let_go() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zhold", &["a"], false, None);
+            let dataset = lab.made("kept", false);
+            let snapshot = dataset.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&snapshot), &[])
+                .expect("snapshotted");
+            let mark = zfs.bookmark(&snapshot, "atomos-1").expect("bookmarked");
+            let newest = HoldTag::new("atomos-newest").expect("a tag");
+            zfs.hold(&snapshot, &newest).expect("held");
+            let tags: Vec<String> = zfs
+                .holds(&snapshot)
+                .expect("holds")
+                .into_iter()
+                .map(|hold| hold.tag)
+                .collect();
+            assert_eq!(tags, ["atomos-newest"]);
+            assert_eq!(kernel(zfs.destroy_snapshot(&snapshot)), BUSY);
+            zfs.release(&snapshot, &newest).expect("let go");
+            assert_eq!(kernel(zfs.release(&snapshot, &newest)), GONE);
+            let missing = dataset.snapshot("atomos-0").expect("a name");
+            assert_eq!(kernel(zfs.hold(&missing, &newest)), GONE);
+            let sending = HoldTag::new("atomos-send-1").expect("a tag");
+            let held = zfs
+                .hold_while(&snapshot, &sending)
+                .expect("held while sent");
+            assert_eq!((held.snapshot(), held.tag()), (&snapshot, &sending));
+            assert_eq!(zfs.holds(&snapshot).expect("holds").len(), 1);
+            assert_eq!(kernel(zfs.destroy_snapshot(&snapshot)), BUSY);
+            drop(held);
+            assert_eq!(zfs.holds(&snapshot).expect("holds"), []);
+            zfs.destroy_snapshot(&snapshot)
+                .expect("destroyed once let go");
+            assert_eq!(guids(&zfs, &dataset), Vec::<u64>::new());
+            zfs.destroy_bookmark(&mark).expect("the bookmark destroyed");
+            assert_eq!(zfs.bookmarks(&dataset).expect("bookmarks"), []);
+        }
+
+        /// Verifies: REQ-ZFS-15. Technique: partition. Oracle: observation.
+        ///
+        /// A receive is never forced (roadmap M10.8: "never receives with -F"):
+        /// an incremental over a copy written to since its newest snapshot is
+        /// refused (`ETXTBSY`), and over one with a newer snapshot of its own as
+        /// well -- nothing of the copy rolled back or destroyed either time; a
+        /// whole stream into a dataset that exists is refused. The copy that
+        /// diverged is then set aside by a rename, its writes kept, and the
+        /// incremental received anew as a clone of the snapshot both share
+        /// (roadmap M19.57: `copies`' plan for a copy that diverged).
+        #[test]
+        fn a_receive_over_a_changed_copy_is_refused_and_rolls_nothing_back() {
+            let Some(zfs) = opened() else { return };
+            let mut lab = Lab::new(&zfs, "zforce", &["a"], false, None);
+            let source = lab.made("source", false);
+            let first = source.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&first), &[])
+                .expect("snapshotted");
+            let mark = zfs.bookmark(&first, "atomos-1").expect("bookmarked");
+            let at = lab.mounted(&source);
+            written(&at.join("more"), 1 << 20);
+            lab.unmounted();
+            let second = source.snapshot("atomos-2").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&second), &[])
+                .expect("snapshotted");
+            let whole = lab.sent(&Stream::Whole(first.clone()), "whole");
+            let incremental = lab.sent(
+                &Stream::Incremental {
+                    from: mark,
+                    to: second,
+                },
+                "incremental",
+            );
+            let copy = lab.dataset("copy");
+            let copied = copy.snapshot("atomos-1").expect("a name");
+            lab.received(&whole, &copied, &[]).expect("received whole");
+            assert!(
+                lab.received(&whole, &copy.snapshot("again").expect("a name"), &[])
+                    .is_err()
+            );
+            let at = lab.mounted(&copy);
+            written(&at.join("changed"), 1 << 20);
+            lab.unmounted();
+            let next = copy.snapshot("atomos-2").expect("a name");
+            assert_eq!(kernel(lab.received(&incremental, &next, &[])), CHANGED);
+            assert_eq!(guids(&zfs, &copy).len(), 1);
+            let own = copy.snapshot("own").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&own), &[])
+                .expect("snapshotted");
+            assert_eq!(kernel(lab.received(&incremental, &next, &[])), CHANGED);
+            let names: Vec<String> = zfs
+                .snapshots(&copy)
+                .expect("the snapshots")
+                .into_iter()
+                .map(|listed| listed.snapshot.short().to_owned())
+                .collect();
+            assert_eq!(names, ["atomos-1", "own"]);
+            let aside = lab.dataset("copy-aside");
+            zfs.rename(&copy, &aside).expect("set aside");
+            let stream = File::open(&incremental).expect("the stream");
+            zfs.receive_clone(
+                &next,
+                &aside.snapshot("atomos-1").expect("a name"),
+                &[],
+                stream.as_fd(),
+            )
+            .expect("received anew as a clone of the snapshot both share");
+            assert_eq!(guids(&zfs, &copy), guids(&zfs, &source)[1..]);
+            let at = lab.mounted(&aside);
+            assert!(at.join("changed").exists(), "the copy's own writes kept");
+            lab.unmounted();
+        }
+
+        /// Verifies: REQ-ZFS-15. Technique: state-transition. Oracle: observation.
+        ///
+        /// A raw stream cut short (roadmap M10.24, M10.40): received on the hub's
+        /// path ([`Zfs::receive`]) it leaves nothing; received on the inter-site
+        /// path ([`Zfs::receive_resumable`]) it leaves a token, which a sender
+        /// serving another dataset refuses and from which the sender serving its
+        /// own resumes the send -- received after it, the copy's snapshot of the
+        /// source's GUID.
+        #[test]
+        fn a_stream_cut_short_is_kept_only_on_the_inter_site_path_and_resumed_from_its_token() {
+            let Some(zfs) = opened() else { return };
+            let mut lab = Lab::new(&zfs, "zresume", &["a"], false, None);
+            let source = lab.made("source", true);
+            let at = lab.mounted(&source);
+            written(&at.join("data"), 8 << 20);
+            lab.unmounted();
+            let first = source.snapshot("atomos-1").expect("a name");
+            zfs.snapshot(std::slice::from_ref(&first), &[])
+                .expect("snapshotted");
+            let whole = lab.sent(&Stream::Whole(first), "whole");
+            let length = std::fs::metadata(&whole).expect("the stream").len();
+            let cut = lab.directory.path().join("cut");
+            let mut half = std::io::Read::take(File::open(&whole).expect("the stream"), length / 2);
+            std::io::copy(&mut half, &mut File::create(&cut).expect("a file")).expect("copied");
+            let hub = lab.dataset("hub");
+            let pulled = hub.snapshot("atomos-1").expect("a name");
+            assert!(lab.received(&cut, &pulled, &[]).is_err());
+            assert!(
+                zfs.dataset(hub.as_str()).is_err(),
+                "nothing kept of a stream cut short on the hub's path"
+            );
+            let path = InterSite::between("site-a", "site-b").expect("two sites");
+            let copy = lab.dataset("copy");
+            let into = copy.snapshot("atomos-1").expect("a name");
+            let stream = File::open(&cut).expect("the cut stream");
+            assert!(
+                zfs.receive_resumable(&path, &into, &[], stream.as_fd())
+                    .is_err()
+            );
+            let token = zfs
+                .dataset(copy.as_str())
+                .expect("the copy kept")
+                .property(Property::ResumeToken)
+                .filter(|token| !token.is_empty() && token != "-")
+                .expect("a token");
+            let rest = lab.directory.path().join("rest");
+            let elsewhere = lab.dataset("elsewhere");
+            let to = File::create(&rest).expect("a file");
+            assert!(matches!(
+                zfs.send_resumed(&path, &elsewhere, &token, to.as_fd()),
+                Err(Error::Scope(_))
+            ));
+            zfs.send_resumed(&path, &source, &token, to.as_fd())
+                .expect("resumed");
+            let stream = File::open(&rest).expect("the rest");
+            zfs.receive_resumable(&path, &into, &[], stream.as_fd())
+                .expect("received to its end");
+            assert_eq!(guids(&zfs, &copy), guids(&zfs, &source));
+        }
+
+        /// Verifies: REQ-ZFS-17. Technique: partition. Oracle: observation.
+        ///
+        /// The endpoint's set (M10.24: `hold,release,send:encrypted`) granted to an
+        /// account on a dataset and on those below it, read back from the kernel
+        /// as it was meant; a narrower grant after it, which ZFS adds to what is
+        /// there, refused as not what ZFS holds.
+        #[test]
+        fn a_grant_is_set_and_read_back_as_it_was_meant() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zallow", &["a"], false, None);
+            let dataset = lab.made("served", true);
+            let sends = Permissions::of(&[
+                Permission::Hold,
+                Permission::Release,
+                Permission::SendEncrypted,
+            ]);
+            let grant = Grant::new(4242, Scope::Both, sends).expect("a grant");
+            zfs.allow(&dataset, &grant).expect("granted and read back");
+            let granted = zfs.granted(&dataset).expect("the grants");
+            let marks: Vec<char> = granted
+                .iter()
+                .filter(|entry| entry.on == dataset.as_str() && entry.who == Who::User(4242))
+                .map(|entry| entry.mark)
+                .collect();
+            assert_eq!(marks.len(), 2);
+            assert!(marks.contains(&'l') && marks.contains(&'d'));
+            let narrower = Grant::new(4242, Scope::Local, Permissions::of(&[Permission::Hold]))
+                .expect("a grant");
+            assert!(matches!(
+                zfs.allow(&dataset, &narrower),
+                Err(Error::Granted { permissions, .. }) if permissions == "hold"
+            ));
+        }
+
+        /// Verifies: REQ-ZFS-16. Technique: partition. Oracle: specification.
+        ///
+        /// A reservation beyond the room a pool has is refused by the kernel for
+        /// room -- told apart as [`Error::Room`], the refusal deferred frees also
+        /// give (`dsl_pool_unreserved_space()`, `dsl_pool.c`) -- and
+        /// [`Zfs::settled`] asks it once more after the pool synced, and no more,
+        /// giving the refusal back; one within the room is taken at the first
+        /// ask (the coordinator's addendum of 2026-12-25: foldp's finding). The
+        /// refusal deferred frees alone give is not made here: data written under
+        /// the normal slop policy stops below what the reservation's extra-reserved
+        /// check allows, so only overwrites of a nearly full pool reach it, as
+        /// timing has it; the decision around the sync is held by
+        /// `snapshots::tests::a_refusal_for_room_is_asked_once_more_after_a_sync_and_never_in_a_loop`.
+        #[test]
+        fn a_reservation_beyond_a_pool_s_room_is_refused_for_room_and_asked_once_more_only() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zroom", &["a"], false, None);
+            let reserved = lab.made("reserved", false);
+            let pool = lab.pool.clone();
+            let reserve = |size: u64| {
+                let asked = std::cell::RefCell::new(Vec::new());
+                let settled = zfs.settled(&pool, || {
+                    let set = zfs
+                        .dataset(reserved.as_str())
+                        .and_then(|dataset| dataset.set("reservation", &size.to_string()));
+                    asked
+                        .borrow_mut()
+                        .push(matches!(set, Err(Error::Room { .. })));
+                    set
+                });
+                (settled, asked.into_inner())
+            };
+            let (settled, asked) = reserve(FILE * 2);
+            assert!(
+                matches!(settled, Err(Error::Room { .. })),
+                "refused for room: {settled:?}"
+            );
+            assert_eq!(asked, [true, true], "asked once more, and no more");
+            let (settled, asked) = reserve(FILE / 16);
+            assert!(settled.is_ok(), "taken: {settled:?}");
+            assert_eq!(asked, [false], "taken at the first ask");
+        }
+
+        /// Verifies: REQ-ZFS-18. Technique: state-transition. Oracle: specification.
+        ///
+        /// A pool's members as zpool-attach(8), zpool-offline(8), zpool-detach(8)
+        /// and zpool-replace(8) of OpenZFS 2.4.5 describe them: a member attached
+        /// makes a mirror, which resilvers; one taken offline leaves the pool
+        /// degraded and comes back online; one detached leaves the other alone; a
+        /// member replaced is gone once the new one resilvered; a spare that takes
+        /// a member's place becomes a member when the member is detached; an
+        /// attach to no member is refused.
+        #[test]
+        fn a_member_is_attached_taken_offline_brought_back_detached_and_replaced() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zmember", &["a"], false, Some("s"));
+            let (a, b, c, s) = (lab.file("a"), lab.file("b"), lab.file("c"), lab.file("s"));
+            for file in ["b", "c"] {
+                File::create(lab.directory.path().join(file))
+                    .and_then(|made| made.set_len(FILE))
+                    .expect("a member's file");
+            }
+            let pool = lab.opened();
+            let top = |pool: &crate::pool::Pool<'_>| {
+                pool.state().expect("the state").root.children[0].clone()
+            };
+            pool.attached(&a, &b, &tree(&b), false).expect("attached");
+            pool.resilvered().expect("resilvered");
+            let mirror = top(&pool);
+            assert_eq!(mirror.kind, "mirror");
+            assert_eq!(
+                leaves(&mirror),
+                [(a.clone(), Health::Online), (b.clone(), Health::Online)]
+            );
+            pool.offline(&b, Offline::Lasting).expect("offline");
+            assert_eq!(leaves(&top(&pool))[1], (b.clone(), Health::Offline));
+            assert_eq!(top(&pool).health, Health::Degraded);
+            assert!(pool.online(&b).expect("online").writable());
+            pool.resilvered().expect("resilvered");
+            assert_eq!(top(&pool).health, Health::Online);
+            pool.detach(&b).expect("detached");
+            assert_eq!(leaves(&top(&pool)), [(a.clone(), Health::Online)]);
+            pool.attached(&a, &c, &tree(&c), true).expect("replaced");
+            pool.resilvered().expect("resilvered");
+            assert_eq!(leaves(&top(&pool)), [(c.clone(), Health::Online)]);
+            pool.attached(&c, &s, &tree(&s), true)
+                .expect("the spare took over");
+            pool.resilvered().expect("resilvered");
+            assert_eq!(top(&pool).kind, "spare");
+            pool.detach(&c).expect("the member detached");
+            assert_eq!(leaves(&top(&pool)), [(s.clone(), Health::Online)]);
+            assert!(matches!(
+                pool.attach("/no/such/member", &b),
+                Err(Error::Library { .. })
+            ));
+            drop(pool);
+        }
+
+        /// Verifies: REQ-ZFS-18. Technique: partition. Oracle: observation.
+        ///
+        /// A device in use refused before it is attached, and before it takes a
+        /// member's place, by what holds it -- a member of a pool exported, as its
+        /// labels say, and a device carrying an ext4 superblock's magic, as
+        /// its signature says (the machine's image holds no `mkfs.ext4`; the
+        /// signature is what the reader holds, as `atomos-pools-model`'s
+        /// test on a real disk writes it) -- each left byte for byte as it
+        /// was, and the pool
+        /// with its one member still; a device that is not there refused as
+        /// unread.
+        #[test]
+        fn a_device_in_use_is_refused_before_it_is_attached_and_left_as_it_was() {
+            let Some(zfs) = opened() else { return };
+            let lab = Lab::new(&zfs, "zinuse", &["a"], false, None);
+            let mut old = Lab::new(&zfs, "zold", &["o"], false, None);
+            old.exported();
+            let member = old.file("o");
+            let ext4 = lab.file("e");
+            let superblock = File::create(&ext4).expect("a file for the file system");
+            superblock.set_len(64 << 20).expect("its size");
+            superblock
+                .write_all_at(&[0x53, 0xef], 1080)
+                .expect("an ext4 superblock's magic");
+            drop(superblock);
+            let pool = lab.opened();
+            let a = lab.file("a");
+            for (device, holds) in [
+                (
+                    &member,
+                    format!("a member of the exported pool {}", old.pool),
+                ),
+                (&ext4, "an ext2, ext3 or ext4 file system".to_owned()),
+            ] {
+                let before = digest(device);
+                for refused in [pool.attach(&a, device), pool.replace(&a, device)] {
+                    assert!(
+                        matches!(&refused, Err(Error::InUse { device: named, holds: held }) if named == device && *held == holds),
+                        "{device}: {refused:?}"
+                    );
+                }
+                assert_eq!(digest(device), before, "{device} was written to");
+            }
+            let none = lab.file("none");
+            assert!(matches!(
+                pool.attach(&a, &none),
+                Err(Error::Unreadable { device, .. }) if device == none
+            ));
+            let top = pool.state().expect("the state").root.children[0].clone();
+            assert_eq!(leaves(&top), [(a, Health::Online)]);
+            drop(pool);
+        }
+
+        /// The file `path`'s bytes, hashed: what tells whether anything wrote to
+        /// it.
+        fn digest(path: &str) -> u64 {
+            let mut file = File::open(path).expect("the device's file");
+            let mut hasher = DefaultHasher::new();
+            let mut block = vec![0; 1 << 20];
+            loop {
+                let read = file.read(&mut block).expect("the device's file read");
+                if read == 0 {
+                    return hasher.finish();
+                }
+                hasher.write(&block[..read]);
+            }
+        }
+
+        /// The tree a file member is attached as.
+        fn tree(path: &str) -> NvList {
+            NvList::new()
+                .with(vdev::TYPE, Value::String(vdev::ROOT.to_owned()))
+                .with(vdev::CHILDREN, Value::NvListArray(vec![file_leaf(path)]))
+        }
     }
 }

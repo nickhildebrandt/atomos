@@ -262,7 +262,7 @@ GI, OS, ZF -- the prefixes of their preconditions):
   headers (`ffi.rs`, beside the module, by the crate's
   `generate/generate.sh`), never written by hand; each function of `mod.rs` makes one
   foreign call in one `unsafe` block, and each `SAFETY:` comment names the
-  preconditions (ZF-1 to ZF-10) it relies on, each pinned by a test that
+  preconditions (ZF-1 to ZF-12) it relies on, each pinned by a test that
   cites it. A name-value list crosses only packed, read and written by the
   model crate `atomos-zfs-model`, which forbids `unsafe` and is fuzzed, so
   that no `unsafe` walks a C structure. What is insecure is not in the
@@ -441,8 +441,9 @@ owner: `zfs` and `zpool` stay on the image) -- and no unit of a pool runs
 any of them: every one, the creating unit at a machine's first start among
 them, is an act of `atomos-pools` through `atomos-zfs` (the owner's of
 2026-12-22, evening item 6.1; block zfsjoin, 2026-12-23). The backup's
-scripts alone still take, send and receive snapshots with `zfs`, until
-slice 3 of roadmap M19.49 makes them acts.
+scripts alone still take, send and receive snapshots with `zfs`: slice 3
+of roadmap M19.49 binds every call they need (block zfssend, 2026-12-26),
+and 02-backupport makes them acts through it.
 
 `atomos-zfs` links the three libraries by its build script alone
 (`build.rs`, `atomos_sysroot::link`; `links = "zfs"`, so that cargo refuses
@@ -1374,8 +1375,8 @@ can test.
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
-| `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, datasets made and their keys loaded from memory -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
-| `atomos-zfs-model` | What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing) |
+| `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
+| `atomos-zfs-model` | What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, the names of datasets, snapshots, bookmarks, holds and user properties, the bookmarks and holds ZFS lists, the permissions atomos delegates and a receive's resume token, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |

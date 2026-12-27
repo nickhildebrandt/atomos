@@ -12,7 +12,8 @@
 //! lists among them -- which is written, read back as itself, and then
 //! written with one byte the input chooses changed, which reads or is
 //! refused and never panics. Each list read is handed to the readers of a
-//! pool's state and its history, which take what ZFS answers.
+//! pool's state and its history, and of its snapshots', bookmarks', holds',
+//! grants' and resume tokens' answers, which take what ZFS answers.
 
 use atomos_zfs_model::nvlist::{NvList, Value, read};
 
@@ -130,6 +131,11 @@ fn rewritten(stream: &[u8], list: &NvList) {
 fn answered(list: &NvList) {
     let _ = atomos_zfs_model::state::read(list);
     let _ = atomos_zfs_model::history::records(list);
+    let _ = atomos_zfs_model::bookmarks::read(list);
+    let _ = atomos_zfs_model::holds::read(list);
+    let _ = atomos_zfs_model::delegation::read(list);
+    let _ = atomos_zfs_model::answer::failures(list);
+    let _ = atomos_zfs_model::resume::read(list);
 }
 
 /// One run.

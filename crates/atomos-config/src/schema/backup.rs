@@ -28,6 +28,7 @@ use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use atomos_yaml::Spanned;
+use atomos_zfs_model::delegation::{Permission, Permissions};
 use serde::Deserialize;
 
 use super::at;
@@ -133,28 +134,51 @@ pub const ACCOUNTS: [&str; 4] = [
 /// dataset and nothing in the clear (`send:encrypted`, which the kernel
 /// holds whatever a receiver asks), and the holds that keep a snapshot while
 /// it is sent.
-pub const SENDS: &str = "hold,release,send:encrypted";
+pub const SENDS: Permissions = Permissions::of(&[
+    Permission::Hold,
+    Permission::Release,
+    Permission::SendEncrypted,
+]);
 
 /// The powers the snapshots' account holds on each dataset: taking a
 /// snapshot, its bookmark, its signature ([`SIGNED`]), and destroying what
 /// is past keeping. `mount`, which ZFS asks beside `snapshot` and `destroy`,
 /// mounts nothing on Linux, where only root mounts.
-pub const SNAPSHOTS: &str = "bookmark,destroy,mount,snapshot,userprop";
+pub const SNAPSHOTS: Permissions = Permissions::of(&[
+    Permission::Bookmark,
+    Permission::Destroy,
+    Permission::Mount,
+    Permission::Snapshot,
+    Permission::UserProp,
+]);
 
 /// The powers a hub's receiving account holds below its machine's part of
 /// [`RECEIVED`]: adding a dataset and a snapshot, holding the newest, and
 /// saying when it received one and how it was signed -- never `receive`,
 /// which would roll one back (`-F`), and never `destroy`.
-pub const RECEIVES: &str = "create,hold,mount,receive:append,release,userprop";
+pub const RECEIVES: Permissions = Permissions::of(&[
+    Permission::Create,
+    Permission::Hold,
+    Permission::Mount,
+    Permission::ReceiveAppend,
+    Permission::Release,
+    Permission::UserProp,
+]);
 
 /// The powers a hub's thinning account holds below [`RECEIVED`]: destroying
 /// what is past keeping, which a hold refuses it for the newest.
-pub const THINS: &str = "destroy,mount";
+pub const THINS: Permissions = Permissions::of(&[Permission::Destroy, Permission::Mount]);
 
 /// The powers the restore's account holds below [`STAGING`]: receiving a
 /// pool's backups there, saying which moment they are of, and taking them
 /// away again. No key: the check that opens them is root's.
-pub const RESTORES: &str = "create,destroy,mount,receive:append,userprop";
+pub const RESTORES: Permissions = Permissions::of(&[
+    Permission::Create,
+    Permission::Destroy,
+    Permission::Mount,
+    Permission::ReceiveAppend,
+    Permission::UserProp,
+]);
 
 /// Where the backup's settings are kept, as `sh` reads them: names,
 /// addresses and how many days a hub keeps a backup (`keep=`), never a

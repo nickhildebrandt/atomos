@@ -1668,7 +1668,7 @@ entered by the block that adds it.
 | M10.5 | amended 2026-12-20 | in force | owed: BACKUP, CLUSTER |
 | M10.6 | amended 2026-12-22 | superseded by M10.40 | owed: BACKUP, CLUSTER |
 | M10.7 | amended 2026-12-20 | superseded by M10.30 | owed: BACKUP |
-| M10.8 | amended 2026-12-20 | in force | owed: BACKUP |
+| M10.8 | amended 2026-12-20 | in force | REQ-ZFS-15; owed: BACKUP |
 | M10.9 | amended 2026-12-22 | in force | owed: BACKUP, CONFIG |
 | M10.10 | amended 2026-12-14 | in force | owed: BACKUP |
 | M10.11 | amended 2026-12-16 | in force | owed: BACKUP |
@@ -1684,7 +1684,7 @@ entered by the block that adds it.
 | M10.21 | amended 2026-12-20 | superseded by Q-511 | owed: BACKUP, FLEET |
 | M10.22 | amended 2026-12-20 | in force | owed: BACKUP, CLUSTER |
 | M10.23 | amended 2026-12-20 | in force | owed: BACKUP, FLEET, TEST |
-| M10.24 | amended 2026-12-20 | in force | owed: BACKUP, STORAGE |
+| M10.24 | amended 2026-12-20 | in force | REQ-ZFS-15, REQ-ZFS-17; owed: BACKUP, STORAGE |
 | M10.25 | amended 2026-12-20 | in force | owed: BACKUP |
 | M10.26 | - | in force | owed: BACKUP |
 | M10.27 | - | in force | owed: BACKUP, NET |
@@ -1700,7 +1700,7 @@ entered by the block that adds it.
 | M10.37 | - | in force | owed: BACKUP |
 | M10.38 | - | in force | owed: BACKUP, TEST |
 | M10.39 | amended 2026-12-20 | in force | owed: DOCS, BACKUP |
-| M10.40 | - | in force | owed: BACKUP, STORAGE |
+| M10.40 | - | in force | REQ-ZFS-15; owed: BACKUP, STORAGE |
 | M10.41 | - | in force | none: the audit's blocks sorted into rows or the closing table, planning |
 | M10.42 | - | in force | owed: BACKUP, CLUSTER |
 | M11.1 | amended 2026-12-20 | in force | owed: VM, CLUSTER |

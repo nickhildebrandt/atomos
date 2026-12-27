@@ -8,13 +8,17 @@ links = "zfs"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, datasets made and their keys loaded from memory -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22)"
+description = "ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22)"
 
 [package.metadata.atomos]
 domain = "machine"
 
 [dependencies]
 atomos-error = { workspace = true }
+# A device's signature -- a file system, an encrypted volume, a RAID
+# member -- read before it is attached to a pool, the one table the
+# creation asks too.
+atomos-pools-model = { workspace = true }
 # What crosses the boundary, typed and read without the libraries: the
 # packed name-value lists, the vdev tree, a pool's state and history, the
 # pin.
@@ -22,13 +26,15 @@ atomos-zfs-model = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# `O_EXCL`, with which tests/pooled.rs holds a disk as nothing else may.
+# `O_EXCL`, with which tests/pooled.rs holds a disk as nothing else may,
+# and the mounts of the tests on pools of files (src/lib.rs's
+# `tests::pools_of_files`).
 atomos-syscall = { workspace = true }
 # The programs tests/pooled.rs runs beside the binding where ZFS is --
 # `zpool` and `zfs`, the oracle and the setting up -- and their bounds.
 atomos-testkit = { workspace = true }
-# The files the opening's tests hand it as the kernel module's release, and
-# a pool's mount point.
+# The files the opening's tests hand it as the kernel module's release, a
+# pool's mount point, and the directory of a test's pool of files.
 tempfile = { workspace = true }
 
 [build-dependencies]
