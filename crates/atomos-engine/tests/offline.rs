@@ -29,13 +29,16 @@ use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::variables::Filled;
 use atomos_engine::{deliver, material, outputs};
+use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, fixtures};
+use common::offline::{
+    GREETING, INSTALLING, Installs, LAYING, LIMIT, RESCUE, ROOT, Seen, fixtures,
+};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -144,6 +147,11 @@ const TESTS: &[(&str, Test)] = &[
          other holds",
         two_at_once,
     ),
+    (
+        "a build from an archive on a slow, steady line builds to its end, its steps' clocks \
+         standing while they wait for their packages",
+        on_a_slow_line,
+    ),
 ];
 
 #[expect(
@@ -234,6 +242,11 @@ struct Building {
     /// A line a step of the test's adds to the image's `/etc/passwd` after
     /// the packages are in, or none.
     account: Option<&'static str>,
+    /// The limit each step that installs is held to.
+    limit: Limit,
+    /// The build's own fetcher, of a scheduler the test sets, or none: the
+    /// build makes its own of the standard settings.
+    fetcher: Option<atomos_oci::fetch::Fetcher>,
 }
 
 impl Building {
@@ -254,6 +267,8 @@ impl Building {
             version: None,
             named: "gw",
             account: None,
+            limit: LIMIT,
+            fetcher: None,
         }
     }
 }
@@ -307,6 +322,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             names,
             reference: asked.reference,
             seen: asked.seen,
+            limit: asked.limit,
         }));
     }
     if let Some(line) = asked.account {
@@ -349,6 +365,10 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             image: "gw".to_owned(),
             mode: asked.mode,
         }));
+    let prepared = match asked.fetcher {
+        Some(fetcher) => prepared.fetching(fetcher),
+        None => prepared,
+    };
     let stages = prepared.stages(&config).names().to_vec();
     let watching = Watching::default();
     let written = work.join(format!("written-{}", asked.named));
@@ -456,9 +476,10 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 }
 
 /// What a build of [`Building::of`] told the log, `logged`, of `built`: what
-/// each package step may take besides its limit for what it fetches -- the
-/// root's packages on the first, the greeting on the second -- how the steps
-/// went, what was packed and what was written.
+/// each package step may take besides its limit for what it unpacks -- the
+/// root's packages on the first, the greeting's kibibyte on the second, as
+/// the test archive's index weighs it -- how the steps went, what was packed
+/// and what was written.
 fn the_log_said(logged: &[String], built: &Built) {
     let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
     assert!(
@@ -466,10 +487,7 @@ fn the_log_said(logged: &[String], built: &Built) {
         "{logged:#?}"
     );
     assert!(
-        line(&format!(
-            "step 2: 1 package(s), {} bytes fetched",
-            GREETING.size()
-        )),
+        line("step 2: 1 package(s), 1 KiB unpacked at most"),
         "{logged:#?}"
     );
     assert!(
@@ -1558,4 +1576,40 @@ fn two_at_once(work: &Path) {
         );
     }
     assert_eq!(served.fetched(GREETING.file), fetched);
+}
+
+/// Verifies: M15.139. Technique: state-transition. Oracle: the brief's
+/// requirement -- a stand-in archive at a slow, steady rate builds to its
+/// end.
+///
+/// The archive sends every body at 80,000 bytes a second, so its busybox,
+/// 904,096 bytes, takes 11 s to come; each step that installs is held to
+/// 4 s. The build ends whole: the steps' clocks stand while the build
+/// waits for its packages, which its fetcher counts ([`build::build`]
+/// hands the watchdog its waits). Its fetcher is content with 8 KiB a
+/// second, so that the line's rate, not the floor, is what the test
+/// holds.
+fn on_a_slow_line(work: &Path) {
+    let served = Served::paced(&fixtures(), 80_000);
+    let (cache, lock) = empty_cache(work);
+    let scheduler = atomos_oci::fetch::Scheduler::new(atomos_oci::fetch::Settings {
+        slowest: 8 << 10,
+        ..atomos_oci::fetch::Settings::default()
+    });
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            limit: Limit::seconds(4),
+            fetcher: Some(scheduler.fetcher()),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let built = finished(&outcome);
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
+    assert!(
+        holds(built).iter().any(|(name, _, _)| name == "busybox"),
+        "{:?}",
+        holds(built)
+    );
 }

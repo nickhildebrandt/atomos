@@ -233,9 +233,9 @@ pub struct Means<'a> {
     /// toolchain's or a crate's.
     pub download: &'a Download<'a>,
     /// What has a package of the environment in the pool: the invocation's
-    /// fetch scheduler ([`atomos_oci::fetch::Fetcher`]), as an image's
-    /// packages are fetched.
-    pub packages: &'a dyn crate::pool::Fetcher,
+    /// fetch scheduler, as an image's packages are fetched; and what its
+    /// waits for them come to, which no stage's clock counts.
+    pub packages: &'a atomos_oci::fetch::Fetcher,
     /// Laying the environment.
     pub lay: &'a atomos_modulekit::facility::Lay<'a>,
     /// Whoever watches, told each of [`STAGES`] as it begins and ends.
@@ -405,7 +405,9 @@ pub enum Error {
     Overran(Box<crate::watchdog::Overran>),
 }
 
-/// Build the programs: [`STAGES`], each held to its limit.
+/// Build the programs: [`STAGES`], each held to its limit but for the waits
+/// for its packages, which its fetch scheduler counts -- as an image's
+/// build is held ([`crate::watchdog`]).
 ///
 /// # Errors
 ///
@@ -418,10 +420,13 @@ pub fn build(inputs: &Inputs<'_>, means: &Means<'_>) -> Result<Built, Error> {
             limit: *limit,
         })
         .collect();
-    let (built, overran) =
-        crate::watchdog::within(&bounds, (means.progress, means.sandbox), None, |watching| {
-            built(inputs, means, watching)
-        });
+    let waits = means.packages.waits();
+    let (built, overran) = crate::watchdog::within(
+        &bounds,
+        (means.progress, means.sandbox, &waits),
+        None,
+        |watching| built(inputs, means, watching),
+    );
     overran.map_or(built, |overran| Err(Error::Overran(Box::new(overran))))
 }
 

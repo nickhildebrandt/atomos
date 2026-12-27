@@ -290,13 +290,12 @@ impl Component {
     }
 }
 
-/// What installing some packages takes: fetched, and unpacked.
+/// What installing some packages takes: unpacked. Their fetching is no
+/// part of a step's limit ([`crate::watchdog`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Weight {
     /// Packages.
     pub packages: u64,
-    /// Bytes fetched, their `.deb` files.
-    pub fetched: u64,
     /// Kibibytes unpacked.
     pub installed: u64,
 }
@@ -379,7 +378,6 @@ impl Catalogue {
                 continue;
             };
             weight.packages += 1;
-            weight.fetched += entry.size;
             weight.installed += entry.installed;
             // Of a choice, the first the archive has: a virtual package is
             // provided by another, which an index names only as itself.
@@ -1132,7 +1130,6 @@ mod tests {
             catalogue.weight(["a"], "amd64", &mut counted),
             Weight {
                 packages: 3,
-                fetched: 700,
                 installed: 70
             }
         );
@@ -1141,7 +1138,6 @@ mod tests {
             catalogue.weight(["c", "d"], "amd64", &mut counted),
             Weight {
                 packages: 1,
-                fetched: 800,
                 installed: 80
             }
         );
@@ -1167,7 +1163,6 @@ mod tests {
             catalogue.weight(["f"], "amd64", &mut BTreeSet::new()),
             Weight {
                 packages: 2,
-                fetched: 801,
                 installed: 81
             }
         );
@@ -1248,7 +1243,6 @@ mod tests {
             catalogue.weight(["a", "nothing"], "amd64", &mut BTreeSet::new()),
             Weight {
                 packages: 1,
-                fetched: 100,
                 installed: 10
             }
         );

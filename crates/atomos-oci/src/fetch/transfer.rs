@@ -102,25 +102,9 @@ impl Inner {
         };
         let ranged = task.ranges && (task.ranged || from > 0);
         let started = Instant::now();
-        let budget = body_budget_at(
-            task.span.end - from,
-            self.settings.slowest,
-            self.settings.body_at_least,
-        );
-        let mut request = client.get(&task.url).within(attempt(budget));
-        if ranged {
-            request = request.header(
-                "Range",
-                &format!("bytes={from}-{}", task.span.end.saturating_sub(1)),
-            );
-        }
-        // The whole file, where the host gives it in place of a range: no
-        // body is longer ([`Transfers::streamed`] lowers the bound to what
-        // the answer's head says is to come).
-        let bound = atomos_https::Bound::new(wanted.size, budget);
-        let response = match request.call(bound) {
+        let response = match self.asked_from(client, task, (from, ranged)) {
             Ok(response) => response,
-            Err(error) => return failure(&task.url, &error, budget),
+            Err(outcome) => return outcome,
         };
         if let Err(error) = redirected(&response.redirects(), true) {
             return Outcome::Refused(error);
@@ -166,7 +150,21 @@ impl Inner {
             self.ranges_given(host, (&wanted.sha256, task.cut), lock);
         }
         let have = if whole { 0 } else { from - task.span.start };
-        let streamed = self.streamed(host, task, (&mut file, &path), response, (whole, have));
+        let paced = Paced {
+            asked: started,
+            shared: task.shared,
+            // Its range answered, or the whole of a file of one range from
+            // its first byte, from a host that gives ranges: a part answered
+            // whole begins anew.
+            kept: task.ranges && (!whole || (from == task.span.start && !task.ranged)),
+        };
+        let streamed = self.streamed(
+            host,
+            task,
+            (&mut file, &path),
+            response,
+            (whole, have, paced),
+        );
         let arrived = match streamed {
             Ok(arrived) => arrived,
             Err(outcome) => return outcome,
@@ -187,6 +185,38 @@ impl Inner {
             files::discard_others(wanted, task.span.start);
         }
         verdict((&mut file, &path), wanted, lock, ranged && whole)
+    }
+
+    /// The answer to `task`'s request from its byte `from` -- a range where
+    /// it is `ranged` -- or what a request that brought none comes to. Its
+    /// body is bounded once, by the client, at its share of the slowest line
+    /// as it is asked ([`super::Settings::shared`]): no timeout of the
+    /// scheduler's own beside it.
+    fn asked_from(
+        &self,
+        client: &atomos_https::Client,
+        task: &Task,
+        (from, ranged): (u64, bool),
+    ) -> Result<atomos_https::Answer, Outcome> {
+        let budget = body_budget_at(
+            task.span.end - from,
+            self.settings.shared(task.shared),
+            self.settings.body_at_least,
+        );
+        let mut request = client.get(&task.url).within(attempt(budget));
+        if ranged {
+            request = request.header(
+                "Range",
+                &format!("bytes={from}-{}", task.span.end.saturating_sub(1)),
+            );
+        }
+        // The whole file, where the host gives it in place of a range: no
+        // body is longer ([`Inner::streamed`] lowers the bound to what the
+        // answer's head says is to come).
+        let bound = atomos_https::Bound::new(task.wanted.size, budget);
+        request
+            .call(bound)
+            .map_err(|error| failure(&task.url, &error, budget))
     }
 
     /// The partial file of `task`'s range and how much of it is there: or
@@ -221,14 +251,19 @@ impl Inner {
 
     /// The body of `response` written to `file` after the `have` bytes it
     /// holds -- from its start where the answer is the `whole` file: how
-    /// many bytes arrived, or what became of the transfer.
+    /// many bytes arrived, or what became of the transfer. A body its
+    /// client's bound ended is said as slower than its share, with its
+    /// bytes and their rate. A body cut short, or ended by that bound, whose
+    /// bytes came at its share or faster -- over the most transfers the
+    /// scheduler carried since it was `paced`, every host's -- `gained`,
+    /// where the next request goes on from them ([`Paced::kept`]).
     pub(super) fn streamed(
         self: &Arc<Self>,
         host: &str,
         task: &Task,
         (file, path): (&mut File, &Path),
         mut response: atomos_https::Answer,
-        (whole, mut have): (bool, u64),
+        (whole, mut have, paced): (bool, u64, Paced),
     ) -> Result<u64, Outcome> {
         let wanted = &task.wanted;
         let (start, end) = if whole {
@@ -247,6 +282,9 @@ impl Inner {
         let mut reader = response.reader();
         let mut buffer = vec![0u8; CHUNK];
         let mut arrived = 0u64;
+        let asked = end - start - have;
+        let begun = Instant::now();
+        let mut shared = paced.shared;
         loop {
             if task.superseded.load(Ordering::Relaxed) {
                 return Err(Outcome::Stopped);
@@ -256,6 +294,12 @@ impl Inner {
                 Ok(read) => read,
                 Err(error) => {
                     let _ = file.flush();
+                    let floor = self.settings.shared(shared);
+                    let lost = |why| Outcome::Lost {
+                        why,
+                        gained: paced.gained(floor, arrived),
+                    };
+                    let came = came(arrived, begun.elapsed());
                     return Err(match atomos_https::Unread::from(error) {
                         atomos_https::Unread::Oversized { .. } => {
                             Outcome::Refused(Error::NotNamed {
@@ -263,28 +307,29 @@ impl Inner {
                                 why: format!("more than its {} bytes", wanted.size),
                             })
                         }
-                        unread => Outcome::Lost {
-                            why: match atomos_https::stood_still(&unread) {
-                                Some(after) => format!(
-                                    "stood still: nothing came for {after:?} after {arrived} bytes"
-                                ),
-                                None => format!(
-                                    "cut short after {arrived} bytes: {}",
-                                    atomos_error::said(&unread)
-                                ),
-                            },
-                        },
+                        atomos_https::Unread::Late { .. } => {
+                            lost(slower(floor, (arrived, asked), begun.elapsed()))
+                        }
+                        unread => lost(match atomos_https::stood_still(&unread) {
+                            Some(after) => {
+                                format!("stood still: nothing came for {after:?} after {came}")
+                            }
+                            None => {
+                                format!("cut short after {came}: {}", atomos_error::said(&unread))
+                            }
+                        }),
                     });
                 }
             };
             file.write_all(&buffer[..read]).map_err(refused)?;
             have += read as u64;
             arrived += read as u64;
-            self.arrived(host, Some(&wanted.sha256), read as u64);
+            shared = shared.max(self.arrived(host, Some(&wanted.sha256), read as u64));
         }
         if start + have < end {
             return Err(Outcome::Lost {
-                why: format!("cut short after {arrived} bytes"),
+                why: format!("cut short after {}", came(arrived, begun.elapsed())),
+                gained: paced.gained(self.settings.shared(shared), arrived),
             });
         }
         Ok(arrived)
@@ -388,7 +433,7 @@ impl Inner {
                 Ok(0) => break,
                 Ok(read) => read,
                 Err(error) => {
-                    let came = body.len();
+                    let came = came(body.len() as u64, began.elapsed());
                     return Err(match atomos_https::Unread::from(error) {
                         atomos_https::Unread::Oversized { .. } => Again::Final(Error::Unfetched {
                             url: url.to_owned(),
@@ -396,10 +441,10 @@ impl Inner {
                         }),
                         unread => match atomos_https::stood_still(&unread) {
                             Some(after) => lost(format!(
-                                "stood still: nothing came for {after:?} after {came} bytes"
+                                "stood still: nothing came for {after:?} after {came}"
                             )),
                             None => lost(format!(
-                                "cut short after {came} bytes: {}",
+                                "cut short after {came}: {}",
                                 atomos_error::said(&unread)
                             )),
                         },
@@ -410,15 +455,69 @@ impl Inner {
             self.arrived(host, None, read as u64);
             let took = began.elapsed();
             if took > floor && (body.len() as u64) < expected {
-                return Err(lost(format!(
-                    "slower than {} bytes a second: {} of {expected} bytes came in {took:.1?}",
+                return Err(lost(slower(
                     self.settings.slowest,
-                    body.len()
+                    (body.len() as u64, expected),
+                    took,
                 )));
             }
         }
         Ok(body)
     }
+}
+
+/// When a body's request was made -- its request and answer's head count
+/// against its pace --, how many transfers shared the line then, itself
+/// among them, and whether its bytes are `kept`: the next request goes on
+/// from them.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Paced {
+    pub(super) asked: Instant,
+    pub(super) shared: usize,
+    pub(super) kept: bool,
+}
+
+impl Paced {
+    /// Whether the `arrived` bytes of a body that ended before its end are
+    /// kept and came at `floor` bytes a second or faster since its request
+    /// was made: its request and answer's head counted, so the attempts
+    /// that spend none take no longer, all told, than their bytes at the
+    /// floor -- and each carried a read's [`CHUNK`] at least, so that a
+    /// place that ends every answer after its first segment is asked no
+    /// more often than its paced attempts allow.
+    fn gained(self, floor: u64, arrived: u64) -> bool {
+        self.kept && Self::paced(floor, arrived, self.asked.elapsed())
+    }
+
+    /// Whether `arrived` bytes in `took` are a [`CHUNK`] at least, and
+    /// `floor` bytes a second or more.
+    fn paced(floor: u64, arrived: u64, took: Duration) -> bool {
+        arrived >= CHUNK as u64
+            && u128::from(arrived) * 1_000 >= u128::from(floor) * took.as_millis()
+    }
+}
+
+/// What a body given up as slower than `floor` says: its bytes of all it
+/// was `asked` to carry, the time they took and their rate.
+fn slower(floor: u64, (arrived, asked): (u64, u64), took: Duration) -> String {
+    let rate = rate(arrived, took);
+    format!(
+        "slower than {floor} bytes a second: {arrived} of {asked} bytes came in {took:.1?}, \
+         {rate} bytes a second"
+    )
+}
+
+/// The bytes of a body that ended before its end, said: how many came, in
+/// how long, and their rate.
+fn came(arrived: u64, took: Duration) -> String {
+    let rate = rate(arrived, took);
+    format!("{arrived} bytes in {took:.1?}, {rate} bytes a second")
+}
+
+/// `arrived` bytes in `took`, in bytes a second: whole milliseconds, one
+/// at least.
+fn rate(arrived: u64, took: Duration) -> u128 {
+    u128::from(arrived) * 1_000 / took.as_millis().max(1)
 }
 
 /// How long `response`'s `Retry-After` asks to wait, at most
@@ -453,6 +552,7 @@ fn failure(url: &str, error: &Failure, budget: Duration) -> Outcome {
         }),
         _ => Outcome::Lost {
             why: said(error, budget),
+            gained: false,
         },
     }
 }
@@ -556,8 +656,8 @@ mod tests {
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
-    use super::super::{Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
-    use super::{Again, client, failure, redirected, said, verdict};
+    use super::super::{CHUNK, Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
+    use super::{Again, Paced, client, failure, redirected, said, verdict};
     use crate::client::BODY_AT_LEAST;
 
     const URL: &str = "http://archive.test/a.deb";
@@ -594,9 +694,28 @@ mod tests {
             started: std::time::Instant::now(),
             ranged: false,
             ranges: true,
+            shared: 1,
             lock,
             superseded: Arc::default(),
         }
+    }
+
+    /// A body cut short gained where its bytes came at the floor's rate or
+    /// faster, a read's chunk at least: so the attempts that spend none
+    /// carry the range's bytes at the floor between them, and end with it,
+    /// and a place that resets after a segment spends its attempts.
+    #[test]
+    fn a_body_cut_short_gained_where_its_bytes_came_at_the_floor() {
+        let second = std::time::Duration::from_secs(1);
+        let chunk = CHUNK as u64;
+        assert!(Paced::paced(chunk, chunk, second));
+        assert!(!Paced::paced(chunk + 1, chunk, second), "below the floor");
+        assert!(Paced::paced(8_192, chunk, std::time::Duration::ZERO));
+        assert!(
+            !Paced::paced(8_192, chunk - 1, std::time::Duration::ZERO),
+            "less than a read's chunk, however fast"
+        );
+        assert!(Paced::paced(1, u64::MAX, second * 1_000_000));
     }
 
     #[test]

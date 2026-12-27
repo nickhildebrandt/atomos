@@ -31,7 +31,7 @@ use atomos_modulekit::facility::Made;
 use atomos_modulekit::packages::Variant;
 use atomos_testkit::served::Served;
 
-use common::offline::{GREETING, Installs, ROOT, Seen, fixtures};
+use common::offline::{GREETING, Installs, LIMIT, ROOT, Seen, fixtures};
 
 /// The name the environments' lock list pins their packages under.
 const IMAGE: &str = "environment";
@@ -185,6 +185,7 @@ fn environment_in(
             names: &[],
             reference: false,
             seen: Seen::default(),
+            limit: LIMIT,
         })],
         &["installs"],
     );
@@ -537,6 +538,7 @@ fn an_unknown_name(work: &Path) {
         names: &[],
         reference: false,
         seen: Seen::default(),
+        limit: LIMIT,
     };
     let laid = with_names(work, (registry, &["emacs".to_owned()]), Variant::Essential);
     let said = came_to(&laid);
