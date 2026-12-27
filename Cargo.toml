@@ -68,6 +68,7 @@ members = [
     "crates/atomos-cryptography",
     "crates/atomos-scan",
     "crates/atomos-update",
+    "crates/atomos-update-interface",
     "crates/atomos-feeds",
     "crates/atomos-ingress",
     "crates/atomos-ingress-definition",
@@ -701,6 +702,7 @@ atomos-resample = { path = "crates/atomos-resample", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
+atomos-update-interface = { path = "crates/atomos-update-interface", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
 atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }

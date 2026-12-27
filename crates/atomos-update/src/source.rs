@@ -75,7 +75,7 @@ impl Request {
         }
         if let Some(statement) = asked
             .strip_prefix("approval.")
-            .and_then(crate::manifest::sha256)
+            .and_then(atomos_update_interface::sha256)
         {
             return Ok(Self::Approval { statement });
         }
