@@ -1,7 +1,7 @@
 atomos-proof 1
 project wadgff
 machine gl
-version 20891919T1810Z
+version 20891919t1810z
 requires none
 root-hash 3a88f061242f3b543a5aaba0e86da015b4ea3f1c9b0e872cf17c9d13b0c00f18
 system 87200 6e67f79c56ebf49ca67d436d1d80415618924e607765aeb0d63b6b467352c6cb

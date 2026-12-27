@@ -372,7 +372,7 @@ pub(crate) fn running(root: &Path, built: &Path) -> Running {
     });
     match (runs, was_built) {
         (Some((name, version)), Some((built_name, built_version)))
-            if name == built_name && version == built_version.to_ascii_uppercase() =>
+            if name == built_name && version == built_version =>
         {
             Running::TheImage
         }
@@ -1368,7 +1368,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(release.parent().expect("a parent")).expect("made");
         for (named, versioned, runs) in [
             (name.as_str(), version.clone(), Running::TheImage),
-            (name.as_str(), "20261210T0000Z".to_owned(), Running::Another),
+            (name.as_str(), "20261210t0000z".to_owned(), Running::Another),
             ("another", version.clone(), Running::Another),
         ] {
             std::fs::write(

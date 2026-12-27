@@ -34,7 +34,7 @@ fn carried<'a>(
     Carried {
         machine,
         uki,
-        version: "20261220T0900Z",
+        version: "20261220t0900z",
         loader: b"MZ, systemd-boot",
         settings: b"pools:\n  - pool: data\n    disks: [S1]\n",
         image: image.len() as u64,
@@ -144,10 +144,10 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
     assert_eq!(
         menu.entries,
         [
-            "title atomos Setup: gw\nsort-key atomos-001\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/gw/atomos_20261220T0900Z.efi\noptions @1\n",
-            "title atomos Setup: desk\nsort-key atomos-002\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/desk/atomos_20261220T0900Z.efi\noptions @1\n",
+            "title atomos Setup: gw\nsort-key atomos-001\nversion 20261220t0900z\nefi \
+             /EFI/atomos/gw/atomos_20261220t0900z.efi\noptions @1\n",
+            "title atomos Setup: desk\nsort-key atomos-002\nversion 20261220t0900z\nefi \
+             /EFI/atomos/desk/atomos_20261220t0900z.efi\noptions @1\n",
         ]
     );
     let directory = tempfile::tempdir().expect("a directory");
@@ -192,11 +192,11 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
             assert_eq!(file(&installer::entry(machine)), Some(entry.as_bytes()));
         }
         assert_eq!(
-            file(&installer::boot_image("gw", "20261220T0900Z")),
+            file(&installer::boot_image("gw", "20261220t0900z")),
             Some(&b"MZ, the gateway's UKI"[..])
         );
         assert_eq!(
-            file(&installer::boot_image("desk", "20261220T0900Z")),
+            file(&installer::boot_image("desk", "20261220t0900z")),
             Some(&b"MZ, the desk's UKI"[..])
         );
         assert_eq!(
@@ -218,7 +218,7 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
                 .all(|(path, _)| !path.starts_with(disk::BOOT_IMAGES)),
             "no version under EFI/Linux, which systemd-boot would offer untitled"
         );
-        assert_eq!(esp.started, installer::boot_image("gw", "20261220T0900Z"));
+        assert_eq!(esp.started, installer::boot_image("gw", "20261220t0900z"));
         starts_the_first_machine_s_uki(&path);
     }
 }
@@ -231,8 +231,8 @@ fn starts_the_first_machine_s_uki(path: &std::path::Path) {
     assert_eq!(
         read.started,
         Some(atomos_image::read::Started {
-            version: "20261220T0900Z".to_owned(),
-            name: "atomos_20261220T0900Z.efi".to_owned(),
+            version: "20261220t0900z".to_owned(),
+            name: "atomos_20261220t0900z.efi".to_owned(),
             loader: b"MZ, systemd-boot".to_vec(),
         })
     );
@@ -465,7 +465,7 @@ fn a_small_medium_is_a_seed_of_the_fuzz_target_read_image() {
     assert_eq!(read.uki, b"MZ, the gateway's UKI");
     assert_eq!(
         read.started.map(|started| started.name),
-        Some("atomos_20261220T0900Z.efi".to_owned())
+        Some("atomos_20261220t0900z.efi".to_owned())
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus/read_image/medium.qcow2");
