@@ -35,8 +35,10 @@
 //! refused ([`sysusers`]), so that the base's accounts are fixed. From the same
 //! declarations the base's `/etc/passwd`, `/etc/group`, `/etc/shadow` and
 //! `/etc/gshadow` are written as `systemd-sysusers --root` writes them
-//! ([`atomos_accounts::sysusers::Accounts::databases`]), so that a boot with
-//! an empty `/etc` makes the same accounts again.
+//! ([`atomos_accounts::sysusers::Accounts::databases`]), the same
+//! accounts `systemd-sysusers` would make of them; the image's `/etc`, laid
+//! from its verified slot at every boot, holds them, and an emptied `/etc`
+//! is no path of atomos's.
 //!
 //! **The same inputs lay the same tree.** Recipes are laid in the order of
 //! their names, whatever order they are given in, and no path is laid by
