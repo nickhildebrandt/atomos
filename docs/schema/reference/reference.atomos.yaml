@@ -177,8 +177,8 @@ bonds:
     # The sockets it bundles, by PCI slot or hardware address. Required.
     sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
 
-# Coarse hardware categories: amd_graphics, intel_graphics, nvidia_graphics,
-# audio, wifi. Default: none.
+# Coarse hardware categories: amd_graphics, intel_graphics, audio, wifi.
+# Default: none.
 hardware: [intel_graphics, audio]
 
 # Where the machine asks about names it does not serve. Default: none;
