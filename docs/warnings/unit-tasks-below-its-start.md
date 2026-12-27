@@ -32,7 +32,8 @@ The kernel refuses the helper's fork, so the start fails with
 "Resource temporarily unavailable" before the program runs, at every
 attempt and on every machine the image may run on. A unit that restarts
 starts again without end, and whatever waits for it waits in vain.
-bluetoothd, at `TasksMax=1` with its state directory, did exactly that.
+BlueZ's bluetoothd, at `TasksMax=1` with its state directory, did exactly
+that while atomos shipped it.
 
 ## What to do
 

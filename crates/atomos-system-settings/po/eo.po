@@ -42,17 +42,8 @@ msgstr "Reto"
 msgid "Control how you connect to the Internet"
 msgstr "Regi kiel vi konektas al la interreto"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Reto;Vifio;IP;LAN;Prokurilo;WAN;Larĝkapacita;Modemo;Bludento;VPR;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bludento"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Ŝalti kaj malŝalti Bludenton kaj konekti viajn aparatojn"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "kunhavigi;kunhavigado;bludento;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Reto;Vifio;IP;LAN;Prokurilo;WAN;Larĝkapacita;Modemo;VPR;DNS;"
 
 msgid "Displays"
 msgstr "Ekranoj"
@@ -69,8 +60,8 @@ msgstr "Sono"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Ŝanĝi sonan laŭtecon, enigojn, eligojn, kaj avertajn sonojn"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Karto;Mikrofono;Laŭteco;Dissolvo;Ekvilibro;Bludento;Kapaŭskultilo;Sono;Enigo;Eliro;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Karto;Mikrofono;Laŭteco;Dissolvo;Ekvilibro;Kapaŭskultilo;Sono;Enigo;Eliro;"
 
 msgid "Power"
 msgstr "Elektro"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_Nomo"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Ne trovis Bludenton"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Konektu ricevilon por uzi Bludenton"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bludento estas malŝaltita"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Aparatoj"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
