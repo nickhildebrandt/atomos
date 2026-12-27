@@ -27,6 +27,13 @@
 # own base, 81.4 to 126.3 s, and 140 s on line H, 90.6 to 116.1 s, both
 # withdrawn.)
 #
+# Its next step is written with `cargo xtask stage-one` over the build VMs'
+# histories ($XDG_STATE_HOME/atomos-ci/<machine>/stages.tsv): every whole
+# run of the commit tier kept since the bound last stepped (a commit of
+# this comment alone is no step), their count by machine, level and three
+# robust spreads, and the same in each band of the load a core they
+# started under, which a whole run's row keeps at its start and end.
+#
 # kind: data
 # columns:	bound	step	why
 230	M0.213	the level of six runs on the build VMs, idle and loaded, and three robust spreads (measurement 0220)

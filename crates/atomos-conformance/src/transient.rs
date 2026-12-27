@@ -84,10 +84,7 @@ impl Reader {
     /// `bytes`, a literal's value at `span`, noted where it holds the
     /// method's name.
     fn literal(&mut self, bytes: &[u8], span: proc_macro2::Span) {
-        if bytes
-            .windows(METHOD.len())
-            .any(|window| window == METHOD.as_bytes())
-        {
+        if syntax::holds(bytes, METHOD.as_bytes()) {
             self.names.push(syntax::place(span));
         }
     }
