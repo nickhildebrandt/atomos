@@ -1733,12 +1733,12 @@ fn checked(path: &str, test: &Test, kind: Kind<'_>) -> Result<(), Error> {
     }
 }
 
-/// The parts `atomos coverage show` leaves open in a test it proposes, each
+/// The parts `atomos reach show` leaves open in a test it proposes, each
 /// what only the test's author knows (decision 0277 §9): a page's path, a
 /// name the service answers, a file.
 pub const OPEN_PARTS: [&str; 3] = ["<page>", "<name>", "<file>"];
 
-/// The part of a test `atomos coverage show` proposed and left open, where
+/// The part of a test `atomos reach show` proposed and left open, where
 /// `value` holds one ([`OPEN_PARTS`]): written as no URL, name or path a
 /// person writes is (RFC 3986 has no angle brackets in a URL).
 #[must_use]
@@ -1769,7 +1769,7 @@ fn written_out(path: &str, test: &Test) -> Result<(), Error> {
         "what only you know in its place: for <page> the page's path, for <name> a name the \
          service answers, for <file> the file",
         open.to_owned(),
-        "write it: `atomos coverage show` proposed this test and left this part to you, \
+        "write it: `atomos reach show` proposed this test and left this part to you, \
          which nothing atomos derives can know",
     ))
 }

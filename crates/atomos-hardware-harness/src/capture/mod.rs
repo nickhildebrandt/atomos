@@ -60,12 +60,13 @@ pub mod wifi;
 
 use std::str::FromStr;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use self::archive::Archive;
 use self::privacy::{Check, Finding, Kind};
 use crate::command::Settings;
 use crate::guard;
 use crate::machine::{DIRECTORY, Machine};
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// What a capture traces to.
 pub const REQUIREMENTS: [&str; 3] = ["M22.186", "M22.33", "0263"];
@@ -229,7 +230,7 @@ pub struct Captured {
 /// for, and one that would say an identifier says only that it was
 /// withheld.
 #[must_use]
-pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Conclusion {
     let path = machine.path(&topic.archive());
     let gathered = identifiers::gathered(machine);
     let record = recorded(topic, machine, settings, &gathered);
@@ -238,7 +239,7 @@ pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
         return record;
     };
     let _ = std::fs::remove_file(&path);
-    Record {
+    Conclusion {
         verdict: if record.verdict == Verdict::Recorded {
             Verdict::Failed
         } else {
@@ -270,8 +271,8 @@ fn recorded(
     machine: &Machine,
     settings: &Settings,
     gathered: &identifiers::Gathered,
-) -> Record {
-    let mut record = Record {
+) -> Conclusion {
+    let mut record = Conclusion {
         claim: topic.claim(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict: Verdict::Invalid,
@@ -444,7 +445,11 @@ enum Foreseen {
 /// texts, its paths, its code. So a name found there is one the harness
 /// may write, not one it surely does. It can only end a capture early:
 /// what is written is held to the check whatever it finds.
-fn foreseen(machine: &Machine, identifiers: &[privacy::Identifier], record: &Record) -> Foreseen {
+fn foreseen(
+    machine: &Machine,
+    identifiers: &[privacy::Identifier],
+    record: &Conclusion,
+) -> Foreseen {
     let names: Vec<privacy::Identifier> = identifiers
         .iter()
         .filter(|identifier| identifier.kind() == Kind::HostName)
@@ -619,6 +624,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_syscall_process::replacement::STAGING_PREFIX;
+    use atomos_test_record::{Unit, Verdict};
     use proptest::prelude::*;
 
     use super::archive::Archive;
@@ -627,7 +633,6 @@ mod tests {
     use crate::command::Settings;
     use crate::machine::DIRECTORY;
     use crate::machine::Machine;
-    use crate::record::{Unit, Verdict};
 
     /// A machine under `directory` with `files` laid out, and the
     /// harness's directory to write into.
@@ -1023,7 +1028,7 @@ mod tests {
     }
 
     /// A record's measure `name`.
-    fn measure(record: &crate::record::Record, name: &str) -> i64 {
+    fn measure(record: &atomos_test_record::Conclusion, name: &str) -> i64 {
         record
             .measures
             .iter()
@@ -1233,7 +1238,7 @@ mod tests {
         for name in ["capture-frames", "requirements"] {
             let host = Identifier::new(Kind::HostName, Value::Text(name.to_owned()))
                 .expect("an identifier");
-            let record = crate::record::Record {
+            let record = atomos_test_record::Conclusion {
                 claim: Topic::Frames.claim(),
                 requirements: super::REQUIREMENTS.map(str::to_owned).to_vec(),
                 verdict: Verdict::Invalid,

@@ -77,6 +77,7 @@ use atomos_syscall::uinput::{
     KEY_A, KEY_E, KEY_ENTER, KEY_F, KEY_H, KEY_I, KEY_L, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R,
     KEY_S, KEY_T, KEY_W,
 };
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::renderer;
 use super::resize::{self, Person, Screen};
@@ -87,7 +88,6 @@ use crate::journal_reader::{BATCH, BATCHES, Journals};
 use crate::machine::Machine;
 use crate::manager::{Manager, Units};
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// What the claims trace to.
@@ -479,7 +479,7 @@ pub struct Used {
 /// `used` judged for `way` and `app`: held where `app`'s own window came,
 /// failed where another's or none did.
 #[must_use]
-pub fn judged(way: Way, app: App, used: &Used) -> Record {
+pub fn judged(way: Way, app: App, used: &Used) -> Conclusion {
     let mut measures = Vec::new();
     let mut evidence = vec![format!(
         "Super, and {} {} ms of keys apart at most, for {} ({})",
@@ -569,7 +569,7 @@ pub fn judged(way: Way, app: App, used: &Used) -> Record {
         ));
         Verdict::Failed
     };
-    Record {
+    Conclusion {
         verdict: if lost { Verdict::Failed } else { opened },
         claim: way.word().to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
@@ -579,8 +579,8 @@ pub fn judged(way: Way, app: App, used: &Used) -> Record {
 }
 
 /// A record of `way` that says nothing of the machine, for `why`.
-fn unasked(way: Way, verdict: Verdict, why: String) -> Record {
-    Record {
+fn unasked(way: Way, verdict: Verdict, why: String) -> Conclusion {
+    Conclusion {
         claim: way.word().to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -591,7 +591,7 @@ fn unasked(way: Way, verdict: Verdict, why: String) -> Record {
 
 /// The claim `way` asked of the machine.
 #[must_use]
-pub fn run(way: Way, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(way: Way, machine: &Machine, settings: &Settings) -> Conclusion {
     let app = settings.app.unwrap_or(App::Files);
     let Some(person) = resize::person(machine) else {
         return unasked(
@@ -655,9 +655,9 @@ fn closed(
     machine: &Machine,
     person: &Person,
     app: App,
-    mut record: Record,
+    mut record: Conclusion,
     detached: Result<(), injection::Error>,
-) -> Record {
+) -> Conclusion {
     let unit = atomos_app_id::app_unit(app.identifier());
     let stopped = Manager::of(machine, person.uid).and_then(|mut manager| manager.stop(&unit));
     if let Err(why) = stopped {
@@ -933,10 +933,10 @@ fn opening_of(entry: &Entry) -> Option<(i64, String)> {
 #[cfg(test)]
 mod tests {
     use atomos_frametrace::suites::FirstPresented;
+    use atomos_test_record::Verdict;
 
     use super::{App, Docked, Reading, Used, Way, dock_place, docked, judged};
     use crate::claims::resize::Screen;
-    use crate::record::Verdict;
 
     /// A screen of 1280 x 800, as the desktop machine's.
     fn screen() -> Screen {
