@@ -694,6 +694,24 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     let (ok, validated) = run(&at, &validate, &[]);
     assert!(ok && validated.contains("all in the vault"), "{validated}");
     assert!(!validated.contains("ca-root-ending"), "{validated}");
+    a_root_near_its_end_is_said(&at, &validate, &kept, &root);
+
+    // Once: the second build finds them, and makes nothing.
+    let again = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(!again.contains("Make ca_root"), "{again}");
+    assert_eq!(
+        std::fs::read_to_string(kept.join("ca-root.crt")).expect("still there"),
+        root
+    );
+    assert_eq!(
+        std::fs::read_to_string(kept.join("wireguard-vpn.pub")).expect("still there"),
+        public
+    );
+}
+
+/// The project's CA root near its end, said by `validate` and by a build:
+/// its certificate in `kept` an old root's meanwhile, and `root` put back.
+fn a_root_near_its_end_is_said(at: &Path, validate: &[&str], kept: &Path, root: &str) {
     // A root within two months of its end is said, from its certificate
     // beside the keys and without a passphrase (Q-485: "the CLI warns well
     // before expiry"); a root made thirty days short of its lifetime ago.
@@ -710,7 +728,7 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         old.certificate().expect("its certificate"),
     )
     .expect("written");
-    let (ok, validated) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    let (ok, validated) = run(at, validate, &[]);
     assert!(
         ok && validated.contains("ca-root-ending")
             && validated.contains("the project's CA root ends on")
@@ -720,25 +738,13 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     // A build says it too, as it reads the configuration: in a copy of the
     // project, so that what it goes on to do leaves this one as it was.
     let copy = tempfile::tempdir().expect("a directory of the test's own");
-    common::copied(&at, copy.path());
+    common::copied(at, copy.path());
     let built = built_until_it_stops(copy.path(), "gw.atomos.yaml");
     assert!(
         built.contains("ca-root-ending") && built.contains("the project's CA root ends on"),
         "{built}"
     );
-    std::fs::write(kept.join("ca-root.crt"), &root).expect("put back");
-
-    // Once: the second build finds them, and makes nothing.
-    let again = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(!again.contains("Make ca_root"), "{again}");
-    assert_eq!(
-        std::fs::read_to_string(kept.join("ca-root.crt")).expect("still there"),
-        root
-    );
-    assert_eq!(
-        std::fs::read_to_string(kept.join("wireguard-vpn.pub")).expect("still there"),
-        public
-    );
+    std::fs::write(kept.join("ca-root.crt"), root).expect("put back");
 }
 
 fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
