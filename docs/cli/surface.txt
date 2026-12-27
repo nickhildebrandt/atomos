@@ -161,9 +161,6 @@ atomos doc
 atomos doc show
     -p, --project <PATH>
     --bill <BILL>...
-atomos protection show
-    -p, --project <PATH>
-    -m, --machine <NAME>...
 
 atomos doctor
     --image <IMAGE>
@@ -248,6 +245,12 @@ atomos module list
 
 atomos module show
     <NAME>
+
+atomos protection
+
+atomos protection show
+    -p, --project <PATH>
+    -m, --machine <NAME>...
 
 atomos publish
     [CONFIG]
