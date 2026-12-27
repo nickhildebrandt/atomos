@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 
+use atomos_config::error::Location;
 use atomos_config::expectations::{
     Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, Origin, UDF_SIGNATURES,
     UDISKS_PACKAGE, Why, blocklist, graphics_device_rules, udisks_declared, udisks_mount_options,
@@ -150,7 +151,10 @@ fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
         .iter()
         .find(|expectation| expectation.id == "hardening:filesystems/udisks_udf_read_only")
         .expect("udisks's claim where its package is declared");
-    assert_eq!(told.origin, Origin::declared("packages", 3));
+    assert_eq!(
+        told.origin,
+        Origin::at("packages", Location { line: 3, column: 5 })
+    );
     assert_eq!(told.level, Level::Two);
     // The whole file, so that a line allowing `rw` again -- in
     // `[defaults]`, for UDF, or for UDF named on another signature, before

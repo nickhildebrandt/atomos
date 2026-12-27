@@ -139,10 +139,10 @@ fn each_unit_that_holds_a_protection_claims_its_stop_refused_and_its_isolation_s
             // Where it comes from: a network's unit from the network's
             // name, the firewall from no field.
             match held.taken {
-                Taken::Ruleset => assert_eq!(stop.origin.field, "firewall"),
+                Taken::Ruleset => assert_eq!(stop.origin.field(), "firewall"),
                 Taken::Ingress => {
-                    assert!(stop.origin.field.starts_with("networks."), "{name}");
-                    assert!(stop.origin.line.is_some(), "{name}");
+                    assert!(stop.origin.field().starts_with("networks."), "{name}");
+                    assert!(stop.origin.line().is_some(), "{name}");
                 }
             }
         }

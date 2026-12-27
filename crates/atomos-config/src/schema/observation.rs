@@ -197,9 +197,6 @@ pub(crate) fn validate(
         if let Some(endpoint) = &metrics.path {
             endpoint_path(path, block, endpoint)?;
         }
-        if let Some(token) = &metrics.bearer_token {
-            super::vault_ref::validate(path, &format!("{block}.metrics.bearer_token"), token)?;
-        }
         if let Some(limit) = &metrics.series_limit {
             series_limit(path, block, limit)?;
         }
