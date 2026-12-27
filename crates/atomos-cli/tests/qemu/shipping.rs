@@ -36,6 +36,10 @@ use crate::acceptance::shipped::{
 };
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away() {
     // Roadmap M7.5, decision 0122, on a booted machine: the build issues the
     // machine a certificate of its project's internal CA, which the keyring
@@ -180,6 +184,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
 /// Metered (roadmap M7.2), on the machine `machine` that ships to
 /// `received`, through `port` as root with `key`: what it says of it.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
