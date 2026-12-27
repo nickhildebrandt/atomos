@@ -14,6 +14,13 @@
 //! that not even its length is shown. A comment's text is masked as a value
 //! is: a person writes anything there.
 //!
+//! Under a field a secret may be written in, everything is the secret's: a
+//! table put where its text belongs is masked keys and all, and on each
+//! line, from the first of it to the line's end, all is drawn as one
+//! [`WHOLE`] -- a quote, a bracket, a key nobody knows or a comment beside
+//! a secret may be the rest of it, and a secret broken over lines is so on
+//! each of them.
+//!
 //! The line is read by the one grammar ([`crate::events::prefix`]), so that
 //! what is a key and what a value is the reader's answer, never a guess. On
 //! a line the grammar stopped in, nothing after the last thing it read can
@@ -109,7 +116,19 @@ pub fn excerpt(
                         marked.get_or_insert(Span::new(at, last));
                     }
                 }
-                // A table's key: what its value is under.
+                // A table's key: what its value is under. Under a field a
+                // secret may be written in -- a table put where the secret
+                // belongs -- the key is masked as the value is.
+                let parent = open.len().saturating_sub(1);
+                if on_the_line
+                    && matches!(open.last(), Some(Open::Mapping { key_next: true, .. }))
+                    && mask(&keys(&open[..parent])) == Mask::Whole
+                {
+                    stretches.push(Masked {
+                        span: inside(text, span, *style),
+                        mask: Mask::Whole,
+                    });
+                }
                 if let Some(Open::Mapping { key_next, key }) = open.last_mut()
                     && *key_next
                 {
@@ -166,6 +185,10 @@ pub fn excerpt(
         }
     }
     let (unread, pointed) = unread(&read, text, (start, end), at);
+    // What is unread is drawn by its own stretches, the character pointed
+    // at among them.
+    let read_to = unread.map_or(end, |unread| unread.start.max(start));
+    secret_to_the_end(text, (start, read_to), &mut stretches);
     if let Some(unread) = unread {
         stretches.extend(unread_stretches(text, unread, pointed));
     }
@@ -250,6 +273,37 @@ fn unread_stretches(text: &str, unread: Span, pointed: Option<usize>) -> Vec<Mas
             })
         })
         .collect()
+}
+
+/// The first stretch drawn whole on the line from `start` to `end` -- a
+/// secret -- and all that follows it, drawn whole to `end`, where the line
+/// or what the grammar read of it ends: a key, a value, a quote, a bracket
+/// or a comment beside a secret may be the rest of it. It is put first, so
+/// that every byte after its start is drawn in it. A secret begun on a
+/// line above is drawn whole from the line's first character that is no
+/// indentation.
+fn secret_to_the_end(text: &str, (start, end): (usize, usize), stretches: &mut Vec<Masked>) {
+    let Some(from) = stretches
+        .iter()
+        .filter(|stretch| stretch.mask == Mask::Whole && stretch.span.end > start)
+        .map(|stretch| stretch.span.start.max(start))
+        .min()
+    else {
+        return;
+    };
+    let indented = text
+        .get(from..end)
+        .map_or(0, |rest| rest.len() - rest.trim_start_matches(' ').len());
+    let from = if from == start { from + indented } else { from };
+    if from < end {
+        stretches.insert(
+            0,
+            Masked {
+                span: Span::new(from, end),
+                mask: Mask::Whole,
+            },
+        );
+    }
 }
 
 /// A value of the collection open last read: a table's next scalar is a
@@ -390,7 +444,7 @@ mod tests {
 
     /// Every value one asterisk a character, but under `password`.
     fn mask(path: &[&str]) -> Mask {
-        if path.last() == Some(&"password") {
+        if path.contains(&"password") {
             Mask::Whole
         } else {
             Mask::Each
@@ -423,9 +477,11 @@ mod tests {
     #[test]
     fn a_value_that_may_be_a_secret_is_the_same_asterisks_whatever_its_length() {
         let text = "pppoe:\n  password: \"pppoe isp XYZZY\"\n  user: abc\n";
+        // The closing quote is drawn in it: what follows a secret on its
+        // line may be the rest of it.
         let (line, carets) = shown(text, (2, 13));
-        assert_eq!(line, format!("  password: \"{}\"", "*".repeat(WHOLE)));
-        assert_eq!(carets, format!("            ^{}^", "^".repeat(WHOLE)));
+        assert_eq!(line, format!("  password: \"{}", "*".repeat(WHOLE)));
+        assert_eq!(carets, format!("            ^{}", "^".repeat(WHOLE)));
         let short = "pppoe:\n  password: x\n";
         assert_eq!(
             shown(short, (2, 13)).0,
@@ -454,12 +510,13 @@ mod tests {
             )
         );
         assert_eq!(shown(table, (1, 16)).1, "               ^^^^^");
+        // Under a secret's field, from its first value to the line's end.
         let secret = "password: [x, y]\n";
         assert_eq!(
             shown(secret, (1, 11)),
             (
-                format!("password: [{0}, {0}]", "*".repeat(WHOLE)),
-                format!("          {}", "^".repeat(2 * WHOLE + 4))
+                format!("password: [{}", "*".repeat(WHOLE)),
+                format!("          {}", "^".repeat(WHOLE + 1))
             )
         );
     }
@@ -478,9 +535,51 @@ mod tests {
         // Under a secret's field the mark is the field's fixed width, too.
         let secret = "password: \"x ${pw}\"\n";
         let (line, carets) = shown(secret, (1, 14));
-        assert_eq!(line, format!("password: \"{}\"", "*".repeat(WHOLE)));
+        assert_eq!(line, format!("password: \"{}", "*".repeat(WHOLE)));
         let first = carets.find('^').expect("a mark");
         assert!(first >= 11 && carets.len() <= 11 + WHOLE, "{carets}");
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: error guessing. Oracle:
+    /// specification.
+    #[test]
+    fn a_table_where_a_secret_belongs_is_masked_keys_and_all() {
+        let whole = "*".repeat(WHOLE);
+        // On the lines below its field: each key is the secret's as well.
+        let below = "pppoe:\n  password:\n    user: alice\n    hunter2: x\n  user: bob\n";
+        assert_eq!(shown(below, (3, 5)).0, format!("    {whole}"));
+        assert_eq!(shown(below, (4, 5)).0, format!("    {whole}"));
+        assert_eq!(shown(below, (5, 3)).0, "  user: ***");
+        // In brackets: from its first key to the line's end.
+        let flow = "password: {hunter2: x, b: [c]}\n";
+        assert_eq!(shown(flow, (1, 11)).0, format!("password: {{{whole}"));
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: error guessing. Oracle:
+    /// specification.
+    #[test]
+    fn a_secret_broken_over_lines_is_masked_on_each() {
+        let whole = "*".repeat(WHOLE);
+        let quoted = "password: \"hunter2\n  and more\"\nuser: x\n";
+        assert_eq!(shown(quoted, (1, 11)).0, format!("password: \"{whole}"));
+        assert_eq!(shown(quoted, (2, 3)).0, format!("  {whole}"));
+        assert_eq!(shown(quoted, (3, 1)).0, "user: *");
+        let plain = "password: hunter2\n  and more\n";
+        assert_eq!(shown(plain, (2, 3)).0, format!("  {whole}"));
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: error guessing. Oracle:
+    /// specification.
+    #[test]
+    fn what_follows_a_secret_on_its_line_is_masked_with_it() {
+        let whole = "*".repeat(WHOLE);
+        // A key nobody knows beside it, and a comment.
+        let beside = "password: {ref: vault:a, typo: hunter2}\n";
+        assert_eq!(shown(beside, (1, 32)).0, format!("password: {{{whole}"));
+        let commented = "password: vault:a  # hunter2\n";
+        assert_eq!(shown(commented, (1, 11)).0, format!("password: {whole}"));
+        // A comment beside any other value is masked as a value is.
+        assert_eq!(shown("user: a # hunter2\n", (1, 7)).0, "user: * # *******");
     }
 
     #[test]
