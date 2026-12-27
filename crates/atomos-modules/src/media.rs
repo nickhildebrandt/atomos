@@ -13,8 +13,7 @@
 //!   (`pipewire-alsa`). atomos lays no other sound server, and no image
 //!   carries one ([`atomos_config::media::OTHER_SERVERS`], M22.147): a
 //!   project's `packages` naming one is refused at its line, and the build
-//!   refuses one a package needs. The
-//!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
+//!   refuses one a package needs.
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
 //!   program of every person in it. atomos's one realtime mechanism is the
@@ -26,10 +25,10 @@
 //! - **WirePlumber told what the image has** ([`FEATURES_DROP_IN`]): no
 //!   portal's permission store, which decision 0274 replaces with the one
 //!   permission service -- its module, which would ask a store no image
-//!   has, and the script that needs it are off --, and no Bluetooth where
-//!   the image lays no Bluetooth plugin of
-//!   PipeWire's ([`crate::drivers::bluetooth_sound`]), so that its
-//!   Bluetooth monitors make no node they have no plugin for.
+//!   has, and the script that needs it are off --, and no Bluetooth,
+//!   which atomos 1.0 has none of (decision 0406): no image lays
+//!   PipeWire's Bluetooth plugin, so that its Bluetooth monitors would make
+//!   no node.
 //! - **The sound stack a person's, as the system's manager runs it**
 //!   (D-20261223-0720-3, D-20261223-0822): PipeWire, WirePlumber and the
 //!   PulseAudio server, for each person the configuration declares, are
@@ -69,7 +68,6 @@ use atomos_config::media::{
     ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SILENCE_DROP_IN, SUSPENDED_AFTER,
 };
 use atomos_config::schema::Config;
-use atomos_config::schema::hardware::chosen;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -171,15 +169,13 @@ pub const WITHOUT_PERMISSION_STORE: [&str; 2] = [
 /// MIDI, which make nodes of PipeWire's Bluetooth plugin.
 pub const BLUETOOTH: &str = "hardware.bluetooth";
 
-/// The features of WirePlumber's main profile an image turns off: always
-/// [`WITHOUT_PERMISSION_STORE`]; [`BLUETOOTH`] too where the image lays no
-/// Bluetooth plugin of PipeWire's.
+/// The features of WirePlumber's main profile every image turns off:
+/// [`WITHOUT_PERMISSION_STORE`], and [`BLUETOOTH`], whose plugin of
+/// PipeWire's no image lays (decision 0406).
 #[must_use]
-pub fn turned_off(bluetooth: bool) -> Vec<&'static str> {
+pub fn turned_off() -> Vec<&'static str> {
     let mut off = WITHOUT_PERMISSION_STORE.to_vec();
-    if !bluetooth {
-        off.push(BLUETOOTH);
-    }
+    off.push(BLUETOOTH);
     off
 }
 
@@ -462,7 +458,6 @@ impl Legacy for Media {
             return Ok(Vec::new());
         };
         let framework = atomos_config::media::framework(config);
-        let bluetooth = crate::drivers::bluetooth_sound(&chosen(&config.hardware));
         let installed = packages(framework);
         let persons = atomos_config::media::sound_persons(config);
         let step = apt::installing(
@@ -478,7 +473,7 @@ impl Legacy for Media {
             ),
             installed.iter().copied(),
         )
-        .with(TURNED_OFF, turned_off(bluetooth).join(" "))
+        .with(TURNED_OFF, turned_off().join(" "))
         .writes(Place::path(FEATURES_DROP_IN))
         .with(
             PERSONS,
@@ -523,7 +518,7 @@ impl Legacy for Media {
                 path: FEATURES_DROP_IN.to_owned(),
                 contents: wireplumber(&off),
                 because: "what WirePlumber is told of the image: no portal's permission store, \
-                          and Bluetooth where PipeWire's plugin is (media)"
+                          and no Bluetooth (media)"
                     .to_owned(),
             },
         )?;

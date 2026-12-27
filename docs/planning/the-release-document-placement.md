@@ -538,7 +538,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M22.16: Login daemon, PAM, password policy
 - M22.17: Greeter (login screen)
 - M22.19, M22.71, M22.72: Settings daemon: idle, lock, location, power saver
-- M22.20, M22.169: Bluetooth on laptops and its pairing policy
+- M22.665: No Bluetooth: its kernel modules blocked, its socket refused (decision 0406)
 - M22.21, M22.84, M22.85, M22.86, M22.100, M22.146, M22.147: Media stack, codec consent, plugin allow-lists
 - M22.22, M22.95, M22.96, M22.130, M22.131, M22.141: Scan service (eSCL, IPP-USB)
 - M22.97: Plain eSCL / TLS 1.2 scanner exception
@@ -1027,7 +1027,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M19.34: Encryption everywhere for pools
 - M21.9: PPPoE/PPP client, CHAP default
 - M21.11: VRRPv3 router pair
-- M22.20, M22.169: Bluetooth on laptops and its pairing policy
+- M22.665: No Bluetooth: its kernel modules blocked, its socket refused (decision 0406)
 - M22.21, M22.84, M22.85, M22.86, M22.100, M22.146, M22.147: Media stack, codec consent, plugin allow-lists
 - M22.97: Plain eSCL / TLS 1.2 scanner exception
 - M23.17: S3 durability model in `validate`

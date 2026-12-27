@@ -94,5 +94,5 @@ fn systemd_s_own_units_read_back_through_the_typed_form() {
         read_back_through_the_typed_form(&path.display().to_string(), &text);
         read += 1;
     }
-    assert!(read >= 11, "{read}");
+    assert!(read >= 10, "{read}");
 }
