@@ -121,8 +121,10 @@ fn is_dropped(character: char) -> bool {
         && is_default_ignorable(character)
 }
 
-/// Whether `character` has the property `Default_Ignorable_Code_Point`.
-fn is_default_ignorable(character: char) -> bool {
+/// Whether `character` has the property `Default_Ignorable_Code_Point`:
+/// one a text engine draws as nothing where no face has it.
+#[must_use]
+pub fn is_default_ignorable(character: char) -> bool {
     DEFAULT_IGNORABLE
         .binary_search_by(|&(first, last)| {
             if last < character {

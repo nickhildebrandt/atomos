@@ -490,6 +490,25 @@ const ROWS: &[Row] = &[
         faults: Not(RUNS_NOTHING),
     },
     Row {
+        id: "fonts",
+        claims: Claimed::Not(
+            "none: what it lays is read by fontconfig in every program that draws text, which \
+             the desktop's test asks on the booted machine -- every catalogue's characters, \
+             each language's faces in their order -- with no running part a claim could watch",
+        ),
+        // fontconfig on the booted machine, asked by `fc-list` and
+        // `fc-match` what it reads of the faces and their order; Chromium
+        // and the Text Editor drawing a page of every script with and
+        // without them; and the Text Editor drawing Han on a machine of
+        // each region's locale.
+        oracle: Tests(&["a_desktop_draws_every_catalogue_and_every_script_with_its_faces"]),
+        scenario: Tests(&[
+            "a_desktop_draws_every_catalogue_and_every_script_with_its_faces",
+            "a_session_draws_han_in_the_forms_of_its_locale_s_region",
+        ]),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
         id: "media",
         claims: Claimed::Ids(&["media:"]),
         // systemd's own measure of each confined unit, and Debian's index

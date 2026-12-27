@@ -42,13 +42,23 @@ pub(crate) fn month_pinned() -> Pin {
 }
 
 /// What a test's build gives a step that downloads: [`MONTH`], under the
-/// name the threats module pins it by, a few bytes in k3s's place -- which
-/// the engine, not the module, holds to the release (decision 0148) -- and
+/// name the threats module pins it by, a few bytes in k3s's place and in
+/// each face's and the faces' licence's -- which the engine, not the
+/// module, holds to their releases (decision 0148; the fonts module) -- and
 /// nothing else.
 pub(crate) struct Months;
 
 /// What stands in for k3s's binary.
 pub(crate) const K3S: &[u8] = b"k3s, as a test's build stands it in\n";
+
+/// What stands in for the faces' licence.
+pub(crate) const OFL: &[u8] = b"SIL Open Font License, as a test's build stands it in\n";
+
+/// What stands in for the face whose download is `name`: its name, so that
+/// a test tells the faces apart.
+pub(crate) fn face(name: &str) -> Vec<u8> {
+    format!("{name}, as a test's build stands it in\n").into_bytes()
+}
 
 /// [`K3S`] pinned at k3s's address.
 pub(crate) fn k3s_pinned() -> Pin {
@@ -59,11 +69,38 @@ pub(crate) fn k3s_pinned() -> Pin {
     }
 }
 
+/// Every face's stand-in and the licence's [`OFL`], each pinned at its
+/// release's address under its download's name.
+pub(crate) fn faces_pinned() -> Vec<(&'static str, Pin)> {
+    let pinned = |template: &str, bytes: &[u8]| Pin {
+        url: template.to_owned(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+        size: u64::try_from(bytes.len()).expect("small"),
+    };
+    let licence = &atomos_modules::fonts::LICENCE_TEXT;
+    std::iter::once((licence.name, pinned(licence.template, OFL)))
+        .chain(atomos_modules::fonts::FACES.iter().map(|each| {
+            let download = &each.download;
+            (
+                download.name,
+                pinned(download.template, &face(download.name)),
+            )
+        }))
+        .collect()
+}
+
 impl Downloads for Months {
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
         match name {
             atomos_feeds::floor::NAME => Ok(MONTH.to_vec()),
             atomos_modules::k3s::BINARY_NAME => Ok(K3S.to_vec()),
+            name if atomos_modules::fonts::LICENCE_TEXT.name == name => Ok(OFL.to_vec()),
+            name if atomos_modules::fonts::FACES
+                .iter()
+                .any(|face| face.download.name == name) =>
+            {
+                Ok(face(name))
+            }
             _ => Err(Refusal(format!("a test's build gives no download {name}"))),
         }
     }

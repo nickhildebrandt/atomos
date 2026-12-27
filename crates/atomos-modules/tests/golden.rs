@@ -671,6 +671,22 @@ fn desktop_writes_its_goldens() {
     .golden("desktop", "desktop/a-person");
 }
 
+/// Verifies: R9.7. Technique: scenario. Oracle: approved.
+#[test]
+fn fonts_writes_its_goldens() {
+    // The faces, each as its stand-in, their licence, its copyright file and
+    // the order by language: the same files for a desktop session as for a
+    // kiosk on a screen.
+    for seat in [
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://intranet.example.com/lobby\n",
+    ] {
+        built(seat).golden("fonts", "fonts/a-seat-session");
+    }
+}
+
 #[test]
 fn media_writes_its_goldens() {
     // Decision 0220: the drop-ins confining PipeWire's three user units --

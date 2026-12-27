@@ -1,0 +1,600 @@
+== /etc/fonts/conf.d/56-atomos-faces.conf  file, 0644, 0:0
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<!-- Written by atomos: the order of the faces by language, the interface's face, the monospace face and the serif face first for what they hold (the fonts module). Changes here are replaced on the next build. -->
+<fontconfig>
+  <match target="pattern">
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>DejaVu Sans Mono</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Cantarell</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>DejaVu Serif</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja-jp</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja-jp</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ja-jp</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK JP</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kr</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kp</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kr</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kp</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kr</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ko-kp</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK KR</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-cn</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-sg</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-cn</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-sg</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-cn</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-sg</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-cn</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-sg</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-cn</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-sg</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-cn</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hans-sg</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK SC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-tw</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-tw</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-tw</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-tw</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-tw</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-tw</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK TC</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hk</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-mo</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-hk</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-mo</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hk</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-mo</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-hk</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-mo</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hk</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-mo</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-hk</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>zh-hant-mo</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans CJK HK</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-pk</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-in</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-af</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-pk</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-pk</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-in</string></test>
+    <test name="family"><string>sans-serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-pk</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-in</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-af</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-pk</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-pk</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-in</string></test>
+    <test name="family"><string>serif</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-pk</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ur-in</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-af</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>ps-pk</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-pk</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+  <match target="pattern">
+    <test name="lang" compare="eq"><string>sd-in</string></test>
+    <test name="family"><string>monospace</string></test>
+    <edit name="family" mode="prepend" binding="strong"><string>Noto Sans Arabic</string></edit>
+  </match>
+</fontconfig>
+== /usr/share/doc/noto/OFL-1.1  file, 0644, 0:0
+SIL Open Font License, as a test's build stands it in
+== /usr/share/doc/noto/copyright  file, 0644, 0:0
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Noto
+Comment: Each face as its project publishes it at its release, laid by atomos's fonts module.
+
+Files: /usr/share/fonts/noto/Noto-COLRv1.ttf
+Source: https://raw.githubusercontent.com/googlefonts/noto-emoji/v2026-09-24-unicode18_0/2D/fonts/Noto-COLRv1.ttf
+Comment: release v2026-09-24-unicode18_0
+Copyright: Copyright 2022 Google Inc.
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansArabic/unhinted/variable-ttf/NotoSansArabic%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansBengali[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansBengali/unhinted/variable-ttf/NotoSansBengali%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2025 The Noto Project Authors (https://github.com/notofonts/bengali)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc
+Source: https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/Variable/OTC/NotoSansCJK-VF.otf.ttc
+Comment: release Sans2.004
+Copyright: © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansDevanagari[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansDevanagari/unhinted/variable-ttf/NotoSansDevanagari%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansEthiopic[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansEthiopic/unhinted/variable-ttf/NotoSansEthiopic%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/ethiopic)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansGeorgian[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGeorgian/unhinted/variable-ttf/NotoSansGeorgian%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/georgian)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansGujarati[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGujarati/unhinted/variable-ttf/NotoSansGujarati%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gujarati)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansGurmukhi[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansGurmukhi/unhinted/variable-ttf/NotoSansGurmukhi%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/gurmukhi)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansKannada[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKannada/unhinted/variable-ttf/NotoSansKannada%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/kannada)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansKhmer[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansKhmer/unhinted/variable-ttf/NotoSansKhmer%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/khmer)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansMalayalam[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMalayalam/unhinted/variable-ttf/NotoSansMalayalam%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansMyanmar[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansMyanmar/unhinted/variable-ttf/NotoSansMyanmar%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/myanmar)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansOlChiki[wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOlChiki/unhinted/variable-ttf/NotoSansOlChiki%5Bwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/ol-chiki)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansOriya[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansOriya/unhinted/variable-ttf/NotoSansOriya%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/oriya)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansShavian-Regular.ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansShavian/unhinted/ttf/NotoSansShavian-Regular.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/shavian)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansSinhala[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansSinhala/unhinted/variable-ttf/NotoSansSinhala%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/sinhala)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansTamil[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTamil/unhinted/variable-ttf/NotoSansTamil%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansTelugu[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansTelugu/unhinted/variable-ttf/NotoSansTelugu%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSansThai[wdth,wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSansThai/unhinted/variable-ttf/NotoSansThai%5Bwdth%2Cwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/thai)
+License: OFL-1.1
+
+Files: /usr/share/fonts/noto/NotoSerifTibetan[wght].ttf
+Source: https://raw.githubusercontent.com/notofonts/notofonts.github.io/noto-monthly-release-2026.12.01/fonts/NotoSerifTibetan/unhinted/variable-ttf/NotoSerifTibetan%5Bwght%5D.ttf
+Comment: release noto-monthly-release-2026.12.01
+Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tibetan)
+License: OFL-1.1
+
+License: OFL-1.1
+ SIL Open Font License, Version 1.1: its text is /usr/share/doc/noto/OFL-1.1, as https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE publishes it.
+== /usr/share/fonts/noto/Noto-COLRv1.ttf  file, 0644, 0:0
+noto-color-emoji, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-arabic, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansBengali[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-bengali, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc  file, 0644, 0:0
+noto-sans-cjk, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansDevanagari[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-devanagari, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansEthiopic[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-ethiopic, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansGeorgian[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-georgian, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansGujarati[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-gujarati, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansGurmukhi[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-gurmukhi, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansKannada[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-kannada, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansKhmer[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-khmer, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansMalayalam[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-malayalam, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansMyanmar[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-myanmar, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansOlChiki[wght].ttf  file, 0644, 0:0
+noto-sans-ol-chiki, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansOriya[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-oriya, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansShavian-Regular.ttf  file, 0644, 0:0
+noto-sans-shavian, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansSinhala[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-sinhala, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansTamil[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-tamil, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansTelugu[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-telugu, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSansThai[wdth,wght].ttf  file, 0644, 0:0
+noto-sans-thai, as a test's build stands it in
+== /usr/share/fonts/noto/NotoSerifTibetan[wght].ttf  file, 0644, 0:0
+noto-serif-tibetan, as a test's build stands it in
