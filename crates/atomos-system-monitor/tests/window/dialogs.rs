@@ -724,10 +724,10 @@ fn opened(page: &ProcessesPage) -> gtk::PopoverMenu {
             ("Properties", "<Alt>Return"),
             ("Memory Maps", "<Control>m"),
             ("Open Files", "<Control>o"),
-            ("Pause\u{2026}", "<Control>s"),
+            ("Pause", "<Control>s"),
             ("Resume", "<Control>c"),
-            ("End\u{2026}", "<Control>t"),
-            ("Force Stop\u{2026}", "<Control>k"),
+            ("End", "<Control>t"),
+            ("Force Stop", "<Control>k"),
         ]
     );
     context
