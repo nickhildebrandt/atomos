@@ -828,6 +828,15 @@ mod tests {
                 line: 51,
                 column: 7,
             },
+            because_at: Location {
+                line: 52,
+                column: 16,
+            },
+            networks_at: (!networks.is_empty()).then_some(Location {
+                line: 53,
+                column: 18,
+            }),
+            machines_at: None,
         }
     }
 
