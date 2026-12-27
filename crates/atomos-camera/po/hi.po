@@ -91,18 +91,6 @@ msgstr "कैमरा स्ट्रीम नहीं चलाया ज�
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "तस्वीर मोड"
 
@@ -127,6 +115,18 @@ msgstr "कैमरा बदलें"
 
 msgid "Select Camera"
 msgstr "कैमरा चुनें"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

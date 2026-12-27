@@ -64,6 +64,7 @@ fn main() -> ExitCode {
     tests.extend(path::path_tests());
     tests.extend(features::features_tests());
     tests.extend(features::encoder_tests());
+    tests.extend(features::gallery_tests());
     tests.extend(pipewire::pipewire_tests());
     tests.extend(rest::rest_tests());
     tests.extend(application_run::application_tests());
@@ -327,6 +328,16 @@ pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
+    pictured(window, topic);
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}
+
+/// The window's picture and tree compared with the goldens of `topic`.
+pub(crate) fn pictured(window: &Window, topic: &str) {
     // Drawn at once: a live viewfinder's next frame is drawn while the main
     // context runs, and a window waiting for it draws nothing of its own.
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -336,11 +347,43 @@ pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     let tree = accessibility::tree(window);
     accessibility::compare(&tree, &golden(topic, "tree.txt"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
-    assert_eq!(
-        accessibility::unnamed(window),
-        Vec::<String>::new(),
-        "{topic}"
-    );
+}
+
+/// Where `widget` is drawn in `window`, in the window's units: its border
+/// box, without its margins.
+pub(crate) fn bounds(widget: &impl IsA<gtk::Widget>, window: &Window) -> gtk::graphene::Rect {
+    widget.compute_bounds(window).unwrap_or_else(|| {
+        panic!(
+            "{} {:?} is not drawn in the window",
+            widget.type_().name(),
+            widget.as_ref().buildable_id()
+        )
+    })
+}
+
+/// What a press at the middle of `widget` reaches in `window`: the part
+/// drawn uppermost there, which takes presses.
+pub(crate) fn pressed_at(widget: &impl IsA<gtk::Widget>, window: &Window) -> gtk::Widget {
+    let place = bounds(widget, window);
+    window
+        .pick(
+            f64::from(place.x() + place.width() / 2.0),
+            f64::from(place.y() + place.height() / 2.0),
+            gtk::PickFlags::DEFAULT,
+        )
+        .unwrap_or_else(|| {
+            panic!(
+                "a press at the middle of {} reaches nothing",
+                widget.type_().name()
+            )
+        })
+}
+
+/// Whether a press at the middle of `widget` reaches it, or a part of it:
+/// nothing the window draws over it takes the press.
+pub(crate) fn reached(widget: &impl IsA<gtk::Widget>, window: &Window) -> bool {
+    let pressed = pressed_at(widget, window);
+    pressed.is_ancestor(widget) || pressed == *widget.as_ref()
 }
 
 /// Closes `window` and runs the main context until it is gone.
