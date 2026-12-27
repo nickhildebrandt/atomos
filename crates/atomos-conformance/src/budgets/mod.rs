@@ -1233,22 +1233,34 @@ impl<'a> Holdings<'a> {
     }
 }
 
-/// The names of the bench's scenarios in `tree`: every string a field
-/// `name` of a struct is given in its scenarios' file; none where the tree
-/// has no such file, or what is wrong with it.
+/// The names of the bench's scenarios in `tree`: every string the field
+/// `name` of a `Scenario` is given in its scenarios' file; none where the
+/// tree has no such file, or what is wrong with it.
 fn scenarios(tree: &Tree, rule: &'static str) -> Result<Option<BTreeSet<String>>, Finding> {
     /// The names found so far.
     struct Names(BTreeSet<String>);
     impl<'ast> Visit<'ast> for Names {
-        fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
-            if let (syn::Member::Named(member), syn::Expr::Lit(literal)) =
-                (&field.member, &field.expr)
-                && member == "name"
-                && let syn::Lit::Str(name) = &literal.lit
+        fn visit_expr_struct(&mut self, made: &'ast syn::ExprStruct) {
+            // A `Scenario`'s name only: a quantity the bench awaits
+            // (`Awaited`) names the scenario it will be, which runs nothing
+            // yet and has no shift to judge.
+            if made
+                .path
+                .segments
+                .last()
+                .is_some_and(|segment| segment.ident == "Scenario")
             {
-                self.0.insert(name.value());
+                for field in &made.fields {
+                    if let (syn::Member::Named(member), syn::Expr::Lit(literal)) =
+                        (&field.member, &field.expr)
+                        && member == "name"
+                        && let syn::Lit::Str(name) = &literal.lit
+                    {
+                        self.0.insert(name.value());
+                    }
+                }
             }
-            syn::visit::visit_field_value(self, field);
+            syn::visit::visit_expr_struct(self, made);
         }
     }
     let Some(bytes) = tree.file(SCENARIOS) else {
