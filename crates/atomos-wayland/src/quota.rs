@@ -415,10 +415,10 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        alpha_modifier, atomos_clipboard_history, atomos_motion, desktop_shell, ext_data_control,
-        ext_idle_notify, ext_session_lock, fractional_scale, input_method, linux_dmabuf,
-        presentation_time, primary_selection, security_context, single_pixel_buffer, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        alpha_modifier, atomos_clipboard_history, atomos_keys, atomos_motion, desktop_shell,
+        ext_data_control, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
+        linux_dmabuf, presentation_time, primary_selection, security_context, single_pixel_buffer,
+        text_input, viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -431,10 +431,12 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 69] = [
+    const INTERFACES: [&Interface; 71] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
+        &atomos_keys::interfaces::ATOMOS_KEYS_V1_INTERFACE,
+        &atomos_keys::interfaces::ATOMOS_KEYBOARD_V1_INTERFACE,
         &atomos_motion::interfaces::ATOMOS_MOTION_MANAGER_V1_INTERFACE,
         &atomos_motion::interfaces::ATOMOS_MOTION_V1_INTERFACE,
         &desktop_shell::interfaces::ATOMOS_DESKTOP_SHELL_V1_INTERFACE,

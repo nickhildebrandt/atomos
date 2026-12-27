@@ -6,6 +6,8 @@
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::{
     self, AtomosClipboardHistoryV1,
 };
+use atomos_wayland_protocols::atomos_keys::client::atomos_keyboard_v1::{self, AtomosKeyboardV1};
+use atomos_wayland_protocols::atomos_keys::client::atomos_keys_v1::AtomosKeysV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::{
     self, ExtDataControlDeviceV1,
 };
@@ -127,6 +129,9 @@ pub(crate) enum Event {
     Seat(ObjectId, wl_seat::Event),
     /// Any of `wl_keyboard`'s.
     Keyboard(ObjectId, wl_keyboard::Event),
+    /// An event of an `atomos_keyboard_v1`: a key resolved, or the
+    /// composition pending.
+    Resolved(ObjectId, atomos_keyboard_v1::Event),
     /// Any of `wl_pointer`'s.
     Pointer(ObjectId, wl_pointer::Event),
     /// Any of `zwp_text_input_v3`'s.
@@ -365,6 +370,21 @@ impl Dispatch<WlKeyboard, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(Event::Keyboard(keyboard.id(), event));
+    }
+}
+
+wayland_client::delegate_noop!(Heard: AtomosKeysV1);
+
+impl Dispatch<AtomosKeyboardV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        keyboard: &AtomosKeyboardV1,
+        event: atomos_keyboard_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Resolved(keyboard.id(), event));
     }
 }
 
