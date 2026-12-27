@@ -534,6 +534,16 @@ fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
     assert_eq!(ceiling(Some(session), Some("quiet"), 1), "3");
     let emptied = "[Service]\nExecStart=/usr/bin/quiet\nStateDirectory=quiet\n";
     assert_eq!(ceiling(Some(emptied), None, 1), "2");
+    // The package's unit read as systemd and the build's check read it
+    // (atomos_modulekit::unit_file): spaces about the equals sign, a line
+    // continued, and a setting of another section, which is none of the
+    // service's.
+    let spaced = "[Service]\nExecStart=/usr/bin/quiet\nStateDirectory = quiet\n";
+    assert_eq!(ceiling(Some(spaced), None, 1), "2");
+    let continued = "[Service]\nExecStart=/usr/bin/quiet \\\n  --quiet\nRuntimeDirectory=quiet\n";
+    assert_eq!(ceiling(Some(continued), None, 1), "2");
+    let elsewhere = "[Unit]\nStateDirectory=quiet\n[Service]\nExecStart=/usr/bin/quiet\n";
+    assert_eq!(ceiling(Some(elsewhere), None, 1), "1");
 }
 
 #[test]

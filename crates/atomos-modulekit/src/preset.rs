@@ -383,56 +383,25 @@ pub struct Install {
 
 impl Install {
     /// The `[Install]` section of the unit file `text`, as systemd reads
-    /// one: a line continued by a backslash joined, a comment skipped --
-    /// within a continued line too, and never continuing one itself -- each
-    /// list's words added and an empty assignment emptying it.
+    /// one ([`crate::unit_file::assignments`]): each list's words added and
+    /// an empty assignment emptying it.
     #[must_use]
     pub fn read(text: &str) -> Self {
         let mut install = Self::default();
-        let mut inside = false;
-        let mut pending = String::new();
-        for raw in text.lines() {
-            let line = raw.trim();
-            // systemd.syntax(7): a comment is dropped before lines are
-            // joined, so one inside a continued line is no part of it.
-            if line.starts_with(['#', ';']) {
-                continue;
-            }
-            if let Some(start) = line.strip_suffix('\\') {
-                pending.push_str(start);
-                pending.push(' ');
-                continue;
-            }
-            pending.push_str(line);
-            let line = std::mem::take(&mut pending);
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            if line.starts_with('[') {
-                inside = line
-                    .strip_prefix('[')
-                    .and_then(|rest| rest.strip_suffix(']'))
-                    == Some("Install");
-                continue;
-            }
-            let Some((key, value)) = line.split_once('=').filter(|_| inside) else {
-                continue;
-            };
-            let list = match key.trim() {
+        for (key, value) in crate::unit_file::assignments(text, "Install") {
+            let list = match key.as_str() {
                 "WantedBy" => &mut install.wanted_by,
                 "RequiredBy" => &mut install.required_by,
                 "UpheldBy" => &mut install.upheld_by,
                 "Alias" => &mut install.alias,
                 "Also" => &mut install.also,
                 "DefaultInstance" => {
-                    let value = value.trim();
-                    install.default_instance = (!value.is_empty()).then(|| value.to_owned());
+                    install.default_instance = (!value.is_empty()).then_some(value);
                     continue;
                 }
                 _ => continue,
             };
-            if value.trim().is_empty() {
+            if value.is_empty() {
                 list.clear();
             } else {
                 list.extend(value.split_whitespace().map(str::to_owned));

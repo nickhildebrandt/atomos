@@ -15,6 +15,7 @@ use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::unit_file;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
 
 use super::escaping::command_line;
@@ -223,7 +224,8 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
                 String::from_utf8_lossy(bytes).into_owned()
             });
         let start = atomos_config::layers::start_tasks(|key| {
-            last_set(&out, key).or_else(|| last_set(&packaged, key))
+            unit_file::last(&out, "Service", key)
+                .or_else(|| unit_file::last(&packaged, "Service", key))
         });
         let _ = writeln!(out, "TasksMax={}", u64::from(tasks).max(start));
     }
@@ -242,14 +244,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
             because: format!("the hardening of {} (Q-091)", daemon.unit),
         },
     )
-}
-
-/// The value of the last line of the unit file `text` that sets `key`.
-fn last_set(text: &str, key: &str) -> Option<String> {
-    text.lines()
-        .rev()
-        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
-        .map(|value| value.trim().to_owned())
 }
 
 /// Make a unit the image already has a check of the boot's assessment

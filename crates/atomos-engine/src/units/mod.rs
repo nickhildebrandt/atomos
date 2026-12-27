@@ -381,7 +381,9 @@ fn loaded(image: &Rootfs, kind: &str, own: &str) -> Vec<Loaded> {
                 Section(
                     files
                         .iter()
-                        .flat_map(|contents| assignments(contents, name))
+                        .flat_map(|contents| {
+                            atomos_modulekit::unit_file::assignments(contents, name)
+                        })
                         .collect(),
                 )
             };
@@ -482,39 +484,6 @@ pub(crate) fn below_their_start(image: &Rootfs) -> Vec<atomos_config::requiremen
             })
         })
         .collect()
-}
-
-/// The assignments of the sections named `section` of a unit file or a
-/// drop-in, in order: a comment and a blank line skipped, a line that ends
-/// in a backslash continued on the next.
-fn assignments(contents: &str, section: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut within = false;
-    let mut pending = String::new();
-    for line in contents.lines() {
-        let line = line.trim();
-        if pending.is_empty() && (line.starts_with(['#', ';']) || line.is_empty()) {
-            continue;
-        }
-        if let Some(continued) = line.strip_suffix('\\') {
-            pending.push_str(continued);
-            pending.push(' ');
-            continue;
-        }
-        let whole = std::mem::take(&mut pending) + line;
-        if whole.starts_with('[') {
-            // Read, never written: the section's name, between its brackets.
-            within = whole
-                .strip_prefix('[')
-                .and_then(|name| name.strip_suffix(']'))
-                == Some(section);
-            continue;
-        }
-        if within && let Some((key, value)) = whole.split_once('=') {
-            out.push((key.trim().to_owned(), value.trim().to_owned()));
-        }
-    }
-    out
 }
 
 #[cfg(test)]
