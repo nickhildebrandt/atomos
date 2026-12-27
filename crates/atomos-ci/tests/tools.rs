@@ -312,10 +312,11 @@ fn a_device_the_tests_open_is_listed_for_them_and_given_to_the_person() {
 
 /// `ci/host-setup.sh`'s command line, as an ordinary user runs it: read
 /// before root is asked for, so that a wrong one is refused as anyone runs
-/// it. Boundary values of `--slots` (1 and 99 the ends, 0 and 100 just
-/// outside), words that are no count, a count missing, and a row the list
-/// does not have are each refused with status 1 and the reason; a right
-/// line gets as far as the refusal to run without root.
+/// it. Boundary values of `--slots` (1 and 499 the ends, 0 and 500 just
+/// outside; 99 and 100 where the slots' names pass from two digits to
+/// three), words that are no count, a count missing, and a row the list does
+/// not have are each refused with status 1 and the reason; a right line gets
+/// as far as the refusal to run without root.
 #[test]
 fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
     let run = |arguments: &[&str]| {
@@ -334,12 +335,12 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
         .arg("-u")
         .output()
         .is_ok_and(|out| out.stdout.trim_ascii() == b"0");
-    for count in ["0", "100", "abc", "1x", "-1", ""] {
+    for count in ["0", "500", "999", "0100", "abc", "1x", "-1", ""] {
         assert_eq!(
             run(&["--slots", count]),
             (
                 Some(1),
-                format!("host-setup: --slots takes a count from 1 to 99, not '{count}'\n")
+                format!("host-setup: --slots takes a count from 1 to 499, not '{count}'\n")
             ),
             "--slots {count:?}"
         );
@@ -348,7 +349,7 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
         run(&["--slots"]),
         (
             Some(1),
-            "host-setup: --slots takes a count from 1 to 99, not ''\n".to_owned()
+            "host-setup: --slots takes a count from 1 to 499, not ''\n".to_owned()
         )
     );
     let (status, said) = run(&["--slots", "2", "no-such-row"]);
@@ -362,6 +363,8 @@ fn the_root_s_script_reads_its_command_line_before_it_asks_for_root() {
         for arguments in [
             &["--slots", "1", "subordinate-ids"][..],
             &["--slots", "99", "subordinate-ids"][..],
+            &["--slots", "100", "subordinate-ids"][..],
+            &["--slots", "499", "subordinate-ids"][..],
             &["subordinate-ids"][..],
         ] {
             let (status, said) = run(arguments);
