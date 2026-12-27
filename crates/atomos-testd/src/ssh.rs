@@ -79,6 +79,7 @@ const SAID_AMONG_THEM: [&str; 2] = ["ext-info-s", STRICT];
 /// a client, said finding by finding -- or, where it could not be audited,
 /// why, after `audit-ssh: `.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -118,6 +119,7 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
 /// line and a failure ([`named`]) -- as where it could not be heard, which
 /// it says after `identify-ssh: `.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -711,6 +713,10 @@ mod tests {
     /// Verifies: REQ-TEST-848. Technique: differential. Oracle: reference.
     #[test]
     #[ignore = "an oracle: needs ssh-audit, and the mechanism stage runs it"]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn ssh_audit_fails_or_warns_about_nothing_the_auditor_lets_pass() {
         // Three servers' openings, as OpenSSH 10.0 says them: atomos's
         // cut, Debian's defaults, and what nobody should offer -- each an

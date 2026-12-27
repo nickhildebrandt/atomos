@@ -23,7 +23,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The running kernel's modules, compressed as Debian's are, read by the
 # oracles as `modinfo` and `modprobe` read them, by the one decoder
-# (C-FORMATS-1).
+# (C-TECHNOLOGIES-1).
 atomos-archive-decoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
