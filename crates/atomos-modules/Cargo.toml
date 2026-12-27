@@ -90,6 +90,10 @@ atomos-app-id = { workspace = true }
 # description, by the one format the sandbox, the bus's launcher and the
 # firewall read.
 atomos-app-profile = { workspace = true }
+# The switch an app's unit starts it with, declared once by the one reader
+# of command lines beside the help and the version, which every app's tree
+# takes (decision 0239).
+atomos-arguments = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
