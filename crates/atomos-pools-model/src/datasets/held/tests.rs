@@ -198,6 +198,10 @@ fn the_facts_laid_are_each_held_one_and_nothing_else() {
     // makes a file: root's alone, which the readers could not read.
     let own = directory.join("data+lost");
     std::fs::write(&own, "lost\n").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the fact it just wrote the mode an earlier act left"
+    )]
     std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o600)).expect("set");
     let names = named(&[
         "data/lost",

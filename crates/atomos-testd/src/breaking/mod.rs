@@ -261,6 +261,10 @@ enum Undo {
 
 impl Undo {
     /// Put it back, the units held stopped released by `units`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's breaker: testd puts back the mode, owner or list it broke for a test"
+    )]
     fn apply(self, units: held::Units<'_>) -> Result<(), String> {
         match self {
             Self::Write(path, content) => std::fs::write(&path, content).map_err(|error| {
@@ -619,6 +623,10 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
                 .permissions()
                 .mode()
                 & 0o7777;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a test's breaker: testd flips a claimed mode, a test asking it to"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode ^ 0o001))
                 .map_err(|error| failed("changing the mode of", &path, error))?;
             Ok(Undo::Chmod(path, mode))
@@ -628,6 +636,11 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
                 std::fs::metadata(&path).map_err(|error| failed("reading", &path, error))?;
             let (uid, gid) = (found.uid(), found.gid());
             let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a test's breaker: testd gives a claimed path another owner, a test \
+                          asking it to"
+            )]
             std::os::unix::fs::chown(&path, Some(other(uid)), Some(other(gid)))
                 .map_err(|error| failed("changing the owner of", &path, error))?;
             Ok(Undo::Chown(path, uid, gid))
@@ -637,6 +650,10 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
                 atomos_syscall::fs::getxattr(&path, crate::answer::ACL).map_err(|error| {
                     failed("reading the access control list of", &path, error.into())
                 })?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a test's breaker: testd takes a claimed list away, a test asking it to"
+            )]
             atomos_syscall::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
                 failed(
                     "taking away the access control list of",

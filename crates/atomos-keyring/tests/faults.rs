@@ -127,6 +127,10 @@ enum Unreadable {
 /// device vault opens, its marks' directory is not made, and the tree is
 /// as it was.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_device_vault_whose_file_is_no_file_it_can_read_opens_nothing_and_says_so() {
     use std::os::unix::fs::PermissionsExt as _;
 

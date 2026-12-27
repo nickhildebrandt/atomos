@@ -165,6 +165,10 @@ fn shared(from: &Path, to: &Path) {
             sure(fs::create_dir(&there));
             shared(&path, &there);
             let mode = sure(fs::metadata(&path)).permissions();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the copy of the test's tree gets the mode of what it copies"
+            )]
             sure(fs::set_permissions(&there, mode));
         } else {
             sure(atomos_testkit::links::hard(&path, &there));
@@ -330,10 +334,18 @@ fn a_version_that_was_not_the_person_s_to_read_then_is_counted_and_never_shown()
     let kept = dataset.snapshot(MOMENTS[0]);
     // As they were when the snapshot was taken: the file the same object
     // as the one there was then, the folder the snapshot's own.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the file the snapshot just kept"
+    )]
     sure(fs::set_permissions(
         kept.join("secret.txt"),
         fs::Permissions::from_mode(0o000),
     ));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the folder the snapshot just kept"
+    )]
     sure(fs::set_permissions(
         kept.join("locked"),
         fs::Permissions::from_mode(0o000),
@@ -347,6 +359,10 @@ fn a_version_that_was_not_the_person_s_to_read_then_is_counted_and_never_shown()
     let folder = sure(dataset.versions("locked"));
     assert_eq!((folder.versions.len(), folder.withheld), (0, 1));
     // Open again, so that the scratch folder can be taken away.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own folder again for cleanup"
+    )]
     sure(fs::set_permissions(
         kept.join("locked"),
         fs::Permissions::from_mode(0o700),
@@ -362,6 +378,10 @@ fn a_version_that_is_the_person_s_to_read_is_shown_though_the_file_is_not_now() 
     dataset.save("letter.txt", "readable then");
     dataset.snapshot(MOMENTS[0]);
     dataset.save("letter.txt", "closed now");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the file it just saved"
+    )]
     sure(fs::set_permissions(
         dataset.at("letter.txt"),
         fs::Permissions::from_mode(0o000),
@@ -443,12 +463,20 @@ fn versions_are_offered_where_they_would_be_read_without_reading_a_snapshot() {
     // cannot be read, reading the versions fails, and offering them not.
     let snapshots = dataset.at(SNAPSHOTS);
     sure(fs::create_dir_all(&snapshots));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own directory of snapshots"
+    )]
     sure(fs::set_permissions(
         &snapshots,
         fs::Permissions::from_mode(0o000),
     ));
     let unread = versions::of(&dataset.at("a.txt"), ours, &dataset.mounts);
     let offered = versions::offered(&dataset.at("a.txt"), ours, &dataset.mounts);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory of snapshots again"
+    )]
     sure(fs::set_permissions(
         &snapshots,
         fs::Permissions::from_mode(0o755),
@@ -809,6 +837,10 @@ fn remains(dataset: &Dataset, path: &Path, places: &[&Path]) -> Remains {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_file_deleted_for_good_stays_only_in_the_state_a_snapshot_keeps() {
     // A decision table (review finding 1): "stays" only where a snapshot
     // keeps the file as it is now; an earlier state, a file of its name
@@ -915,6 +947,10 @@ fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
     dataset.snapshot(MOMENTS[0]);
     dataset.save("fixed/plan.txt", "now");
     let version = sure(dataset.versions("fixed/plan.txt")).versions.remove(0);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the folder it just saved into"
+    )]
     sure(fs::set_permissions(
         dataset.at("fixed"),
         fs::Permissions::from_mode(0o500),
@@ -930,6 +966,10 @@ fn a_replace_that_cannot_trash_the_file_now_changes_nothing() {
         &AtomicBool::new(false),
         &mut |_| {},
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own folder again for cleanup"
+    )]
     sure(fs::set_permissions(
         dataset.at("fixed"),
         fs::Permissions::from_mode(0o700),

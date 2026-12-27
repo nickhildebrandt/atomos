@@ -217,6 +217,10 @@ fn atomos_build_asks_the_signer_it_starts_for_each_key() {
         "{said}"
     );
     std::fs::write(&db, kept).expect("put back");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test puts back the key it just wrote, its builder's alone"
+    )]
     std::fs::set_permissions(
         &db,
         <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600),
@@ -237,6 +241,10 @@ fn atomos_build_asks_the_signer_it_starts_for_each_key() {
             "{said}"
         );
         std::fs::write(&policy, kept).expect("put back");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test puts back the key it just wrote, its builder's alone"
+        )]
         std::fs::set_permissions(
             &policy,
             <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600),

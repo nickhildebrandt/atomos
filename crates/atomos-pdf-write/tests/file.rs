@@ -11,6 +11,10 @@ use atomos_pdf_write::file::replace;
 /// Verifies: REQ-PDF-231. Technique: example. Oracle: the bytes and the
 /// mode the test gave the old file.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_replaced_file_holds_the_new_bytes_with_the_old_file_s_mode() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("document.pdf");
@@ -28,6 +32,10 @@ fn a_replaced_file_holds_the_new_bytes_with_the_old_file_s_mode() {
 /// made. Oracle: the old file's bytes as the test wrote them; the
 /// directory holds nothing beside it.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_replacement_that_fails_leaves_the_old_file_whole() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("document.pdf");

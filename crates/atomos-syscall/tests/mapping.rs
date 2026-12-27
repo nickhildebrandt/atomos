@@ -140,6 +140,10 @@ fn granting(named: u32) -> Vec<u8> {
 /// and a namespace of the test's own maps that one ID alone; a named user's
 /// entry needs the mask whoever it names.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn an_access_control_list_s_grant_shows_as_the_group_s_writing() {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 

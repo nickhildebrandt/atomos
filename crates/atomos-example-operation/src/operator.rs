@@ -774,6 +774,10 @@ mod tests {
             atomos_error::said(&error)
         );
         let mut planted_c = planted(&root.path().join("c"), &[CHOICE], "");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the project it just planted to provoke a refusal"
+        )]
         std::fs::set_permissions(
             root.path().join("c/gw.atomos.yaml"),
             std::os::unix::fs::PermissionsExt::from_mode(0o444),

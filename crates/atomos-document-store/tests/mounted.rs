@@ -562,6 +562,10 @@ fn a_document_not_yet_there_is_made_by_its_name_alone() {
 }
 
 /// Verifies: REQ-DOC-8. Technique: partition. Oracle: observation.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn nothing_changes_the_tree_a_mode_or_an_owner() {
     let home = common::directory();
     let path = home.path().join("kept.txt");
