@@ -153,31 +153,6 @@ pub fn entries(header: &[u8], block: u64) -> Option<Entries> {
     })
 }
 
-/// An EFI System Partition's type, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`,
-/// in the order a GPT stores it.
-pub const ESP_TYPE: [u8; 16] = [
-    0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B,
-];
-
-/// The numbers of the ESPs among `entries` of `size` bytes each, counted
-/// from one as the kernel counts them -- every one but the partition whose
-/// unique GUID is `booted`, the one the machine started from: the other
-/// ESPs a disk of its boot set carries, or another system's.
-#[must_use]
-pub fn other_esps(entries: &[u8], size: u32, booted: [u8; 16]) -> Vec<u32> {
-    // Never nought, which no table says and which no chunk can be of: PID 1
-    // reads this, and stops for nothing it reads.
-    let size = usize::try_from(size).map_or(usize::MAX, |size| size.max(1));
-    entries
-        .chunks_exact(size)
-        .zip(1u32..)
-        .filter(|(entry, _)| {
-            entry.get(..16) == Some(&ESP_TYPE[..]) && entry.get(16..32) != Some(&booted[..])
-        })
-        .map(|(_, number)| number)
-        .collect()
-}
-
 /// The number of the partition whose unique GUID is `wanted`, counted from
 /// one as the kernel counts them, among `entries` of `size` bytes each.
 #[must_use]
@@ -764,36 +739,6 @@ mod tests {
             bytes.extend_from_slice(&unit.to_le_bytes());
         }
         bytes
-    }
-
-    #[test]
-    fn every_esp_but_the_one_started_from_is_found_by_its_type() {
-        // Decision 0258: the boot set's other ESPs, which keep the seal
-        // atomos Setup staged until the machine's full one is put there.
-        assert_eq!(super::ESP_TYPE, ESP_BYTES);
-        let entry = |kind: [u8; 16], unique: u8| {
-            let mut entry = vec![0u8; 128];
-            entry[..16].copy_from_slice(&kind);
-            entry[16..32].copy_from_slice(&[unique; 16]);
-            entry
-        };
-        let data = [0x0F; 16];
-        let entries = [
-            entry(ESP_BYTES, 1),
-            entry(data, 2),
-            entry(ESP_BYTES, 3),
-            entry([0; 16], 0),
-            entry(ESP_BYTES, 5),
-        ]
-        .concat();
-        assert_eq!(super::other_esps(&entries, 128, [3; 16]), [1, 5]);
-        assert_eq!(super::other_esps(&entries, 128, [9; 16]), [1, 3, 5]);
-        assert_eq!(
-            super::other_esps(&entries[..100], 128, [9; 16]),
-            Vec::<u32>::new()
-        );
-        // A table that says its entries are nought bytes long finds none.
-        assert_eq!(super::other_esps(&entries, 0, [9; 16]), Vec::<u32>::new());
     }
 
     #[test]

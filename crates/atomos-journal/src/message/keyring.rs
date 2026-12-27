@@ -104,70 +104,36 @@ messages! {
         finding: None,
     };
 
-    /// The passphrase Setup sealed to the TPM was left to be sealed again
-    /// in full.
-    KEYRING_PASSPHRASE_LEFT_TO_SEAL = Message {
-        id: 0xa885_7564_c024_48b5_95e6_017b_5e3c_aa92,
-        name: "keyring-passphrase-left-to-seal",
-        subject: "The vault's passphrase is left to be sealed to the TPM in full",
-        explanation: "The vault was opened by the passphrase atomos Setup sealed to the \
-                      TPM, and the keyring left it where the unit that seals it again \
-                      takes it, so that from the next start on the TPM opens the vault \
-                      by a seal of the machine's own.",
-        remedy: "Nothing.",
-        finding: None,
-    };
 
-    /// The passphrase could not be left to be sealed again in full.
-    KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL = Message {
-        id: 0xed15_46b2_30ec_487a_af9c_ca7b_9870_3577,
-        name: "keyring-passphrase-not-left-to-seal",
-        subject: "The vault's passphrase could not be left to be sealed in full",
-        explanation: "The vault was opened by the passphrase atomos Setup sealed to the \
-                      TPM, and the keyring could not leave it where the unit that seals \
-                      it again takes it: the next start opens the vault by what Setup \
-                      staged once more. The entry names the place and why.",
-        remedy: "Mend what the entry names -- the place is a directory of the \
-                 machine's runtime -- and start the machine again.",
-        finding: None,
-    };
 
-    /// The passphrase the TPM opened could not be read.
-    KEYRING_TPM_PASSPHRASE_UNREAD = Message {
-        id: 0x9c34_1757_bf7d_4acf_aeb4_d603_e03e_5e79,
-        name: "keyring-tpm-passphrase-unread",
-        subject: "The passphrase the TPM opened could not be read",
-        explanation: "The unit that opens the vault's passphrase with the TPM left it \
-                      where the keyring takes it, and the keyring could not read what it \
-                      left. Nothing else opens a vault the TPM opens: the keyring stops \
-                      after this entry, or the early key stays closed. The entry names \
-                      the place and why.",
-        remedy: "Read the entries of the unit that opens the passphrase, which say \
-                 what it left, and start the machine again.",
-        finding: None,
-    };
 
-    /// The vault was opened by the seal atomos Setup staged.
-    KEYRING_VAULT_OPENED_BY_STAGED_SEAL = Message {
-        id: 0x8470_925a_8e11_4f82_8dec_6753_0f92_0592,
-        name: "keyring-vault-opened-by-staged-seal",
-        subject: "The vault is opened by the passphrase atomos Setup sealed",
-        explanation: "The TPM opened the vault's passphrase by the seal atomos Setup \
-                      staged when it installed the machine, and the vault is open; the \
-                      passphrase is sealed again in full now, by the machine's own seal.",
-        remedy: "Nothing, after an installation. Later, it means the machine's own \
-                 seal was not kept: read the entries of the unit that seals it.",
-        finding: None,
-    };
 
-    /// The vault was opened by the passphrase its TPM keeps.
+    /// The TPM opened the vault's passphrase from its seal.
     KEYRING_VAULT_OPENED_BY_TPM = Message {
         id: 0x87d1_68fe_0dc0_42fd_9576_c72c_98b6_da43,
         name: "keyring-vault-opened-by-tpm",
-        subject: "The vault is opened by the passphrase its TPM keeps",
-        explanation: "The TPM opened the vault's passphrase by the machine's own seal, \
-                      and the vault is open.",
+        subject: "The TPM opened the vault's passphrase from its seal",
+        explanation: "The keyring opened the vault's passphrase through the TPM itself, \
+                      from the seal on the ESP the entry names, as atomos sealed it at \
+                      the installation: the keyring's unit opens the vault with it, and \
+                      the early unit the early key. The passphrase crosses no file.",
         remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A place of the boot set keeps no seal of the vault that reads.
+    KEYRING_SEAL_LACKING = Message {
+        id: 0x5c9a_3cd9_ea01_41c1_a842_0c0e_3fb3_7f92,
+        name: "keyring-seal-lacking",
+        subject: "An ESP of the boot set lacks the vault's seal",
+        explanation: "The boot set keeps the vault's seal on each of its ESPs, and the \
+                      one the entry names keeps none that reads: the entry says why. \
+                      The TPM opened the passphrase from another, so the machine starts \
+                      as ever; were that one lost too, the vault would open only \
+                      through atomos Setup's recovery (M8.24).",
+        remedy: "Read why the entry gives. Where the ESP's disk was replaced or its \
+                 file removed, recover the seal through atomos Setup before the other \
+                 copy is lost.",
         finding: None,
     };
 
