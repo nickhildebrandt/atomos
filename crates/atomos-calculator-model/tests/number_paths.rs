@@ -323,13 +323,23 @@ fn a_modulus_rounded_to_the_wrong_side_takes_the_divisors_sign() {
 
 #[test]
 fn the_system_seeds_a_stream_of_the_unit_interval() {
-    let mut stream = RandomStream::from_system();
+    let mut stream = RandomStream::from_system().expect("the kernel's randomness");
     let draws: Vec<f64> = (0..8).map(|_| stream.next_unit()).collect();
     assert!(draws.iter().all(|draw| (0.0..1.0).contains(draw)));
     assert!(
         draws
             .windows(2)
             .any(|pair| (pair[0] - pair[1]).abs() > f64::EPSILON)
+    );
+    // Two streams seeded from the system are two: each its own 256 bits.
+    let mut other = RandomStream::from_system().expect("the kernel's randomness");
+    assert_ne!(
+        (0..4)
+            .map(|_| other.next_unit().to_bits())
+            .collect::<Vec<_>>(),
+        (0..4)
+            .map(|_| stream.next_unit().to_bits())
+            .collect::<Vec<_>>()
     );
 }
 
