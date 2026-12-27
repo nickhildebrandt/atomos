@@ -17,7 +17,7 @@ use crate::testing::report::{self, Answer, Claim};
 const CLAIMS: &str = "\
         tests:forwarding-off\t4\ttests.forwarding-off:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
         tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
-        system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
+        system:hostname/live\t4\thostname:4:11\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
         vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
@@ -31,7 +31,7 @@ const CLAIMS: &str = "\
 /// time, the journal's prefix, a carriage return.
 const IMAGE: &str = "[    3.1] Welcome to gw!\n\
         TESTD failed tests:forwarding-off [tests.forwarding-off:14:7]\t/proc/sys/net/ipv4/ip_forward holds \"1\"\ttook=3\texpected=0\tfound=1\n\
-        TESTD ok system:hostname/live [hostname:4]\t\ttook=1\r\n\
+        TESTD ok system:hostname/live [hostname:4:11]\t\ttook=1\r\n\
         [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing answered\ttook=2004\texpected=an address\n\
         TESTD elsewhere tests:portal [tests.portal:20:7]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
@@ -436,12 +436,12 @@ mod outcomes {
             ),
             (
                 "system:hostname/live",
-                "hostname:4",
+                "hostname:4:11",
                 Broken::Held("the name was given back at once".to_owned()),
             ),
             (
                 "dns:reaches/9.9.9.9",
-                "dns.upstream:12",
+                "dns.upstream:12:14",
                 Broken::Unmended("it did not hold again".to_owned()),
             ),
             (
@@ -1003,7 +1003,7 @@ mod outcomes {
         // The breaking run's lines, heard as it says them.
         let line = report::broken_line(
             "system:hostname/live",
-            "hostname:4",
+            "hostname:4:11",
             &Broken::Held("given back".to_owned()),
             Duration::from_secs(30),
         );
@@ -1021,7 +1021,7 @@ mod outcomes {
         assert_eq!(
             subject.heard(
                 Phase::Breaking,
-                "TESTD ok system:hostname/live [hostname:4]",
+                "TESTD ok system:hostname/live [hostname:4:11]",
                 &kinds
             ),
             None
@@ -1090,17 +1090,23 @@ mod places {
             field: field.to_owned(),
             line,
             column,
+            unread: false,
+        };
+        let unread = |text: &str| Place {
+            file: None,
+            field: text.to_owned(),
+            line: None,
+            column: None,
+            unread: true,
         };
         let machine = Some("/srv/gw config.yaml");
         let project = Some("/srv/atomos.project.yaml");
         for (origin, expected) in [
-            // The project's own tests: line and column.
+            // A place written: its line and column.
             (
                 "tests.portal:20:7",
                 place(machine, "tests.portal", Some(20), Some(7)),
             ),
-            // A derived claim's field: its line.
-            ("hostname:4", place(machine, "hostname", Some(4), None)),
             // A default nobody wrote.
             ("vault.unlock:-", place(machine, "vault.unlock", None, None)),
             // What a machine takes from its project's file.
@@ -1108,24 +1114,32 @@ mod places {
                 "atomos.project.yaml: time.servers:3:5",
                 place(project, "time.servers", Some(3), Some(5)),
             ),
+            // Two declarations deciding one claim: the first's place.
             (
-                "atomos.project.yaml: networks.lan:9",
-                place(project, "networks.lan", Some(9), None),
+                "files.from:6:11, files.replaces_atomos:8:23",
+                place(machine, "files.from", Some(6), Some(11)),
             ),
-            // A field with colons of its own, and what has no line.
+            // What is no origin -- a line without its column, a field
+            // with a colon of its own, no place at all -- said whole,
+            // of no file, and never as a default.
+            ("hostname:4", unread("hostname:4")),
             (
-                "networks.lan.hosts.a:b:12",
-                place(machine, "networks.lan.hosts.a:b", Some(12), None),
+                "networks.lan.hosts.a:b:12:3",
+                unread("networks.lan.hosts.a:b:12:3"),
             ),
-            ("odd:x", place(machine, "odd:x", None, None)),
-            ("-", place(machine, "-", None, None)),
-            ("a::", place(machine, "a::", None, None)),
+            ("odd:x", unread("odd:x")),
+            ("-", unread("-")),
+            ("a::", unread("a::")),
+            (
+                "atomos.project.yaml: domain:9",
+                unread("atomos.project.yaml: domain:9"),
+            ),
         ] {
             assert_eq!(subject.place(origin), expected, "{origin}");
         }
         // A machine tested as an image has no file of its own to name.
         let image = Subject::new("gw", (Path::new("gw.qcow2"), None, None), Path::new("run"));
-        assert_eq!(image.place("hostname:4").file, None);
+        assert_eq!(image.place("hostname:4:11").file, None);
         assert_eq!(image.rerun, "atomos test 'gw.qcow2'");
         assert!(image.run.is_absolute(), "{}", image.run.display());
         // Moments before the epoch, which no clock of a run's says.
@@ -1292,7 +1306,7 @@ mod recording {
         // The breaking run's entries grow it again.
         let broken = subject.broken(
             &crate::testing::report::every_broken(
-                "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n",
+                "TESTD broken held system:hostname/live [hostname:4:11]\tgiven back\n",
             ),
             &std::collections::BTreeMap::new(),
             CLAIMS,
@@ -1649,6 +1663,7 @@ fn entries() -> impl proptest::strategy::Strategy<Value = super::Entry> {
             field,
             line: at.map(|(line, _)| line),
             column: at.and_then(|(_, column)| column),
+            unread: false,
         });
     let phase = prop_oneof![
         Just(Phase::First),
@@ -1788,6 +1803,7 @@ pub(super) fn least(run: &Path) -> super::Record {
             field: "base".to_owned(),
             line: None,
             column: None,
+            unread: false,
         },
         ..held.clone()
     };
