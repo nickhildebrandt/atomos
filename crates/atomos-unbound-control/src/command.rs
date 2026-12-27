@@ -13,9 +13,10 @@
 //! and its reader of a record), which reads `\DDD` as the byte of that
 //! decimal value. So every byte of a name's labels that is no ASCII letter,
 //! digit, `-` or `_` is written as `\DDD` -- a dot within a label, a space,
-//! a line's end and every byte past ASCII alike -- and a line holds nothing
-//! that ends an argument, a field or the line early: one name is one
-//! argument, one record one line, whatever their labels hold.
+//! a line's end and every byte past ASCII alike, as
+//! [`atomos_dns::presentation`] writes every name and record -- and a line
+//! holds nothing that ends an argument, a field or the line early: one name
+//! is one argument, one record one line, whatever their labels hold.
 //!
 //! No line atomos writes is longer than Unbound reads, by construction: a
 //! name is at most 255 bytes on the wire (RFC 1035 section 2.3.4), so its
@@ -43,10 +44,11 @@
 //! (`do_list_auth_zones`), so where it holds none it closes the connection
 //! without a byte ([`answers_nothing_where_none`]).
 
-use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_dns::message::{self, CLASS_IN};
 use atomos_dns::name::Name;
+use atomos_dns::presentation;
 
 use crate::reply::Reply;
 
@@ -170,7 +172,7 @@ impl InView {
             .map(|kind| kind.word().len())
             .max()
             .unwrap_or(0);
-        let written = written(&zone);
+        let written = presentation::text(&zone);
         let length =
             "view_local_zone ".len() + view.as_str().len() + 1 + written.len() + 1 + longest_type;
         if length > LONGEST_LINE {
@@ -381,7 +383,7 @@ pub enum Data {
 #[must_use]
 pub fn line(command: &Command) -> String {
     match command {
-        Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
+        Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", presentation::text(zone)),
         Command::FlushInfra(servers) => format!("flush_infra {}", servers.word()),
         Command::ListAuthZones => "list_auth_zones".to_owned(),
         Command::LocalDatas(_) => "local_datas".to_owned(),
@@ -396,13 +398,13 @@ pub fn line(command: &Command) -> String {
         Command::ViewLocalZone(zone, kind) => format!(
             "view_local_zone {} {} {}",
             zone.view.as_str(),
-            written(&zone.zone),
+            presentation::text(&zone.zone),
             kind.word()
         ),
         Command::ViewLocalZoneRemove(zone) => format!(
             "view_local_zone_remove {} {}",
             zone.view.as_str(),
-            written(&zone.zone)
+            presentation::text(&zone.zone)
         ),
     }
 }
@@ -421,7 +423,7 @@ pub fn carried(command: &Command) -> Vec<String> {
         | Command::ViewLocalZone(..)
         | Command::ViewLocalZoneRemove(_) => Vec::new(),
         Command::LocalDatas(records) => records.iter().map(record_line).collect(),
-        Command::LocalDatasRemove(names) => names.iter().map(absolute).collect(),
+        Command::LocalDatasRemove(names) => names.iter().map(presentation::absolute).collect(),
     }
 }
 
@@ -490,58 +492,31 @@ pub const fn answers_nothing_where_none(command: &Command) -> bool {
     matches!(command, Command::ListAuthZones)
 }
 
-/// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`.
+/// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`, as
+/// a zone file writes it ([`presentation::record`]).
 #[must_use]
 pub fn record_line(record: &Record) -> String {
-    let (kind, data) = match &record.data {
-        Data::A(address) => ("A", address.to_string()),
-        Data::Ptr(target) => ("PTR", absolute(target)),
+    let data = match &record.data {
+        Data::A(address) => message::Data::Address4(*address),
+        Data::Ptr(target) => message::Data::Pointer(target.clone()),
     };
-    format!("{} {} IN {kind} {data}", absolute(&record.name), record.ttl)
-}
-
-/// `name` written with its final dot, so that no origin is added to it: the
-/// root as `.`.
-#[must_use]
-pub fn absolute(name: &Name) -> String {
-    if name.is_root() {
-        return ".".to_owned();
-    }
-    format!("{}.", written(name))
-}
-
-/// `name` as one argument of a command line: its labels joined by dots,
-/// each byte that is no ASCII letter, digit, `-` or `_` as `\DDD`; the
-/// root as `.`.
-#[must_use]
-pub fn written(name: &Name) -> String {
-    if name.is_root() {
-        return ".".to_owned();
-    }
-    let mut text = String::new();
-    for (index, label) in name.labels().enumerate() {
-        if index > 0 {
-            text.push('.');
-        }
-        for &byte in label {
-            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
-                text.push(char::from(byte));
-            } else {
-                let _ = write!(text, "\\{byte:03}");
-            }
-        }
-    }
-    text
+    presentation::record(&message::Record {
+        name: record.name.clone(),
+        class: CLASS_IN,
+        ttl: record.ttl,
+        data,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_dns::name::Name;
+    use atomos_dns::presentation;
 
     use super::{
         Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, NotAView,
         Record, RecordInView, Servers, View, answers_nothing_where_none, carried, judged, line,
-        record_line, request, written,
+        record_line, request,
     };
     use crate::reply::Reply;
 
@@ -631,11 +606,6 @@ mod tests {
         // themselves.
         let name = Name::from_labels([&b"a b"[..], b"c.d", b"e\\f", b"g\nh", b"\xc3\xa9", b"x-_9"])
             .expect("a name");
-        assert_eq!(
-            written(&name),
-            "a\\032b.c\\046d.e\\092f.g\\010h.\\195\\169.x-_9"
-        );
-        assert_eq!(written(&Name::root()), ".");
         // A record's fields stay apart however its names are made.
         assert_eq!(
             record_line(&Record {
@@ -727,7 +697,10 @@ mod tests {
         )
         .expect("within a line");
         assert_eq!(zone.view().as_str(), "lan");
-        assert_eq!(written(zone.zone()), "printer\\032one.club.example");
+        assert_eq!(
+            presentation::text(zone.zone()),
+            "printer\\032one.club.example"
+        );
         assert_eq!(
             request(&Command::ViewLocalZone(
                 zone.clone(),
@@ -811,7 +784,7 @@ mod tests {
         };
         let room = LONGEST_LINE - 41;
         let fitting = RecordInView::new(lan.clone(), record(room)).expect("within a line");
-        assert_eq!(written(&fitting.record().name).len(), room);
+        assert_eq!(presentation::text(&fitting.record().name).len(), room);
         assert_eq!(line(&Command::ViewLocalData(fitting)).len(), LONGEST_LINE);
         assert_eq!(
             RecordInView::new(lan, record(room + 1))
@@ -865,7 +838,7 @@ mod tests {
             format!(
                 "the zone {} in the view {} makes a command line of 1099 bytes, longer than the \
                  1023 Unbound reads",
-                written(&longest()),
+                presentation::text(&longest()),
                 view.as_str()
             )
         );
@@ -874,7 +847,7 @@ mod tests {
         let room = LONGEST_LINE
             - ("view_local_zone ".len() + View::LONGEST + 1 + 1 + "always_nxdomain".len());
         let fitting = labelled(room);
-        assert_eq!(written(&fitting).len(), room);
+        assert_eq!(presentation::text(&fitting).len(), room);
         let zone = InView::new(view.clone(), fitting).expect("within a line");
         assert_eq!(
             line(&Command::ViewLocalZone(
@@ -886,7 +859,7 @@ mod tests {
         );
         assert!(line(&Command::ViewLocalZoneRemove(zone)).len() < LONGEST_LINE);
         let over = labelled(room + 1);
-        assert_eq!(written(&over).len(), room + 1);
+        assert_eq!(presentation::text(&over).len(), room + 1);
         assert_eq!(
             InView::new(view, over)
                 .expect_err("one byte too long")
@@ -1006,11 +979,12 @@ mod tests {
 
     mod properties {
         use atomos_dns::name::Name;
+        use atomos_dns::presentation;
         use proptest::prelude::*;
 
         use super::super::{
             Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, Record,
-            RecordInView, Servers, View, carried, line, record_line, request, written,
+            RecordInView, Servers, View, carried, line, record_line, request,
         };
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
@@ -1054,19 +1028,6 @@ mod tests {
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
-            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: relation.
-            #[test]
-            fn any_name_is_one_argument_that_reads_back_as_itself(labels in labels()) {
-                let name = Name::from_labels(&labels).expect("a name of short labels");
-                let text = written(&name);
-                // Printable ASCII alone, no space: one argument.
-                prop_assert!(text.bytes().all(|byte| byte.is_ascii_graphic()), "{text:?}");
-                let read: Name = text.parse().expect("its own text");
-                let read_labels: Vec<&[u8]> = read.labels().collect();
-                let wanted: Vec<&[u8]> = name.labels().collect();
-                prop_assert_eq!(read_labels, wanted);
-            }
-
             /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
             #[test]
             fn any_reload_is_the_magic_and_one_line(labels in labels()) {
@@ -1112,7 +1073,10 @@ mod tests {
                 let Ok(zone) = InView::new(view.clone(), zone.clone()) else {
                     // Refused only where the line would be too long.
                     prop_assert!(
-                        "view_local_zone ".len() + view.as_str().len() + written(&zone).len() + 17
+                        "view_local_zone ".len()
+                            + view.as_str().len()
+                            + presentation::text(&zone).len()
+                            + 17
                             > LONGEST_LINE
                     );
                     return Ok(());

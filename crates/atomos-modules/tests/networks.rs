@@ -682,6 +682,57 @@ fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody
 }
 
 #[test]
+fn a_neighbour_of_no_name_or_no_address_is_refused_rather_than_answered() {
+    // A record of Unbound's `local-data` is a name and an IPv4 address, as
+    // the planner writes them: a neighbour of anything else, which only a
+    // step it did not make holds, is refused by what it is not.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    for (neighbour, said) in [
+        (
+            "a..b 192.168.10.5 -",
+            "\"a..b\" is no name to answer, which the planner does not produce: an empty label \
+             at byte 2",
+        ),
+        (
+            "desk 192.168.10.x -",
+            "\"192.168.10.x\" is no IPv4 address to answer \"desk\" with",
+        ),
+    ] {
+        let mut image = common::image();
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &common::sandboxes::Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        };
+        let Err(error) = atomos_modules::networks::Networks.run(
+            &Step::new(
+                atomos_modules::networks::ID,
+                "serve something",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .with("network", "lan")
+            .with("address", "192.168.10.1/24")
+            .with("host", "gw")
+            .with("instance", "office.example.com")
+            .with("full_name", "gw.office.example.com")
+            .with("neighbours", neighbour),
+            &mut build,
+        ) else {
+            panic!("{neighbour:?} should be refused");
+        };
+        assert!(
+            atomos_error::said(&error).contains(said),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+#[test]
 fn a_served_network_without_a_fixed_address_is_refused_rather_than_served_at_none() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::module::Legacy as _;
