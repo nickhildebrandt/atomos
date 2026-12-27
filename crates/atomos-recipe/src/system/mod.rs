@@ -253,9 +253,17 @@ impl TryFrom<String> for Recorded {
 /// A path within the release, relative to its top: parts apart by `/`,
 /// none empty, `.` or `..`, so that a build run there, or a file written
 /// there, never leaves the release -- zstd's `lib`, libcap-ng's `NEWS`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "Word")]
 pub struct ReleasePath(Word);
+
+impl ReleasePath {
+    /// The path as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
 
 impl TryFrom<Word> for ReleasePath {
     type Error = Unbuildable;

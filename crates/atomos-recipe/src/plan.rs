@@ -177,6 +177,15 @@ fn configured_in(autotools: &Autotools) -> &'static str {
     }
 }
 
+/// Why the plan removes files of the release before the build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Removal {
+    /// The bootstrap makes them anew from the tag's sources.
+    Regenerated,
+    /// The build needs none of them.
+    Unneeded,
+}
+
 /// One step of a plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
@@ -249,6 +258,17 @@ pub enum Step {
         /// `--enable-x` and `--disable-x`, `--with-x` for `--with-x` and
         /// `--without-x`, `--x` for `--x=v`.
         options: Vec<String>,
+    },
+    /// Files of the release removed before the build reads them: those its
+    /// tarball adds to or changes against its tag's tree that the build
+    /// regenerates ([`super::tag_tree::Pinned::regenerated`]), so that
+    /// nothing of the tarball's copy reaches the build, or that it adds and
+    /// the build needs not ([`super::tag_tree::Pinned::removed`]).
+    Remove {
+        /// Why they go.
+        why: Removal,
+        /// The files.
+        paths: Vec<String>,
     },
     /// A file made empty where the release has none, and the build refused
     /// where it has one: what a bootstrap needs and the release lacks,
@@ -341,6 +361,17 @@ impl fmt::Display for Step {
                 write!(formatter, "hold {script} to taking every option asked:")?;
                 for option in options {
                     write!(formatter, "\n    {option}")?;
+                }
+                Ok(())
+            }
+            Self::Remove { why, paths } => {
+                let why = match why {
+                    Removal::Regenerated => "the bootstrap makes them anew",
+                    Removal::Unneeded => "the build needs none of them",
+                };
+                write!(formatter, "remove, as {why}:")?;
+                for path in paths {
+                    write!(formatter, " {}", quoted(path))?;
                 }
                 Ok(())
             }
@@ -603,6 +634,23 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             into: format!("{SOURCE}/{}", beside.directory),
         })
         .collect();
+    // What the release adds that the build needs not goes before the build
+    // begins, so that it reaches neither the build nor the image.
+    let unneeded: Vec<String> = recipe
+        .tag_tree
+        .as_ref()
+        .and_then(super::tag_tree::TagTree::pinned)
+        .into_iter()
+        .flat_map(|pinned| &pinned.removed)
+        .flat_map(|group| &group.files)
+        .map(|file| format!("{SOURCE}/{file}"))
+        .collect();
+    if !unneeded.is_empty() {
+        steps.push(Step::Remove {
+            why: Removal::Unneeded,
+            paths: unneeded,
+        });
+    }
     steps.extend(match &recipe.build {
         Build::Autotools(autotools) => configured(&given, autotools),
         Build::Meson(_) => meson(&given),
@@ -887,6 +935,21 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
     let directory = configured_in(autotools);
     let mut steps = Vec::new();
     if let Some(bootstrap) = autotools.bootstrap() {
+        let regenerated = given
+            .recipe
+            .tag_tree
+            .as_ref()
+            .and_then(super::tag_tree::TagTree::pinned)
+            .map_or(&[][..], |pinned| &pinned.regenerated[..]);
+        if !regenerated.is_empty() {
+            steps.push(Step::Remove {
+                why: Removal::Regenerated,
+                paths: regenerated
+                    .iter()
+                    .map(|file| format!("{SOURCE}/{file}"))
+                    .collect(),
+            });
+        }
         steps.extend(bootstrap.empty.iter().map(|file| Step::Create {
             path: format!("{SOURCE}/{file}"),
         }));

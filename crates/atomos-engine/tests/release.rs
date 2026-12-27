@@ -344,8 +344,8 @@ fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
     let refused = check(&changed, &commit).expect_err("no archive");
     assert_eq!(
         atomos_error::said(&refused),
-        "https://example.org/release-1.0.tar.gz: its content does not read: it is neither gzip \
-         nor xz, the forms a forge's archive takes"
+        "https://example.org/release-1.0.tar.gz: its content does not read: it is compressed in \
+         no form read here, of those a release's archive takes: gzip, xz and bzip2"
     );
 }
 

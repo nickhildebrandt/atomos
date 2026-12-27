@@ -1195,6 +1195,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-brake",
  "atomos-cache",

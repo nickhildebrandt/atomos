@@ -1014,6 +1014,7 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/snapshot.rs | critical | Q-328; REQ-SIGN-32 | release files of a recorded state held to it |
 | crates/atomos-engine/src/store.rs | major | CONTRIBUTING §13 | asks the cache before and after a step; a fault costs a rebuild |
 | crates/atomos-engine/src/supply.rs | critical | Q-083; Q-328; REQ-SIGN-27; REQ-SIGN-28; REQ-SIGN-31 | the release files and indexes the packages come from, each held to its verified hash; a fault installs from an unverified index |
+| crates/atomos-engine/src/tagged.rs | critical | M24.86; archreview-r58 R58-10 | a release's tarball held to its tag's tree, every file it adds or changes regenerated, trusted by its SHA-256, removed or excepted with its reason; a fault lets a file the tag does not hold, or a trusted file's changed bytes, reach the build unnamed |
 | crates/atomos-engine/src/threads.rs | major | CONTRIBUTING §5d; M0.303 | a thread the engine starts says its lines where the thread that starts it says its own; a fault sends a build's lines to the process's log, visibly |
 | crates/atomos-engine/src/tooling.rs | major | Q-402; M15.29 | takes package tooling out of a finished image; a leftover is found by the audit |
 | crates/atomos-engine/src/tree.rs | major | M12.16 | lays a directory the release built into an image whole |

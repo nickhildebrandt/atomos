@@ -185,3 +185,379 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/uuid.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v2.42.4, byte for byte
+# kernel.org's snapshot of it.
+# The tarball adds 254 files to it and changes 35 (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: a1d2b6980b84f38b389a6d6dda4a9623f47d13be
+  commit: d76cbf8f13e65ff657344f7f6a90042cf755ba59
+  tree: 2b1bca56bae90356243e14c80b947fc625d9a897
+  export_tree: 2b1bca56bae90356243e14c80b947fc625d9a897
+  url: https://github.com/util-linux/util-linux/archive/refs/tags/v2.42.4.tar.gz
+  content: 32f57e205e78180cf07bbac96653e28638ae3afb759f1bec7ce7b431ccab5fb5
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: config/ar-lib, sha256: 8e211dd0df621bf4985c1d3466548564a835e379acfc12dc0c1009ced4f90417}
+        - {path: config/compile, sha256: 92ed7feeda61ad958dc3c4cc4efd724e1414482f1cad60b74b09e0633a93dfd6}
+        - {path: config/depcomp, sha256: ac3ae010382a83144ff6ec1a4c368a3f16a14ea2b12751aa73ddfb548d931574}
+        - {path: config/install-sh, sha256: 776876b3909b096439109a4c7642eb0f9100f6ba3fb42fa93d05351e50a0a7ef}
+        - {path: config/missing, sha256: 4f17c4a66ec5b8000d44573a576f6b5d9c0c84848e8fd1286f84a52f439db4e9}
+        - {path: config/py-compile, sha256: 5a01d3b5e0cb4a61c0d635647a6d1b8603a2e2abc6a4b8a1603a0623cbbe91d8}
+        - {path: config/ylwrap, sha256: 2429c34e7f0e95b15fa7ae944c42de4454447af7302586b123b7dff2d4e01cdc}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: a6e9373985219444079176955cd14085797856dc46147274f09bff131c02fcd9}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config/config.guess, sha256: 24abb3090489f769077dd0a03edf68c596462d45f98fea35d82535a6efdbcde3}
+        - {path: config/config.sub, sha256: e74b367de7954ca8a2194d355196fbf4e2b5193ce031200c2abcf287a073cdce}
+    - why: "empty dependency-tracking file configure writes (automake depfiles); a build output left in the tarball"
+      row: M24.87
+      files:
+        - {path: Documentation/.deps/test_boilerplate-boilerplate.Po, sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855}
+    - why: "empty stamp files of the bison and flex rules in libsmartcols/src/Makemodule.am"
+      row: M24.87
+      files:
+        - {path: libsmartcols/src/filter-parser.stamp, sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855}
+        - {path: libsmartcols/src/filter-scanner.stamp, sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.5.4 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: config/ltmain.sh, sha256: 20bcee6e18e4b194dfa56fa25bc6ab36b97ea0f423a407d0e55652e605ac2340}
+        - {path: m4/libtool.m4, sha256: ea1df05e752283abbec19406d5bda70df39679549a852c023bfe83a7158b0abf}
+        - {path: m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+        - {path: m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+        - {path: m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+        - {path: "m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+    - why: "gettext infrastructure autopoint copies for AM_GNU_GETTEXT in configure.ac (file names and headers of GNU gettext)"
+      row: M24.87
+      files:
+        - {path: config/config.rpath, sha256: 04de5f23828dc261f68d7209df911d89c38234eae930e60cbef66ddf7ea7754a}
+        - {path: m4/gettext.m4, sha256: 33e1da00df304d12291736692578ecc5ecd79251126b73294014b7849ef7b748}
+        - {path: m4/iconv.m4, sha256: e112805ba794cfc94497a482878ed1fc108b469fe69cfc67ad71e7c2e699d75a}
+        - {path: m4/intlmacosx.m4, sha256: 57e479d85cc4dd122c72f00e1959070469056571a86a18927bb3a21883e66c59}
+        - {path: m4/lib-ld.m4, sha256: b22befe244650b9ad8bd25525a3e77a1530ab740062fbfbf5ffde1e35f393634}
+        - {path: m4/lib-link.m4, sha256: 3584a567209050d2ca3f27e64cd219f587f28cecad7ea88008a4cba0cf431469}
+        - {path: m4/lib-prefix.m4, sha256: f2f2978fea9d0e51931f2f6a4465300c66001be2c3424e7104dba2c4fa26cf2b}
+        - {path: m4/nls.m4, sha256: 261f4fa50f026a485079271dae94d64a257764d278767f59da403cfe4514c51c}
+        - {path: m4/po.m4, sha256: f56c45dff592596868e1e24516d357e54684f2fb627070673e2f457ca4a654e9}
+        - {path: m4/progtest.m4, sha256: 3d672ae529f9fc6d680acac8bacc92b85193234914f50391a9042a9914cff47f}
+        - {path: po/Makefile.in.in, sha256: 654a0f33fb5c7f2b2d7b34d819bf6013ac1757cd0515b0d2232fb32f8a109b66}
+        - {path: po/Rules-quot, sha256: b0a54c13622bdec8a5efc4cca44a5b82e33809b5d8947765ddb9f12a44273f47}
+        - {path: po/boldquot.sed, sha256: 33234736a58f1610c73e1c8c08faf1b2ef1397d878dd7d2cbd888ca0f2da4ffc}
+        - {path: "po/en@boldquot.header", sha256: 3b0b89aa6625c051e69cce1e341f973f62ca94aff62cbb36b4a452ce67eb261c}
+        - {path: "po/en@quot.header", sha256: 90e35325bf9b6b9562bd0882128ea4650b65c9389b35edf9ff534dc3a48e8bed}
+        - {path: po/insert-header.sin, sha256: 73e650aeccc3ef0a7c2e1bbab934b0882b61f19569e96e4615d069dc50b6becd}
+        - {path: po/quot.sed, sha256: d19ab2cc69000c1206f1b8460952857f05d154158da8b89273ac2900a5c80ec0}
+        - {path: po/remove-potcdate.sin, sha256: 9a36cf3e93b6374521c81fa4f302350d3c04b95573f5570717284107689188e6}
+    - why: "made by GNU Bison 3.8.2 from the .y beside it (header and #line name it)"
+      row: M24.87
+      files:
+        - {path: libsmartcols/src/filter-parser.c, sha256: be9238a6638dd03a018bccaa505b1ae80f818bbedaa35e686df209cf4a9926d9}
+        - {path: libsmartcols/src/filter-parser.h, sha256: 0d40b95ea25c2a57f6926e9e3a0b4d964e410e77dd8d70e82ef15b61c9a4d7b8}
+        - {path: sys-utils/hwclock-parse-date.c, sha256: ab9436ac17e4099c04ca250c01b897affac7efa6615c44340b4c3965421352f6}
+    - why: "made by aclocal 1.18.1 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 4c497b26a9e8ac42a3a370a8d624e85cff68a741041ff094483c0f2de8f06025}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 6a2994abdad53631c048ce4f4fd5e6a4e2723dc14815daa7a48f6a951ec2fbcd}
+    - why: "made by automake 1.18.1 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: a5b97d9350e1033e3808142830c509934586aeeb9534c6f6af2f1ddac193ee62}
+        - {path: libblkid/docs/Makefile.in, sha256: 84db7aacd679bcfb9999fefc12a1c83221e431a256ff4cd9c909823af08779a1}
+        - {path: libfdisk/docs/Makefile.in, sha256: a6ec51001912587bb04c4cc0d0bf07900747fcd3cb29f16fa7196f98dfe9d561}
+        - {path: libmount/docs/Makefile.in, sha256: 8d670a56d2ab8578c4cc132063dda4942ad84e2a0a512904d82a852c2b6ba3f5}
+        - {path: libsmartcols/docs/Makefile.in, sha256: 13cca15068766bc4ee60779c157461cf895bc08aa38806b7ee56749dfb8a9031}
+    - why: "made by flex from the .l beside it (#line names it)"
+      row: M24.87
+      files:
+        - {path: libsmartcols/src/filter-scanner.c, sha256: 2d22d9519535c77409b2276b5f8440688b9d8d821fc7c79688913c652106ba94}
+        - {path: libsmartcols/src/filter-scanner.h, sha256: 184c9d192a7782ed3fb89c30342ca17900d88fa16b7462373c02bf34b801aa63}
+    - why: "written by the .version rule of Makefile.am"
+      row: M24.87
+      files:
+        - {path: ".version", sha256: 7088d9463b204c24e5733700572e65ca67ef2e198051c2cbf3ebab46d7190889}
+    - why: "written by the dist-hook of Makefile.am (echo VERSION)"
+      row: M24.87
+      files:
+        - {path: ".tarball-version", sha256: 7088d9463b204c24e5733700572e65ca67ef2e198051c2cbf3ebab46d7190889}
+  exceptions:
+    - reason: ".so links the MANLINKS rule of Makefile.am writes (each names its target page)"
+      files:
+        - libuuid/man/uuid_generate_random.3
+        - libuuid/man/uuid_generate_time.3
+        - libuuid/man/uuid_generate_time_safe.3
+        - login-utils/lastb.1
+        - login-utils/vigr.8
+        - sys-utils/swapoff.8
+    - reason: "compiled catalogues msgfmt makes from the .po beside each (msgfmt of that .po gives the same bytes); NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - po/ar.gmo
+        - po/ca.gmo
+        - po/cs.gmo
+        - po/da.gmo
+        - po/de.gmo
+        - po/es.gmo
+        - po/et.gmo
+        - po/eu.gmo
+        - po/fi.gmo
+        - po/fr.gmo
+        - po/gl.gmo
+        - po/hr.gmo
+        - po/hu.gmo
+        - po/id.gmo
+        - po/it.gmo
+        - po/ja.gmo
+        - po/ka.gmo
+        - po/ko.gmo
+        - po/nl.gmo
+        - po/pl.gmo
+        - po/pt.gmo
+        - po/pt_BR.gmo
+        - po/ro.gmo
+        - po/ru.gmo
+        - po/sk.gmo
+        - po/sl.gmo
+        - po/sr.gmo
+        - po/sv.gmo
+        - po/tr.gmo
+        - po/uk.gmo
+        - po/vi.gmo
+        - po/zh_CN.gmo
+        - po/zh_TW.gmo
+    - reason: "dependency list asciidoctor-includetracker writes beside a man page (asciidoc_man_cmd in Makefile.am); a build output naming the maintainer's paths"
+      files:
+        - disk-utils/raw.8.deps
+    - reason: "list of translatable sources po/update-potfiles writes; NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - po/POTFILES.in
+    - reason: "made by configure from the .in beside it (only @VAR@ lines differ)"
+      files:
+        - libblkid/docs/version.xml
+        - libfdisk/docs/version.xml
+        - libmount/docs/version.xml
+        - libsmartcols/docs/version.xml
+    - reason: "man pages made by Asciidoctor from the .adoc beside each (Generator line; asciidoc_man_cmd in Makefile.am)"
+      files:
+        - disk-utils/addpart.8
+        - disk-utils/blockdev.8
+        - disk-utils/cfdisk.8
+        - disk-utils/delpart.8
+        - disk-utils/fdformat.8
+        - disk-utils/fdisk.8
+        - disk-utils/fsck.8
+        - disk-utils/fsck.cramfs.8
+        - disk-utils/fsck.minix.8
+        - disk-utils/isosize.8
+        - disk-utils/mkfs.8
+        - disk-utils/mkfs.bfs.8
+        - disk-utils/mkfs.cramfs.8
+        - disk-utils/mkfs.minix.8
+        - disk-utils/mkswap.8
+        - disk-utils/partx.8
+        - disk-utils/raw.8
+        - disk-utils/resizepart.8
+        - disk-utils/sfdisk.8
+        - disk-utils/swaplabel.8
+        - lib/terminal-colors.d.5
+        - libblkid/libblkid.3
+        - liblastlog2/man/lastlog2.3
+        - liblastlog2/man/ll2_import_lastlog.3
+        - liblastlog2/man/ll2_new_context.3
+        - liblastlog2/man/ll2_read_all.3
+        - liblastlog2/man/ll2_read_entry.3
+        - liblastlog2/man/ll2_remove_entry.3
+        - liblastlog2/man/ll2_rename_user.3
+        - liblastlog2/man/ll2_unref_context.3
+        - liblastlog2/man/ll2_update_login_time.3
+        - liblastlog2/man/ll2_write_entry.3
+        - libsmartcols/scols-filter.5
+        - libuuid/man/uuid.3
+        - libuuid/man/uuid_clear.3
+        - libuuid/man/uuid_compare.3
+        - libuuid/man/uuid_copy.3
+        - libuuid/man/uuid_generate.3
+        - libuuid/man/uuid_is_null.3
+        - libuuid/man/uuid_parse.3
+        - libuuid/man/uuid_time.3
+        - libuuid/man/uuid_unparse.3
+        - login-utils/chfn.1
+        - login-utils/chsh.1
+        - login-utils/last.1
+        - login-utils/login.1
+        - login-utils/lslogins.1
+        - login-utils/newgrp.1
+        - login-utils/nologin.8
+        - login-utils/runuser.1
+        - login-utils/su.1
+        - login-utils/sulogin.8
+        - login-utils/utmpdump.1
+        - login-utils/vipw.8
+        - lsfd-cmd/lsfd.1
+        - misc-utils/blkid.8
+        - misc-utils/cal.1
+        - misc-utils/copyfilerange.1
+        - misc-utils/enosys.1
+        - misc-utils/exch.1
+        - misc-utils/fadvise.1
+        - misc-utils/fincore.1
+        - misc-utils/findfs.8
+        - misc-utils/findmnt.8
+        - misc-utils/getino.1
+        - misc-utils/getopt.1
+        - misc-utils/hardlink.1
+        - misc-utils/kill.1
+        - misc-utils/lastlog2.8
+        - misc-utils/logger.1
+        - misc-utils/look.1
+        - misc-utils/lsblk.8
+        - misc-utils/lsclocks.1
+        - misc-utils/lslocks.8
+        - misc-utils/mcookie.1
+        - misc-utils/namei.1
+        - misc-utils/pipesz.1
+        - misc-utils/rename.1
+        - misc-utils/uuidd.8
+        - misc-utils/uuidgen.1
+        - misc-utils/uuidparse.1
+        - misc-utils/waitpid.1
+        - misc-utils/whereis.1
+        - misc-utils/wipefs.8
+        - pam_lastlog2/man/pam_lastlog2.8
+        - schedutils/chrt.1
+        - schedutils/coresched.1
+        - schedutils/ionice.1
+        - schedutils/taskset.1
+        - schedutils/uclampset.1
+        - sys-utils/adjtime_config.5
+        - sys-utils/blkdiscard.8
+        - sys-utils/blkpr.8
+        - sys-utils/blkzone.8
+        - sys-utils/chcpu.8
+        - sys-utils/chmem.8
+        - sys-utils/choom.1
+        - sys-utils/ctrlaltdel.8
+        - sys-utils/dmesg.1
+        - sys-utils/eject.1
+        - sys-utils/fallocate.1
+        - sys-utils/flock.1
+        - sys-utils/fsfreeze.8
+        - sys-utils/fstab.5
+        - sys-utils/fstrim.8
+        - sys-utils/hwclock.8
+        - sys-utils/ipcmk.1
+        - sys-utils/ipcrm.1
+        - sys-utils/ipcs.1
+        - sys-utils/irqtop.1
+        - sys-utils/ldattach.8
+        - sys-utils/losetup.8
+        - sys-utils/lscpu.1
+        - sys-utils/lsipc.1
+        - sys-utils/lsirq.1
+        - sys-utils/lsmem.1
+        - sys-utils/lsns.8
+        - sys-utils/mount.8
+        - sys-utils/mountpoint.1
+        - sys-utils/nsenter.1
+        - sys-utils/pivot_root.8
+        - sys-utils/prlimit.1
+        - sys-utils/readprofile.8
+        - sys-utils/renice.1
+        - sys-utils/rfkill.8
+        - sys-utils/rtcwake.8
+        - sys-utils/setarch.8
+        - sys-utils/setpgid.1
+        - sys-utils/setpriv.1
+        - sys-utils/setsid.1
+        - sys-utils/swapon.8
+        - sys-utils/switch_root.8
+        - sys-utils/tunelp.8
+        - sys-utils/umount.8
+        - sys-utils/unshare.1
+        - sys-utils/wdctl.8
+        - sys-utils/zramctl.8
+        - term-utils/agetty.8
+        - term-utils/mesg.1
+        - term-utils/script.1
+        - term-utils/scriptlive.1
+        - term-utils/scriptreplay.1
+        - term-utils/setterm.1
+        - term-utils/wall.1
+        - term-utils/write.1
+        - text-utils/bits.1
+        - text-utils/col.1
+        - text-utils/colcrt.1
+        - text-utils/colrm.1
+        - text-utils/column.1
+        - text-utils/hexdump.1
+        - text-utils/line.1
+        - text-utils/more.1
+        - text-utils/pg.1
+        - text-utils/rev.1
+        - text-utils/ul.1
+    - reason: "msgmerge in update-po (make dist) refreshed the POT-Creation-Date line; no other line differs; NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - po/ar.po
+        - po/ca.po
+        - po/cs.po
+        - po/da.po
+        - po/de.po
+        - po/es.po
+        - po/et.po
+        - po/eu.po
+        - po/fi.po
+        - po/fr.po
+        - po/gl.po
+        - po/hr.po
+        - po/hu.po
+        - po/id.po
+        - po/it.po
+        - po/ja.po
+        - po/ka.po
+        - po/ko.po
+        - po/nl.po
+        - po/pl.po
+        - po/pt.po
+        - po/pt_BR.po
+        - po/ro.po
+        - po/ru.po
+        - po/sk.po
+        - po/sl.po
+        - po/sr.po
+        - po/sv.po
+        - po/tr.po
+        - po/uk.po
+        - po/vi.po
+        - po/zh_CN.po
+        - po/zh_TW.po
+    - reason: "regenerated by xgettext in make dist (Project-Id-Version 2.42.3.16-73e4d to 2.42.4 and POT-Creation-Date; no other line differs); NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - po/util-linux.pot
+    - reason: "the chapter on native language support autopoint copies for AM_GNU_GETTEXT (GNU gettext's ABOUT-NLS); documentation the build reads not"
+      files:
+        - ABOUT-NLS
+    - reason: "the dist-hook of Makefile.am appends ?h=v2.42.4 to the log URL"
+      files:
+        - ChangeLog
+    - reason: "timestamp file the stamp-po rule of the gettext po/Makefile.in.in writes; NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - po/stamp-po

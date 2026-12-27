@@ -20,9 +20,10 @@
 //! | `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler, and Rust for a cargo build |
 //! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
 //!
-//! Never in it: what a citation, a reason, the watch or the release's
-//! licence say, a module's epoch, the host, the time, the place of a
-//! checkout. The engine's epoch of a module is what keyed a recipe before
+//! Never in it: what a citation, a reason, the watch, the release's licence
+//! or its tag's tree say -- but the files a bootstrap makes anew, which the
+//! plan removes first -- a module's epoch, the host, the time, the place of
+//! a checkout. The engine's epoch of a module is what keyed a recipe before
 //! (`atomos-epoch`): a comment in the systemd module gave OpenZFS's kernel
 //! module a new key and cost a compile of three minutes in every tree.
 //!

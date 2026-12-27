@@ -1337,6 +1337,189 @@ fn a_bare_tag_is_bootstrapped_within_the_release() {
     );
 }
 
+/// `text`, a recipe of the line, with its tag's tree -- the last section
+/// of every recipe that names one -- replaced by `tag_tree`.
+fn with_tag_tree(text: &str, tag_tree: &str) -> String {
+    let at = text.find("\ntag_tree:\n").map_or(text.len(), |at| at + 1);
+    format!("{}{tag_tree}", &text[..at])
+}
+
+/// A tag's tree pinned, its files `regenerated` by the build.
+fn regenerating(regenerated: &str) -> String {
+    format!(
+        "tag_tree:\n  object: {}\n  commit: {}\n  tree: {}\n  export_tree: {}\n  url: \
+         https://example.org/v1.tar.gz\n  content: {}\n  regenerated: [{regenerated}]\n",
+        "a".repeat(40),
+        "b".repeat(40),
+        "c".repeat(40),
+        "e".repeat(40),
+        "d".repeat(64)
+    )
+}
+
+/// Where the measurement below reads the line's tag and commit objects.
+const TAG_OBJECTS: &str = "ATOMOS_TAG_OBJECTS";
+
+/// Verifies: M24.86. Technique: reference, over every recipe of the line
+/// that pins its tag's tree. Oracle: Git (the objects `git cat-file`
+/// printed from each project's repository, and git's names of them).
+/// The pinning of a recipe's tag's tree: each recipe's tag object names
+/// the commit the recipe pins, and the commit the tree it pins, each by
+/// git's name of it -- held where a recipe is pinned, the objects fetched
+/// from the project's repository into the directory [`TAG_OBJECTS`] names,
+/// `<object>.tag` and `<commit>.commit`; nothing where it names none, as in
+/// every ordinary run of the tests.
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_TAG_OBJECTS names a directory of \
+            the line's tag and commit objects, as git cat-file prints them"]
+fn every_recipe_s_tag_names_its_commit_and_the_commit_its_tree() {
+    let Some(place) = std::env::var_os(TAG_OBJECTS) else {
+        return;
+    };
+    let place = std::path::Path::new(&place);
+    let mut held = Vec::new();
+    for recipe in line::recipes().expect("the line's recipes") {
+        let Some(pinned) = recipe.tag_tree.as_ref().and_then(|tree| tree.pinned()) else {
+            continue;
+        };
+        let object = |name: String| std::fs::read(place.join(name)).expect("the object");
+        let tag =
+            (pinned.object != pinned.commit).then(|| object(format!("{}.tag", pinned.object)));
+        let commit = object(format!("{}.commit", pinned.commit));
+        pinned
+            .linked(tag.as_deref(), &commit)
+            .unwrap_or_else(|error| panic!("{}: {}", recipe.name, atomos_error::said(&error)));
+        held.push(recipe.name.to_string());
+    }
+    assert!(!held.is_empty(), "no recipe pins its tag's tree");
+}
+
+/// Verifies: M24.86. Technique: partition. Oracle: specification.
+/// A file the release adds that the build needs not is removed before the
+/// build begins -- whatever the build, a bootstrap's or none -- so that it
+/// reaches neither the build nor the image; a recipe that removes nothing
+/// has no such step.
+#[test]
+fn a_file_the_build_needs_not_is_removed_before_the_build_begins() {
+    let kbd = include_str!("../data/recipes/kbd.yaml");
+    let removing = |removed: &str| {
+        let tag_tree = regenerating("").replace(
+            "  regenerated: []\n",
+            &format!("  removed:\n    - reason: needed by nothing\n      files: [{removed}]\n"),
+        );
+        read("kbd", &with_tag_tree(kbd, &tag_tree)).expect("a recipe that removes")
+    };
+    let recipe = removing("contrib/a.sh, contrib/b.sh");
+    let steps = plan(&recipe, &BASE).steps;
+    assert_eq!(
+        steps[0].to_string(),
+        "remove, as the build needs none of them: /source/contrib/a.sh /source/contrib/b.sh"
+    );
+    let plain = read("kbd", &with_tag_tree(kbd, &regenerating(""))).expect("a recipe");
+    assert!(
+        plan(&plain, &BASE)
+            .steps
+            .iter()
+            .all(|step| !step.to_string().starts_with("remove")),
+    );
+}
+
+/// Verifies: M24.86. Technique: partition. Oracle: specification.
+/// A recipe whose source is a release's file names its tag's tree, and one
+/// whose source is the tag's own archive -- a signed tag -- names none:
+/// either way otherwise, the recipe does not read, said where.
+#[test]
+fn a_release_s_file_names_its_tag_s_tree_and_a_tag_s_own_archive_none() {
+    let openssl = include_str!("../data/recipes/openssl.yaml");
+    let zlib = include_str!("../data/recipes/zlib-rs.yaml");
+    let refused = read("openssl", &with_tag_tree(openssl, "")).expect_err("no tag tree");
+    assert!(
+        atomos_error::said(&refused).contains("names its tag's tree (tag_tree)"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let refused = read("zlib-rs", &with_tag_tree(zlib, &regenerating("configure")))
+        .expect_err("a tag's archive");
+    assert!(
+        atomos_error::said(&refused).contains("is its tree, and names no tag_tree"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Verifies: M24.86. Technique: partition. Oracle: specification.
+/// A file the build regenerates is removed from the release before its
+/// bootstrap makes the build anew, so that nothing of the tarball's copy
+/// reaches the build; a build that makes nothing anew regenerates nothing,
+/// and a recipe that says it would is refused, as is one that regenerates
+/// a file its bootstrap writes empty where the release has none.
+#[test]
+fn a_regenerated_file_is_removed_before_the_bootstrap_makes_it_anew() {
+    let switches = "    switches:\n      - enable: widec\n        verified_in: [configure.in:900]\n        \
+                    reason: {row: M24.18}\n        define: USE_WIDEC_SUPPORT\n";
+    let bootstrapped = util_linux_built_by(&format!(
+        "  autotools:\n    bootstrap:\n      verified_in: [autogen.sh:4-5]\n      empty: [NEWS]\n\
+         {switches}"
+    ));
+    let recipe = read(
+        "libcap-ng",
+        &with_tag_tree(
+            &bootstrapped,
+            &regenerating("configure, m4/build-to-host.m4"),
+        ),
+    )
+    .expect("a regenerating recipe");
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        &said[..3],
+        [
+            "remove, as the bootstrap makes them anew: /source/configure \
+             /source/m4/build-to-host.m4",
+            "create /source/NEWS, empty, where the release has none",
+            "run in /source: autoreconf --force --install --verbose",
+        ]
+    );
+    // The same recipe regenerating nothing removes nothing.
+    let plain = read(
+        "libcap-ng",
+        &with_tag_tree(&bootstrapped, &regenerating("")),
+    )
+    .expect("a recipe regenerating nothing");
+    assert!(
+        plan(&plain, &BASE).steps[0]
+            .to_string()
+            .starts_with("create /source/NEWS"),
+    );
+    let refused = read(
+        "libcap-ng",
+        &with_tag_tree(&bootstrapped, &regenerating("configure, NEWS")),
+    )
+    .expect_err("regenerated and written empty");
+    assert!(
+        atomos_error::said(&refused).contains(
+            "NEWS: a file is regenerated where the release has it, and written empty by the \
+             bootstrap where the release has none: not both"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let unbootstrapped = util_linux_built_by(&format!("  autotools:\n{switches}"));
+    let text = with_tag_tree(&unbootstrapped, &regenerating("configure"));
+    let refused = read("libcap-ng", &text).expect_err("nothing regenerates");
+    assert!(
+        atomos_error::said(&refused).contains(
+            "configure: a file is regenerated by a build that makes its build files anew before \
+             it builds"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 /// How a Makefile reads its libraries' directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Libdir {
