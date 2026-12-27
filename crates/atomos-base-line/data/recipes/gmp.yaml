@@ -34,6 +34,7 @@
 # with no switch or target of the release's own that leaves it out:
 # declared development, never shipped.
 name: gmp
+project: gmp
 version: 6.3.0
 tag: gmp-6.3.0
 released: 2023-07-30T12:18:33Z

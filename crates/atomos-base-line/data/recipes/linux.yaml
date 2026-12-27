@@ -11,6 +11,7 @@
 # at Linux 7.3.10's default (`make olddefconfig`). Built by the official
 # Clang (LLVM=1) for the line's processor level (KCFLAGS, decision 0301).
 name: linux
+project: linux
 version: 7.3.10
 tag: v7.3.10
 released: 2026-12-19T12:52:41Z
