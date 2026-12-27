@@ -53,19 +53,6 @@ pub(crate) const KEPT_WITHIN: Duration = crate::attacks::BACK_WITHIN;
 /// quorum kept since.
 static ENDED_SHORT: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// The daemon's clock as the one etcd's waits are paced by.
-struct Paced<'a, C>(&'a C);
-
-impl<C: Clock> atomos_etcd::quorum::Clock for Paced<'_, C> {
-    fn now(&self) -> Instant {
-        self.0.now()
-    }
-
-    fn pause(&self, pause: Duration) {
-        self.0.pause(pause);
-    }
-}
-
 /// What says whether this server's voter may be taken now: [`kept`] on the
 /// machine, a stand-in in a test.
 pub(crate) type Kept = fn() -> Result<(), String>;
@@ -122,8 +109,8 @@ fn said_whole(error: atomos_etcd::Error) -> String {
 /// As [`whole`].
 fn whole_at(place: Place<'_>) -> Result<(), String> {
     let etcd = Client::at(place).map_err(said_whole)?;
-    let whole = kept_without_this(&etcd, &Paced(&atomos_monotonic::Monotonic), KEPT_WITHIN)
-        .map_err(said_whole);
+    let whole =
+        kept_without_this(&etcd, &atomos_monotonic::Monotonic, KEPT_WITHIN).map_err(said_whole);
     let mut ended = ENDED_SHORT.lock().unwrap_or_else(PoisonError::into_inner);
     *ended = ended.filter(|_| whole.is_err());
     whole
@@ -144,10 +131,9 @@ fn remembered(
     ended: &Mutex<Option<Instant>>,
 ) -> Result<(), String> {
     let mut ended = ended.lock().unwrap_or_else(PoisonError::into_inner);
-    let paced = Paced(clock);
     let kept = match *ended {
-        None => kept_without_this(etcd, &paced, KEPT_WITHIN).map_err(said_whole),
-        Some(at) => kept_without_this(etcd, &paced, Duration::ZERO).map_err(|why| {
+        None => kept_without_this(etcd, clock, KEPT_WITHIN).map_err(said_whole),
+        Some(at) => kept_without_this(etcd, clock, Duration::ZERO).map_err(|why| {
             format!(
                 "{why} (looked at once: a wait of {} s for it ended short {} s before)",
                 KEPT_WITHIN.as_secs(),
