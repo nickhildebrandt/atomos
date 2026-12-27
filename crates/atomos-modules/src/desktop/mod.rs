@@ -214,7 +214,9 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Capability, Device, Exception, Kind, Limits, Network, Output, PersonBus, PersonsOwn,
-    ProgramManifest, Recovery, Restart, Root, Screen, Session, SessionEnvironment, Slice, User,
+    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY, SESSION_BUS,
+    SESSION_CLASS, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, SessionEnvironment, Slice,
+    User, Variable, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1950,6 +1952,12 @@ const SHELL_RECOVERY: Recovery = Recovery {
     last: "5s",
 };
 
+/// The desktop a person's session is (`pam_systemd(8)`): `atomos`.
+const SESSION_DESKTOP: Variable = match Variable::new("XDG_SESSION_DESKTOP") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_SESSION_DESKTOP is a variable a unit sets"),
+};
+
 /// The shell's parts for `person`, of the id `uid` where the account is
 /// made: one unit for each of the shell's components
 /// (`atomos_programs::SHELL_PARTS`), each run as the person in the person's
@@ -2154,12 +2162,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         // A person's session on the seat, which logind starts the person's
         // own service manager beside: of the class every service that
         // judges a desktop's caller reads it by.
-        ("XDG_SESSION_CLASS", atomos_peer::DESKTOP_SESSION.class),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, atomos_peer::DESKTOP_SESSION.class),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, found again before each of its starts -- its own
     // restarts among them: a start job of this unit, the one its
@@ -2247,12 +2255,12 @@ fn greeter_session() -> Service {
     program.environment = [
         // A session of the login screen's on the seat: logind's greeter
         // class, which no person's account is.
-        ("XDG_SESSION_CLASS", "greeter"),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_SESSION_DESKTOP", "atomos"),
+        (SESSION_CLASS, "greeter"),
+        (SESSION_TYPE, "wayland"),
+        (SESSION_DESKTOP, "atomos"),
     ]
     .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .map(|(name, value)| (name, value.to_owned()))
     .collect();
     // What it draws with, as the person's session's compositor finds it.
     program.environment_file = Some(DRAWING_FILE.to_owned());
@@ -2303,13 +2311,13 @@ fn login_screen(uid: Option<u32>) -> Service {
     // run; its compositor's socket named by its path.
     let runtime = format!("/run/{GREETER}");
     program.environment = [
-        ("WAYLAND_DISPLAY", GREETER_SOCKET),
-        ("XDG_SESSION_TYPE", "wayland"),
-        ("XDG_RUNTIME_DIR", runtime.as_str()),
-        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+        (WAYLAND_DISPLAY, GREETER_SOCKET),
+        (SESSION_TYPE, "wayland"),
+        (RUNTIME_DIRECTORY, runtime.as_str()),
+        (SCHEMA_DIRECTORY, SCHEMAS),
     ]
     .into_iter()
-    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .map(|(variable, value)| (variable, value.to_owned()))
     .collect();
     program.environment_file = Some(DRAWING_FILE.to_owned());
     if let Some(uid) = uid {
@@ -2386,9 +2394,8 @@ fn drawing_unit() -> Service {
     // The renderer it makes to ask Mesa: on a render node Mesa has no
     // driver for, its software rasteriser answers, which here, as in the
     // session's units, must not compile code.
-    program.environment = [("GALLIUM_DRIVER".to_owned(), "softpipe".to_owned())]
-        .into_iter()
-        .collect();
+    let (name, value) = SOFTWARE_RASTERISER;
+    program.environment = [(name, value.to_owned())].into_iter().collect();
     let mut service = Service::declared(program);
     // Started once by each start of the session, however often that comes:
     // the session's own start limit is the one that ends a crash loop, its
@@ -2439,10 +2446,9 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
     // Told the session's environment, as every unit of the session is,
     // and its bus.
     program.environment = session_environment().variables().into_iter().collect();
-    program.environment.insert(
-        "DBUS_SESSION_BUS_ADDRESS".to_owned(),
-        format!("unix:path={SESSION_MANAGER_BUS}"),
-    );
+    program
+        .environment
+        .insert(SESSION_BUS, format!("unix:path={SESSION_MANAGER_BUS}"));
     if let Some(uid) = uid {
         // A program of the person's session, in the person's session slice
         // with the shell's parts (D-20261223-0720-3, D-20261223-0822).

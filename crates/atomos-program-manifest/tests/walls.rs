@@ -294,7 +294,11 @@ fn the_session_s_environment_says_each_variable_once_in_its_order() {
         decoder_ranks: "vp8dec:NONE".to_owned(),
     };
     assert_eq!(
-        session.variables(),
+        session
+            .variables()
+            .into_iter()
+            .map(|(name, value)| (name.word().to_owned(), value))
+            .collect::<Vec<_>>(),
         [
             ("WAYLAND_DISPLAY", "/run/desk/wayland-1"),
             ("XDG_SESSION_TYPE", "wayland"),
