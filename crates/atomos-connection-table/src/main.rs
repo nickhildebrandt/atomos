@@ -11,6 +11,7 @@
 
 #[expect(
     clippy::print_stdout,
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

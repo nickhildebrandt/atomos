@@ -144,7 +144,7 @@ Not taken within the files followed: `filter::dct`, `filter::jpx`,
 defines, so that a reader of a PDF's objects holds no image decoder --
 that crate lists three of the files as the ones it follows, `filter::dct`
 is followed by `atomos-jpeg`, the one JPEG decoder the filter calls
-(C-FORMATS-1), and `atomos-ccitt`
+(C-TECHNOLOGIES-1), and `atomos-ccitt`
 says that its packed rows were cut from `filter::ccitt`'s
 `BitPackDecoder`; `object::tuple`, removed upstream
 after 0.10.0 with the type parameter of `MaybeRef`; and the `unsafe`
