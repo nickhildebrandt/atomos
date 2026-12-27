@@ -66,6 +66,16 @@ pub use written::{
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
 
+/// What an image file's name ends with, after the machine's name.
+pub const IMAGE_SUFFIX: &str = ".atomos.yaml";
+
+/// The image file of the machine `name` where its entry names none:
+/// `<name>.atomos.yaml`, beside the project file.
+#[must_use]
+pub fn image_file(name: impl std::fmt::Display) -> String {
+    format!("{name}{IMAGE_SUFFIX}")
+}
+
 /// What each device of a class adds to the class's name to make its host
 /// name (Q-273): a dash, and eight digits that `atomos-init` fills from the
 /// device's machine ID at every boot.
@@ -162,6 +172,18 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
 }
 
 impl Project {
+    /// The organisation's authorities the project's machines trust for
+    /// its domain alone, read from `authorities` at `path` as they stand
+    /// now ([`authorities::read`]).
+    fn trusted_authorities(&self, path: &str) -> Result<Vec<authorities::Authority>, Error> {
+        authorities::read(
+            path,
+            &self.authorities,
+            self.domain.as_ref(),
+            authorities::now(),
+        )
+    }
+
     /// Its fields on their own terms.
     fn check(&self, path: &str) -> Result<(), Error> {
         units::named(path, "name", &self.name, NAME, "names the project")?;
@@ -172,12 +194,7 @@ impl Project {
         if let Some(domain) = &self.domain {
             crate::schema::validate_domain(path, domain)?;
         }
-        authorities::read(
-            path,
-            &self.authorities,
-            self.domain.as_ref(),
-            authorities::now(),
-        )?;
+        self.trusted_authorities(path)?;
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
@@ -629,7 +646,7 @@ impl Project {
             );
             units::named(path, "machines.name", &host_name, longest, becomes)?;
             if let Some(file) = &machine.file {
-                let fine = file.value.ends_with(".atomos.yaml")
+                let fine = file.value.ends_with(IMAGE_SUFFIX)
                     && !file.value.starts_with('/')
                     && !file.value.split('/').any(|part| part == "..");
                 if !fine {
@@ -1031,12 +1048,6 @@ fn assemble_one(
     ssh_hosts
         .machines
         .retain(|machine| !alone.contains(machine));
-    let authorities = authorities::read(
-        project_path,
-        &project.authorities,
-        project.domain.as_ref(),
-        authorities::now(),
-    )?;
     let target = chosen.target.value;
     let config = Config {
         name: entry.name.clone(),
@@ -1078,7 +1089,7 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        authorities,
+        authorities: project.trusted_authorities(project_path)?,
         asks: if target == crate::schema::Target::TestWorld {
             Vec::new()
         } else {
