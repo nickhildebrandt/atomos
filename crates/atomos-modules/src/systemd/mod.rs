@@ -69,7 +69,7 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 use atomos_program_manifest::{
     AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits,
     NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
-    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
+    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, Variable, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -90,7 +90,8 @@ pub use drop_ins::{
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub use sealing::{
-    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,
+    unconfigured,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
@@ -1206,7 +1207,10 @@ fn session_on_its_console(part: &mut Part, session: &Session, group_access: Grou
     // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
     // with it (systemd.exec(5)), which is why a session's service sets
     // neither (`sayable`).
-    part.directive("UnsetEnvironment", SESSION_UNSET.join(" "));
+    part.directive(
+        "UnsetEnvironment",
+        SESSION_UNSET.map(Variable::word).join(" "),
+    );
 }
 
 /// The address families a service may open a socket in, as its walls say

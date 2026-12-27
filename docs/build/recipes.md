@@ -309,6 +309,11 @@ data from the recipes' outputs): the recipe's
 outputs say what the build yields, `legacy.so` among it, and not where it
 is laid.
 
+The file an image carries is not the release's: atomos writes its own, the
+cryptography standard's TLS rendered (the [`openssl`](../modules/openssl.md)
+module, roadmap M4.25), which activates no provider and includes no file
+either -- held by its own test, `tls::system` in `atomos-cryptography`.
+
 ## The effective switches
 
 What a recipe asks of its upstream's build is what the build took. A

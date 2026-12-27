@@ -17,6 +17,10 @@ mod kernel_parameters;
 // The observer of the networks kept apart, on a client of one.
 #[path = "networks/observing.rs"]
 mod observing;
+// The resolvers asked over TLS, and the machine's one OpenSSL policy
+// over Unbound's TLS.
+#[path = "networks/over_tls.rs"]
+mod over_tls;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -1083,55 +1087,6 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
     );
 }
 
-/// The gateway, asking its resolvers over TLS, under the name atomos knows
-/// their certificate proves.
-fn over_tls() -> Rootfs {
-    common::build_on(PROJECT, GATEWAY, &Nothing)
-}
-
-#[test]
-fn resolvers_named_over_tls_are_asked_over_tls_1_3_proving_that_name() {
-    // `dns.tls_name` (M5.4): port 853, each resolver proving the one name against
-    // the machine's trust store -- and TLS 1.3 with its 256-bit suites alone,
-    // as the crypto policy has every client of atomos's.
-    let upstream = text(&over_tls(), RESOLVER);
-    for line in [
-        "\n    forward-tls-upstream: yes\n",
-        "\n    forward-addr: 9.9.9.9@853#dns.quad9.net\n",
-        "\n    forward-addr: 149.112.112.112@853#dns.quad9.net\n",
-        "\n    tls-cert-bundle: \"/etc/ssl/certs/ca-certificates.crt\"\n",
-        "\n    tls-protocols: \"TLSv1.3\"\n",
-        "\n    tls-ciphersuites: \"TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\"\n",
-    ] {
-        assert!(upstream.contains(line), "{line:?} in:\n{upstream}");
-    }
-    let plain = gateway(PROJECT, &in_the_clear());
-    assert!(!text(&plain, RESOLVER).contains("tls"));
-    assert!(!plain.exists("/etc/unbound/openssl.cnf"));
-}
-
-#[test]
-fn the_groups_unbound_s_tls_offers_are_said_through_openssl() {
-    // Unbound has no option for them: OpenSSL reads its configuration, which
-    // the unit names, for every context it makes. The hybrid first, as every
-    // client of atomos's offers them.
-    let image = over_tls();
-    let policy = text(&image, "/etc/unbound/openssl.cnf");
-    for line in [
-        "\nMinProtocol = TLSv1.3\n",
-        "\nCiphersuites = TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256\n",
-        &format!("\nGroups = {}\n", atomos_cryptography::tls::GROUPS),
-    ] {
-        assert!(policy.contains(line), "{line:?} in:\n{policy}");
-    }
-    assert!(policy.starts_with("# Written by atomos"), "{policy}");
-    let unit = text(&image, &unbound_unit());
-    assert!(
-        unit.contains("\nEnvironment=OPENSSL_CONF=/etc/unbound/openssl.cnf\n"),
-        "{unit}"
-    );
-}
-
 #[test]
 fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
@@ -1187,11 +1142,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
-    for path in [
-        unbound_unit().as_str(),
-        "/etc/unbound/openssl.cnf",
-        RESOLVER,
-    ] {
+    for path in [unbound_unit().as_str(), RESOLVER] {
         let mut image = common::image();
         image
             .directory(path, 0o755, Owner::ROOT)
@@ -2454,16 +2405,30 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     );
 }
 
+/// Verifies: REQ-SEC-248. Technique: scenario, against a stand-in server
+/// that says what the client's hello offered, and differential, the
+/// machine's file read and hidden. Oracle: `openssl s_server`'s
+/// report of the hello's supported groups, in the hello's order -- the
+/// policy's `GROUPS`, the hybrid first, where OpenSSL's defaults offer more
+/// and in another order.
+///
 /// The resolvers asked over TLS (`dns.tls_name`, M5.4), by Unbound itself on what
-/// this build wrote for it -- its configuration, the TLS policy, and the
-/// variable its unit names the policy by -- of a resolver of the test's own,
-/// another Unbound, serving over TLS what it is told to: answered where it
-/// proves the name with a certificate of the authority the machine trusts
-/// and agrees TLS 1.3 in the hybrid group alone; and nothing answered where
-/// it offers TLS 1.2 alone, a group or a suite the policy leaves out though
-/// OpenSSL's defaults take it, a certificate for another name or of an
-/// authority nobody trusts -- or no TLS at all. What it answers is read for
-/// an address alone: nothing, said, is a failure as much as a time out.
+/// this build wrote for it -- its configuration, and the machine's OpenSSL
+/// configuration, which Debian's libssl reaches by the oracle's own link to
+/// it as by the image's, and which its unit names
+/// nothing beside -- of a resolver of the test's own, another Unbound,
+/// serving over TLS what it is told to: answered where it proves the name
+/// with a certificate of the authority the machine trusts and agrees TLS 1.3
+/// in the hybrid group alone; and nothing answered where it offers TLS 1.2
+/// alone, a group or a suite the policy leaves out though OpenSSL's defaults
+/// take it, a certificate for another name or of an authority nobody trusts
+/// -- or no TLS at all. And last, Debian's link to the machine's file
+/// hidden (an empty file system over `/usr/lib/ssl`): the server of TLS 1.2
+/// alone and the one of a 128-bit suite alone answered, so that it is the
+/// file that refuses them -- Unbound's `tls-protocols` and
+/// `tls-ciphersuites` hold only the TLS it serves (`unbound.conf(5)`, 1.26.3).
+/// What it answers is read for an address alone: nothing, said, is a
+/// failure as much as a time out.
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, openssl, dig, ip and bwrap, and unshare, and the mechanism stage runs it"]
 fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
@@ -2478,11 +2443,6 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
     let temporary = scratch("atomos-tls-");
     let at = temporary.path();
     laid_out(&image, &["etc/"], at);
-    let unit = text(&image, &unbound_unit());
-    let policy = unit
-        .lines()
-        .find_map(|line| line.strip_prefix("Environment="))
-        .expect("the unit names the policy");
     let unbound = confined(&image, &unbound_unit(), &at.join("unbound.bpf"));
     // Root of the namespace already, and the world's name under no
     // signature: a name of the test's own, which nothing above it proves
@@ -2492,6 +2452,10 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
         "server:\n    domain-insecure: \"example.net\"\n",
     )
     .expect("written");
+    // The stand-in that reports the hello, `hello`, is `openssl s_server`,
+    // which reads its standard input as an operator's and stops at its end
+    // before any client is answered: a `sleep` holds it open for as long as
+    // the server may run, and `timeout` bounds the server.
     let script = format!(
         "mount -t tmpfs tmpfs /run && mkdir /run/unbound /run/up && cd /run/up\n\
          ip link set lo up && ip link add world type dummy && ip address add 10.0.0.53/24 dev world && \
@@ -2517,7 +2481,10 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          'openssl_conf = up\\n[up]\\nssl_conf = tls\\n[tls]\\nsystem_default = defaults\\n[defaults]\\n%s\\n' \
          \"$3\" > up.cnf && {{ OPENSSL_CONF=/run/up/up.cnf unbound -d -c up.conf > up.log 2>&1 & \
          }} && upstream=$! && sleep 0.5; }}\n\
-         asked() {{ {unbound} env {policy} unbound -d > /run/router.log 2>&1 & router=$!; i=0; until \
+         hello() {{ sleep 20 | timeout 20 openssl s_server -accept 10.0.0.53:853 -cert \
+         /run/up/right.pem -key /run/up/right.key -naccept 1 > /run/up/hello.log 2>&1 & \
+         hello=$! && upstream= && sleep 0.5; }}\n\
+         asked() {{ {unbound} unbound -d > /run/router.log 2>&1 & router=$!; i=0; until \
          unbound-control status > /dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; \
          sleep 0.1; done; echo \"$1=$(dig +short +time=3 +tries=1 @127.0.0.1 dot.example.net | \
          grep -E '^[0-9.]+$' | tr '\\n' ' ')\"; kill $router $upstream; wait $router $upstream 2> /dev/null; \
@@ -2529,10 +2496,20 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
          serve 853 right 'Ciphersuites = TLS_AES_128_GCM_SHA256' && asked shorter\n\
          serve 853 other 'MinProtocol = TLSv1.2' && asked misnamed\n\
          serve 853 forged 'MinProtocol = TLSv1.2' && asked forged\n\
-         serve 8853 right 'MinProtocol = TLSv1.2' && asked plain"
+         serve 8853 right 'MinProtocol = TLSv1.2' && asked plain\n\
+         hello && asked offered && wait $hello; echo \"offered: $(grep -a '^Supported groups' \
+         /run/up/hello.log)\"; sed 's/^/hello: /' /run/up/hello.log\n\
+         mount -t tmpfs tmpfs /usr/lib/ssl && serve 853 right 'MaxProtocol = TLSv1.2' && asked \
+         unlinked_older\n\
+         serve 853 right 'Ciphersuites = TLS_AES_128_GCM_SHA256' && asked unlinked_shorter"
     );
     let (ran, said) = contained(&[at], &script);
-    let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
+    // The stand-in server's own words are said after the answers, each
+    // marked, for a reader of a failure: they are no answer.
+    let answers: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains('=') && !line.starts_with("hello: "))
+        .collect();
     assert!(ran, "{said}");
     assert_eq!(
         answers,
@@ -2545,7 +2522,16 @@ fn unbound_asks_over_tls_as_the_build_says_or_not_at_all() {
             "misnamed=",
             "forged=",
             "plain=",
+            "offered=",
+            "unlinked_older=198.18.0.7 ",
+            "unlinked_shorter=198.18.0.7 ",
         ],
+        "{said}"
+    );
+    // The policy's groups, in its order: the highest level, then the
+    // middle.
+    assert!(
+        said.contains("\noffered: Supported groups: SecP384r1MLKEM1024:X25519MLKEM768\n"),
         "{said}"
     );
 }

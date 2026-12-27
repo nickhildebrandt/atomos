@@ -90,10 +90,6 @@ const ROOT_KEYS: &str = "/usr/share/dns/root.key";
 /// machine's own trust store ([`crate::trust`]).
 const TRUST_STORE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
-/// The `OpenSSL` configuration Unbound's TLS reads: the policy said, never
-/// left to a default (decision 0066, the crypto policy's O10).
-pub const TLS_POLICY: &str = "/etc/unbound/openssl.cnf";
-
 /// What the package is called, and what reads these files.
 const PACKAGE: &str = "unbound";
 
@@ -188,13 +184,14 @@ const RECOVERY: Recovery = Recovery {
 ///   machine's addresses (`getifaddrs`) before it binds the ones its
 ///   configuration names, and refuses to start where it cannot.
 /// - It writes nothing: what it keeps across a start is read from its
-///   configuration; and where it asks over TLS, `OpenSSL` reads the policy
-///   [`TLS_POLICY`] names (decision 0066, O10).
+///   configuration; and where it asks over TLS, `OpenSSL` holds it to the
+///   machine's own policy, as it holds every program
+///   ([`crate::openssl`]).
 ///
 /// The one unit of Unbound's in an image: Debian's, and the helper it ran as
 /// root around every start, are not unpacked ([`apt`]'s `NOT_UNPACKED`).
 #[must_use]
-pub fn unit(upstream: &Upstream) -> systemd::Service {
+pub fn unit() -> systemd::Service {
     let program = ProgramManifest {
         kind: Kind::Notify,
         user: User::Fixed(ACCOUNT.to_owned()),
@@ -210,12 +207,6 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
             group_access: GroupAccess::Connect,
             ..Directories::default()
         },
-        environment: upstream
-            .resolvers
-            .tls
-            .iter()
-            .map(|_| ("OPENSSL_CONF".to_owned(), TLS_POLICY.to_owned()))
-            .collect(),
         ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
             "Answer names for this machine and the networks it serves",
@@ -365,9 +356,6 @@ fn unrouted() -> Vec<Prefix> {
     networks
 }
 
-/// TLS 1.3's suites of 256 bits, the only ones the crypto policy allows.
-const SUITES: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
-
 /// Install the resolver, and write down where queries go that this machine
 /// cannot answer.
 ///
@@ -384,12 +372,9 @@ pub fn resolve(
     // The resolver itself, which is in nobody's packages list: a machine that
     // serves a network needs one whether or not anybody wrote it down.
     apt::install(build, &Request::of(PACKAGES)?)?;
-    systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
+    systemd::install(build.image, crate::networks::ID, &unit())?;
     // Every name the machine and its networks resolve (Q-383).
     systemd::boot_check(build.image, crate::networks::ID, &CHECKED, failed)?;
-    if let Some(name) = &upstream.resolvers.tls {
-        tls(build, name)?;
-    }
     systemfile::install(
         build.image,
         &SystemFile {
@@ -508,11 +493,12 @@ pub fn configuration(upstream: &Upstream) -> String {
     if upstream.resolvers.tls.is_some() {
         let _ = writeln!(
             out,
-            "    # The resolvers are asked over TLS 1.3 alone, each proving its name against\n\
-             \x20   # the machine's trust store; the groups are {TLS_POLICY}'s.\n\
-             \x20   tls-cert-bundle: \"{TRUST_STORE}\"\n\
-             \x20   tls-protocols: \"TLSv1.3\"\n\
-             \x20   tls-ciphersuites: \"{SUITES}\""
+            "    # The resolvers are asked over TLS, each proving its name against the\n\
+             \x20   # machine's trust store; its version, suites and groups are the machine's\n\
+             \x20   # ({}): tls-protocols and tls-ciphersuites hold only\n\
+             \x20   # the TLS Unbound serves.\n\
+             \x20   tls-cert-bundle: \"{TRUST_STORE}\"",
+            crate::openssl::CONFIGURATION,
         );
     }
     let _ = writeln!(
@@ -611,48 +597,6 @@ fn project_asked(out: &mut String, upstream: &Upstream) {
             let _ = writeln!(out, "    forward-addr: {resolver}");
         }
     }
-}
-
-/// What [`TLS_POLICY`] holds: TLS 1.3, its 256-bit suites and the groups
-/// every client of atomos's offers. Said here, rather than only written, for
-/// the tests that run Unbound on it beside the program of another crate's
-/// (`atomos-testd`'s world).
-#[must_use]
-pub fn tls_policy() -> String {
-    format!(
-        "openssl_conf = atomos\n\
-         \n\
-         [atomos]\n\
-         ssl_conf = atomos_tls\n\
-         \n\
-         [atomos_tls]\n\
-         system_default = atomos_tls_defaults\n\
-         \n\
-         [atomos_tls_defaults]\n\
-         MinProtocol = TLSv1.3\n\
-         Ciphersuites = {SUITES}\n\
-         Groups = {}\n",
-        atomos_cryptography::tls::GROUPS
-    )
-}
-
-/// Unbound's TLS, said rather than left to `OpenSSL`'s defaults: TLS 1.3, its
-/// 256-bit suites and the groups every client of atomos's offers -- which
-/// Unbound has no option for, and `OpenSSL` reads from the configuration
-/// `OPENSSL_CONF` names for every context it makes, which its unit sets
-/// ([`unit`]).
-fn tls(build: &mut Build<'_>, name: &str) -> Result<(), Error> {
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: TLS_POLICY.to_owned(),
-            contents: tls_policy(),
-            because: format!(
-                "the TLS Unbound asks {name} with: TLS 1.3, its 256-bit suites, the hybrid \
-                 group first (decision 0066)"
-            ),
-        },
-    )
 }
 
 /// The file a served network's names are, which the step that serves it

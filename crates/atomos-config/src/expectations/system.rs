@@ -24,6 +24,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(root_cannot_be_logged_into());
     out.push(no_policy_against_starting_services());
     out.extend(caches_made_in_the_build());
+    out.push(openssl_policy());
     out
 }
 
@@ -165,6 +166,93 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// What [`openssl_policy`] runs: OpenSSL's own server and client, neither
+/// told a version, a suite or a group, over a socket of the claim's own --
+/// the server's page (`s_server -www`) says the suites both ends have in
+/// common and the groups the client's hello offered, in its order. A
+/// client of a lower least version would offer the suites of TLS 1.2 too,
+/// and the server, whose list holds them, would have them in common. The
+/// certificate is made with an empty configuration, so that `openssl req`
+/// is not refused where the machine's configuration is not read.
+const OPENSSL_POLICY: &str = "set -e
+d=$(mktemp -d)
+trap 'rm -r \"$d\"' EXIT
+cd \"$d\"
+openssl req -config /dev/null -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+-keyout key.pem -out certificate.pem -subj /CN=localhost -days 1 2>/dev/null
+timeout 10 openssl s_server -unix \"$d/socket\" -cert certificate.pem -key key.pem -www \
+-naccept 1 </dev/null >/dev/null 2>server.said &
+n=0
+until [ -S \"$d/socket\" ]; do
+n=$((n + 1)); [ \"$n\" -lt 50 ] || { cat server.said >&2; exit 1; }; sleep 0.1
+done
+printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 10 openssl s_client -unix \"$d/socket\" -quiet \
+2>/dev/null >page
+wait
+grep -a -A1 '^Ciphers common' page
+grep -a '^Supported groups' page";
+
+/// The machine's OpenSSL configuration, which Debian's `libssl` reads
+/// through its link `/usr/lib/ssl/openssl.cnf` and OpenSSL built as its own
+/// install lays it (`--openssldir=/etc/ssl`) reads where it is.
+const OPENSSL_CONFIGURATION: &str = "/etc/ssl/openssl.cnf";
+
+/// What [`OPENSSL_POLICY`] says on a machine whose OpenSSL reads the
+/// machine's configuration: the policy's two suites of TLS 1.3 alone in
+/// common, laid out as the server's page lays them -- each but the last
+/// padded to 26 columns, three to a line --, and the policy's groups, in
+/// its order, as OpenSSL names them (X25519's name in lower case, no `*`).
+fn openssl_policy_said() -> String {
+    let suites: Vec<&str> = atomos_cryptography::policy::TLS13_SUITES
+        .split(':')
+        .collect();
+    let mut common = String::new();
+    for (at, suite) in suites.iter().enumerate() {
+        common.push_str(suite);
+        if at + 1 < suites.len() {
+            common.push_str(&" ".repeat(26usize.saturating_sub(suite.len())));
+            common.push(if (at + 1) % 3 == 0 { '\n' } else { ' ' });
+        }
+    }
+    let groups: Vec<&str> = atomos_cryptography::tls::GROUPS
+        .split(':')
+        .map(|group| group.trim_start_matches('*'))
+        .map(|group| if group == "X25519" { "x25519" } else { group })
+        .collect();
+    format!(
+        "Ciphers common between both SSL end points:\n{common}\nSupported groups: {}\n",
+        groups.join(":")
+    )
+}
+
+/// The machine's OpenSSL configuration as a program that says nothing of
+/// its own TLS meets it on the running machine (roadmap M4.25, the
+/// cryptography standard's section 3.5): read where the image's `libssl`
+/// reads it -- Debian's through its link -- the least version TLS 1.3, the
+/// policy's suites and its groups, the hybrid first. Derived from no
+/// declaration: every image carries the file. It runs `openssl`, which
+/// Debian's `ca-certificates` brings onto every image today; the first
+/// image of atomos's own base carries it once OpenSSL's recipe lays it.
+///
+/// The breaker lays an empty file over the configuration, as either
+/// `libssl` reaches it, and OpenSSL's defaults speak: TLS 1.2's suites, the
+/// suite of 128 bits and its own groups, `ffdhe2048` among them.
+fn openssl_policy() -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mount --bind /dev/null {OPENSSL_CONFIGURATION}"),
+            mends: format!("umount {OPENSSL_CONFIGURATION}"),
+        },
+        id: "system:openssl-policy".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("(always)"),
+        check: Check::CommandOutputContains {
+            argv: argv(&["sh", "-c", OPENSSL_POLICY]),
+            needle: openssl_policy_said(),
+        },
+    }
 }
 
 /// No `policy-rc.d` on any image: `invoke-rc.d` and `deb-systemd-invoke` ask
