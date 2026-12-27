@@ -249,6 +249,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | - | in force | REQ-DISPLAY-12, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11 |
 
 ## Settled questions
 
