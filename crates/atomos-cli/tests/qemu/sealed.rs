@@ -193,7 +193,7 @@ fn made_once_and_sealed(
         sealed.keys().map(String::as_str).collect::<Vec<_>>(),
         [
             esp_file_name(atomos_init::host_identity::RECORD).as_str(),
-            esp_file_name(atomos_init::sealed_key::HOST_KEY.sealed).as_str()
+            esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.sealed).as_str()
         ],
         "the ESP after the first start"
     );
@@ -356,7 +356,7 @@ fn lost_and_never_made_anew(
     for (name, place, named) in [
         (
             "lost",
-            atomos_init::sealed_key::HOST_KEY.sealed,
+            atomos_init_interface::sealed_key::HOST_KEY.sealed,
             format!("The record beside its place names {key}, which the machine had. "),
         ),
         (
@@ -413,7 +413,10 @@ fn lost_and_never_made_anew(
     }
     // The way back: the machine's own sealed key and its record put back.
     for (place, name) in [
-        (atomos_init::sealed_key::HOST_KEY.sealed, "lost-key-back"),
+        (
+            atomos_init_interface::sealed_key::HOST_KEY.sealed,
+            "lost-key-back",
+        ),
         (atomos_init::host_identity::RECORD, "lost-record-back"),
     ] {
         written_on_the_esp(at, name, place, &sealed[&esp_file_name(place)]);
@@ -437,7 +440,7 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
     on_the_esp(
         &started_from(at),
         &[
-            atomos_init::sealed_key::HOST_KEY.sealed,
+            atomos_init_interface::sealed_key::HOST_KEY.sealed,
             atomos_init::host_identity::RECORD,
         ]
         .map(|place| ("/usr/bin/mdel", vec![format!("::/{place}")])),
@@ -445,7 +448,7 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
     written_on_the_esp(
         at,
         "mark",
-        atomos_init::sealed_key::HOST_KEY.mark,
+        atomos_init_interface::sealed_key::HOST_KEY.mark,
         atomos_image::disk::HOST_KEY_TO_MAKE_SAYS,
     );
     let (said, none) = booted_sealing(
@@ -472,7 +475,7 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
     assert_eq!(
         ssh_on_the_esp(at, "first-without-a-tpm"),
         BTreeMap::from([(
-            esp_file_name(atomos_init::sealed_key::HOST_KEY.mark),
+            esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.mark),
             atomos_image::disk::HOST_KEY_TO_MAKE_SAYS.to_vec()
         )]),
         "a start without a TPM changed the ESP"
@@ -503,9 +506,9 @@ fn cut_while_sealing(at: &Path, firmware: &Firmware, tpm: Tpm<'_>) {
     drop(machine);
     let left = ssh_on_the_esp(at, "cut");
     let (sealed, record, mark) = (
-        esp_file_name(atomos_init::sealed_key::HOST_KEY.sealed),
+        esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.sealed),
         esp_file_name(atomos_init::host_identity::RECORD),
-        esp_file_name(atomos_init::sealed_key::HOST_KEY.mark),
+        esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.mark),
     );
     eprintln!("cut: the ESP kept {:?}", left.keys());
     assert!(
@@ -568,7 +571,7 @@ fn refused_where_planted(
     key: &str,
     sealed: &BTreeMap<String, Vec<u8>>,
 ) {
-    use atomos_init::sealed_key::Refusal;
+    use atomos_init_interface::sealed_key::Refusal;
     let kept = recorded_in(sealed, "planted").key;
     for (name, credential, why, refusal) in [
         (
@@ -614,7 +617,7 @@ fn refused_where_planted(
             tail(&said)
         );
         let left = ssh_on_the_esp(at, name);
-        let sealed_name = esp_file_name(atomos_init::sealed_key::HOST_KEY.sealed);
+        let sealed_name = esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.sealed);
         assert_eq!(
             left.get(&sealed_name).map(Vec::as_slice),
             Some(credential),
@@ -623,7 +626,7 @@ fn refused_where_planted(
         assert_eq!(left.len(), sealed.len(), "{name} left {:?}", left.keys());
     }
     // The next step: the machine's own sealed key put back.
-    let own = &sealed[&esp_file_name(atomos_init::sealed_key::HOST_KEY.sealed)];
+    let own = &sealed[&esp_file_name(atomos_init_interface::sealed_key::HOST_KEY.sealed)];
     planted(at, "put-back", own);
     let (said, back) = booted_sealing(at, "put-back", firmware, tpm, &[], Serving::Key);
     assert_eq!(
@@ -641,7 +644,7 @@ fn planted(at: &Path, name: &str, credential: &[u8]) {
     written_on_the_esp(
         at,
         name,
-        atomos_init::sealed_key::HOST_KEY.sealed,
+        atomos_init_interface::sealed_key::HOST_KEY.sealed,
         credential,
     );
 }

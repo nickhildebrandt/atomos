@@ -33,8 +33,10 @@ atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
 # A boot's ID as the kernel writes it, read as bytes (decision 0053).
 atomos-hexadecimal = { workspace = true }
-# Where atomos-init hands on the image's PCR public key and its signature.
-atomos-init = { workspace = true }
+# Where atomos-init hands on the image's PCR public key and its signature,
+# and the PCR the image's signed policy is for: what PID 1 shares with the
+# programs after it, never PID 1's library (§5d rule 4).
+atomos-init-interface = { workspace = true }
 # Its journal lines' priorities, and a run of failed accepts waited out.
 atomos-journal = { workspace = true }
 # Who connected judged by its pidfd, the one way every system service

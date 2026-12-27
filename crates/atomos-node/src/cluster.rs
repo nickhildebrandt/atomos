@@ -486,7 +486,7 @@ pub struct Places<'a> {
     /// Where the kernel says what the machine is ([`KERNEL`]).
     pub kernel: &'a Path,
     /// The image's root, whose slices' drop-ins say what they keep beside
-    /// the base and the workload (`atomos_init::layers::kept`): `/`.
+    /// the base and the workload (`atomos_init_interface::layers::kept`): `/`.
     pub image: &'a Path,
     /// Where the kernel's control groups are
     /// ([`crate::supervised::CGROUPS`]).
@@ -624,7 +624,9 @@ mod tests {
     /// An image's root in `directory`, its text of what the machine holds
     /// of its own saying nothing beyond the floor and the room.
     fn owning_nothing(directory: &tempfile::TempDir) -> &Path {
-        let own = directory.path().join(atomos_init::layers::OWN_MEMORY_TEXT);
+        let own = directory
+            .path()
+            .join(atomos_init_interface::layers::OWN_MEMORY_TEXT);
         std::fs::create_dir_all(own.parent().expect("a directory")).expect("made");
         std::fs::write(&own, "held 0\nabove 2147483648 0\nbefore 0 0 0\n").expect("written");
         directory.path()

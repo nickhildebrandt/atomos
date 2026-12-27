@@ -262,6 +262,22 @@ pub(crate) const RULE: Rule = Rule {
             files: &[ROOT_OF_THREE, PROGRAM, MAIN, TASK],
             links: &[],
         },
+        Case {
+            name: "a program's library linked by another crate's tests for a target alone",
+            files: &[
+                ROOT_OF_THREE,
+                PROGRAM,
+                MAIN,
+                TASK,
+                (
+                    "crates/atomos-a/Cargo.toml",
+                    "[package]\nname = \"atomos-a\"\n\n\
+                     [target.'cfg(unix)'.dev-dependencies]\natomos-b = \"0\"\n",
+                ),
+                HEADER,
+            ],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -339,8 +355,9 @@ mod tests {
     /// a program and each state of the list. Oracle: specification,
     /// CONTRIBUTING §5d rule 4: a crate that links a program's library is
     /// said with the interface crate its remedy is, by the kind of its
-    /// dependency, a test's development dependency among them; a debt that excepts nothing any more, and a list gone,
-    /// are said at the list.
+    /// dependency, a test's development dependency among them, of every
+    /// target or of one; a debt that excepts nothing any more, and a list
+    /// gone, are said at the list.
     #[test]
     fn each_linker_of_a_program_is_said_with_its_remedy() {
         assert_eq!(
@@ -373,6 +390,10 @@ mod tests {
         );
         assert_eq!(said(6).len(), 1);
         assert!(said(6)[0].starts_with("ci/program-libraries.tsv:0:0: is no file of the tree"));
+        // A test's dependency for a target alone is a development
+        // dependency as much as one of every target (the coordinator's
+        // ruling on bootleaves: dev edges are counted by the rule).
+        assert_eq!(said(7), said(4));
     }
 
     /// Verifies: REQ-CI-782. Technique: fault-injection. Oracle:

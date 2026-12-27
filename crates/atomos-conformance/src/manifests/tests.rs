@@ -531,6 +531,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-DEPS-3",
+        "a program's library linked by another crate's tests for a target alone",
+        "atomos-a links the library of the program atomos-b (a development dependency)",
+    ),
+    (
+        "C-DEPS-3",
         "a debt whose edge is gone",
         "lists atomos-a linking atomos-b, which none of its targets does now",
     ),

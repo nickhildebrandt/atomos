@@ -983,32 +983,33 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
     // it says it is sealed: PID 1 reads the ESP's key where the unit that
     // seals it writes it, and hands a copy on where the unit that opens it
     // looks -- only where it is sealed as atomos seals it -- and why it
-    // refused one where the claim reads it (atomos_init::sealed_key).
+    // refused one where the claim reads it (atomos_init_interface::sealed_key).
     assert_eq!(
         format!(
             "{}/{}",
             atomos_init::esp::RUNNING_AT,
-            atomos_init::sealed_key::HOST_KEY.sealed
+            atomos_init_interface::sealed_key::HOST_KEY.sealed
         ),
         atomos_config::expectations::SSH_HOST_KEY_SEALED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.handed),
+        format!("/{}", atomos_init_interface::sealed_key::HOST_KEY.handed),
         atomos_config::expectations::SSH_HOST_KEY_HANDED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.refused),
+        format!("/{}", atomos_init_interface::sealed_key::HOST_KEY.refused),
         atomos_config::expectations::SSH_HOST_KEY_REFUSED
     );
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.to_make),
+        format!("/{}", atomos_init_interface::sealed_key::HOST_KEY.to_make),
         atomos_config::expectations::SSH_HOST_KEY_TO_MAKE
     );
     // The PCRs PID 1 holds it to, those the unit seals it to.
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     let seal = text(&image, SEAL);
-    let bound = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::BOUND);
-    let policed = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::POLICED);
+    let bound = atomos_init_interface::sealed_key::Pcrs(atomos_init_interface::sealed_key::BOUND);
+    let policed =
+        atomos_init_interface::sealed_key::Pcrs(atomos_init_interface::sealed_key::POLICED);
     assert!(
         seal.contains(&format!(
             " --with-key=tpm2-with-public-key \
@@ -1234,7 +1235,7 @@ fn a_machine_whose_esp_keeps_a_sealed_key_never_makes_or_seals_a_new_one() {
     );
     let none = atomos_config::expectations::SSH_HOST_KEY_TO_MAKE;
     assert_eq!(
-        format!("/{}", atomos_init::sealed_key::HOST_KEY.to_make),
+        format!("/{}", atomos_init_interface::sealed_key::HOST_KEY.to_make),
         none
     );
     let condition = format!("ConditionPathExists={none}");

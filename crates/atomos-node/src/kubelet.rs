@@ -57,10 +57,10 @@ pub struct Machine {
     /// systemd counts its root's tasks as.
     pub tasks: u64,
     /// What the image's slices beside the base and the workload keep of the
-    /// memory, a whole percentage of it (`atomos_init::layers::kept`).
+    /// memory, a whole percentage of it (`atomos_init_interface::layers::kept`).
     pub kept: u8,
     /// What the machine holds of its own within its memory, in bytes, as
-    /// the image carries it (`atomos_init::layers::own`, reckoned by
+    /// the image carries it (`atomos_init_interface::layers::own`, reckoned by
     /// `atomos_layer_memory::Own::within`).
     pub own: u64,
 }
@@ -87,10 +87,10 @@ pub enum Error {
     },
     /// What the image's other slices keep could not be read.
     #[error("what the image's slices beside the base and the workload keep")]
-    Kept(#[source] atomos_init::layers::Unkept),
+    Kept(#[source] atomos_init_interface::layers::Unkept),
     /// What the machine holds of its own could not be read.
     #[error("what the machine holds of its own")]
-    Own(#[source] atomos_init::layers::Disowned),
+    Own(#[source] atomos_init_interface::layers::Disowned),
     /// A file of the kernel's says something else than it does.
     #[error("{path} says {said:?}, not {what}")]
     Unsaid {
@@ -146,8 +146,8 @@ impl Machine {
         let tasks = number("sys/kernel/pid_max")?
             .saturating_sub(1)
             .min(number("sys/kernel/threads-max")?);
-        let kept = atomos_init::layers::kept(image).map_err(Error::Kept)?;
-        let own = atomos_init::layers::own(image)
+        let kept = atomos_init_interface::layers::kept(image).map_err(Error::Kept)?;
+        let own = atomos_init_interface::layers::own(image)
             .map_err(Error::Own)?
             .within(memory);
         Ok(Self {
@@ -223,7 +223,7 @@ mod tests {
             ("meminfo", meminfo),
             ("sys/kernel/pid_max", pid_max),
             ("sys/kernel/threads-max", threads_max),
-            (atomos_init::layers::OWN_MEMORY_TEXT, OWN),
+            (atomos_init_interface::layers::OWN_MEMORY_TEXT, OWN),
         ] {
             std::fs::write(directory.path().join(name), text).expect("written");
         }

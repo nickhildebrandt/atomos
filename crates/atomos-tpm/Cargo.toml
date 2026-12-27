@@ -28,8 +28,9 @@ atomos-error = { workspace = true }
 # A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The PCRs the moment binds, by value and by the signed policy: the one
-# definition, PID 1's check of a sealed secret's headers (decision 0065).
-atomos-init = { workspace = true }
+# definition, which PID 1 holds a sealed secret's headers to (decision
+# 0065), in what PID 1 shares with the programs after it (§5d rule 4).
+atomos-init-interface = { workspace = true }
 atomos-json = { workspace = true }
 # A usage key as the ledger's second signer of notes, under the ledger's
 # ECDSA type (the coordinator's ruling of 2026-12-28).
