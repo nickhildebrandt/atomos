@@ -79,6 +79,7 @@ fn entry(version: &str) -> String {
 /// What the serial line of `machine` said once `until` ends, in the run's
 /// log as well as in a failure's, whole.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]

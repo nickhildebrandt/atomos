@@ -179,6 +179,10 @@ pub(crate) mod tests {
     /// when it is put in place, as systemd's agents are, within
     /// [`Timeout::Answer`] -- reads where to answer and what is asked, and
     /// sends each of `answers` in turn.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its test answers as a password agent on the socket systemd's question names (ci/datagram-senders.tsv)"
+    )]
     pub(crate) fn agent(
         questions: PathBuf,
         answers: Vec<Vec<u8>>,
