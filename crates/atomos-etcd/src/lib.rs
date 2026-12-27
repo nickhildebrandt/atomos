@@ -28,9 +28,10 @@
 //! use std::collections::BTreeSet;
 //!
 //! use atomos_etcd::answers::{Member, Members};
-//! use atomos_etcd::quorum::{Monotonic, kept_without_this};
+//! use atomos_etcd::quorum::kept_without_this;
 //! use atomos_etcd::turn::WITHIN;
 //! use atomos_etcd::{Error, Etcd};
+//! use atomos_monotonic::Monotonic;
 //!
 //! /// Member 1 of three voters, reaching 2 and 3.
 //! struct First;
