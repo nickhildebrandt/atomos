@@ -14,6 +14,11 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
+# atomos's sysroot (atomos-sysroot, roadmap M24.8): the libraries atomos
+# builds itself, which a program links against there and nowhere else --
+# laid by `cargo xtask setup`, held to its pins by every build script that
+# links one.
+ATOMOS_SYSROOT = { value = "target/sysroot", relative = true }
 
 # `cargo xtask`: the workspace's own tasks (decision 0045), the convention
 # Rust projects follow -- a program of the workspace, run by cargo, so that no

@@ -250,6 +250,19 @@ impl Directories {
             .ok_or(Error::Homeless(base))
     }
 
+    /// atomos's own directory of `base`'s kind, `atomos` beneath the base
+    /// directory `base`, joined in this one place: beneath the cache, the
+    /// store `atomos build` keeps its results in, which the command line and
+    /// the workspace's tasks share.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Homeless`] where the base directory is not known
+    /// ([`Directories::base`]).
+    pub fn atomos(&self, base: Base) -> Result<PathBuf, Error> {
+        Ok(self.base(base)?.join("atomos"))
+    }
+
     /// The runtime directory, which the specification gives no default.
     ///
     /// # Errors
