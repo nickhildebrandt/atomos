@@ -32,7 +32,7 @@ const SETTINGS: &str = "de.ts13.atomos.SystemSettings";
 
 /// The Settings' unit in the person's session.
 fn settings_unit() -> String {
-    atomos_peer::unit::app_unit(SETTINGS)
+    atomos_app_id::app_unit(SETTINGS)
 }
 
 /// A launch of the Settings with `panel` on its command line, run in the

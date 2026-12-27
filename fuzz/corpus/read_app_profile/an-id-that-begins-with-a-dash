@@ -1,0 +1,5 @@
+1# atomos-app-profile
+app: -a.b
+bus: {}
+confinement: {}
+network: {}
