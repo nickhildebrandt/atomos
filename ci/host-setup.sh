@@ -26,14 +26,21 @@ checkout=$(dirname "$here")
 
 # The command line first, read before anything is asked of the machine, so
 # that a wrong one is refused as anyone runs it.
-# The gate slots asked for: none, or 1 to 99 (two digits name each).
+# The gate slots asked for: none, or 1 to 499 (lane01 to lane99 are named
+# with two digits, lane100 and on with three). Each slot is one named entry
+# in the access ACL of every directory on its way to the person's places
+# (passable, below). 503 is the most an access ACL alone holds on ext4
+# with 4 KiB blocks, and 499 leave four for the person's own (measurement
+# 0450). It is no promise for every directory: one with a default ACL of
+# eight entries or more holds fewer, and there setfacl is refused with
+# ENOSPC and the script stops at that directory.
 slots=0
 if [ "${1:-}" = --slots ]; then
     slots=${2:-}
     case "$slots" in
-        [1-9] | [1-9][0-9]) ;;
+        [1-9] | [1-9][0-9] | [1-4][0-9][0-9]) ;;
         *)
-            echo "host-setup: --slots takes a count from 1 to 99, not '$slots'" >&2
+            echo "host-setup: --slots takes a count from 1 to 499, not '$slots'" >&2
             exit 1
             ;;
     esac
@@ -171,10 +178,11 @@ if named perf-events; then
 fi
 
 # A gate host's slots (--slots <count>): <count> Unix users, lane01 to
-# lane<count>, each the user of one gate that runs on the machine beside
-# others, so that the kernel keeps every gate's processes from every other
-# gate: kill(2) and a write to another's files need the other's user or a
-# capability no slot has. Each slot
+# lane<count> (two digits at least: lane01, lane99, lane100), each the user
+# of one gate that runs on the machine beside others, so that the kernel
+# keeps every gate's processes from every other gate: kill(2) and a write
+# to another's files need the other's user or a capability no slot has.
+# Each slot
 #  - is in the group lanes, and in kvm where the machine has it: /dev/kvm and
 #    /dev/vhost-net are the kvm group's (the QEMU tests). The group lanes
 #    grants nothing of this machine's own: it is what the slots share, for a

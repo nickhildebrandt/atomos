@@ -176,10 +176,15 @@ and never installed.
 A machine that runs the gates of several pieces of work at once -- a gate
 host -- runs each as a Unix user of its own, a slot:
 `sudo bash ci/host-setup.sh --slots <count>` makes `lane01` to
-`lane<count>`, so that the kernel keeps every gate's processes and files from
-every other gate's (`kill(2)` and `ptrace(2)` across users fail with `EPERM`,
-a write into another slot's files with `EACCES`), not a convention that a
-stray `pkill` breaks.
+`lane<count>`, so that the kernel keeps every gate's processes and files
+from every other gate's (`kill(2)` and `ptrace(2)` across users fail with
+`EPERM`, a write into another slot's files with `EACCES`), not a
+convention that a stray `pkill` breaks. A slot's number has two digits at
+least, so `lane99` is followed by `lane100`; the count goes up to 499, the
+most an access ACL alone holds on ext4 with 4 KiB blocks, less four
+([measurement 0450](docs/measurements/0450-how-many-named-entries-an-acl-holds.md)):
+each slot is a named entry in the ACL of every directory on its way to
+the person's places.
 Each slot is in the group `lanes`, and in `kvm` for the virtual machines. The
 group `lanes` grants nothing of the machine's own: it is what the slots
 share, for a gate host's shared work directories -- a directory of the group,
