@@ -22,6 +22,7 @@ use super::{
     BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
     quoted,
 };
+use crate::error::Location;
 use crate::schema::Config;
 use crate::schema::dyndns::{Dyndns, Protocol, UNIT};
 
@@ -75,12 +76,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         said(
             "protocol",
-            (field, dyndns.protocol.defined.line()),
+            (field, crate::schema::at(&dyndns.protocol)),
             format!("keeps {} by {} at ", domain.value, protocol.word()),
         ),
         said(
             "server",
-            (field, dyndns.server.defined.line()),
+            (field, crate::schema::at(&dyndns.server)),
             format!(" at {} ", dyndns.server.value),
         ),
     ];
@@ -89,12 +90,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(from) = &dyndns.address_from {
         out.push(said(
             "address_from",
-            ("dyndns.address_from", from.defined.line()),
+            ("dyndns.address_from", crate::schema::at(from)),
             format!("; the address is what {} answers, ", from.value),
         ));
         out.push(said(
             "every",
-            ("dyndns.address_from", from.defined.line()),
+            ("dyndns.address_from", crate::schema::at(from)),
             format!(", asked every {} seconds", crate::schema::dyndns::EVERY),
         ));
     } else if let Some((network, public)) = config
@@ -104,13 +105,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let name = &network.name.value;
         out.push(said(
             "interface",
-            ("networks.internet", public.defined.line()),
+            ("networks.internet", crate::schema::at(public)),
             format!("; the address is {name}'s own, as the kernel announces each change"),
         ));
-        out.push(learned(name, public.defined.line()));
+        out.push(learned(name, public));
     }
     out.extend(secret.map(given));
-    out.push(kept(&domain.value, (field, dyndns.server.defined.line())));
+    out.push(kept(
+        &domain.value,
+        (field, crate::schema::at(&dyndns.server)),
+    ));
     out
 }
 
@@ -121,7 +125,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// it, so that what is asked next is the record broken rather than the
 /// moment before; mended by the settings and the unit it had and a start
 /// anew, which keeps the address it learns then.
-fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
+fn kept(domain: &str, (field, at): (&'static str, Location)) -> Expectation {
     let said = super::reading::says_line(
         &format!(
             "--boot {} --output=cat --after-cursor=\"$cursor\"",
@@ -149,7 +153,7 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
         },
         id: "dyndns:kept".to_owned(),
         level: Level::Four,
-        origin: Origin::declared(field, line),
+        origin: Origin::at(field, at),
         check: Check::Kept {
             domain: domain.to_owned(),
         },
@@ -157,7 +161,7 @@ fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
 }
 
 /// One setting, as the program says it read it.
-fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
+fn said(id: &str, (field, at): (&str, Location), needle: String) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::Said,
@@ -166,7 +170,7 @@ fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
         ),
         id: format!("dyndns:reads/{id}"),
         level: Level::Three,
-        origin: Origin::declared(field, line),
+        origin: Origin::at(field, at),
         check: Check::CommandOutputContains {
             argv: journal(),
             needle,
@@ -176,33 +180,33 @@ fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
 
 /// The account or the key's name, as the program says it read it, and where
 /// the secret is written.
-fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>) {
+fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, Location)>) {
     match dyndns.protocol.value {
         Protocol::Dyndns2 => (
             dyndns.username.as_ref().map(|username| {
                 said(
                     "username",
-                    ("dyndns.username", username.defined.line()),
+                    ("dyndns.username", crate::schema::at(username)),
                     format!(" as {}; ", username.value),
                 )
             }),
             dyndns
                 .password
                 .as_ref()
-                .map(|password| ("dyndns.password", password.defined.line())),
+                .map(|password| ("dyndns.password", crate::schema::at(password))),
         ),
         Protocol::Rfc2136 => (
             dyndns.key_name.as_ref().map(|key_name| {
                 said(
                     "key_name",
-                    ("dyndns.key_name", key_name.defined.line()),
+                    ("dyndns.key_name", crate::schema::at(key_name)),
                     format!(" with the key {}; ", key_name.value),
                 )
             }),
             dyndns
                 .key
                 .as_ref()
-                .map(|key| ("dyndns.key", key.defined.line())),
+                .map(|key| ("dyndns.key", crate::schema::at(key))),
         ),
     }
 }
@@ -210,7 +214,10 @@ fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>
 /// What the program learned on the exposed network `name` is the address the
 /// interface has: what the kernel answers, a PPPoE session's included, and
 /// not a guess.
-fn learned(name: &str, line: u64) -> Expectation {
+fn learned(
+    name: &str,
+    internet: &atomos_yaml::Spanned<crate::schema::networks::Internet>,
+) -> Expectation {
     Expectation {
         // No address on the network at all -- its connection down -- and up
         // again, which gives it the one it had: a session's address taken
@@ -221,7 +228,7 @@ fn learned(name: &str, line: u64) -> Expectation {
         },
         id: format!("dyndns:learns/{name}"),
         level: Level::Three,
-        origin: Origin::declared("networks.internet", line),
+        origin: Origin::placed("networks.internet", internet),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -242,12 +249,12 @@ fn learned(name: &str, line: u64) -> Expectation {
 
 /// Given by the keyring as the unit started, into the unit's own credential
 /// directory: whether it is the provider's is the provider's to say.
-fn given((field, line): (&str, u64)) -> Expectation {
+fn given((field, at): (&str, Location)) -> Expectation {
     Expectation {
         breaker: covered(&format!("/run/credentials/{UNIT}")),
         id: "dyndns:given".to_owned(),
         level: Level::Three,
-        origin: Origin::declared(field, line),
+        origin: Origin::at(field, at),
         check: Check::CommandSucceeds {
             argv: vec![
                 "test".to_owned(),
