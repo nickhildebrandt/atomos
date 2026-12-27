@@ -718,7 +718,13 @@ impl<O: Origin> Serving<O> {
                 // of atomos answers it (the owner, D-20261226-1648), and
                 // the connection closes: nothing after it is read.
                 Err(Unreceived::Malformed(Error::Version)) => {
-                    let _ = send(reader.get_mut(), Answer::new(505).written(true), &[], None);
+                    let _ = send(
+                        reader.get_mut(),
+                        Answer::new(505).written(true),
+                        &[],
+                        None,
+                        |_| {},
+                    );
                     return Ending::Closed;
                 }
                 Ok(None) | Err(_) => return Ending::Closed,
