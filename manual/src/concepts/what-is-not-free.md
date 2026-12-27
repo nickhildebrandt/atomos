@@ -60,9 +60,6 @@ kernel does not load microcode when it runs under a hypervisor, because the
 host applies its own processor's updates. Virtual hardware needs no
 firmware.
 
-NVIDIA's own driver is none of this, whatever the answer: atomos drives
-NVIDIA cards with the free nouveau driver.
-
 ## What `false` costs
 
 With `false`, atomos takes the microcode, the firmware and the video
