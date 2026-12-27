@@ -71,6 +71,15 @@ const PERSON: &str = "ada";
 /// (`DRM_MODE_ATOMIC_TEST_ONLY`, `include/uapi/drm/drm_mode.h`).
 const TEST_ONLY: u32 = 0x0100;
 
+/// The compositor, as a process is named: `<name> (<unit>)`, its name cut
+/// to the kernel's fifteen characters.
+pub(crate) const COMPOSITOR: &str = "atomos-composit (";
+
+/// The kernel's work that completes a non-blocking atomic commit and sends
+/// the flip's event the compositor asked for (`drm_atomic_helper`'s
+/// `commit_work`, in `drm_kms_helper`).
+pub(crate) const FLIP_DONE: &str = "commit_work";
+
 /// A task's flag that it is a kernel thread (`PF_KTHREAD`,
 /// `include/linux/sched.h`), in the ninth field of its `stat`.
 const KERNEL_THREAD: u64 = 0x0020_0000;
@@ -608,6 +617,51 @@ impl Rest {
         counted
     }
 
+    /// What woke the compositor in the rest beyond its causes, each said: at
+    /// an untouched desktop it is woken by the bar's commit, once a turn of
+    /// the minute, by the task of `bar`; and by the completion of the flip
+    /// it asked for of each frame shown, once a frame, by the kernel's
+    /// commit work ([`FLIP_DONE`]); and by nothing else -- no timer of its
+    /// own, no other work, no other task. Judged by cause, not by count: how
+    /// often it falls asleep between two of the kernel's events is the
+    /// timing's (block restwakes; a run of e7cd0057ba was woken by a third
+    /// worker in one turn and by none in another).
+    pub(crate) fn compositor_beyond_its_causes(&self, bar: &str, turns: u64) -> Vec<String> {
+        let frames = u64::try_from(self.frames.len()).unwrap_or(u64::MAX);
+        let (mut by_bar, mut by_flip) = (0_u64, 0_u64);
+        let mut beyond = Vec::new();
+        for (tid, source) in &self.wakeups {
+            if !self.whose(*tid).0.starts_with(COMPOSITOR) {
+                continue;
+            }
+            match source {
+                Source::Task(waker) if self.whose(*waker).0.contains(bar) => by_bar += 1,
+                Source::Work { function, .. }
+                    if function.split(' ').next() == Some(FLIP_DONE) =>
+                {
+                    by_flip += 1;
+                }
+                other => beyond.push(format!(
+                    "the compositor woken by {}: nothing it asked for at an untouched desktop",
+                    self.said(other)
+                )),
+            }
+        }
+        if by_bar > turns {
+            beyond.push(format!(
+                "the compositor woken {by_bar} times by the bar's commits in a rest its clock \
+                 turned {turns} minutes in, one a turn allowed"
+            ));
+        }
+        if by_flip > frames {
+            beyond.push(format!(
+                "the compositor woken {by_flip} times by the completions of the flips of \
+                 {frames} frames shown, one a frame allowed"
+            ));
+        }
+        beyond
+    }
+
     /// The wakeups of `class` an hour, at the rest's rate.
     pub(crate) fn an_hour(&self, class: Class) -> u64 {
         let count = self
@@ -837,6 +891,89 @@ TRACE
         assert_eq!(
             rest.said(&work),
             "work commit_work of kworker/u8:1-events_unbound () kworker/u8:1-events_unbound"
+        );
+    }
+
+    /// A rest of one turn of the minute at an untouched desktop: the bar's
+    /// commit wakes the compositor, which shows a frame, and the kernel's
+    /// commit work completes its flip -- with `planted`, trace lines laid in
+    /// before the rest's stop.
+    fn one_turn_with(planted: &str) -> Rest {
+        rest_from(&format!(
+            "\
+BEFORE 59
+AFTER 61
+PERSON 1000
+PROCESS 10 1000 0::/user.slice/user-1000.slice/user@1000.service/app.slice/atomos-shell-panel.service
+TASK 10 10 (atomos-shell) S 1 10 10 0 -1 4194560 0 0
+PROCESS 20 1000 0::/user.slice/user-1000.slice/session-1.scope
+TASK 20 20 (atomos-composit) S 1 20 20 0 -1 4194560 0 0
+PROCESS 14 0 0::/
+TASK 14 14 (kworker/u8:1-events_unbound) I 2 0 0 0 -1 69238880 0 0
+TRACE
+            testd-99      [000] .....   100.000000: tracing_mark_write: frametrace trigger rest
+    atomos-shell-10      [000] .....   100.200000: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+ atomos-composit-20      [000] .....   100.300000: atomic_commit: (drm_mode_atomic_ioctl+0x0/0x10) flags=0x200
+ atomos-composit-20      [000] .....   100.300001: plane_framebuffer: (drm_atomic_set_fb_for_plane+0x0/0x10) plane=0xffff framebuffer=0xffff8881
+ atomos-composit-20      [000] .....   100.300002: atomic_committed: (drm_mode_atomic_ioctl+0x0/0x10 <- x) result=0
+ kworker/u8:1-14      [001] .....   100.316000: workqueue_execute_start: work struct 00000000cc: function commit_work [drm_kms_helper]
+ kworker/u8:1-14      [001] .....   100.316001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+{planted}            testd-99      [000] .....   102.000000: tracing_mark_write: frametrace stop
+"
+        ))
+    }
+
+    /// The bar of [`one_turn_with`], as the rest names it.
+    const PANEL: &str = "(atomos-shell-panel.service)";
+
+    #[test]
+    fn the_compositor_woken_by_the_bar_s_commit_and_its_flip_is_within_its_causes() {
+        let rest = one_turn_with("");
+        assert_eq!(rest.turns(), 1);
+        assert_eq!(rest.frames.len(), 1);
+        assert_eq!(rest.compositor_beyond_its_causes(PANEL, 1), Vec::<String>::new());
+    }
+
+    /// The breakers: a second commit of the bar in the turn, a timer of the
+    /// compositor's own of 30 s, and a kernel work it asked for no event of,
+    /// each red by its name.
+    #[test]
+    fn the_compositor_woken_beyond_its_causes_is_said_by_each_cause() {
+        let second_commit = "    atomos-shell-10      [000] .....   101.200000: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000\n";
+        assert_eq!(
+            one_turn_with(second_commit).compositor_beyond_its_causes(PANEL, 1),
+            vec![
+                "the compositor woken 2 times by the bar's commits in a rest its clock turned 1 \
+                 minutes in, one a turn allowed"
+                    .to_owned()
+            ]
+        );
+        let own_timer = "\
+ atomos-composit-20      [000] .....   100.400000: hrtimer_start: hrtimer=00000000ee function=hrtimer_wakeup expires=130400000000 softexpires=130400000000 mode=ABS
+          <idle>-0       [000] d.h1.   101.400000: hrtimer_expire_entry: hrtimer=00000000ee function=hrtimer_wakeup now=130400000000
+          <idle>-0       [000] d.h2.   101.400001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+          <idle>-0       [000] d.h1.   101.400002: hrtimer_expire_exit: hrtimer=00000000ee
+";
+        assert_eq!(
+            one_turn_with(own_timer).compositor_beyond_its_causes(PANEL, 1),
+            vec![
+                "the compositor woken by timer hrtimer_wakeup armed by atomos-composit \
+                 (session-1.scope) atomos-composit for 30000 ms: nothing it asked for at an \
+                 untouched desktop"
+                    .to_owned()
+            ]
+        );
+        let other_work = "\
+ kworker/u8:1-14      [001] .....   101.500000: workqueue_execute_start: work struct 00000000ff: function vmstat_update
+ kworker/u8:1-14      [001] .....   101.500001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+";
+        assert_eq!(
+            one_turn_with(other_work).compositor_beyond_its_causes(PANEL, 1),
+            vec![
+                "the compositor woken by work vmstat_update of kworker/u8:1-events_unbound () \
+                 kworker/u8:1-events_unbound: nothing it asked for at an untouched desktop"
+                    .to_owned()
+            ]
         );
     }
 

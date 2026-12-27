@@ -401,12 +401,14 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
 /// its unit, three times -- by its clock's timer; by the compositor's
 /// answer to the `wl_display.sync` Mesa's EGL asks after each commit under
 /// GTK's swap interval of nought, with the buffer let go; and by the frame
-/// callback GTK asks after every frame, at the flip -- and the compositor,
-/// woken by the bar's commit and by the kernel's event of the frame shown,
-/// twice (block restwakes, measured in QEMU on 2026-12-26, the same in each
-/// of three runs; the five a turn are 300 an hour). Each process is named
-/// as the rest names it, `<name> (<unit>)`: the bar by its unit, the
-/// compositor by its name, its scope being its login's.
+/// callback GTK asks after every frame, at the flip (block restwakes,
+/// measured in QEMU on 2026-12-26). The compositor is judged by what woke
+/// it, not by how often (`Rest::compositor_beyond_its_causes`): by the
+/// bar's commit, once a turn, and by the completion of the flip it asked
+/// for, once a frame. How often it falls asleep between the kernel's events
+/// is the timing's: one run of e7cd0057ba saw it woken once, twice and
+/// three times a turn. The bar is named as the rest names a process,
+/// `<name> (<unit>)`, by its unit.
 ///
 /// **A bound against going back, not the rule met.** R22.5
 /// (docs/desktop/rules.md: at idle no process wakes more than once a
@@ -416,10 +418,10 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
 /// owner's open question wk-1; the two answers' wakes are GTK's and Mesa's,
 /// a requirement on the project's own interface library (roadmap
 /// M22.456). Until it is answered the bound holds what is measured.
-const AT_A_TURN: [(&str, u64); 2] = [
-    ("(atomos-shell-panel.service)", 3),
-    ("atomos-composit (", 2),
-];
+const AT_A_TURN: [(&str, u64); 1] = [(BAR, 3)];
+
+/// The bar, as the rest names its process: by its unit.
+const BAR: &str = "(atomos-shell-panel.service)";
 
 /// What of the person's session wakes by a period of its own, not at the
 /// bar clock's turns, and how often a minute: the session manager, by
@@ -438,11 +440,12 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // kernel's trace (block restwakes): every app the session starts run
     // and stopped, and once their ends have settled, held to its bounds: no
     // frame but the bar clock's at each turn of its minute, and nothing of
-    // the session awake but the bar and the compositor that draw it
-    // (AT_A_TURN) and the session manager's watchdog beat (EVERY_MINUTE) --
+    // the session awake but the bar (AT_A_TURN) and the compositor, judged
+    // by what woke it, that draw it, and the session manager's watchdog
+    // beat (EVERY_MINUTE) --
     // and the first two, each turn, as the trace's own control, which a
     // trace that saw nothing would fail.
-    use acceptance::desktop_wakeups::{Class, jobs, rested};
+    use acceptance::desktop_wakeups::{COMPOSITOR, Class, jobs, rested};
 
     let at = workspace();
     let DesktopMachine {
@@ -479,6 +482,10 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // or longer comes at most that often in it.
     let minutes = empty.lasted.as_secs().div_ceil(60);
     for (process, count) in &woken {
+        if process.starts_with(COMPOSITOR) {
+            // Judged by cause below.
+            continue;
+        }
         let allowed = AT_A_TURN
             .iter()
             .find(|(name, _)| process.contains(name))
@@ -496,7 +503,14 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
              {turns} in, {allowed} allowed"
         );
     }
-    for (name, _) in AT_A_TURN {
+    let beyond = empty.compositor_beyond_its_causes(BAR, turns);
+    assert!(
+        beyond.is_empty(),
+        "the compositor, judged by what woke it:\n{}",
+        beyond.join("\n")
+    );
+    // The bar and the compositor at each turn: the trace's own control.
+    for name in [BAR, COMPOSITOR] {
         let count: u64 = woken
             .iter()
             .filter(|(process, _)| process.contains(name))
@@ -508,7 +522,8 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
              the trace saw no turn"
         );
     }
-    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum();
+    // The compositor's allowance: the bar's commit a turn, a flip a frame.
+    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum::<u64>() + 2;
     let every_minute: u64 = EVERY_MINUTE.iter().map(|(_, count)| count).sum();
     println!(
         "the session at an untouched desktop with no app: {} wakeups in {turns} turns of its \
