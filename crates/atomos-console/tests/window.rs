@@ -825,12 +825,8 @@ fn refused() {
         banner.title()
     );
     let failure = journal::awaited(Sought::Message(&CONSOLE_SHELL_NOT_STARTED));
-    assert_eq!(failure.priority(), Priority::Warning);
-    assert!(
-        failure.message().contains("no shell today"),
-        "{}",
-        failure.message()
-    );
+    assert_eq!(failure.priority, Priority::Warning);
+    assert!(failure.text.contains("no shell today"), "{}", failure.text);
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
     // The inspection of a tab that never started asks nothing.
@@ -985,7 +981,7 @@ fn stray_ends() {
         stranger.unique_name()
     );
     let stray = journal::awaited(Sought::Field("MESSAGE", &passed_over));
-    assert_eq!(stray.priority(), Priority::Notice);
+    assert_eq!(stray.priority, Priority::Notice);
     Host::get().state().unit = Unit {
         transient: true,
         ..host::installed()
@@ -996,11 +992,11 @@ fn stray_ends() {
     ran_for(Duration::from_millis(800));
     assert!(!tab.ended(), "an end said while the owner is no image's");
     let unchecked = journal::awaited(Sought::Message(&CONSOLE_SHELL_END_PASSED_OVER));
-    assert_eq!(unchecked.priority(), Priority::Notice);
+    assert_eq!(unchecked.priority, Priority::Notice);
     assert!(
-        unchecked.message().contains(" was not checked: "),
+        unchecked.text.contains(" was not checked: "),
         "{}",
-        unchecked.message()
+        unchecked.text
     );
     Host::get().state().unit = host::installed();
     typed(&tab, "exit\n");
@@ -1559,7 +1555,7 @@ fn clipboard_without_text() {
     act(&tab, "term.paste");
     toasted(&tab, "Couldn't Paste Text");
     let failure = journal::awaited(Sought::Message(&CONSOLE_CLIPBOARD_UNREAD));
-    assert_eq!(failure.priority(), Priority::Info);
+    assert_eq!(failure.priority, Priority::Info);
     // Text that is none pastes nothing.
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
@@ -1767,11 +1763,11 @@ fn application_paths() {
     application::started(Err(glib::Error::new(gio::IOErrorEnum::Failed, "no bundle")));
     let unregistered =
         journal::awaited(Sought::Failure("the status icons could not be registered"));
-    assert_eq!(unregistered.priority(), Priority::Error);
+    assert_eq!(unregistered.priority, Priority::Error);
     application::started(Ok(()));
     PROGRAM.translate_from(Path::new("in\0valid"));
     let unbound = journal::awaited(Sought::Message(&APP_TRANSLATIONS_NOT_BOUND));
-    assert_eq!(unbound.priority(), Priority::Warning);
+    assert_eq!(unbound.priority, Priority::Warning);
     PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     application.activate();
     until("a window", || application.active_window().is_some());

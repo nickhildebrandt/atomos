@@ -110,7 +110,7 @@ fn help_said() {
             .any(|label| label.label().contains("The manual is not installed"))
     });
     let failure = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     window.destroy();
 }
 

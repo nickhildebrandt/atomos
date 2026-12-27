@@ -229,7 +229,7 @@ fn changed() {
     until("the refusal is said", || refusals() > 0);
     assert_eq!(refusals(), 1, "only the last change was refused");
     let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     // The page shows the server's word again: without a session manager,
     // which would make the chosen device the default, the server's
     // default stays the speakers.
@@ -277,7 +277,7 @@ fn server_absent() {
         "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server's socket failed",
     ));
-    assert_eq!(absent.priority(), Priority::Notice);
+    assert_eq!(absent.priority, Priority::Notice);
     window.destroy();
     daemon.resume();
     let window = window_on(served_by(&directory, &daemon));
@@ -297,7 +297,7 @@ fn server_absent() {
     let gone = journal::awaited(Sought::Failure(
         "the service of the page sound could not be followed",
     ));
-    assert_eq!(gone.priority(), Priority::Notice);
+    assert_eq!(gone.priority, Priority::Notice);
     window.destroy();
 }
 
@@ -447,7 +447,7 @@ fn server_breaking() {
                 .any(|text| text == "The service that owns this setting does not answer.")
         });
         let broken = journal::awaited(breach);
-        assert_eq!(broken.priority(), Priority::Notice);
+        assert_eq!(broken.priority, Priority::Notice);
         window.destroy();
         drained();
         drop(server);
@@ -500,7 +500,7 @@ fn server_denying() {
         "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server answered error 1",
     ));
-    assert_eq!(denied.priority(), Priority::Notice);
+    assert_eq!(denied.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -523,7 +523,7 @@ fn server_silent() {
         "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
-    assert_eq!(silent.priority(), Priority::Notice);
+    assert_eq!(silent.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -545,7 +545,7 @@ fn server_falling_silent() {
         "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
-    assert_eq!(silent.priority(), Priority::Notice);
+    assert_eq!(silent.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -586,7 +586,7 @@ fn server_halted() {
         "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 5s",
     ));
-    assert_eq!(hung.priority(), Priority::Notice);
+    assert_eq!(hung.priority, Priority::Notice);
     daemon.go_on();
     until("the devices are shown once the server goes on", || {
         texts(&page).iter().any(|text| text == "Test Speakers")

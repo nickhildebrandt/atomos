@@ -273,8 +273,7 @@ impl<'a> Entry<'a> {
     /// `CODE_LINE` and a library's `CODE_FUNC` where its [`Place`] names
     /// them, the entry's own fields, and `MESSAGE`, cut at
     /// [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
-    /// not the entry's: the one list [`Entry::native`] writes, and a test
-    /// that kept the entry reads.
+    /// not the entry's: the one list [`Entry::native`] writes.
     #[must_use]
     pub fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
         let mut fields = Vec::with_capacity(self.fields.len() + 6);
