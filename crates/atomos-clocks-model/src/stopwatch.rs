@@ -96,7 +96,7 @@ pub struct Kept {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Named {
     /// The identifier that tells it from every other stopwatch, 32
-    /// hexadecimal digits ([`crate::alarm::new_id`]).
+    /// hexadecimal digits ([`crate::alarm::Identifiers`]).
     pub id: String,
     /// Its name, possibly empty.
     pub name: String,
