@@ -79,6 +79,10 @@ pub enum Privilege {
     /// copies, whoever has the focus, and setting either selection
     /// (`crate::data_control`): the clipboard history's.
     DataControl,
+    /// `atomos_clipboard_history_v1`: having a source of one's own stand
+    /// in for a selection once its program has closed
+    /// (`crate::clipboard_history`): the clipboard history's.
+    ClipboardHistory,
 }
 
 /// Each role and the privileges it has: the one table every privileged
@@ -88,7 +92,10 @@ pub const ROLES: &[(ShellRole, &[Privilege])] = &[
     (ShellRole::Overview, &[Privilege::Shell]),
     (ShellRole::Switcher, &[Privilege::Shell]),
     (ShellRole::CloseDialog, &[Privilege::Shell]),
-    (ShellRole::ClipboardHistory, &[Privilege::DataControl]),
+    (
+        ShellRole::ClipboardHistory,
+        &[Privilege::DataControl, Privilege::ClipboardHistory],
+    ),
     (ShellRole::Notifications, &[]),
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
