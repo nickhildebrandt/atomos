@@ -1353,7 +1353,10 @@ fn overhead(run: &Run) -> u64 {
 /// absolute budget is ([`Absolute::judged_where`]): by the least time of
 /// the runs alone on their core, nine of them, as what the machine's other
 /// work does to the helper's processor time -- its core's other thread, the
-/// cache and memory all processors share, their clock -- only adds to it.
+/// cache and memory all processors share, their clock -- only adds to it;
+/// over the limit, it fails only on the machine reserved for the budgets,
+/// as on a shared one other cores' work slows even nine runs alone over it
+/// (2 of 300 tests at a heavy load, measurement 0427).
 fn judged(runs: &[Held<Run>], reserved: bool) -> Result<String, String> {
     let mut overheads: Vec<u64> = runs.iter().map(|run| overhead(&run.value)).collect();
     overheads.sort_unstable();
@@ -1396,11 +1399,20 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
     )) {
         return Err(format!("nine runs alone within: {judged_within}").into());
     }
+    // Nine runs alone over the budget on a shared machine: not judged
+    // there, said with the figure.
+    let over = [run(BUDGET_NANOSECONDS + 100, OVERHEAD_PERCENT, true); 9];
+    let elsewhere = judged(&over, false)?;
+    if !elsewhere.starts_with(&format!(
+        "absolute budget not judged here, on a shared machine: it is judged on the machine \
+         reserved for the budgets; 9 of 9 runs had their core to themselves; the first frame \
+         took {} ns at the least of those alone",
+        BUDGET_NANOSECONDS + 100
+    )) {
+        return Err(format!("nine runs alone over, shared: {elsewhere}").into());
+    }
     match (
-        judged(
-            &[run(BUDGET_NANOSECONDS + 100, OVERHEAD_PERCENT, true); 9],
-            false,
-        ),
+        judged(&over, true),
         judged(
             &[run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT + 1, false); 9],
             false,
