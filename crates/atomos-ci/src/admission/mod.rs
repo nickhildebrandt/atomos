@@ -58,9 +58,10 @@
 //! under `tests/` (`cargo xtask control-groups exec`), is told its group
 //! under `builds/`, its two groups' memory is read every [`LOOK`] --
 //! what they hold that the kernel cannot give back at once
-//! ([`control_groups::held`]), never the page cache of files -- and its groups are emptied
-//! when it ends, before its memory is given back. How it came out is
-//! written to `<results>/<test>.done`: its status, its seconds, the most
+//! (`atomos_syscall_process::control_group::Group::memory_held`), never
+//! the page cache of files -- and its groups are emptied when it ends,
+//! before its memory is given back. How it came out is written to
+//! `<results>/<test>.done`: its status, its seconds, the most
 //! it held or reserved in mebibytes (`-` where neither was measured) and
 //! the seconds it waited for room. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]). One that failed keeps
@@ -85,6 +86,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_syscall_process::control_group::Group;
 
 use crate::control_groups;
 use crate::history::{self, Fields};
@@ -285,14 +287,14 @@ impl Running {
         self.waited += ended.map_or(Duration::ZERO, |since| now.saturating_duration_since(since));
     }
 
-    /// What its groups hold now, in mebibytes ([`control_groups::held`]):
+    /// What its groups hold now, in mebibytes ([`Group::memory_held`]):
     /// none where it runs in no groups of its own. A group that cannot be
     /// read -- emptied as its test ended -- holds nothing.
     fn holding(&self) -> Option<u64> {
         self.groups.as_ref().map(|groups| {
             groups
                 .iter()
-                .filter_map(|group| control_groups::held(group).ok())
+                .filter_map(|group| Group::at(group.as_path()).memory_held().ok())
                 .fold(0, u64::saturating_add)
                 >> 20
         })
@@ -987,7 +989,11 @@ mod tests {
             let at = scope.join(group).join(test);
             std::fs::create_dir_all(&at).expect("made");
             std::fs::write(at.join("memory.current"), "0\n").expect("written");
-            std::fs::write(at.join("memory.stat"), "anon 0\nfile 0\nshmem 0\n").expect("written");
+            std::fs::write(
+                at.join("memory.stat"),
+                "anon 0\nfile 0\nshmem 0\ninactive_file 0\nactive_file 0\nslab_reclaimable 0\n",
+            )
+            .expect("written");
             std::fs::write(
                 at.join("memory.events"),
                 format!("oom {killed}\noom_kill {killed}\n"),
@@ -1081,19 +1087,22 @@ mod tests {
         let scope = here.join("scope");
         // A machine of the test's killed by the kernel for want of memory,
         // in its group under `tests/`.
-        // Its groups hold three mebibytes beside five of page cache, one of
-        // them shared memory, and one: four.
+        // Its groups hold three mebibytes beside five of page cache on the
+        // file lists -- a sixth, shared memory, lies on the anonymous ones --
+        // and one: four.
         for (group, current, stat, events) in [
             (
                 "tests",
                 "8388608\n",
-                "anon 2097152\nfile 6291456\nshmem 1048576\n",
+                "anon 2097152\nfile 6291456\nshmem 1048576\ninactive_file 5242880\n\
+                 active_file 0\nslab_reclaimable 0\n",
                 "oom 1\noom_kill 1\n",
             ),
             (
                 "builds",
                 "1048576\n",
-                "anon 1048576\nfile 0\nshmem 0\n",
+                "anon 1048576\nfile 0\nshmem 0\ninactive_file 0\nactive_file 0\n\
+                 slab_reclaimable 0\n",
                 "oom 0\noom_kill 0\n",
             ),
         ] {
