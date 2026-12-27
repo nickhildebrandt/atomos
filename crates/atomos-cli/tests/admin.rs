@@ -21,6 +21,9 @@ mod editing;
 #[path = "admin/reference.rs"]
 mod reference;
 
+#[path = "admin/read_back.rs"]
+mod read_back;
+
 use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;
@@ -1026,9 +1029,10 @@ fn an_atomos_started_past_the_tests_state_keeps_nothing_and_says_where_it_was_re
     let before = declared();
     let produced = atomos_testkit::run::Run::new(common::released::alone())
         .args(["admin", "init", "ada", "--mail", "ada@example.org"])
+        .args(["--passphrase-file", "-"])
         .current_dir(&*at)
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
-        .stdin(format!("{PHRASE}\n{PHRASE}\n"))
+        .stdin(format!("{PHRASE}\n"))
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1096,11 +1100,11 @@ fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_d
 
 #[test]
 fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowhere() {
+    // On the terminal, as a person runs it: where the words are shown.
     let at = Workspace::new("recovery-init");
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -1163,7 +1167,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "rotate", "recovery", "--recovery-key-file", &paper],
+        &["key", "rotate", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     assert!(
@@ -1216,7 +1220,7 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
             "--administrator",
             "ada",
             "--mail=ada@example.org",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &file_text,
         ],
         &[PHRASE, PHRASE],
@@ -1254,7 +1258,7 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
             "--administrator",
             "ada",
             "--mail=ada@example.org",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &file_text,
         ],
         &[PHRASE, PHRASE],
@@ -1289,7 +1293,6 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -1396,8 +1399,13 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
     assert!(!ok && said.contains("--rotate-recovery"), "{said}");
     let paper = at.join("paper.txt");
     let paper_text = paper.display().to_string();
-    // Where the words and the sheet go is said only of a key made anew.
-    for flag in ["--recovery-key-file", "--blank-sheet-output"] {
+    // Where the words and the sheet go, and whence they are typed back, is
+    // said only of a key made anew: as usage, before anything is asked.
+    for flag in [
+        "--recovery-key-output",
+        "--blank-sheet-output",
+        "--recovery-key-file",
+    ] {
         let (ok, said) = run_as(
             at,
             bert,
@@ -1405,8 +1413,9 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
             &[PHRASE],
         );
         assert!(
-            !ok && said.contains(&format!("{flag} writes the new recovery key")),
-            "{said}"
+            !ok && said.contains("required arguments were not provided")
+                && said.contains("--rotate-recovery"),
+            "{flag}: {said}"
         );
         assert!(!paper.exists(), "nothing is written");
     }
@@ -1418,7 +1427,7 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
             "remove",
             "ada",
             "--rotate-recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper_text,
         ],
         &[PHRASE],
@@ -1514,8 +1523,12 @@ fn recovered(at: &Path, (held, name): (&Path, &str), right: &str, words: &str) -
 /// and the project as it was.
 fn confirmation_rehearsed(at: &Path, (key, name): (&Path, &str), arguments: &[&str]) {
     let before = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    // No terminal here: the passphrase's file named, as the act's would be
+    // (CLI-060), and not read.
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let passphrase = passphrase.display().to_string();
     let mut rehearsed = arguments.to_vec();
-    rehearsed.push("--dry-run");
+    rehearsed.extend(["--dry-run", "--passphrase-file", &passphrase]);
     let (ok, said) = run_as(at, key, &rehearsed, &[]);
     assert!(
         ok && said.contains("Use of the recovery key would be confirmed")
@@ -1534,7 +1547,6 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -1597,7 +1609,7 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper.display().to_string(),
         ],
         &[PHRASE],
@@ -1700,7 +1712,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first_text,
         ],
         &[PHRASE],
@@ -1722,7 +1734,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first_text,
         ],
         &[PHRASE],
@@ -1734,7 +1746,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &second_text,
         ],
         &[PHRASE],
@@ -1779,7 +1791,7 @@ fn replaced_and_vouched_for_still(at: &Path, old: &str) {
     let missing = at.join("missing.txt").display().to_string();
     for (file, refused) in [
         (old, "not the project's recovery key"),
-        (missing.as_str(), "reading the recovery key from"),
+        (missing.as_str(), "reading the recovery key's 27 words"),
     ] {
         let (ok, said) = run(
             at,
@@ -1870,7 +1882,7 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper_text,
         ],
         &[PHRASE],
@@ -1894,7 +1906,7 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper_text,
         ],
         &[PHRASE],
@@ -1955,7 +1967,7 @@ fn a_new_recovery_key_is_made_only_once_its_words_are_typed_back_whole() {
         for in_file in [false, true] {
             let mut arguments = vec!["key", "create", "recovery"];
             if in_file {
-                arguments.extend(["--recovery-key-file", paper_text.as_str()]);
+                arguments.extend(["--recovery-key-output", paper_text.as_str()]);
             }
             let answers = (0..mistakes)
                 .map(|_| one_word_wrong())
@@ -2017,7 +2029,6 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -2041,7 +2052,7 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &paper_text,
         ],
         &[
@@ -2079,7 +2090,6 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
     // A first key, by init: no project is made.
     let fresh = Workspace::new("recovery-init-stopped");
     let arguments = [
-        "--yes",
         "init",
         "--proprietary=true",
         "--people=4",
@@ -2189,7 +2199,6 @@ fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -2254,7 +2263,6 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--proprietary=true",
             "--people=4",
@@ -2429,7 +2437,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first.display().to_string(),
         ],
         &[PHRASE],
@@ -2443,7 +2451,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &second.display().to_string(),
         ],
         &[PHRASE],
