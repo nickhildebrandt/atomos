@@ -38,6 +38,21 @@
 //!   modifiers the client is to see; when it lets go, the client is told
 //!   the modifiers held again. When the session's keyboards are taken away,
 //!   it is told every key it took went up.
+//! - **The input method's popups are told where the field's cursor is**
+//!   ([`atomos_wayland::input_method::in_popup`]): the rectangle the
+//!   field's client said in its surface's coordinates, unchanged, in the
+//!   coordinates of a popup at the origin it is to be placed at -- below
+//!   the cursor until roadmap M22.89 places and draws popups, which none
+//!   is yet -- at each activation and each change, at text-input version 2
+//!   when the field's surface commits, so that it changes in the frame the
+//!   text does; never of a sensitive field, which the input method is not
+//!   activated for.
+//! - **Text-input version 2 stays in the compositor** where the input
+//!   method's protocol cannot carry it (decision 0222, amended): the
+//!   actions a field offers are checked and not kept, the input panel's show
+//!   and hide passed over, as there is no panel, and no language, preedit
+//!   hint or action is sent, as `zwp_input_method_v2` delivers none
+//!   ([`atomos_wayland::text_input`] says each).
 
 use atomos_journal::Priority;
 use atomos_wayland::input_method::InputMethodHandler;
@@ -45,6 +60,7 @@ use atomos_wayland::seat::Modifiers;
 use atomos_wayland::text_input::{Sent, TextInputData, TextInputHandler};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardHandler;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ZwpTextInputV3;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 
 use super::Desktop;
@@ -85,6 +101,23 @@ impl Desktop {
                     self.tell_modifiers();
                 }
             }
+        }
+    }
+
+    /// The focused `surface` committed: a cursor rectangle a field of
+    /// text-input version 2 held aside applies now, and the input method's
+    /// popups are told where the field it serves moved.
+    pub(super) fn text_surface_committed(&mut self, surface: &WlSurface) {
+        if !self.text_input.surface_committed(surface) {
+            return;
+        }
+        if let Some(text) = self
+            .serving
+            .as_ref()
+            .and_then(|input| input.data::<TextInputData>())
+            .map(TextInputData::current)
+        {
+            self.input_method.cursor_moved(&text);
         }
     }
 

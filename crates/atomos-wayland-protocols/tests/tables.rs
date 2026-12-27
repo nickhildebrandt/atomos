@@ -171,8 +171,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
     // the 12 messages its tables held away. The shell's close dialog adds
     // three requests: its window shown to the close dialog, the wait for it
-    // and its forced quit.
-    assert_eq!((sources.len(), interfaces, messages), (15, 59, 326));
+    // and its forced quit. text_input generated at version 2 (block
+    // uitextinput2) holds the six its cap at version 1 left out: three
+    // requests and three events (`grep -c` of `<request|<event` in its XML:
+    // 22, every one generated now).
+    assert_eq!((sources.len(), interfaces, messages), (15, 59, 332));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -217,6 +220,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
     // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
     // takes its 4 side files away, with 10 of those fields and 5 of those
-    // parameters.
-    assert_eq!((files, typed), (90, 91));
+    // parameters. text_input at version 2 (block uitextinput2) adds the
+    // `action` and `preedit_hint` events' enumerations: 4 of those fields
+    // and 2 of those parameters (60 and 37 by the same grep).
+    assert_eq!((files, typed), (90, 97));
 }
