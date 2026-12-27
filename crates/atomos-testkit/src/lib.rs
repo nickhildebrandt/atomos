@@ -40,7 +40,8 @@
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
 //! for a processor. And a performance [`budget`]'s trial in a `harness =
-//! false` target, judged in every build but the one measured for coverage.
+//! false` target, judged in every build but the one measured for coverage,
+//! and the one processor the processes a budget compares are held to.
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].

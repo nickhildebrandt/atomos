@@ -21,10 +21,15 @@
 //! (atomos-picture-loader's first frame, flakemends, 2026-12-25), and no
 //! count of the kernel's says by how much. So it is judged on the runs that
 //! had their core to themselves ([`held`]), by the statistic its source
-//! names ([`Statistic`]), and where too few were alone it is not judged on a
-//! shared machine -- said, with its count -- and fails on a machine reserved
-//! for the budgets: the `budgets` stage of stage 3, which owns its machine
-//! and says so to the tests it runs by [`RESERVED_MACHINE`]. Every absolute
+//! names ([`Statistic`]). Even runs alone are slowed by other cores' work
+//! through the cache and memory all share, as slower code would be -- nine
+//! of them over the first frame's limit in 2 of 300 tests at a heavy load
+//! (measurement 0427) -- and load only adds time: so on a shared machine a
+//! figure within the limit passes and one over it is not judged there --
+//! said, with its count and the figure -- and the budget fails only on the
+//! machine reserved for the budgets, over its limit or with too few runs
+//! alone: the `budgets` stage of stage 3, which owns its machine and says
+//! so to the tests it runs by [`RESERVED_MACHINE`]. Every absolute
 //! budget is judged this way, through [`Absolute`], and is a row of
 //! `ci/absolute-budgets.tsv`, which that stage runs.
 
@@ -185,9 +190,15 @@ pub enum On {
     /// On every run, too few alone: their statistic within the limit even
     /// so, as what the machine did beside them only added to them.
     Every,
-    /// Not at all: too few alone, and the statistic of every run over the
-    /// limit, which the machine beside them may have made so.
-    None,
+    /// Not here but on the machine reserved for the budgets: on a shared
+    /// machine the statistic -- of the runs alone, enough of them, or of
+    /// every run -- over the limit, which the machine's other work may have
+    /// made so. Load only adds time, so on a shared machine a figure within
+    /// the limit is proof and one over it is none (measurement 0427: nine
+    /// runs alone on their core, slowed by other cores' work through the
+    /// cache and memory they share, over in 2 of 300 tests at a heavy
+    /// load).
+    Elsewhere,
 }
 
 /// An absolute budget's verdict where it did not fail.
@@ -228,12 +239,17 @@ impl fmt::Display for Judged {
                  fewer than {}: {what} took {value} ns at {statistic}, within {limit} ns even so",
                 count.alone
             ),
-            On::None => write!(
+            On::Elsewhere => write!(
                 formatter,
-                "absolute budget not judged: {alone} of {of} runs had their core to themselves, \
-                 fewer than {}; {what} took {value} ns at {statistic} of every run, over \
-                 {limit} ns, which the machine's other work may have made so",
-                count.alone
+                "absolute budget not judged here, on a shared machine: it is judged on the \
+                 machine reserved for the budgets; {alone} of {of} runs had their core to \
+                 themselves; {what} took {value} ns at {statistic} of {}, over {limit} ns, which \
+                 the machine's other work may have made so",
+                if alone >= count.alone {
+                    "those alone"
+                } else {
+                    "every run"
+                }
             ),
         }
     }
@@ -284,15 +300,17 @@ impl Absolute {
     /// `reserved` says so. With enough runs alone on their core the
     /// statistic of those decides, as what the machine's other work does to
     /// a run -- its core's other thread, the cache and memory all processors
-    /// share -- only adds to it. With too few, the statistic of every run
-    /// passes it where it is within the limit even so, and leaves it not
-    /// judged where it is over -- on a shared machine; on a reserved one too
-    /// few runs alone fail it.
+    /// share -- only adds to it; with too few, the statistic of every run.
+    /// Within the limit it passes on any machine. Over it, it fails only on
+    /// a reserved machine: on a shared one it is not judged here but there
+    /// ([`On::Elsewhere`]), as other cores' work slows even runs alone on
+    /// their core; and on a reserved machine too few runs alone fail it.
     ///
     /// # Errors
     ///
-    /// The statistic of enough runs alone is over the limit; or there were
-    /// too few runs alone on a reserved machine, or none at all.
+    /// On a reserved machine, the statistic of enough runs alone is over
+    /// the limit, or there were too few runs alone; on any, there were none
+    /// at all.
     pub fn judged_where(&self, runs: &[Held<u64>], reserved: bool) -> Result<Judged, Broken> {
         let alone: Vec<u64> = runs
             .iter()
@@ -335,6 +353,9 @@ impl Absolute {
         if alone.len() >= count.alone {
             let value = statistic.of(&alone).ok_or_else(|| none(alone.len()))?;
             if value > limit {
+                if !reserved {
+                    return Ok(judged(On::Elsewhere, value));
+                }
                 return Err(Broken::Over {
                     what,
                     value,
@@ -356,7 +377,11 @@ impl Absolute {
         }
         let value = statistic.of(&every).ok_or_else(|| none(every.len()))?;
         Ok(judged(
-            if value <= limit { On::Every } else { On::None },
+            if value <= limit {
+                On::Every
+            } else {
+                On::Elsewhere
+            },
             value,
         ))
     }
@@ -462,9 +487,11 @@ mod tests {
     /// Verifies: REQ-CI-6086. Technique: partition (enough runs alone,
     /// within and over; too few, every run within and over; shared and
     /// reserved machine). Oracle: specification -- §5d rule 45 as
-    /// flakemends measured it: runs on a shared core do not decide, enough
-    /// alone decide by their statistic, too few leave it not judged on a
-    /// shared machine and fail it on a reserved one.
+    /// flakemends and measurement 0427 measured it: runs on a shared core
+    /// do not decide, enough alone decide by their statistic, and over the
+    /// limit -- of enough runs alone or of every run -- leaves it not judged
+    /// on a shared machine and fails it on a reserved one, as too few alone
+    /// do there.
     #[test]
     fn an_absolute_budget_is_judged_on_its_runs_alone_and_fails_too_few_where_reserved() {
         // Eighteen on a shared core, however slow, and nine alone, eight of
@@ -484,31 +511,44 @@ mod tests {
              100 ns at the least, within 100 ns"
         );
         assert_eq!(BUDGET.judged_where(&runs, true), Ok(judged));
-        // Nine alone over the limit fail it, on any machine.
+        // Nine alone over the limit fail it on the reserved machine; on a
+        // shared one, which slows even runs alone, they leave it to that
+        // machine, said with the figure.
         let over = vec![run(101, true); 9];
-        for reserved in [false, true] {
-            let why = said(&BUDGET.judged_where(&over, reserved).expect_err("over"));
-            assert!(
-                why.starts_with(
-                    "the work took 101 ns of processor time at the least of 9 runs alone on \
-                     their core, over the budget of 100 ns; the runs: [101 ns alone"
-                ),
-                "{why}"
-            );
-        }
+        let why = said(&BUDGET.judged_where(&over, true).expect_err("over"));
+        assert!(
+            why.starts_with(
+                "the work took 101 ns of processor time at the least of 9 runs alone on their \
+                 core, over the budget of 100 ns; the runs: [101 ns alone"
+            ),
+            "{why}"
+        );
+        let elsewhere = BUDGET.judged_where(&over, false).expect("not judged here");
+        assert_eq!(
+            (elsewhere.on, elsewhere.alone, elsewhere.value),
+            (On::Elsewhere, 9, 101)
+        );
+        assert_eq!(
+            elsewhere.to_string(),
+            "absolute budget not judged here, on a shared machine: it is judged on the machine \
+             reserved for the budgets; 9 of 9 runs had their core to themselves; the work took \
+             101 ns at the least of those alone, over 100 ns, which the machine's other work may \
+             have made so"
+        );
         // Eight alone are too few: every run within passes it, every run
-        // over leaves it not judged on a shared machine.
+        // over leaves it to the reserved machine on a shared one.
         let few = &runs[..runs.len() - 1];
         let not_judged = BUDGET.judged_where(few, false).expect("not judged");
         assert_eq!(
             (not_judged.on, not_judged.alone, not_judged.value),
-            (On::None, 8, 200)
+            (On::Elsewhere, 8, 200)
         );
         assert_eq!(
             not_judged.to_string(),
-            "absolute budget not judged: 8 of 26 runs had their core to themselves, fewer than \
-             9; the work took 200 ns at the least of every run, over 100 ns, which the machine's \
-             other work may have made so"
+            "absolute budget not judged here, on a shared machine: it is judged on the machine \
+             reserved for the budgets; 8 of 26 runs had their core to themselves; the work took \
+             200 ns at the least of every run, over 100 ns, which the machine's other work may \
+             have made so"
         );
         let mut within = few.to_vec();
         within.push(run(90, false));
@@ -572,6 +612,10 @@ mod tests {
             Ok(3_000_000)
         );
         runs[37].value = 3_000_001;
-        assert!(budget.judged_where(&runs, false).is_err());
+        assert!(budget.judged_where(&runs, true).is_err());
+        assert_eq!(
+            budget.judged_where(&runs, false).map(|judged| judged.on),
+            Ok(On::Elsewhere)
+        );
     }
 }

@@ -8,7 +8,8 @@
 //! nearly a half, which no count of the kernel's says (flakemends,
 //! 2026-12-25). So every such budget is judged through the one judgement,
 //! `atomos_testkit::budget::Absolute`, on the runs that had their core to
-//! themselves, and where too few did, it is not judged on a shared machine.
+//! themselves; over its limit it is not judged on a shared machine, as
+//! other cores' work slows even those (measurement 0427).
 //! This stage is where it is judged strictly: the last of stage 3, run
 //! alone on the release machine -- no job of its run beside it
 //! ([`crate::plan::Need::alone`]) -- it runs each test of
