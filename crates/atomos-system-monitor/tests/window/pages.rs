@@ -22,6 +22,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, translations};
+use atomos_layout::MINIMUM_SIZE;
 use atomos_system_monitor::application::PROGRAM;
 use atomos_system_monitor::settings::keys::CURRENT_TAB;
 use atomos_system_monitor::window::Window;
@@ -110,7 +111,7 @@ fn every_language() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// Every page works at the kit's smallest size: nothing drawn beyond it,
+/// Every page works at the desktop's smallest size: nothing drawn beyond it,
 /// nothing warned of, and the switcher at the bottom.
 fn smallest() {
     let window = scripted_half_minute();
@@ -118,7 +119,7 @@ fn smallest() {
         WidgetExt::activate_action(&window, "win.show-page", Some(&page.to_variant()))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         assert_eq!(
-            layout::fits(&window, 360, 294),
+            layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
             Vec::<String>::new(),
             "{page}"
         );
