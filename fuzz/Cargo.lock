@@ -772,7 +772,6 @@ dependencies = [
  "atomos-installer",
  "atomos-kernel-modules",
  "atomos-modulekit",
- "atomos-netlink",
  "atomos-oci",
  "atomos-peer",
  "atomos-programs",
