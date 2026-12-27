@@ -41,9 +41,10 @@ use std::time::Duration;
 
 use atomos_cargo::resolved::{self, NONE, PATH, Resolved};
 use atomos_output::Output;
+use atomos_syscall_process::supervision;
 
 use crate::deps::metadata::{self, Members};
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::release::set;
 
 /// The crate a program's tree holds when its build works out a cache
@@ -63,7 +64,7 @@ const WITHIN: Duration = Duration::from_secs(120);
 pub enum Error {
     /// Cargo could not be run.
     #[error("cargo could not be asked")]
-    Asked(#[from] process::Error),
+    Asked(#[from] supervision::Error),
     /// Cargo refused.
     #[error("{asked} failed: {said}")]
     Refused {

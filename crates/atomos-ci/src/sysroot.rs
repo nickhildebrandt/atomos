@@ -24,8 +24,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_syscall_process::supervision::{Error, Exit};
 
-use crate::process::{self, Exit, Program};
+use crate::process::Program;
 
 /// How long `atomos-sysroot-check` may take to answer: cargo's build of it
 /// and of the crates it links where they are not yet built, then a read of
@@ -96,7 +97,7 @@ pub fn laid(
     (checking, laying): (&Program, &Program),
     check: bool,
     output: &Output,
-) -> Result<bool, process::Error> {
+) -> Result<bool, Error> {
     let checked = checking.output(CHECKED_WITHIN)?;
     let lays = !check && checked.exit == NOT_ITS_PINS;
     if !lays {

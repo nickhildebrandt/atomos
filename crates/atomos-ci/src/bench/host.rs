@@ -9,7 +9,7 @@
 //! - **the run's own processor time** -- user and system, of the program
 //!   the run started and of every program it waited for in turn -- from
 //!   its own `/proc/<pid>/stat` (proc(5)), read as it ended and before it
-//!   was reaped ([`crate::process::Started::account`]): `utime`, `stime`,
+//!   was reaped ([`atomos_syscall_process::supervision::Started::account`]): `utime`, `stime`,
 //!   `cutime` and `cstime`, the run's alone, whatever else the bench's
 //!   process waits for meanwhile -- its archive's fetches
 //!   ([`super::archive`]), or a test's other threads;

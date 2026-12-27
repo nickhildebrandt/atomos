@@ -1214,16 +1214,23 @@ const PASSING_CLIPPY: &str = "doc-valid-idents = [\"OpenPGP\"]\n\n# BEGIN ci/own
 /// What [`PASSING_TABLE`] generates in `deny.toml`, within `[bans]`.
 const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndeny = [\n    { crate = \"zbus\", reason = \"the own client\" },\n    { crate = \"zeroize\", wrappers = [\"atomos-secret\", \"atomos-beta\"], reason = \"one secret type\" },\n]\n# END ci/owners.tsv\n";
 
-/// A table that grants the tester's machine `Command::new`, the launcher
-/// and the supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+/// A table that grants the runner `Command::new`, the tester's machine the
+/// runner's `Program::new`, the launcher and the supervisor `pidfd_spawn`,
+/// and no file `libc::system`.
+const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-syscall-process/src/supervision/mod.rs\teverywhere\tthe one runner\nmethod\tatomos_syscall_process::supervision::Program::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\twhere-depended\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
-const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the one runner\" },\n    { path = \"atomos_syscall_process::supervision::Program::new\", reason = \"the machine's programs\", allow-invalid = true },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The tester's machine (\u{a7}15.9).
 const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
+
+/// The one runner, which alone makes a command.
+const RUNNER: &str = "crates/atomos-syscall-process/src/supervision/mod.rs";
+
+/// The runner making the command it is granted.
+const RUNNER_STARTS: &str = "#[expect(clippy::disallowed_methods, reason = \"the one runner\")]\nfn command() -> std::process::Command {\n    std::process::Command::new(\"x\")\n}\n";
 
 /// The helpers' launcher.
 const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
@@ -1232,7 +1239,7 @@ const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
 const SUPERVISOR: &str = "crates/atomos-compositor/src/shell/supervisor.rs";
 
 /// The machine starting two of its three programs, each by its constant.
-const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n";
+const MACHINE_STARTS: &str = "use atomos_qemu::QEMU;\nuse atomos_syscall_process::supervision::{Environment, Program};\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Program {\n    Program::new(QEMU, Environment::Machine)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = atomos_syscall_process::supervision::Program::new(atomos_qemu::SWTPM, x).command();\n}\n";
 
 /// The launcher calling the primitive it is granted, among words that
 /// name no row: a local `system`, `Arc::clone`, a method's `clone`.
@@ -1251,7 +1258,7 @@ const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::dis
 const SUPERVISOR_SHELL: &str = "use std::process::Command as Shell;\n\nuse libc::*;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = atomos_syscall::spawn::pidfd_spawn();\n        let _ = Shell::new(\"/bin/sh\");\n        let _ = format!(\"{:?}\", system as usize);\n    }\n}\n";
 
 /// The machine starting a fourth program.
-const MACHINE_SHELL: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    let _ = Command::new(\"/bin/sh\");\n    Command::new(QEMU)\n}\n";
+const MACHINE_SHELL: &str = "use atomos_qemu::QEMU;\nuse atomos_syscall_process::supervision::{Environment, Program};\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Program {\n    let _ = Program::new(\"/bin/sh\", Environment::Machine);\n    Program::new(QEMU, Environment::Machine)\n}\n";
 
 /// The root's manifest, naming a crate of the workspace by its path.
 const ROOT_MANIFEST: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\natomos-alpha = { path = \"crates/atomos-alpha\", version = \"0.1.0\" }\n";
@@ -1618,6 +1625,7 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, STARTING_TABLE),
                 (CLIPPY, STARTING_CLIPPY),
                 (DENY, PASSING_DENY),
+                (RUNNER, RUNNER_STARTS),
                 (MACHINE, MACHINE_STARTS),
                 (LAUNCHER, LAUNCHER_SHELL),
                 (SUPERVISOR, SUPERVISOR_STARTS),
@@ -1630,6 +1638,7 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, STARTING_TABLE),
                 (CLIPPY, STARTING_CLIPPY),
                 (DENY, PASSING_DENY),
+                (RUNNER, RUNNER_STARTS),
                 (MACHINE, MACHINE_STARTS),
                 (LAUNCHER, LAUNCHER_STARTS),
                 (SUPERVISOR, SUPERVISOR_SHELL),
@@ -1669,6 +1678,7 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, STARTING_TABLE),
                 (CLIPPY, STARTING_CLIPPY),
                 (DENY, PASSING_DENY),
+                (RUNNER, RUNNER_STARTS),
                 (MACHINE, MACHINE_SHELL),
                 (LAUNCHER, LAUNCHER_STARTS),
                 (SUPERVISOR, SUPERVISOR_STARTS),
@@ -1787,6 +1797,7 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, STARTING_TABLE),
                 (CLIPPY, STARTING_CLIPPY),
                 (DENY, PASSING_DENY),
+                (RUNNER, RUNNER_STARTS),
                 (MACHINE, MACHINE_STARTS),
                 (LAUNCHER, LAUNCHER_STARTS),
                 (SUPERVISOR, SUPERVISOR_STARTS),
