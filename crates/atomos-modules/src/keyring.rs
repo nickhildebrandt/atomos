@@ -489,9 +489,6 @@ const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 /// minimum version.
 const TPM_TOOLS: &str = "tpm2-tools";
 
-/// What `tpm2-tools` reaches the TPM through: its resource manager.
-const TCTI: (&str, &str) = ("TPM2TOOLS_TCTI", "device:/dev/tpmrm0");
-
 /// How long opening or sealing may take: one TPM operation each.
 const SEALING_LIMIT: &str = "1min";
 
@@ -587,7 +584,7 @@ enum TpmReach {
     None,
     /// Through `systemd-creds`, which finds it itself.
     Creds,
-    /// Through the TPM2 tools as well, told the device by [`TCTI`].
+    /// Through the TPM2 tools as well, told the device by [`systemd::TPM_TOOLS_DEVICE`].
     Tools,
     /// As [`TpmReach::Tools`], in the moment, through its role
     /// ([`TpmRole::EarlyVaultOpener`]): the opener's.
@@ -616,9 +613,8 @@ fn of_the_seal(mut program: ProgramManifest, reach: TpmReach) -> ProgramManifest
         TpmReach::Opener => program = TpmRole::EarlyVaultOpener.granted(program),
     }
     if matches!(reach, TpmReach::Tools | TpmReach::Opener) {
-        program
-            .environment
-            .insert(TCTI.0.to_owned(), TCTI.1.to_owned());
+        let (name, value) = systemd::TPM_TOOLS_DEVICE;
+        program.environment.insert(name, value.to_owned());
     }
     program
 }
