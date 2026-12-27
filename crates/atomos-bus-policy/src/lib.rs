@@ -1,13 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Who may own which well-known name (`RequestName`): the bus's ownership
-//! policy, in the form its launcher hands it (decision 0240).
+//! The bus's policy: which bus of its kind ([`Scope`]), and who may own
+//! which well-known name (`RequestName`), in the form its launcher hands
+//! the broker (decision 0240).
+//!
+//! A library both sides share, not a protocol between two running
+//! programs: the bus judges by it, and what compiles it -- the launcher
+//! now, the image's build and the modules with the compiler of
+//! `dbus-daemon`'s files (roadmap M22.37) -- links it, never the bus's
+//! program. So it holds nothing of the bus's running -- no socket, no
+//! wait, no process (§5d rule 4).
 //!
 //! The broker reads no file, as it starts no process: its launcher compiles
 //! the image's configuration -- Debian's `<allow own="..."/>` under a
 //! `<policy user="...">`, and the names an image's units and apps declare
 //! -- into an [`Ownership`] and hands it in with the bus's other
-//! [`Options`](super::Options), as it hands in who may monitor the bus.
+//! `Options`, as it hands in who may monitor the bus.
 //!
 //! **Names, each with its users.** A name the policy lists may be owned
 //! only by the users listed with it, on every bus: a name an image's unit
@@ -23,8 +31,58 @@
 //! name to a `user=` -- none to a group, none by prefix and none to every
 //! user (measurement 0171). Groups, prefixes and the identity of a unit
 //! come with the launcher's compiler, where a policy needs them (M22.37).
+//!
+//! ```
+//! use std::collections::{BTreeMap, BTreeSet};
+//!
+//! use atomos_bus_policy::{Ownership, Scope, Unlisted};
+//!
+//! // The system bus's: a service's user alone owns its name, and a name
+//! // nobody is granted is refused.
+//! assert_eq!(Scope::of("system"), Some(Scope::System));
+//! let ownership = Ownership {
+//!     unlisted: Unlisted::Refused,
+//!     grants: BTreeMap::from([(
+//!         "de.ts13.atomos.Example".to_owned(),
+//!         BTreeSet::from([101]),
+//!     )]),
+//! };
+//! assert!(ownership.permits("de.ts13.atomos.Example", 101));
+//! assert!(!ownership.permits("de.ts13.atomos.Example", 1000));
+//! assert!(!ownership.permits("de.ts13.atomos.Other", 101));
+//! ```
+
+#![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Which bus a broker serves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// The machine's system bus.
+    System,
+    /// A person's session bus.
+    Session,
+}
+
+impl Scope {
+    /// The word the launcher is told it by: `system` or `session`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Session => "session",
+        }
+    }
+
+    /// The scope `word` names.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        [Self::System, Self::Session]
+            .into_iter()
+            .find(|scope| scope.word() == word)
+    }
+}
 
 /// What becomes of a request for a name the policy does not list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
