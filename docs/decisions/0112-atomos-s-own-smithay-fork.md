@@ -57,6 +57,13 @@ The porting record lists them, F-1 to F-10.
 
 ## Decision
 
+> **Amended 2026-12-27** (roadmap M22.262, block desktopshell): the
+> protocol this record calls `atomos_shell_v1` is `atomos_desktop_shell_v1`
+> (`protocols/atomos-desktop-shell-v1.xml`, the module `desktop_shell`),
+> the protocol of the desktop shell, so that "the atomos Shell" names the
+> adopted fish alone (D-20261223-0426); no former name is kept (decision
+> 0082).
+
 1. **`atomos-wayland`** is the fork of Smithay's protocol frontend, at
    commit `c132890145517efe8a114767357afa392b7862dc`. It holds:
    - `wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_output`;

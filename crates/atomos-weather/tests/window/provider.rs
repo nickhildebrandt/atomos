@@ -521,7 +521,7 @@ fn at_the_application_s_path() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         entry.lines().any(|line| line
-            == "Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.Shell.DateMenu1;"),
+            == "Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.DesktopShell.DateMenu1;"),
         "the entry declares the provider"
     );
 }

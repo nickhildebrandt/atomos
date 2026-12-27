@@ -155,7 +155,7 @@ pub fn session_group(uid: u32, unit: &str) -> String {
 }
 
 /// The system unit of the part `part` of the session's program
-/// `program`: `<program>-<part>.service`, as `atomos-shell-panel.service`
+/// `program`: `<program>-<part>.service`, as each part of the desktop shell's
 /// -- one unit for each part, which the image installs and nobody but
 /// root can make or change. The one writer of the name, which the image's
 /// units are written by and a service that grants by unit reads them by.
@@ -963,8 +963,8 @@ mod tests {
     fn a_session_s_part_is_its_system_unit_directly_in_the_person_s_session_slice() {
         assert_eq!(super::session_slice(1000), "user-1000-session.slice");
         assert_eq!(
-            super::session_part("atomos-shell", "panel"),
-            "atomos-shell-panel.service"
+            super::session_part("atomos-example", "panel"),
+            "atomos-example-panel.service"
         );
         assert_eq!(
             super::session_program("atomos-greeter"),
@@ -974,7 +974,7 @@ mod tests {
             super::session_group(990, "atomos-greeter.service"),
             "/user.slice/user-990.slice/user-990-session.slice/atomos-greeter.service"
         );
-        let unit = "atomos-shell-panel.service";
+        let unit = "atomos-example-panel.service";
         let text = format!("0::/user.slice/user-1000.slice/user-1000-session.slice/{unit}\n");
         let system = group(&text).map(|group| group.system());
         assert_eq!(

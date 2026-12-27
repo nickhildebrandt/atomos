@@ -691,15 +691,15 @@ fn a_role_is_given_again_but_never_another() {
     assert_eq!(compositor::role(&held), Some(Role::XdgToplevel));
 }
 
-/// `atomos_shell_v1.error.role`.
+/// `atomos_desktop_shell_v1.error.role`.
 const CAPTION_ROLE: u32 = 2;
 
-/// A client of the overview's role, `atomos_shell_v1` bound: the
+/// A client of the overview's role, `atomos_desktop_shell_v1` bound: the
 /// component whose windows the captions are drawn by, though any of the
 /// shell's may set them.
 fn overview() -> (
     World<common::server::Server>,
-    atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1,
+    atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1,
 ) {
     let mut world = World::<common::server::Server>::served_as(
         atomos_wayland::access::Access::Shell(atomos_wayland_protocols::role::ShellRole::Overview),
@@ -711,7 +711,7 @@ fn overview() -> (
 /// Verifies: R21.7. Technique: partition. Oracle: specification.
 ///
 /// A caption's surfaces -- two of no role, set again, of another role, one
-/// surface as both -- against atomos-shell-v1.xml's `set_caption`.
+/// surface as both -- against atomos-desktop-shell-v1.xml's `set_caption`.
 #[test]
 fn a_caption_s_surfaces_take_its_role_and_any_other_is_refused() {
     let (mut world, shell) = overview();
@@ -746,7 +746,7 @@ fn a_caption_s_surfaces_take_its_role_and_any_other_is_refused() {
     let title = world.surface();
     shell.set_caption(1, &child, &title);
     assert_eq!(
-        world.assert_refused("atomos_shell_v1", CAPTION_ROLE),
+        world.assert_refused("atomos_desktop_shell_v1", CAPTION_ROLE),
         "a caption's surface has the role Subsurface already"
     );
     assert_eq!(world.server.captions, []);
@@ -756,7 +756,7 @@ fn a_caption_s_surfaces_take_its_role_and_any_other_is_refused() {
     let both = world.surface();
     shell.set_caption(1, &both, &both);
     assert_eq!(
-        world.assert_refused("atomos_shell_v1", CAPTION_ROLE),
+        world.assert_refused("atomos_desktop_shell_v1", CAPTION_ROLE),
         "a caption's icon and title are one surface"
     );
     assert_eq!(world.server.captions, []);

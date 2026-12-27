@@ -485,7 +485,7 @@ struct Person {
 }
 
 /// Whether `cgroup` is the control group of a unit of the shell's parts,
-/// `atomos-shell-<part>.service` (`atomos_peer::unit::session_part`); its
+/// `<program>-<part>.service` (`atomos_peer::unit::session_part`); its
 /// part's name where it is.
 fn shell_part(cgroup: &str) -> Option<&'static str> {
     let unit = cgroup.rsplit('/').next()?;
@@ -814,10 +814,12 @@ mod tests {
     fn the_compositor_s_login_session_and_the_shell_are_counted_apart_from_her_other_processes() {
         let scope = "/user.slice/user-1000.slice/session-c1.scope";
         let manager = "/user.slice/user-1000.slice/user@1000.service/init.scope";
+        let shell = atomos_programs::SHELL.name;
         let panel =
-            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service";
-        let switcher =
-            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-switcher.service";
+            &format!("/user.slice/user-1000.slice/user-1000-session.slice/{shell}-panel.service");
+        let switcher = &format!(
+            "/user.slice/user-1000.slice/user-1000-session.slice/{shell}-switcher.service"
+        );
         let readout = String::from("compositor 20\n")
             + &said(20, "atomos-composit", 1000, scope, Some(190_000))
             + &said(21, "(sd-pam)", 1000, scope, Some(1_800))

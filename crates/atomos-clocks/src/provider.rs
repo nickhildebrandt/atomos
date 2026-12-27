@@ -4,7 +4,7 @@
 //! application's object path on the session bus, as their desktop entry
 //! declares (`Implements=`):
 //!
-//! - **live items** (`de.ts13.atomos.Shell.LiveItems1`): every stopwatch
+//! - **live items** (`de.ts13.atomos.DesktopShell.LiveItems1`): every stopwatch
 //!   that runs or holds a count. A running one's item says the moment on
 //!   the boot clock its count would have been nought, and the shell counts
 //!   up from it by itself; a paused one's what it holds. Its buttons are
@@ -14,7 +14,7 @@
 //!   the label colour the person gave the stopwatch, where they gave one
 //!   (decision 0267), as its row is marked. The timers and the alarms are
 //!   their alarm service's, which says them itself.
-//! - **date-menu entries** (`de.ts13.atomos.Shell.DateMenu1`): the world
+//! - **date-menu entries** (`de.ts13.atomos.DesktopShell.DateMenu1`): the world
 //!   clocks the settings keep, each its place's name and zone, whose time
 //!   the shell shows. They are read from the settings, not the window, so
 //!   that the bus, starting the Clocks without one for the shell, finds
@@ -113,7 +113,7 @@ impl Provider {
         journal::failed_if(
             self.live.set(items),
             Priority::Warning,
-            "the stopwatches could not be said to the shell",
+            "the stopwatches could not be said to the desktop shell",
         );
     }
 
@@ -123,7 +123,7 @@ impl Provider {
         journal::failed_if(
             self.entries.set(world_items(&identifiers)),
             Priority::Warning,
-            "the world clocks could not be said to the shell",
+            "the world clocks could not be said to the desktop shell",
         );
     }
 }
@@ -143,7 +143,7 @@ pub fn provided(application: &adw::Application, settings: &gio::Settings) -> Opt
             .inspect_err(|error| {
                 journal::failed(
                     Priority::Error,
-                    "the Clocks could not be served to the shell",
+                    "the Clocks could not be served to the desktop shell",
                     error,
                 );
             })
