@@ -33,6 +33,23 @@ pub static HELP: Flag = Flag::long("help", "display this help and exit");
 /// `--version`, which the program takes at its root.
 pub static VERSION: Flag = Flag::long("version", "output version information and exit");
 
+/// The long name of [`APP_SERVICE`], the switch a desktop app's unit starts
+/// it with (decision 0239 as amended 2026-12-25 and 2026-12-27): GLib's
+/// own, `GApplication`'s, as long as GLib reads an app's command line. The
+/// own application library names it anew when it takes the hand-over to
+/// the app's one instance (uiapplication1), here and nowhere else.
+pub const APP_SERVICE_NAME: &str = "gapplication-service";
+
+/// The switch a desktop app's unit starts it with: the start by the
+/// session bus as its service, with no window, for the call it was started
+/// for. Declared once, beside the help and the version: every app's tree
+/// takes it, and the unit's writer, the tests that start an app as its unit
+/// does and the kit read its name here ([`APP_SERVICE_NAME`]).
+pub static APP_SERVICE: Flag = Flag::long(
+    APP_SERVICE_NAME,
+    "start as the session bus's service, with no window, for the call it was started for",
+);
+
 /// What the environment says to the reader: `POSIXLY_CORRECT`, and the
 /// variables that stand for flags.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

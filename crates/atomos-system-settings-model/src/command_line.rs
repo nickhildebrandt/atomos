@@ -18,7 +18,7 @@
 //! read its words by once the desktop's own application library takes the
 //! hand-over to the one instance; until then GLib reads them.
 
-use atomos_arguments::{
+use atomos_arguments::{APP_SERVICE, 
     Argument, Arity, Choice, Command, FAILURE, Flag, Invocation, Kind, Operand, Program, SUCCESS,
     USAGE,
 };
@@ -50,7 +50,7 @@ static ROOT: Command = Command {
     description: "Shows the Settings' window, at the panel PANEL where it is named. A later \
                   start shows the window of the first, at the panel it names and searching \
                   what it asks.",
-    flags: &[&LIST, &SEARCH_FLAG],
+    flags: &[&LIST, &SEARCH_FLAG, &APP_SERVICE],
     operands: &[Operand::new(
         Argument::choice::<Panel>("PANEL"),
         Arity::Optional,
