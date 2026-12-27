@@ -259,7 +259,7 @@ pub(crate) fn install(
             place.file().display()
         );
     };
-    let (config, _) = reading::assembled(project, name)?;
+    let config = &project.machine(name)?.config;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
     if config.target.value == atomos_config::schema::Target::Vm {
@@ -270,7 +270,7 @@ pub(crate) fn install(
             place.file().display()
         );
     }
-    sealed_by_setup_alone(name, &config)?;
+    sealed_by_setup_alone(name, config)?;
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
@@ -309,7 +309,7 @@ pub(crate) fn install(
         )
     });
     let whose = destination(another, carried);
-    hardware_held(&config, &built, (&whose, this_machine()), output)?;
+    hardware_held(config, &built, (&whose, this_machine()), output)?;
     // The hardware the settings select, said where it is not this
     // machine's: installed from the build PC onto a disk it carries to the
     // machine, nothing of the selection was found here (decision 0133).
@@ -318,7 +318,7 @@ pub(crate) fn install(
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
-    let listed = listed(&config, (&targets, &here, devices), &machine)?;
+    let listed = listed(config, (&targets, &here, devices), &machine)?;
     let beside = [
         atomos_image::fat::File {
             path: ID_ON_THE_ESP,
@@ -334,7 +334,7 @@ pub(crate) fn install(
         },
     ];
     // Every disk held to what it must hold before any is written.
-    let layouts = laid_out(&config, (&uki, &beside), Some(system), &targets, &machine)?;
+    let layouts = laid_out(config, (&uki, &beside), Some(system), &targets, &machine)?;
     let laid = layouts
         .iter()
         .map(crate::device::Laid::disk)

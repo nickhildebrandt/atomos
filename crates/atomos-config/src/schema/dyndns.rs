@@ -111,7 +111,7 @@ fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
 }
 
 /// The block.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dyndns {
     /// The record kept by `dyndns2`, at this update URL:

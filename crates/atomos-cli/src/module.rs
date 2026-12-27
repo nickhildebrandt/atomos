@@ -18,7 +18,8 @@ use atomos_output::{Output, Summary};
 /// what one machine needs may be on another that is not -- and a need no
 /// machine meets refused, naming the machine best suited to carry it.
 /// Nothing is placed across machines, and nothing is silent: `validate`
-/// asks before it says any machine valid, and every build before it builds.
+/// asks before it says any machine valid, and every build before it builds
+/// -- judged once for the command, where it is met ([`crate::reading::Resolution::met`]).
 /// An image, which no project has, meets everything.
 ///
 /// Answers every need no machine meets
@@ -30,43 +31,26 @@ use atomos_output::{Output, Summary};
 ///
 /// A machine of the project that does not read or whose modules refuse it.
 pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), Unmet>, Error> {
-    let resolution = match places.first() {
-        Some(crate::reading::Place::Machine { project, .. }) => {
-            Some(crate::reading::resolution(project)?)
-        }
-        _ => None,
-    };
-    needs_met_in(resolution.as_ref())
-}
-
-/// [`needs_met`], of the project as `resolution` resolved it: a build judges
-/// the project by the very reading it builds the machine from (§14b). No
-/// resolution is no project's -- an image, or a configuration alone -- and
-/// meets everything.
-///
-/// # Errors
-///
-/// As [`needs_met`].
-pub(crate) fn needs_met_in(
-    resolution: Option<&crate::reading::Resolution>,
-) -> Result<Result<(), Unmet>, Error> {
-    let Some(resolution) = resolution else {
+    let Some(crate::reading::Place::Machine { project, .. }) = places.first() else {
         return Ok(Ok(()));
     };
-    let registry = atomos_modules::registry().context("building the module registry")?;
-    met(&registry, &resolution.every()?)
+    // Judged once for the command: every build of one of its machines asks.
+    project.met(|machines| {
+        let registry = atomos_modules::registry().context("building the module registry")?;
+        met(&registry, machines)
+    })
 }
 
-/// [`needs_met`] over `machines`, by name, each read and assembled.
+/// [`needs_met`] over `machines`, each read and assembled.
 fn met(
     registry: &Registry,
-    machines: &[(String, atomos_config::schema::Config)],
+    machines: &[crate::reading::Machine],
 ) -> Result<Result<(), Unmet>, Error> {
     // As validating plans: against no material, which no module's choice of
     // whether it has work depends on.
     let generated = atomos_modulekit::material::Generated::unknown();
     let mut modules = Vec::with_capacity(machines.len());
-    for (name, config) in machines {
+    for crate::reading::Machine { name, config, .. } in machines {
         let instances = atomos_engine::plan::modules(config, registry, &generated)
             .with_context(|| format!("{name}: working out the machine's modules"))?;
         modules.push((name.as_str(), instances));
@@ -353,7 +337,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = project(at.path());
-        let machines = crate::reading::every_machine(&file).expect("the project reads");
+        let project = crate::reading::resolution(&file).expect("the project reads");
+        let machines = project.machines().expect("its machines read");
         let registry = Registry::new(
             vec![
                 Box::new(Planning(DASHBOARD, "viewer", &[STORE])),
@@ -363,7 +348,7 @@ mod tests {
         )
         .expect("a registry");
         // The dashboard on `viewer`, its store on `storage`: met.
-        met(&registry, &machines)
+        met(&registry, machines)
             .expect("every machine planned")
             .expect("met by storage");
         // With no machine planning the store: refused, naming where.
@@ -375,7 +360,7 @@ mod tests {
             |_| atomos_modulekit::registry::Derived::new(1, false),
         )
         .expect("a registry");
-        let refused = met(&nowhere, &machines)
+        let refused = met(&nowhere, machines)
             .expect("every machine planned")
             .expect_err("met by nobody");
         assert_eq!(
@@ -398,16 +383,14 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = project(at.path());
-        let viewer = crate::reading::Place::Machine {
-            project: file.clone(),
-            name: "viewer".to_owned(),
-            file: at.path().join("viewer.atomos.yaml"),
-        };
+        let viewer = crate::reading::machine_of(&file, "viewer");
         needs_met(std::slice::from_ref(&viewer))
             .expect("every machine reads")
             .expect("nothing unmet");
         std::fs::write(at.path().join("storage.atomos.yaml"), "networks: [\n")
             .expect("a machine that does not read");
+        // Read anew, as the next command reads it.
+        let viewer = crate::reading::machine_of(&file, "viewer");
         let refused = needs_met(std::slice::from_ref(&viewer)).expect_err("storage is read");
         assert!(
             atomos_error::said(refused.as_ref()).contains("storage.atomos.yaml"),
@@ -431,13 +414,13 @@ mod tests {
             .prefix("atomos-cli-module-")
             .tempdir()
             .expect("a directory of the test's own");
-        let machines =
-            crate::reading::every_machine(&project(at.path())).expect("the project reads");
+        let project = crate::reading::resolution(&project(at.path())).expect("the project reads");
+        let machines = project.machines().expect("its machines read");
         let registry = Registry::new(vec![Box::new(Refusing("storage"))], |_| {
             atomos_modulekit::registry::Derived::new(1, false)
         })
         .expect("a registry");
-        let refused = met(&registry, &machines).expect_err("storage refused");
+        let refused = met(&registry, machines).expect_err("storage refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with("storage: working out the machine's modules")

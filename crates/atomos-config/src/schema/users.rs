@@ -31,7 +31,7 @@ use super::at;
 use crate::error::Error;
 
 /// One account.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct User {
     /// Login name.

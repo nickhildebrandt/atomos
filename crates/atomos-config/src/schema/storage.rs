@@ -22,7 +22,7 @@ use super::at;
 use crate::error::Error;
 
 /// A set of disks managed as one ZFS pool.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pool {
     /// Pool name. Becomes the ZFS pool's name, which `zpool import` finds it
@@ -294,7 +294,7 @@ impl Pool {
 
 /// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
 /// `path`.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
     /// The dataset's name inside the pool.

@@ -227,11 +227,13 @@ fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Er
 ///
 /// The machine is none a version is pushed to, or the file is not there or
 /// holds no P-384 public key.
-fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, Error> {
+fn pinned(
+    project: &reading::Resolution,
+    name: &str,
+) -> Result<atomos_cryptography::tls::Pin, Error> {
     use atomos_config::schema::vault::receiver_public_file;
-    let (config, _) = reading::assembled(project, name)?;
-    pushable(&config, name)?;
-    let file = crate::material::beside(project).join(receiver_public_file(name));
+    pushable(&project.machine(name)?.config, name)?;
+    let file = crate::material::beside(project.file()).join(receiver_public_file(name));
     let read = std::fs::read_to_string(&file).with_context(|| {
         format!(
             "reading {}, the public half of the key {} made for {name}'s receiver, which it is \
@@ -249,17 +251,20 @@ fn pinned(project: &Path, name: &str) -> Result<atomos_cryptography::tls::Pin, E
     })
 }
 
-/// The name of the owner whose key `key` is, among those the project at
-/// `project` admits with `full` (decision 0096), on a day it signs on.
+/// The name of the owner whose key `key` is, among those `project` admits
+/// with `full` (decision 0096), on a day it signs on.
 ///
 /// # Errors
 ///
 /// A key no owner of the project holds, or one past its days.
-fn signer(project: &Path, key: &PrivateKey) -> Result<String, Error> {
+fn signer(project: &reading::Resolution, key: &PrivateKey) -> Result<String, Error> {
     let public = key
         .public()
         .context("the public half of the administrator's key")?;
-    let owners = crate::admin::owners(project)?;
+    let owners = atomos_config::schema::administrators::owners(
+        project.display(),
+        &project.project().administrators,
+    );
     let administrator = owners
         .iter()
         .find(|administrator| administrator.key == public)
@@ -296,14 +301,12 @@ pub(crate) fn published(
     let reading::Place::Machine { project, name, .. } = asked.place else {
         anyhow::bail!("a version is published to a machine of a project: name the machine's file");
     };
-    let read = crate::admin::read(project)?;
-    let project_name = read.name.value.clone();
+    let project_name = project.project().name.value.clone();
     let administrator = signer(project, asked.key)?;
-    let (config, _) = reading::assembled(project, name)?;
-    pushable(&config, name)?;
+    pushable(&project.machine(name)?.config, name)?;
     // The admission register before every push (decision 0379 item 15):
     // nothing to a machine it locked, wiped or revoked.
-    crate::register::pushable(project, name)?;
+    crate::register::pushable(project.file(), name)?;
     let waiting = Waiting {
         link,
         patience: asked.patience,
@@ -359,7 +362,7 @@ pub(crate) fn published(
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
     let publishing = Publishing {
-        project,
+        project: project.file(),
         whose: (&project_name, name),
         administrator: &administrator,
         key: asked.key,
@@ -1121,7 +1124,8 @@ mod tests {
         /// What the project declares of `gw` now, as its build writes the
         /// lines into its record.
         fn declared(&self) -> String {
-            let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
+            let project = reading::resolution(&self.file()).expect("the project reads");
+            let config = &project.machine("gw").expect("assembled").config;
             config
                 .published
                 .as_ref()
@@ -1170,7 +1174,8 @@ mod tests {
                 &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
             )
             .expect("a signer");
-            let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
+            let project = reading::resolution(&self.file()).expect("the project reads");
+            let config = &project.machine("gw").expect("assembled").config;
             let declared = config.published.as_ref().expect("published").declaration();
             let declaration = declared.release_line();
             let uki = db
@@ -2165,9 +2170,9 @@ mod tests {
             let image = project.built("20240101T0000Z", "trixie", 1);
             let refused = project.published(&image, &machine).expect_err("refused");
             assert_eq!(atomos_error::said(refused.as_ref()), said);
-            let unaccepted = super::pinned(&project.at.join("atomos.project.yaml"), "gw")
-                .map(|_| ())
-                .expect_err("none");
+            let read = crate::reading::resolution(&project.at.join("atomos.project.yaml"))
+                .expect("the project reads");
+            let unaccepted = super::pinned(&read, "gw").map(|_| ()).expect_err("none");
             assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
             assert_eq!(machine.written(), []);
         }
@@ -2189,7 +2194,8 @@ mod tests {
         )
         .expect("the class");
         atomos_config::recommended::write(&project.at).expect("its choices written");
-        let refused = super::pinned(&file, "gw").map(|_| ()).expect_err("none");
+        let read = crate::reading::resolution(&file).expect("the project reads");
+        let refused = super::pinned(&read, "gw").map(|_| ()).expect_err("none");
         assert!(
             atomos_error::said(refused.as_ref())
                 .starts_with("gw is a class, whose devices would answer with one key between them"),
@@ -2204,8 +2210,9 @@ mod tests {
         let file = project.at.join("atomos.project.yaml");
         let keys = crate::material::beside(&file);
         let public = keys.join("receiver-gw.pem");
+        let read = crate::reading::resolution(&file).expect("the project reads");
         // Not made yet: said, with what makes it.
-        let unmade = super::pinned(&file, "gw").map(|_| ()).expect_err("unmade");
+        let unmade = super::pinned(&read, "gw").map(|_| ()).expect_err("unmade");
         assert!(
             atomos_error::said(unmade.as_ref()).starts_with(&format!(
                 "reading {}, the public half of the key {} made for gw's receiver, which it is \
@@ -2220,11 +2227,11 @@ mod tests {
         let (_, made) = atomos_cryptography::tls::Identity::generated().expect("a key");
         std::fs::write(&public, &made).expect("written");
         assert_eq!(
-            super::pinned(&file, "gw").expect("taken"),
+            super::pinned(&read, "gw").expect("taken"),
             atomos_cryptography::tls::Pin::read(&made).expect("a pin")
         );
         std::fs::write(&public, "ssh-ed25519 AAAAkey gw\n").expect("written");
-        let other = super::pinned(&file, "gw")
+        let other = super::pinned(&read, "gw")
             .map(|_| ())
             .expect_err("another kind");
         assert!(

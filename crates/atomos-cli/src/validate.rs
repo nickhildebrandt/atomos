@@ -102,6 +102,7 @@ pub(crate) fn every(
     // The project's workloads and entries, said of the project once, after
     // its machines: none of them is a machine's.
     let platform = project
+        .as_deref()
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();
