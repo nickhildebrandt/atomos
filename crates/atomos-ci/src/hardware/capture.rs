@@ -219,7 +219,7 @@ pub enum Unkept {
     },
     /// No directory is known for it.
     #[error("no place for the captures: name one with --archive")]
-    Homeless(#[source] atomos_syscall_process::xdg::Homeless),
+    Homeless(#[source] atomos_directories::Error),
     /// The archive could not be written.
     #[error("the capture could not be kept in {}", path.display())]
     Written {
@@ -418,8 +418,11 @@ fn directory(capture: &Capture) -> Result<PathBuf, Unkept> {
     if let Some(named) = &capture.archive {
         return Ok(named.clone());
     }
-    let state_home = atomos_syscall_process::xdg::state_home().map_err(Unkept::Homeless)?;
-    Ok(super::record::machine_state(&state_home, capture.remote.host()).join("captures"))
+    let directories = atomos_directories::Directories::of_this_process();
+    let state_home = directories
+        .base(atomos_directories::Base::State)
+        .map_err(Unkept::Homeless)?;
+    Ok(super::record::machine_state(state_home, capture.remote.host()).join("captures"))
 }
 
 /// `capture` made: its status.
@@ -627,9 +630,9 @@ mod tests {
             "the archive read is 3 bytes and its record says 4"
         );
         assert_eq!(
-            atomos_error::said(&Unkept::Homeless(atomos_syscall_process::xdg::Homeless {
-                base: atomos_syscall_process::xdg::Base::State
-            })),
+            atomos_error::said(&Unkept::Homeless(atomos_directories::Error::Homeless(
+                atomos_directories::Base::State
+            ))),
             "no place for the captures: name one with --archive: neither XDG_STATE_HOME nor HOME \
              names an absolute path"
         );

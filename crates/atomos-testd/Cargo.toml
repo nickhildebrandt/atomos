@@ -52,6 +52,9 @@ atomos-desktop-entry = { workspace = true }
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
 atomos-dhcp = { workspace = true }
+# The system's configuration and data directories a desktop's claims
+# search, by the one reader of a person's directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271): the world's resolvers and the provider's zone server.
 atomos-dns = { workspace = true }

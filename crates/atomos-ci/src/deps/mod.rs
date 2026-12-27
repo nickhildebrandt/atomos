@@ -319,7 +319,8 @@ fn exported(root: &Path, cargo: &Program) -> Result<Exported, Unexported> {
         return Err(Unexported::Configured(refused));
     }
     let release = pinned(&held).map_err(Unexported::Unpinned)?;
-    let within = crate::repository::scratch(atomos_syscall_process::xdg::cache_home())?;
+    let directories = atomos_directories::Directories::of_this_process();
+    let within = crate::repository::scratch(directories.base(atomos_directories::Base::Cache))?;
     Ok(Exported {
         files: crate::repository::export(root, EXPORTED, &within)?,
         cargo: cargo.clone().under_release(&release),

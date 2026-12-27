@@ -355,7 +355,7 @@ pub fn append(path: &Path, row: &Row) -> Result<(), std::io::Error> {
 
 /// Where what is kept of the machine `host` is: `atomos-ci/hardware/<host>`
 /// in the user's state directory `state_home`
-/// (`atomos_syscall_process::xdg::state_home`) -- the CI's own directory,
+/// (`atomos_directories::Directories::base`) -- the CI's own directory,
 /// where its histories are, never atomos's (`crate::history`).
 #[must_use]
 pub fn machine_state(state_home: &Path, host: &str) -> PathBuf {
@@ -658,13 +658,15 @@ mod tests {
     #[test]
     fn a_trend_is_kept_in_the_user_s_state_by_the_machine_s_name() {
         let of = |state: Option<&str>, home: Option<&str>| {
-            atomos_syscall_process::xdg::Base::State
-                .of(
-                    state.map(std::ffi::OsStr::new),
-                    home.map(std::ffi::OsStr::new),
-                )
+            let directories = atomos_directories::Directories::of(|variable| match variable {
+                atomos_directories::Variable::StateHome => state.map(std::ffi::OsString::from),
+                atomos_directories::Variable::Home => home.map(std::ffi::OsString::from),
+                _ => None,
+            });
+            directories
+                .base(atomos_directories::Base::State)
                 .ok()
-                .map(|state_home| trend(&state_home, "laptop"))
+                .map(|state_home| trend(state_home, "laptop"))
         };
         assert_eq!(
             of(Some("/state"), Some("/home/a")),

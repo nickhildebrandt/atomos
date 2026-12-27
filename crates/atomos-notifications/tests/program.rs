@@ -574,18 +574,28 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         String::from_utf8_lossy(&no_bus.stderr),
         "<3>DBUS_SESSION_BUS_ADDRESS names no session bus\n"
     );
-    let no_state = Run::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
-        .env_remove("XDG_STATE_HOME")
-        .env_remove("HOME")
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(!no_state.status.success(), "{no_state:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&no_state.stderr),
-        "<3>there is no place to keep the notifications: neither XDG_STATE_HOME nor HOME names \
-         an absolute path\n"
-    );
+    // No state directory: neither variable names an absolute path, unset
+    // or relative alike (the XDG Base Directory Specification).
+    for (state, home) in [(None, None), (Some("state"), Some("home"))] {
+        let mut run =
+            Run::new(PROGRAM).env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED);
+        run = match state {
+            Some(state) => run.env("XDG_STATE_HOME", state),
+            None => run.env_remove("XDG_STATE_HOME"),
+        };
+        run = match home {
+            Some(home) => run.env("HOME", home),
+            None => run.env_remove("HOME"),
+        };
+        let no_state = run
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(!no_state.status.success(), "{no_state:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&no_state.stderr),
+            "<3>there is no place to keep the notifications: neither XDG_STATE_HOME nor HOME names an absolute path\n"
+        );
+    }
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
     let gone = Run::new(PROGRAM)

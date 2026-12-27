@@ -26,6 +26,10 @@ atomos-dbus = { workspace = true }
 # The trash's record, written by the one writer of the freedesktop.org key
 # file (decision 0342).
 atomos-desktop-entry = { workspace = true }
+# The person's configuration, data and runtime directories and the system's
+# data directories, by the one reader of a person's directories (§5d rule
+# 28).
+atomos-directories = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
