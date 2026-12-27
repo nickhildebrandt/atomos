@@ -155,6 +155,7 @@ has.
 ## Its recipes alone
 
 Some steps build software from source in the build's sandbox, such as
+the firmware releases' manifest and every file it keeps by its hash,
 OpenZFS for the image's kernel and the XDP ingress program. These are the
 configuration's recipes. `atomos build --recipes-only` builds them into the
 build cache and nothing else. It is for a build machine whose cache is to
@@ -168,8 +169,9 @@ are the ones the lock list's state of Debian's archive gives, so the
 recipes it keeps are the ones the build asks for. It reads the lock list
 and never writes it. For each recipe it says whether it was **in
 the cache** or **built, and kept in the cache**, with the beginning of its
-key. A configuration none of whose steps builds from source says that it
-has no recipes, and runs nothing.
+key. A configuration none of whose steps builds from source -- a virtual
+machine's with no pool and no ingress program, whose kernel lays no
+firmware -- says that it has no recipes, and runs nothing.
 
 The steps run against key material made for the run and dropped at its
 end: a Secure Boot key, and any public key the project has not made yet,
