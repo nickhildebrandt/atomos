@@ -14,6 +14,7 @@ Window AtomosShellPanel [named]
             Group GtkGizmo
               Generic GtkBox
                 Img GtkImage
+                Img GtkImage
                 Generic GtkBox
                   Img GtkImage
         Generic GtkPopover
@@ -31,6 +32,14 @@ Window AtomosShellPanel [named]
                   Generic AtomosShellQuickMenuToggle
                     ToggleButton GtkToggleButton [named]
                       Presentation GtkImage
+                Group GtkRevealer
+                Generic GtkBox
+                  Button GtkButton [named]
+                    Presentation GtkImage
+                  Slider GtkScale [named]
+                    None GtkGizmo
+                      Generic GtkGizmo
+                      Generic GtkGizmo
                 Group GtkRevealer
                 Generic GtkBox
                   Presentation GtkImage

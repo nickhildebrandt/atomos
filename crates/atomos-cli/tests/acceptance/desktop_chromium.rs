@@ -3,6 +3,11 @@
 //! Chromium on the desktop: started as an app, it keeps that app's identity
 //! where it moves itself (R22.35, decision 0227 amended 2026-12-23).
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 
 use super::desktop::{as_ada, as_ada_until};

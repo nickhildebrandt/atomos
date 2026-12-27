@@ -2045,7 +2045,8 @@ mod tests {
              timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
              b\n    instances: one\n    file: machines/b.atomos.yaml\n  - name: gw\n    \
              instances: pair\nproprietary: true\nretention:\n  security_evidence: \
-             90d\nvariables:\n  - name: edition\n    value: one\n",
+             90d\nvariables:\n  - name: edition\n    value: one\norganisation: Example \
+             Studio\ntitle: Three machines\nlanguage: en\n",
         )
         .expect("written");
         std::fs::write(

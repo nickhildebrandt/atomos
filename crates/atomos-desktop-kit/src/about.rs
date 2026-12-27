@@ -194,7 +194,7 @@ mod tests {
         );
         // An app of no package beyond the toolkit, and an identifier the
         // table does not have: none.
-        assert_eq!(program::libraries("de.ts13.atomos.Clocks"), []);
+        assert_eq!(program::libraries("de.ts13.atomos.Weather"), []);
         assert_eq!(program::libraries("de.ts13.atomos.KitTest"), []);
     }
 
