@@ -2239,7 +2239,12 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `x-kde-passwordManagerHint`, or its client set it from a field
   `TextState::is_sensitive` names -- is never offered to it. Every
   atomos program that copies a secret from anything but such a field
-  offers `x-kde-passwordManagerHint` with the value `secret`.
+  offers `x-kde-passwordManagerHint` with the value `secret`. *Amended
+  2026-12-27 (the coordinator's ruling):* the clipboard history's surfaces
+  are excluded from every capture as the trusted surfaces are -- screen
+  sharing and pictures never show what somebody copied --, by a question
+  of its own asked of each role (`ShellRole::is_left_out_of_captures`);
+  the history is no trusted surface otherwise.
 - **R22.38** (DQ-23, Q-576; its §3 clause with M22.3) Shell components are
   separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
   60 s), then the built-in fallback and the emergency launcher; a UI
