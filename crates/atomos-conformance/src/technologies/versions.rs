@@ -44,9 +44,9 @@
 //! rule cannot tell the version of a form from an upstream version the
 //! program pins as a constant, so any fixed value is refused, and a
 //! version a format that is not ours pins (CycloneDX's, Debian's) is named
-//! by that format's row of the format table. Two versions are data and pass: one the program reads at
-//! run time from what the document describes -- a package's, the image's,
-//! an upstream release's -- and the program's own, which says what wrote
+//! by that format's row of the technology table. Two versions are data
+//! and pass: one the program reads at run time from what the document
+//! describes -- a package's, the image's, an upstream release's -- and the program's own, which says what wrote
 //! a document or answers a question (`env!("CARGO_PKG_VERSION")`, a path
 //! through `atomos_version`, a name the file imports from it or a constant
 //! of the file of that value, as CTRF's `tool.version` and Varlink's
@@ -63,7 +63,7 @@
 //!
 //! Formats that are somebody else's keep their own versions (§13a): each
 //! constant and member of one is an item of that format's row of the
-//! format table, [`TABLE`], its one owner's (C-FORMATS-1): the row's
+//! technology table, [`TABLE`], its one owner's (C-TECHNOLOGIES-1): the row's
 //! `versions:` names it as `<path> <item>` -- the item a constant's `NAME`,
 //! a member's `Type.field`, a `json!` document's `"member"`, or a member
 //! compared, `.field` -- beside the `standard:` that defines the format and
@@ -71,7 +71,7 @@
 //! so that the column is what the code holds and only shrinks; so is an
 //! item not of that form, a row of items without its standard -- whose
 //! items stand for nothing --, and a file the rule cannot read (fail
-//! closed). The table's form is C-FORMATS-1's and C-LISTS-1's to hold. A file that is a
+//! closed). The table's form is C-TECHNOLOGIES-1's and C-LISTS-1's to hold. A file that is a
 //! test's whole, `#![cfg(test)]`, is read as a test.
 //!
 //! What it cannot see, said: a value made at run time or by another macro;
@@ -111,7 +111,7 @@ const ID: &str = "C-FORMATS-3";
 const ITEM: &str = "`<path> <item>`, the item a constant's NAME, a member's Type.field, a json! \
                     document's \"member\" or a compared member's .field";
 
-/// What the rule reads: the crates' sources and the format table.
+/// What the rule reads: the crates' sources and the technology table.
 const PLACES: &[&str] = &["crates/", TABLE];
 
 /// The macros whose template's first placeholder writes a text's start.
@@ -154,7 +154,7 @@ const ANSWER: &str = "a format of ours names itself and carries no number before
                       CONTRIBUTING \u{a7}13a)";
 
 /// What every finding says a format that is not ours does instead.
-const FOREIGN: &str = "a format that is not ours names it in its row of ci/formats.tsv: \
+const FOREIGN: &str = "a format that is not ours names it in its row of ci/technologies.tsv: \
                        `versions:`, beside its `standard:`";
 
 /// The rule.
@@ -165,7 +165,7 @@ pub(crate) const RULE: Rule = Rule {
                 no member of a serde type or a json! document is given a version the program \
                 fixes, and no member naming a version is compared or matched with one or with the \
                 program's own version to decide whether a file is read -- but a format's that \
-                is not ours, an item of its row's versions: in ci/formats.tsv beside its \
+                is not ours, an item of its row's versions: in ci/technologies.tsv beside its \
                 standard:",
     // Positive (decision 0279): what a format's first line and a document's
     // members are, read from their constants and types, and the list of the
@@ -308,11 +308,13 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     TABLE,
-                    "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t\
-                     [foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n\
-                     OpenSSH keys\tatomos-a\treads\t-\tread_key\t\
+                    "# kind: data\n# columns:\ttechnology\towner\taccess\tlibraries\t\
+                     fuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t\
+                     [primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n\
+                     OpenSSH keys\tatomos-a\treads\t-\tread_key\treview: by hand\t\
                      versions: crates/atomos-a/src/lib.rs MAGIC\tthe key's magic\n\
-                     RFC 0's documents\tatomos-a\twrites\t-\t-\tstandard: RFC 0\t\
+                     RFC 0's documents\tatomos-a\twrites\t-\t-\treview: by hand\t\
+                     standard: RFC 0\t\
                      versions: crates/atomos-a/src/lib.rs HEADER,crates/atomos-a/src/gone.rs \
                      Bom.version,crates/atomos-a/src/lib.rs\tnot a magic any more\n",
                 ),
@@ -339,13 +341,16 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     TABLE,
-                    "# The formats.\n# kind: data\n# columns:\tformat\towner\taccess\t\
-                     libraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n\
-                     the ledger\tatomos-a\treads and writes\t-\tread_ledger\tours, no version\n\
-                     OpenSSH keys\tatomos-a\treads\t-\tread_key\tstandard: OpenSSH \
-                     PROTOCOL.key\tversions: crates/atomos-a/src/lib.rs KEY_MAGIC\tits private \
-                     key's magic\n\
-                     CycloneDX\tatomos-a\treads and writes\t-\tread_bill\tstandard: CycloneDX \
+                    "# The formats.\n# kind: data\n# columns:\ttechnology\towner\taccess\t\
+                     libraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t\
+                     [primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n\
+                     the ledger\tatomos-a\treads and writes\t-\tread_ledger\treview: by hand\t\
+                     ours, no version\n\
+                     OpenSSH keys\tatomos-a\treads\t-\tread_key\treview: by hand\tstandard: \
+                     OpenSSH PROTOCOL.key\tversions: crates/atomos-a/src/lib.rs KEY_MAGIC\tits \
+                     private key's magic\n\
+                     CycloneDX\tatomos-a\treads and writes\t-\tread_bill\treview: by hand\t\
+                     standard: CycloneDX \
                      1.7\tversions: crates/atomos-a/src/bill.rs Bill.version, \
                      crates/atomos-a/src/bill.rs Bill.spec_version,crates/atomos-a/src/lib.rs \
                      \"specVersion\",crates/atomos-a/src/lib.rs .spec_version\tthe bill's \
@@ -1453,11 +1458,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// The items the rows of the format table name in `versions:`, by their
+/// The items the rows of the technology table name in `versions:`, by their
 /// path and item with the row's line, and a finding at each row whose
 /// items stand for nothing: one not of [`ITEM`]'s form, or a row of items
 /// that names no `standard:`. The table's own form -- its declaration, a
-/// row's columns -- is C-FORMATS-1's and C-LISTS-1's to say; a table that
+/// row's columns -- is C-TECHNOLOGIES-1's and C-LISTS-1's to say; a table that
 /// is not there names no item.
 fn versioned(tree: &Tree) -> (BTreeMap<(String, String), usize>, Vec<Finding>) {
     let mut items = BTreeMap::new();
@@ -1889,7 +1894,7 @@ mod tests {
                  magic by its name, and its first line, \"atomos-ledger 1\", ends in a digit: a \
                  format of ours names itself and carries no number before 1.0 (Q-535, \
                  CONTRIBUTING \u{a7}13a) -- write the format's name alone; a format that is not \
-                 ours names it in its row of ci/formats.tsv: `versions:`, beside its \
+                 ours names it in its row of ci/technologies.tsv: `versions:`, beside its \
                  `standard:` (C-FORMATS-3, \u{a7}13a)"
             ]
         );
