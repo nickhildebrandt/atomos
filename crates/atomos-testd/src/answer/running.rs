@@ -10,6 +10,98 @@ use std::process::Command;
 use atomos_error::said;
 use atomos_test_world::patience::patience_of;
 
+/// The kernel's out-of-memory weight of every program the daemon starts:
+/// any process's (`oom_score_adj` 0 of proc(5)). The daemon's own unit is
+/// out of the killer's reach (`OOMScoreAdjust=-1000`), which a child
+/// inherits -- and a claim's shell, a probe or a breaker the daemon starts
+/// is to be killed for memory as any other process of the machine's would
+/// be (the flagship's breaking run of 2026-12-27, whose attack the killer
+/// answered by taking the daemon itself).
+pub(crate) const WEIGHT: i16 = 0;
+
+/// The daemon's subcommand that takes a weight and becomes the program
+/// after it ([`weighed_run`]).
+pub(crate) const WEIGHED: &str = "weighed";
+
+/// What the daemon starts its programs through: itself, as [`WEIGHED`] --
+/// told once, by the daemon's own run, before it starts any
+/// ([`weighing_by`]). A process never told, a test of the daemon's parts,
+/// starts its programs at its own weight.
+static WEIGHER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Every program from here on started through `itself` as [`WEIGHED`], at
+/// [`WEIGHT`].
+pub(crate) fn weighing_by(itself: std::path::PathBuf) {
+    // Told once, by the daemon's own run: there is no second teller.
+    let _ = WEIGHER.set(itself);
+}
+
+/// `program` with `arguments`, as the daemon starts it ([`weighed_by`]). An
+/// error, as a start would say it, where `program` is nowhere to be started
+/// -- a path that is no file, or a name no directory of `$PATH` holds -- so
+/// that a program not there is told apart from one that failed, though the
+/// program the daemon starts is first itself.
+fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error> {
+    let there = |path: &std::path::Path| path.is_file();
+    let found = if program.contains('/') {
+        there(std::path::Path::new(program))
+    } else {
+        std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|directory| there(&directory.join(program)))
+        })
+    };
+    if !found {
+        return Err(atomos_syscall_process::Errno::NOENT.into());
+    }
+    Ok(weighed_by(
+        WEIGHER.get().map(std::path::PathBuf::as_path),
+        program,
+        arguments,
+    ))
+}
+
+/// `program` with `arguments`, started through `weigher` as [`WEIGHED`] at
+/// [`WEIGHT`] -- or as it is, by a process told no weigher.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+)]
+fn weighed_by(weigher: Option<&std::path::Path>, program: &str, arguments: &[&str]) -> Command {
+    let mut command = match weigher {
+        Some(weigher) => {
+            let mut command = Command::new(weigher);
+            command.args([WEIGHED, &WEIGHT.to_string(), program]);
+            command
+        }
+        None => Command::new(program),
+    };
+    command.args(arguments);
+    command
+}
+
+/// [`WEIGHED`]: told a weight, a program and its arguments, the process
+/// takes the weight (proc(5)'s `oom_score_adj`) and becomes the program --
+/// its standard streams, its environment and its process the program's --
+/// or says why it could not. It never returns otherwise.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+)]
+pub(crate) fn weighed_run(arguments: &[String]) -> Result<std::convert::Infallible, String> {
+    use std::os::unix::process::CommandExt as _;
+
+    let [weight, program, rest @ ..] = arguments else {
+        return Err("told a weight and a program, then the program's arguments".to_owned());
+    };
+    let weight: i16 = weight
+        .parse()
+        .map_err(|_| format!("{weight} is no weight"))?;
+    std::fs::write("/proc/self/oom_score_adj", weight.to_string())
+        .map_err(|error| format!("the weight {weight} could not be taken: {}", said(&error)))?;
+    let error = Command::new(program).args(rest).exec();
+    Err(format!("{program} could not be run: {}", said(&error)))
+}
+
 /// What a command printed, and what it complained of beside it.
 ///
 /// Kept apart, because a claim about its answer is asked of what it printed:
@@ -111,18 +203,10 @@ pub(crate) fn talk_to(argv: &[&str]) -> Result<Running, String> {
 }
 
 /// `argv` started, its standard input, output and error each `pipe`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
-)]
 fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, String> {
     let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
-    Command::new(program)
-        .args(arguments)
-        .stdin(pipe())
-        .stdout(pipe())
-        .stderr(pipe())
-        .spawn()
+    weighed(program, arguments)
+        .and_then(|mut command| command.stdin(pipe()).stdout(pipe()).stderr(pipe()).spawn())
         .map(Running)
         .map_err(|error| format!("{program} could not be started: {}", said(&error)))
 }
@@ -163,10 +247,6 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
-)]
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
     use std::io::Read as _;
     use std::process::Stdio;
@@ -174,12 +254,14 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
     let (program, arguments) = argv
         .split_first()
         .ok_or("a command with no program in it")?;
-    let mut child = Command::new(program)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let mut child = weighed(program, arguments)
+        .and_then(|mut command| {
+            command
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        })
         .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
 
     // Read while it runs: a program that fills a pipe nobody empties waits
@@ -236,17 +318,73 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
 /// that `/etc/localtime` answers whatever zone this program was started in
 /// -- a `TZ` of the caller's was taken for the machine's, and the claim
 /// failed in a test run under another zone (the flake hunt, 2026-12-21).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
-)]
+/// Weighed as every program the daemon starts ([`weighed_by`]).
 pub(super) fn dated(zone: Option<&str>) -> Command {
     // Seconds are deliberately absent: the two runs are not simultaneous.
-    let mut date = Command::new("date");
-    date.arg("+%z %Z");
+    let mut date = weighed_by(
+        WEIGHER.get().map(std::path::PathBuf::as_path),
+        "date",
+        &["+%z %Z"],
+    );
     match zone {
         Some(zone) => date.env("TZ", zone),
         None => date.env_remove("TZ"),
     };
     date
+}
+
+#[cfg(test)]
+mod tests {
+    /// Requirement: the daemon starts every program through itself as
+    /// `weighed`, at [`super::WEIGHT`], its arguments after the program's
+    /// name -- the daemon out of the killer's reach, what it starts not
+    /// (the coordinator's mend of 2026-12-27); a process told no weigher
+    /// starts the program as it is. Technique: partition (a weigher, none).
+    /// Oracle: the command's own program and arguments, as `Command` keeps
+    /// them; what the subcommand does is the daemon's `tests/weighed.rs`.
+    #[test]
+    fn a_program_is_started_through_the_weigher_at_its_weight() {
+        let words = |command: &std::process::Command| {
+            std::iter::once(command.get_program())
+                .chain(command.get_args())
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        let weigher = std::path::Path::new("/usr/lib/atomos/atomos-testd");
+        assert_eq!(
+            words(&super::weighed_by(Some(weigher), "cat", &["-A", "a file"])),
+            [
+                "/usr/lib/atomos/atomos-testd",
+                "weighed",
+                "0",
+                "cat",
+                "-A",
+                "a file"
+            ]
+        );
+        assert_eq!(
+            words(&super::weighed_by(None, "cat", &["-A", "a file"])),
+            ["cat", "-A", "a file"]
+        );
+        assert_eq!(super::WEIGHT, 0, "every program at any process's weight");
+    }
+
+    /// Requirement: a program that is not there is still told apart from
+    /// one that failed, though the daemon starts each through itself.
+    /// Technique: partition (a path that is no file, a name on no
+    /// directory of `$PATH`). Oracle: the start's own error, as a spawn
+    /// says it.
+    #[test]
+    fn a_program_that_is_not_there_is_not_started() {
+        for program in ["/nonexistent/program", "atomos-no-such-program"] {
+            let Err(why) = super::start(&[program]) else {
+                panic!("{program} was started");
+            };
+            assert!(
+                why.starts_with(&format!("{program} could not be started: "))
+                    && why.ends_with("(os error 2)"),
+                "{why}"
+            );
+        }
+    }
 }

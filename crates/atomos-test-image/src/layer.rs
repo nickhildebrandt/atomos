@@ -341,6 +341,12 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
          # Apart from every unit of the machine's, as the test's own: what a\n\
          # claim about the machine's processes passes over.\n\
          Slice={TEST_SLICE}\n\
+         # Out of the out-of-memory killer's reach: the daemon that breaks\n\
+         # what bounds the machine's memory lives through the break and says\n\
+         # what it saw (the flagship's breaking run of 2026-12-27, whose\n\
+         # attack the killer answered by taking the daemon). Everything it\n\
+         # starts runs at any process's weight again (its `weighed`).\n\
+         OOMScoreAdjust=-1000\n\
          # On the console as well as in the journal: the harness reads a\n\
          # serial line and cannot log in to ask.\n\
          StandardOutput=journal+console\n\

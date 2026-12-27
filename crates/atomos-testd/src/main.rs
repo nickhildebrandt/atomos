@@ -143,6 +143,17 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // Everything the daemon starts runs at any process's weight, though the
+    // daemon itself is out of the out-of-memory killer's reach: started
+    // through itself, as `weighed` (the flagship's breaking run of
+    // 2026-12-27).
+    match probe::itself() {
+        Ok(itself) => answer::weighing_by(itself.into()),
+        Err(why) => {
+            println!("TESTD nothing {why}");
+            return ExitCode::FAILURE;
+        }
+    }
     let path = arguments
         .get(1)
         .cloned()
@@ -384,6 +395,13 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
+        // A program the daemon starts, at the weight it is given before it
+        // becomes the program: what the daemon starts through itself
+        // (`answer::weighing_by`).
+        Some(answer::WEIGHED) => exited(
+            answer::WEIGHED,
+            answer::weighed_run(rest).map(|never| match never {}),
+        ),
         Some("flood-syns") => probe::forged::flood_syns(
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
@@ -973,6 +991,7 @@ mod tests {
             "read-cost",
             "serve-scanners",
             "ask-scanner",
+            "weighed",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

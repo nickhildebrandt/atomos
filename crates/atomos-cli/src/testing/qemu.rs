@@ -891,6 +891,14 @@ impl Running {
                     self.serial.display()
                 );
             }
+            if let Some(ended) = daemon_ended(&said) {
+                bail!(
+                    "{}'s test daemon ended before {waiting_for}: {ended}{}\nall it said is in {}",
+                    self.name,
+                    said_last(&said, "it said last"),
+                    self.serial.display()
+                );
+            }
             if Instant::now() > deadline {
                 return Ok(Watched::Waited(said));
             }
@@ -1212,6 +1220,37 @@ fn ended(
 /// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
 /// more is said and QEMU, not asked to end, goes on running it.
 const HALTED: &str = "reboot: System halted";
+
+/// What systemd says on the console when the test's daemon ended other than
+/// as it ends a run: killed, or failed. A dead daemon answers nothing more,
+/// so a wait for it ends there, never at its patience (the flagship's
+/// breaking run of 2026-12-27 waited 30 minutes for a daemon the kernel had
+/// killed for memory).
+const DAEMON_FAILED: &str = "atomos-testd.service: Failed with result ";
+
+/// What the kernel says of each process it kills for memory, the whole
+/// machine's shortage (`Out of memory: Killed process`) or a group's
+/// (`Memory cgroup out of memory: Killed process`).
+const KILLED_FOR_MEMORY: &str = "of memory: Killed process ";
+
+/// Why the test's daemon ended, where it did ([`DAEMON_FAILED`]): systemd's
+/// line, and the kernel's last kill for memory before it, if any.
+fn daemon_ended(said: &str) -> Option<String> {
+    let at = said.rfind(DAEMON_FAILED)?;
+    let line = |at: usize| {
+        let start = said[..at].rfind('\n').map_or(0, |end| end + 1);
+        let end = said[at..].find('\n').map_or(said.len(), |end| at + end);
+        said[start..end].trim().to_owned()
+    };
+    let failed = line(at);
+    Some(match said[..at].rfind(KILLED_FOR_MEMORY) {
+        Some(killed) => format!(
+            "{failed}; the kernel's last kill for memory before it: {}",
+            line(killed)
+        ),
+        None => failed,
+    })
+}
 
 /// The last lines of something said, under a label, for an error; nothing if
 /// nothing was said.
@@ -2234,6 +2273,59 @@ pub(super) mod tests {
         );
         assert!(refused.contains("Permission denied"), "{refused}");
         drop(running);
+    }
+
+    /// Requirement: a wait on a machine whose test daemon was killed or
+    /// failed ends at once, naming systemd's line and the kernel's last kill
+    /// for memory before it -- never a wait of its whole patience on a
+    /// daemon that answers nothing more (the flagship's breaking run of
+    /// 2026-12-27). Technique: a stand-in machine's serial log, the lines
+    /// as the flagship's said them. Oracle: the error, and how long it took.
+    #[test]
+    fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-ended-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "[  960.2] Out of memory: Killed process 184737 (atomos-testd) total-vm:31272kB\n\
+             [  975.4] Out of memory: Killed process 1060 (atomos-testd) total-vm:164112kB\n\
+             [  975.6] systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.\n",
+        )
+        .expect("written");
+        let mut running = running_on_a_stand_in(at, serial);
+        let started = std::time::Instant::now();
+        let refused = running
+            .until(
+                "the summary of what it broke",
+                Timeout::Boot.duration(),
+                |said| said.contains("TESTD summary"),
+            )
+            .expect_err("a dead daemon answers nothing")
+            .to_string();
+        assert!(started.elapsed() < Timeout::Answer.duration(), "{refused}");
+        assert!(
+            refused.starts_with(
+                "gw's test daemon ended before the summary of what it broke: [  975.6] \
+                 systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
+                 last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
+                 (atomos-testd) total-vm:164112kB\n"
+            ),
+            "{refused}"
+        );
+        drop(running);
+        // A daemon that ended with no kill for memory says its own line alone.
+        assert_eq!(
+            super::daemon_ended(
+                "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n"
+            )
+            .as_deref(),
+            Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
+        );
+        assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n"), None);
     }
 
     #[test]

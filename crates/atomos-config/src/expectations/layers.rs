@@ -269,10 +269,16 @@ const PRELUDE_BEGINS: &str = "set -u; \
     ended_at_bound() { [ -n \"${ending:-}\" ] && read -t 0 -u \"$ending\"; }; ";
 
 /// [`prelude`]'s `attack`, its units ended [`ENDING`] seconds after their
-/// bound at the latest.
+/// bound at the latest. It begins by taking away what any attack before it
+/// left in `/tmp` and `/dev/shm`: a claim's `cleanup` does at its end, but a
+/// claim's shell the kernel killed runs none, and the files outlive their
+/// writers, holding the memory they took -- the next attack, the re-ask of
+/// a mended claim among them, would meet the machine short of it (the
+/// flagship's breaking run of 2026-12-27).
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; local release=/run/atomos-attack-release.$$; rm -f \
+        "attack() {{ ending \"$2\"; rm -f /tmp/atomos-attack-* /dev/shm/atomos-attack-*; local \
+         release=/run/atomos-attack-release.$$; rm -f \
          \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
          attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
          systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
