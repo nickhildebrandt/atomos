@@ -1681,6 +1681,15 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Flakes => crate::flakes::run(root, log, within),
         // The absolute budgets, on the machine the stage waits to be quiet.
         Work::Budgets => crate::budgets::run(root, log),
+        // The program built into cargo's own target directory, and run
+        // from there over every project.
+        Work::Canonical => crate::canonical::run(
+            root,
+            &Program::cargo(),
+            &crate::canonical::built(&target_directory(root)),
+            log,
+            &unset(),
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

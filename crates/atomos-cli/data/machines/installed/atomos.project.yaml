@@ -4,6 +4,10 @@
 
 name: box
 
+organisation: Example Bench
+title: The test bench of the fixture installed
+language: en
+
 sites:
   - name: lab
     timezone: UTC
@@ -13,14 +17,10 @@ networks:
   - name: lan
     internet: none
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: box
     instances: one
 
-organisation: Example Bench
-title: The test bench of the fixture installed
-language: en
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

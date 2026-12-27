@@ -95,6 +95,7 @@ generated from the API (M6.19) one mechanical step.
 | `scan` | no | Hold a bill of materials to the advisories |
 | `doctor` | no | Say every requirement of this host and its state (Q-318) |
 | `completion` | no | Write a shell's completion script |
+| `format` | yes | Write the project's files in their one canonical form (rulebook S-FORM-1) |
 
 | Noun | What it names | Decided by |
 | --- | --- | --- |
@@ -127,7 +128,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `reach`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `format`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `reach`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
 
 ## Verbs
 
