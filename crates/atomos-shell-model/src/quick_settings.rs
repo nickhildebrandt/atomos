@@ -861,7 +861,7 @@ impl Sound {
 #[cfg(test)]
 mod tests {
     use atomos_dbus::availability::ActionAvailability;
-    use atomos_dbus::errors::ACCESS_DENIED;
+    use atomos_dbus::specified::ACCESS_DENIED;
 
     use super::{
         Action, Answer, Device, Direction, Hindrance, Item, PowerMenu, Slider, Sound, Span, Stream,
@@ -997,7 +997,7 @@ mod tests {
             assert_eq!(Answer::of_error(unserved), Answer::Unserved, "{unserved}");
         }
         assert_eq!(
-            Answer::of_error(ACCESS_DENIED),
+            Answer::of_error(ACCESS_DENIED.word()),
             Answer::Hindered(Hindrance::Refused)
         );
         for unreached in [

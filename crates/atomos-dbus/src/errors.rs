@@ -16,32 +16,16 @@
 //! `UnknownInterface`, `UnknownObject`), it refuses the caller
 //! (`AccessDenied`), or it failed in a way of its own.
 
-use crate::connection::{NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN};
+use atomos_namespace::ReverseDomainName;
 
-/// The callee refuses the caller.
-pub const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-/// The connection is gone.
-pub const DISCONNECTED: &str = "org.freedesktop.DBus.Error.Disconnected";
-
-/// The call's time was spent (libdbus's word).
-pub const TIMEOUT: &str = "org.freedesktop.DBus.Error.Timeout";
-
-/// The call's time was spent (GDBus's word).
-pub const TIMED_OUT: &str = "org.freedesktop.DBus.Error.TimedOut";
-
-/// The callee serves no such method.
-pub const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
-
-/// The callee serves no such interface.
-pub const UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-
-/// The callee serves no such object.
-pub const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
+use crate::specified::{
+    ACCESS_DENIED, DISCONNECTED, NAME_HAS_NO_OWNER, NO_REPLY, SERVICE_UNKNOWN, TIMED_OUT, TIMEOUT,
+    UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
+};
 
 /// The errors by which the bus answers for a callee the call never
 /// reached, or that never answered.
-pub const UNDELIVERED: [&str; 6] = [
+pub const UNDELIVERED: [ReverseDomainName; 6] = [
     SERVICE_UNKNOWN,
     NAME_HAS_NO_OWNER,
     NO_REPLY,
@@ -51,7 +35,7 @@ pub const UNDELIVERED: [&str; 6] = [
 ];
 
 /// The errors by which a callee says it serves nothing of the call.
-pub const UNSERVED: [&str; 3] = [UNKNOWN_METHOD, UNKNOWN_INTERFACE, UNKNOWN_OBJECT];
+pub const UNSERVED: [ReverseDomainName; 3] = [UNKNOWN_METHOD, UNKNOWN_INTERFACE, UNKNOWN_OBJECT];
 
 /// Whose word an error a call was answered with is, and what it says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,11 +57,12 @@ impl Word {
     /// the bus or a callee answers carries, is no word.
     #[must_use]
     pub fn of(name: &str) -> Self {
-        if name.is_empty() || UNDELIVERED.contains(&name) {
+        let among = |names: &[ReverseDomainName]| names.iter().any(|known| known.word() == name);
+        if name.is_empty() || among(&UNDELIVERED) {
             Self::Undelivered
-        } else if UNSERVED.contains(&name) {
+        } else if among(&UNSERVED) {
             Self::Unserved
-        } else if name == ACCESS_DENIED {
+        } else if name == ACCESS_DENIED.word() {
             Self::Refused
         } else {
             Self::Failed
@@ -100,15 +85,17 @@ mod tests {
     //! Specification's error names and libdbus's and GDBus's words for a
     //! spent time.
 
+    use atomos_namespace::ReverseDomainName;
+
     use super::{UNDELIVERED, UNSERVED, Word};
 
     #[test]
     fn each_error_is_read_as_whose_word_it_is() {
-        for name in UNDELIVERED.into_iter().chain([""]) {
+        for name in UNDELIVERED.map(ReverseDomainName::word).into_iter().chain([""]) {
             assert_eq!(Word::of(name), Word::Undelivered, "{name}");
             assert!(!Word::of(name).callee_s(), "{name}");
         }
-        for name in UNSERVED {
+        for name in UNSERVED.map(ReverseDomainName::word) {
             assert_eq!(Word::of(name), Word::Unserved, "{name}");
             assert!(!Word::of(name).callee_s(), "{name}");
         }
@@ -128,7 +115,7 @@ mod tests {
         // Spelled out once more, from the Specification, so that a name
         // dropped from a list is seen.
         assert_eq!(
-            UNDELIVERED.map(|name| name.rsplit('.').next().unwrap_or_default()),
+            UNDELIVERED.map(|name| name.word().rsplit('.').next().unwrap_or_default()),
             [
                 "ServiceUnknown",
                 "NameHasNoOwner",

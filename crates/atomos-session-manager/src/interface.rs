@@ -486,7 +486,7 @@ pub fn refusal(call: &Message, text: &str) -> Result<Message, Error> {
 pub fn denied(call: &Message, text: &str) -> Result<Message, Error> {
     Ok(Message::error(
         call,
-        atomos_dbus::errors::ACCESS_DENIED,
+        atomos_dbus::specified::ACCESS_DENIED,
         text,
     )?)
 }
