@@ -404,6 +404,11 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // a secret's prompt that puts the terminal back on a signal
+        // (15-clisecrets, roadmap M3.45): a signal's disposition asked,
+        // and whether a mask held a signal before it was blocked.
+        "sigaction asked",
+        "sigismember",
     ];
 
     #[test]

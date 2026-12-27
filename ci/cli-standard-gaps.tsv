@@ -67,7 +67,6 @@ cli-gap-082	CLI-035 --leave-out	Q-501	until: 2027-01-31	row: M3.41	one long name
 cli-gap-083	CLI-035 --machine	Q-501	until: 2027-01-31	row: M3.41	`approve`'s, without the table's `-m`
 cli-gap-084	CLI-035 --mail	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-085	CLI-035 --output	Q-501	until: 2027-01-31	row: M3.41	`build`'s, its value named `<OUTPUT>` where the table has `<PATH>`
-cli-gap-088	CLI-035 --recovery-key-file	Q-501	until: 2027-01-31	row: M3.43	read by `admin add` and `approve`, written by `init`, `key create recovery`, `key rotate recovery` and `admin remove`: `--recovery-key-output` for the writing ones (15-clisecrets)
 cli-gap-089	CLI-035 --report	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
 cli-gap-090	CLI-035 --right	Q-501	until: 2027-01-31	row: M3.41	a list of strings parsed after clap, with two helps: one value parser over the catalogue of rights (26-clicontract)
 cli-gap-091	CLI-035 --sector-size	Q-501	until: 2027-01-31	row: M3.41	one long name defined on each command with a help of its own: one shared definition (`flatten`)
