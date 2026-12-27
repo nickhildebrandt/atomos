@@ -17,12 +17,12 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 
 use atomos_ci::release::provenance::Statement;
-use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
-use atomos_syscall_process::process::Pid;
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
+use atomos_syscall_process::process::{Pid, ended_by};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -848,9 +848,9 @@ fn named(pid: &str) -> OwnedFd {
 
 /// Whether the process `process` names ([`named`]) ended by `deadline`: it
 /// is gone, or dead and not yet reaped, as its pidfd turns readable
-/// (`atomos_syscall::process::pidfd_ended_by`).
+/// (`atomos_syscall_process::process::ended_by`).
 fn process_ended(process: &OwnedFd, deadline: std::time::Instant) -> bool {
-    pidfd_ended_by(process, deadline)
+    ended_by(process.as_fd(), deadline)
         .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error)))
 }
 

@@ -44,14 +44,23 @@
 # kind: data
 # columns:	kind	item	owners	resolves	why
 
-# A test starts a program through atomos_testkit::run::command, the one way:
-# it gives the program both D-Bus buses at the testkit's closed address, or
-# the buses the testkit gave the test, never the machine's (CONTRIBUTING.md
-# §7). std's Command::new passes the test's environment on, the shell's buses
-# among them. A product's own way to start a program -- the CI's driver, the
-# engine's sandbox, the tester's machine, the in-image daemon -- is a granted
-# exception of §15 and says why in an `expect`, where it is the one (§3).
-method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+# A program is started by atomos's one runner (decision 0200, "Supervision,
+# in one module"; roadmap M0.294): its module alone makes a command, so that
+# every program started has the same group, ending and declared environment.
+# std's Command::new passes the caller's environment on, the shell's buses
+# among them.
+method	std::process::Command::new	crates/atomos-syscall-process/src/supervision/mod.rs	everywhere	a program is started by atomos's one runner, atomos_syscall_process::supervision, which alone makes a command (decision 0200, roadmap M0.294); a test starts one through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7)
+
+# Who may start a program through the runner: a test through
+# atomos_testkit::run::command, the one way -- it gives the program both
+# D-Bus buses at the testkit's closed address, or the buses the testkit gave
+# the test, never the machine's (CONTRIBUTING.md §7) -- and a product's own
+# way to start a program -- the CI's driver, the engine's sandbox and its
+# variables' commands, the tester's machine, the in-image daemon -- a granted
+# exception of §15 that says why in an `expect`, where it is the one (§3);
+# and the runner's own tests.
+method	atomos_syscall_process::supervision::Program::new	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-syscall-process/src/supervision/tests.rs,crates/atomos-syscall-process/tests/own.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs	where-depended	a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)
+
 # A program run to its end has an end of its own (CONTRIBUTING.md §5d rule
 # 35): a test's through atomos_testkit::run's Command, whose `output` and
 # `status` wait within a Timeout category of the program's own time and end
@@ -59,15 +68,15 @@ method	std::process::Command::new	crates/atomos-ci/src/process.rs,crates/atomos-
 # standard library's own wait without an end, and a program that hangs held
 # its test until the stage's deadline. A product's one way to start a
 # program waits as its own rule says and names why in an `expect`.
-method	std::process::Command::output	crates/atomos-testd/src/answer/running.rs	everywhere	a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect
+method	std::process::Command::output	-	everywhere	a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect
 method	std::process::Command::status	-	everywhere	a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect
 method	std::process::Child::wait_with_output	crates/atomos-engine/src/sandbox/mod.rs	everywhere	a program run to its end is waited for within a bound: a test's through atomos_testkit::run::Command or run::finished (CONTRIBUTING.md §5d rule 35); a product's one way to start a program says why in an expect
 # A program a test started itself is waited for by run::finished or
 # run::ended, within a Timeout category, killed at it: the standard
 # library's Child::wait waits for ever, and try_wait in a loop is a wait
 # a test bounds by the clock (§5d rules 35 and 45).
-method	std::process::Child::wait	crates/atomos-ci/src/process.rs,crates/atomos-ci/src/reaper.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/handoff.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
-method	std::process::Child::try_wait	crates/atomos-ci/src/process.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/variables.rs,crates/atomos-testd/src/answer/running.rs,crates/atomos-testkit/src/qemu/mod.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
+method	std::process::Child::wait	crates/atomos-ci/src/process.rs,crates/atomos-ci/src/reaper.rs,crates/atomos-cli/src/testing/qemu/mod.rs,crates/atomos-engine/src/sandbox/handoff.rs,crates/atomos-engine/src/sandbox/mod.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
+method	std::process::Child::try_wait	crates/atomos-testkit/src/qemu/mod.rs,crates/atomos-testkit/src/run/mod.rs	everywhere	a program a test started is waited for within a bound, by atomos_testkit::run::finished or run::ended, which kill it there (CONTRIBUTING.md §5d rule 35); a product's own wait for its child says why in an expect
 # §3: everything atomos does, it does inside its own binary. The C library's
 # ways to start a program or to become one -- a shell's `system` and
 # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

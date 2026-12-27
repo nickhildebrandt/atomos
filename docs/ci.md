@@ -183,13 +183,17 @@ that would be a second build of everything. One job always runs, so one
 larger than the machine runs alone.
 
 **Supervision.** Every program the CI starts is started by one module,
-`atomos_ci::process` (CONTRIBUTING §15.15): in a process group of its own,
+`atomos_ci::process` (CONTRIBUTING §15.15), which names the CI's policy over
+atomos's one runner, `atomos_syscall_process::supervision` -- the runner the
+test kit, the engine and the test daemon start their programs through too
+(decision 0200's amendment of 2026-12-26): in a process group of its own,
 standard input closed, `LC_ALL=C.UTF-8` and `TZ=UTC` over the caller's
 locale, without the variables `cargo run` set for the driver and its
 `LD_LIBRARY_PATH`, mask `022`, its output to its job's log, and a deadline
-after which its group is sent TERM and then KILL. A program's end is learnt
-before it is reaped, so that its group is signalled while its ID is still
-its own. A signal to the driver ends every job's group -- and ends at once
+after which its group is sent TERM and then KILL. A program's end is heard
+on its pidfd, and learnt before it is reaped, so that its group is signalled
+while its ID is still its own; what is left of the group of a program that
+was ended is ended as it is reaped. A signal to the driver ends every job's group -- and ends at once
 whatever the driver waits for before its first job, the sweep or the hold.
 
 **Every job has a deadline.** It is drawn as the job starts, by the CI's

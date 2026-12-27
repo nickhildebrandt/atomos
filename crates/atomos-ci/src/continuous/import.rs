@@ -55,6 +55,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::supervision;
 use jiff::Timestamp;
 use jiff::civil::Date;
 
@@ -67,7 +68,6 @@ use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
 use super::tables::survivors::{self, Survivor};
 use super::tables::{self, field};
-use crate::process;
 
 /// How far before a fuzzing job's last good campaign the targets it ran
 /// are counted: a day.
@@ -197,7 +197,7 @@ pub enum Error {
     },
     /// A program that could not be run.
     #[error("a program could not be run")]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A program that failed.
     #[error("{said} failed: {why}")]
     Failed {

@@ -65,10 +65,10 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Outcome, Output};
+use atomos_syscall_process::supervision::{self, Said};
 
 use self::record::{Measure, Record, Row, Unit, Verdict};
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
-use crate::process::{self, Said};
 
 /// What `cargo xtask hardware help` says.
 pub const USAGE: &str = "\
@@ -677,7 +677,7 @@ pub enum Fault {
     },
     /// A program could not be started, or ran past its time.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// The claim's unit did not end within its time.
     #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
     Overdue {
@@ -788,7 +788,7 @@ fn step(
 const fn lost(fault: &Fault) -> bool {
     matches!(
         fault,
-        Fault::Unreachable { .. } | Fault::Program(process::Error::Overran { .. })
+        Fault::Unreachable { .. } | Fault::Program(supervision::Error::Overran { .. })
     )
 }
 

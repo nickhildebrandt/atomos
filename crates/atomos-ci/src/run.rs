@@ -12,7 +12,7 @@
 //! driver's own program as a job of its own (`cargo xtask job <id>`,
 //! [`crate::task`]), so that every job can be ended, and every job's
 //! processor time is the kernel's account of it when it is reaped
-//! ([`crate::process::Started::processor`]): what its processes spent of
+//! ([`atomos_syscall_process::supervision::Started::processor`]): what its processes spent of
 //! the processor, never the clock's, which counts every wait on a loaded
 //! machine (CONTRIBUTING §5d rule 45). Work on a thread of the driver could
 //! be neither. So is the judging of a test job's tests, which starts as the
@@ -24,7 +24,7 @@
 //! starts by the one rule of [`crate::deadline`] -- from its stage's own
 //! runs on the machine, in the run's tier -- and held at every look: past
 //! it, a program's group is asked to end (`SIGTERM`) and ended (`SIGKILL`)
-//! ten seconds later ([`crate::process::Started::hold_to`]). The job
+//! ten seconds later ([`atomos_syscall_process::supervision::Started::hold_to`]). The job
 //! failed, named with its deadline, what that was drawn from, how long it
 //! ran and its log ([`Overrun`]), and the run ends the rest as on any
 //! failure. A deadline is part of what a running job is, in the run's
@@ -52,13 +52,14 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
+use atomos_syscall_process::supervision::{Exit, Started};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
 use crate::kept_cases;
 use crate::model::Stage;
 use crate::plan::{Job, Plan, Work};
-use crate::process::{Exit, Program, Started};
+use crate::process::Program;
 use crate::verdict::program::Judgement;
 
 /// How often the run looks at its jobs.
@@ -194,7 +195,7 @@ pub struct Done {
     /// When it started and how long it took; none where it never started.
     pub ran: Option<(SystemTime, Duration)>,
     /// What it spent of the processor, its own and that of every process
-    /// of it that was waited for ([`crate::process::Started::processor`]);
+    /// of it that was waited for ([`atomos_syscall_process::supervision::Started::processor`]);
     /// none where it never started.
     pub processor: Option<Duration>,
 }
@@ -1079,6 +1080,7 @@ mod tests {
 
     use atomos_conformance::Set;
     use atomos_output::Output;
+    use atomos_syscall_process::supervision::Exit;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1089,7 +1091,7 @@ mod tests {
     use crate::deadline::{Basis, Deadline};
     use crate::model::Stage;
     use crate::plan::{Job, Need, Work};
-    use crate::process::{Exit, Program};
+    use crate::process::Program;
 
     /// Verifies: REQ-CI-371. Technique: partition. Oracle: specification.
     #[test]

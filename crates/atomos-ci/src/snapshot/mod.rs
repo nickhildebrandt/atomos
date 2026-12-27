@@ -48,11 +48,12 @@ use std::time::Duration;
 
 use atomos_intake::version::Version;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::supervision;
 use jiff::{SignedDuration, Timestamp};
 
 use self::adopted::Given;
 use crate::model::Stage;
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// How long a refreshed copy is current.
 pub const LIFETIME: SignedDuration = SignedDuration::from_hours(24);
@@ -541,7 +542,7 @@ pub enum Error {
         what: &'static str,
         /// Why.
         #[source]
-        source: process::Error,
+        source: supervision::Error,
     },
     /// The program that fetches it failed.
     #[error("{what} could not be fetched: {said}")]

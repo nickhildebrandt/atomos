@@ -13,11 +13,14 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::supervision;
+
 use super::{
-    Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, NO_STATE, Overrun, Run,
-    SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended, ended_with_its_group,
-    ended_within, finished, from_words, orphanless, pinned, pinned_orphanless, reaped, reaped_by,
-    runnable, stat_field, stopped, test_started, waited_for_a_processor,
+    Account, Accounting, Answer, Bound, Counts, Error, Following, Given, Heard, Kept, NO_STATE,
+    Overrun, Run, SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended,
+    ended_with_its_group, ended_within, finished, from_words, orphanless, pinned,
+    pinned_orphanless, reaped, reaped_by, runnable, said, started, stat_field, stopped,
+    test_started, waited_for_a_processor,
 };
 use crate::bus;
 use crate::timeout::Timeout;
@@ -482,7 +485,7 @@ fn in_a_run_s_control_groups_a_program_runs_only_once_it_is_in_its_test_s_builds
         .args(["-c", "cat \"$0\"; echo $$"])
         .args([builds.join("cgroup.procs")]);
     assert_eq!(
-        run.following().ran,
+        run.ran(),
         format!(
             "/bin/sh -c cat \"$0\"; echo $$ {}",
             builds.join("cgroup.procs").display()
@@ -570,20 +573,27 @@ fn a_child_left_holding_the_output_is_killed_at_the_deadline() {
 }
 
 #[test]
-fn a_run_whose_output_or_end_cannot_be_read_is_not_followed() {
-    // What a pipe's reader or the waiter would tell where the kernel
-    // refused it, told first: the run is given up, its group killed.
+fn a_program_whose_output_or_end_cannot_be_read_is_not_followed() {
+    // Requirement: a command run to its end (Command::output, finished) is
+    // given up where the kernel refused a read of its pipe or its wait.
+    // Technique: fault injection -- what a pipe's reader or the waiter would
+    // tell, told first. Oracle: the module's words, its group killed.
     for told in [
         Heard::Closed(Err(std::io::Error::other("the pipe is unreadable"))),
         Heard::Ended(Err(std::io::Error::other("the program is unwaitable"))),
     ] {
-        let run = shell("exit 0");
-        let following = run.following();
+        let mut shell = command("/bin/sh");
+        shell.args(["-c", "exit 0"]);
+        let following = Following {
+            ran: said(&shell.inner, 0),
+            within: Timeout::Answer,
+        };
         let (to, heard) = std::sync::mpsc::channel();
         to.send(told).expect("told");
-        let (child, open, answering) = run.started(&to).expect("started");
+        let (child, open) =
+            started(&mut shell.inner, None, false, Given::default(), false, &to).expect("started");
         let error = following
-            .followed(child, (open, answering), &heard)
+            .followed(child, (open, None), &heard)
             .expect_err("not followed");
         let said = atomos_error::said(&error);
         assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
@@ -593,6 +603,48 @@ fn a_run_whose_output_or_end_cannot_be_read_is_not_followed() {
             "{said}"
         );
     }
+}
+
+#[test]
+fn a_run_the_runner_gave_up_on_is_said_by_why() {
+    // Requirement: a run is an error of its own kind for each way the
+    // runner gave it up. Technique: partition over the runner's errors.
+    // Oracle: the module's words -- a deadline is a time-out with how it
+    // overran, anything else that kept it from its end is not followed.
+    let overrun = Overrun {
+        wall: Timeout::Answer.duration(),
+        queued: Duration::ZERO,
+        threads: 1,
+        accounting: super::Accounting::default(),
+    };
+    let unwaited = supervision::Error::Wait {
+        program: "sh".to_owned(),
+        source: std::io::Error::other("the program is unwaitable"),
+    };
+    let error = Error::of(unwaited, "sh".to_owned(), Timeout::Answer, None);
+    let said = atomos_error::said(&error);
+    assert!(matches!(error, Error::NotFollowed { .. }), "{said}");
+    assert!(
+        said.starts_with("`sh` could not be followed to its end") && said.contains("is unwaitable"),
+        "{said}"
+    );
+    let past = supervision::Error::Overran {
+        program: "sh".to_owned(),
+        within: Timeout::Answer.duration(),
+        said: b"out\nerr\n".to_vec(),
+    };
+    assert!(matches!(
+        Error::of(past, "sh".to_owned(), Timeout::Answer, Some(overrun)),
+        Error::TimedOut { said, .. } if said == "out\nerr\n"
+    ));
+    let unstarted = supervision::Error::Start {
+        program: "sh".to_owned(),
+        source: std::io::Error::other("not there"),
+    };
+    assert!(matches!(
+        Error::of(unstarted, "sh".to_owned(), Timeout::Answer, None),
+        Error::NotStarted { .. }
+    ));
 }
 
 #[test]

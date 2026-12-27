@@ -78,6 +78,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_output::{Output, Summary};
+use atomos_syscall_process::supervision;
 
 use crate::process::{self, Program};
 use scenario::{Lock, Rounds, Scenario, Start};
@@ -401,7 +402,7 @@ pub enum Error {
     },
     /// A program could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// The directory asked for holds something already.
     #[error("{} holds something already: the bench writes into a directory of its own", .0.display())]
     Occupied(PathBuf),
@@ -1169,14 +1170,17 @@ fn ran(
     let before = host::now().ok_or(Error::Unaccounted)?;
     let began = Instant::now();
     let mut started = program.start(&log, None)?;
-    let finished = started.finished(deadline, None);
+    let finished = started.finished(
+        &mut atomos_syscall_process::supervision::Deadline::within(deadline),
+        None,
+    );
     let took = began.elapsed();
     let after = host::now().ok_or(Error::Unaccounted)?;
     let own = started.account().and_then(host::own_of);
     // A run past its deadline is its version's failure; anything else
     // that kept it from running, the bench's.
     let exit = match finished {
-        Err(error @ process::Error::Overran { .. }) => Err(atomos_error::said(&error)),
+        Err(error @ supervision::Error::Overran { .. }) => Err(atomos_error::said(&error)),
         other => Ok(other?),
     };
     // Its own account, read before it was reaped: what it took of the
@@ -1225,9 +1229,9 @@ fn ran(
 /// status says the claims (docs/cli.md `atomos test`), which are the effect
 /// stage's to judge. Known by its timeline: its test's route whole, and no
 /// step of it failed.
-fn completed(scenario: &Scenario, exit: process::Exit, timed: &[timeline::Timed]) -> bool {
+fn completed(scenario: &Scenario, exit: supervision::Exit, timed: &[timeline::Timed]) -> bool {
     scenario.tests()
-        && exit == process::Exit::Code(1)
+        && exit == supervision::Exit::Code(1)
         && timed
             .iter()
             .any(|event| event.phase == "route" && event.name.starts_with("Test "))
@@ -2387,7 +2391,7 @@ mod tests {
         // kind, the test's route and a failed step. Oracle: `atomos
         // test`'s exit status 1 for claims that did not hold (docs/cli.md),
         // and the timeline's outcomes.
-        use crate::process::Exit;
+        use atomos_syscall_process::supervision::Exit;
         let event = |phase: &str, name: &str, outcome: Option<&str>| super::timeline::Timed {
             route: "Test kiosk01.efi".to_owned(),
             name: name.to_owned(),

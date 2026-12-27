@@ -41,6 +41,18 @@ impl Timespec {
         }
     }
 
+    /// The length it is, where it is one: [`Errno::INVAL`] -- what the
+    /// kernel answers a wait given it -- for a negative one, or
+    /// nanoseconds past a second.
+    pub(crate) fn duration(&self) -> Result<Duration, Errno> {
+        let seconds = u64::try_from(self.tv_sec).map_err(|_| Errno::INVAL)?;
+        let nanoseconds = u32::try_from(self.tv_nsec)
+            .ok()
+            .filter(|nanoseconds| *nanoseconds < 1_000_000_000)
+            .ok_or(Errno::INVAL)?;
+        Ok(Duration::new(seconds, nanoseconds))
+    }
+
     /// The value the C library wrote.
     const fn of(raw: libc::timespec) -> Self {
         Self {

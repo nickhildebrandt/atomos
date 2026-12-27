@@ -1,42 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one place the workspace's own tasks start a program: CONTRIBUTING
-//! §15.15, granted by the owner on 2026-12-20 (decision 0200).
+//! The CI's driver's own naming of the one runner
+//! (`atomos_syscall_process::supervision`; decision 0200, "Supervision, in
+//! one module"; roadmap M0.294): every program the workspace's own tasks
+//! start is started there, the way every program of atomos is, and this
+//! module names the CI's policy over it (CONTRIBUTING §15.15, granted by the
+//! owner on 2026-12-20).
 //!
 //! §3 forbids starting a program, and the CI's driver cannot do its work
 //! without starting cargo, Git and the tools of the stages. So it does it
-//! here and nowhere else -- Clippy refuses `std::process::Command::new` in
-//! every crate by its resolved path, and `ci/owners.tsv` grants this file
-//! alone of the four crates to lift the refusal (CONTRIBUTING §7a rule 17)
-//! -- and always the same way:
+//! here and nowhere else of its crates -- Clippy refuses the runner's
+//! `Program::new` and `std::process::Command::new` in every crate by their
+//! resolved paths, and `ci/owners.tsv` grants this file alone of the four
+//! crates to lift the refusal (CONTRIBUTING §7a rule 17) -- and always with
+//! the same policy:
 //!
-//! - **a fixed environment**: the caller's, but its locale `C.UTF-8` and
-//!   its time zone UTC whatever the person's are, so that no check reads
-//!   text under another locale than the one it was written for (defect D3
-//!   of the CI research) and no time is said in another zone, and without
-//!   what `cargo run` set for the driver alone -- its package's variables
-//!   and its libraries' path; the run's mask of permissions is `022`
-//!   ([`fixed_mask`]); and of the caller's variables of the project's own
-//!   only the inputs [`crate::inputs`] names, so that no switch of the
-//!   caller's makes a job write what it judges -- every program but the two
-//!   of the driver's own that read them whole
+//! - **a fixed environment** (the runner's `Environment::Fixed`): the
+//!   caller's, but its locale `C.UTF-8` and its time zone UTC whatever the
+//!   person's are, and without what `cargo run` set for the driver alone;
+//!   without the reaper the driver reports to ([`REAPER`]); the run's mask
+//!   of permissions `022` ([`fixed_mask`]); and of the caller's variables of
+//!   the project's own only the inputs [`crate::inputs`] names, so that no
+//!   switch of the caller's makes a job write what it judges -- every
+//!   program but the two of the driver's own that read them whole
 //!   ([`Program::with_the_caller_s_variables`]);
-//! - **a process group of its own**, its standard input closed, so that a
-//!   job and everything it starts is ended as one ([`Started::end`]), and
-//!   nothing waits for a person;
-//! - **a deadline**: past it the group is asked to end (`SIGTERM`), and
-//!   ended (`SIGKILL`) a [`GRACE`] later -- held without waiting
-//!   ([`Started::hold_to`]), at every look of the run that supervises its
-//!   jobs side by side, and by a wait for one program alone
-//!   ([`Started::wait`]); a job's from its stage's own runs
-//!   ([`crate::deadline`]), a program the driver runs for itself from what
-//!   it is for -- and on a signal the driver noted, which ends a wait at
-//!   once ([`Waited::Interrupted`]), and where the job that started it is
-//!   asked to end ([`Program::until`], [`Waited::Stopped`]);
-//! - **an end learnt without reaping** (`waitid(2)` with `WNOWAIT`): until
-//!   the driver reaps a program, its ID -- its group's -- is no other
-//!   process's, so that what signals its group after it ended reaches its
-//!   group and nothing else;
+//! - **the runner's supervision**: a process group of its own, its
+//!   standard input closed, its end heard on its pidfd, a deadline -- a
+//!   job's from its stage's own runs ([`crate::deadline`]), a program the
+//!   driver runs for itself from what it is for -- past which the group is
+//!   asked to end and ended a [`GRACE`](supervision::GRACE) later; a
+//!   signal the driver noted, which ends a wait at once
+//!   ([`Waited::Interrupted`](supervision::Waited::Interrupted)); and the
+//!   job's [`Stop`], set where the job that started the program is asked
+//!   to end ([`Program::until`],
+//!   [`Waited::Stopped`](supervision::Waited::Stopped));
 //! - a program the driver hands its terminal to -- the manual's task --
 //!   stays in the driver's group, so that `Ctrl-C` reaches it as it reaches
 //!   the driver ([`Program::run_in_place`]);
@@ -48,90 +45,21 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::Read as _;
-use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::os::unix::process::CommandExt as _;
+use std::path::Path;
+use std::process::Child;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use atomos_syscall_process::process::{
-    Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, wait4, waitid,
+use atomos_syscall_process::supervision::{
+    self, Bound, Environment, Error, Exit, RELAYED, Said, Started, Stop, Streams,
 };
-
-/// The environment every program is started in, over the caller's.
-pub const FIXED: [(&str, &str); 2] = [("LC_ALL", "C.UTF-8"), ("TZ", "UTC")];
-
-/// The variables of the caller's locale, which [`FIXED`] replaces.
-const LOCALE: &[&str] = &[
-    "LANG",
-    "LANGUAGE",
-    "LC_ADDRESS",
-    "LC_COLLATE",
-    "LC_CTYPE",
-    "LC_IDENTIFICATION",
-    "LC_MEASUREMENT",
-    "LC_MESSAGES",
-    "LC_MONETARY",
-    "LC_NAME",
-    "LC_NUMERIC",
-    "LC_PAPER",
-    "LC_TELEPHONE",
-    "LC_TIME",
-];
-
-/// The variables `cargo run` sets for the driver, of the package that
-/// holds it, which no program of the run is to read as its own: under them
-/// cargo-machete takes itself for a package's program, and its arguments
-/// for paths -- and the path cargo's own libraries are found on,
-/// `LD_LIBRARY_PATH`, under which a job's programs would load what the
-/// driver's build left rather than the machine's. `CARGO`, the cargo that
-/// runs, is kept. And the driver's own: the reaper it reports to
-/// ([`REAPER`]), which a driver a job starts must not take for its own.
-const RUNNER: &[&str] = &[
-    "CARGO_BIN_NAME",
-    "CARGO_CRATE_NAME",
-    "CARGO_PRIMARY_PACKAGE",
-    "LD_LIBRARY_PATH",
-    REAPER,
-];
 
 /// The variable the reaper of a run starts its driver with: the reaper's
 /// own ID, which the driver checks is its parent's ([`crate::reaper`]).
 pub const REAPER: &str = "ATOMOS_CI_REAPER";
 
-/// The beginnings of the names of the other variables of [`RUNNER`]'s kind.
-const RUNNER_PREFIXES: &[&str] = &["CARGO_PKG_", "CARGO_MANIFEST_"];
-
-/// Whether `name` is a variable `cargo run` set for the driver.
-fn of_the_runner(name: &OsStr) -> bool {
-    let name = name.to_string_lossy();
-    RUNNER.contains(&name.as_ref())
-        || RUNNER_PREFIXES
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
-}
-
-/// How long a group asked to end has before it is ended.
-pub const GRACE: Duration = Duration::from_secs(10);
-
-/// How long a group asked to end on a signal this process noted has before
-/// it is ended: less than the run's [`crate::run::ENDING`], the time a job
-/// asked to end has before the run ends it, so that a job of the driver's
-/// own ends what it runs before it is ended itself -- what it runs is a
-/// group of its own, which the run's end of the job's group never reaches.
-pub const RELAYED: Duration = Duration::from_millis(500);
-
 const _: () = assert!(RELAYED.as_millis() < crate::run::ENDING.as_millis());
-
-/// How often a wait looks whether a program ended, at most.
-const LOOK: Duration = Duration::from_millis(20);
-
-/// How soon a wait looks again first: the pause doubles from it to
-/// [`LOOK`], so that a program of a few milliseconds -- a fuzz target on
-/// one input, 965 of them one after another -- is waited for about as long
-/// as it runs, not [`LOOK`] each.
-const FIRST_LOOK: Duration = Duration::from_millis(1);
 
 /// The mask of permissions every program of the run starts with: `022`, a
 /// file the run makes readable by all and written by its owner, whatever
@@ -140,149 +68,31 @@ pub fn fixed_mask() {
     let _ = atomos_syscall_process::process::umask(0o022);
 }
 
-/// A program to start, and how.
+/// A program to start, and how: the runner's, under the CI's policy.
 #[derive(Debug, Clone)]
 pub struct Program {
-    file: OsString,
-    arguments: Vec<OsString>,
-    directory: Option<PathBuf>,
-    set: Vec<(OsString, OsString)>,
-    removed: Vec<OsString>,
-    input: Option<Vec<u8>>,
-    stop: Option<Arc<AtomicBool>>,
+    /// The runner's program, in the fixed environment unless it is given
+    /// one whole ([`Program::environment`]).
+    runner: supervision::Program,
+    /// The job's stop, which ends it.
+    stop: Option<Arc<Stop>>,
+    /// Whether it is handed the caller's variables of the project's own
+    /// whole.
     callers: bool,
-    /// The whole environment it is started with, where it is given one: no
-    /// variable of the caller's, and none fixed ([`Program::environment`]).
-    exactly: Option<Vec<(OsString, OsString)>>,
-}
-
-/// Why a program could not be started or waited for.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be started.
-    #[error("{program} could not be started")]
-    Start {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It could not be waited for, or what it said could not be read.
-    #[error("{program} could not be waited for")]
-    Wait {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It ran past its deadline and was ended.
-    #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
-    Overran {
-        /// The program, with its arguments.
-        program: String,
-        /// The deadline.
-        within: Duration,
-    },
-    /// The driver was asked to end while it ran, and ended it.
-    #[error("{program} was ended, as the driver was asked to end by signal {signal}")]
-    Interrupted {
-        /// The program, with its arguments.
-        program: String,
-        /// The signal's number.
-        signal: i32,
-    },
-    /// The job that started it was asked to end while it ran, and ended it.
-    #[error("{program} was ended, as the job that started it was asked to end")]
-    Stopped {
-        /// The program, with its arguments.
-        program: String,
-    },
-}
-
-impl Error {
-    /// The error of a wait for `program`, the program and its arguments,
-    /// that the kernel refused.
-    fn unwaited(program: String) -> impl FnOnce(std::io::Error) -> Self {
-        move |source| Self::Wait { program, source }
-    }
-}
-
-/// How a wait for a program ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Waited {
-    /// It ended, so.
-    Exited(Exit),
-    /// It ran past its deadline, and was ended.
-    Overran,
-    /// The driver noted this signal while it ran, and ended it.
-    Interrupted(i32),
-    /// The job that started it was asked to end while it ran, and ended
-    /// it.
-    Stopped,
-}
-
-/// How a program ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Exit {
-    /// With this status.
-    Code(i32),
-    /// Ended by this signal.
-    Signal(i32),
-}
-
-impl Exit {
-    /// How a program the standard library waited for ended.
-    pub(crate) fn of(status: std::process::ExitStatus) -> Self {
-        status.code().map_or_else(
-            || Self::Signal(status.signal().unwrap_or_default()),
-            Self::Code,
-        )
-    }
-
-    /// Whether it ended well: with status 0.
-    #[must_use]
-    pub fn success(self) -> bool {
-        self == Self::Code(0)
-    }
-
-    /// The status a shell would report for it: its own, or 128 and the
-    /// signal's number.
-    #[must_use]
-    pub fn status(self) -> i32 {
-        match self {
-            Self::Code(code) => code,
-            Self::Signal(signal) => 128 + signal,
-        }
-    }
-}
-
-/// What a program said, and how it ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Said {
-    /// How it ended.
-    pub exit: Exit,
-    /// Its standard output.
-    pub output: Vec<u8>,
-    /// Its standard error.
-    pub errors: Vec<u8>,
 }
 
 impl Program {
     /// `program`, to be started with no arguments in the caller's directory.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's one way to start a program (§15.15): each job's environment is the driver's, both buses closed (atomos_ci::task)"
+    )]
     pub fn new(program: impl AsRef<OsStr>) -> Self {
         Self {
-            file: program.as_ref().to_owned(),
-            arguments: Vec::new(),
-            directory: None,
-            set: Vec::new(),
-            removed: Vec::new(),
-            input: None,
+            runner: supervision::Program::new(program, Environment::Fixed),
             stop: None,
             callers: false,
-            exactly: None,
         }
     }
 
@@ -310,23 +120,23 @@ impl Program {
     /// driver's own is asked to end while the program runs: on another
     /// job's failure, which sends the driver no signal.
     #[must_use]
-    pub fn until(mut self, stop: Arc<AtomicBool>) -> Self {
+    pub fn until(mut self, stop: Arc<Stop>) -> Self {
         self.stop = Some(stop);
         self
     }
 
-    /// What [`Program::output`] hands it on its standard input, which is
-    /// closed otherwise.
+    /// What [`Program::output`] and [`Program::start`] hand it on its
+    /// standard input, which is closed otherwise.
     #[must_use]
     pub fn input(mut self, bytes: impl Into<Vec<u8>>) -> Self {
-        self.input = Some(bytes.into());
+        self.runner = self.runner.input(bytes);
         self
     }
 
     /// An argument more.
     #[must_use]
     pub fn arg(mut self, argument: impl AsRef<OsStr>) -> Self {
-        self.arguments.push(argument.as_ref().to_owned());
+        self.runner = self.runner.arg(argument);
         self
     }
 
@@ -337,26 +147,21 @@ impl Program {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        self.arguments.extend(
-            arguments
-                .into_iter()
-                .map(|argument| argument.as_ref().to_owned()),
-        );
+        self.runner = self.runner.args(arguments);
         self
     }
 
     /// Started in `directory`.
     #[must_use]
     pub fn current_dir(mut self, directory: impl AsRef<Path>) -> Self {
-        self.directory = Some(directory.as_ref().to_owned());
+        self.runner = self.runner.current_dir(directory);
         self
     }
 
     /// A variable set, over the caller's and the fixed ones.
     #[must_use]
     pub fn env(mut self, name: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Self {
-        self.set
-            .push((name.as_ref().to_owned(), value.as_ref().to_owned()));
+        self.runner = self.runner.env(name, value);
         self
     }
 
@@ -375,12 +180,13 @@ impl Program {
     /// A variable of the caller's not handed on.
     #[must_use]
     pub fn env_remove(mut self, name: impl AsRef<OsStr>) -> Self {
-        self.removed.push(name.as_ref().to_owned());
+        self.runner = self.runner.env_remove(name);
         self
     }
 
-    /// Started with `environment` and nothing else: neither the caller's
-    /// variables nor the fixed ones -- a test program as cargo starts it,
+    /// Started with `environment` -- and what is named over it
+    /// ([`Program::env`], [`Program::env_remove`]) -- and nothing else:
+    /// neither the caller's variables nor the fixed ones -- a test program as cargo starts it,
     /// in the environment cargo handed it (decision 0144), which the
     /// program's own tests read as they would under cargo.
     #[must_use]
@@ -390,61 +196,30 @@ impl Program {
         K: AsRef<OsStr>,
         V: AsRef<OsStr>,
     {
-        self.exactly = Some(
-            environment
-                .into_iter()
-                .map(|(name, value)| (name.as_ref().to_owned(), value.as_ref().to_owned()))
-                .collect(),
-        );
+        self.runner = self.runner.with_environment(Environment::only(environment));
         self
     }
 
     /// The program and its arguments, as a person would type them.
     #[must_use]
     pub fn said(&self) -> String {
-        std::iter::once(&self.file)
-            .chain(&self.arguments)
-            .map(|word| word.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join(" ")
+        self.runner.said()
     }
 
-    /// The command, its environment fixed.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the CI's one way to start a program (§15.15): each job's environment is the driver's, both buses closed (atomos_ci::task)"
-    )]
-    fn command(&self) -> Command {
-        let mut command = Command::new(&self.file);
-        command.args(&self.arguments);
-        if let Some(directory) = &self.directory {
-            command.current_dir(directory);
+    /// The runner's program under the CI's policy: in the fixed
+    /// environment, without the reaper's variable and -- unless it is handed
+    /// them whole -- the caller's variables of the project's own the inputs
+    /// do not name. What its caller set ([`Program::env`]) is set still.
+    fn supervised(&self) -> supervision::Program {
+        if *self.runner.environment() != Environment::Fixed {
+            return self.runner.clone();
         }
-        if let Some(exactly) = &self.exactly {
-            command
-                .env_clear()
-                .envs(exactly.iter().map(|(name, value)| (name, value)));
-            return command;
-        }
-        for name in LOCALE
-            .iter()
-            .map(OsStr::new)
-            .chain(self.removed.iter().map(OsString::as_os_str))
-        {
-            command.env_remove(name);
-        }
-        for (name, _) in std::env::vars_os().filter(|(name, _)| {
-            of_the_runner(name) || (!self.callers && crate::inputs::withheld(name))
-        }) {
-            command.env_remove(name);
-        }
-        for (name, value) in FIXED {
-            command.env(name, value);
-        }
-        for (name, value) in &self.set {
-            command.env(name, value);
-        }
-        command
+        std::env::vars_os()
+            .map(|(name, _)| name)
+            .filter(|name| !self.callers && crate::inputs::withheld(name))
+            .chain([OsString::from(REAPER)])
+            .filter(|name| !self.runner.names_variable(name))
+            .fold(self.runner.clone(), supervision::Program::env_remove)
     }
 
     /// Started in a group of its own, its standard input closed after what
@@ -464,89 +239,28 @@ impl Program {
             program: self.said(),
             source,
         };
-        let mut command = self.command();
-        command
-            .stdin(if self.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(log.try_clone().map_err(started)?)
-            .stderr(log.try_clone().map_err(started)?)
-            .process_group(0);
-        if let Some(jobserver) = jobserver {
-            jobserver.configure_make(&mut command);
-        }
-        let mut child = command.spawn().map_err(started)?;
-        // Written on a thread of its own, which ends once the program has
-        // read it or has ended: a program that reads late never holds the
-        // caller, which waits for it.
-        if let Some((mut stdin, bytes)) = child.stdin.take().zip(self.input.clone()) {
-            std::thread::spawn(move || {
-                use std::io::Write as _;
-                // A program that stops reading early says why itself.
-                let _ = stdin.write_all(&bytes);
-            });
-        }
-        Ok(Started::new(self.said(), child))
+        self.supervised()
+            .start(
+                Streams::Into(log.try_clone().map_err(started)?),
+                |command| {
+                    if let Some(jobserver) = jobserver {
+                        jobserver.configure_make(command);
+                    }
+                },
+            )
+            .map_err(started)
     }
 
     /// Run to its end, in a group of its own, its standard input closed
     /// after what [`Program::input`] gave it, what it says kept -- and ended
-    /// at `within`.
+    /// at `within`, or once its job's stop is set ([`Program::until`]).
     ///
     /// # Errors
     ///
     /// Where it could not be started or waited for, or overran.
     pub fn output(&self, within: Duration) -> Result<Said, Error> {
-        let mut command = self.command();
-        command
-            .stdin(if self.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .process_group(0);
-        let mut child = self.spawned(&mut command)?;
-        // Written on a thread of its own, while what it says is read: a
-        // program that answers as it reads never waits for either.
-        let writer = child
-            .stdin
-            .take()
-            .zip(self.input.clone())
-            .map(|(mut stdin, bytes)| {
-                std::thread::spawn(move || {
-                    use std::io::Write as _;
-                    // A program that stops reading early says why itself.
-                    let _ = stdin.write_all(&bytes);
-                })
-            });
-        // Both streams read as they come, so that a program that says much
-        // on one never waits for the other to be read.
-        let mut output = child.stdout.take().map(drained);
-        let mut errors = child.stderr.take().map(drained);
-        let mut started = Started::new(self.said(), child);
-        let finished = started.finished(within, self.stop.as_deref());
-        if let Some(writer) = writer {
-            let _ = writer.join();
-        }
-        let exit = finished?;
-        // Each stream read to its end on its thread; one that panicked
-        // read nothing.
-        let take = |reader: &mut Option<std::thread::JoinHandle<std::io::Result<Vec<u8>>>>| {
-            reader
-                .take()
-                .map(|reader| reader.join().unwrap_or_else(|_| Ok(Vec::new())))
-                .transpose()
-                .map(Option::unwrap_or_default)
-        };
-        Ok(Said {
-            exit,
-            output: take(&mut output).map_err(Error::unwaited(self.said()))?,
-            errors: take(&mut errors).map_err(Error::unwaited(self.said()))?,
-        })
+        self.supervised()
+            .output(Bound::Within(within), self.stop.as_deref())
     }
 
     /// Run to its end in the driver's own group, its standard streams the
@@ -562,10 +276,10 @@ impl Program {
     )]
     pub fn run_in_place(&self) -> Result<Exit, Error> {
         let mut child = self.start_in_place()?;
-        child
-            .wait()
-            .map(Exit::of)
-            .map_err(Error::unwaited(self.said()))
+        child.wait().map(Exit::of).map_err(|source| Error::Wait {
+            program: self.said(),
+            source,
+        })
     }
 
     /// Started in the caller's own group, its standard streams the
@@ -578,7 +292,7 @@ impl Program {
     ///
     /// [`Error::Start`] where it could not be started.
     pub fn start_in_place(&self) -> Result<Child, Error> {
-        self.spawned(&mut self.command())
+        self.spawned(&mut self.supervised().command())
     }
 
     /// Started as the leader of a process group of its own, its standard
@@ -591,7 +305,7 @@ impl Program {
     ///
     /// [`Error::Start`] where it could not be started.
     pub fn start_leading_a_group(&self) -> Result<Child, Error> {
-        self.spawned(self.command().process_group(0))
+        self.spawned(self.supervised().command().process_group(0))
     }
 
     /// This process turned into the program (`execve(2)`), its standard
@@ -601,347 +315,16 @@ impl Program {
     /// Returns only where the kernel refused, with what it said.
     #[must_use]
     pub fn replace_this_process(&self) -> std::io::Error {
-        self.command().exec()
+        self.supervised().command().exec()
     }
 
     /// `command`, this program's, started: [`Error::Start`] where it could
     /// not be.
-    fn spawned(&self, command: &mut Command) -> Result<Child, Error> {
+    fn spawned(&self, command: &mut std::process::Command) -> Result<Child, Error> {
         command.spawn().map_err(|source| Error::Start {
             program: self.said(),
             source,
         })
-    }
-}
-
-/// A stream read to its end on a thread of its own.
-fn drained(
-    mut stream: impl std::io::Read + Send + 'static,
-) -> std::thread::JoinHandle<Result<Vec<u8>, std::io::Error>> {
-    std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        stream.read_to_end(&mut bytes).map(|_| bytes)
-    })
-}
-
-/// A program started in a group of its own. Dropped before it was reaped
-/// -- the driver gave up on it, on an error of its own --, its group is
-/// ended and it is reaped: nothing the driver started outlives the value
-/// that holds it, a reaper or none.
-#[derive(Debug)]
-pub struct Started {
-    said: String,
-    child: Child,
-    /// Its group: its own ID, as it leads it.
-    group: Option<Pid>,
-    began: Instant,
-    /// Whether it has ended, as a wait that did not reap it learnt.
-    exited: bool,
-    /// Whether it was reaped: its ID, and its group's, then no longer its
-    /// own to signal.
-    reaped: bool,
-    /// Whether the driver asked it to end, or ended it, before it had.
-    asked: bool,
-    /// When its group was asked to end as it ran past its deadline.
-    overran: Option<Instant>,
-    /// The kernel's account of it as it ended: its `/proc/<pid>/stat`,
-    /// read before it was reaped.
-    account: Option<String>,
-    /// What it spent of the processor, once reaped.
-    processor: Option<Duration>,
-}
-
-impl Drop for Started {
-    fn drop(&mut self) {
-        if !self.reaped {
-            self.kill();
-            let _ = self.waited();
-        }
-    }
-}
-
-impl Started {
-    /// `child`, started as `said` says, in a group of its own.
-    fn new(said: String, child: Child) -> Self {
-        Self {
-            said,
-            group: Pid::from_child(child.id()),
-            child,
-            began: Instant::now(),
-            exited: false,
-            reaped: false,
-            asked: false,
-            overran: None,
-            account: None,
-            processor: None,
-        }
-    }
-
-    /// Whether it has ended, learnt without reaping it (`waitid(2)` with
-    /// `WNOWAIT`): until [`Started::waited`] reaps it, its ID is no other
-    /// process's, and its group is still the one to signal.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered the wait with.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
-    pub fn ended(&mut self) -> Result<bool, std::io::Error> {
-        if !self.exited {
-            self.exited = match self.group {
-                Some(pid) => waitid(
-                    WaitId::Pid(pid),
-                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG,
-                )?
-                .is_some(),
-                // No ID a process has: the standard library's own wait.
-                None => self.child.try_wait()?.is_some(),
-            };
-        }
-        Ok(self.exited)
-    }
-
-    /// How it ended, waited for and reaped (`wait4(2)`): at once where
-    /// [`Started::ended`] said it had. What it spent of the processor is
-    /// [`Started::processor`] from then on.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered the wait with.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
-    pub fn waited(&mut self) -> Result<Exit, std::io::Error> {
-        // Its account, while it is still there to read: an ended process
-        // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
-        // time of its own and of every child it waited for (proc(5)).
-        self.account = self.group.and_then(|pid| {
-            std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok()
-        });
-        let exit = match self.group {
-            Some(pid) => {
-                let reaped = wait4(pid)?;
-                self.processor = Some(reaped.processor.total());
-                Exit::of(std::process::ExitStatus::from_raw(reaped.status))
-            }
-            // No ID a process has: the standard library's own wait, which
-            // says nothing of the processor.
-            None => self.child.wait().map(Exit::of)?,
-        };
-        self.exited = true;
-        self.reaped = true;
-        Ok(exit)
-    }
-
-    /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
-    /// read before it was reaped -- where it was: the processor time of it
-    /// and of its own children alone, whatever else the caller waits for.
-    #[must_use]
-    pub fn account(&self) -> Option<&str> {
-        self.account.as_deref()
-    }
-
-    /// What it, and every descendant it waited for, spent of the
-    /// processor, as the kernel counted it when the driver reaped it
-    /// ([`atomos_syscall_process::process::ProcessorTime`]): none before
-    /// [`Started::waited`]. Its work, never the clock's, which counts every
-    /// wait for a processor on a loaded machine (CONTRIBUTING §5d rule 45).
-    #[must_use]
-    pub fn processor(&self) -> Option<Duration> {
-        self.processor
-    }
-
-    /// Whether the driver asked it to end, or ended it, before it had: an
-    /// end of the driver's, not of its own.
-    #[must_use]
-    pub fn asked(&self) -> bool {
-        self.asked
-    }
-
-    /// Whether it ran past its deadline, and its group was asked to end
-    /// for it ([`Started::hold_to`]).
-    #[must_use]
-    pub fn overran(&self) -> bool {
-        self.overran.is_some()
-    }
-
-    /// When its group was asked to end as it ran past its deadline: none
-    /// where it did not.
-    #[must_use]
-    pub fn overran_at(&self) -> Option<Instant> {
-        self.overran
-    }
-
-    /// Held to its deadline, `within` of its start, without waiting: once
-    /// past it, its group is asked to end (`SIGTERM`), and ended
-    /// (`SIGKILL`) a [`GRACE`] later where it has not ended by then. One
-    /// that ended, or that the driver asked to end before its deadline --
-    /// on a signal, or on another job's failure -- is left to that. Its
-    /// supervisor calls it at every look; [`Started::overran`] says whether
-    /// it ran past its deadline.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered the wait with.
-    pub fn hold_to(&mut self, within: Duration) -> Result<(), std::io::Error> {
-        match self.overran {
-            None => {
-                if !self.asked && self.began.elapsed() >= within && !self.ended()? {
-                    self.end();
-                    self.overran = Some(Instant::now());
-                }
-            }
-            Some(asked) => {
-                if asked.elapsed() >= GRACE && !self.ended()? {
-                    self.kill();
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Its group asked to end, `SIGTERM` to every process in it.
-    pub fn end(&mut self) {
-        self.signal(Signal::TERM);
-    }
-
-    /// Its group ended at once, `SIGKILL` to every process in it.
-    pub fn kill(&mut self) {
-        self.signal(Signal::KILL);
-    }
-
-    fn signal(&mut self, signal: Signal) {
-        if self.reaped {
-            // Its ID may be another process's by now.
-            return;
-        }
-        self.asked |= !self.exited;
-        if let Some(group) = self.group {
-            // A group that is gone already has nothing left to end.
-            let _ = kill_process_group(group, signal);
-        }
-    }
-
-    /// Waited for, to its end, held to its deadline `within` of its start
-    /// ([`Started::hold_to`]), until this process notes a signal -- then its
-    /// group is asked to end, and ended a [`RELAYED`] later -- or until
-    /// `stop` is set -- then a [`GRACE`] later -- and said so.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered a wait with.
-    pub fn wait(
-        &mut self,
-        within: Duration,
-        stop: Option<&AtomicBool>,
-    ) -> Result<Waited, std::io::Error> {
-        let mut pause = FIRST_LOOK;
-        loop {
-            if self.ended()? {
-                if self.overran() {
-                    // What it started may outlive it in its group: ended
-                    // too, before it is reaped and its group's ID is free.
-                    self.kill();
-                    self.waited()?;
-                    return Ok(Waited::Overran);
-                }
-                return self.waited().map(Waited::Exited);
-            }
-            if let Some(signal) = noted_signal() {
-                self.stop_within(RELAYED)?;
-                return Ok(Waited::Interrupted(signal.as_raw()));
-            }
-            if stop.is_some_and(|stop| stop.load(Ordering::SeqCst)) {
-                self.stop()?;
-                return Ok(Waited::Stopped);
-            }
-            self.hold_to(within)?;
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the program's end, a noted signal and the deadline; the event \
-                          would be the program's pidfd and a signal descriptor, waited on together \
-                          until the deadline"
-            )]
-            std::thread::sleep(pause);
-            pause = (pause * 2).min(LOOK);
-        }
-    }
-
-    /// Waited for as [`Started::wait`] waits, until `within` or until
-    /// `stop` is set: how it exited.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered a wait with; that it ran past `within`, that
-    /// the driver noted a signal, or that `stop` was set, and it was ended.
-    pub fn finished(&mut self, within: Duration, stop: Option<&AtomicBool>) -> Result<Exit, Error> {
-        let program = self.said.clone();
-        match self
-            .wait(within, stop)
-            .map_err(Error::unwaited(program.clone()))?
-        {
-            Waited::Exited(exit) => Ok(exit),
-            Waited::Overran => Err(Error::Overran { program, within }),
-            Waited::Stopped => Err(Error::Stopped { program }),
-            Waited::Interrupted(signal) => Err(Error::Interrupted { program, signal }),
-        }
-    }
-
-    /// Its group asked to end, and ended a [`GRACE`] later where it has
-    /// not; reaped.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered a wait with.
-    pub fn stop(&mut self) -> Result<Exit, std::io::Error> {
-        self.stop_within(GRACE)
-    }
-
-    /// Its group asked to end, and ended `grace` later where it has not;
-    /// reaped.
-    fn stop_within(&mut self, grace: Duration) -> Result<Exit, std::io::Error> {
-        self.end();
-        let asked = Instant::now();
-        loop {
-            if self.ended()? {
-                // What it started may outlive it in its group: ended too,
-                // before it is reaped and its group's ID is free.
-                self.kill();
-                return self.waited();
-            }
-            if asked.elapsed() >= grace {
-                self.kill();
-                return self.waited();
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the program's end within the grace; the event would be its \
-                          pidfd, waited on until the grace is over"
-            )]
-            std::thread::sleep(LOOK);
-        }
-    }
-
-    /// The program and its arguments, as a person would type them.
-    #[must_use]
-    pub fn said(&self) -> &str {
-        &self.said
-    }
-
-    /// How long it has run.
-    #[must_use]
-    pub fn elapsed(&self) -> Duration {
-        self.began.elapsed()
-    }
-
-    /// Its ID, which leads its group, until it is reaped: none where it is
-    /// reaped already, or where the kernel named no ID a process has.
-    #[must_use]
-    pub fn id(&self) -> Option<Pid> {
-        self.group.filter(|_| !self.reaped)
     }
 }
 
@@ -962,17 +345,13 @@ pub fn grown(path: &Path, offset: u64) -> Result<(Vec<u8>, u64), std::io::Error>
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
-    use std::time::{Duration, Instant};
+    use std::sync::Arc;
+    use std::time::Duration;
 
-    use atomos_syscall::fs::inotify::WatchFlags;
-    use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
-    use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
-    use atomos_testkit::processes::{descendants, ended_within};
+    use atomos_syscall_process::supervision::{Deadline, Error, Exit, GRACE, Stop, Waited};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown};
+    use super::{Program, fixed_mask, grown};
 
     /// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
     #[test]
@@ -1044,10 +423,10 @@ mod tests {
             .start(&log, None)
             .expect("started");
         assert_eq!(started.account(), None, "nothing to read before it ends");
-        let pid = started.child.id();
+        let pid = started.id().expect("running").as_raw_nonzero();
         assert_eq!(
             started
-                .finished(Timeout::Start.duration(), None)
+                .finished(&mut Deadline::within(Timeout::Start.duration()), None)
                 .expect("ended"),
             Exit::Code(0)
         );
@@ -1098,7 +477,7 @@ mod tests {
             .expect("started");
         assert_eq!(
             started
-                .finished(Timeout::Start.duration(), None)
+                .finished(&mut Deadline::within(Timeout::Start.duration()), None)
                 .expect("ended"),
             Exit::Code(0)
         );
@@ -1107,7 +486,7 @@ mod tests {
             .start(&log, None)
             .expect("started");
         assert_eq!(
-            deaf.finished(Timeout::Start.duration(), None)
+            deaf.finished(&mut Deadline::within(Timeout::Start.duration()), None)
                 .expect("ended"),
             Exit::Code(0)
         );
@@ -1149,7 +528,7 @@ mod tests {
             format!("/bin/sh -c {hang} ran past its deadline of 0 s and was ended")
         );
         assert!(
-            started.elapsed() < super::GRACE,
+            started.elapsed() < GRACE,
             "ended at once, not after the grace"
         );
     }
@@ -1163,248 +542,6 @@ mod tests {
             std::io::BufReader::new(reading),
             std::fs::File::from(std::os::fd::OwnedFd::from(writing)),
         )
-    }
-
-    /// Verifies: REQ-CI-12. Technique: state-transition. Oracle: specification (its end by
-    /// SIGKILL, no sooner than the grace).
-    #[test]
-    fn a_program_deaf_to_the_end_is_ended_after_the_grace() {
-        use std::io::BufRead as _;
-        let (mut said, log) = piped();
-        let mut started = Program::new("/bin/sh")
-            .args(["-c", "trap '' TERM; echo ready; sleep 600"])
-            .start(&log, None)
-            .expect("started");
-        drop(log);
-        // Deaf from the line it says once its trap is set.
-        let mut line = String::new();
-        said.read_line(&mut line).expect("read");
-        assert_eq!(line, "ready\n");
-        assert!(!started.ended().expect("looked"));
-        assert!(!started.asked());
-        let exit = started.stop().expect("stopped");
-        assert!(started.asked(), "ended by the driver, before its own end");
-        assert_eq!(exit, Exit::Signal(9));
-        assert_eq!(exit.status(), 137);
-        assert!(started.elapsed() >= super::GRACE);
-        assert!(started.said().starts_with("/bin/sh -c trap"));
-    }
-
-    /// `script` started by `/bin/sh` with its output in a log of the
-    /// test's own, once it said `ready`: the program, and the log's
-    /// directory, removed when it is dropped. The log is read as it grows,
-    /// each growth once, as inotify says it was written (`IN_MODIFY`).
-    fn ready(script: &str) -> (Started, tempfile::TempDir) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let path = directory.path().join("log");
-        let log = std::fs::File::create(&path).expect("made");
-        let started = Program::new("/bin/sh")
-            .args(["-c", script])
-            .start(&log, None)
-            .expect("started");
-        let mut said = Vec::new();
-        let mut offset = 0;
-        let told = atomos_testkit::watched::until(
-            directory.path(),
-            WatchFlags::MODIFY,
-            Timeout::Start,
-            || {
-                let (grown, end) = grown(&path, offset).expect("read");
-                offset = end;
-                said.extend(grown);
-                String::from_utf8_lossy(&said).contains("ready")
-            },
-        );
-        assert!(
-            told,
-            "it never said it was ready within Timeout::Start; it said {:?}",
-            String::from_utf8_lossy(&said)
-        );
-        (started, directory)
-    }
-
-    /// Whether `started` ended by `deadline`, unreaped: its pidfd readable
-    /// (`atomos_syscall::process::pidfd_ended_by`) -- a deadline of the
-    /// hold's own, a grace's end or a category's, which no category is.
-    fn ended_by(started: &Started, deadline: Instant) -> bool {
-        let pid = started.id().expect("a process's ID");
-        let named = pidfd_open(pid, PidfdFlags::empty()).expect("its pidfd");
-        pidfd_ended_by(&named, deadline).expect("its end waited for")
-    }
-
-    /// `started` held to a deadline gone by until it ended, its end waited
-    /// for on its pidfd: until the hold has more to do -- a [`GRACE`] after
-    /// its group was asked to end, when it ends it -- only its end changes
-    /// anything. How long that took at the most is a category's.
-    fn held_to_its_end(started: &mut Started, within: Timeout) {
-        let bound = Instant::now() + within.duration();
-        loop {
-            started.hold_to(Duration::ZERO).expect("held");
-            let due = started
-                .overran
-                .map(|asked| asked + GRACE)
-                .filter(|due| *due > Instant::now())
-                .map_or(bound, |due| due.min(bound));
-            if ended_by(started, due) {
-                break;
-            }
-            assert!(Instant::now() < bound, "it never ended within {within:?}");
-        }
-        assert!(started.ended().expect("looked"));
-    }
-
-    /// Whether a process of `group` is left, zombies included: `kill(2)`
-    /// with no signal to the group, which only the group's own processes
-    /// answer -- never a look at the machine's.
-    fn left_in(group: Pid) -> bool {
-        kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH)
-    }
-
-    /// Verifies: REQ-CI-13, REQ-CI-397. Technique: state-transition. Oracle: specification (its
-    /// end by SIGTERM rather than SIGKILL).
-    ///
-    /// Decision 0200, "a deadline after which the group is sent TERM": before
-    /// its deadline, left alone; past it, asked to end, once.
-    #[test]
-    fn a_program_is_left_alone_before_its_deadline_and_asked_to_end_past_it() {
-        let (mut started, _directory) = ready("echo ready; exec sleep 600");
-        // Long past what the start took, however loaded the machine.
-        started.hold_to(Timeout::Build.duration()).expect("held");
-        assert!(!started.asked());
-        assert!(!started.overran());
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(started.asked());
-        assert!(started.overran());
-        held_to_its_end(&mut started, Timeout::Answer);
-        assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
-    }
-
-    // A job's processor time is what it and what it waited for
-    // spent of the processor, kept once it is reaped (CONTRIBUTING §5d rule
-    // 45, decision 0279 section 4). The cases: running and reaped; work and
-    // a wait. Decided by getrusage(2)'s definition -- a wait spends nothing
-    // of the processor.
-    #[test]
-    fn a_program_s_processor_time_is_known_once_it_is_reaped() {
-        let (mut working, _directory) =
-            ready("echo ready; i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; exit 0");
-        assert_eq!(working.processor(), None, "not before it is reaped");
-        assert_eq!(
-            working
-                .wait(Timeout::Build.duration(), None)
-                .expect("waited"),
-            Waited::Exited(Exit::Code(0))
-        );
-        let spent = working.processor().expect("reaped");
-        assert!(spent >= Duration::from_millis(100), "{spent:?}");
-        let (mut waiting, _directory) = ready("echo ready; exec sleep 1");
-        assert_eq!(
-            waiting
-                .wait(Timeout::Answer.duration(), None)
-                .expect("waited"),
-            Waited::Exited(Exit::Code(0))
-        );
-        let spent = waiting.processor().expect("reaped");
-        assert!(spent < Duration::from_millis(100), "{spent:?}");
-    }
-
-    /// Verifies: REQ-CI-13. Technique: state-transition. Oracle: specification (its own
-    /// status).
-    ///
-    /// A program that ended before its deadline is not signalled, nor said to
-    /// have overrun: ended and unreaped, then reaped, as the deadline goes by.
-    #[test]
-    fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
-        let (mut started, _directory) = ready("echo ready; exit 5");
-        assert!(
-            ended_within(started.child.id(), Timeout::Answer).expect("its end waited for"),
-            "it never ended within Timeout::Answer"
-        );
-        assert!(started.ended().expect("looked"));
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(!started.asked());
-        assert!(!started.overran());
-        assert_eq!(started.waited().expect("reaped"), Exit::Code(5));
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(!started.overran());
-    }
-
-    /// Verifies: REQ-CI-12, REQ-CI-368. Technique: state-transition. Oracle: specification.
-    ///
-    /// Decision 0200, "who ended a job decides its outcome": one the driver
-    /// asked to end before its deadline -- on a signal, on another job's
-    /// failure -- is the driver's, not an overrun.
-    #[test]
-    fn a_program_asked_to_end_before_its_deadline_is_left_to_that() {
-        let (mut started, _directory) = ready("echo ready; exec sleep 600");
-        started.end();
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(!started.overran());
-        assert_eq!(started.stop().expect("stopped"), Exit::Signal(15));
-    }
-
-    /// Verifies: REQ-CI-397. Technique: state-transition. Oracle: specification (its end by
-    /// SIGKILL, no sooner than the grace after the SIGTERM).
-    ///
-    /// Decision 0200, "and, ten seconds later, KILL": deaf to SIGTERM, held
-    /// through the grace, then killed.
-    #[test]
-    fn a_program_deaf_to_its_deadline_is_killed_a_grace_later() {
-        let (mut started, _directory) =
-            ready("trap '' TERM; echo ready; while :; do sleep 0.05; done");
-        let asked = Instant::now();
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(started.overran());
-        held_to_its_end(&mut started, Timeout::Answer);
-        assert!(asked.elapsed() >= GRACE, "killed before the grace was out");
-        assert_eq!(started.waited().expect("reaped"), Exit::Signal(9));
-        assert!(started.overran());
-    }
-
-    /// Verifies: REQ-CI-363, REQ-CI-397. Technique: state-transition. Oracle: observation (the
-    /// job's group, which only its own processes answer, holds the child once the leader
-    /// ended; once the wait for it ended, each member's pidfd, opened while the group was
-    /// held, says it ended).
-    ///
-    /// Decision 0200, a job "and everything it starts is ended as one": the
-    /// leader ends at SIGTERM, a child deaf to it is left in its group.
-    #[test]
-    fn a_child_that_outlives_its_leader_past_its_deadline_is_ended_with_its_group() {
-        let (mut started, _directory) = ready("(trap '' TERM; echo ready; exec sleep 600) & wait");
-        let group = started.group.expect("a group of its own");
-        // A pidfd of each member besides the leader, opened while the group
-        // is held: the deaf child, which said it was ready and starts
-        // nothing, its leader's one descendant -- named by its pidfd once
-        // its leader's end gives it to another parent, which reaps it.
-        let members: Vec<OwnedFd> = descendants(started.child.id())
-            .into_iter()
-            .map(|member| {
-                let pid = Pid::from_child(member).expect("an ID");
-                pidfd_open(pid, PidfdFlags::empty()).expect("a member's pidfd")
-            })
-            .collect();
-        assert_eq!(members.len(), 1, "the deaf child alone");
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(started.overran());
-        assert!(
-            ended_within(started.child.id(), Timeout::Answer).expect("its end waited for"),
-            "the leader never ended within Timeout::Answer"
-        );
-        assert!(started.ended().expect("looked"));
-        assert!(left_in(group), "the deaf child outlived its leader");
-        assert_eq!(
-            started.wait(Duration::ZERO, None).expect("waited"),
-            Waited::Overran
-        );
-        // Each member's end on the pidfd opened while it lived, whatever
-        // reaped it and took its ID since.
-        let bound = Instant::now() + Timeout::Answer.duration();
-        for member in &members {
-            assert!(
-                pidfd_ended_by(member, bound).expect("its end waited for"),
-                "the deaf child lived on past Timeout::Answer"
-            );
-        }
     }
 
     /// The name the test of the caller's variables runs under.
@@ -1507,9 +644,9 @@ mod tests {
         assert!(status.success(), "{status:?}");
     }
 
-    /// Verifies: REQ-CI-363. Technique: state-transition, partition. Oracle: specification.
+    /// Verifies: REQ-CI-363. Technique: state-transition. Oracle: specification.
     #[test]
-    fn a_started_program_is_waited_for_and_one_without_a_group_is_signalled_nothing() {
+    fn a_reaped_program_is_signalled_nothing() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = std::fs::File::create(directory.path().join("log")).expect("made");
         let mut started = Program::new("/bin/sh")
@@ -1522,25 +659,7 @@ mod tests {
         started.end();
         started.kill();
         assert!(!started.asked());
-        let child = atomos_testkit::run::command("/bin/sh")
-            .args(["-c", "sleep 1"])
-            .spawn()
-            .expect("started");
-        let mut alone = Started::new("sleep".to_owned(), child);
-        alone.group = None;
-        alone.end();
-        alone.kill();
-        // Without an ID, its end is the standard library's own wait's: once
-        // that has waited for it, it says it ended.
-        atomos_testkit::run::reaped(&mut alone.child, Timeout::Answer).expect("ended");
-        assert!(alone.ended().expect("looked"));
-        assert_eq!(
-            alone.waited().expect("waited"),
-            Exit::Code(0),
-            "nothing reached it"
-        );
-        // The standard library's wait says nothing of the processor.
-        assert_eq!(alone.processor(), None);
+        assert_eq!(started.id(), None);
     }
 
     /// The state `/proc/<pid>/stat` says `pid` is in, `'-'` where it is
@@ -1566,12 +685,13 @@ mod tests {
             .start(&log, None)
             .expect("started");
         drop(log);
-        let leader = started.child.id();
+        let pid = started.id().expect("running");
+        let leader = pid.as_raw_nonzero().get().cast_unsigned();
         // Its end waited for as the driver learns it, without reaping it.
-        let pid = super::Pid::from_child(leader).expect("an ID");
-        super::waitid(
-            super::WaitId::Pid(pid),
-            super::WaitIdOptions::EXITED | super::WaitIdOptions::NOWAIT,
+        atomos_syscall_process::process::waitid(
+            atomos_syscall_process::process::WaitId::Pid(pid),
+            atomos_syscall_process::process::WaitIdOptions::EXITED
+                | atomos_syscall_process::process::WaitIdOptions::NOWAIT,
         )
         .expect("waited");
         assert!(started.ended().expect("looked"));
@@ -1634,7 +754,7 @@ mod tests {
             .expect("started");
         assert_eq!(
             started
-                .wait(Timeout::Answer.duration(), None)
+                .wait(&mut Deadline::within(Timeout::Answer.duration()), None)
                 .expect("waited"),
             Waited::Exited(Exit::Code(0))
         );
@@ -1676,54 +796,43 @@ mod tests {
     /// Verifies: REQ-CI-12. Technique: state-transition. Oracle: specification (decision 0200,
     /// no job outlives the run: the program's group is ended within the grace, and said so).
     ///
-    /// The flag set before and while the program runs.
+    /// The stop set once the program says it runs, and a stop never set.
     #[test]
     fn a_program_of_a_job_asked_to_end_is_ended_with_its_group() {
-        use std::sync::Arc;
-        use std::sync::atomic::{AtomicBool, Ordering};
-
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let running = directory.path().join("running");
-        atomos_testkit::told::pipe(&running);
-        let stop = Arc::new(AtomicBool::new(false));
-        let raised = Arc::clone(&stop);
-        let started = std::time::Instant::now();
-        // The stop raised once the program said it runs, its child
-        // started beside it.
-        let raising = std::thread::spawn({
-            let running = running.clone();
-            move || {
-                let said =
-                    atomos_testkit::told::told("its word that it runs", &running, Timeout::Start);
-                raised.store(true, Ordering::SeqCst);
-                said
-            }
-        });
-        let script = "sleep 600 & echo running > \"$1\"; sleep 600";
-        let error = Program::new("/bin/sh")
-            .args(["-c", script, "sh"])
-            .arg(&running)
+        use std::io::BufRead as _;
+        let (mut said, log) = piped();
+        let stop = Arc::new(Stop::new());
+        let mut started = Program::new("/bin/sh")
+            .args(["-c", "sleep 600 & echo running; sleep 600"])
             .until(Arc::clone(&stop))
-            .output(Timeout::Start.duration())
+            .start(&log, None)
+            .expect("started");
+        drop(log);
+        let mut line = String::new();
+        said.read_line(&mut line).expect("read");
+        assert_eq!(line, "running\n");
+        stop.set();
+        let error = started
+            .finished(
+                &mut Deadline::within(Timeout::Start.duration()),
+                Some(&stop),
+            )
             .expect_err("stopped");
         assert_eq!(
-            raising
-                .join()
-                .expect("the program said it runs, and the stop was raised"),
-            "running\n"
-        );
-        assert_eq!(
             error.to_string(),
-            format!(
-                "/bin/sh -c {script} sh {} was ended, as the job that started it was asked to end",
-                running.display()
-            )
+            "/bin/sh -c sleep 600 & echo running; sleep 600 was ended, as the job that started it was asked to end"
         );
-        assert!(started.elapsed() < Timeout::Start.duration());
-        // A flag that is never set changes nothing.
+        assert!(started.elapsed() < GRACE);
+        // What its group held of the log is let go: the reader comes to
+        // its end.
+        assert_eq!(
+            std::io::Read::read_to_end(&mut said, &mut Vec::new()).expect("read"),
+            0
+        );
+        // A stop that is never set changes nothing.
         let said = Program::new("/bin/sh")
             .args(["-c", "echo done"])
-            .until(Arc::new(AtomicBool::new(false)))
+            .until(Arc::new(Stop::new()))
             .output(Timeout::Start.duration())
             .expect("ran");
         assert_eq!(said.output, b"done\n");

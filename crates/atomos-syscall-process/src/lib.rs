@@ -9,8 +9,9 @@
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, and the
-//! locks it holds on files ([`locked`]) (decision 0200); and the one way a
-//! file's content is replaced and a name moved ([`replacement`]), with the
+//! locks it holds on files ([`locked`]) (decision 0200); the one way a
+//! program is started and run to its end within a bound ([`supervision`]);
+//! and the one way a file's content is replaced and a name moved ([`replacement`]), with the
 //! calls it makes in a directory and a file opened beneath one through no
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
 //! files by ([`random`]) and the temporary directory ([`temporary`]) --
@@ -33,12 +34,14 @@
 #![deny(unsafe_code)]
 
 mod errno;
+pub mod event;
 pub mod file;
 pub mod locked;
 pub mod process;
 pub mod random;
 mod raw;
 pub mod replacement;
+pub mod supervision;
 pub mod temporary;
 pub mod termios;
 

@@ -54,7 +54,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error, anyhow, bail};
@@ -69,8 +69,10 @@ use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SE
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
-use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_ended_by, pidfd_open};
-use atomos_syscall_process::process::Pid;
+use atomos_syscall::process::ChildStatus;
+use atomos_syscall_process::supervision::{
+    Deadline, Environment, Program, Started, Streams, Waited,
+};
 
 use super::daemon_line::Line;
 
@@ -1315,7 +1317,8 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     let listening = tpm
         .listening()
         .with_context(|| format!("listening on {}", tpm.socket().display()))?;
-    let process = Command::new(SWTPM)
+    let process = Program::new(SWTPM, Environment::Machine)
+        .command()
         .args(tpm.emulator())
         .current_dir(tpm.directory())
         // Its control channel: the socket bound for it, which QEMU can
@@ -1341,15 +1344,10 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     reason = "atomos test's machine -- the TPM's emulator and its manufacturer -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs, §15.9)"
 )]
 fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
-    let setup = Command::new(SWTPM_SETUP)
+    let setup = Program::new(SWTPM_SETUP, Environment::only(MANUFACTURING_ENVIRONMENT))
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
-        .env_clear()
-        .envs(MANUFACTURING_ENVIRONMENT)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(logged(tpm)?)
-        .spawn();
+        .start(Streams::Into(logged(tpm)?), |_| {});
     ended(setup, &tpm.log(), patience)
         .with_context(|| format!("{SWTPM_SETUP} manufacturing {}", tpm.state().display()))
 }
@@ -1368,44 +1366,32 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 }
 
 /// Wait for the program `started` to end well, for at most `patience`, and
-/// stop it where it does not: its end waited for on its pidfd, opened while
-/// it is unreaped, so that it names that child whatever reuses its ID.
+/// stop it where it does not: the runner's wait, its end heard on its
+/// pidfd, and its group ended at the bound.
 ///
 /// # Errors
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-)]
 fn ended(
-    started: Result<Child, std::io::Error>,
+    started: Result<Started, std::io::Error>,
     log: &Path,
     patience: Duration,
 ) -> Result<(), Error> {
     let mut program = started.context("starting it")?;
-    let deadline = Instant::now() + patience;
     let said = || said_last(&std::fs::read_to_string(log).unwrap_or_default(), "it said");
-    let ended = Pid::from_child(program.id())
-        .ok_or(atomos_syscall_process::Errno::INVAL)
-        .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()))
-        .and_then(|process| pidfd_ended_by(&process, deadline));
-    if !matches!(ended, Ok(true)) {
-        let _ = program.kill();
-        let _ = program.wait();
-        ended.context("waiting for its end")?;
-        bail!(
+    match program
+        .wait(&mut Deadline::within(patience), None)
+        .context("waiting for its end")?
+    {
+        Waited::Exited(exit) if exit.success() => Ok(()),
+        Waited::Exited(exit) => bail!("it ended ({exit}){}", said()),
+        Waited::Overran | Waited::Interrupted(_) | Waited::Stopped | Waited::Excess => bail!(
             "it did not end in {}{}",
             atomos_output::duration(patience),
             said()
-        );
+        ),
     }
-    let status = program.wait().context("asking how it ended")?;
-    if !status.success() {
-        bail!("it ended ({status}){}", said());
-    }
-    Ok(())
 }
 
 /// What Linux says last when the machine halts rather than powers off --

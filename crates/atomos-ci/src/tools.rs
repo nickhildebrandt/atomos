@@ -375,7 +375,7 @@ pub enum Error {
     },
     /// A program the setup runs could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
 }
 
 /// The list in `path`, read.

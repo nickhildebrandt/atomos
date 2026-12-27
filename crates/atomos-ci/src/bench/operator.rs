@@ -30,7 +30,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::process::{self, Program};
+use atomos_syscall_process::supervision;
+
+use crate::process::Program;
 
 /// The longest one of the operator's programs may take: an `atomos admin
 /// init`, a vault entry generated, a validation or a build refused before
@@ -102,7 +104,7 @@ pub enum Change {
 pub enum Unoperated {
     /// One of its programs could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A file of it could not be read or written.
     #[error("{} could not be {what}", path.display())]
     File {

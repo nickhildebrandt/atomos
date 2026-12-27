@@ -28,12 +28,12 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::quarantine::{Entry, LIST};
 use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
+use atomos_syscall_process::supervision::Stop;
 use serde::{Deserialize, Serialize};
 
 use super::{Judging, Verdict, honoured, judged, today};
@@ -186,7 +186,7 @@ fn status(ended: Option<Signal>) -> ExitCode {
 pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
     // Noted, so that a wait for a repetition ends at once and ends that
     // repetition's group, which the run's signal to this program's group
-    // does not reach (crate::process::Waited::Interrupted).
+    // does not reach (atomos_syscall_process::supervision::Waited::Interrupted).
     note_signals(&crate::reaper::HANDED_ON).map_err(Unjudged::Unnoted)?;
     let log = crate::run::named(&asked.run, &asked.job, "log");
     let verdict = judged(&Judging {
@@ -196,7 +196,7 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
         today: today(),
         // A repetition ends on a signal this program noted, never on a
         // flag: nothing sets one here.
-        stop: Arc::new(AtomicBool::new(false)),
+        stop: Arc::new(Stop::new()),
         until: Instant::now() + asked.share,
         entries: entries(&asked.root, asked.base.as_deref()),
     });

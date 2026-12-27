@@ -251,6 +251,32 @@ file in the feature and release tiers, CONTRIBUTING §10.)
   child with TERM waited out its sleep under it; a caught signal is reset
   to its default across `execve(2)`. The integration tests read a job's
   mask.
+  (*Amended 2026-12-26*, roadmap M0.294, the brief boundedrunner: the one
+  module is atomos-syscall-process's runner,
+  `atomos_syscall_process::supervision`, beneath the driver and the product
+  alike, which both link; `atomos_ci::process` names the driver's policy
+  over it -- the fixed environment, the inputs it hands on, the reaper's
+  variable, the jobserver -- and starts nothing itself. The test kit's
+  runs, the engine's variables' commands, the tester's TPM manufacture and
+  the in-image test daemon are bounded and ended by the same runner, each
+  with its declared environment, so that every program of atomos held to a
+  bound is held by one rule; the engine's sandbox, the tester's QEMU and
+  its TPM emulator, and the driver's programs run in place or leading a
+  group, take only the runner's command -- its declared environment --
+  and keep the lifetime their callers give them. A program's end is heard
+  on its pidfd and a noted signal on a pipe its handler writes once, both
+  in one `poll(2)` with the program's output and its job's stop, never by
+  a look after a pause -- the one `poll(2)` of atomos's, which
+  atomos-syscall's `poll` calls, and the one `pidfd_open(2)`, beside the
+  one wait for a process's end by its pidfd (`process::ended_by`,
+  2026-12-27); what is left of a program's group is ended as it
+  is reaped where it was ended, and left its own where it ended by itself,
+  so that a process of it is never cut off as it writes what it leaves, a
+  profile of its coverage among them -- but where its caller wants only its
+  answer and asks it whole (`Program::ends_its_group`, the engine's
+  variables' commands), so that nothing it started outlives it. `std::process::Command::new` is
+  granted to the runner's module alone, and the runner's `Program::new` to
+  each place §3 lets start a program.)
 - **No job outlives the run: a reaper.** Each job leads a process group
   of its own, which neither `Ctrl-C` nor a signal to the driver reaches,
   so a driver that is `SIGKILL`ed, or ends on an error, would leave its

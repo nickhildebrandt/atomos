@@ -8,7 +8,7 @@
 //! ends the run with why; a test job comes out as the judging of its tests
 //! says, held to its deadline.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicI32;
@@ -24,9 +24,9 @@ use atomos_output::Output;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_syscall::fs::{Mode, OFlags, open};
-use atomos_syscall::process::{PidfdFlags, pidfd_ended_by, pidfd_open};
+use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_syscall_process::process::{Pid, Signal, ended_by, kill_process};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -674,7 +674,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let looked = Instant::now() + Timeout::Answer.duration();
     for member in &members {
         assert!(
-            pidfd_ended_by(member, looked)
+            ended_by(member.as_fd(), looked)
                 .unwrap_or_else(|error| panic!("its end: {}", atomos_error::said(&error))),
             "a process of its group lived on past Timeout::Answer"
         );

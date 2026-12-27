@@ -21,8 +21,9 @@
 //! §15.9 grants it and no other: QEMU by asking `atomos-qemu`'s machine to
 //! start it, which alone names it (roadmap M0.265), so that no row grants
 //! the file a way to start a program of the image's own; and the TPM's
-//! emulator and its manufacturer by `Command::new`, each call with one of
-//! the constants `atomos-qemu` names them by, `SWTPM` and `SWTPM_SETUP`,
+//! emulator and its manufacturer by the one runner's `Program::new`
+//! (`atomos_syscall_process::supervision`), each call with one of the
+//! constants `atomos-qemu` names them by, `SWTPM` and `SWTPM_SETUP`,
 //! imported from it.
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
@@ -92,8 +93,10 @@ const MACHINE_CRATE: &str = "atomos_qemu";
 /// third, QEMU, `atomos-qemu`'s machine starts.
 const MACHINE_PROGRAMS: [&str; 2] = ["SWTPM", "SWTPM_SETUP"];
 
-/// The function the machine starts them through.
-const START: &str = "std::process::Command::new";
+/// The function the machine starts them through: atomos's one runner's
+/// (`atomos_syscall_process::supervision`, decision 0200's amendment of
+/// 2026-12-26).
+const START: &str = "atomos_syscall_process::supervision::Program::new";
 
 /// A path as its words, each read as the compiler reads it.
 type Words = Vec<String>;

@@ -7,8 +7,7 @@
 //! epoll(7) in [`epoll`]; and eventfd(2), a counter on a descriptor that
 //! another thread makes ready by adding to it.
 
-use std::marker::PhantomData;
-use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -75,11 +74,10 @@ pub fn eventfd(initial: u32, flags: EventfdFlags) -> Result<OwnedFd, Errno> {
 }
 
 /// One descriptor waited for, `struct pollfd`, borrowed for as long as the
-/// value lives.
+/// value lives: atomos-syscall-process's, which waits for it.
 #[derive(Debug, Clone, Copy)]
 pub struct PollFd<'a> {
-    raw: libc::pollfd,
-    descriptor: PhantomData<BorrowedFd<'a>>,
+    asked: atomos_syscall_process::event::PollFd<'a>,
 }
 
 impl<'a> PollFd<'a> {
@@ -87,12 +85,10 @@ impl<'a> PollFd<'a> {
     #[must_use]
     pub fn new(file: &'a impl AsFd, events: PollFlags) -> Self {
         Self {
-            raw: libc::pollfd {
-                fd: file.as_fd().as_raw_fd(),
-                events: events.bits().cast_signed(),
-                revents: 0,
-            },
-            descriptor: PhantomData,
+            asked: atomos_syscall_process::event::PollFd::new(
+                file.as_fd(),
+                events.bits().cast_signed(),
+            ),
         }
     }
 
@@ -100,25 +96,27 @@ impl<'a> PollFd<'a> {
     /// out.
     #[must_use]
     pub fn revents(&self) -> PollFlags {
-        PollFlags::from_bits_retain(self.raw.revents.cast_unsigned())
+        PollFlags::from_bits_retain(self.asked.revents().cast_unsigned())
     }
 }
 
 /// `poll(2)`: returns once one of `descriptors` is ready, or `timeout` has
-/// passed -- never, for `None`; how many are.
+/// passed -- never, for `None`; how many are. The wait is
+/// atomos-syscall-process's `event::poll`, the one.
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::INTR`] where a signal came first.
+/// What the kernel answered: [`Errno::INTR`] where a signal came first;
+/// [`Errno::INVAL`] for a negative timeout, or nanoseconds past a second.
 pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Result<usize, Errno> {
-    let timeout = timeout.map(|timeout| timeout.raw());
-    let mut raw: Vec<libc::pollfd> = descriptors
+    let timeout = timeout.map(Timespec::duration).transpose()?;
+    let mut asked: Vec<atomos_syscall_process::event::PollFd<'_>> = descriptors
         .iter()
-        .map(|descriptor| descriptor.raw)
+        .map(|descriptor| descriptor.asked)
         .collect();
-    let ready = raw::event::ppoll(&mut raw, timeout.as_ref())?;
-    for (descriptor, answered) in descriptors.iter_mut().zip(raw) {
-        descriptor.raw.revents = answered.revents;
+    let ready = atomos_syscall_process::event::poll(&mut asked, timeout)?;
+    for (descriptor, answered) in descriptors.iter_mut().zip(asked) {
+        descriptor.asked = answered;
     }
     Ok(ready)
 }
@@ -141,25 +139,15 @@ pub fn poll_until(
     descriptors: &mut [PollFd<'_>],
     deadline: Option<std::time::Instant>,
 ) -> Result<usize, Errno> {
-    asked_until(deadline, |left| poll(descriptors, left))
-}
-
-/// What `asked` answered, given the time left until `deadline` -- none for
-/// no deadline -- and asked again with what is left where a signal ended
-/// it ([`Errno::INTR`]).
-fn asked_until(
-    deadline: Option<std::time::Instant>,
-    mut asked: impl FnMut(Option<&Timespec>) -> Result<usize, Errno>,
-) -> Result<usize, Errno> {
-    loop {
-        let left = deadline.map(|deadline| {
-            Timespec::from(deadline.saturating_duration_since(std::time::Instant::now()))
-        });
-        match asked(left.as_ref()) {
-            Err(Errno::INTR) => {}
-            answered => return answered,
-        }
+    let mut asked: Vec<atomos_syscall_process::event::PollFd<'_>> = descriptors
+        .iter()
+        .map(|descriptor| descriptor.asked)
+        .collect();
+    let ready = atomos_syscall_process::event::poll_until(&mut asked, deadline)?;
+    for (descriptor, answered) in descriptors.iter_mut().zip(asked) {
+        descriptor.asked = answered;
     }
+    Ok(ready)
 }
 
 #[cfg(test)]
@@ -170,60 +158,8 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{PollFd, PollFlags, asked_until, poll_until};
+    use super::{PollFd, PollFlags, poll_until};
     use crate::time::Timespec;
-
-    /// The nanoseconds `left` says.
-    fn nanoseconds(left: &Timespec) -> i128 {
-        i128::from(left.tv_sec) * 1_000_000_000 + i128::from(left.tv_nsec)
-    }
-
-    /// Fault injection, oracle `signal(7)` (`poll` is never restarted): a
-    /// wait a signal ends twice is asked again each time, with no more time
-    /// than was left before and never more than the bound, and its answer
-    /// is the wait's.
-    #[test]
-    fn a_wait_a_signal_ends_is_asked_again_with_the_time_left() {
-        let bound = Timeout::Answer.duration();
-        let deadline = Instant::now() + bound;
-        let mut asked: Vec<i128> = Vec::new();
-        let answered = asked_until(Some(deadline), |left| {
-            asked.push(nanoseconds(left.expect("a deadline gives a bound")));
-            if asked.len() < 3 {
-                Err(Errno::INTR)
-            } else {
-                Ok(1)
-            }
-        });
-        assert_eq!(answered, Ok(1));
-        assert_eq!(asked.len(), 3);
-        assert!(asked.windows(2).all(|pair| pair[1] <= pair[0]), "{asked:?}");
-        let bound = i128::try_from(bound.as_nanos()).expect("small");
-        assert!(asked.iter().all(|left| *left <= bound), "{asked:?}");
-    }
-
-    /// Equivalence partitioning of the answers and the bounds: any answer
-    /// but a signal's is the wait's at once, a deadline that has passed
-    /// leaves no time, and no deadline is no bound.
-    #[test]
-    fn any_other_answer_ends_the_wait_at_once_and_no_deadline_is_no_bound() {
-        let mut times = 0;
-        let answered = asked_until(Some(Instant::now()), |left| {
-            times += 1;
-            assert_eq!(
-                left.map(nanoseconds),
-                Some(0),
-                "a deadline passed leaves no time"
-            );
-            Err(Errno::BADF)
-        });
-        assert_eq!((answered, times), (Err(Errno::BADF), 1));
-        let unbounded = asked_until(None, |left| {
-            assert!(left.is_none(), "no deadline, no bound");
-            Ok(2)
-        });
-        assert_eq!(unbounded, Ok(2));
-    }
 
     /// State transition, oracle `poll(2)`: a pipe with nothing to read is
     /// waited for to the deadline and answers nought, and one written to

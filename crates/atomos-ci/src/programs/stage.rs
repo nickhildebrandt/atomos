@@ -56,10 +56,11 @@ use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, note_signals, set_child_subreaper,
     set_parent_process_death_signal, waitid,
 };
+use atomos_syscall_process::supervision::Exit;
 
 use super::network::{self, Entered, Unmade};
 use crate::orphans;
-use crate::process::{Exit, Program};
+use crate::process::Program;
 
 /// The status of a program that could not be started, as a shell says it
 /// of a command it cannot run.
@@ -107,7 +108,7 @@ pub enum Unstarted {
     Driver(#[source] std::io::Error),
     /// The bond could not be started.
     #[error(transparent)]
-    Start(#[from] crate::process::Error),
+    Start(#[from] atomos_syscall_process::supervision::Error),
     /// The kernel refused to turn this process into the program.
     #[error(transparent)]
     Exec(std::io::Error),
@@ -299,9 +300,9 @@ fn misused() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::supervision::Exit;
 
     use super::{LEFT_RUNNING, status};
-    use crate::process::Exit;
 
     /// Verifies: REQ-CI-672. Technique: decision-table. Oracle: specification.
     /// The program passed or failed, by its status or a signal, and left

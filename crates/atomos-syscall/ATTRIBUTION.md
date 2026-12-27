@@ -123,7 +123,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/backend/libc/conv.rs` -> `src/raw/mod.rs` -- a call's return turned into a value or the `Errno` it failed with (`checked`, `owned`, `zeroed` and their kin); atomos-syscall-process's `src/raw/mod.rs` keeps the three its own calls need
 - `rustix:src/backend/libc/event/epoll.rs` -> `src/event/epoll.rs`
 - `rustix:src/backend/libc/event/poll_fd.rs` -> `src/event/mod.rs`
-- `rustix:src/backend/libc/event/syscalls.rs` -> `src/raw/event.rs`
+- `rustix:src/backend/libc/event/syscalls.rs` -> `src/raw/event.rs` -- `eventfd` and the epoll calls; its `ppoll` is atomos-syscall-process's `src/raw/event.rs`, which this crate's `poll` calls
 - `rustix:src/backend/libc/fs/inotify.rs` -> `src/fs/inotify.rs`
 - `rustix:src/backend/libc/fs/syscalls.rs` -> `src/raw/fs.rs` -- on the C library's calls; `fanotify_init`, `fanotify_mark` and `name_to_handle_at` atomos's own; its `openat2` is atomos-syscall-process's `src/raw/file.rs`
 - `rustix:src/backend/libc/fs/types.rs` -> `src/fs/flags.rs`
@@ -139,7 +139,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/backend/libc/net/syscalls.rs` -> `src/raw/net.rs`
 - `rustix:src/backend/libc/net/write_sockaddr.rs` -> `src/net/address.rs`
 - `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/fs.rs` -- `chdir` and `chroot`
-- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls, `pivot_root`, `setsid`, `prlimit` and `setpriority`; its `kill`, `waitid` and `umask` are atomos-syscall-process's `src/raw/process.rs`
+- `rustix:src/backend/libc/process/syscalls.rs` -> `src/raw/process.rs` -- the pidfd calls but `pidfd_open`, which is atomos-syscall-process's, `pivot_root`, `setsid`, `prlimit` and `setpriority`; its `kill`, `waitid` and `umask` are atomos-syscall-process's `src/raw/process.rs`
 - `rustix:src/backend/libc/system/syscalls.rs` -> `src/raw/system.rs` -- `sethostname`; `uname` written here, the others taken from atomos-init's system calls
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/process.rs` -- `sched_setaffinity` and `sched_getaffinity`
 - `rustix:src/backend/libc/thread/syscalls.rs` -> `src/raw/thread.rs`

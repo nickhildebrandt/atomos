@@ -55,14 +55,14 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::supervision::{self, Stop, Waited};
 
 use crate::machine::{self, Told};
-use crate::process::{self, Program, Waited};
+use crate::process::Program;
 use crate::release::provenance::{Made, Source, Statement};
 use crate::release::sums::{Digest, Malformed, Sums, valid_name};
 use crate::repository;
@@ -251,7 +251,7 @@ pub enum Error {
     Git(#[from] repository::Error),
     /// A program could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A file or directory of the build could not be made or moved.
     #[error("{} could not be made", path.display())]
     Unmade {
@@ -355,7 +355,7 @@ pub struct Asked<'a> {
     /// step the release VM's build is -- set once that job is asked to
     /// end. `cargo xtask release build` is no job of the driver's: its end
     /// comes as a signal ([`Error::Interrupted`]), and it has none.
-    pub stop: Option<&'a AtomicBool>,
+    pub stop: Option<&'a Stop>,
 }
 
 /// The build `asked`.
@@ -699,7 +699,7 @@ struct Package<'a> {
     target: Option<&'a Path>,
     work: &'a Path,
     within: Duration,
-    stop: Option<&'a AtomicBool>,
+    stop: Option<&'a Stop>,
 }
 
 /// The release of `version` at the commit's time `epoch`, made by the
@@ -729,13 +729,20 @@ fn packaged(
         .env("SOURCE_DATE_EPOCH", epoch.to_string())
         .current_dir(checkout)
         .start(&log, None)?;
-    match started.wait(within, stop).map_err(Error::Unwaited)? {
+    match started
+        .wait(
+            &mut atomos_syscall_process::supervision::Deadline::within(within),
+            stop,
+        )
+        .map_err(Error::Unwaited)?
+    {
         Waited::Exited(exit) if exit.success() => Ok(()),
         Waited::Exited(exit) => Err(Error::Failed {
             status: exit.status(),
             log: log_path,
         }),
-        Waited::Overran => Err(Error::Overran {
+        // A cap on its output is a bound too; the build sets none.
+        Waited::Overran | Waited::Excess => Err(Error::Overran {
             within,
             log: log_path,
         }),

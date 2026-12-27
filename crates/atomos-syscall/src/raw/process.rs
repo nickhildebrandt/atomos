@@ -38,12 +38,6 @@ pub(crate) fn getegid() -> u32 {
     unsafe { libc::getegid() }
 }
 
-/// `pidfd_open(2)`, through `syscall(2)`.
-pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
-    owned_long(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) })
-}
-
 /// `getpid(2)`.
 pub(crate) fn getpid() -> i32 {
     // SAFETY: SC-16 -- no argument; it cannot fail.
@@ -283,8 +277,15 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
     // is left.
     // The C library's errno says what the kernel answered, as the fork's
     // assertion above reads it.
-    let process = pidfd_open(pid, 0)
-        .unwrap_or_else(|_| panic!("pidfd_open of the forked child: {}", Errno::last()));
+    let process = atomos_syscall_process::process::Pid::from_raw(pid)
+        .ok_or(Errno::INVAL)
+        .and_then(|pid| atomos_syscall_process::process::pidfd_open(pid, 0))
+        .unwrap_or_else(|errno| {
+            panic!(
+                "pidfd_open of the forked child: {}",
+                atomos_error::said(&errno)
+            )
+        });
     let deadline = std::time::Instant::now() + FORKED_WITHIN;
     let ended = loop {
         let left = crate::time::Timespec::from(

@@ -29,8 +29,9 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::conservation::{self, Tools};
-use atomos_ci::process::{Exit, Program};
+use atomos_ci::process::Program;
 use atomos_ci::shares;
+use atomos_syscall_process::supervision::Exit;
 use atomos_testkit::timeout::Timeout;
 
 /// The planted program: `answer` runs the call through, `ended` ends inside
@@ -280,7 +281,7 @@ fn a_planted_fall_in_a_counter_is_set_apart_and_racing_threads_lose_no_count() {
         &run,
         &out,
         &tools,
-        &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        &std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new()),
     )
     .expect("evaluated");
     assert_eq!(found.evaluated, 3);
@@ -403,7 +404,7 @@ fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fai
     }
 
     let out = directory.path().join("lcov.info.apart");
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new());
     let found = conservation::apart(&run, &out, &tools, &stop).expect("evaluated");
     let torn = |path: &PathBuf, length| conservation::Torn {
         profile: name_of(path),
@@ -475,7 +476,7 @@ fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() 
     let read = shares::read(&shares, &run, Path::new(shares::DEBUGFS)).expect("read off");
     assert_eq!(read, 2);
     assert!(!shares.join("boot.ext4").exists());
-    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new());
     let found = conservation::apart(&run, &directory.path().join("lcov"), &tools, &stop)
         .expect("evaluated");
     assert_eq!(

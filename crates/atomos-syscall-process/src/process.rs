@@ -156,9 +156,45 @@ pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
     raw::process::kill(-group.0.get(), signal.0)
 }
 
+/// `pidfd_open(2)`: a descriptor of a process, which names it for as long
+/// as it is open, whatever reuses its ID, and turns readable once it has
+/// ended -- reaped or not; `flags` are the call's `PIDFD_*` bits, which
+/// atomos-syscall's `process::PidfdFlags` names. The one opening of a
+/// pidfd: the runner's ([`crate::supervision`]) and atomos-syscall's
+/// `process::pidfd_open`, which opens here.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such process,
+/// [`Errno::INVAL`] for a flag it does not know.
+pub fn pidfd_open(pid: Pid, flags: u32) -> Result<std::os::fd::OwnedFd, Errno> {
+    raw::process::pidfd_open(pid.0.get(), flags)
+}
+
+/// Whether the process a descriptor names ended by `deadline`, reaped or
+/// not: the wait blocks until its pidfd is ready to read, the kernel's word
+/// that it ended (`pidfd_open(2)`), or until `deadline` -- never a look
+/// again after a pause. A signal handled meanwhile ends no wait early
+/// ([`crate::event::poll_until`]). The one wait for a process's end by its
+/// pidfd: the runner's wait polls the same descriptor beside its pipes.
+///
+/// # Errors
+///
+/// What the kernel answered to `ppoll(2)` but [`Errno::INTR`]: it answers
+/// none for a pidfd.
+pub fn ended_by(
+    process: std::os::fd::BorrowedFd<'_>,
+    deadline: std::time::Instant,
+) -> Result<bool, Errno> {
+    let mut asked = [crate::event::PollFd::readable(process)];
+    crate::event::poll_until(&mut asked, Some(deadline)).map(|ready| ready > 0)
+}
+
 /// `signals` noted rather than ending the process (`sigaction(2)`): each
 /// caught by a handler that keeps its number for [`noted_signal`], the
-/// calls it interrupts restarted. A program started after starts with every
+/// calls it interrupts restarted, and that makes a descriptor readable,
+/// once, so that the runner's wait for a program ([`crate::supervision`])
+/// hears it as an event. A program started after starts with every
 /// signal's default: the kernel resets a caught signal across `execve(2)`
 /// -- where a blocked one stays blocked, which the standard library passes
 /// on to every child it starts, and which no child that waits for `SIGTERM`
@@ -169,9 +205,40 @@ pub fn kill_process_group(group: Pid, signal: Signal) -> Result<(), Errno> {
 /// What the kernel answered: [`Errno::INVAL`] for a number that is no
 /// signal, or one no handler can catch; the signals before it are noted.
 pub fn note_signals(signals: &[Signal]) -> Result<(), Errno> {
+    noted_pipe_laid();
     signals
         .iter()
         .try_for_each(|signal| raw::process::note_signal(signal.0))
+}
+
+/// The descriptor that turns readable once [`note_signals`]' handler has
+/// taken a signal, and stays so for the rest of the process's life: the
+/// reading end of a pipe the handler writes one byte to on the first, made
+/// as the first signals are noted, so that a wait for a program's end that
+/// polls it beside the program's ([`crate::supervision`]) ends on a noted
+/// signal whichever thread the kernel handed it to. `None` before any
+/// signal is noted -- none can be taken then -- or where the pipe could
+/// not be made.
+#[must_use]
+pub(crate) fn noted_signals() -> Option<std::os::fd::BorrowedFd<'static>> {
+    use std::os::fd::AsFd as _;
+    NOTED_PIPE
+        .get()
+        .and_then(|pipe| pipe.as_ref().map(|(reading, _)| reading.as_fd()))
+}
+
+/// The pipe [`noted_signals`] reads, made once as signals are first noted:
+/// its reading and its writing end, kept for the rest of the process's
+/// life; none where it could not be made.
+static NOTED_PIPE: std::sync::OnceLock<Option<(std::io::PipeReader, std::io::PipeWriter)>> =
+    std::sync::OnceLock::new();
+
+/// The pipe of [`noted_signals`], made and handed to the handler where it
+/// is not yet: once, whoever notes signals first.
+fn noted_pipe_laid() {
+    use std::os::fd::AsFd as _;
+    let laid = NOTED_PIPE.get_or_init(|| std::io::pipe().ok());
+    raw::process::tell_noted_to(laid.as_ref().map(|(_, writing)| writing.as_fd()));
 }
 
 /// The signal [`note_signals`]' handler last took, if one has been.
@@ -358,9 +425,8 @@ mod tests {
     /// wait, and its state is a zombie's then. The kill is a watchdog
     /// thread's of its own, by the child's ID -- its own, unreaped, so no
     /// other process has it -- rather than `atomos_testkit::run::watched`,
-    /// which kills by a pidfd: this crate opens none (`pidfd_open` is
-    /// atomos-syscall's, which depends on this crate), and its tests reach
-    /// no call of atomos-syscall's.
+    /// which kills by a pidfd: atomos-testkit depends on this crate, and
+    /// its tests reach no call of atomos-syscall's.
     fn state_once(child: Pid, options: WaitIdOptions) -> char {
         let (answered, heard) = std::sync::mpsc::channel::<()>();
         let watchdog = std::thread::spawn(move || {

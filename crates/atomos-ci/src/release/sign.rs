@@ -229,7 +229,7 @@ pub enum Error {
     Git(#[from] repository::Error),
     /// A program could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
     /// What the commit makes the release's version and lock list could not
     /// be read from the repository.
     #[error("the commit's version and lock list could not be read")]

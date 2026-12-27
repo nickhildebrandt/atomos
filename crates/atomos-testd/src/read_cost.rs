@@ -472,7 +472,7 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
     // A program the image does not have is said so, and the rest is
     // measured: one wrong name does not cost a boot its other answers.
     let ended = match ended {
-        Ok(Some(status)) => status
+        Ok(Some(exit)) => std::process::ExitStatus::from(exit)
             .code()
             .map_or_else(|| "signalled".to_owned(), |code| code.to_string()),
         Ok(None) => "timed-out".to_owned(),

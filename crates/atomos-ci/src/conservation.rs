@@ -94,12 +94,13 @@ use std::num::NonZeroUsize;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use atomos_syscall_process::replacement::{self, Existing, Name};
+use atomos_syscall_process::supervision::{self, Exit, Stop, Waited};
 
-use crate::process::{self, Exit, Program, Waited};
+use crate::process::Program;
 
 /// A count at or above this is one below zero, as LLVM's lcov export prints
 /// it.
@@ -174,7 +175,7 @@ pub enum Error {
     },
     /// One of LLVM's tools could not be started, or ran past its deadline.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// One of LLVM's tools failed.
     #[error("{program} ended with status {status}: {said}")]
     Failed {
@@ -262,13 +263,13 @@ impl Error {
     fn stopped(&self) -> bool {
         matches!(
             self,
-            Self::Stopped { .. } | Self::Program(process::Error::Stopped { .. })
+            Self::Stopped { .. } | Self::Program(supervision::Error::Stopped { .. })
         )
     }
 }
 
 /// The signals the job that starts the evaluation ends it by, noted rather
-/// than ending this process: each [`Started::wait`](process::Started::wait)
+/// than ending this process: each [`Started::wait`](supervision::Started::wait)
 /// then ends its tool's group, which the signal to this process's group does
 /// not reach, and says so, and the run ends as one.
 ///
@@ -391,12 +392,7 @@ enum Found {
 /// [`DEADLINE`], a file of the run that could not be read, made or moved, or
 /// `stop` set: by the first of these, which it is said by, or by the job
 /// that started the run.
-pub fn apart(
-    run: &Path,
-    out: &Path,
-    tools: &Tools,
-    stop: &Arc<AtomicBool>,
-) -> Result<Apart, Error> {
+pub fn apart(run: &Path, out: &Path, tools: &Tools, stop: &Arc<Stop>) -> Result<Apart, Error> {
     let away = beside(run, "apart");
     let merging = beside(run, "merging");
     emptied(&away)?;
@@ -558,18 +554,18 @@ fn signature(profile: &Path) -> Option<String> {
 /// `work` on `what`, unless `stop` is set; a failure sets it, so that the
 /// rest of the run ends rather than goes on to no purpose.
 fn guarded<T>(
-    stop: &AtomicBool,
+    stop: &Stop,
     what: &Path,
     work: impl FnOnce() -> Result<T, Error>,
 ) -> Result<T, Error> {
-    if stop.load(Ordering::SeqCst) {
+    if stop.is_set() {
         return Err(Error::Stopped {
             before: what.to_owned(),
         });
     }
     let done = work();
     if done.is_err() {
-        stop.store(true, Ordering::SeqCst);
+        stop.set();
     }
     done
 }
@@ -680,11 +676,7 @@ fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
 }
 
 /// The program at `program` and its binary ID, or none.
-fn build_id(
-    tools: &Tools,
-    program: &Path,
-    stop: &Arc<AtomicBool>,
-) -> Result<Option<String>, Error> {
+fn build_id(tools: &Tools, program: &Path, stop: &Arc<Stop>) -> Result<Option<String>, Error> {
     let notes = said(
         &Program::new(&tools.readobj).arg("--notes").arg(program),
         stop,
@@ -700,7 +692,7 @@ fn evaluated(
     merging: &Path,
     programs: &BTreeMap<String, PathBuf>,
     profile: &Path,
-    stop: &Arc<AtomicBool>,
+    stop: &Arc<Stop>,
 ) -> Result<Evaluated, Error> {
     let size = std::fs::metadata(profile).map_err(io(profile))?.len();
     let evaluated = |found| Evaluated {
@@ -771,7 +763,7 @@ fn evaluated(
 
 /// What `program` printed, run to its end within [`DEADLINE`], or until
 /// `stop` is set.
-fn said(program: &Program, stop: &Arc<AtomicBool>) -> Result<String, Error> {
+fn said(program: &Program, stop: &Arc<Stop>) -> Result<String, Error> {
     let said = program.clone().until(Arc::clone(stop)).output(DEADLINE)?;
     if said.exit.success() {
         Ok(String::from_utf8_lossy(&said.output).into_owned())
@@ -796,7 +788,7 @@ fn failed(program: &Program, exit: Exit, said: &[u8]) -> Error {
 /// with. It is ended where `stop` is set while it runs.
 fn streamed<T>(
     program: &Program,
-    stop: &AtomicBool,
+    stop: &Stop,
     read: impl FnOnce(&mut dyn BufRead) -> Result<T, std::io::Error>,
 ) -> Result<T, Error> {
     let (reader, writer) = std::io::pipe().map_err(unstarted(program))?;
@@ -805,7 +797,12 @@ fn streamed<T>(
     // ends, or where its deadline ends it.
     let mut tail = Tail::new(reader);
     let (read, waited) = std::thread::scope(|scope| {
-        let waiting = scope.spawn(|| started.wait(DEADLINE, Some(stop)));
+        let waiting = scope.spawn(|| {
+            started.wait(
+                &mut atomos_syscall_process::supervision::Deadline::within(DEADLINE),
+                Some(stop),
+            )
+        });
         let mut buffered = BufReader::with_capacity(1 << 16, &mut tail);
         // Read to its end whatever `read` left: a program never waits on a
         // pipe no one reads.
@@ -826,20 +823,22 @@ fn streamed<T>(
 fn ended(program: &Program, waited: Waited, said: &[u8]) -> Result<Exit, Error> {
     match waited {
         Waited::Exited(exit) => Ok(exit),
-        Waited::Overran => {
+        // A cap on its output is a bound too; the CI sets none.
+        Waited::Overran | Waited::Excess => {
             let said = String::from_utf8_lossy(said);
-            Err(process::Error::Overran {
+            Err(supervision::Error::Overran {
                 program: format!("{} (which said {:?})", program.said(), said.trim()),
                 within: DEADLINE,
+                said: Vec::new(),
             }
             .into())
         }
-        Waited::Interrupted(signal) => Err(process::Error::Interrupted {
+        Waited::Interrupted(signal) => Err(supervision::Error::Interrupted {
             program: program.said(),
             signal,
         }
         .into()),
-        Waited::Stopped => Err(process::Error::Stopped {
+        Waited::Stopped => Err(supervision::Error::Stopped {
             program: program.said(),
         }
         .into()),
@@ -849,7 +848,7 @@ fn ended(program: &Program, waited: Waited, said: &[u8]) -> Result<Exit, Error> 
 /// The error of a program that could not be started.
 fn unstarted(program: &Program) -> impl FnOnce(std::io::Error) -> Error + '_ {
     move |source| {
-        process::Error::Start {
+        supervision::Error::Start {
             program: program.said(),
             source,
         }
@@ -860,7 +859,7 @@ fn unstarted(program: &Program) -> impl FnOnce(std::io::Error) -> Error + '_ {
 /// The error of a program that could not be waited for, or read.
 fn unwaited(program: &Program) -> impl FnOnce(std::io::Error) -> Error + '_ {
     move |source| {
-        process::Error::Wait {
+        supervision::Error::Wait {
             program: program.said(),
             source,
         }
@@ -999,24 +998,24 @@ mod tests {
     use std::io::BufRead;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
 
+    use atomos_syscall_process::supervision::{self, Exit, Stop, Waited};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
         Apart, BELOW_ZERO, Error, Tail, Tools, Torn, Whole, apart, below_zero, binary_ids, each,
         ended, first_failure, reached, streamed, unstarted, unwaited,
     };
-    use crate::process::{self, Exit, Program, Waited};
+    use crate::process::Program;
 
     /// A run's stop flag, not set.
-    fn go() -> Arc<AtomicBool> {
-        Arc::new(AtomicBool::new(false))
+    fn go() -> Arc<Stop> {
+        Arc::new(Stop::new())
     }
 
     /// A run's stop flag, set.
-    fn stopped() -> Arc<AtomicBool> {
-        Arc::new(AtomicBool::new(true))
+    fn stopped() -> Arc<Stop> {
+        Arc::new(Stop::already_set())
     }
 
     /// A reader that hands out one byte at a time: a number split across
@@ -1173,7 +1172,7 @@ mod tests {
         let interrupted = ended(&program, Waited::Interrupted(15), b"").expect_err("interrupted");
         assert!(matches!(
             interrupted,
-            Error::Program(process::Error::Interrupted { signal: 15, .. })
+            Error::Program(supervision::Error::Interrupted { signal: 15, .. })
         ));
         let stopped = ended(&program, Waited::Stopped, b"").expect_err("stopped");
         assert_eq!(
@@ -1183,12 +1182,12 @@ mod tests {
         let gone = std::io::Error::other("gone");
         assert!(matches!(
             unstarted(&program)(gone),
-            Error::Program(process::Error::Start { .. })
+            Error::Program(supervision::Error::Start { .. })
         ));
         let gone = std::io::Error::other("gone");
         assert!(matches!(
             unwaited(&program)(gone),
-            Error::Program(process::Error::Wait { .. })
+            Error::Program(supervision::Error::Wait { .. })
         ));
     }
 
@@ -1380,7 +1379,7 @@ mod tests {
         };
         let failed = apart(&run, &out, &unstartable, &go()).expect_err("failed");
         assert!(
-            matches!(&failed, Error::Program(process::Error::Start { .. })),
+            matches!(&failed, Error::Program(supervision::Error::Start { .. })),
             "{failed:?}"
         );
         // A run that is not there, and an export that cannot be written.
@@ -1654,13 +1653,13 @@ mod tests {
                 // its directory; the stop raised either way, so that the
                 // run ends and the test says why.
                 let ran = atomos_testkit::watched::made(&ready, Timeout::Start);
-                stop.store(true, Ordering::SeqCst);
+                stop.set();
                 assert!(ran, "the tool never ran within Timeout::Start");
             });
             streamed(&Program::new(&tool), &stop, super::below_zero).expect_err("stopped")
         });
         assert!(
-            matches!(error, Error::Program(process::Error::Stopped { .. })),
+            matches!(error, Error::Program(supervision::Error::Stopped { .. })),
             "{}",
             atomos_error::said(&error)
         );

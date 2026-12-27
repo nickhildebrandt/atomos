@@ -657,8 +657,11 @@ a build runs on the operator's.
 
 **Enforcement:** a way to start a program is refused at compile time by its
 resolved path, never looked for in the source's text (decision 0259 §14):
-Clippy's `disallowed-methods` refuses `std::process::Command::new`, the C
-library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
+Clippy's `disallowed-methods` refuses `std::process::Command::new` --
+granted to atomos's one runner alone (`atomos_syscall_process::supervision`,
+decision 0200's amendment of 2026-12-26, roadmap M0.294), through whose
+`Program::new`, refused in turn, every place that may start a program starts
+it -- the C library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
 `posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, and `atomos-syscall`'s `execv` and
 `pidfd_spawn`, however a `use` brings them in -- under another name, in a
 group, by a glob, through `extern crate` -- or a macro writes them, or a
@@ -1651,7 +1654,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, `openat2(2)`, a file opened beneath a directory through no symbolic link, and `poll(2)`, the one wait on descriptors, which atomos-syscall's calls too, and a process's descriptor, its pidfd, with the one wait for its end; the one runner of a child program, which bounds, drains and ends it with its group; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -11619,13 +11622,13 @@ and the fifth narrowed to dpkg when apt left:
    `crates/atomos-cli/src/testing/qemu/mod.rs` -- and these three alone: QEMU
    by `atomos_qemu::machine::Machine::started`, where QEMU's start is made
    and its program named (roadmap M0.265), and `SWTPM` and `SWTPM_SETUP` by
-   `Command::new` with their constants, as the `lint` stage's rule of §7a
-   rule 17 holds it. QEMU's path, what it is told of a machine and what
-   `swtpm` and `swtpm_setup` are told of a TPM are named once, in
-   `atomos-qemu` (`machine`, `tpm`), by which the acceptance tests' harness
-   starts its machines too; and the command says what is missing, and that
-   KVM is, before it builds anything. No build starts QEMU: an image is
-   built without it.
+   the runner's start (`Program::new`) with their constants, as the `lint`
+   stage's rule of §7a rule 17 holds it. QEMU's path, what it is told of a
+   machine and what `swtpm` and `swtpm_setup` are told of a TPM are named
+   once, in `atomos-qemu` (`machine`, `tpm`), by which the acceptance tests'
+   harness starts its machines too; and the command says what is missing,
+   and that KVM is, before it builds anything. No build starts QEMU: an
+   image is built without it.
 
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app
@@ -11781,13 +11784,18 @@ and the fifth narrowed to dpkg when apt left:
     `cargo run` set removed, mask `022`), its output to its job's log, to a
     deadline after which its group is sent TERM and then KILL. Only that
     module starts one: it is the one file of the CI's crates that
-    `ci/owners.tsv` grants to lift Clippy's refusal of
-    `std::process::Command::new`, which with the C library's starters and
-    `atomos-syscall`'s is refused in every crate of the workspace by its
-    resolved path -- a renamed import, a glob, a macro's expansion, an
-    `include!`d file, a function pointer alike -- and the CI's tests make a
-    program's command through `atomos_testkit::run`, as every test does
-    (§3's Enforcement, §7a rule 17). This replaced, on 2026-12-23
+    `ci/owners.tsv` grants to lift Clippy's refusal of the one runner's
+    `atomos_syscall_process::supervision::Program::new` -- whose module is
+    the one place of the workspace granted `std::process::Command::new`,
+    which with the C library's starters and `atomos-syscall`'s is refused
+    in every crate by its resolved path -- a renamed import, a glob, a
+    macro's expansion, an `include!`d file, a function pointer alike -- and
+    the CI's tests make a program's command through `atomos_testkit::run`,
+    as every test does (§3's Enforcement, §7a rule 17). The module names
+    the driver's policy over the runner, which makes the command of every
+    program of atomos and bounds and ends alike every one held to a bound
+    (*amended 2026-12-26*, roadmap M0.294,
+    decision 0200's amendment of that day). This replaced, on 2026-12-23
     (roadmap M0.85), the rule of `atomos-conformance` that read the four
     tooling crates' syntax for the same paths beside the `contract` stage's
     scan of the rest: one construction holds every crate.

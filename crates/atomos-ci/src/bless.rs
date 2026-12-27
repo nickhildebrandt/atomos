@@ -159,7 +159,7 @@ pub enum Error {
     Repository(#[from] repository::Error),
     /// The test could not be run.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
     /// A path Git cannot be handed a line at a time.
     #[error("{0:?} holds a line's end, which `git hash-object --stdin-paths` cannot be given")]
     Unhashable(String),

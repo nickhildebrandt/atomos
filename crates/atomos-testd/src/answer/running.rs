@@ -3,12 +3,21 @@
 //! Running a program a claim asks: what it printed and what it complained
 //! of beside it, within how long it is given
 //! ([`atomos_test_world::patience`]), and a
-//! program kept running to be talked to; and `date`, asked of a zone.
-
-use std::process::Command;
+//! program kept running to be talked to; and `date`, asked of a zone. Each
+//! is started by the one runner (`atomos_syscall_process::supervision`):
+//! in a process group of its own, which is ended at its patience -- what a
+//! command starts never outlives its patience, nor the program kept running
+//! the value that holds it; what a command that ended in time left running
+//! is left its own, as a shell leaves it -- in the machine's own
+//! environment, the machine the daemon answers for.
 
 use atomos_error::said;
+use atomos_syscall_process::supervision::{
+    Bound, Deadline, Environment, Error, Exit, Program, Said, Started, Streams, Waited,
+};
 use atomos_test_world::patience::patience_of;
+
+use super::PATIENCE;
 
 /// What a command printed, and what it complained of beside it.
 ///
@@ -22,96 +31,62 @@ pub(super) fn output_of(argv: &[&str]) -> Result<Ran, String> {
 
 /// A program that runs until it is dropped: what the prober keeps going while
 /// it asks -- the DHCP server of a network the machine joins, the listeners a
-/// probe reaches -- and a program the daemon talks to ([`talk_to`]).
+/// probe reaches -- and a program the daemon talks to ([`talk_to`]). Dropped,
+/// its group is ended and it is reaped.
 #[derive(Debug)]
-pub(crate) struct Running(std::process::Child);
-
-/// How often [`Running::waited`] looks whether its program has ended: a
-/// tenth of a millisecond, below what a cold start is told apart by.
-const ENDING_LOOKED_FOR: std::time::Duration = std::time::Duration::from_micros(100);
+pub(crate) struct Running(Started);
 
 impl Running {
-    /// Its process's id: whether it is still there is the kernel's to say.
+    /// Its process's id, until it is reaped: whether it is still there is
+    /// the kernel's to say.
     pub(crate) fn id(&self) -> u32 {
-        self.0.id()
+        self.0
+            .id()
+            .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned())
     }
 
     /// Its standard input, where [`talk_to`] gave it one that is not taken
     /// yet.
     pub(crate) fn input(&mut self) -> Option<impl std::io::Write + Send + 'static> {
-        self.0.stdin.take()
+        self.0.take_input()
     }
 
     /// Its standard output, the same.
     pub(crate) fn output(&mut self) -> Option<impl std::io::Read + Send + 'static> {
-        self.0.stdout.take()
+        self.0.take_output()
     }
 
     /// Its standard error, the same: what it complained of, read once it
     /// ended, since nothing empties it before.
     pub(crate) fn errors(&mut self) -> Option<impl std::io::Read + Send + 'static> {
-        self.0.stderr.take()
+        self.0.take_errors()
     }
 
     /// Waited for until it ends by itself, `patience` at most: how it
-    /// ended, as the kernel says it, or none where it has not ended by
-    /// then -- it is killed and reaped as it is dropped. A program whose
-    /// end the kernel cannot say is waited for as one that has not ended.
-    /// What a program started to be timed is asked; the time is known to
-    /// within [`ENDING_LOOKED_FOR`].
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
-    pub(crate) fn waited(
-        mut self,
-        patience: std::time::Duration,
-    ) -> Option<std::process::ExitStatus> {
-        let deadline = std::time::Instant::now() + patience;
-        loop {
-            if let Ok(Some(status)) = self.0.try_wait() {
-                return Some(status);
-            }
-            if std::time::Instant::now() >= deadline {
-                return None;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the program's end every ENDING_LOOKED_FOR within its patience; the event would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the patience)"
-            )]
-            std::thread::sleep(ENDING_LOOKED_FOR);
+    /// ended, or none where it has not ended by then -- its group is ended
+    /// then. What a program started to be timed is asked: the wait is woken
+    /// by its end, its pidfd turning readable, so that the time is the
+    /// kernel's to within a wake-up.
+    pub(crate) fn waited(mut self, patience: std::time::Duration) -> Option<Exit> {
+        match self.0.wait(&mut Deadline::within(patience), None) {
+            Ok(Waited::Exited(exit)) => Some(exit),
+            _ => None,
         }
     }
 
     /// How it ended, said, where it has: none while it runs.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
     pub(crate) fn ended(&mut self) -> Option<String> {
-        self.0
-            .try_wait()
-            .ok()
-            .flatten()
-            .map(|status| status.to_string())
-    }
-}
-
-impl Drop for Running {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the daemon's own child, a program a claim times, looked at and reaped by the daemon in the image -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
-    )]
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        if !self.0.ended().ok()? {
+            return None;
+        }
+        self.0.waited().ok().map(|exit| exit.to_string())
     }
 }
 
 /// Start `argv`, which runs until what is answered is dropped. Nothing it
 /// says is read: a program kept running is asked through what it serves.
 pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
-    started(argv, std::process::Stdio::null)
+    started(argv, Streams::Discarded, false)
 }
 
 /// Start `argv` to be talked to, a line at a time: its standard input,
@@ -119,24 +94,31 @@ pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
 /// [`Running::output`], [`Running::errors`]). It runs until what is
 /// answered is dropped.
 pub(crate) fn talk_to(argv: &[&str]) -> Result<Running, String> {
-    started(argv, std::process::Stdio::piped)
+    started(argv, Streams::Piped, true)
 }
 
-/// `argv` started, its standard input, output and error each `pipe`.
+/// `argv` as the daemon runs every program: in the machine's own
+/// environment.
 #[expect(
     clippy::disallowed_methods,
     reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
 )]
-fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, String> {
+fn program(argv: &[&str]) -> Result<Program, String> {
     let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
-    Command::new(program)
-        .args(arguments)
-        .stdin(pipe())
-        .stdout(pipe())
-        .stderr(pipe())
-        .spawn()
+    Ok(Program::new(program, Environment::Machine).args(arguments))
+}
+
+/// `argv` started, its output where `streams` says, its standard input a
+/// pipe of the daemon's where `talked_to`.
+fn started(argv: &[&str], streams: Streams, talked_to: bool) -> Result<Running, String> {
+    let mut program = program(argv)?;
+    if talked_to {
+        program = program.input_kept();
+    }
+    program
+        .start(streams, |_| {})
         .map(Running)
-        .map_err(|error| format!("{program} could not be started: {}", said(&error)))
+        .map_err(|error| format!("{} could not be started: {}", argv[0], said(&error)))
 }
 
 /// What a command did: whether it worked, how it ended, and what it said.
@@ -175,72 +157,35 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
-)]
+/// Past its patience its group is ended -- what it started with it -- and
+/// what it said is read to its end within the same patience.
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
-    use std::io::Read as _;
-    use std::process::Stdio;
-
-    let (program, arguments) = argv
-        .split_first()
-        .ok_or("a command with no program in it")?;
-    let mut child = Command::new(program)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
-
-    // Read while it runs: a program that fills a pipe nobody empties waits
-    // for ever, and so would this.
-    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut said = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut said);
-            }
-            said
-        })
-    };
-    let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
-    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
-
-    let started = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().ok().flatten() {
-            break status;
+    if argv.is_empty() {
+        return Err("a command with no program in it".to_owned());
+    }
+    match program(argv)?.output(Bound::Within(patience), None) {
+        Ok(ran) => {
+            let printed = String::from_utf8_lossy(&ran.output).into_owned();
+            let mut said = printed.clone();
+            said.push_str(&String::from_utf8_lossy(&ran.errors));
+            Ok(Ran {
+                worked: ran.exit.success(),
+                status: ran.exit.to_string(),
+                printed,
+                said,
+                whole: true,
+            })
         }
-        if started.elapsed() > patience {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!(
-                "{} did not answer within {} seconds",
-                argv.join(" "),
-                patience.as_secs()
-            ));
+        Err(Error::Start { source, .. }) => {
+            Err(format!("{} could not be run: {}", argv[0], said(&source)))
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the program's end, every 10 ms within its patience; the event \
-                      would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the \
-                      patience)"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
-
-    let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    let mut said = printed.clone();
-    said.push_str(&String::from_utf8_lossy(&stderr.join().unwrap_or_default()));
-    Ok(Ran {
-        worked: status.success(),
-        status: status.to_string(),
-        printed,
-        said,
-        whole: true,
-    })
+        Err(Error::Overran { .. }) => Err(format!(
+            "{} did not answer within {} seconds",
+            argv.join(" "),
+            patience.as_secs()
+        )),
+        Err(error) => Err(format!("{}: {}", argv.join(" "), said(&error))),
+    }
 }
 
 /// `date` asked for the offset and the abbreviation of the zone `zone`
@@ -248,28 +193,107 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
 /// that `/etc/localtime` answers whatever zone this program was started in
 /// -- a `TZ` of the caller's was taken for the machine's, and the claim
 /// failed in a test run under another zone (the flake hunt, 2026-12-21).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
-)]
-pub(super) fn dated(zone: Option<&str>) -> Command {
+pub(super) fn dated(zone: Option<&str>) -> Program {
     // Seconds are deliberately absent: the two runs are not simultaneous.
-    let mut date = Command::new("date");
-    date.arg("+%z %Z");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
+    )]
+    let date = Program::new("date", Environment::Machine).arg("+%z %Z");
     match zone {
         Some(zone) => date.env("TZ", zone),
         None => date.env_remove("TZ"),
-    };
-    date
+    }
 }
 
 /// What `date` says of the zone `zone` names, or of the machine's own
-/// ([`dated`]): run to its end in this module, the daemon's one way to
-/// start a program.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the in-image daemon asks the machine it answers for, run to its end as the daemon's one way to start a program runs it: the machine's own `date`, which ends at once"
-)]
-pub(super) fn date_of(zone: Option<&str>) -> Result<std::process::Output, std::io::Error> {
-    dated(zone).output()
+/// ([`dated`]), run to its end by the runner within [`PATIENCE`].
+///
+/// # Errors
+///
+/// It could not be started, or did not end within its patience.
+pub(super) fn date_of(zone: Option<&str>) -> Result<Said, Error> {
+    dated(zone).output(Bound::Within(PATIENCE), None)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::AsFd as _;
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::{Pid, ended_by, pidfd_open};
+    use atomos_testkit::timeout::Timeout;
+
+    use super::ran_once;
+
+    /// How long a command that runs on is given here.
+    const SHORT: Duration = Duration::from_millis(300);
+
+    /// How long a command that starts a child is given here: far past what
+    /// the shell takes to start it and say its ID, on a loaded machine.
+    const STARTS: Duration = Duration::from_secs(2);
+
+    /// Requirement: what a claim's command starts never outlives its
+    /// patience -- the in-image daemon runs it on the machine under test,
+    /// where a child left behind runs on beside every claim after it.
+    /// Technique: state transition, a command that starts a child of its
+    /// own and runs past its patience. Oracle: `pidfd_open(2)` -- the child is
+    /// gone, or its pidfd says it ended, once the answer is given.
+    #[test]
+    fn a_command_past_its_patience_ends_with_what_it_started() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let file = directory.path().join("child");
+        let script = format!("sleep 60 & echo $! >{}; exec sleep 60", file.display());
+        let began = Instant::now();
+        let why = ran_once(&["/bin/sh", "-c", &script], STARTS).expect_err("it ran on");
+        assert!(began.elapsed() >= STARTS);
+        assert_eq!(
+            why,
+            format!("/bin/sh -c {script} did not answer within 2 seconds")
+        );
+        // Its group's kill is delivered, not done, when the answer is
+        // given: the child's end is waited for, by its pidfd.
+        let child = std::fs::read_to_string(&file).expect("its child's ID");
+        let pid = child
+            .trim()
+            .parse()
+            .ok()
+            .and_then(Pid::from_raw)
+            .expect("an ID");
+        match pidfd_open(pid, 0) {
+            Err(errno) => assert_eq!(errno, Errno::SRCH, "{child}"),
+            Ok(pidfd) => assert_eq!(
+                ended_by(pidfd.as_fd(), Instant::now() + Timeout::Answer.duration()),
+                Ok(true),
+                "its child runs on"
+            ),
+        }
+    }
+
+    /// Requirement: a command that ends is answered with how it ended and
+    /// what it said on each stream, apart. Technique: example. Oracle: the
+    /// shell's status and words.
+    #[test]
+    fn a_command_is_answered_with_how_it_ended_and_what_it_said() {
+        let ran = ran_once(
+            &["/bin/sh", "-c", "echo said; echo complained >&2; exit 3"],
+            Timeout::Answer.duration(),
+        )
+        .expect("it ran");
+        assert!(!ran.worked);
+        assert_eq!(ran.status(), "exit status: 3");
+        assert_eq!(
+            (ran.printed.as_str(), ran.complained()),
+            ("said\n", "complained\n")
+        );
+        assert_eq!(
+            ran_once(&[], SHORT).map(|ran| ran.status),
+            Err("a command with no program in it".to_owned())
+        );
+        assert!(
+            ran_once(&["/nonexistent/program"], SHORT)
+                .is_err_and(|why| why.starts_with("/nonexistent/program could not be run"))
+        );
+    }
 }

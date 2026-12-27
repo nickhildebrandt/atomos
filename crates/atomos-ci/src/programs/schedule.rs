@@ -27,7 +27,7 @@
 //! **The deadline.** Each program to its own, from its own start: the
 //! CI's rule over its runs in the tree's history, its step's where it
 //! never ran there ([`Measured::deadline`]). Past it, its group is asked to
-//! end and ended a [`crate::process::GRACE`] later, and it counts as hung.
+//! end and ended a [`atomos_syscall_process::supervision::GRACE`] later, and it counts as hung.
 //! The machine's history orders and admits; only the tree's decides a
 //! verdict, which another tree's runs of a program of the same name -- a
 //! test split, or hung, on another branch -- never move.
@@ -67,13 +67,14 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, note_signals, noted_signal, waitid,
 };
+use atomos_syscall_process::supervision::{Exit, Started};
 
 use super::bound::{MachineBound, Network};
 use super::kept::{self, Measured};
 use super::network;
 use super::recorded::{self, Recorded};
 use super::stage::NOT_STARTED;
-use crate::process::{Exit, Program, Started};
+use crate::process::Program;
 
 /// How often the machine's load is looked at.
 pub const TICK: Duration = Duration::from_millis(50);

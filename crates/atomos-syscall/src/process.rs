@@ -183,38 +183,21 @@ pub fn getegid() -> Gid {
 ///
 /// What the kernel answered: [`Errno::SRCH`] for no such process.
 pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
-    raw::process::pidfd_open(pid.as_raw_nonzero().get(), flags.bits())
+    atomos_syscall_process::process::pidfd_open(pid, flags.bits())
 }
 
 /// Whether the process a descriptor names has ended, reaped or not: a
 /// pidfd is ready to read once it has (`pidfd_open(2)`), asked without
-/// waiting -- [`pidfd_ended_by`] now. A process a check found in its place
-/// is only still there where it has not: R22.35 asks it after the check.
+/// waiting -- atomos-syscall-process's `process::ended_by` now, the one
+/// wait for a process's end. A process a check found in its place is only
+/// still there where it has not: R22.35 asks it after the check.
 ///
 /// # Errors
 ///
 /// What the kernel answered to `ppoll(2)`, which it answers for no
 /// descriptor of a pidfd.
 pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
-    pidfd_ended_by(process, std::time::Instant::now())
-}
-
-/// Whether the process a descriptor names ended by `deadline`, reaped or
-/// not: the wait blocks until its pidfd is ready to read, the kernel's word
-/// that it ended (`pidfd_open(2)`), or until `deadline` -- never a look
-/// again after a pause. A signal handled meanwhile ends no wait early
-/// ([`crate::event::poll_until`]).
-///
-/// # Errors
-///
-/// What the kernel answered to `ppoll(2)` but [`Errno::INTR`]: it answers
-/// none for a pidfd.
-pub fn pidfd_ended_by(process: impl AsFd, deadline: std::time::Instant) -> Result<bool, Errno> {
-    let mut asked = [crate::event::PollFd::new(
-        &process,
-        crate::event::PollFlags::IN,
-    )];
-    crate::event::poll_until(&mut asked, Some(deadline)).map(|ready| ready > 0)
+    atomos_syscall_process::process::ended_by(process.as_fd(), std::time::Instant::now())
 }
 
 /// `getpid(2)`: this process's ID.
@@ -633,14 +616,14 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
 
     use atomos_syscall_process::Errno;
-    use atomos_syscall_process::process::{WaitId, WaitIdOptions, waitid};
+    use atomos_syscall_process::process::{WaitId, WaitIdOptions, ended_by, waitid};
     use atomos_testkit::run::watched;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
         ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
-        SignalSet, pidfd_ended, pidfd_ended_by, sched_getaffinity, sched_getscheduler,
-        sched_setaffinity, sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
+        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
+        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
@@ -1109,7 +1092,7 @@ mod tests {
         let short = std::time::Duration::from_millis(30);
         let began = std::time::Instant::now();
         assert_eq!(
-            pidfd_ended_by(&process, began + short),
+            ended_by(process.as_fd(), began + short),
             Ok(false),
             "a running process, waited for to the bound"
         );
@@ -1120,7 +1103,7 @@ mod tests {
         let bound = Timeout::Answer.duration();
         let began = std::time::Instant::now();
         assert_eq!(
-            pidfd_ended_by(&process, began + bound),
+            ended_by(process.as_fd(), began + bound),
             Ok(true),
             "the end is seen"
         );
@@ -1330,15 +1313,15 @@ mod tests {
         // said -- and not before the bound, as the clock says.
         let short = std::time::Duration::from_millis(20);
         let asked = std::time::Instant::now();
-        assert_eq!(pidfd_ended_by(&descriptor, asked + short), Ok(false));
+        assert_eq!(ended_by(descriptor.as_fd(), asked + short), Ok(false));
         assert!(asked.elapsed() >= short, "{:?}", asked.elapsed());
         end.send(()).expect("ended");
         thread.join().expect("joined");
         // Joined once it left its code; the kernel says it ended a moment
         // later, and that moment ends the wait.
         assert_eq!(
-            pidfd_ended_by(
-                &descriptor,
+            ended_by(
+                descriptor.as_fd(),
                 std::time::Instant::now() + Timeout::Answer.duration()
             ),
             Ok(true),

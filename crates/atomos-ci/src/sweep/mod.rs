@@ -636,7 +636,7 @@ fn not_swept(refused: Option<&std::io::Error>) -> String {
 pub enum Unnamed {
     /// Cargo could not be run.
     #[error(transparent)]
-    Unrun(#[from] crate::process::Error),
+    Unrun(#[from] atomos_syscall_process::supervision::Error),
     /// Cargo refused, saying why.
     #[error("cargo metadata failed: {0}")]
     Refused(String),

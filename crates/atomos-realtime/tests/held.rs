@@ -4,7 +4,7 @@
 //! by pidfds of real threads of this test process: one that runs for the
 //! whole test, and one that ended before any test began to use it.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::sync::{OnceLock, mpsc};
 
 use atomos_realtime::held::{COMPOSITOR, Full, Held, SOUND_SERVER, Threads};
@@ -57,8 +57,8 @@ fn ended() -> OwnedFd {
             // The kernel says it ended a moment after it left its code: its
             // pidfd ready to read then.
             assert_eq!(
-                atomos_syscall::process::pidfd_ended_by(
-                    &pidfd,
+                atomos_syscall_process::process::ended_by(
+                    pidfd.as_fd(),
                     std::time::Instant::now() + Timeout::Answer.duration()
                 ),
                 Ok(true),

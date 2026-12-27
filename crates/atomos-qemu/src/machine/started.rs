@@ -34,8 +34,8 @@
 //! machine is named in; with the environment it is given; never along
 //! `PATH`. The pidfd it is held by names it for as long as it is open, and
 //! is ready to read the moment it ends: the kernel's word, which a wait on
-//! it -- [`crate::serial::Log::until`], `atomos_syscall::process::pidfd_ended_by`
-//! -- blocks for.
+//! it -- [`crate::serial::Log::until`],
+//! `atomos_syscall_process::process::ended_by` -- blocks for.
 //!
 //! ## Its logs made empty
 //!
@@ -449,9 +449,9 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
-    use atomos_syscall::process::{ChildStatus, pidfd_ended_by};
+    use atomos_syscall::process::ChildStatus;
     use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
-    use atomos_syscall_process::process::Signal;
+    use atomos_syscall_process::process::{Signal, ended_by};
 
     use super::{
         Hypervisor, QEMU, Sockets, Unstarted, absent, c_string, listened, pid_in, process_of,
@@ -536,7 +536,7 @@ pub(crate) mod tests {
         );
         let mut ending = running(c"exit 3");
         let began = Instant::now();
-        assert_eq!(pidfd_ended_by(&ending, began + bound()), Ok(true));
+        assert_eq!(ended_by(ending.as_fd(), began + bound()), Ok(true));
         assert!(began.elapsed() < bound(), "woken by the end, not the bound");
         assert_eq!(ending.ended(), Ok(Some(ChildStatus::Exited(3))));
         assert_eq!(
@@ -728,7 +728,7 @@ pub(crate) mod tests {
             .expect("started");
         assert!(hypervisor.pid() > 0);
         assert!(
-            pidfd_ended_by(&hypervisor, Instant::now() + bound()).expect("waited"),
+            ended_by(hypervisor.as_fd(), Instant::now() + bound()).expect("waited"),
             "it ended"
         );
         assert_eq!(
