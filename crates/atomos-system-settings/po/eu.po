@@ -40,17 +40,8 @@ msgstr "Sarea"
 msgid "Control how you connect to the Internet"
 msgstr "Kontrolatu nola konektatzen zaren Internetera"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Sarea;IPa;LANa;Proxya;WANa;Bandazabala;Modema;Bluetootha;VPNa;DNSa;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Aktibatu eta desaktibatu Bluetootha eta konektatu gailuak"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "partekatu;partekatzea;bluetootha;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Sarea;IPa;LANa;Proxya;WANa;Bandazabala;Modema;VPNa;DNSa;"
 
 msgid "Displays"
 msgstr "Pantailak"
@@ -69,8 +60,8 @@ msgstr "Soinua"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Aldatu soinuaren bolumena, sarrerak, irteerak eta eta alerten soinuak"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Txartela;Mikrofonoa;Bolumena;Iraungi;Balantzea;Bluetootha;Entzungailua;Audioa;Irteera;Sarrera;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Txartela;Mikrofonoa;Bolumena;Iraungi;Balantzea;Entzungailua;Audioa;Irteera;Sarrera;"
 
 msgid "Power"
 msgstr "Energia"
@@ -420,36 +411,6 @@ msgstr "_Izena"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Sistemaren konfigurazioak edo erakundearen identitate-zerbitzuak ezarria"
-
-msgid "No Bluetooth Found"
-msgstr "Ez da Bluetoothik aurkitu"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Konektatu lokailua Bluetootha erabiltzeko"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetootha itzalita"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Aktibatu gailuak konektatzeko"
-
-msgid "Devices"
-msgstr "Gailuak"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Gailuak bilatzen…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Deskonektatuta"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Konfiguratu gabe"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

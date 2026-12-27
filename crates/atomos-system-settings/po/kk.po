@@ -41,17 +41,8 @@ msgstr "Желі"
 msgid "Control how you connect to the Internet"
 msgstr "Интернетке қалай байланысатыныңызды басқару"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Желі;Сымсыз;Прокси;Кеңжолақты;Модем;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth-ды іске қосыңыз немесе сөндіріңіз және құрылғыларды байланыстырыңыз"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;бөлісу;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Желі;Сымсыз;Прокси;Кеңжолақты;Модем;"
 
 msgid "Displays"
 msgstr "Экран­дар"
@@ -70,8 +61,8 @@ msgstr "Дыбыс"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Дыбыс деңгейлерін, кіріс, шығыстарын және дыбыспен хабарлауды өзгерту"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Карта;Микрофон;Дыбыс;Басылу;Баланс;Құлаққап;Аудио;Шығыс;Кіріс;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Карта;Микрофон;Дыбыс;Басылу;Баланс;Құлаққап;Аудио;Шығыс;Кіріс;"
 
 msgid "Power"
 msgstr "Эл. қорегі"
@@ -421,36 +412,6 @@ msgstr "_Аты"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Жүйе конфигурациясымен немесе ұйымның сәйкестендіру қызметімен орнатылған"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth адаптерлері табылмады"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Bluetooth қолдану үшін адаптер жалғаңыз"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth сөндірілген"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Құрылғыларды байланыстыру үшін іске қосыңыз"
-
-msgid "Devices"
-msgstr "Құрылғылар"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Құрылғыларды іздеу…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Байланыс үзілген"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Бапталмаған"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

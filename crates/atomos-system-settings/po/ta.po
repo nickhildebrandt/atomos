@@ -52,16 +52,7 @@ msgstr "பிணையம்"
 msgid "Control how you connect to the Internet"
 msgstr "நீங்கள் எப்படி இணையத்துடன் இணைகிறீர்கள் என்பதைக் கட்டுப்படுத்துங்கள்"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr ""
-
-msgid "Bluetooth"
-msgstr "ப்ளூடூத்"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth ஐ ஆன் மற்றும் ஆஃப் செய்யவும் மற்றும் உங்கள் சாதனங்களை இணைக்கவும்"
-
-msgid "share;sharing;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
 
 msgid "Displays"
@@ -79,7 +70,7 @@ msgstr "ஒலி"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ஒலி அளவுகள், உள்ளீடுகள், வெளியீடுகள் மற்றும் விழிப்பூட்டல் ஒலிகளை மாற்று"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -421,32 +412,6 @@ msgid "_Name"
 msgstr "_N பெயர் "
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr ""
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr ""
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "சாதனங்கள்"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

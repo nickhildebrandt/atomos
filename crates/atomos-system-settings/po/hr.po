@@ -42,17 +42,8 @@ msgstr "Mreža"
 msgid "Control how you connect to the Internet"
 msgstr "Upravljajte načinom povezivanja na Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Mreža;Bežično;IP;Žično;Proxy;WAN;Širokopojasni internet;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Uključite ili isključite Bluetooth i povežite svoje uređaje"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "dijeli;dijeljenje;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Mreža;Bežično;IP;Žično;Proxy;WAN;Širokopojasni internet;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Zasloni"
@@ -69,8 +60,8 @@ msgstr "Zvuk"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Promijenite glasnoću zvuka, ulaze, izlaze i zvukove upozorenja"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kartica;Mikrofon;Glasnoća zvuka;Isčezni;Uravnoteženje;Bluetooth;Slušalice s mikrofonom;Zvuk;Izlaz;Ulaz;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kartica;Mikrofon;Glasnoća zvuka;Isčezni;Uravnoteženje;Slušalice s mikrofonom;Zvuk;Izlaz;Ulaz;"
 
 msgid "Power"
 msgstr "Energija"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_Naziv"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Nema pronađenih Bluetooth uređaja"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth je isključen"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Uređaji"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

@@ -42,17 +42,8 @@ msgstr "ശൃംഖല"
 msgid "Control how you connect to the Internet"
 msgstr "ഇന്റെര്‍നെറ്റില്‍ ബന്ധിപ്പിക്കുന്നതെങ്ങനെയെന്ന് തീരുമാനിക്കുന്നു"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
-
-msgid "Bluetooth"
-msgstr "ബ്ലൂടൂത്ത്"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ബ്ലുടൂത്ത് ഓണ്‍ ഓഫ് ആക്കിയതിനു ശേഷം ഉപകരണം കണക്ട് ചെയ്യുക"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;"
 
 msgid "Displays"
 msgstr ""
@@ -69,7 +60,7 @@ msgstr "ശബ്ദം"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ശബ്ദത്തിന്റെ നിലയും, ഇന്‍പുട്ടുകളും, ഔട്ട്പുട്ടുകളും, അലെര്‍ട്ട് ശബ്ദങ്ങളും മാറ്റുക"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_പേര്"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ബ്ലൂടൂത്ത് കണ്ടില്ല"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "ബ്ലൂടൂത് പ്രവര്‍ത്തനരഹിതമാക്കി"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ഉപകരണങ്ങള്‍"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

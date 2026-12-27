@@ -41,17 +41,8 @@ msgstr "네트워크"
 msgid "Control how you connect to the Internet"
 msgstr "어떻게 인터넷에 연결할지 정합니다"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;네트워크;IP;LAN;랜;Proxy;프록시;WAN;인터넷;Broadband;브로드밴드;Modem;모뎀;Bluetooth;블루투스;vpn;가상사설망;DNS;네임서버;"
-
-msgid "Bluetooth"
-msgstr "블루투스"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "블루투스를 켜거나 끄고 블루투스 장치에 연결합니다"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;공유;bluetooth;블루투스;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;네트워크;IP;LAN;랜;Proxy;프록시;WAN;인터넷;Broadband;브로드밴드;Modem;모뎀;vpn;가상사설망;DNS;네임서버;"
 
 msgid "Displays"
 msgstr "디스플레이"
@@ -70,8 +61,8 @@ msgstr "소리"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "사운드 음량과, 입력, 출력, 경고음을 바꿉니다"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;카드;Microphone;마이크;Volume;볼륨;음량;Fade;페이드;Balance;균형;밸런스;Bluetooth;블루투스;Headset;헤드셋;Audio;오디오;Output;출력;Input;입력;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;카드;Microphone;마이크;Volume;볼륨;음량;Fade;페이드;Balance;균형;밸런스;Headset;헤드셋;Audio;오디오;Output;출력;Input;입력;"
 
 msgid "Power"
 msgstr "전원"
@@ -421,36 +412,6 @@ msgstr "이름(_N)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "시스템 구성이나 조직의 신원 서비스에서 설정함"
-
-msgid "No Bluetooth Found"
-msgstr "블루투스 없음"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "블루투스를 사용하려면 동글을 연결하십시오"
-
-msgid "Bluetooth Turned Off"
-msgstr "블루투스 꺼짐"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "장치를 연결하려면 켜십시오"
-
-msgid "Devices"
-msgstr "장치"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "장치 검색 중…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "연결 끊김"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "설정 안 됨"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

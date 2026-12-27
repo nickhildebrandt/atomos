@@ -51,20 +51,9 @@ pub fn assignments(text: &str, section: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The value of the last assignment of `key` in the sections named
-/// `section` of `text`, as [`assignments`] reads them: none where nothing
-/// assigns it.
-#[must_use]
-pub fn last(text: &str, section: &str, key: &str) -> Option<String> {
-    assignments(text, section)
-        .into_iter()
-        .rev()
-        .find_map(|(assigned, value)| (assigned == key).then_some(value))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{assignments, last};
+    use super::assignments;
 
     /// Verifies: REQ-BOOT-215. Technique: syntax. Oracle: systemd.syntax(7).
     #[test]
@@ -73,12 +62,12 @@ mod tests {
         // it dropped --, a blank line, a comment, another section's
         // assignment left out and an emptied value kept.
         let text = "[Unit]\nDescription=a\n\n[Service]\n# StateDirectory=commented\n\
-                    StateDirectory = bluetooth\nExecStart=/usr/bin/a \\\n; dropped\n  --flag\n\
+                    StateDirectory = atomos-scand\nExecStart=/usr/bin/a \\\n; dropped\n  --flag\n\
                     ; StateDirectory=also\nReadWritePaths=\n[Install]\nWantedBy=multi-user.target\n";
         assert_eq!(
             assignments(text, "Service"),
             [
-                ("StateDirectory".to_owned(), "bluetooth".to_owned()),
+                ("StateDirectory".to_owned(), "atomos-scand".to_owned()),
                 ("ExecStart".to_owned(), "/usr/bin/a  --flag".to_owned()),
                 ("ReadWritePaths".to_owned(), String::new()),
             ]
@@ -86,16 +75,6 @@ mod tests {
         assert_eq!(
             assignments(text, "Install"),
             [("WantedBy".to_owned(), "multi-user.target".to_owned())]
-        );
-        assert_eq!(
-            last(text, "Service", "StateDirectory").as_deref(),
-            Some("bluetooth")
-        );
-        assert_eq!(last(text, "Unit", "StateDirectory"), None);
-        let twice = "[Service]\nStateDirectory=a\nStateDirectory=\n";
-        assert_eq!(
-            last(twice, "Service", "StateDirectory").as_deref(),
-            Some("")
         );
     }
 }

@@ -41,17 +41,8 @@ msgstr "شبکه"
 msgid "Control how you connect to the Internet"
 msgstr "واپایش شیوهٔ وصل شدن به اینترنت"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;شبکه;آی پی;لن;پیشکار;پروکسی;ون;پهن‌باند;مودم;بلوتوث;وی پی ان;دی ان اس;ساناد;"
-
-msgid "Bluetooth"
-msgstr "بلوتوث"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "بلوتوث را روشن و خاموش کرده و به افزاره‌هایتان وصل شوید"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;اشتراک;هم‌رسانی;بلوتوث;هم‌رسانی;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;شبکه;آی پی;لن;پیشکار;پروکسی;ون;پهن‌باند;مودم;وی پی ان;دی ان اس;ساناد;"
 
 msgid "Displays"
 msgstr "نمایشگرها"
@@ -70,8 +61,8 @@ msgstr "صدا"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "تغییر بلندی صدا، ورودی‌ها، خروجی‌ها و رویدادهای صوتی"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;کارت;صدابَر;بلندی صدا;محوی;تعادل;بالانس;بلوتوث;گوشی;صوت;صدا;ورودی;خروجی;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;کارت;صدابَر;بلندی صدا;محوی;تعادل;بالانس;گوشی;صوت;صدا;ورودی;خروجی;"
 
 msgid "Power"
 msgstr "نیرو"
@@ -421,36 +412,6 @@ msgstr "_نام"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "تنظیم شده با پیکربندی سامانه یا خدمت هویت سازمان"
-
-msgid "No Bluetooth Found"
-msgstr "هیچ بلوتوثی پیدا نشد"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "وصل کردن دانگل برای استفاده از بلوتوث"
-
-msgid "Bluetooth Turned Off"
-msgstr "بلوتوث خاموش شد"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "برای وصل کردن افزاره‌ها روشن کنید"
-
-msgid "Devices"
-msgstr "افزاره‌ها"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "جست‌وجوی افزاره‌ها…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "قطع شده"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "برپا نشده"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
