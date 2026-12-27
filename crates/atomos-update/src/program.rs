@@ -1832,6 +1832,7 @@ mod tests {
         started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
+    use crate::floor::Clock;
     use crate::machine::Restart;
 
     #[test]
@@ -1853,7 +1854,6 @@ mod tests {
             assert_eq!(restart_by_word(word), reason);
         }
     }
-    use crate::floor::Clock;
 
     /// One entry a journal was told: its priority, text, catalogue
     /// message's name and fields.
