@@ -67,6 +67,13 @@ rather than a loop in each program.
    `lingering_close`). A listener whose thread is out of descriptors
    rests, and is tried again once a connection of its thread closes or
    after 500 ms, whichever comes first (nginx's `accept_mutex_delay`).
+   **Amended 2026-12-27** (the coordinator's ruling of 23:05; the accept
+   step exists once, D-20261226-2153): the step lives in atomos-serving's
+   `Accepting` -- `accept4`, which failure means what, the rest after a
+   failure and its end on a close -- which each thread's listener is,
+   with this decision's values as its parameters: 64 a turn, a rest of
+   500 ms ended early by a close of the thread's. The thread's loop, its
+   admission by source and its timing wheel stay the reactor's.
 5. **Answers in one send**: a head and its body handed to the kernel in
    one vectored `sendmsg` (`MSG_NOSIGNAL`), bodies shared among
    connections held once; over TLS gathered into one record a write.
