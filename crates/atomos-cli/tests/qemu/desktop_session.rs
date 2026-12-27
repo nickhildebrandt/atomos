@@ -1132,6 +1132,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         (&key, &root),
     );
 
+    // Its compositor stopped (archreview-r73 R73-22): systemd's watchdog
+    // finds it.
+    a_stalled_compositor_is_watched(&machine, port, &root);
+
     // Last of all, as it ends the session: the console held against every
     // way her processes took it, and the session ended with its holder.
     the_console_stays_its_holder_s(&machine, port, (&key, &root));
@@ -1145,6 +1149,28 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         its_hardware(&at, user_network()),
         &at,
         (&[], &[]),
+    );
+}
+
+/// The session's compositor stopped (archreview-r73 R73-22): systemd's
+/// watchdog finds it, and the unit's restart is scheduled; what the session
+/// does then is the owner's answer to wait for (nick-bericht M2). The
+/// console is raced for after it only once a compositor serves again, as
+/// one does after a kill (M0.203).
+fn a_stalled_compositor_is_watched(machine: &Machine, port: u16, root: &Path) {
+    let serving = plain(&machine.said())
+        .matches(acceptance::desktop::SERVING)
+        .count();
+    acceptance::desktop_shell::a_stalled_compositor_is_found_by_its_watchdog(port, root);
+    let said = plain(&machine.waiting_for(
+        "a compositor serving again after the watchdog",
+        Timeout::Boot.duration(),
+        |said| plain(said).matches(acceptance::desktop::SERVING).count() > serving,
+    ));
+    assert!(
+        said.matches(acceptance::desktop::SERVING).count() > serving,
+        "no compositor served again after the watchdog:\n{}",
+        tail(&said)
     );
 }
 

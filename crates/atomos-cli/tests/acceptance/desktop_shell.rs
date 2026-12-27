@@ -1335,6 +1335,75 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
     assert_eq!(renderer_variables(port, root, session), DRAWN_IN_SOFTWARE);
 }
 
+/// A compositor whose loop stands still is found by systemd's watchdog
+/// (archreview-r73 R73-22): the session's compositor stopped (`SIGSTOP`)
+/// tells systemd nothing more, and systemd says its watchdog's timeout --
+/// at the time the unit names (`WatchdogSec=`,
+/// `atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`), the kiosk's
+/// compositor's too --, ends the run as the watchdog's failure, and the
+/// unit's own `Restart=` schedules its restart, counted. What comes of
+/// the restart is not asked here: what the session does after a crash
+/// waits for the owner's answer on one restart form for the whole
+/// session (nick-bericht M2). A wait of liveness alone, the watchdog's
+/// time and [`Timeout::Answer`]: how soon systemd's timer fires is
+/// systemd's, not a loaded build machine's to judge.
+pub(crate) fn a_stalled_compositor_is_found_by_its_watchdog(port: u16, root: &Path) {
+    use atomos_config::schema::desktop::{COMPOSITOR_WATCHDOG, SESSION};
+    let session = format!("{SESSION}.service");
+    assert_eq!(
+        property(port, root, &session, "WatchdogUSec"),
+        COMPOSITOR_WATCHDOG
+    );
+    let pid = property(port, root, &session, "MainPID");
+    let restarts = property(port, root, &session, "NRestarts");
+    let restarts: u32 = restarts
+        .parse()
+        .unwrap_or_else(|_| panic!("NRestarts of {session}: {restarts}"));
+    let now = as_root(port, root, &format!("date +%s.%N && kill -STOP {pid}"));
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    let watched: u64 = COMPOSITOR_WATCHDOG
+        .strip_suffix('s')
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or_else(|| panic!("the watchdog's time in seconds: {COMPOSITOR_WATCHDOG}"));
+    let within = Duration::from_secs(watched) + Timeout::Answer.duration();
+    let timed_out = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{session}: Watchdog timeout (limit {COMPOSITOR_WATCHDOG})!"),
+        within,
+    );
+    let failed = said_in_the_journal(
+        port,
+        root,
+        timed_out,
+        &format!("{session}: Failed with result 'watchdog'"),
+        Timeout::Answer.duration(),
+    );
+    // The very restart counted: the one after the restarts before it,
+    // read in systemd's own line, never from a later look a further
+    // restart could have moved.
+    let counted = restarts + 1;
+    let scheduled = said_in_the_journal(
+        port,
+        root,
+        failed,
+        &format!("{session}: Scheduled restart job, restart counter is at {counted}."),
+        Timeout::Answer.duration(),
+    );
+    println!(
+        "{READ} the compositor {pid} stopped: systemd's watchdog timed out {:.3} s after, the \
+         run failed {:.3} s after that, its restart {counted} scheduled {:.3} s after its \
+         failure",
+        timed_out - since,
+        failed - timed_out,
+        scheduled - failed
+    );
+}
+
 /// The runtime drop-in that makes a part fail at every start: it starts the
 /// program with a role it refuses, which ends it with status 1 at once.
 const FAILING: &str = "50-failing.conf";

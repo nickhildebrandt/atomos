@@ -202,6 +202,7 @@ Slice=workload.slice
 ExecStart=/usr/lib/atomos/atomos-compositor --bus unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target
 Restart=always
 RestartMode=direct
+WatchdogSec=10s
 FileDescriptorStoreMax=1
 NotifyAccess=main
 User=ada

@@ -539,33 +539,167 @@ fn asked(range: &str, size: usize) -> Option<(usize, usize)> {
 #[cfg(test)]
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
-    use std::net::{SocketAddr, TcpStream};
+    use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
     use std::sync::PoisonError;
+    use std::time::{Duration, Instant};
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_http::{Limits, Response};
 
     use super::{Fault, Held, Host, Hosted, Request, SETTINGS, asked};
     use crate::http::Serving;
+    use crate::timeout::Timeout;
 
+    /// What `hosted` answers `request` with, as text, within
+    /// [`Timeout::Answer`].
     fn asked_of(hosted: &Hosted, request: &str) -> String {
-        String::from_utf8_lossy(&answered(hosted, request)).into_owned()
+        let answer = answered(hosted.server.address(), request, Timeout::Answer.duration())
+            .expect("answered");
+        String::from_utf8_lossy(&answer).into_owned()
     }
 
-    fn answered(hosted: &Hosted, request: &str) -> Vec<u8> {
-        let mut connection = TcpStream::connect(
-            hosted
-                .url("")
-                .trim_start_matches("http://")
-                .trim_end_matches('/'),
+    /// What the peer at `at` answers `request` with, to its close: asked,
+    /// its sending half closed, and read within `within` of the call
+    /// ([`asked_by`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`asked_by`]'s.
+    fn answered(at: SocketAddr, request: &str, within: Duration) -> std::io::Result<Vec<u8>> {
+        asked_by(at, request, (Instant::now(), within))
+    }
+
+    /// What the peer at `at` answers `request` with, to its close, the
+    /// whole exchange -- the connection, the request and the answer --
+    /// within `within` of `begun`, when it was asked.
+    ///
+    /// # Errors
+    ///
+    /// `TimedOut` where the deadline passes at any step, the connection's
+    /// and the request's as the answer's: one error, which names `within`
+    /// and what was read ([`unended`]); whatever else the connection failed
+    /// with.
+    fn asked_by(
+        at: SocketAddr,
+        request: &str,
+        (begun, within): (Instant, Duration),
+    ) -> std::io::Result<Vec<u8>> {
+        let deadline = begun + within;
+        let unsent = |error: std::io::Error| {
+            if error.kind() == ErrorKind::TimedOut {
+                unended(within, 0, &error)
+            } else {
+                error
+            }
+        };
+        let left = deadline.saturating_duration_since(Instant::now());
+        // A connection asked for no time at all is refused as invalid by
+        // the standard library: nothing left is the deadline passed.
+        let connection = if left.is_zero() {
+            Err(std::io::Error::new(
+                ErrorKind::TimedOut,
+                "no time was left to connect",
+            ))
+        } else {
+            TcpStream::connect_timeout(&at, left)
+        }
+        .map_err(unsent)?;
+        bounded(&connection, deadline)
+            .write_all(request.as_bytes())
+            .map_err(unsent)?;
+        connection.shutdown(Shutdown::Write)?;
+        to_its_end(&connection, (begun, within))
+    }
+
+    /// The error of an exchange whose deadline, `within` of its asking,
+    /// passed with `read` bytes of its answer read, `error` the step's own.
+    fn unended(within: Duration, read: usize, error: &std::io::Error) -> std::io::Error {
+        std::io::Error::new(
+            ErrorKind::TimedOut,
+            format!(
+                "no end of the answer within {within:?} of the request, {read} byte(s) read: {}",
+                atomos_error::said(error)
+            ),
         )
-        .expect("the host is there");
-        connection.write_all(request.as_bytes()).expect("asked");
-        connection
-            .shutdown(std::net::Shutdown::Write)
-            .expect("nothing more to ask");
+    }
+
+    /// `connection` read and written no later than `deadline`, a signal
+    /// that interrupts a read never ending it: the one way atomos bounds a
+    /// socket (CONTRIBUTING.md §5d rule 38).
+    fn bounded(connection: &TcpStream, deadline: Instant) -> Uninterrupted<&TcpStream> {
+        let mut socket = Uninterrupted::unbounded(connection);
+        socket.set_deadline(Some(deadline));
+        socket
+    }
+
+    /// Everything `connection` is sent until its peer closes it, read by
+    /// `within` of `begun`, when it was asked.
+    ///
+    /// # Errors
+    ///
+    /// `TimedOut` where the peer has not closed its end by then, which
+    /// names `within` and how much was read; whatever else the read failed
+    /// with -- a reset among them.
+    fn to_its_end(
+        connection: &TcpStream,
+        (begun, within): (Instant, Duration),
+    ) -> std::io::Result<Vec<u8>> {
         let mut answer = Vec::new();
-        connection.read_to_end(&mut answer).expect("answered");
-        answer
+        match bounded(connection, begun + within).read_to_end(&mut answer) {
+            Ok(_) => Ok(answer),
+            Err(error) if error.kind() == ErrorKind::TimedOut => {
+                Err(unended(within, answer.len(), &error))
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Verifies: M22.634. Technique: fault injection, a peer of the
+    /// loopback's that accepts nothing and never closes. Oracle:
+    /// specification, `Uninterrupted`'s deadline, which no read waits past.
+    /// Every wait has a deadline: a peer that holds the connection open and
+    /// says nothing ends the read at the caller's deadline, in an error that
+    /// names it, never holding the test.
+    #[test]
+    fn a_peer_that_never_closes_ends_the_read_at_its_deadline_and_the_error_names_it() {
+        let peer = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback's");
+        let at = peer.local_addr().expect("its address");
+        let ended = answered(at, "GET / HTTP/1.1\r\n\r\n", Duration::from_millis(200))
+            .expect_err("no answer ends while the peer holds its end");
+        let said = atomos_error::said(&ended);
+        assert_eq!(ended.kind(), ErrorKind::TimedOut, "{said}");
+        // The read's own word follows -- or the request's, the connection's,
+        // where the thread was held off the processor past the deadline
+        // before it read: the deadline is named all the same.
+        assert!(
+            said.starts_with("no end of the answer within 200ms of the request, 0 byte(s) read: "),
+            "{said}"
+        );
+    }
+
+    /// Verifies: M22.634. Technique: fault injection, an exchange whose
+    /// deadline passed before it connected -- what a test thread held off
+    /// the processor past it meets. Oracle: specification, one error that
+    /// names the caller's deadline at whatever step it passes.
+    /// The deadline names itself whichever step it ends: here the
+    /// connection's, before any byte is sent or read.
+    #[test]
+    fn a_deadline_passed_before_the_connection_ends_the_exchange_in_the_error_that_names_it() {
+        let peer = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback's");
+        let at = peer.local_addr().expect("its address");
+        let within = Duration::from_millis(200);
+        let begun = Instant::now()
+            .checked_sub(within)
+            .expect("the clock is past its first 200 ms");
+        let ended = asked_by(at, "GET / HTTP/1.1\r\n\r\n", (begun, within))
+            .expect_err("no exchange after its deadline");
+        let said = atomos_error::said(&ended);
+        assert_eq!(ended.kind(), ErrorKind::TimedOut, "{said}");
+        assert_eq!(
+            said,
+            "no end of the answer within 200ms of the request, 0 byte(s) read: no time was left \
+             to connect"
+        );
     }
 
     #[test]
@@ -604,7 +738,13 @@ mod tests {
                 ..Fault::default()
             },
         );
-        assert!(answered(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with(&[b'a', b'b' ^ 0xff, b'c']));
+        let changed = answered(
+            hosted.server.address(),
+            "GET /c HTTP/1.1\r\n\r\n",
+            Timeout::Answer.duration(),
+        )
+        .expect("answered");
+        assert!(changed.ends_with(&[b'a', b'b' ^ 0xff, b'c']));
         assert!(asked_of(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with("abc"));
         // Refused twice, then served.
         hosted.host(
@@ -791,18 +931,14 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let mut connection = TcpStream::connect(
-            hosted
-                .url("")
-                .trim_start_matches("http://")
-                .trim_end_matches('/'),
-        )
-        .expect("the host is there");
-        connection
+        // Read with its sending half open: a reset that comes before a
+        // shutdown would fail the shutdown, not the read.
+        let connection = TcpStream::connect(hosted.server.address()).expect("the host is there");
+        let begun = Instant::now();
+        bounded(&connection, begun + Timeout::Answer.duration())
             .write_all(b"GET /reset HTTP/1.1\r\n\r\n")
             .expect("asked");
-        let mut answer = Vec::new();
-        let ended = connection.read_to_end(&mut answer);
+        let ended = to_its_end(&connection, (begun, Timeout::Answer.duration()));
         assert!(
             matches!(&ended, Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset),
             "{ended:?}"
@@ -841,19 +977,19 @@ mod tests {
     /// answer of `length` bytes of body, kept open as a client keeps one
     /// for its next request.
     fn kept(hosted: &Hosted, path: &str, length: usize) -> TcpStream {
-        let mut connection =
-            TcpStream::connect(hosted.server.address()).expect("the host is there");
-        connection
+        let connection = TcpStream::connect(hosted.server.address()).expect("the host is there");
+        let mut reading = bounded(&connection, Instant::now() + Timeout::Answer.duration());
+        reading
             .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
             .expect("asked");
         // Its head taken by the one reader of heads, which leaves the body
         // where it is.
-        let answer = atomos_http::receive::<Response>(&mut connection, &Limits::STANDARD)
+        let answer = atomos_http::receive::<Response>(&mut reading, &Limits::STANDARD)
             .expect("its head reads")
             .expect("its head whole");
         assert_eq!(answer.status(), 200);
         let mut body = vec![0u8; length];
-        connection.read_exact(&mut body).expect("its body");
+        reading.read_exact(&mut body).expect("its body");
         connection
     }
 
@@ -872,9 +1008,10 @@ mod tests {
         // Closed by the host after eight bytes, its client's end still held:
         // the host's own end is closed, and it is not open beside the next.
         let mut cut = TcpStream::connect(hosted.server.address()).expect("the host is there");
+        let begun = Instant::now();
         cut.write_all(b"GET /cut HTTP/1.1\r\n\r\n").expect("asked");
-        let mut answer = Vec::new();
-        cut.read_to_end(&mut answer).expect("answered, then closed");
+        let answer =
+            to_its_end(&cut, (begun, Timeout::Answer.duration())).expect("answered, then closed");
         assert!(answer.ends_with(&[2; 8]), "{answer:?}");
         let first = kept(&hosted, "/file", 64);
         assert_eq!(hosted.most_open(), 1);
@@ -913,11 +1050,11 @@ mod tests {
         second
             .write_all(b"GET /held HTTP/1.1\r\n\r\n")
             .expect("asked");
+        let begun = Instant::now();
         second
-            .shutdown(std::net::Shutdown::Write)
+            .shutdown(Shutdown::Write)
             .expect("nothing more to ask");
-        let mut answer = Vec::new();
-        second.read_to_end(&mut answer).expect("answered");
+        let answer = to_its_end(&second, (begun, Timeout::Answer.duration())).expect("answered");
         assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"), "{answer:?}");
         assert_eq!(hosted.accepted(), 2);
         assert_eq!(

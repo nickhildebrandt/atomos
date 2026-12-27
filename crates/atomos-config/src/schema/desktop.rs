@@ -55,11 +55,6 @@ use crate::error::Error;
 /// opens a page under (`atomos_desktop_kit::help::DIRECTORY`).
 pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 
-/// The session's unit, without `.service`: the person logged in on the
-/// first console, and the compositor in the session -- the `desktop`
-/// module's, named here for the claims that ask the machine about it.
-pub const SESSION: &str = "atomos-desktop";
-
 /// The browser's desktop entry, which a desktop session's `text/html` opens
 /// in: Chromium's, as Debian's package installs it.
 pub const BROWSER: &str = "chromium.desktop";
@@ -99,6 +94,19 @@ pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 /// and rescue mode, and the desktop's session once it failed for good.
 /// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
+
+/// The session's unit, without `.service`: the person logged in on the
+/// first console, and the compositor in the session. Named here for the
+/// module that writes it and the claims that ask the machine about it.
+pub const SESSION: &str = "atomos-desktop";
+
+/// How long the atomos Desktop's compositor may go without telling systemd
+/// it is alive (`WatchdogSec=`) -- a person's session's and a graphical
+/// kiosk's alike, one program with one loop: past it, systemd takes it for
+/// hung -- stopped by a signal, or caught in a loop -- and ends it, and the
+/// unit's own `Restart=` decides what follows. Its loop tells systemd every
+/// half of it.
+pub const COMPOSITOR_WATCHDOG: &str = "10s";
 
 /// The units systemd's emergency and rescue modes run their shell in, over
 /// each of which the desktop's module lays a drop-in that starts

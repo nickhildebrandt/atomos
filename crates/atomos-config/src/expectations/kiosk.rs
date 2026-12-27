@@ -20,7 +20,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections, quoted,
 };
 use crate::schema::Config;
-use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT, WATCHDOG};
+use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT};
 
 /// What a browser is, against the baseline, as systemd shows it: its scripts
 /// compiled while it runs, `/proc` read beyond the processes, and the three
@@ -417,30 +417,14 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
     }
 }
 
-/// That a graphical kiosk's compositor is watched: systemd kills it and
-/// starts it again once its loop has said nothing for [`WATCHDOG`] --
-/// stopped by a signal, or caught in a loop -- rather than leaving the screen
-/// frozen. Broken by a drop-in that turns the watchdog off.
+/// That a graphical kiosk's compositor is watched
+/// ([`super::compositor_watched`]).
 fn watched() -> Expectation {
-    Expectation {
-        breaker: dropped_in(
-            &format!("{UNIT}.service"),
-            Section::Service,
-            "WatchdogSec=0\n",
-        ),
-        id: "kiosk:watched".to_owned(),
-        level: Level::Three,
-        origin: Origin::defaulted("kiosk"),
-        check: Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=WatchdogUSec".to_owned(),
-                format!("{UNIT}.service"),
-            ],
-            needle: format!("WatchdogUSec={WATCHDOG}"),
-        },
-    }
+    super::compositor_watched(
+        &format!("{UNIT}.service"),
+        "kiosk:watched",
+        Origin::defaulted("kiosk"),
+    )
 }
 
 /// The baseline as systemd reads the kiosk's units -- the program's with a
