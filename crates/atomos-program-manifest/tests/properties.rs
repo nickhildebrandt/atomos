@@ -70,8 +70,10 @@ fn any_reach() -> impl Strategy<
                 Device::Disks,
                 Device::PtpClocks,
                 Device::Framebuffer,
+                Device::Word(&["char-alsa rw"]),
+                Device::Word(&["char-video4linux rw"]),
             ],
-            0..=6,
+            0..=8,
         ),
         subsequence(
             vec![

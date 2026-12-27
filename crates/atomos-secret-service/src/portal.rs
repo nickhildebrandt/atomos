@@ -67,10 +67,13 @@ pub const RETRIEVE: &str = "RetrieveSecret";
 /// The unit of the person's service manager the portal's front end runs
 /// in: the one caller the back end answers (decision 0227 names it so for
 /// the compositor's portals too).
-pub const FRONT_END: atomos_peer::UserUnit<'static> = atomos_peer::UserUnit {
-    slice: "session.slice",
+pub const FRONT_END: atomos_peer::UserUnit<'static> = atomos_peer::UserUnit::Manager {
+    slice: FRONT_END_SLICE,
     name: "atomos-portal.service",
 };
+
+/// The slice of the person's service manager [`FRONT_END`] runs in.
+pub const FRONT_END_SLICE: &str = "session.slice";
 
 /// How long the secret's write into the app's descriptor may take.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -114,7 +117,8 @@ pub fn retrieve(
         ));
         return Err(Refusal::AccessDenied(format!(
             "{INTERFACE} answers the portal's front end alone, the process of {}/{}",
-            FRONT_END.slice, FRONT_END.name
+            FRONT_END_SLICE,
+            FRONT_END.name()
         )));
     }
     let (app, index) = {
