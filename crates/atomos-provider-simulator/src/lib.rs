@@ -304,6 +304,10 @@ impl Concentrator {
     ///
     /// Where `at` cannot be opened, or a socket not be made or has no
     /// address: a provider a machine cannot reach.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the simulated provider forwards a frame to the datagram socket of a QEMU card (ci/datagram-senders.tsv)"
+    )]
     pub fn start(at: &Path, terms: Terms) -> Result<Self, std::io::Error> {
         let Terms {
             account,
@@ -426,6 +430,10 @@ impl Concentrator {
         self.ended(Some(proof));
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the simulated provider forwards a frame to the datagram socket of a QEMU card (ci/datagram-senders.tsv)"
+    )]
     fn ended(&self, asking: Option<Proof>) {
         let ending = self
             .state

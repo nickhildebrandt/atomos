@@ -1856,7 +1856,8 @@ fn disk_guest(parts: &Parts, script: &str) -> Initramfs {
 /// `PROBE done`.
 #[expect(
     clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    clippy::disallowed_macros,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b); test code writes its own standard error, granted by place (ci/owners.tsv)"
 )]
 fn busybox_guest_said(
     parts: &Parts,
