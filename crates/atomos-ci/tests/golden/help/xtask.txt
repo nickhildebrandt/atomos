@@ -2341,7 +2341,7 @@ Operands:
                               is 'firmware', 'display', 'frames', 'input',
                               'power', 'kms', 'suspend', 'gestures', 'tpm',
                               'variables', 'sound', 'camera', 'wifi',
-                              'bluetooth', 'devices', or 'kdf'
+                              'devices', or 'kdf'
 
 Exit status:
   0  if what was asked was done and holds

@@ -24,8 +24,8 @@ use atomos_test_world::steps::Role;
 use atomos_yaml::Spanned;
 
 use super::{
-    Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
-    Origin, Outcome, PageFrom, PathKind, Why,
+    Action, Breaker, CertFrom, Check, Expectation, Level, LoggedBy, NameFrom, Origin, Outcome,
+    PathKind, Why,
 };
 use crate::error::Location;
 use crate::schema::firewall::parse_port;
@@ -33,6 +33,87 @@ use crate::schema::networks::Role as NetworkRole;
 use crate::schema::operator_tests::steps::Act;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
+
+/// A page, asked from a network as a browser asks it: what [`Check::Page`]
+/// asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine its host is asked at.
+    pub on: String,
+    /// The page, by its URL.
+    pub url: String,
+    /// The method it is asked with (RFC 9110, section 9): `GET` where the
+    /// test names none.
+    pub method: String,
+    /// The content its request carries, where it carries any.
+    pub body: Option<Body>,
+    /// The status it is to be answered with.
+    pub status: u16,
+    /// What its answer is to hold beside the status.
+    pub holds: Holding,
+    /// How long it is given, in seconds.
+    pub seconds: u32,
+    /// Whether it is to be answered so -- else answered, but with another
+    /// status or without what it is to hold; or, asked of a node, answered
+    /// with the status and a JSON document in which no node is so.
+    pub answered: bool,
+}
+
+/// The content a page's request carries (a test's `body`): the file it is
+/// read from, as the configuration writes it, and the media type the
+/// request says it is. The bytes are no part of the claim, which an image
+/// carries wherever it goes: `atomos test`, which has the configuration's
+/// directory, reads them when it tests the machine, and hands them to the
+/// prober alone (Q-146).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Body {
+    /// The file, as the configuration writes it.
+    pub from: String,
+    /// The media type its request says, from the file's name ([`media_type`]).
+    pub media_type: &'static str,
+}
+
+/// The media type a request's content is said to be in, from the name of
+/// the file it is read from: the registered type of the few formats an
+/// application is sent -- JSON (RFC 8259), XML (RFC 7303), YAML (RFC 9512),
+/// HTML, CSV (RFC 4180), text -- and `application/octet-stream` for any
+/// other, the type of bytes nothing is said of (RFC 2046, section 4.5.1).
+#[must_use]
+pub fn media_type(from: &str) -> &'static str {
+    let name = from.rsplit('/').next().unwrap_or(from);
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("json") => "application/json",
+        Some("xml") => "application/xml",
+        Some("yaml" | "yml") => "application/yaml",
+        Some("html" | "htm") => "text/html; charset=utf-8",
+        Some("csv") => "text/csv; charset=utf-8",
+        Some("txt") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// What a page's answer is to hold beside its status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Holding {
+    /// Nothing more: the status alone.
+    Status,
+    /// A text, somewhere in its content.
+    Text(String),
+    /// A node a JSONPath query (RFC 9535) selects in its content, read as
+    /// JSON -- with `value`, a node that is that value: a string by its
+    /// text, a number by its value, `true`, `false` or `null` by that word.
+    Node {
+        /// The query.
+        path: String,
+        /// The value a selected node is to be.
+        value: Option<String>,
+    },
+}
 
 /// Why a command's test has no breaker: the operator's, which says what is
 /// asked of the machine and not how to make it untrue.
