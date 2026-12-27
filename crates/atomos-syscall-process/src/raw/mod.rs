@@ -440,6 +440,11 @@ mod tests {
         // asked with `modes` 0, which sets nothing: the build machine's
         // requirement `build.clock` (M15.54).
         "adjtimex",
+        // a watch of an inotify instance taken away: a thread's file
+        // watches share one instance, and the last watch of a directory
+        // takes the kernel's away (decision 0149's amendment of
+        // 2026-12-27; the coordinator's grant on filewatch's review).
+        "inotify_rm_watch",
     ];
 
     #[test]
