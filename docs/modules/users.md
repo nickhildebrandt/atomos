@@ -210,7 +210,7 @@ ssh:
       keys: [generate]
 
 # SSH and a pool: the host key is kept in the vault (Q-128), which its TPM
-# opens: atomos Setup seals the vault's passphrase to it at installation.
+# opens: atomos Setup seals the vault's unlock key to it at installation.
 pools:
   - name: data
     disks: 1

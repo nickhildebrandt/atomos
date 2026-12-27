@@ -570,8 +570,7 @@ mod tests {
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
                 .expect("a vault");
         let shadow = super::super::Shadow {
-            written: String::new(),
-            passphrase,
+            copy: super::super::VaultCopy::new(String::new(), passphrase),
             way: Unlock::Tpm,
             vault,
         };
@@ -717,8 +716,7 @@ mod tests {
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
                 .expect("a vault");
         let shadow = super::super::Shadow {
-            written: String::new(),
-            passphrase,
+            copy: super::super::VaultCopy::new(String::new(), passphrase),
             way: Unlock::Tpm,
             vault,
         };
