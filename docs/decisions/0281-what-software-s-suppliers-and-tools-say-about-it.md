@@ -197,3 +197,94 @@ are a decision-table test. Their carriers are 02-securityintake and
   a statement about it is about the image's described state.
 - `atomos-scan` keeps the matching; its formats move. M4.82's brief carries
   the join, the OSV ecosystems and the MAL rule.
+
+## Amendment (2026-12-26, block securityattach): Q11 as the owner narrowed it, Q-401, and what is built of R3, R4 and R7
+
+**Q11, as the owner's words since narrowed it.** The answer of ~20:56 rests
+on the owner's ~20:12: a supplier's program is not refused for the way it
+came. Since then the owner decided that atomos does not officially support
+foreign programs in the system itself, development environments, containers
+and virtual machines being recommended, and that whoever installs something
+else brings and tends it (D-20261223-0653-3, Nick, voice, 2026-12-23
+06:53): nothing stops a person who brings one, and nothing here refuses it.
+`security_documents` attaches to whatever brought the program in, bound to
+the digest of what was brought in; a supplier's program brought by
+`files:` is never refused for that. The answer also named a module of an
+outside author as a subject; that subject fell with the owner's "atomos has
+no plugins" (D-20261223-0644, Nick, voice, 2026-12-23 06:44; decision
+0311), and no such subject exists.
+
+**Q-401 stays a recommendation for workloads**, never a refusal: "foreign
+software runs from its maker's official image" says where a project should
+take a workload's program from, and is not a rule by which a copy is
+refused.
+
+**What is built (roadmap M4.105, block securityattach, on train O's base
+03cc26a70a):**
+- `security_documents:` on a copy (`files:`): project-relative paths
+  resolved as `from` is, each read by its content
+  (`atomos_security_documents::attachment`): CycloneDX JSON 1.4 to 1.7 by
+  its `bomFormat`, OpenVEX 0.2.0 by its JSON-LD `@context`, anything else
+  refused naming those two. The check step's third level refuses at the
+  document's line one that does not read; a CycloneDX bill without
+  `metadata.component` (R3's "naming no subject"); statements of which none
+  names the copy by its SHA-256 or a component one of its bills declares
+  (R4); and one that names SHA-256 digests none of which is the copy's --
+  of a tree, none of its files' -- naming both (R3's "another digest").
+  One that names none is unbound, and said so beside each statement of it;
+  one naming a digest of a copy that holds no file -- a link, copied as a
+  link, or a tree of none -- is about other bytes, and refused. The check,
+  the build and the step find a document by one path and read it by one
+  bounded reader, a link followed to its file.
+  The build holds each document again to the bytes the finished image
+  holds of its copy and refuses one about others.
+- A workload's `image`, pinned by its digest, takes the key too, with the
+  copy's check: each document a file of the project's beside its file,
+  held to the image's digest and refused at its line where it names
+  another or its statements name nothing of the image (the coordinator's
+  answer of 2026-12-27: one key on every subject the brief allows, a
+  workload among them). No step scans a workload's image yet (M5.35), so
+  `atomos validate` holds the documents and nothing reads them further.
+  Downloads and build commands are no primitives of the configuration on
+  this base, and join the one key when they are.
+- The record of a build names every copy, its files' SHA-256 as the
+  finished tree holds them and each document attached with its SHA-256 and
+  what it is; and the SHA-256 of every document the build writes -- the
+  image's bill (`documents`). `atomos scan` reads a bill as atomos's only
+  where the record beside it names its digest, and as a third party's
+  otherwise, so that the operator's word no longer decides it (M4.104's
+  review). This holds the bill to the record its build left beside it, a
+  check of the pair as the build wrote it; it proves nothing of who wrote
+  either -- whoever can write both can write a pair that agrees. That is a
+  signature's to prove, under the roots M4.111 brings.
+- The image's bill names each copy as a component and refers from it to
+  each document by its SHA-256 -- `bom` for a bill,
+  `exploitability-statement` for statements -- never nested (R7); its
+  serial number is made from the image's hash and those digests, the
+  image's hash alone where it refers to none (0046 as amended here).
+- The step reads the documents the bill refers to where the machine's
+  configuration names them, held to the bill's digests; a supplier's
+  crates of `crates.io` enter its inventory declared by the copy's
+  document (`declared_by`: the copy and the document's SHA-256), never as
+  what atomos measured (R1) -- a crate both measured and declared is one
+  finding naming both origins apart; the graph of what each node holds is
+  M15.69's --, a
+  `repository_url` of another registry keeping them from `crates.io`'s
+  records; `pkg:deb` entries are passed over with a note; what it cannot
+  assess, and a document it cannot read, is the document's own finding
+  (`supplier-document-unassessed`), never the image's no verdict (R7).
+- Statements join by subject-node identity (R4): the copy by its SHA-256
+  -- of a tree of several files, one file's SHA-256 is that file, within
+  the copy and never the whole of it --, or a component its bills declare
+  by package URL or SHA-256 within that copy alone; each is said beside a
+  finding on a crate the copy's supplier declares, matched by
+  the feeds' identifier or aliases of it, attributed as declared, "author
+  unverified" (M4.111), bound or unbound -- and lowers nothing (R5 is
+  M4.108's).
+- OpenVEX 0.2.0 is read (`atomos_security_documents::openvex`, fuzzed as
+  `read_openvex_document`); every reader counts the elements of every array
+  over a document's bytes before any of it is built, and reads a package
+  URL with 64 namespace segments and 64 qualifiers at most, so that its
+  memory is bounded by its entries and not its bytes alone (the
+  precondition the review of M4.104 set).
+
