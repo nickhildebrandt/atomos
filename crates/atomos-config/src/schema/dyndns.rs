@@ -482,14 +482,6 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
             "the name the key has on the server: letters, digits, hyphens and dots",
         ));
     }
-    for (field, reference) in [
-        ("dyndns.password", &dyndns.password),
-        ("dyndns.key", &dyndns.key),
-    ] {
-        if let Some(reference) = reference {
-            super::vault_ref::validate(path, field, reference)?;
-        }
-    }
     Ok(())
 }
 
