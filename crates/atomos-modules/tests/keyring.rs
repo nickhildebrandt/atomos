@@ -188,8 +188,9 @@ fn a_staged_passphrase_is_sealed_again_in_full_in_its_order_and_taken_away() {
     // cut short left taken away first, synced before it takes the seal's
     // name, the ESP synced again; the passphrase taken away however it
     // ended.
-    let policed = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::POLICED);
-    let bound = atomos_init::sealed_key::Pcrs(atomos_init::sealed_key::BOUND);
+    let policed =
+        atomos_init_interface::sealed_key::Pcrs(atomos_init_interface::sealed_key::POLICED);
+    let bound = atomos_init_interface::sealed_key::Pcrs(atomos_init_interface::sealed_key::BOUND);
     let sealed = format!(
         "\nExecStart=/usr/bin/systemd-creds encrypt --name=atomos-vault \
          --with-key=tpm2-with-public-key \
@@ -256,9 +257,9 @@ fn the_passphrase_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
     // PID 1 reads the ESP's seal where the unit that seals it writes it, and
     // hands a copy on where the unit that opens it looks, said staged or
     // refused where the claim and the keyring read it
-    // (atomos_init::sealed_key).
+    // (atomos_init_interface::sealed_key).
     use atomos_config::schema::vault;
-    use atomos_init::sealed_key::VAULT;
+    use atomos_init_interface::sealed_key::VAULT;
     assert_eq!(
         format!("{}/{}", atomos_init::esp::RUNNING_AT, VAULT.sealed),
         vault::SEALED
