@@ -40,9 +40,9 @@ pub const DIRECTORY: &str = "/run/atomos-brake";
 /// unit of their own, as the executor reaches no TPM.
 pub const SENSED: &str = "/run/atomos-brake/sensed";
 
-/// Where the same unit leaves what `tpm2-tools` read of the ledger's anchor
-/// in the TPM, as the minimum's units leave its counter
-/// (`atomos_image::floor`'s `public`, `count`, `failed` and `undefined`).
+/// Where the same unit leaves what `atomos-update brake anchor` read of the
+/// ledger's anchor in the TPM, for the pass (`atomos_update::kept`'s
+/// `reading` and `failed`).
 pub const ANCHOR: &str = "/run/atomos-brake/anchor";
 
 /// What the unit that reads the clocks for the executor runs before every
@@ -53,8 +53,7 @@ pub const ANCHOR: &str = "/run/atomos-brake/anchor";
 /// where the TPM does not answer, written whole beside it and renamed into
 /// place. It never fails: a pass with the TPM silent is judged by the
 /// boot's clock and a wall clock NTS set. Beside [`read`], which reads
-/// what it leaves, as the minimum's commands are beside their reader
-/// (`atomos_image::floor`): a change of one is a change of both, held to
+/// what it leaves: a change of one is a change of both, held to
 /// `tpm2-tools` by one oracle.
 #[must_use]
 pub fn sense_commands(directory: &str, boot: &str) -> String {
