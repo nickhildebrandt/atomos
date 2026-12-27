@@ -547,10 +547,10 @@ fn the_attribution_names_the_window_that_drew_and_the_hidden_one_that_only_asked
         summary
             .surfaces
             .iter()
-            .find(|counted| counted.surface.client == client)
+            .find(|counted| counted.surface.client.to_string() == client)
             .unwrap_or_else(|| panic!("{client} counted: {summary:?}"))
     };
-    let drew = line("org.example.Drawing");
+    let drew = line(r#"claimed="org.example.Drawing""#);
     assert!(drew.seen, "{summary:?}");
     assert!(drew.surface.surface.starts_with("xdg_toplevel wl_surface@"));
     assert_eq!(
@@ -558,7 +558,7 @@ fn the_attribution_names_the_window_that_drew_and_the_hidden_one_that_only_asked
         (1, 1),
         "{summary:?}"
     );
-    let asked = line("org.example.Hidden");
+    let asked = line(r#"claimed="org.example.Hidden""#);
     assert!(!asked.seen, "{summary:?}");
     assert_eq!(asked.counts.commits, 1, "{summary:?}");
     assert_eq!(
@@ -590,16 +590,16 @@ fn the_attribution_names_the_window_that_drew_and_the_hidden_one_that_only_asked
     assert!(!world.session.desktop().is_attributing());
 }
 
-/// The attribution names a component of the shell by its role, after
-/// `shell:`, so that an app whose window's id is a role's word
-/// is not taken for it; a subsurface by the window its tree's root is, a
-/// surface of no role by
-/// another window of its client, and a client without a window
-/// `unnamed`; each surface by its role. Switched off, what it counted is
-/// said at once.
+/// The attribution names a component of the shell by the role it was
+/// granted, under the word `role`, and an app by the id its window claims,
+/// under `claimed`, so that an app whose window's id is a role's word or
+/// the role's whole name is never taken for it; a subsurface by the window
+/// its tree's root is, a surface of no role by another window of its
+/// client, and a client without a window by the empty claim; each surface
+/// by its role. Switched off, what it counted is said at once.
 ///
-/// Verifies: M22.426. Technique: partition by how a client is named.
-/// Oracle: specification.
+/// Verifies: M22.426, REQ-COMPOSITOR-4. Technique: partition by how a
+/// client is named. Oracle: specification.
 #[test]
 fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_client_s_window() {
     let mut world = World::new(60_000);
@@ -612,13 +612,23 @@ fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_c
     let bare = world.bare();
     let mut panel = world.shell(ShellRole::Panel);
     let mut stranger = world.guest();
-    // An app that gives its window the id the bar's role is said by.
+    // Two apps that give their windows the bar's role's word and the
+    // name the bar was once said by.
     let mut impostor = world.guest();
     let posing = world.as_guest(&mut impostor, |world| {
         let posing = world.window();
         posing.toplevel.set_app_id(WireString::literal("panel"));
         world.pump();
         posing
+    });
+    let mut prefixed = world.guest();
+    let prefixing = world.as_guest(&mut prefixed, |world| {
+        let prefixing = world.window();
+        prefixing
+            .toplevel
+            .set_app_id(WireString::literal("shell:panel"));
+        world.pump();
+        prefixing
     });
     world.session.set_attributing(true);
     part.commit();
@@ -635,10 +645,14 @@ fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_c
         posing.surface.commit();
         world.pump();
     });
+    world.as_guest(&mut prefixed, |world| {
+        prefixing.surface.commit();
+        world.pump();
+    });
     world.pump();
     world.session.set_attributing(false);
     let said = world.session.take_attributed();
-    let named: Vec<(&str, &str)> = said
+    let named: Vec<(String, &str)> = said
         .iter()
         .flat_map(|summary| &summary.surfaces)
         .map(|counted| {
@@ -648,16 +662,18 @@ fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_c
                 .split(' ')
                 .next()
                 .unwrap_or_default();
-            (counted.surface.client.as_str(), role)
+            (counted.surface.client.to_string(), role)
         })
         .collect();
     for wanted in [
-        ("org.example.Drawing", "wl_subsurface"),
-        ("org.example.Drawing", "no_role"),
-        ("shell:panel", "xdg_toplevel"),
-        ("panel", "xdg_toplevel"),
-        ("unnamed", "no_role"),
+        (r#"claimed="org.example.Drawing""#, "wl_subsurface"),
+        (r#"claimed="org.example.Drawing""#, "no_role"),
+        ("role=panel", "xdg_toplevel"),
+        (r#"claimed="panel""#, "xdg_toplevel"),
+        (r#"claimed="shell:panel""#, "xdg_toplevel"),
+        (r#"claimed="""#, "no_role"),
     ] {
+        let wanted = (wanted.0.to_owned(), wanted.1);
         assert!(named.contains(&wanted), "{wanted:?} in {said:?}");
     }
     assert_eq!(said.len(), 1, "{said:?}");

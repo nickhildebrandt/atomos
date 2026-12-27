@@ -2,8 +2,7 @@
 
 //! The session's part of the attribution of frames ([`crate::attribution`],
 //! roadmap M22.426): switched on and off with the compositor's debug
-//! detail ([`Session::set_debug_detail`]), its summaries
-//! kept until the loop takes them, and each recorded in the journal as an
+//! detail ([`Session::set_debug_detail`]), its summaries kept until the loop takes them, and each recorded in the journal as an
 //! entry of the catalogue's `frames-attributed`.
 
 use atomos_journal::entry::{Entry, FieldName};
@@ -62,6 +61,8 @@ mod tests {
 
     use atomos_journal::Journal;
     use atomos_journal::entry::Entry;
+    use atomos_wayland::naming::{ClientName, ForeignName};
+    use atomos_wayland_protocols::role::ShellRole;
 
     use super::record;
     use crate::attribution::{Cause, Counted, Counts, Summary, Surface};
@@ -77,26 +78,40 @@ mod tests {
         }
     }
 
-    /// Verifies: M22.426. Technique: example. Oracle: specification (the
-    /// catalogue's message and the native protocol).
+    /// Verifies: M22.426, REQ-COMPOSITOR-4. Technique: example, a part of
+    /// the shell and an app whose claim holds a line break and a forged
+    /// field. Oracle: specification (the catalogue's message and the
+    /// native protocol: a value with no line feed of its own is sent as
+    /// `NAME=value` and a line feed, so that a line feed of a claim would
+    /// end the field and begin another).
     #[test]
     fn a_summary_is_said_as_an_entry_of_frames_attributed_at_debug_with_its_fields() {
         let summary = Summary {
             interval_us: 10_000_000,
             drawn: 3,
             unchanged: 1,
-            surfaces: vec![Counted {
-                surface: Surface {
-                    client: "shell:panel".to_owned(),
-                    surface: "xdg_toplevel wl_surface@3".to_owned(),
+            surfaces: vec![
+                Counted {
+                    surface: Surface {
+                        client: ClientName::Role(ShellRole::Panel),
+                        surface: "xdg_toplevel wl_surface@3".to_owned(),
+                    },
+                    seen: true,
+                    counts: Counts {
+                        commits: 1,
+                        damage_drawn: 1,
+                        ..Counts::default()
+                    },
                 },
-                seen: true,
-                counts: Counts {
-                    commits: 1,
-                    damage_drawn: 1,
-                    ..Counts::default()
+                Counted {
+                    surface: Surface {
+                        client: ClientName::Claimed(ForeignName::new("a\nATOMOS_FORGED=1")),
+                        surface: "xdg_toplevel wl_surface@4".to_owned(),
+                    },
+                    seen: false,
+                    counts: Counts::default(),
                 },
-            }],
+            ],
             own: BTreeMap::from([(Cause::Scene, 2)]),
         };
         let mut journal = Datagrams(Vec::new());
@@ -110,9 +125,13 @@ mod tests {
             format!("MESSAGE={}\n", summary.said()),
             "ATOMOS_FRAMES_DRAWN=3\n".to_owned(),
             "ATOMOS_COMPOSITOR_SCENE=2\n".to_owned(),
-            "ATOMOS_FRAME_SOURCE=client=shell:panel surface=xdg_toplevel_wl_surface@3 seen=1 \
-             commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 \
-             callback-unchanged=0\n"
+            "ATOMOS_FRAME_SOURCE=surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 \
+             damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
+             role=panel\n"
+                .to_owned(),
+            "ATOMOS_FRAME_SOURCE=surface=xdg_toplevel_wl_surface@4 seen=0 commits=0 \
+             damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
+             claimed=\"a\\nATOMOS_FORGED=1\"\n"
                 .to_owned(),
         ] {
             assert!(datagram.contains(&field), "{field} in {datagram}");
