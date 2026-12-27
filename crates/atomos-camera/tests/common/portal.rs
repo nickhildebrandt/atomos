@@ -245,6 +245,10 @@ struct Request<'a> {
 
 /// Answers `AccessCamera` of `request`: the request's path, and then its
 /// response.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn access(
     connection: &gio::DBusConnection,
     request: &Request<'_>,
@@ -319,6 +323,10 @@ fn access(
 /// Answers `OpenPipeWireRemote`: a connection to the daemon of
 /// [`Answers::Remote`], or else a descriptor of `/dev/null` standing for the
 /// remote's socket; a D-Bus error where neither can be opened.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn remote(answers: Answers, invocation: gio::DBusMethodInvocation) {
     if answers == Answers::Unhandled {
         // Written by hand: GIO holds a return to the method's introspection,
