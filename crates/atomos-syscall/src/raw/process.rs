@@ -37,6 +37,14 @@ pub(crate) fn getegid() -> u32 {
     unsafe { libc::getegid() }
 }
 
+/// `mallopt(3)`: a parameter of the C library's allocator set; whether it
+/// was taken.
+pub(crate) fn mallopt(parameter: libc::c_int, value: libc::c_int) -> bool {
+    // SAFETY: SC-16 -- two integers, which the C library checks; it reads
+    // and writes its allocator's own settings alone, no memory of ours.
+    unsafe { libc::mallopt(parameter, value) == 1 }
+}
+
 /// `pidfd_open(2)`, through `syscall(2)`.
 pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-16; SC-5 for what it returns.
