@@ -82,9 +82,9 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe, Source};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::names::{Generation, Name};
 use atomos_modulekit::migration::vector::{Carrier, Granularity};
-use atomos_modulekit::migration::{Component, Migrations};
+use atomos_modulekit::migration::{Component, Migrations, Pin};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::recipes::OpenZfs;
 use atomos_modulekit::room::Room;
@@ -305,14 +305,21 @@ impl Module for Zfs {
     /// features raised only after finalisation ([`crate::generations`]),
     /// and carried by the package atomos builds of it, `atomos-openzfs`, its
     /// generation the series a pool's `compatibility` names (`openzfs-2.4`).
+    /// The release it ships is [`VERSION`] itself, read by that carrier as
+    /// the installed package's version is, so that raising it to another
+    /// series is refused until the migration to that series is declared
+    /// here with its stage-3 claim (CONTRIBUTING §13a).
     fn migrations(&self) -> Migrations {
         Migrations::new().component(
-            Component::new(Name::new("openzfs"), crate::generations::OPENZFS).carried_by(
-                Carrier::Package {
+            Component::new(Name::new("openzfs"), crate::generations::OPENZFS)
+                .carried_by(Carrier::Package {
                     name: PACKAGE,
                     granularity: Granularity::Minor,
-                },
-            ),
+                })
+                .pinned(Pin {
+                    version: VERSION,
+                    first: Generation::of(&[2, 4]),
+                }),
         )
     }
 
@@ -733,6 +740,9 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe, Source};
     use atomos_modulekit::material::Generated;
+    use atomos_modulekit::migration::Pin;
+    use atomos_modulekit::migration::names::Generation;
+    use atomos_modulekit::migration::vector::{Carrier, Granularity};
     use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::recipes;
@@ -2017,5 +2027,40 @@ mod tests {
             prop_assert_ne!(once, key(epoch, &kernel, &other));
             prop_assert_ne!(once, key(epoch, &kernel, &packages[1..]));
         }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: scenario. Oracle: specification.
+    #[test]
+    fn openzfs_is_declared_at_the_release_this_module_builds() {
+        // The pin the component is declared with is VERSION itself, never a
+        // copy: a copy would hold here only until VERSION is raised. So the
+        // generation a build ships is the series the build fetches, and
+        // raising VERSION to another series refuses the registry until the
+        // migration to it is declared here.
+        let declared = Zfs.migrations();
+        let [component] = declared.components() else {
+            panic!("one component: {:?}", declared.components());
+        };
+        assert_eq!(
+            (component.carrier(), component.pin()),
+            (
+                Some(Carrier::Package {
+                    name: PACKAGE,
+                    granularity: Granularity::Minor,
+                }),
+                Some(Pin {
+                    version: VERSION,
+                    first: Generation::of(&[2, 4]),
+                })
+            )
+        );
+        assert_eq!(
+            component
+                .shipped_generation()
+                .map(|generation| generation.to_string()),
+            VERSION
+                .rsplit_once('.')
+                .map(|(series, _)| series.to_owned())
+        );
     }
 }

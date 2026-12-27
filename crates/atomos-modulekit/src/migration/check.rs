@@ -33,6 +33,15 @@
 //! - [`Rule::ApplicationWithoutItsJob`]: an application whose migration on
 //!   start is switched off is migrated by a `job.run` its module declares
 //!   (rule 6).
+//! - [`Rule::ShippedGenerationNotNewest`]: a pinned component ships
+//!   the newest generation its declarations name from the first it
+//!   shipped, so that a raise of its pin across a generation is refused
+//!   until its migration is declared (CONTRIBUTING §13a,
+//!   D-20261224-0130-2).
+//! - [`Rule::UpstreamWithoutItsClaim`]: every migration of a pinned
+//!   component, an upstream's release, names a claim among its checks:
+//!   the claim of the machine whose stage-3 test runs the path on data of
+//!   the generation before (roadmap M16.13).
 //!
 //! These are faults of atomos's own code, as a cycle of `after` lists is:
 //! decision 0154's kind "refused", raised by the registry, never entries of
@@ -54,7 +63,7 @@ use std::panic::Location;
 use atomos_graph::{Builder, Direction, Relation};
 
 use crate::migration::application::{AutoMigrate, Start};
-use crate::migration::declaration::{Migration, MigrationId, Operation, Phase};
+use crate::migration::declaration::{Check, Migration, MigrationId, Operation, Phase};
 use crate::migration::isolation::Isolation;
 use crate::migration::names::{Generation, Name};
 use crate::migration::{Component, Migrations};
@@ -86,6 +95,14 @@ pub enum Rule {
     /// An application whose migration on start is switched off, and no
     /// migration of its module of the name it gives runs it as a job.
     ApplicationWithoutItsJob,
+    /// A pinned component whose release is not of the newest generation
+    /// its declarations name: a raise across a generation without the
+    /// migration to it, a migration declared before the raise that ships
+    /// its generation, or a release its carrier reads no generation from.
+    ShippedGenerationNotNewest,
+    /// A migration of a pinned component, an upstream's release, that
+    /// names no claim among its checks.
+    UpstreamWithoutItsClaim,
 }
 
 impl Rule {
@@ -103,6 +120,8 @@ impl Rule {
             Self::ContractWithoutItsExpand => "migration-contract-without-its-expand",
             Self::ContractBeforeItsExpand => "migration-contract-before-its-expand",
             Self::ApplicationWithoutItsJob => "migration-application-without-its-job",
+            Self::ShippedGenerationNotNewest => "migration-shipped-generation-not-newest",
+            Self::UpstreamWithoutItsClaim => "migration-upstream-without-its-claim",
         }
     }
 }
@@ -232,6 +251,85 @@ fn of_component(module: &'static str, component: &Component) -> Vec<Finding> {
     findings.extend(edges(module, component, &members));
     findings.extend(paths(module, component, &members));
     findings.extend(contracts(module, component, &members));
+    findings.extend(shipped(module, component, &members));
+    findings
+}
+
+/// The findings of what a build ships of `component`, where its module
+/// pins the release of its carrier: the pinned release, read by its
+/// carrier as the installed package's version is, is of the newest generation its
+/// declarations name -- the first it shipped, and every generation its
+/// migrations, the refused ones among them, go from and to -- and each of
+/// its migrations names a claim among its checks.
+///
+/// A raise of the pin within a generation (a patch release) is asked
+/// nothing; a raise across one is refused until the migration to it is
+/// declared, with its claim, in the same change.
+fn shipped(module: &'static str, component: &Component, members: &[&Migration]) -> Vec<Finding> {
+    let Some(pin) = component.pin() else {
+        return Vec::new();
+    };
+    let mut findings = Vec::new();
+    let name = component.name();
+    // The first generation is among them, so there is a newest.
+    let newest = generations(component, members)
+        .last()
+        .copied()
+        .unwrap_or(pin.first);
+    let text = match component.shipped_generation() {
+        None => Some(match component.carrier() {
+            Some(carrier) => format!(
+                "{module} pins {name} at {}, from which {carrier} reads no generation: the \
+                 generation a build ships cannot be read",
+                pin.version
+            ),
+            None => format!(
+                "{module} pins {name} at {} and names no carrier to read its generation from: \
+                 the generation a build ships cannot be read",
+                pin.version
+            ),
+        }),
+        Some(ships) if ships > newest => Some(format!(
+            "{module} ships {name} {}, of generation {ships}, which no migration of it reaches: \
+             its declarations end at {newest}; a raise across a generation declares the \
+             migration to it and its claim in the same change (CONTRIBUTING section 13a)",
+            pin.version
+        )),
+        Some(ships) if ships < newest => Some(format!(
+            "{module} ships {name} {}, of generation {ships}, and its declarations name \
+             {newest}, a later one: the pin ships the newest generation declared, and a migration \
+             is declared in the change that raises the pin to the generation it reaches",
+            pin.version
+        )),
+        Some(_) => None,
+    };
+    findings.extend(text.map(|text| Finding {
+        rule: Rule::ShippedGenerationNotNewest,
+        at: component.at(),
+        text,
+    }));
+    findings.extend(
+        members
+            .iter()
+            .filter(|migration| {
+                !migration
+                    .declaration()
+                    .verification
+                    .iter()
+                    .any(|check| matches!(check, Check::Claim(_)))
+            })
+            .map(|migration| Finding {
+                rule: Rule::UpstreamWithoutItsClaim,
+                at: migration.at(),
+                text: format!(
+                    "{} migrates {name}, a release of its upstream, and names no claim among its \
+                     checks: the claim of the machine its stage-3 test runs on data of {} \
+                     (CONTRIBUTING section 13a)",
+                    migration.id(module),
+                    migration.declaration().from
+                ),
+            }),
+    );
     findings
 }
 
@@ -306,7 +404,7 @@ fn applications(module: &'static str, migrations: &Migrations) -> Vec<Finding> {
 /// generation.
 fn paths(module: &'static str, component: &Component, members: &[&Migration]) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let generations = generations(members);
+    let generations = generations(component, members);
     let compatibility = component.compatibility();
     let mut builder: Builder<Generation> = Builder::new();
     for &generation in &generations {
@@ -329,6 +427,11 @@ fn paths(module: &'static str, component: &Component, members: &[&Migration]) ->
                 ),
             });
         }
+    }
+    // A refused declaration is said as that, and bridges its generations
+    // as an admitted one does.
+    for &(from, to) in component.bridged() {
+        builder.edge(to, Relation::BuiltFrom, from, "refused");
     }
     // Every edge is between two generations given as nodes, so the graph
     // builds. From each generation, the furthest one its edges reach: where
@@ -366,11 +469,22 @@ fn paths(module: &'static str, component: &Component, members: &[&Migration]) ->
     findings
 }
 
-/// The generations `members` name, oldest first, each once.
-fn generations(members: &[&Migration]) -> Vec<Generation> {
+/// The generations `component`'s declarations name, oldest first, each
+/// once: those its migrations go from and to, the refused ones among them,
+/// and the first it shipped where it is pinned, from which its migrations
+/// begin.
+fn generations(component: &Component, members: &[&Migration]) -> Vec<Generation> {
+    let first = component.pin().map(|pin| pin.first);
     let mut generations: Vec<Generation> = members
         .iter()
         .flat_map(|migration| [migration.declaration().from, migration.declaration().to])
+        .chain(
+            component
+                .bridged()
+                .iter()
+                .flat_map(|&(from, to)| [from, to]),
+        )
+        .chain(first)
         .collect();
     generations.sort_unstable();
     generations.dedup();
@@ -479,7 +593,8 @@ mod tests {
     use crate::migration::isolation::{Isolate, Isolation};
     use crate::migration::names::{Generation, Identifier, Name};
     use crate::migration::rules::{Compatibility, Denied, Floor, Mixed, Skipping};
-    use crate::migration::{Component, Migrations};
+    use crate::migration::vector::{Carrier, Granularity};
+    use crate::migration::{Component, Migrations, Pin};
 
     const STORE: Name = Name::new("store");
     const ONE_STEP: Compatibility = Compatibility {
@@ -996,6 +1111,8 @@ mod tests {
             Rule::ContractWithoutItsExpand,
             Rule::ContractBeforeItsExpand,
             Rule::ApplicationWithoutItsJob,
+            Rule::ShippedGenerationNotNewest,
+            Rule::UpstreamWithoutItsClaim,
         ]
         .map(Rule::word);
         assert_eq!(
@@ -1011,6 +1128,8 @@ mod tests {
                 "migration-contract-without-its-expand",
                 "migration-contract-before-its-expand",
                 "migration-application-without-its-job",
+                "migration-shipped-generation-not-newest",
+                "migration-upstream-without-its-claim",
             ]
         );
     }
@@ -1051,5 +1170,235 @@ mod tests {
                 Rule::ContractBeforeItsExpand
             ]
         );
+    }
+
+    /// An upstream filesystem's rules: skipped one series at a time so
+    /// that a gap shows.
+    const SERIES: Compatibility = Compatibility {
+        skipping: Skipping::OneStep,
+        floors: &[],
+        denied: &[],
+        mixed: Mixed::n_minus(1),
+        source: "a test's",
+    };
+
+    /// Where a build carries the filesystem: its package, whose generation
+    /// is its series.
+    const FILESYSTEM: Carrier = Carrier::Package {
+        name: "filesystem-utils",
+        granularity: Granularity::Minor,
+    };
+
+    /// The claim of the machine a path's stage-3 test runs.
+    const ON_FORMER_DATA: Name = Name::new("filesystem-keeps-the-former-series-data");
+
+    /// The component `filesystem`, carried by [`FILESYSTEM`] at the
+    /// release `version` pinned, first shipped at 2.4, declared at the
+    /// caller's line.
+    #[track_caller]
+    fn pinned(version: &'static str) -> Component {
+        Component::new(Name::new("filesystem"), SERIES)
+            .carried_by(FILESYSTEM)
+            .pinned(Pin {
+                version,
+                first: Generation::of(&[2, 4]),
+            })
+    }
+
+    /// A migration of the series `from` to `to` of 2, naming the claim its
+    /// stage-3 test runs where `claimed`.
+    fn series(from: u32, to: u32, name: &'static str, claimed: bool) -> Declaration {
+        Declaration {
+            from: Generation::of(&[2, from]),
+            to: Generation::of(&[2, to]),
+            verification: if claimed {
+                vec![
+                    Check::Invariant(Name::new("pool-imported")),
+                    Check::Claim(ON_FORMER_DATA),
+                ]
+            } else {
+                vec![Check::Invariant(Name::new("pool-imported"))]
+            },
+            ..expand(1, 2, name)
+        }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_upstream_component_ships_the_newest_generation_its_migrations_reach() {
+        // Positive, by partition of the raises: the first release shipped,
+        // with no migration; a patch release of its series, which keeps the
+        // stored form and needs none; a raise to the next series with the
+        // migration to it, which names its claim; and the same in Debian's
+        // spelling, with an epoch, a suffix and a revision.
+        assert_eq!(said(&example(pinned("2.4.0"))), []);
+        assert_eq!(said(&example(pinned("2.4.9"))), []);
+        assert_eq!(
+            said(&example(pinned("2.5.0").migration(series(
+                4,
+                5,
+                "raise-features",
+                true
+            )))),
+            []
+        );
+        assert_eq!(
+            said(&example(
+                pinned("1:2.6.1+atomos1-1")
+                    .migration(series(4, 5, "raise-features", true))
+                    .migration(series(5, 6, "raise-features", true))
+            )),
+            []
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_raise_across_a_generation_without_its_migration_is_refused_at_the_component() {
+        // Breaker: the pin raised to the next series and nothing declared
+        // -- what a block that raises the version alone writes.
+        let component = pinned("2.5.0");
+        let line = line!() - 1;
+        let found: Vec<(Rule, u32, String)> = findings(&example(component))
+            .into_iter()
+            .map(|finding| (finding.rule, finding.at.line(), finding.text))
+            .collect();
+        assert_eq!(
+            found,
+            [(
+                Rule::ShippedGenerationNotNewest,
+                line,
+                "example ships filesystem 2.5.0, of generation 2.5, which no migration of it \
+                 reaches: its declarations end at 2.4; a raise across a generation declares the \
+                 migration to it and its claim in the same change (CONTRIBUTING section 13a)"
+                    .to_owned()
+            )]
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_migration_ahead_of_its_raise_or_a_pin_without_a_generation_is_refused() {
+        // Breakers: a migration to 2.6 declared while 2.5 ships; a pin
+        // whose release begins with no series; and a pin with no carrier
+        // to read it.
+        let ahead = pinned("2.5.3")
+            .migration(series(4, 5, "raise-features", true))
+            .migration(series(5, 6, "raise-features", true));
+        assert_eq!(
+            said(&example(ahead)),
+            [(
+                Rule::ShippedGenerationNotNewest,
+                "example ships filesystem 2.5.3, of generation 2.5, and its declarations name \
+                 2.6, a later one: the pin ships the newest generation declared, and a migration \
+                 is declared in the change that raises the pin to the generation it reaches"
+                    .to_owned()
+            )]
+        );
+        assert_eq!(
+            said(&example(pinned("trunk"))),
+            [(
+                Rule::ShippedGenerationNotNewest,
+                "example pins filesystem at trunk, from which the minor of the package \
+                 filesystem-utils reads no generation: the generation a build ships cannot be read"
+                    .to_owned()
+            )]
+        );
+        let uncarried = Component::new(Name::new("filesystem"), SERIES).pinned(Pin {
+            version: "2.4.0",
+            first: Generation::of(&[2, 4]),
+        });
+        assert_eq!(
+            said(&example(uncarried)),
+            [(
+                Rule::ShippedGenerationNotNewest,
+                "example pins filesystem at 2.4.0 and names no carrier to read its generation \
+                 from: the generation a build ships cannot be read"
+                    .to_owned()
+            )]
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_upstream_migration_names_the_claim_of_its_stage_3_test() {
+        // Breaker: the migration to 2.5 declared with an invariant alone;
+        // the finding is at its line, and the shipped generation holds.
+        let component = pinned("2.5.0");
+        let line = line!() + 1;
+        let component = component.migration(series(4, 5, "raise-features", false));
+        let found: Vec<(Rule, u32, String)> = findings(&example(component))
+            .into_iter()
+            .map(|finding| (finding.rule, finding.at.line(), finding.text))
+            .collect();
+        assert_eq!(
+            found,
+            [(
+                Rule::UpstreamWithoutItsClaim,
+                line,
+                "example/filesystem/2.4->2.5/raise-features migrates filesystem, a release of its \
+                 upstream, and names no claim among its checks: the claim of the machine its \
+                 stage-3 test runs on data of 2.4 (CONTRIBUTING section 13a)"
+                    .to_owned()
+            )]
+        );
+        // atomos's own components are held to no claim here: their forms
+        // are atomos's (decision 0082 before 1.0, section 13a after).
+        let own = store(ONE_STEP, vec![expand(1, 2, "add")]);
+        assert_eq!(said(&example(own)), []);
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54, REQ-MIGRATIONS-9. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_pinned_component_s_migrations_begin_at_the_first_generation_it_shipped() {
+        // Boundary: a migration from 2.5 to 2.6 declared, the first shipped
+        // 2.4 -- the edge 2.4->2.5 is missing, though the pin's generation
+        // is the newest named.
+        let component = pinned("2.6.0").migration(series(5, 6, "raise-features", true));
+        assert_eq!(
+            said(&example(component)),
+            [(
+                Rule::EdgeMissing,
+                "no migration of filesystem goes on from 2.4: the edge 2.4->2.5 is missing on the \
+                 way to 2.6"
+                    .to_owned()
+            )]
+        );
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54, REQ-MIGRATIONS-9. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_refused_raise_of_an_upstream_component_is_one_finding() {
+        // One cause, one finding: the migration to 2.5 is refused (no
+        // step), and its edge still bridges 2.4 to 2.5 -- no gap from the
+        // first generation, and the pin's generation is the newest named.
+        let refused = Declaration {
+            steps: Vec::new(),
+            ..series(4, 5, "raise-features", true)
+        };
+        let component = pinned("2.5.0").migration(refused);
+        let rules: Vec<Rule> = findings(&example(component))
+            .into_iter()
+            .map(|finding| finding.rule)
+            .collect();
+        assert_eq!(rules, [Rule::DeclarationRefused]);
+    }
+
+    /// Verifies: REQ-MIGRATIONS-9. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_refused_declaration_bridges_its_edge_and_a_gap_beside_it_is_its_own_finding() {
+        // Partition of the causes: the refused 3->4 (no step) is one; the
+        // gap 2->3, which mending the refusal would leave, is another. The
+        // refused edge bridges 3 to 4, so no gap from 3 is said besides.
+        let refused = Declaration {
+            steps: Vec::new(),
+            ..expand(3, 4, "b")
+        };
+        let component = store(ONE_STEP, vec![expand(1, 2, "a"), refused]);
+        let rules: Vec<Rule> = said(&example(component))
+            .into_iter()
+            .map(|(rule, _)| rule)
+            .collect();
+        assert_eq!(rules, [Rule::DeclarationRefused, Rule::EdgeMissing]);
     }
 }
