@@ -20,9 +20,11 @@ use atomos_vault::{DeviceVault, Vault, project};
 use super::{
     Asking, BuiltWith, Guard, Holder, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, carried, command_line_of, create, delete, held_to, key_file_from,
-    locked, made_by, made_for, names, of_the_machine, opened, read_secret, secret_of, shadow,
-    strong, to_change, verify, witness, witnessed_as_kept,
+    locked, made_by, made_for, names, of_the_machine, opened, secret_of, shadow, strong, to_change,
+    verify, witness, witnessed_as_kept,
 };
+
+use crate::command_line::arguments::Unlocking;
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
 fn judged(passphrase: &str) -> Option<String> {
@@ -67,22 +69,42 @@ fn secret(text: &str) -> Buffer {
 /// bytes are read into secret memory alone: atomos-secret's
 /// `a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies`.
 /// Technique: a secret past the first room, with a line's end and a
-/// zero byte, and a failing reader. Oracle: the bytes given; the
-/// reader's error kind.
+/// zero byte, read as `vault set --file` reads it; a read that fails, of
+/// a directory; and one that fails after some bytes, at the reading
+/// function itself, so that a half-read secret is never stored. Oracle:
+/// the bytes given; the read's error kind.
 #[test]
 fn a_secret_given_is_read_whole_and_a_failure_is_said() {
-    /// A reader whose every read fails.
-    struct Failing;
-    impl std::io::Read for Failing {
-        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
+    /// A reader that gives some bytes, then fails.
+    struct FailingMidway(bool);
+    impl std::io::Read for FailingMidway {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            if std::mem::replace(&mut self.0, true) {
+                return Err(std::io::ErrorKind::BrokenPipe.into());
+            }
+            let half = b"half a secret";
+            into[..half.len()].copy_from_slice(half);
+            Ok(half.len())
         }
     }
+    let at = tempfile::tempdir().expect("a directory");
+    let file = at.path().join("secret");
     let given: Vec<u8> = (0..=u8::MAX).cycle().take(3000).collect();
-    let read = read_secret(&mut given.as_slice()).expect("read");
+    std::fs::write(&file, &given).expect("written");
+    let chosen = |path: &std::path::Path| {
+        atomos_tui::Secret::new("the secret", "--file", Some(path)).bytes(super::ENTRY_LONGEST)
+    };
+    let read = chosen(&file).expect("read");
     assert_eq!(read.expose_secret(), given.as_slice());
-    let failed = read_secret(&mut Failing).expect_err("failed");
-    assert_eq!(failed.kind(), std::io::ErrorKind::BrokenPipe);
+    let failed = chosen(at.path()).expect_err("failed");
+    assert!(
+        matches!(&failed, atomos_tui::Error::Unreadable { source, .. }
+            if source.kind() == std::io::ErrorKind::IsADirectory),
+        "{failed:?}"
+    );
+    let halfway = atomos_secret::whole(&mut FailingMidway(false), super::ENTRY_LONGEST)
+        .expect_err("failed midway");
+    assert_eq!(halfway.kind(), std::io::ErrorKind::BrokenPipe);
 }
 
 fn wanted(names: &[&str]) -> BTreeMap<String, Vec<Reason>> {
@@ -837,7 +859,14 @@ fn a_compartment_lost_where_a_build_kept_it_is_refused_until_it_is_removed() {
     );
     let said = format!(
         "{:#}",
-        delete(&project, "signing/db", None, &Asking::new(true), &output).expect_err("no name")
+        delete(
+            &project,
+            "signing/db",
+            None,
+            &Asking::new(true, &Unlocking::default()),
+            &output
+        )
+        .expect_err("no name")
     );
     assert!(
         said.contains("\"signing/db\" names no compartment"),
@@ -1503,8 +1532,12 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
     let file = at.path().join("gw.vault");
     std::fs::write(&file, &written).expect("written");
     for built_with in [BuiltWith::Written(&written), BuiltWith::File(&file)] {
-        let (copy, run, opened) =
-            shadow(built_with, Some(&own), &Asking::new(true)).expect("copied");
+        let (copy, run, opened) = shadow(
+            built_with,
+            Some(&own),
+            &Asking::new(true, &Unlocking::default()),
+        )
+        .expect("copied");
         assert!(opened.holds("isp"));
         let reopened = Vault::open(&copy, &run).expect("the copy opens with the run's");
         assert!(reopened.holds("isp"));
@@ -1514,13 +1547,51 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
         );
     }
     let missing = at.path().join("none.vault");
-    let refused = shadow(BuiltWith::File(&missing), Some(&own), &Asking::new(true))
-        .map(|_| ())
-        .expect_err("nothing to copy");
+    let refused = shadow(
+        BuiltWith::File(&missing),
+        Some(&own),
+        &Asking::new(true, &Unlocking::default()),
+    )
+    .map(|_| ())
+    .expect_err("nothing to copy");
     assert!(
         atomos_error::said(refused.as_ref()).contains("cannot read the vault at"),
         "{}",
         atomos_error::said(refused.as_ref())
+    );
+    // Nothing open yet: the vault's passphrase read from the file
+    // --vault-passphrase-file names.
+    let passphrase = at.path().join("passphrase");
+    std::fs::write(&passphrase, "the machine's own passphrase\n").expect("written");
+    let asking = Asking::new(true, &Unlocking::default()).opening_a_vault(Some(&passphrase));
+    let (copy, run, opened) = shadow(BuiltWith::File(&file), None, &asking).expect("copied");
+    assert!(opened.holds("isp"));
+    assert!(Vault::open(&copy, &run).expect("opens").holds("isp"));
+}
+
+/// Requirement: CLI-030 -- a passphrase whose named file cannot be read
+/// is refused saying what was asked and from where. Technique: the one
+/// unreadable source. Oracle: the refusal's words.
+#[test]
+fn a_passphrase_whose_file_cannot_be_read_is_refused_saying_what_was_asked() {
+    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let missing = at.path().join("missing");
+    let unlocking = Unlocking {
+        passphrase_file: Some(missing.clone()),
+    };
+    let refused = Asking::new(true, &unlocking)
+        .key_passphrase()
+        .map(|_| ())
+        .expect_err("not there");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.starts_with(&format!(
+            "asking for {}: reading {} from {}",
+            super::KEY_PASSPHRASE,
+            super::KEY_PASSPHRASE,
+            missing.display()
+        )),
+        "{said}"
     );
 }
 
@@ -1544,34 +1615,51 @@ fn a_vault_not_there_or_damaged_is_said_by_its_file() {
 }
 
 #[test]
-fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
-    // State transition over (--yes, standard input a terminal): only
-    // both together are refused -- nobody is to be asked, and what would
-    // be read is a person typing. Oracle: the module's rule that a
-    // passphrase comes from the terminal or, under --yes, from standard
-    // input, one line per answer, in order.
-    let said = format!(
-        "{:#}",
-        Asking::new(true)
-            .ready_on(
-                true,
-                &["the passphrase of your key", "the secret for \"isp\""]
-            )
-            .expect_err("a terminal under --yes")
-    );
+fn under_yes_a_secret_to_be_typed_is_refused_naming_its_flag() {
+    // State transition over (--yes, the secret's source): under --yes a
+    // secret to be typed is refused before the first step, naming the
+    // flag that gives it; named by its file it can be had; and standard
+    // input named for two secrets of one run is refused. Oracle: CLI-026
+    // and CLI-030 -- nobody types under --yes, and standard input gives
+    // one secret of a run.
+    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let asking = Asking::new(true, &Unlocking::default());
+    let typed = asking.passphrase(super::KEY_PASSPHRASE);
+    let said = format!("{:#}", asking.ready(&[&typed]).expect_err("typed under --yes"));
     assert!(
-        said.contains(
-            "so the passphrase of your key, then the secret for \"isp\" come(s) from \
-             standard input"
-        ) && said.ends_with("Pipe them in"),
+        said.contains("--yes says nobody is there to type it")
+            && said.contains("--passphrase-file <PATH>"),
         "{said}"
     );
-    Asking::new(true)
-        .ready_on(false, &["the passphrase of your key"])
-        .expect("piped in under --yes");
-    Asking::new(false)
-        .ready_on(true, &["the passphrase of your key"])
-        .expect("typed on the terminal");
+    let named = Asking::new(
+        true,
+        &Unlocking {
+            passphrase_file: Some(at.path().join("passphrase")),
+        },
+    );
+    named
+        .ready(&[&named.passphrase(super::KEY_PASSPHRASE)])
+        .expect("named by its file");
+    let input = Asking::new(
+        true,
+        &Unlocking {
+            passphrase_file: Some(PathBuf::from("-")),
+        },
+    )
+    .opening_a_vault(Some(Path::new("-")));
+    let said = format!(
+        "{:#}",
+        input
+            .ready(&[
+                &input.passphrase(super::KEY_PASSPHRASE),
+                &input.vault_passphrase()
+            ])
+            .expect_err("standard input twice")
+    );
+    assert!(
+        said.contains("--passphrase-file - and --vault-passphrase-file - both name standard input"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -1637,7 +1725,7 @@ fn a_vault_is_made_only_beside_a_configuration_that_is_there() {
     create(
         &configuration,
         &[],
-        &Asking::new(true),
+        &Asking::new(true, &Unlocking::default()),
         &atomos_output::Output::new(false),
     )
     .expect_err("no configuration");

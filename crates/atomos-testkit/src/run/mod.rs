@@ -9,12 +9,13 @@
 //! that type, and its [`Run::output`] is the standard library's
 //! `std::process::Output`. What it adds is what `Command::output` lacks:
 //!
-//! - **Standard input, typed.** It is always a pipe, written as the program
-//!   reads it and then closed, so that a program that reads to the end of
-//!   its input finds the end. A program that ends without reading all of it
-//!   is no failure of the run's: a pipe's write fails only where every
-//!   process that could read it has closed it (`EPIPE`), and what the
-//!   program did instead its status and its output say.
+//! - **Standard input, typed.** It is a pipe -- unless the run is on a
+//!   terminal, below -- written as the program reads it and then closed, so
+//!   that a program that reads to the end of its input finds the end. A
+//!   program that ends without reading all of it is no failure of the
+//!   run's: a pipe's write fails only where every process that could read
+//!   it has closed it (`EPIPE`), and what the program did instead its
+//!   status and its output say.
 //! - **And answered** ([`Run::answering`]): what is typed after that may
 //!   depend on what the program said -- words it showed, to be typed back
 //!   -- so a test may answer it as it reads it, and close its input when it
@@ -22,6 +23,13 @@
 //! - **Both streams as one** ([`Run::stderr_to_stdout`]): one pipe given as
 //!   both, so that what the program writes to either comes out in the order
 //!   it was written, as on a terminal, all of it in `stdout`.
+//! - **Or a terminal** ([`Run::on_a_terminal`]): a pseudo-terminal of the
+//!   run's own as its standard input, output and error, as a person's shell
+//!   gives a program -- what it writes, and what the terminal echoes of what
+//!   is typed, all in `stdout`, its lines ended as a terminal ends them
+//!   (`\r\n`); its input typed there and answered as it reads it, and ended
+//!   by the terminal's end-of-file, `Ctrl-D`. A secret is typed only where
+//!   standard input is a terminal (CLI-026), so a test of a prompt runs so.
 //! - **A deadline over the whole run, of the program's own time.** The
 //!   program is started in a process group of its own, and the run ends
 //!   when the program has ended *and* every process holding its output has
@@ -181,6 +189,8 @@ pub struct Run {
     merged: bool,
     /// What answers what it says, where something does.
     answerer: Option<Answerer>,
+    /// Whether its three streams are a pseudo-terminal's.
+    terminal: bool,
     /// The group of the test's builds its program moves itself into before
     /// it runs, where the test's run of acceptance tests names one
     /// ([`crate::contention`]): the program is then started through
@@ -243,13 +253,19 @@ struct Streams {
 /// answers what the program says, where something does.
 #[derive(Debug)]
 struct Typing {
-    /// The pipe's end it is written to; none once it is closed.
+    /// The pipe's end it is written to -- or a terminal's controlling side's
+    /// ([`Run::on_a_terminal`]); none once it is closed.
     pipe: Option<PipeWriter>,
     /// What is typed and not written yet.
     pending: Vec<u8>,
     /// What answers the program; none once it answered its last, and the
     /// pipe is closed once all is written.
     answerer: Option<Answerer>,
+    /// What is typed last, once all else is written and nothing more is to
+    /// be answered, before it is closed: nothing for a pipe, whose closing
+    /// is its end; a terminal's end-of-file ([`END_OF_FILE`]) for a
+    /// terminal, which its closing would not end.
+    end: &'static [u8],
 }
 
 /// A run that did not come to its end.
@@ -329,6 +345,7 @@ impl Run {
             within: Timeout::default(),
             merged: false,
             answerer: None,
+            terminal: false,
             builds,
         }
     }
@@ -404,6 +421,19 @@ impl Run {
         self
     }
 
+    /// With a pseudo-terminal of the run's own as standard input, output
+    /// and error, as a person's shell gives a program: everything it says,
+    /// and the terminal's echo of what is typed, in `stdout`. What
+    /// [`Run::stdin`] gives is typed at once -- before the program asks,
+    /// where a prompt that turns the echo off throws it away -- so a test
+    /// types on a terminal by [`Run::answering`], once the program asked;
+    /// after the [`Answer::Last`] the terminal's end-of-file is typed.
+    #[must_use]
+    pub fn on_a_terminal(mut self) -> Self {
+        self.terminal = true;
+        self
+    }
+
     /// The program run to its end -- its own and that of every process
     /// holding its output -- with its status and what it said.
     ///
@@ -471,17 +501,22 @@ impl Run {
         }
     }
 
-    /// The program started as [`started`] starts it: its input typed, and
-    /// after it what its answerer answers, where it has one; both its
-    /// streams read. The program, and what of it is followed.
+    /// The program started as [`started`] starts it -- or, on a terminal,
+    /// as [`started_on_a_terminal`] does: its input typed, and after it what
+    /// its answerer answers, where it has one; both its streams read. The
+    /// program, and what of it is followed.
     fn started(self) -> Result<(Child, Streams), std::io::Error> {
         let Self {
             mut command,
             input,
             merged,
             answerer,
+            terminal,
             ..
         } = self;
+        if terminal {
+            return started_on_a_terminal(&mut command.inner, input, answerer);
+        }
         started(
             &mut command.inner,
             Some((input, answerer)),
@@ -570,6 +605,7 @@ fn spawned(
                 pipe: Some(typing),
                 pending,
                 answerer,
+                end: &[],
             })
         }
         None => None,
@@ -581,6 +617,49 @@ fn spawned(
         output,
         errors,
         typing,
+    };
+    Ok((command.spawn()?, streams))
+}
+
+/// The end of input a terminal's line discipline takes, typed at the start
+/// of a line: `Ctrl-D`, the `VEOF` character every terminal has unless it is
+/// set otherwise.
+const END_OF_FILE: &[u8] = b"\x04";
+
+/// `command` started on a pseudo-terminal of the run's own, in a process
+/// group of its own: the terminal side its three streams, the controlling
+/// side read as its standard output -- to its end, once no process holds
+/// the terminal side any more ([`taken`]) -- and typed on as its standard
+/// input, `input` and after it what its answerer answers, and then the
+/// terminal's end-of-file ([`END_OF_FILE`]): the program, and what of it is
+/// to be followed. The command holds this process's copies of the terminal
+/// side until it is dropped, as the run's is once it started, so that the
+/// program and its children hold the only ones.
+fn started_on_a_terminal(
+    command: &mut std::process::Command,
+    input: Vec<u8>,
+    answerer: Option<Answerer>,
+) -> Result<(Child, Streams), std::io::Error> {
+    let opened = atomos_syscall::pseudo_terminal::open()?;
+    let side = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(opened.path())?;
+    let typing = PipeWriter::from(opened.controller.try_clone()?);
+    command
+        .stdin(side.try_clone()?)
+        .stdout(side.try_clone()?)
+        .stderr(side)
+        .process_group(0);
+    let streams = Streams {
+        output: Some(PipeReader::from(opened.controller)),
+        errors: None,
+        typing: Some(Typing {
+            pipe: Some(typing),
+            pending: input,
+            answerer,
+            end: END_OF_FILE,
+        }),
     };
     Ok((command.spawn()?, streams))
 }
@@ -839,6 +918,11 @@ fn taken(
 ) -> Result<Taken, std::io::Error> {
     match reading.read(buffer) {
         Ok(0) => Ok(Taken::Ended),
+        // A pseudo-terminal's controlling side at its end: Linux answers a
+        // read there `EIO` once no process holds the terminal side.
+        Err(error) if error.raw_os_error() == Some(Errno::IO.raw_os_error()) => {
+            Ok(Taken::Ended)
+        }
         Ok(count) => {
             said.extend_from_slice(buffer.get(..count).unwrap_or_default());
             Ok(Taken::Said)
@@ -911,10 +995,15 @@ impl Typing {
     }
 
     /// Standard input closed where all is written and nothing more is to be
-    /// typed, so that a program that reads to its end finds it.
+    /// typed -- on a terminal, once its end-of-file is written too -- so that
+    /// a program that reads to its end finds it.
     fn closed_once_typed(&mut self) {
         if self.pending.is_empty() && self.answerer.is_none() {
-            self.pipe = None;
+            if self.pipe.is_some() && !self.end.is_empty() {
+                self.pending.extend_from_slice(std::mem::take(&mut self.end));
+            } else {
+                self.pipe = None;
+            }
         }
     }
 }

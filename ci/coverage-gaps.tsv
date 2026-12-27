@@ -26,6 +26,7 @@ crates/atomos-cli/src/testing/running.rs	119	open: M0.496, until 2027-01-31: a w
 crates/atomos-cli/src/validate.rs	2	open: M0.383, until 2027-01-31: a plan the engine cannot derive and own sockets refused past the schema
 crates/atomos-cli/src/testing/qemu/mod.rs	38	open: M0.496, until 2027-01-31: QEMU and its TPM started for a described machine, which only a host that runs QEMU reaches: measured by the QEMU tests, for the machines' list (Q-708)
 crates/atomos-cli/src/vault/mod.rs	3	open: M0.383, until 2027-01-31: the passphrase asked of a person for a QEMU test machine, and an entry whose seal holds but which does not open
+
 crates/atomos-config/src/expectations/wire/world.rs	1
 crates/atomos-config/src/project/assemble.rs	3
 crates/atomos-config/src/project/mod.rs	1	open: M0.383, until 2027-01-31: an error arm `Config::validate`'s error type keeps, removed by narrowing it
