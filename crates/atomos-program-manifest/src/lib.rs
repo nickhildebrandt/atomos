@@ -242,13 +242,23 @@ pub struct ProgramManifest {
     /// What its manager reads into its own credential directory as it
     /// starts it: the credential's name, and where it is read from -- a
     /// file, or a socket that answers with it, as the keyring does
-    /// (decision 0033). In memory, its alone, and gone when it stops.
+    /// (decision 0033), either of which must answer or the program is not
+    /// started; or the name itself, looked up in systemd's credential
+    /// stores (`/etc/credstore`, `/run/credstore`, `/usr/lib/credstore`,
+    /// after what the machine was handed at its start), where one no store
+    /// holds is left out and the program started without it. In memory,
+    /// its alone, and gone when it stops.
     pub credentials: Vec<(String, String)>,
     /// The names among [`Self::credentials`] it starts without: each given
     /// empty where its source does not answer (`SetCredential=` with
-    /// nothing, which systemd takes as the default of a credential it cannot
-    /// load) -- for a program whose own start decides what it does without
-    /// them, rather than one systemd does not start.
+    /// nothing) -- for a program whose own start decides what it does
+    /// without them, rather than one systemd does not start. systemd takes
+    /// such an empty default for a transient unit alone: from a unit file
+    /// it refuses the line ("Invalid syntax"), and a source that does not
+    /// answer fails the unit as if none were written (`243/CREDENTIALS`).
+    /// Kea's alone until it is replaced; a credential a program starts
+    /// without is one loaded by its name alone, from a store
+    /// ([`Self::credentials`]).
     pub optional_credentials: Vec<String>,
     /// Credentials its manager imports for it from what the machine was
     /// handed at boot -- a hypervisor's SMBIOS among it -- by name

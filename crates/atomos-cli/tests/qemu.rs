@@ -157,6 +157,10 @@ mod cut_off;
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
 mod pods_asking;
+// The units that ask a cluster's etcd started without k3s's client of it,
+// and handed it back (roadmap M5.244).
+#[path = "qemu/uncredentialed.rs"]
+mod uncredentialed;
 // A unit a claim's breaker stops, held stopped while the claim is asked
 // (Q-230, measurement 0392).
 #[path = "qemu/held.rs"]

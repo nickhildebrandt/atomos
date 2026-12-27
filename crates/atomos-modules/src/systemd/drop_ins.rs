@@ -803,7 +803,8 @@ fn variable_name(name: &str) -> bool {
 
 /// What a `LoadCredential=` line cannot say, of the credentials given: a
 /// credential's name is printable without a slash or a colon, and it is read
-/// from an absolute path.
+/// from an absolute path -- or by the name alone, from systemd's credential
+/// stores ([`super::loaded_credential`]).
 pub(super) fn unloadable<'a>(
     mut credentials: impl Iterator<Item = (&'a str, &'a str)>,
 ) -> Option<String> {
@@ -814,12 +815,13 @@ pub(super) fn unloadable<'a>(
             || !name
                 .bytes()
                 .all(|b| b.is_ascii_graphic() && b != b'/' && b != b':')
-            || !source.starts_with('/')
+            || !(source.starts_with('/') || source == name)
             || source.chars().any(|c| c.is_whitespace() || c.is_control())
     })?;
     Some(format!(
         "the credential {name:?} from {source:?} cannot be written: a credential's name is \
-         printable without a slash or a colon, and it is read from an absolute path"
+         printable without a slash or a colon, and it is read from an absolute path or by \
+         the name alone"
     ))
 }
 
@@ -1058,7 +1060,7 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             let _ = writeln!(out, "ExecStartPost={}", command(then));
         }
         for (name, source) in changed.credentials {
-            let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+            let _ = writeln!(out, "{}", super::loaded_credential(name, source));
         }
         for (name, value) in changed.environment {
             let _ = writeln!(out, "Environment={name}={value}");

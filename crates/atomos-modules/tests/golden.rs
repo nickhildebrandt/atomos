@@ -462,6 +462,12 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
         atomos_config::schema::update::RESTART,
         format!("/{}", atomos_update::machine::RESTART)
     );
+    // The reason a writer leaves, which the claim of the units that ask a
+    // cluster's etcd lays for the admission's condition.
+    assert_eq!(
+        atomos_config::schema::update::WRITTEN_REASON,
+        atomos_update::machine::Restart::Written.file()
+    );
     // Where a server of a cluster's admission and rejoin say how they
     // stand, and the names k3s's client of etcd is handed them under: the
     // program's own (roadmap M5.244).

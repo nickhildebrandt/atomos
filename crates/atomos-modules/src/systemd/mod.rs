@@ -662,6 +662,19 @@ fn what_it_does(out: &mut String, service: &Service) {
     limited(out, &service.program.limits, service.program.kind);
 }
 
+/// The line that has systemd read the credential `name` from `source`
+/// (`LoadCredential=`): by the name alone where `source` is the name, which
+/// systemd looks up in its credential stores and leaves out where none
+/// holds it; else from the file or socket at `source`, a `%` in it kept
+/// from being read as a specifier.
+pub(crate) fn loaded_credential(name: &str, source: &str) -> String {
+    if source == name {
+        format!("LoadCredential={name}")
+    } else {
+        format!("LoadCredential={name}:{}", source.replace('%', "%%"))
+    }
+}
+
 /// What `service`'s processes start in and are told: the directory, the
 /// variables -- its own, a file's, the boot's identifier and the person's
 /// own it sees -- and the credentials its manager hands it.
@@ -682,7 +695,7 @@ fn environment(out: &mut String, service: &Service) {
         let _ = writeln!(out, "EnvironmentFile={}", file.replace('%', "%%"));
     }
     for (name, source) in &service.program.credentials {
-        let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+        let _ = writeln!(out, "{}", loaded_credential(name, source));
     }
     for name in &service.program.optional_credentials {
         let _ = writeln!(out, "SetCredential={name}:");

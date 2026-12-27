@@ -59,8 +59,14 @@ pub const REJOIN: &str = "run/atomos-update-rejoin/standing";
 /// The names k3s's client of etcd is handed under, among each unit's
 /// credentials: the cluster's authority every member's certificate is
 /// taken by, the client's certificate and its key
-/// (`atomos_config::schema::update::ETCD_CREDENTIALS`).
-pub const ETCD_FILES: [&str; 3] = ["etcd-server-ca.crt", "etcd-client.crt", "etcd-client.key"];
+/// (`atomos_config::schema::update::ETCD_CREDENTIALS`). Where k3s has not
+/// made one, systemd starts the unit without it, and the client is not
+/// made, naming the file it did not read.
+pub const ETCD_FILES: [&str; 3] = [
+    "atomos.etcd-server-ca.crt",
+    "atomos.etcd-client.crt",
+    "atomos.etcd-client.key",
+];
 
 /// What to do where a restart is not admitted, said with its refusal.
 pub const WHAT_TO_DO: &str = "the version stays written, and the machine starts it at the next \

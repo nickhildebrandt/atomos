@@ -2013,6 +2013,18 @@ fn a_credential_a_unit_cannot_load_is_refused() {
             .to_string();
         assert!(said.contains("cannot be written"), "{credential:?}: {said}");
     }
+    // The boundary beside the relative path: a source that is the name
+    // itself, which systemd looks up in its credential stores.
+    let written = changed(&Changed {
+        credentials: &[("atomos.k", "atomos.k")],
+        ..keygen_changed()
+    });
+    assert!(
+        written
+            .lines()
+            .any(|line| line == "LoadCredential=atomos.k"),
+        "{written}"
+    );
 }
 
 /// The unit `in_memory` writes for the kiosk's state.

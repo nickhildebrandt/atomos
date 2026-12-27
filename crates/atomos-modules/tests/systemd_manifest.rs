@@ -116,6 +116,12 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
             memory: Some("64M".to_owned()),
             ..Limits::default()
         },
+        // One read from a path, and one looked up by its name alone in
+        // systemd's credential stores.
+        credentials: vec![
+            ("thing.crt".to_owned(), "/run/thing/thing.crt".to_owned()),
+            ("atomos.thing.ca".to_owned(), "atomos.thing.ca".to_owned()),
+        ],
         imported_credentials: vec!["thing.key".to_owned()],
         optional_credentials: vec!["thing.key".to_owned()],
         ..ProgramManifest::new("thing", "A thing that runs")
@@ -133,6 +139,8 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "DeviceAllow=/dev/net/tun rw",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
         "MemoryMax=64M",
+        "LoadCredential=thing.crt:/run/thing/thing.crt",
+        "LoadCredential=atomos.thing.ca",
         "ImportCredential=thing.key",
         "SetCredential=thing.key:",
     ] {

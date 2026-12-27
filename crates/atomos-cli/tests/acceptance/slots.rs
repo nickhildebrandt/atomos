@@ -165,13 +165,25 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
-        self.started_as(at, failing, None)
+        self.started_as(at, failing, (None, false))
+    }
+
+    /// [`Updated::started`], with the line its daemon is asked on
+    /// ([`qemu::asked`]): a claim broken, asked and mended by the test.
+    pub(crate) fn started_on_its_line(&self, at: &Path) -> Started {
+        self.started_as(at, &[], (None, true))
     }
 
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots, its real-time clock starting at `clock`, where one is given,
-    /// and at the host's moment otherwise.
-    fn started_as(&self, at: &Path, failing: &[&str], clock: Option<&machine::Moment>) -> Started {
+    /// and at the host's moment otherwise, and with the line its daemon is
+    /// asked on where `line`.
+    fn started_as(
+        &self,
+        at: &Path,
+        failing: &[&str],
+        (clock, line): (Option<&machine::Moment>, bool),
+    ) -> Started {
         let own = its_vault_s_passphrase(at, &self.slotted);
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
@@ -191,6 +203,11 @@ impl Updated {
                         credentials: std::iter::once(credential("atomos.vault", &own))
                             .chain(qemu::failing(failing))
                             .collect(),
+                        ports: if line {
+                            vec![qemu::asked(at)]
+                        } else {
+                            Vec::new()
+                        },
                         ..described(at)
                     },
                 ),
@@ -2622,7 +2639,7 @@ impl Updated {
     /// [`Updated::started`], its real-time clock starting at `base`: a
     /// wall clock set forward, as root or a firmware would set it.
     pub(crate) fn started_clocked(&self, at: &Path, base: &machine::Moment) -> Started {
-        self.started_as(at, &[], Some(base))
+        self.started_as(at, &[], (Some(base), false))
     }
 
     /// `atomos publish --planned` of [`Updated::image`] to the machine

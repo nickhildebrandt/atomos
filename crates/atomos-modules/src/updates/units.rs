@@ -14,10 +14,10 @@
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
-    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, ETCD_CREDENTIALS, FALLBACK,
-    FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN,
-    REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
+    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, CREDENTIAL_STORE, ETCD_CREDENTIALS,
+    FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT,
+    REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
     TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
@@ -87,6 +87,20 @@ pub(super) fn fallback_deadline() -> Deadline<'static> {
         after: &[KEYRING_UNIT],
         span: TRIAL_WINDOW,
     }
+}
+
+/// The links of the image's credential store
+/// ([`atomos_config::schema::update::CREDENTIAL_STORE`]) the units that ask
+/// the cluster's etcd load k3s's client of it through: each its
+/// credential's name there, pointing at the file k3s keeps it in. A link
+/// whose file k3s has not made leads nowhere, which systemd takes as a
+/// credential no store holds. Where those units are, on a server of a
+/// site's cluster that versions are pushed to, and nowhere else.
+pub(super) fn etcd_links() -> Vec<(String, &'static str)> {
+    ETCD_CREDENTIALS
+        .iter()
+        .map(|&(name, file)| (format!("{CREDENTIAL_STORE}/{name}"), file))
+        .collect()
 }
 
 /// A unit's name without its `suffix`.
@@ -460,10 +474,11 @@ fn directory_of(path: &str) -> &str {
 /// account of its own, as how it stands is kept past its run, which a user
 /// of the moment may not (§12b) -- the loopback alone -- etcd's listener
 /// for HTTP clients and its client port are the loopback's -- k3s's client
-/// of etcd handed as its credentials, which systemd reads, none of them
-/// needed to start (a server whose k3s has not made them is refused by the
-/// program, saying so), and where it says how it `stands`, in a runtime
-/// directory of its own, kept past its run for the report.
+/// of etcd handed as its credentials, which systemd reads by their names
+/// through the links of the image's credential store ([`etcd_links`]),
+/// none of them needed to start (a server whose k3s has not made them is
+/// refused by the program, saying so), and where it says how it `stands`,
+/// in a runtime directory of its own, kept past its run for the report.
 fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) -> ProgramManifest {
     let mut program =
         ProgramManifest::new(name_of(unit, ".service"), description).running(&[PROGRAM, mode]);
@@ -471,13 +486,11 @@ fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) 
     program.user = User::Fixed(QUORUM_ACCOUNT.to_owned());
     program.restart = Restart::Never;
     program.network = Network::Loopback;
+    // By name alone: one systemd finds in no store is skipped, where a
+    // path it cannot read fails the unit before the program runs.
     program.credentials = ETCD_CREDENTIALS
         .iter()
-        .map(|(name, file)| ((*name).to_owned(), (*file).to_owned()))
-        .collect();
-    program.optional_credentials = ETCD_CREDENTIALS
-        .iter()
-        .map(|(name, _)| (*name).to_owned())
+        .map(|(name, _)| ((*name).to_owned(), (*name).to_owned()))
         .collect();
     if let Some(standing) = stands {
         program.directories.runtime = vec![
@@ -831,9 +844,9 @@ mod tests {
 
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
-        ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
-        FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE,
-        REBOOT, RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER,
+        ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, CREDENTIAL_STORE, ETCD_CREDENTIALS,
+        FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published,
+        RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER,
         RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
     };
     use atomos_modulekit::build::Build;
@@ -1431,7 +1444,7 @@ mod tests {
     /// but k3s's client of etcd, which systemd reads. Technique:
     /// equivalence partitioning, a server of a cluster against a machine of
     /// none. Oracle: systemd.unit(5) (`OnSuccess=`, `Condition...=`),
-    /// systemd.exec(5) (`User=`, `LoadCredential=`/`SetCredential=`,
+    /// systemd.exec(5) (`User=`, `LoadCredential=`,
     /// `RuntimeDirectoryPreserve=`) and systemd.resource-control(5)
     /// (`IPAddressAllow=`/`IPAddressDeny=`).
     #[test]
@@ -1482,12 +1495,11 @@ mod tests {
                 "TemporaryFileSystem=/run".to_owned(),
             ]
             .into_iter()
-            .chain(ETCD_CREDENTIALS.iter().flat_map(|(name, file)| {
-                [
-                    format!("LoadCredential={name}:{file}"),
-                    format!("SetCredential={name}:"),
-                ]
-            })) {
+            .chain(
+                ETCD_CREDENTIALS
+                    .iter()
+                    .map(|(name, _)| format!("LoadCredential={name}")),
+            ) {
                 assert!(has(text, &line), "{line}:\n{text}");
             }
             assert!(!has(text, "User=root"), "{text}");
@@ -1599,11 +1611,86 @@ mod tests {
         ] {
             assert!(has(&renewal, line), "{line}:\n{renewal}");
         }
-        for (name, file) in ETCD_CREDENTIALS {
+        for (name, _) in ETCD_CREDENTIALS {
             assert!(
-                has(&renewal, &format!("LoadCredential={name}:{file}")),
+                has(&renewal, &format!("LoadCredential={name}")),
                 "{renewal}"
             );
+        }
+    }
+
+    /// k3s's client of etcd, handed to the units that ask the cluster's
+    /// quorum where k3s has made it, and started without where not.
+    ///
+    /// Requirement: roadmap M5.244 -- the admission, the renewal and the
+    /// rejoin start on a server whose k3s has not made its client of etcd,
+    /// and their program says why it asks no etcd; where k3s has made it,
+    /// they are handed it. Technique: specification-based, each credential
+    /// line of the three units read against systemd's rules for one whose
+    /// source is missing, the links of the image's credential store against
+    /// the files k3s keeps, and the boundary of a machine of no cluster.
+    /// Oracle: systemd.exec(5) -- `LoadCredential=` by a name alone is
+    /// looked up in the credential stores, `/usr/lib/credstore` among them,
+    /// and one that none holds is skipped; by a path, one that does not
+    /// read fails the unit -- and `config_parse_set_credential` of
+    /// systemd 257 (`src/core/load-fragment.c`), which refuses an empty
+    /// `SetCredential=` in a unit file.
+    #[test]
+    fn the_units_that_ask_etcd_load_k3s_s_client_by_name_through_the_image_s_links() {
+        let rootfs = written_of(&clustered());
+        for name in [ADMISSION, RENEWAL, REJOIN] {
+            let text = unit(&rootfs, name);
+            let loaded: Vec<&str> = text
+                .lines()
+                .filter(|line| line.contains("Credential"))
+                .collect();
+            assert_eq!(
+                loaded,
+                ETCD_CREDENTIALS
+                    .iter()
+                    .map(|(credential, _)| format!("LoadCredential={credential}"))
+                    .collect::<Vec<_>>(),
+                "{name}"
+            );
+        }
+        let links: Vec<(String, Option<Content>)> = ETCD_CREDENTIALS
+            .iter()
+            .map(|(name, _)| {
+                let path = format!("{CREDENTIAL_STORE}/{name}");
+                let at = link(&rootfs, &path);
+                (path, at)
+            })
+            .collect();
+        assert_eq!(
+            links,
+            [
+                (
+                    "/usr/lib/credstore/atomos.etcd-server-ca.crt",
+                    "/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt"
+                ),
+                (
+                    "/usr/lib/credstore/atomos.etcd-client.crt",
+                    "/var/lib/rancher/k3s/server/tls/etcd/client.crt"
+                ),
+                (
+                    "/usr/lib/credstore/atomos.etcd-client.key",
+                    "/var/lib/rancher/k3s/server/tls/etcd/client.key"
+                ),
+            ]
+            .map(|(path, target)| (path.to_owned(), Some(Content::Symlink(target.to_owned()))))
+        );
+        // The files k3s keeps its client of etcd in, as the k3s module
+        // names its directory.
+        for (_, file) in ETCD_CREDENTIALS {
+            assert!(
+                file.starts_with(&format!("{}/etcd/", atomos_config::project::K3S_TLS)),
+                "{file}"
+            );
+        }
+        // A machine of no cluster links none.
+        let alone = written(true, true);
+        for (name, _) in ETCD_CREDENTIALS {
+            assert_eq!(link(&alone, &format!("{CREDENTIAL_STORE}/{name}")), None);
         }
     }
 
@@ -1986,6 +2073,55 @@ mod tests {
                 .any(|line| line.contains(REBOOT) && line.contains("ConditionDirectoryEmty")),
             "{said:?}"
         );
+    }
+
+    /// The units that ask the cluster's etcd, read by systemd.
+    ///
+    /// Requirement: roadmap M5.244 -- the admission, the renewal and the
+    /// rejoin start on a server whose k3s has not made its client of etcd:
+    /// every credential line of theirs is one systemd reads from a unit
+    /// file. Technique: the three units of a server of a cluster, and a
+    /// mutant -- each credential loaded by its path with an empty default
+    /// beside it, the form the units had before, which started only a
+    /// transient unit (measurement 0114, run 8, amended 2026-12-27) -- that
+    /// systemd reads past. Oracle: `systemd-analyze verify`, systemd's own
+    /// reader, whose `SetCredential=` refuses a value that is empty.
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_every_line_of_the_units_that_ask_etcd() {
+        let rootfs = written_of(&clustered());
+        let read = |name: &str| (name.to_owned(), unit(&rootfs, name));
+        let asking = [ADMISSION, RENEWAL, REJOIN];
+        // The reboot beside them, which the admission starts on its success.
+        let units: Vec<(String, String)> = asking.into_iter().chain([REBOOT]).map(read).collect();
+        assert_eq!(unread_settings(&units), Vec::<String>::new());
+        let defaulted: Vec<(String, String)> = units
+            .into_iter()
+            .map(|(name, text)| {
+                let text = ETCD_CREDENTIALS
+                    .iter()
+                    .fold(text, |text, (credential, file)| {
+                        text.replace(
+                            &format!("LoadCredential={credential}\n"),
+                            &format!(
+                                "LoadCredential={credential}:{file}\nSetCredential={credential}:\n"
+                            ),
+                        )
+                    });
+                (name, text)
+            })
+            .collect();
+        let said = unread_settings(&defaulted);
+        for name in asking {
+            for (credential, _) in ETCD_CREDENTIALS {
+                assert!(
+                    said.iter().any(|line| line.contains(name)
+                        && line.contains("Invalid syntax")
+                        && line.contains(&format!("{credential}:"))),
+                    "{name} {credential}: {said:?}"
+                );
+            }
+        }
     }
 
     /// The drop-in laid over emergency and rescue mode, read by systemd.

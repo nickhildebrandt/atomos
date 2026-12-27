@@ -134,6 +134,11 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 /// reason lasts the boot it was left in and no longer.
 pub const RESTART: &str = "/run/atomos-update-restart";
 
+/// The reason a writer leaves in [`RESTART`] where it wrote a version
+/// (`atomos_update::machine::Restart::Written`'s file): what has
+/// [`ADMISSION`] ask the cluster, as a push's restart does.
+pub const WRITTEN_REASON: &str = "written";
+
 /// The unit that admits a restart of a server of a site's cluster into a
 /// version written (roadmap M5.244): each writer's `OnSuccess=` there, in
 /// place of [`REBOOT`], which it starts on its own success -- only while
@@ -165,27 +170,44 @@ pub const ADMISSION_STANDING: &str = "/run/atomos-update-admission/standing";
 pub const REJOIN_STANDING: &str = "/run/atomos-update-rejoin/standing";
 
 /// k3s's client of its etcd, which [`ADMISSION`], [`RENEWAL`] and [`REJOIN`]
-/// are handed as their credentials -- each its name among them and the
-/// file systemd reads it from (`atomos_update::quorum::ETCD_FILES`): the
-/// cluster's authority every member's certificate is taken by, the
-/// client's certificate and its key, under k3s's data
-/// ([`crate::project::K3S_TLS`]). systemd reads them, as root, into each
-/// unit's own credentials, in memory: the units run as [`QUORUM_ACCOUNT`],
-/// and read no other file of k3s's.
+/// are handed as their credentials -- each its name among them
+/// (`atomos_update::quorum::ETCD_FILES`), atomos's own by its prefix, and
+/// the file k3s keeps it in: the cluster's authority every member's
+/// certificate is taken by, the client's certificate and its key, under
+/// k3s's data ([`crate::project::K3S_TLS`]). Each unit loads them by name
+/// alone (`LoadCredential=<name>`), which systemd looks up in its
+/// credential stores, the image's [`CREDENTIAL_STORE`] among them, where a
+/// link of the updates module's under each name points at k3s's file.
+/// systemd reads them, as root and through the link, into each unit's own
+/// credentials, in memory: the units run as [`QUORUM_ACCOUNT`], and read no
+/// other file of k3s's. Where k3s has not made a file, the link leads
+/// nowhere, and systemd starts the unit without that credential, as it
+/// does every credential loaded by name that no store holds
+/// (systemd.exec(5)): the program, which needs all three, says why it
+/// asks no etcd. A file loaded by its path would fail the unit before the
+/// program ran (`243/CREDENTIALS`), and an empty default beside it
+/// (`SetCredential=<name>:`) is one systemd does not read from a unit file.
 pub const ETCD_CREDENTIALS: [(&str, &str); 3] = [
     (
-        "etcd-server-ca.crt",
+        "atomos.etcd-server-ca.crt",
         "/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt",
     ),
     (
-        "etcd-client.crt",
+        "atomos.etcd-client.crt",
         "/var/lib/rancher/k3s/server/tls/etcd/client.crt",
     ),
     (
-        "etcd-client.key",
+        "atomos.etcd-client.key",
         "/var/lib/rancher/k3s/server/tls/etcd/client.key",
     ),
 ];
+
+/// The image's own store of credentials, the last place systemd looks a
+/// credential loaded by its name up in -- after the credentials the
+/// machine itself was handed at its start, `/etc/credstore` and
+/// `/run/credstore` (systemd.exec(5), `LoadCredential=`): in the verified
+/// root, so that what it holds is the image's alone.
+pub const CREDENTIAL_STORE: &str = "/usr/lib/credstore";
 
 /// The socket an administrator's `atomos publish` reaches the machine on
 /// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],

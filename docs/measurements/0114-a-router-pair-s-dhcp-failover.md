@@ -163,6 +163,44 @@ Kea is given its three credentials empty where the keyring does not
 answer, and its own start decides
 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
 
+> **Amended 2026-12-27** (foldtraini): what this run measured holds for a
+> transient unit alone, the one kind it started. systemd 257's reader of
+> a transient unit's `SetCredential=` (`src/shared/bus-unit-util.c`)
+> refuses only a line without a colon, and takes an empty value; the
+> reader of a unit file (`config_parse_set_credential`,
+> `src/core/load-fragment.c`) refuses an empty value as "Invalid syntax"
+> and drops the line. A unit file's `LoadCredential=` from a path that
+> does not answer then has no default to fall back on, and the unit fails
+> with exit status 243 (`CREDENTIALS`) before its program runs
+> (`load_credential`, `src/core/exec-credential.c`, forgives a missing
+> source only where a `SetCredential=` of the same name was read). Every
+> unit atomos writes is a unit file. A credential a program starts
+> without is one loaded by its name alone, which systemd looks up in its
+> credential stores and leaves out where none holds it: the updater's
+> units that ask a cluster's etcd load k3s's client so, through the
+> image's links under `/usr/lib/credstore`. A pair member's Kea is still
+> written with the empty default, and so does not start where the keyring
+> does not answer; its credentials are mended apart.
+>
+> That a link of the credential store that leads nowhere is a credential
+> left out was read on a machine too, systemd 257.13-1~deb13u1, in QEMU
+> (`uncredentialed::a_member_s_etcd_units_start_without_k3s_s_files_and_are_handed_them_back`,
+> the claim `updates:quorum_uncredentialed`, 2026-12-27). With k3s's three
+> files moved aside, systemd logged for each of the renewal, the rejoin and
+> the admission `Couldn't read inherited credential
+> 'atomos.etcd-server-ca.crt', skipping: No such file or directory`, and
+> the same of `atomos.etcd-client.crt` and `atomos.etcd-client.key`, and
+> started the program: the renewal and the rejoin ended with status 0, the
+> admission with 1, each saying `no client of the cluster's etcd:
+> /run/credentials/<unit>/atomos.etcd-server-ca.crt could not be read: No
+> such file or directory (os error 2)`. With the files back, the renewal
+> said `this server holds no voter of its cluster's etcd` and the rejoin
+> `back in the cluster, its quorum whole: the cluster's turn given back`.
+> The form this run measured, laid over the units as a drop-in, was read as
+> `Invalid syntax, ignoring: atomos.etcd-server-ca.crt:` for each empty
+> `SetCredential=`, and the renewal failed `at step CREDENTIALS spawning
+> /usr/lib/atomos/atomos-update: Protocol error`, `status=243/CREDENTIALS`.
+
 ### Run 9: a member given no certificate
 
 `a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`:

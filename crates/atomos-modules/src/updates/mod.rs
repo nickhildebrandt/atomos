@@ -74,7 +74,7 @@ use atomos_program_manifest::facts::SLOT_LINKS;
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, Carried, DIRECTORY, Failed, First, Timer};
-use crate::systemfile::{self, SystemFile};
+use crate::systemfile::{self, SystemFile, SystemLink};
 
 mod units;
 
@@ -347,6 +347,9 @@ fn units_step(config: &Config, published: &Published) -> Step {
     .writes(Place::path(RESCUED_ON_TRIAL));
     if let Some(cluster) = cluster {
         step = step.with(CLUSTER, cluster.name.clone());
+        for (link, _) in units::etcd_links() {
+            step = step.writes(Place::path(link));
+        }
     }
     // The generator's link, which an absolute path of a program always has.
     step = systemd::generator_link(TRIAL_GENERATOR)
@@ -379,12 +382,14 @@ fn units_step(config: &Config, published: &Published) -> Step {
     step
 }
 
-/// What [`units_step`] writes: the updater's units, the fallback's
-/// deadline, the minimum's read made a check of the boot's assessment
-/// (decision 0078) -- whose failure for good falls back as every check's
-/// does -- the slots' udev rules, the two drop-ins laid over a unit that
-/// stops the machine, and over emergency and rescue mode, on a counted boot
-/// (decision 0067), and the generator that lays them,
+/// What [`units_step`] writes: the updater's units -- on a server of a
+/// site's cluster with the links of the image's credential store its units
+/// that ask etcd load k3s's client of it through ([`units::etcd_links`]) --
+/// the fallback's deadline, the minimum's read made a check of the boot's
+/// assessment (decision 0078) -- whose failure for good falls back as every
+/// check's does -- the slots' udev rules, the two drop-ins laid over a unit
+/// that stops the machine, and over emergency and rescue mode, on a counted
+/// boot (decision 0067), and the generator that lays them,
 /// `atomos-trial-generator`.
 fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
@@ -415,6 +420,21 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
                 first: First::AtItsDate,
             },
         )?;
+    }
+    if clustered {
+        for (path, target) in units::etcd_links() {
+            systemfile::link(
+                build.image,
+                &SystemLink {
+                    path,
+                    target: target.to_owned(),
+                    because: "updates: k3s's client of etcd, which the units that ask the \
+                              cluster's quorum load by name, and start without where k3s has \
+                              not made it (roadmap M5.244)"
+                        .to_owned(),
+                },
+            )?;
+        }
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
     // Its first verdict stands: a version below the minimum stays below it,
