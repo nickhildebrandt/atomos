@@ -309,14 +309,18 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     let installed = atomos_image::read::image(&target).expect("the disk Setup wrote");
     assert!(installed.uki == fitted, "the disk starts another UKI");
     // The version built, which the machine is told it runs (`IMAGE_VERSION`,
-    // Q-325) by the name of the UKI it starts.
+    // Q-325) by the name of the UKI it starts, its count aside.
+    let started = installed
+        .started
+        .as_ref()
+        .map(|started| started.name.as_str());
+    let named = started.and_then(|name| atomos_init::esp::boot_count::read(name).ok());
     assert_eq!(
-        installed
-            .started
+        named
             .as_ref()
-            .map(|started| started.version.as_str()),
+            .and_then(|named| atomos_image::disk::version_of(named.stem())),
         Some(version.as_str()),
-        "the disk starts another version"
+        "the disk starts another version: {started:?}"
     );
     let esp = atomos_image::read::esp(&target).expect("its ESP");
     let file = |path: &str| {
