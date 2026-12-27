@@ -2473,3 +2473,7 @@ path = "targets/read_obsolete_list.rs"
 [[bin]]
 name = "read_status_item"
 path = "targets/read_status_item.rs"
+
+[[bin]]
+name = "check_openssh_private_key"
+path = "targets/check_openssh_private_key.rs"

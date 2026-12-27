@@ -1,4 +1,4 @@
-# The format table (CONTRIBUTING.md §4, C-FORMATS-1 and C-FORMATS-2;
+# The format table (CONTRIBUTING.md §4 and §13a, C-FORMATS-1 to C-FORMATS-3;
 # decision 0279; standards STD-UNI-02 and STD-SEC-40): every data format
 # a decision gives one owner, the crate of the workspace that
 # owns it -- or two, one row reading a library and one writing it --,
@@ -18,8 +18,8 @@
 # owner reads names a fuzz target at least; one it only writes may name
 # none (`-`).
 #
-# A row is six columns and the optional `foreign:` and `tests:`, a tab
-# between each:
+# A row is six columns and the optional `foreign:`, `tests:`, `standard:`
+# and `versions:`, a tab between each:
 #
 # 1. format: its name;
 # 2. owner: the crate of the workspace that owns it;
@@ -34,7 +34,14 @@
 #    inputs by (§4's differential tests): a dev-dependency, never linked by
 #    their built code; or the fuzz project, atomos-fuzz, where a fuzz target
 #    of the row's own uses a library to write its inputs by;
-# 8. why: the decision.
+# 8. `standard:` for a format that is not ours, the standard that defines
+#    it and its version;
+# 9. `versions:` the constants and members of atomos's code that carry that
+#    version, comma-separated, each `<path> <item>` -- a constant's `NAME`,
+#    a member's `Type.field`, a `json!` document's `"member"`, a member a
+#    reader compares as `.field` --, which C-FORMATS-3 lets keep a number
+#    in a first line or a member, refusing every other (§13a);
+# 10. why: the decision.
 #
 # The table holds the formats a decision gives one owner; a format not yet
 # here is no format without one, and is added with its decision.
@@ -44,7 +51,7 @@
 # whose built code takes a library beside the owner is a debt of
 # ci/format-dependents.tsv, never a row here.
 # kind: data
-# columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	why
+# columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	[standard:]	[versions:]	why
 PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-document-scanner,atomos-openraster,atomos-pdf-lab,atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	tests: atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
@@ -75,3 +82,12 @@ the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §
 the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
 MET's forecast answer	atomos-forecasts	reads	-	read_forecasts_answer	decision 0206: MET's answer has one reader, the service's
 wpa_supplicant's messages	atomos-network-manager	reads	-	read_supplicant_properties,read_bss_ies	decision 0243 item 2: one reader for each thing that comes from wpa_supplicant
+RAR	atomos-archive-read	reads	-	read_rar,read_rar_headers	standard: RAR 5.0's archive format (RARLAB's technical note): the file header's compression information	versions: crates/atomos-archive-read/src/rar/archive.rs .version	D-20261226-2153 (each core technology exists once): atomos-archive-read reads RAR, an archive format of RARLAB's whose readers take a RAR 5 file's compression version 0 alone
+the TCG event log	atomos-attestation	reads	-	read_event_log	standard: TCG PC Client Platform Firmware Profile, table 33	versions: crates/atomos-attestation/src/event_log/mod.rs SPECIFICATION_ID	D-20261226-2153 (each core technology exists once): atomos-attestation replays the PCRs from the log the firmware writes, its Specification ID event's signature `Spec ID Event03` and its NUL
+CTRF reports	atomos-cli	writes	-	-	standard: CTRF 0.4.0	versions: crates/atomos-cli/src/testing/record/ctrf.rs "specVersion"	D-20261226-2153 (each core technology exists once): atomos-cli writes a test run's report in the Common Test Report Format, whose specVersion is its schema's
+CTRF streams	atomos-cli	writes	-	-	standard: CTRF Stream 0.4.0	versions: crates/atomos-cli/src/testing/record/stream.rs "streamVersion"	D-20261226-2153 (each core technology exists once): atomos-cli writes a test run's events as CTRF's stream, whose streamVersion is its schema's
+OpenSSH private keys	atomos-engine	reads and writes	-	check_openssh_private_key	standard: OpenSSH's PROTOCOL.key	versions: crates/atomos-engine/src/material.rs MAGIC	D-20261226-2153 (each core technology exists once) and decision 0013: atomos-engine makes the operator's keys in OpenSSH's own file and reads the ones the keys directory holds, `openssh-key-v1` and its NUL the file's magic
+CycloneDX	atomos-security-documents	reads	-	read_cyclonedx_document	standard: CycloneDX 1.4 to 1.7	decision 0281, R2: atomos-security-documents is the one reader of CycloneDX
+CycloneDX written	atomos-cyclonedx	writes	-	-	standard: CycloneDX 1.7	versions: crates/atomos-engine/src/sbom/mod.rs Document.version,crates/atomos-engine/src/sbom/mod.rs Document.spec_version,crates/atomos-hardware/src/parts/bill.rs Bill.version,crates/atomos-hardware/src/parts/bill.rs Bill.spec_version	D-20261226-2153 (each core technology exists once), the coordinator's ruling of 2026-12-26: atomos-cyclonedx, the leaf made for CycloneDX, is its one writer; atomos-engine's sbom and atomos-hardware's parts/bill still write it themselves, each owed to 01-cyclonedxone by 2027-01-15, and the bill's version and the specification's are CycloneDX's own
+NTP packets	atomos-ntp	reads and writes	-	read_ntp_packet,read_ntp_request	standard: RFC 5905, section 7.3	versions: crates/atomos-ntp/src/packet/mod.rs .version	D-20261226-2153 (each core technology exists once) and decision 0153: atomos-ntp reads and writes NTP's packets, whose version number is the protocol's
+Unbound's control protocol	atomos-unbound-control	reads and writes	-	read_unbound_control_reply	standard: Unbound's remote control protocol (unbound-control)	versions: crates/atomos-unbound-control/src/command.rs MAGIC	D-20261226-2153 (each core technology exists once) and decision 0313: atomos-unbound-control asks Unbound over its control socket, each command opened by the protocol's `UBCT1`

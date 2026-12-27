@@ -33,7 +33,7 @@ pub const PREDICATE: &str = "https://slsa.dev/provenance/v1";
 
 /// What kind of build it is: a nightly release of atomos, as made by
 /// `cargo xtask release build`.
-pub const BUILD_TYPE: &str = "urn:atomos:release:nightly:v1";
+pub const BUILD_TYPE: &str = "urn:atomos:release:nightly";
 
 /// The beginning of a builder's ID; its host name follows.
 pub const BUILDER: &str = "urn:atomos:builder:";

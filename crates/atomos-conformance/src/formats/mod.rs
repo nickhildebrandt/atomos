@@ -58,6 +58,7 @@
 //! Verifies: STD-UNI-02, STD-SEC-40.
 
 mod cases;
+pub(crate) mod versions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -83,8 +84,8 @@ pub const TABLE: &str = "ci/formats.tsv";
 pub const DEPENDENTS: &str = "ci/format-dependents.tsv";
 
 /// The columns the table declares, as its header writes them.
-const COLUMNS: &str =
-    "# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy";
+const COLUMNS: &str = "# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
+                       [standard:]\t[versions:]\twhy";
 
 /// The columns the debts declare, as their header writes them.
 const DEPENDENT_COLUMNS: &str = "# columns:\tlibrary\tdependent\twhy";
@@ -96,6 +97,14 @@ const FOREIGN: &str = "foreign";
 /// The key of the column that names the crates of the workspace whose tests
 /// take a format's library as a reference implementation.
 const TESTS: &str = "tests";
+
+/// The keyed column of a format that is not ours: the standard that
+/// defines it and its version (C-FORMATS-3, [`versions`]).
+const STANDARD: &str = "standard";
+
+/// The keyed column of the constants and members of atomos's code that
+/// carry the version a format that is not ours keeps (C-FORMATS-3).
+const VERSIONS: &str = "versions";
 
 /// What a column says for none.
 const NONE: &str = "-";
@@ -208,6 +217,11 @@ pub(crate) struct Format {
     /// The crates of the workspace whose tests take its libraries as a
     /// reference implementation.
     tests: Vec<String>,
+    /// The standard that defines it and its version, where it is not ours.
+    standard: Option<String>,
+    /// The constants and members of atomos's code that carry that version,
+    /// each `<path> <item>`, as written.
+    versions: Vec<String>,
     /// Why the owner is its one owner: the decision.
     why: String,
 }
@@ -283,6 +297,15 @@ fn keyed(columns: &[String], key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The text of a row's keyed column `key`, whole, where the row has it.
+fn keyed_text(columns: &[String], key: &str) -> Option<String> {
+    columns
+        .iter()
+        .filter_map(|column| column.split_once(':'))
+        .find(|(written, _)| *written == key)
+        .map(|(_, value)| value.trim().to_owned())
+}
+
 /// The finding that the list at `path` does not declare `columns`, where
 /// its header declares others: what the rules read would be another
 /// column.
@@ -348,6 +371,8 @@ pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
         };
         let foreign = keyed(&listed.keyed, FOREIGN);
         let tests = keyed(&listed.keyed, TESTS);
+        let standard = keyed_text(&listed.keyed, STANDARD);
+        let versions = keyed(&listed.keyed, VERSIONS);
         let row_libraries = names(&written_libraries);
         if let Some(named) = std::iter::once(&owner)
             .chain(&row_libraries)
@@ -395,6 +420,8 @@ pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
             fuzz,
             foreign,
             tests,
+            standard,
+            versions,
             why: listed.why,
         });
     }
@@ -1103,7 +1130,7 @@ mod tests {
     use crate::Tree;
 
     /// The table's header, as the repository's writes it.
-    const HEAD: &str = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\twhy\n";
+    const HEAD: &str = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n";
 
     /// The debts' header, as the repository's writes it.
     const DEBTS: &str = "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\n";
