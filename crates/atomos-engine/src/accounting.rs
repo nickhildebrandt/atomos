@@ -879,9 +879,10 @@ mod tests {
                 }),
             )
         };
+        let cached = |took: u64| (Duration::from_micros(took), None);
         let four = NonZeroUsize::new(4).expect("four");
         let steps = [
-            (Duration::from_micros(2_000), None),
+            cached(2_000),
             ran(10_000, Some(80_000), Some(64)),
             ran(30_000, Some(4_000), Some(16)),
         ];
