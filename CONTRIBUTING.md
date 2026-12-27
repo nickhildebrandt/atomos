@@ -2304,7 +2304,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-reactor` depends on `atomos-event-loop`, whose loop each of its
   threads runs (decision 0381), on `atomos-syscall` and
   `atomos-syscall-process`, whose sockets, their options, the threads'
-  processors and the error number they fail with it calls, and on
+  processors and the error number they fail with it calls, on
+  `atomos-serving`, whose `Accepting` each thread's listener is accepted
+  from by -- the one accept step (D-20261226-2153), with decision 0381's
+  bounds as its parameters --, and on
   `atomos-cryptography`, whose TLS it speaks without blocking under the
   one policy; of the libraries, on `thiserror` alone. It holds the
   sockets, the buffers and the deadlines of the servers and proxies that
@@ -3517,10 +3520,18 @@ inherited from the workspace, each by the crate it is:
   the service manager -- above the loop, which knows nothing of who
   connects, and beneath the services, which judge who may connect and
   what each caller may ask. Power and the Secret Service serve on it;
-  `atomos-wayland` accepts its clients by its loop source; the services
-  that still run a loop of their own accept by its `accepting` path, and
-  move onto it one after the other -- the network manager, login,
-  settingsd's Bluetooth, the bus and the rest.
+  `atomos-wayland` and `atomos-reactor`'s threads accept by its
+  `Accepting`, the reactor with decision 0381's bounds; forecasts and the
+  keyring's give and keep accept by its blocking `accepting::serve`. The
+  twelve accept loops still written by hand move onto it, each with the
+  block that carries it: the network manager's and login's (the block
+  servingusers2); location's, wake's, printing's, scanning's, the device
+  signer's and the keyring's early socket's (servingusers3, which takes
+  forecasts and the keyring's give and keep off the blocking path too);
+  the bus's broker's (oneserving, then servingusers5; roadmap M22.108);
+  the time daemon's two, its NTS-KE server's and its steering socket's
+  (servingusers5); and Bluetooth's, which leaves with Bluetooth (the
+  block bluetoothout).
 - `atomos-toolchain-file` depends on `atomos-cargo` alone, whose reading
   of TOML's basic string and of an array of them it takes -- a crate of
   its own, as the pin is rustup's file and none of Cargo's:
