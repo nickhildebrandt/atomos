@@ -826,3 +826,20 @@ outputs:
       reason: {row: M24.16}
     - path: /usr/lib/modules/7.3.10/modules.order
       reason: {row: M24.16}
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the same release file as linux-headers' (the same SHA-256), so the same
+# tree -- the release is the tag's export file for file, and the export
+# the commit's own tree (2026-12-27): kernel.org's cgit snapshot of the
+# stable tree's tag.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: b91e0e378a9a4fe3738e381f1c0a64422ac64cd3
+  commit: ea5adf2e9e933a41805de530979d773340ee0cc0
+  tree: 3885360b34e5b55697408e8e8b7227adde310ed4
+  export_tree: 3885360b34e5b55697408e8e8b7227adde310ed4
+  url: https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/snapshot/linux-7.3.10.tar.gz
+  content: 59bda63356f84baf1092e3e91fd3114ba656577339758e0cc29cecc1e012fc7f

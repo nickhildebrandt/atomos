@@ -369,3 +369,65 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man3/pcre2unicode.3
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag pcre2-10.50, which leaves out the
+# submodule deps/sljit: the release's 36 files of it equal the
+# submodule's commit the tag names.
+# The tarball adds 36 files to it (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 3ad38f96b143fb58311bd7cbf54b994a5bd23109
+  commit: 0553d50c83f3862d5100518110f83ff7f7fe3e49
+  tree: 4f3b21d0aa06306cc0c2f11ca046368b2157397c
+  export_tree: 8948b6d15a1bddc9fee743540e6d1df6573ebe57
+  url: https://github.com/PCRE2Project/pcre2/archive/refs/tags/pcre2-10.50.tar.gz
+  content: 1c3dac8ff8f0a69dbb4d17c1ac851cc6d7d04a4b87bfb042f424b60bec86cbfe
+  trusted:
+    - why: "the files of the submodule deps/sljit at commit 23d64b71b8f5fa51d774a01459770f7e1b68d371 (https://github.com/zherczeg/sljit), which the tag names; bytes equal"
+      row: M24.87
+      files:
+        - {path: deps/sljit/LICENSE, sha256: 5f216505c0f6ea3273caec89e766eef93cdeb7bbb0c429f9360116d7c938feeb}
+        - {path: deps/sljit/README.md, sha256: 60b7d9288d701fde3ca82f6186c98b23660bcd534356352632ebefef34a59535}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitExecAllocatorApple.c, sha256: dbf8e95ad7db9b691c68d6225f54f603f9ef1bbf41d1afee96bd8b1269432227}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitExecAllocatorCore.c, sha256: d8688f91e0b4f0ace65d44500e65500c743b1fbd2c1134984c95aad5e2d32336}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitExecAllocatorFreeBSD.c, sha256: 8bf44ef0314954c9e4deb4010db3a74b12308745f714ca1fa9d403e36b033d16}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitExecAllocatorPosix.c, sha256: 4ca3ae7d73c0ae5a7659edde562621741a5e68a81dea848054fbff22062aa6a6}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitExecAllocatorWindows.c, sha256: 7688f9450260e975439a6afcae2b820399258fcf7ed883e5ee247763fe886168}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitProtExecAllocatorNetBSD.c, sha256: 7ba64819eb5ff75ac8f9f98d3092ecb2132f09ae1d882dd629badc8844f41355}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitProtExecAllocatorPosix.c, sha256: 1f2081b015f49fed120d92c8da770de7bcda8caac8cbc32cbfa4fefdf347cc01}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitWXExecAllocatorPosix.c, sha256: 38cb003b670f91ddb224386d7026915fbe06dfbdd5f272fddfd42452e1f34448}
+        - {path: deps/sljit/sljit_src/allocator_src/sljitWXExecAllocatorWindows.c, sha256: ed8405a759e254ad32fe56f8dd2b6b5c01ebade19c5e4b78992850bb0d9f8f3d}
+        - {path: deps/sljit/sljit_src/sljitConfig.h, sha256: fd8a440cbc8ba79595dfc19bf1f00fcc5ad459b8e8bac0a47a64c2e21cb91cfa}
+        - {path: deps/sljit/sljit_src/sljitConfigCPU.h, sha256: 184cdd659abf7b9c16336a717ed025f89a5aef5d08145c4c2a895ca88a566bd4}
+        - {path: deps/sljit/sljit_src/sljitConfigInternal.h, sha256: 8ea17c180b06739061c1589b7bd02320b461797a5b1dffd990627bbd3c630ae4}
+        - {path: deps/sljit/sljit_src/sljitLir.c, sha256: a8ab301281e18970ee7459e484cfb83f07abb673fdac3aafc81393ddcd8f104a}
+        - {path: deps/sljit/sljit_src/sljitLir.h, sha256: 98212a59477a413034e51e77d31153cb478771528b22048e548355b9fbf5056e}
+        - {path: deps/sljit/sljit_src/sljitNativeALPHA_64.c, sha256: d1220502d92f5008e34ac4220b65a037c8f41136d2e246a398708a12d2259bd4}
+        - {path: deps/sljit/sljit_src/sljitNativeARM_32.c, sha256: a1f37da582f107e6afd797012a21d6c54a52317308bacd0ba9613659ce55782d}
+        - {path: deps/sljit/sljit_src/sljitNativeARM_64.c, sha256: e599c8ee3b1562d73f5b17380503e6a6a3ce0ed7c6e88d996614bbcb84adb0dc}
+        - {path: deps/sljit/sljit_src/sljitNativeARM_T2_32.c, sha256: df81aaff61965a439968bf07d776e4df29d92b7385a3f533dd19ef2866bd91a4}
+        - {path: deps/sljit/sljit_src/sljitNativeLOONGARCH_64.c, sha256: d83b3952d9392d8cc5c6aa07fe181918e0225a60087bc311eef5900912ee15c0}
+        - {path: deps/sljit/sljit_src/sljitNativeMIPS_32.c, sha256: b52e98e02bfba70310fa9dbb0d7a3352e2f80723402b0d00a31520f1812680cf}
+        - {path: deps/sljit/sljit_src/sljitNativeMIPS_64.c, sha256: 60386ef9733c38fff3fe7fffe31bc385fabf5b9eb53821693d071ea273bc94b1}
+        - {path: deps/sljit/sljit_src/sljitNativeMIPS_common.c, sha256: c010c978af7a0445abf90fbc2d35743215ba329a468967eb28b6c59b1415e7f2}
+        - {path: deps/sljit/sljit_src/sljitNativePPC_32.c, sha256: 06a6dbfe5e512a12a43834c076250fe7fa936f3c986bf9b64458961ff58aef8f}
+        - {path: deps/sljit/sljit_src/sljitNativePPC_64.c, sha256: a27fbe99b5772e41b48e8afc70d719b85d870d9fc1322ed60fcdece4cafbccd7}
+        - {path: deps/sljit/sljit_src/sljitNativePPC_common.c, sha256: 6d06190850e92037537336d7ccc16e7500bf91e51f864d21134fc515254cae25}
+        - {path: deps/sljit/sljit_src/sljitNativeRISCV_32.c, sha256: c44f14192f648f7018c9aef74511eda73a71e8668daaabb6ba2f67d7ca67151f}
+        - {path: deps/sljit/sljit_src/sljitNativeRISCV_64.c, sha256: 4439f2cd68a550341a8c52468cd0e261278cd802203f0926957b49760eb73d75}
+        - {path: deps/sljit/sljit_src/sljitNativeRISCV_common.c, sha256: 54de057349106b2e86ed7c2fa6835eead217bc5231391c71940b06f58487d124}
+        - {path: deps/sljit/sljit_src/sljitNativeS390X.c, sha256: efb5bf5ca1aa2b3498473e59e2d161434e37865bfa2dd554483c03e59ddc9fad}
+        - {path: deps/sljit/sljit_src/sljitNativeX86_32.c, sha256: b380192357d7e112f40a0b4aa6e1761f2b6620e36f5ae2afe8f550a2bb18769a}
+        - {path: deps/sljit/sljit_src/sljitNativeX86_64.c, sha256: aff0f9523378520776a0f06fae5f7dee1b3b295fa8272802f323c7d0747aacc9}
+        - {path: deps/sljit/sljit_src/sljitNativeX86_common.c, sha256: 7a010d80de0f0f6c647a0532357cfe506aae540cdc71f061a883c15898088311}
+        - {path: deps/sljit/sljit_src/sljitSerialize.c, sha256: 76400232579d96701788a84221c29ec5a1c774615efe34183a27b1609bf52cea}
+        - {path: deps/sljit/sljit_src/sljitUtils.c, sha256: 8a88ea211149b459f8e085639ed8bfd7616f99e3f2d2745e49250da65043fa2e}
