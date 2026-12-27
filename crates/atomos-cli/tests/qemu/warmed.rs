@@ -1014,6 +1014,10 @@ fn fetched(said: &str) -> Vec<u64> {
 /// That no machine of the warm build of `example`, which said `said`,
 /// fetched more files than the bound of its row warm-fetches-<example>
 /// of ci/budgets.tsv.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn fetched_within_the_bound(example: &str, said: &str) {
     let row = format!("warm-fetches-{example}");
     let bound = crate::common::budgets::bound(&row);
@@ -1068,6 +1072,10 @@ fn entries_counted(amount: &str) -> u64 {
 /// share with no other -- no entry beyond the bound of its row
 /// warm-store-<example> of ci/budgets.tsv that no record reaches: none
 /// used lately, none the next collection takes.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn kept_within_the_bound(example: &str, shown: &str) {
     let row = format!("warm-store-{example}");
     let bound = crate::common::budgets::bound(&row);

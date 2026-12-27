@@ -34,7 +34,7 @@ zstd = { optional = true, workspace = true }
 
 [dev-dependencies]
 # Every stream the tests decode, written by the one encoder of atomos, so
-# that the crate names no encoder of a library (C-FORMATS-1, decision 0114):
+# that the crate names no encoder of a library (C-TECHNOLOGIES-1, decision 0114):
 # every family it writes, whichever families a test's build reads.
 atomos-archive-encoder = { features = ["brotli", "bzip2", "deflate", "xz", "zstd"], workspace = true }
 # The one configuration every property test runs by: its cases, its seed
