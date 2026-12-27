@@ -570,8 +570,10 @@ atomos-template = { path = "../crates/atomos-template" }
 # test daemon's answer as `atomos test` reads it off a console
 # (`read_answer_line`), its transcript as its judges read it
 # (`read_transcript`), a coverage run's answer as it reads that
-# (`read_coverage_answer`), and a claims file's tests of steps as `atomos
-# test` reads them to ask and do them (`read_test_steps`).
+# (`read_coverage_answer`), a claims file's tests of steps as `atomos
+# test` reads them to ask and do them (`read_test_steps`), and the record
+# of what a machine's copies were copied from as the test daemon reads it
+# (`read_copy_sources`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -1796,6 +1798,10 @@ path = "targets/read_world.rs"
 [[bin]]
 name = "read_world_clock"
 path = "targets/read_world_clock.rs"
+
+[[bin]]
+name = "read_copy_sources"
+path = "targets/read_copy_sources.rs"
 
 [[bin]]
 name = "read_answer_line"

@@ -20,7 +20,7 @@ use crate::held::{self, Stop, Stopped};
 use crate::systemd;
 use crate::systemd::tests::stand_in::Manager;
 
-fn claim(kind: &str, fields: &[&str]) -> Claim {
+pub(super) fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
         id: "a:b".to_owned(),
         origin: "a:1".to_owned(),
@@ -94,14 +94,14 @@ fn a_breaking_line_that_came_out_wrong_says_first_what_the_host_took() {
 }
 
 /// A test's: what is asked here answers at once.
-const QUICK: Patience = Patience {
+pub(super) const QUICK: Patience = Patience {
     breaking: Duration::from_millis(100),
     mending: Duration::from_millis(100),
 };
 
 /// Whether a voter may be taken, where nothing that takes one is
 /// broken: never asked.
-fn unasked() -> Result<(), String> {
+pub(super) fn unasked() -> Result<(), String> {
     panic!("a breaker that takes no voter asked whether one may be taken")
 }
 
@@ -117,7 +117,7 @@ fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
     )
 }
 
-fn scratch(name: &str) -> tempfile::TempDir {
+pub(super) fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("atomos-breaking-{name}-"))
         .tempdir()
