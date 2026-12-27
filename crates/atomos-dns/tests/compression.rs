@@ -49,6 +49,7 @@ fn rfc_1035_s_example_names_are_read_through_their_pointers() {
     assert_eq!(name::read(&message, 92, NAMES), Ok((Name::root(), 93)));
 }
 
+/// Verifies: REQ-TIME-253. Technique: syntax. Oracle: specification.
 #[test]
 fn a_pointer_that_does_not_point_back_is_refused() {
     let mut message = blank_header();
@@ -160,6 +161,7 @@ fn a_name_longer_than_255_bytes_is_refused_however_it_grows() {
     );
 }
 
+/// Verifies: REQ-TIME-253. Technique: syntax. Oracle: specification.
 #[test]
 fn bytes_cut_short_or_of_a_reserved_label_type_are_refused_where_they_break() {
     let mut message = blank_header();
