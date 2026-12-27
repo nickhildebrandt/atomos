@@ -22,12 +22,15 @@
 //!   key, which covers the configuration, each file it names, the modules
 //!   and the key material: the project's own source, held by the keys and
 //!   by no second mechanism;
-//! - **the archive's state**, its release files taken from
-//!   snapshot.debian.org at the import each is in and held to the state the
-//!   record names ([`crate::upstream::recall`]) -- never from the archive as
-//!   it is now;
-//! - **every package**, from the cache where it is kept, else from that
-//!   import, each one the record names and held to its SHA-256: every
+//! - **the archive's state**, taken as a lock list's is
+//!   ([`crate::lock::in_state`]): from the archive as it is now where that
+//!   is still the state the record names, and otherwise its release files
+//!   from snapshot.debian.org at the import each is in, held to that state
+//!   ([`crate::upstream::recall`]) -- never the archive's state of another
+//!   moment;
+//! - **every package**, from the cache where it is kept, else from the
+//!   archive while it has it, else from that import, each one the record
+//!   names and held to its SHA-256: every
 //!   package the record names is held to the SHA-256 the recorded state's
 //!   index names for it before any step runs ([`indexed`]), the indexes of
 //!   the recorded state are what the extractor chooses from, and the image
@@ -524,33 +527,31 @@ pub fn indexed(
 }
 
 /// Where a build takes what it installs from: the archive as it is now, or
-/// the imports of snapshot.debian.org a record's state is in -- or a lock
-/// list's, where the archive no longer has a file of it.
+/// -- where the state a record or a lock list names is one the archive has
+/// moved on from -- the archive first and the imports of
+/// snapshot.debian.org that state is in after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Origin {
     /// The archive, as it is now.
     Archive,
-    /// The archive as it was, for a build from a record.
-    Snapshot(Snapshot),
-    /// The archive as it was, for a build of a lock list whose state the
-    /// archive has moved on from ([`crate::lock`]): each file from the
-    /// archive first, where it still has it -- a stable release's mirror
-    /// keeps a superseded package until its next point release, and an
-    /// index by its hash for a while -- and else from snapshot.debian.org.
-    /// What either serves is held to the hash it has to have by whoever
-    /// asked, as every file is.
+    /// The archive as it was, for a build of a record or a lock list whose
+    /// state the archive has moved on from ([`crate::lock::in_state`]):
+    /// each file from the archive first, where it still has it -- a stable
+    /// release's mirror keeps a superseded package until its next point
+    /// release, and an index by its hash for a while -- and else from
+    /// snapshot.debian.org. What either serves is held to the hash it has
+    /// to have by whoever asked, as every file is.
     Pinned(Snapshot),
 }
 
 impl Origin {
     /// Where the file the archive keeps at `url` is taken from, in the
-    /// order it is asked: the archive; snapshot.debian.org's imports; or
-    /// the archive first and the imports after it.
+    /// order it is asked: the archive; or the archive first and
+    /// snapshot.debian.org's imports after it.
     #[must_use]
     pub fn addresses(&self, url: &str) -> Vec<String> {
         match self {
             Self::Archive => vec![url.to_owned()],
-            Self::Snapshot(taken) => taken.addresses(url),
             Self::Pinned(taken) => std::iter::once(url.to_owned())
                 .chain(taken.addresses(url))
                 .collect(),
@@ -561,24 +562,20 @@ impl Origin {
     ///
     /// # Errors
     ///
-    /// Why it could not be had: for a lock list's state, why
-    /// snapshot.debian.org could not give it, the archive not having it
+    /// Why it could not be had: for a state the archive has moved on from,
+    /// why snapshot.debian.org could not give it, the archive not having it
     /// being why it was asked.
     pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Unfetched> {
-        let snapshot = |snapshot: &Snapshot| {
-            snapshot
-                .fetch(url, fetch)
-                .map_err(|error| Unfetched::from(Box::new(error)))
-        };
         match self {
             Self::Archive => fetch(url),
-            Self::Snapshot(taken) => snapshot(taken),
             Self::Pinned(taken) => fetch(url).or_else(|missing| {
                 tracing::debug!(
                     "{url}: {}; from snapshot.debian.org",
                     atomos_error::said(&missing)
                 );
-                snapshot(taken)
+                taken
+                    .fetch(url, fetch)
+                    .map_err(|error| Unfetched::from(Box::new(error)))
             }),
         }
     }
@@ -586,9 +583,15 @@ impl Origin {
 
 /// What a build hears of the archive it installs from: the archive asked as
 /// it is now ([`upstream::ask`]), or -- for a build from a record -- the
-/// state the record names, from snapshot.debian.org ([`upstream::recall`]).
-/// And where it takes the indexes and packages from. snapshot.debian.org's
-/// import of the state is waited for as `patience` waits.
+/// state the record names, taken as a lock list's is
+/// ([`crate::lock::in_state`]): from the archive where it is still in that
+/// state, and from snapshot.debian.org where it has moved on, whose import
+/// of the state is waited for as `patience` waits. And where it takes the
+/// indexes and packages from.
+///
+/// That the archive has moved on is not said, as a lock list's build says
+/// it ([`crate::lock::behind`]): the record names its state for the build
+/// to be had again, not to be raised, and that is no finding about it.
 ///
 /// # Errors
 ///
@@ -619,9 +622,10 @@ pub fn heard(
                 .to_owned(),
         )),
         (Some((state, releases)), true) => {
-            let (heard, snapshot) = upstream::recall(registry, (&state, releases), fetch, patience)
-                .map_err(|error| Refusal(atomos_error::said(&error)))?;
-            Ok((heard, Origin::Snapshot(snapshot)))
+            let (heard, origin, _) =
+                crate::lock::in_state((&state, releases), (registry, cache), fetch, now, patience)
+                    .map_err(|error| Refusal(atomos_error::said(&error)))?;
+            Ok((heard, origin))
         }
     }
 }
@@ -666,7 +670,7 @@ impl<'a> Taken<'a> {
     }
 
     /// `wanted`, fetched from the places the build takes its file from: the
-    /// archive's address, or snapshot.debian.org's.
+    /// archive's address, and snapshot.debian.org's after it.
     fn placed(&self, wanted: &Wanted) -> Result<Wanted, Unfetched> {
         let url = wanted.sources.first().map_or("", String::as_str);
         if self.recorded.is_some_and(|recorded| !recorded.names(url)) {
@@ -674,16 +678,8 @@ impl<'a> Taken<'a> {
                 url: url.to_owned(),
             });
         }
-        let sources = self.origin.addresses(url);
-        if sources.is_empty() {
-            return Err(Unfetched::from(Box::new(
-                crate::snapshot::Error::Unrecorded {
-                    url: url.to_owned(),
-                },
-            )));
-        }
         Ok(Wanted {
-            sources,
+            sources: self.origin.addresses(url),
             ..wanted.clone()
         })
     }
@@ -1763,29 +1759,17 @@ mod tests {
     #[test]
     fn a_package_is_asked_of_every_place_the_build_takes_it_from_in_order() {
         let vim = "http://deb.debian.org/debian/pool/main/vim.deb";
-        let none = crate::snapshot::Snapshot::default();
         assert_eq!(Origin::Archive.addresses(vim), [vim]);
-        // A state no import of snapshot.debian.org holds: the archive alone
-        // where it is pinned, and nowhere for a build from a record -- said
-        // before anything is asked.
-        let pinned = Origin::Pinned(none.clone());
+        // A state no import of snapshot.debian.org holds: the archive alone.
+        let pinned = Origin::Pinned(crate::snapshot::Snapshot::default());
         assert_eq!(pinned.addresses(vim), [vim]);
-        let snapshot = Origin::Snapshot(none);
-        assert_eq!(snapshot.addresses(vim), Vec::<String>::new());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
         let noting = Noting::default();
-        let taken = Taken::new(None, &snapshot, &noting);
-        let refused = crate::pool::Fetcher::have(&taken, &wanted(vim, directory.path()))
-            .expect_err("no place has it");
-        assert!(
-            atomos_error::said(&refused).contains(vim),
-            "{}",
-            atomos_error::said(&refused)
-        );
+        let taken = Taken::new(None, &pinned, &noting);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
         crate::pool::Fetcher::ahead(&taken, vec![wanted(vim, directory.path())]);
         assert_eq!(
             *noting.ahead.lock().expect("held by nobody"),
-            Vec::<Vec<String>>::new()
+            [vec![vim.to_owned()]]
         );
     }
 }

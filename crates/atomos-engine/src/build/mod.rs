@@ -1747,8 +1747,9 @@ fn assembled(
     // A record whose packages the recorded state's indexes do not name so
     // was changed after it was written: refused before any step runs.
     crate::recorded::indexed(recorded.as_ref(), &supply.catalogue)?;
-    // From where this build takes what it installs: the archive, or the
-    // imports of snapshot.debian.org a record's state is in.
+    // From where this build takes what it installs: the archive, and the
+    // imports of snapshot.debian.org a record's or a lock list's state is
+    // in after it, where the archive has moved on.
     let fetch = |url: &str| supply.origin.fetch(url, &fetch);
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
