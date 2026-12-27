@@ -1,0 +1,28 @@
+[package]
+name = "atomos-bus-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The D-Bus bus's policy, one library its two sides share: which bus of its kind, and who may own which well-known name, in the form the bus judges by and its launcher compiles (decision 0240)"
+
+[package.metadata.atomos]
+# A format both sides of §5 hold: the bus judges by it on the machine, the
+# test kit's bus too, and with the compiler of dbus-daemon's files the
+# build and the modules compile it (roadmap M22.37) -- knowing nothing of
+# any one of them.
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "AFL-2.1 OR GPL-2.0-or-later"
+name = "dbus"
+source = "git+https://gitlab.freedesktop.org/dbus/dbus"
+version = "dbus-1.16.6"
+
+[lints]
+workspace = true
