@@ -1076,6 +1076,7 @@ entered by the block that adds it.
 | M0.250 | - | in force | REQ-CI-787 |
 | M0.408 | - | in force | REQ-CI-785 |
 | M0.411 | - | in force | REQ-CI-778, REQ-CI-779, REQ-CI-780, REQ-CI-781 |
+| M0.465 | - | in force | REQ-CI-612 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |
