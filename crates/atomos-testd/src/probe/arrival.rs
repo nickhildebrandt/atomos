@@ -74,7 +74,8 @@ pub(super) fn waited<'a>(
 /// name or the time within seconds of being on it; beside it at its fixed
 /// address, once it answers ARP for it ([`arping`]). Anywhere else, as a
 /// client the machine hands an address to, it is there once the prober has
-/// one.
+/// one: where none came, the lease said the network absent already
+/// ([`super::Prober::leased_by`]).
 pub(super) fn arrived(side: &Side, address: Option<Ipv4Addr>) -> bool {
     match side.stand {
         Stand::Server { .. } => !std::fs::read_to_string(leases(&side.namespace))
