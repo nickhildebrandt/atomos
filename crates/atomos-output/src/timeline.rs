@@ -30,6 +30,14 @@
 //! - in `args`, the `route` it is a step of, the `outcome` -- `ran`,
 //!   `cached` or `failed` -- and, for a step of a build's plan, the `module`
 //!   that does it.
+//!
+//! Beside them, two kinds of event the format has for what is no span of
+//! work: a *counter event* (`"ph": "C"`, [`Timeline::counter`]), a series of
+//! whole numbers at a moment -- which the format's viewers draw as a graph,
+//! one for each name, a line for each of its values -- and a *metadata
+//! event* (`"ph": "M"`, [`Timeline::described`]) that says a fact of the
+//! whole timeline, a name with its values, which a viewer that does not know
+//! the name passes over.
 
 use std::collections::HashMap;
 use std::io::Write as _;
@@ -70,6 +78,15 @@ impl Timed {
             module: None,
         }
     }
+}
+
+/// A value a metadata event says ([`Timeline::described`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Described<'a> {
+    /// A text, written as a JSON string.
+    Text(&'a str),
+    /// A whole number.
+    Count(u64),
 }
 
 /// How a step ended, as the timeline says it.
@@ -212,6 +229,52 @@ impl Timeline {
             quoted(title),
             self.process,
             self.micros(since)
+        ))
+    }
+
+    /// A counter event: the whole numbers `values`, each by its name, of the
+    /// series `name` at the moment `at` -- in the order given, which is the
+    /// order a viewer draws them in.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::step`].
+    pub fn counter(&self, name: &str, at: Instant, values: &[(&str, u64)]) -> Result<(), Error> {
+        let values: Vec<String> = values
+            .iter()
+            .map(|(key, value)| format!("{}:{value}", quoted(key)))
+            .collect();
+        self.write(&format!(
+            "{{\"args\":{{{}}},\"name\":{},\"ph\":\"C\",\"pid\":{},\"ts\":{}}}",
+            values.join(","),
+            quoted(name),
+            self.process,
+            self.micros(at)
+        ))
+    }
+
+    /// A metadata event of the name `name`: a fact of the whole timeline,
+    /// its `values` each by its name, in the order given.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::step`].
+    pub fn described(&self, name: &str, values: &[(&str, Described<'_>)]) -> Result<(), Error> {
+        let values: Vec<String> = values
+            .iter()
+            .map(|(key, value)| {
+                let value = match value {
+                    Described::Text(text) => quoted(text),
+                    Described::Count(count) => count.to_string(),
+                };
+                format!("{}:{value}", quoted(key))
+            })
+            .collect();
+        self.write(&format!(
+            "{{\"args\":{{{}}},\"name\":{},\"ph\":\"M\",\"pid\":{}}}",
+            values.join(","),
+            quoted(name),
+            self.process
         ))
     }
 
@@ -588,6 +651,72 @@ mod tests {
             "\"\\\"\\\\\\n\\r\\t\\b\\f\\u0001\\u001f/\u{7f}\u{e9}\""
         );
         assert_eq!(quoted, serde_json::to_string(text).expect("a string"));
+    }
+
+    #[test]
+    fn a_counter_and_a_fact_are_the_format_s_counter_and_metadata_events() {
+        // Technique: partition. Oracle: the format's counter event ("ph":
+        // "C", its values in args, ts in microseconds, no tid) and its
+        // metadata event ("ph": "M", its values in args), each read back by
+        // `serde_json` as it was given, beside a step of a route.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        let began = std::time::Instant::now();
+        // The counter's moment, its subject: what its ts says.
+        let at = 2_500_000;
+        let timeline = super::Timeline::create(&path, began).expect("made");
+        let (track, named) = timeline.track("a test");
+        named.expect("named");
+        timeline
+            .described(
+                "record",
+                &[
+                    ("host", super::Described::Text("build\"21")),
+                    ("processors", super::Described::Count(64)),
+                ],
+            )
+            .expect("written");
+        timeline
+            .counter(
+                "the host's tasks waiting",
+                began + std::time::Duration::from_micros(at),
+                &[("processors", 7), ("disks", 0)],
+            )
+            .expect("written");
+        timeline
+            .counter("nothing", began, &[])
+            .expect("a counter of no values");
+        timeline
+            .step(
+                ("a test", track),
+                ("start 1 of gw01", Timed::phase("start")),
+                (began, std::time::Duration::ZERO),
+                super::Outcome::Ran,
+            )
+            .expect("written");
+        let read = events(&path);
+        assert_eq!(read.len(), 5, "{read:?}");
+        assert_eq!(
+            read[1],
+            serde_json::json!({
+                "args": {"host": "build\"21", "processors": 64},
+                "name": "record",
+                "ph": "M",
+                "pid": std::process::id(),
+            })
+        );
+        assert_eq!(
+            read[2],
+            serde_json::json!({
+                "args": {"processors": 7, "disks": 0},
+                "name": "the host's tasks waiting",
+                "ph": "C",
+                "pid": std::process::id(),
+                "ts": at,
+            })
+        );
+        assert_eq!(read[3]["args"], serde_json::json!({}));
+        assert_eq!(read[4]["ph"], "X");
     }
 
     proptest! {

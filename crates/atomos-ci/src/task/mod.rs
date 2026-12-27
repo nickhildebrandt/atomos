@@ -15,7 +15,14 @@
 //! - `cargo xtask judge <history> <tier> [<records> <phases>]` and `judge
 //!   --replay <history> <tier>` -- the judge of times ([`crate::judge`]),
 //!   on the clock, with a run's records of its QEMU tests the phase that
-//!   grew named and each test's phases kept in the history `phases`;
+//!   grew named and each test's phases kept in the history `phases`, and
+//!   where the run names the store of the landed run's records
+//!   (`ATOMOS_CI_LANDED_RECORDS`) each such test's time split against its
+//!   landed record's ([`crate::records`]);
+//! - `cargo xtask records keep <records> <store> <commit>` and `records
+//!   compare <landed> <records> [<test>...]` -- a run's QEMU tests' records
+//!   kept as the landed run's, and a run's compared with them, each test's
+//!   difference split ([`crate::records`]);
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
 //!   work of a job of a run's plan ([`crate::plan::own`]), which the run
 //!   starts as a program of its own: a stage's set of the repository's
@@ -174,6 +181,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "rerun" => crate::verdict::rerun::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
         "recipes" => crate::recipes::main(rest),
+        "records" => crate::records::main(rest),
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
@@ -230,7 +238,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    measured, then holding the coverage to it: a person's command\n\
     \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
     \x20                    a run's times judged against a machine's history, and with\n\
-    \x20                    its QEMU tests' records the phase that grew named\n\
+    \x20                    its QEMU tests' records the phase that grew named, and with\n\
+    \x20                    ATOMOS_CI_LANDED_RECORDS where its time went against them\n\
+    \x20 records keep <records> <store> <commit>, records compare <landed> <records> [<test>...]\n\
+    \x20                    a run's QEMU tests' records kept as the landed run's, and a\n\
+    \x20                    run's compared with them: each test's difference split\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
     \x20 job <stage>/<name> [<argument>...]\n\

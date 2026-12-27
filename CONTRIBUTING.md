@@ -3246,7 +3246,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-debian`, the one reader of dpkg's status, which its preflight
   reads the host's tools from (decision 0273), and on `atomos-dns`, DNS's
   one reader of a host name's text, by which it reads the name a machine's
-  key is made of (decision 0271); its `hardware` task starts
+  key is made of (decision 0271), and on `atomos-test-world`, the one
+  definition of the test daemons' answer line, and
+  `atomos-archive-decoder`, the one decoder of a compressed stream, by
+  which its `records` read the claims' times out of a QEMU test's consoles
+  kept gzip (roadmap M0.518); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
@@ -3257,7 +3261,9 @@ inherited from the workspace, each by the crate it is:
   builds while a product crate does not, as the commit-msg hook needs
   (decisions 0059 and 0200); nothing depends on them but the test kit on
   `atomos-secret-patterns`, its records' redaction, while product crates
-  depend on `atomos-dns`, whose own edit alone can keep the driver from
+  depend on `atomos-dns`, `atomos-test-world` and `atomos-archive-decoder`
+  -- leaves on nothing of the product, the last on Debian's compression
+  libraries alone -- whose own edit alone can keep the driver from
   building (decision 0200, amended 2026-12-24), and nothing but
   `atomos-xtask` depends on `atomos-ci`. The program runs in the
   repository, or copied into a test guest to record a trace there, never on
