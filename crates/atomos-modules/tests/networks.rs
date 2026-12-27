@@ -687,7 +687,7 @@ fn a_neighbour_of_no_name_or_no_address_is_refused_rather_than_answered() {
     // the planner writes them: a neighbour of anything else, which only a
     // step it did not make holds, is refused by what it is not.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     for (neighbour, said) in [

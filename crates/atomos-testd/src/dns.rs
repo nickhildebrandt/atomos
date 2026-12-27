@@ -540,6 +540,7 @@ mod tests {
         self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, RCODE_NOERROR, Record,
         TYPE_OPT,
     };
+    use atomos_dns::name::Name;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;

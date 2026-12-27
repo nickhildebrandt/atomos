@@ -2689,6 +2689,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hotplug",
  "atomos-http",
+ "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",
