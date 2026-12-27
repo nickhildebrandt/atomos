@@ -65,17 +65,18 @@ impl Workspace {
     /// # Errors
     ///
     /// [`Error::Unread`] for a file that cannot be read, [`Error::Cargo`]
-    /// for a manifest or the lock the readings refuse, and
+    /// for a manifest the reading refuses, [`Error::Locked`] for the lock, and
     /// [`Error::Unpinned`] for a dependency the lock does not pin exactly
     /// once.
     pub fn read(root: &Path) -> Result<Self, Error> {
         let manifest_path = root.join("Cargo.toml");
         let lock_path = root.join("Cargo.lock");
         let manifest = manifest_of(&manifest_path)?;
-        let lock = atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Cargo {
-            path: lock_path.clone(),
-            why,
-        })?;
+        let lock =
+            atomos_cargo::lock::read(&text_of(&lock_path)?).map_err(|why| Error::Locked {
+                path: lock_path.clone(),
+                why,
+            })?;
         let members =
             atomos_cargo::members::found(root, &manifest).map_err(|why| Error::Members {
                 path: manifest_path.clone(),

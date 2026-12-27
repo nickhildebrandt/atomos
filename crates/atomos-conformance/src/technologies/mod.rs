@@ -1096,7 +1096,7 @@ fn dependencies_of(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, Fin
             at(
                 OWNERSHIP,
                 LOCK,
-                refused.line,
+                refused.line(),
                 format!(
                     "{LOCK} is no lock Cargo writes: {}",
                     atomos_error::said(&refused)
