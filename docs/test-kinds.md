@@ -259,7 +259,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-escl | yes | yes | yes | yes |
 | atomos-device-simulator | yes | no -- its integration is its callers': the eSCL scanner and the IPP printer are served by it, and the scan and print services, atomos-https's links and the eSCL and IPP clients speak HTTP to it over TCP, TLS and IPP over USB end to end in their tests | no -- test code that answers what a client under test sends; what is held to any input is the clients' reading of its answers, by atomos-https's, atomos-escl's and atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, whose own readers are fuzzed |
 | atomos-escl-simulator | yes | no -- its integration is its callers': atomos-escl's client, the scan service and the Document Scanner speak eSCL to it end to end in their tests, and the scan service in QEMU to ten of it that atomos-testd stands up | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-escl's property tests | no -- test code: what it reads comes from the client under test, through atomos-escl's fuzzed readers |
-| atomos-ipp-simulator | yes | no -- its integration is its callers': atomos-ipp's client and the print service speak IPP to it over TLS end to end in their tests, as do CUPS's ipptool and libcups's own programs | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, through atomos-ipp's fuzzed readers |
+| atomos-ipp-simulator | yes | no -- its integration is its callers': atomos-ipp's client and the print service speak IPP to it over TLS end to end in their tests, CUPS's ipptool and libcups's own programs too, and the print service in QEMU to the printers atomos-testd stands up | no -- test code that answers what a client under test asks; what is held to any input is the client's reading of its answers, by atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, through atomos-ipp's fuzzed readers |
 | atomos-scand | yes | yes | yes | yes |
 | atomos-reflect | yes | yes | yes | yes |
 | atomos-usb | yes | yes | yes | yes |
@@ -268,6 +268,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scanner-interface | no -- every module held through its public interface, by the tests of `tests/`: the client against the real scan service and the eSCL simulator, and each reply read | yes | yes | yes |
 | atomos-ipp | yes | yes | yes | yes |
 | atomos-printd | yes | yes | yes | yes |
+| atomos-printd-interface | no -- five constants and no code: its root example holds the count of threads, and atomos-modules' test of the print service's unit holds the unit to each | no -- as for its unit tests: atomos-modules' printing test and the print service's own tests are its | no -- it reads nothing | no -- it reads nothing |
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-wayland-protocols | yes | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | yes |
 | atomos-wayland-scanner | yes | yes | yes | yes |
