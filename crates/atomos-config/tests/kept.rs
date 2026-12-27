@@ -60,7 +60,7 @@ fn every_machine_keeps_its_firewall_on_and_where_the_program_is_attached_the_pro
                 assert_eq!((held.area, held.layer), ("ingress", Layer::RateLimit));
                 // A mount named by the path it mounts, which systemctl
                 // takes for it: no backslash in a claim's id.
-                let named = if held.unit == atomos_ingress::xdp::layout::PINS_MOUNT {
+                let named = if held.unit == atomos_ingress_definition::layout::PINS_MOUNT {
                     "/run/atomos-ingress/bpf"
                 } else {
                     held.unit.as_str()
