@@ -182,6 +182,9 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
 # (`read_graph`, roadmap M3.108).
 atomos-graph = { path = "../crates/atomos-graph" }
+# A machine's ledger entry read as the planner and the plane read it
+# (`read_machine_ledger`, roadmap M16.2).
+atomos-machine-ledger = { path = "../crates/atomos-machine-ledger" }
 # The deterministic simulation of migrations, its reference reconciler held
 # to every invariant under any schedule (`drive_migrations`, roadmap M16.12).
 atomos-migrate-simulator = { path = "../crates/atomos-migrate-simulator" }
@@ -2324,6 +2327,10 @@ path = "targets/read_release_index.rs"
 [[bin]]
 name = "read_ledger_tile"
 path = "targets/read_ledger_tile.rs"
+
+[[bin]]
+name = "read_machine_ledger"
+path = "targets/read_machine_ledger.rs"
 
 [[bin]]
 name = "read_realtime_files"

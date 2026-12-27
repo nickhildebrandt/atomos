@@ -23,6 +23,7 @@ use atomos_modulekit::migration::{Component, Migrations};
 use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, proptest};
 
 use super::approval::{Approval, Binding, Breaking};
+use super::budget::{Need, Proportion};
 use super::path::{Edge, MigrationName, Missing};
 use super::plan::{Act, Instance, Membership, Plan, Reason, Stage, Subject};
 use super::{
@@ -32,7 +33,7 @@ use super::{
 use crate::contract::{Group, Unit};
 
 /// The component every test moves, unless it says another.
-const STORE: Name = Name::new("store");
+pub(super) const STORE: Name = Name::new("store");
 
 /// A pause, as a model says it.
 const PAUSE: Impact = Impact::Pause(CostModel::new(1, 30, Basis::Modelled));
@@ -42,7 +43,7 @@ const OUTAGE: Impact = Impact::Outage(CostModel::new(1, 30, Basis::Modelled));
 
 /// Rules of a component: its skipping and its window, no floor, nothing
 /// denied.
-const fn rules(skipping: Skipping, mixed: Mixed) -> Compatibility {
+pub(super) const fn rules(skipping: Skipping, mixed: Mixed) -> Compatibility {
     Compatibility {
         skipping,
         floors: &[],
@@ -111,7 +112,7 @@ fn migration(from: u32, to: u32, name: &'static str, phase: Phase, shape: Shape)
 }
 
 /// An expand of `from` to `to`, rolled.
-fn expand(from: u32, to: u32, name: &'static str) -> Declaration {
+pub(super) fn expand(from: u32, to: u32, name: &'static str) -> Declaration {
     migration(from, to, name, Phase::Expand, Shape::Rolling)
 }
 
@@ -127,7 +128,7 @@ fn contract(from: u32, to: u32, name: &'static str) -> Declaration {
 }
 
 /// A conversion of `from` to `to`, every member stopped.
-fn convert(from: u32, to: u32, name: &'static str) -> Declaration {
+pub(super) fn convert(from: u32, to: u32, name: &'static str) -> Declaration {
     migration(
         from,
         to,
@@ -147,7 +148,7 @@ fn background(from: u32, to: u32, name: &'static str) -> Declaration {
 }
 
 /// The module `kit` declaring `component`.
-fn declared(components: Vec<Component>) -> BTreeMap<&'static str, Migrations> {
+pub(super) fn declared(components: Vec<Component>) -> BTreeMap<&'static str, Migrations> {
     let migrations = components
         .into_iter()
         .fold(Migrations::new(), Migrations::component);
@@ -155,19 +156,19 @@ fn declared(components: Vec<Component>) -> BTreeMap<&'static str, Migrations> {
 }
 
 /// `STORE` of `compatibility`, declaring `migrations`.
-fn store(compatibility: Compatibility, migrations: Vec<Declaration>) -> Component {
+pub(super) fn store(compatibility: Compatibility, migrations: Vec<Declaration>) -> Component {
     migrations
         .into_iter()
         .fold(Component::new(STORE, compatibility), Component::migration)
 }
 
 /// The vector of `STORE` at `generation`.
-fn at(generation: u32) -> Vector {
+pub(super) fn at(generation: u32) -> Vector {
     Vector::new().with(STORE, Generation::of(&[generation]))
 }
 
 /// The release of version `version` carrying `STORE` at `generation`.
-fn release(version: &str, generation: u32) -> Release {
+pub(super) fn release(version: &str, generation: u32) -> Release {
     Release {
         version: version.to_owned(),
         carries: at(generation),
@@ -175,7 +176,7 @@ fn release(version: &str, generation: u32) -> Release {
 }
 
 /// A unit alone at the site `a`, in no cluster, not the plane's.
-fn alone() -> Place {
+pub(super) fn alone() -> Place {
     Place {
         site: "a".to_owned(),
         cluster: None,
@@ -186,7 +187,7 @@ fn alone() -> Place {
 
 /// The machine `unit`, running version `version`, `STORE` at
 /// `generation`, at `place`.
-fn machine(unit: u32, version: &str, generation: u32, place: Place) -> Machine {
+pub(super) fn machine(unit: u32, version: &str, generation: u32, place: Place) -> Machine {
     Machine {
         unit: Unit(unit),
         version: version.to_owned(),
@@ -198,10 +199,18 @@ fn machine(unit: u32, version: &str, generation: u32, place: Place) -> Machine {
 
 /// The group `group` of `kind` holding `STORE`, effective at
 /// `generation`, of `members`.
-fn group(group: u32, kind: GroupKind, generation: u32, members: &[u32]) -> Consistency {
+pub(super) fn group(group: u32, kind: GroupKind, generation: u32, members: &[u32]) -> Consistency {
     Consistency {
         group: Group(group),
-        kind,
+        need: match kind {
+            GroupKind::Replicas => Need::Replicas {
+                minimum_capacity: Proportion::HALF,
+            },
+            GroupKind::DatabaseCluster => Need::DatabaseCluster,
+            GroupKind::ObjectStore => Need::ObjectStore,
+            GroupKind::Etcd => Need::Etcd,
+            GroupKind::RouterPair => Need::RouterPair,
+        },
         component: STORE,
         members: members.iter().map(|&unit| Unit(unit)).collect(),
         effective: Generation::of(&[generation]),
@@ -210,7 +219,7 @@ fn group(group: u32, kind: GroupKind, generation: u32, members: &[u32]) -> Consi
 }
 
 /// The target of `releases`, an administrators' publication.
-fn target(releases: Vec<Release>) -> Target<'static> {
+pub(super) fn target(releases: Vec<Release>) -> Target<'static> {
     Target {
         releases,
         ..Target::default()
@@ -474,7 +483,7 @@ fn every_refusal_names_what_no_plan_can_be_made_of() {
 }
 
 /// The fleet of two replicas `u0`, `u1` of one group, at generation 1.
-fn pair(
+pub(super) fn pair(
     compatibility: Compatibility,
     migrations: Vec<Declaration>,
 ) -> (Observed, BTreeMap<&'static str, Migrations>) {
@@ -589,7 +598,7 @@ fn a_group_expands_before_it_moves_and_contracts_and_converts_after_it_is_finali
 
 /// A machine at `site` in the cluster `k`, doing `role`, the plane's where
 /// `plane` says.
-fn placed(site: &str, role: Role, plane: bool) -> Place {
+pub(super) fn placed(site: &str, role: Role, plane: bool) -> Place {
     Place {
         site: site.to_owned(),
         cluster: Some("k".to_owned()),
@@ -956,7 +965,7 @@ fn a_plan_is_written_as_its_form_says() {
          approval\tadministrators\n\
          breaking\tthe administrators publish it\n\
          route\tu0\tv2\n\
-         group\tg0\t-\tu0\n\
+         group\tg0\t1\tu0\n\
          instances\t3\n\
          pass\tu0\t0\tunit\tu0\thop\tv2\t-\treversible\n\
          pass\tu0\t0\tgroup\tg0\texpand\tstore/1->2/widen\tpause\treversible\n\
@@ -967,6 +976,65 @@ fn a_plan_is_written_as_its_form_says() {
     );
 }
 
+/// Verifies: REQ-MIGRATIONS-64. Technique: partition. Oracle: specification.
+#[test]
+fn an_accepted_outage_is_signed_with_the_plan_its_budget_the_whole_group() {
+    // Q-607: the administrators accept an outage of g0; Q-480: an outage
+    // is theirs to sign. The plan states it, and its digest changes.
+    let (observed, modules) = pair(rules(Skipping::Free, Mixed::n_minus(1)), vec![]);
+    let to_v2 = target(vec![release("v1", 1), release("v2", 2)]);
+    let kept = planned(&observed, &to_v2, &modules).expect("a plan");
+    let accepted = planned(
+        &observed,
+        &Target {
+            accepted: BTreeSet::from([Group(0)]),
+            ..to_v2.clone()
+        },
+        &modules,
+    )
+    .expect("a plan");
+    assert_eq!(kept.accepted(), BTreeSet::new());
+    assert_eq!(accepted.accepted(), BTreeSet::from([Group(0)]));
+    assert_eq!(
+        accepted.groups(),
+        [Membership {
+            group: Group(0),
+            members: vec![Unit(0), Unit(1)],
+            budget: Some(2),
+            accepted: true,
+        }]
+    );
+    assert!(
+        accepted
+            .canonical()
+            .contains("group\tg0\t2\tu0\tu1\naccepted\tg0\n"),
+        "{}",
+        accepted.canonical()
+    );
+    assert!(!kept.canonical().contains("accepted"));
+    assert_ne!(accepted.digest(), kept.digest());
+    assert!(matches!(
+        accepted.approval(),
+        Approval::Administrators(breaking)
+            if breaking.contains(&Breaking::Outage(Subject::Group(Group(0))))
+    ));
+    // An outage of a group the fleet does not have is refused.
+    let stranger = planned(
+        &observed,
+        &Target {
+            accepted: BTreeSet::from([Group(7)]),
+            ..to_v2
+        },
+        &modules,
+    )
+    .expect_err("no such group");
+    assert_eq!(stranger, Refusal::UnknownGroup(Group(7)));
+    assert_eq!(
+        stranger.to_string(),
+        "the outage of g7 is accepted, and the fleet has no such group"
+    );
+}
+
 /// A fleet drawn for a property: up to six machines at generation 1 or 2
 /// of `STORE`, versions `v1` or `v2` to match, in groups of their own
 /// drawing. The orders a property's fleet asks never contradict: unit 0
@@ -974,7 +1042,7 @@ fn a_plan_is_written_as_its_form_says() {
 /// to 2 are at the site `a`, the rest at `b`; the plane's is the last
 /// unit, where it has one; a database cluster's primary is its last
 /// member, so that it is at its group's last site.
-fn any_fleet() -> impl Strategy<Value = Observed> {
+pub(super) fn any_fleet() -> impl Strategy<Value = Observed> {
     proptest::collection::vec((proptest::bool::ANY, proptest::bool::ANY), 1..=6)
         .prop_flat_map(|units| {
             let count = u32::try_from(units.len()).unwrap_or(1);
@@ -1043,7 +1111,7 @@ fn any_fleet() -> impl Strategy<Value = Observed> {
 /// The declarations every property plans under: a chain over four
 /// generations with a migration of every phase and shape, of a component
 /// of `mixed`.
-fn chain(mixed: Mixed) -> BTreeMap<&'static str, Migrations> {
+pub(super) fn chain(mixed: Mixed) -> BTreeMap<&'static str, Migrations> {
     declared(vec![store(
         rules(Skipping::Free, mixed),
         vec![
@@ -1072,7 +1140,7 @@ fn chain_reversed(mixed: Mixed) -> BTreeMap<&'static str, Migrations> {
 
 /// The ladder every property plans along, two foreign applications
 /// changing with it.
-fn ladder() -> Target<'static> {
+pub(super) fn ladder() -> Target<'static> {
     let change = |application: &str, strategy| Change {
         application: application.to_owned(),
         governance: Governance::Foreign(strategy),
@@ -1767,7 +1835,10 @@ fn an_exclusive_pass_expands_only_after_the_pass_before_it_is_finalised() {
         [Membership {
             group: Group(0),
             members: vec![Unit(0), Unit(1)],
-            budget: None,
+            // Two replicas needing one: one at a time (§2.6) -- in every
+            // pass but its exclusive ones, whose lines the plan states.
+            budget: Some(1),
+            accepted: false,
         }]
     );
     let group = Subject::Group(Group(0));
