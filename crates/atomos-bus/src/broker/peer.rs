@@ -6,14 +6,17 @@
 
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
+use std::rc::Rc;
 
 use atomos_dbus::authentication::Server;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Message};
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
-use super::Credentials;
+use super::ledger::{Count, Held};
 use super::outbox::Outbox;
+use super::principal::{Place, Principal};
+use super::{Credentials, PeerId};
 use crate::identity::{Identity, Unidentified};
 
 /// Where a connection is in its life.
@@ -58,6 +61,40 @@ pub enum Violation {
     /// A message from a monitor, which sends none.
     #[error("a monitor sent a message")]
     Monitor,
+    /// A message longer than the bus takes
+    /// ([`super::Limits::longest_message`]), as `dbus-daemon` ends a
+    /// connection for one over its `max_message_size`.
+    #[error("it sent a message of {length} bytes, longer than the {longest} the bus takes")]
+    Longer {
+        /// How long the message says it is.
+        length: usize,
+        /// The longest the bus takes.
+        longest: usize,
+    },
+}
+
+/// Why the bus refused a connection as it was accepted, before its
+/// `Hello`: what is said of it in the journal, naming its user.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unadmitted {
+    /// Its user holds as many connections as one user may
+    /// ([`super::Limits::connections`]).
+    #[error("its user {user} holds {connections} connections, as many as one user may")]
+    Connections {
+        /// The user.
+        user: u32,
+        /// How many it holds.
+        connections: usize,
+    },
+    /// Its user holds its share of the descriptors the bus may hold: the
+    /// connection's own would take it over ([`super::Broker::descriptors_of`]).
+    #[error("its user {user} holds {held} of the bus's descriptors, its share of them")]
+    Descriptors {
+        /// The user.
+        user: u32,
+        /// How many of the bus's descriptors it holds.
+        held: usize,
+    },
 }
 
 /// Why the bus ended a connection: what is said of it in the journal.
@@ -99,7 +136,10 @@ pub(super) struct Peer {
     pub(super) credentials: Credentials,
     /// Who it is beyond that, once settled ([`crate::identity`]): until
     /// then its first message, `Hello`, waits unread.
-    pub(super) identity: Option<Identity>,
+    identity: Option<Identity>,
+    /// Its unit's name, once its identity named one: shared with every
+    /// outbox that counts its frames by its principal.
+    unit: Option<Rc<str>>,
     /// Where it is in its life.
     pub(super) state: State,
     /// Whether descriptors pass on it: it asked, and the bus agreed.
@@ -116,6 +156,13 @@ pub(super) struct Peer {
     /// the bytes a batch came with, so a batch is the message's whose bytes
     /// it came by its end.
     fds: VecDeque<(usize, Vec<OwnedFd>)>,
+    /// What it holds itself, counted for its user and the bus: its socket,
+    /// its process's pidfd and the descriptors waiting in `fds`
+    /// ([`super::ledger`]).
+    own: Held,
+    /// The descriptors of its frames that outboxes hold, counted while they
+    /// do ([`super::ledger`]).
+    pub(super) sent: Count,
     /// What waits to be written to it.
     pub(super) outbox: Outbox,
     /// Whether the bus is to end it.
@@ -135,12 +182,13 @@ pub(super) enum Arrived {
 
 impl Peer {
     /// A connection of `credentials`, named `unique`, authenticating with
-    /// `server`.
-    pub(super) fn new(unique: String, credentials: Credentials, server: Server) -> Self {
+    /// `server`, holding `own` -- its socket and its pidfd.
+    pub(super) fn new(unique: String, credentials: Credentials, server: Server, own: Held) -> Self {
         Self {
             unique,
             credentials,
             identity: None,
+            unit: None,
             state: State::Authenticating(Box::new(server)),
             unix_fds: false,
             inbound: Vec::new(),
@@ -148,9 +196,46 @@ impl Peer {
             received: 0,
             position: 0,
             fds: VecDeque::new(),
+            own,
+            sent: Count::default(),
             outbox: Outbox::default(),
             ending: false,
         }
+    }
+
+    /// Who it is settled to be: `identity`.
+    pub(super) fn identified(&mut self, identity: Identity) {
+        self.unit = identity
+            .unit
+            .as_ref()
+            .map(|placement| Rc::from(placement.unit.as_str()));
+        self.identity = Some(identity);
+    }
+
+    /// Whether who it is is settled.
+    pub(super) const fn is_identified(&self) -> bool {
+        self.identity.is_some()
+    }
+
+    /// Who it acts for, as the connection `connection`: its user, its unit
+    /// and itself ([`super::principal`]).
+    pub(super) fn principal(&self, connection: PeerId) -> Principal {
+        Principal {
+            user: self.credentials.uid,
+            place: Place::of(self.unit.as_ref(), connection),
+            connection,
+        }
+    }
+
+    /// How many descriptors came from it that no message took yet.
+    pub(super) fn waiting_fds(&self) -> usize {
+        self.fds.iter().map(|(_, batch)| batch.len()).sum()
+    }
+
+    /// The descriptors it holds of its own: those that came from it that no
+    /// message took yet, and those of its frames that outboxes hold.
+    pub(super) fn own_fds(&self) -> usize {
+        self.waiting_fds() + self.sent.get()
     }
 
     /// `bytes` and `fds` that came. Whether the descriptors may come, and
@@ -162,25 +247,28 @@ impl Peer {
     /// [`Violation::Descriptors`] for more descriptors waiting than
     /// [`WAITING`], which would hold the bus's descriptors.
     pub(super) fn take(&mut self, bytes: &[u8], fds: Vec<OwnedFd>) -> Result<(), Violation> {
-        let waiting: usize = self.fds.iter().map(|(_, batch)| batch.len()).sum();
-        if waiting + fds.len() > WAITING {
+        if self.waiting_fds() + fds.len() > WAITING {
             return Err(Violation::Descriptors);
         }
         self.inbound.extend_from_slice(bytes);
         self.received += bytes.len();
         if !fds.is_empty() {
+            self.own.more(fds.len());
             self.fds.push_back((self.received, fds));
         }
         Ok(())
     }
 
     /// What the bytes that came make next: lines answering its
-    /// authentication, a whole message, or `None` until more come.
+    /// authentication, a whole message of at most `longest` bytes, or
+    /// `None` until more come.
     ///
     /// # Errors
     ///
-    /// [`Violation`] for bytes that break the protocol.
-    pub(super) fn next(&mut self) -> Result<Option<Arrived>, Violation> {
+    /// [`Violation`] for bytes that break the protocol, and
+    /// [`Violation::Longer`] for a message longer than `longest`, known
+    /// from its first bytes, before the bus gathers more of it.
+    pub(super) fn next(&mut self, longest: usize) -> Result<Option<Arrived>, Violation> {
         if let State::Authenticating(server) = &mut self.state {
             let received = server
                 .receive(&self.inbound[self.consumed..])
@@ -208,6 +296,9 @@ impl Peer {
             self.compact();
             return Ok(None);
         };
+        if length > longest {
+            return Err(Violation::Longer { length, longest });
+        }
         if available.len() < length {
             self.compact();
             return Ok(None);
@@ -221,6 +312,8 @@ impl Peer {
         while let Some((_, batch)) = self.fds.pop_front_if(|(at, _)| *at <= self.position) {
             fds.extend(batch);
         }
+        // Taken: counted with the frame they make, or let go of.
+        self.own.fewer(fds.len());
         let declared = usize::try_from(message.unix_fds()).unwrap_or(usize::MAX);
         if fds.len() != declared || declared > MAX_DESCRIPTORS || (declared > 0 && !self.unix_fds) {
             return Err(Violation::Descriptors);

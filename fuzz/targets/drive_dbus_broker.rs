@@ -17,7 +17,21 @@
 //! record with its bit 6 set fails every start of a name asked since; one
 //! with its bit 5 set, and not bit 6, answers each started, so that a
 //! name's queue waits on for its owner and a later queue of it is asked
-//! again.
+//! again. Its bits 2 to 4 choose who the new connection acts for: its
+//! user, one of four, and its unit -- with bit 4 none, else one of three
+//! by the connection's place.
+//!
+//! **Many principals** (decision 0240, amended 2026-12-26): the four
+//! connections act for users and units of their own, so that what floods
+//! a reader, and what waits for a name's start, is shared out among
+//! users, units and connections. A user may hold at most two
+//! connections: a new one beyond is refused, and the slot taken by a user
+//! of its own instead. A connection is read only while the broker admits
+//! a read of it -- what it holds of its own, the descriptors of what it
+//! has waiting for a start among them, and the bus's whole count each
+//! leave room for as many descriptors as one read brings --, as the event
+//! loop reads it; what the bus counts never passes what its connections
+//! can hold, each descriptor once.
 //!
 //! **The budgets** (decision 0240) are lowered, so that a few records reach
 //! each of them: `RequestName`, `AddMatch` and calls waiting for replies
@@ -40,10 +54,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Broker, Credentials, FRAME_COST, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
+    Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Limits, Monitoring, Options,
+    Ownership, PeerId, RESERVED_DESCRIPTORS, Unadmitted, Unlisted,
 };
+use atomos_bus::identity::Identity;
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
+use atomos_peer::unit::Placement;
 use atomos_syscall::net::MAX_DESCRIPTORS;
 
 /// The connections the input drives.
@@ -61,6 +78,8 @@ const LIMITS: Limits = Limits {
     pending_replies: 4,
     names: 3,
     stall: Duration::from_secs(8),
+    connections: 2,
+    longest_message: 1 << 16,
 };
 
 /// The name the bus may start: what a record sends it waits, until a
@@ -76,6 +95,26 @@ const FAILS: u8 = 0x40;
 /// The bit of a hang-up's record that answers every start asked besides
 /// started, where [`FAILS`] is not set.
 const STARTS: u8 = 0x20;
+
+/// The most descriptors the connections can hold at once, each counted
+/// once: each of the four its socket and what it holds of its own, read
+/// no further than [`CONNECTION_DESCRIPTORS`]; and the frames of senders
+/// gone that outboxes still hold, three charges of at most a message's in
+/// each of the four.
+const HELD: usize = PEERS * (1 + CONNECTION_DESCRIPTORS + 3 * MAX_DESCRIPTORS);
+
+/// The descriptors the users share: what the connections can hold
+/// ([`HELD`]) and, for each of the users that may hold any -- the four
+/// connections' and the senders gone whose frames still wait, four to an
+/// outbox's descriptors at most -- and one to come, a connection's two and
+/// one read's: so that a user of its own is always admitted, whatever the
+/// others hold.
+const SHARED: usize = 1 << 14;
+
+const _: () = assert!(
+    SHARED >= HELD + (PEERS + 4 * PEERS + 1) * (2 + MAX_DESCRIPTORS),
+    "a user of its own is always admitted"
+);
 
 /// The longest message the bus makes of its own: twice its longest answer,
 /// `Introspect`'s, of 3 641 bytes of text and its header.
@@ -138,43 +177,79 @@ fn drain(broker: &mut Broker, peer: PeerId, stream: &mut Vec<u8>) {
     }
 }
 
-/// Who every connection is.
-fn credentials() -> Credentials {
-    Credentials {
-        uid: 1000,
+/// Who the connection in `place` acts for, of `choice`'s low three bits:
+/// its user, one of four, and its unit -- with bit 2 none, else one of
+/// three by its place.
+fn principal(choice: u8, place: usize) -> (u32, Option<String>) {
+    let user = 1000 + u32::from(choice & 0x3);
+    let unit = (choice & 0x4 == 0).then(|| format!("unit-{}.service", place % 3));
+    (user, unit)
+}
+
+/// A connection of `user` accepted and judged to be of `unit`: its
+/// `Hello` is answered once it is. One its user may not hold -- as many
+/// connections as one user may, or its share of descriptors spent -- is
+/// refused for exactly that, and the connection made as a user of its
+/// own, `alone`, instead.
+fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u32) -> PeerId {
+    let made = |uid| Credentials {
+        uid,
         gids: Vec::new(),
         pid: Some(2),
         pidfd: None,
-    }
-}
-
-/// A connection accepted and judged, as of no unit: its `Hello` is
-/// answered once it is.
-fn connected(broker: &mut Broker) -> atomos_bus::broker::PeerId {
-    let peer = broker.connect(credentials());
-    broker.identify(peer, Ok(atomos_bus::identity::Identity::default()));
+    };
+    let peer = match broker.connect(made(user)) {
+        Ok(peer) => peer,
+        Err(Unadmitted::Connections {
+            user: refused,
+            connections,
+        }) => {
+            assert_eq!(refused, user);
+            assert_eq!(connections, LIMITS.connections);
+            broker.connect(made(alone)).expect("a user of its own")
+        }
+        Err(Unadmitted::Descriptors {
+            user: refused,
+            held,
+        }) => {
+            assert_eq!(refused, user);
+            assert_eq!(held, broker.descriptors_of(user));
+            broker.connect(made(alone)).expect("a user of its own")
+        }
+    };
+    let identity = Identity {
+        unit: unit.map(|unit| Placement {
+            slices: vec!["app.slice".to_owned()],
+            unit,
+        }),
+    };
+    broker.identify(peer, Ok(identity));
     peer
 }
 
 /// One run: four connections registered, then the records.
 fn exercise(data: &[u8]) {
-    let mut broker = Broker::new(Options {
-        guid: Guid::new([0x5a; 16]),
-        machine_id: None,
-        monitoring: Monitoring::Permitted,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
+    let mut broker = Broker::new(
+        Options {
+            guid: Guid::new([0x5a; 16]),
+            machine_id: None,
+            monitoring: Monitoring::Permitted,
+            ownership: Ownership {
+                unlisted: Unlisted::Permitted,
+                grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
+            },
+            limits: LIMITS,
+            activatable: BTreeSet::from([STARTED.to_owned()]),
+            own_uid: 0,
+            own_pid: 1,
         },
-        limits: LIMITS,
-        activatable: BTreeSet::from([STARTED.to_owned()]),
-        own_uid: 0,
-        own_pid: 1,
-    });
+        (SHARED + RESERVED_DESCRIPTORS) as u64,
+    );
     let mut peers = Vec::with_capacity(PEERS);
     let mut streams = vec![Vec::new(); PEERS];
-    for _ in 0..PEERS {
-        let peer = connected(&mut broker);
+    for place in 0..PEERS {
+        let choice = u8::try_from(place * 5).expect("small");
+        let peer = connected(&mut broker, principal(choice, place), 2000);
         let mut hello = Message::method_call("/org/freedesktop/DBus", "Hello")
             .and_then(|hello| hello.with_interface("org.freedesktop.DBus"))
             .and_then(|hello| hello.with_destination("org.freedesktop.DBus"))
@@ -202,7 +277,7 @@ fn exercise(data: &[u8]) {
         let peer = peers[which];
         if record & 0x80 != 0 {
             broker.hang_up(peer);
-            peers[which] = connected(&mut broker);
+            peers[which] = connected(&mut broker, principal(record >> 2, which), 3000 + which as u32);
             streams[which].clear();
             rest = after;
         } else {
@@ -212,10 +287,14 @@ fn exercise(data: &[u8]) {
             };
             let bytes = after.get(2..).unwrap_or_default();
             let (sent, left) = bytes.split_at(length.min(bytes.len()));
-            let fds = (0..(record >> 2) & 0x1f)
-                .map(|_| std::fs::File::open("/dev/null").expect("/dev/null").into())
-                .collect();
-            let _ = broker.receive(peer, sent, fds);
+            // Read only while the broker admits a read, as the event loop
+            // reads it.
+            if broker.admits_read(peer) {
+                let fds = (0..(record >> 2) & 0x1f)
+                    .map(|_| std::fs::File::open("/dev/null").expect("/dev/null").into())
+                    .collect();
+                let _ = broker.receive(peer, sent, fds);
+            }
             rest = left;
         }
         // The starts asked, failed or started where the record says so.
@@ -242,10 +321,11 @@ fn exercise(data: &[u8]) {
                 .iter()
                 .position(|each| *each == ended)
                 .expect("the bus ends one of the connections, once");
-            peers[place] = connected(&mut broker);
+            peers[place] = connected(&mut broker, principal(0, place), 4000 + place as u32);
             streams[place].clear();
         }
         within_budget(&broker, &peers, data.len());
+        assert!(broker.descriptors_held() <= HELD && broker.descriptors_shared() == SHARED);
         for (place, (each, stream)) in peers.iter().zip(streams.iter_mut()).enumerate() {
             if place != STALLED || place == which {
                 drain(&mut broker, *each, stream);

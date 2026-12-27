@@ -62,8 +62,9 @@ fn network_manager_s_bus(topic: &str) -> Bus {
 }
 
 /// [`network_manager_s_bus`] with room for a flood of more than the keyring's
-/// connection keeps while a call waits: four times [`QUEUED_BYTES`], where
-/// the images' budget lets one sender fill no more than half of 8 MiB, and
+/// connection keeps while a call waits: eight times [`QUEUED_BYTES`], a lone
+/// sender's quarter of it twice what the keyring keeps, where the images'
+/// budget lets one sender fill no more than a quarter of 8 MiB, and
 /// passes over the rest -- for the test of what the keyring does with a
 /// flood all the same.
 fn flooded_network_manager_s_bus(topic: &str) -> Bus {
@@ -72,7 +73,7 @@ fn flooded_network_manager_s_bus(topic: &str) -> Bus {
         Configuration::system()
             .owning(NETWORK_MANAGER)
             .monitored()
-            .outbox_budget(4 * QUEUED_BYTES),
+            .outbox_budget(8 * QUEUED_BYTES),
     )
 }
 

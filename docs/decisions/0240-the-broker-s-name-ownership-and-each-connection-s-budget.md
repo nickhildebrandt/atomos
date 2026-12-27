@@ -4,7 +4,9 @@
 ("Everything has a rate limit") · **Amends:** [decision
 0228](0228-the-d-bus-broker-s-core.md) · [measurement
 0171](../measurements/0171-the-broker-s-budgets-measured.md) · roadmap
-M22.37 (B3), M22.38 (B4) · Q-590
+M22.37 (B3), M22.38 (B4) · Q-590 · **Amended by:** block
+busquotas (2026-12-26, M22.38's remainder: "Accounting per principal"
+below)
 
 ## Context
 
@@ -238,7 +240,10 @@ connection.
 ## What it leaves
 
 - **Per-principal accounting** (uid, then unit) and **the bus's own
-  reserve of descriptors** stay in row M22.38. Until they come:
+  reserve of descriptors** stay in row M22.38. Until they come
+  (amended 2026-12-26: they came, with a cap of connections per user and
+  each bus's longest message -- "Accounting per principal" below; the
+  three points that follow held until then):
   - shares are per sending connection, so one user's many connections
     each get a share of a receiver's outbox: together they fill the
     senders' budget, never more, and end nobody;
@@ -275,6 +280,256 @@ connection.
   `Limits::session()` for a session bus, are M22.37's. Until then the
   policy is whatever the bus's runner hands in, and no image runs the
   broker before M22.39.
+
+## Accounting per principal (amended 2026-12-26, block busquotas)
+
+Row M22.38's remainder, built on the identity M22.37's first part gives
+each connection (decision 0228, "The program and its launcher"), as the
+research's §4.4 lays it out: accounting by principal, user then unit then
+connection; connections per user capped; the bus's own reserve of
+descriptors; and each bus's longest message.
+
+### Shares by user, then unit, then connection
+
+A connection's **principal** is a path: its user (`SO_PEERCRED`), the unit
+of the system's service manager whose own group holds its process (its
+identity, settled before its `Hello` is answered), and the connection
+itself (`broker/principal.rs`). A receiver's senders' budget is shared out
+along it (`broker/outbox.rs`):
+
+| Level | Members | Rule | A lone member's part |
+|---|---|---|---|
+| users | every user whose connections hold frames in the outbox | the fair share above, `(room - others) / (n + 1)` | half of the budget |
+| units within a user | the user's units holding frames, and each of its connections of no unit, a member of its own | the same | half of its user's part |
+| connections within a unit | the unit's connections holding frames | divided evenly, `(room - others) / n` | its unit's whole part |
+
+- **One user's many connections hold one user's share,** whatever their
+  number: the 200 connections of one user that, shared by connection,
+  took all but a sliver of a reader's budget now hold half of it at most,
+  and a second user's calls to the reader are taken
+  (`tests/budgets.rs`).
+- **A person's flooding app leaves the person's shell a share:** every
+  app of a person runs as the person's user, so a share by user alone,
+  `dbus-broker`'s, cannot keep one from the other; the unit's level does.
+- **Every level is asked.** A user or unit that holds more than its share
+  already -- others came after it took it, or it took one frame of any
+  length where nothing of the senders' waited -- is refused before
+  anything below it is asked.
+- **No room for one to come among a unit's connections.** A unit's
+  connections are one program's; what one keeps from another is the
+  program's own business, as is the order it sends in. Room kept at that
+  level too would halve every sender's part once more: a lone sender would
+  hold an eighth of a reader's budget, 1 MiB of 8, below twice the most a
+  desktop's session bus queued for any connection in ten days (530 141
+  bytes, measurement 0171). It holds a quarter, 2 MiB -- half of the
+  4 MiB a lone sender held before this amendment, under the one-level
+  share: a client's four calls of 512 KiB to itself, which the bus's
+  socket test sent, are refused at the fourth now, and the test sends
+  four of 384 KiB. The first form built kept room at all three levels;
+  the broker's own tests met it, those four calls refused at the second.
+- **Why not `dbus-broker`'s allocator.** The research (§4.4) names
+  `dbus-broker`'s fair-distribution allocator, which reserves more for
+  those to come, `(n + 1) log(n + 1) + n + 1` for `n` members. This
+  amendment keeps the linear rule above, which is in force for the
+  connections already: the allocator's exact form is in `dbus-broker`'s
+  GPL source, read for ideas only (research §1); for a lone member it
+  keeps more in reserve still, which would halve again what a lone
+  sender holds, the point just made; and the linear rule already leaves
+  the k-th to come about `1 / k^2` of the room. A comparison measured
+  with many principals per receiver would settle it.
+- **What a reply and the bus's own messages cost** is charged as before:
+  to the receiver and to the bus.
+- **Where the identity names no unit.** On a session bus today a person's
+  apps run under the person's own service manager, in a group below the
+  `user@.service` unit, which `atomos-peer` names as no unit of the
+  system's manager (fail closed, decision 0216). Each such connection is a
+  member of its own at the unit's level (`Place::Alone`), as a unit is,
+  and the user's level bounds them all together: a person's flooding app
+  holds its own share of the person's part, and the person's shell its
+  own, where one place for all of them had let the app's connections take
+  what the shell's calls needed (the review of block busquotas, finding
+  1, the coordinator's ruling (a), 2026-12-26). The level groups a
+  program's connections once its identity names the unit its app runs in
+  on the person's manager -- the coordinator's P1 runs grant-holding
+  services as system units with `User=` (M22.39), and the app's identity
+  is M22.37's third part.
+
+### Connections per user
+
+`Limits::connections`: **256** on a system bus and **2 048** on a session
+bus. A connection beyond its user's cap is refused as it is accepted,
+before its `Hello`, alone (`Unadmitted::Connections`), and the journal
+says "the bus refused a connection: its user N holds 256 connections, as
+many as one user may".
+
+| Bus | Cap | Reason |
+|---|---:|---|
+| system | 256 | `dbus-daemon`'s system bus (`max_connections_per_user`), and 4.2 times the most one user held on a desktop's system bus, 61, the person at its seat (measurement 0171's addendum of 2026-12-26). `dbus-broker`'s 64 would leave that person 1.05 times. |
+| session | 2 048 | 21.8 times the 94 connections a desktop's person held on its session bus (97 in measurement 0171's ten days), the room the other budgets have (15 to 27 times), and `dbus-daemon`'s bound of all of a system bus's connections (`max_completed_connections` in its `system.conf`). |
+
+**What the cap does not bound,** whatever the row said of it: a loop of
+connections made and closed. The cap counts connections held at once; a
+user that connects and closes in a loop stays below it, and each round
+makes the bus say two `NameOwnerChanged` -- the unique name's coming and
+going -- to every connection whose rule takes them. What bounds the loop
+is its speed: each connection waits for its identity's verdict, at most
+64 at once (decision 0228), and its authentication. A reader that pauses
+under such a loop can still meet the bus's own ceiling before its
+patience is up, as "What it leaves" says for names taken and given back.
+A bound of the rate itself -- a share of the bus's own messages by the
+principal whose doing they are, or a rate of `Hello`s per user -- stays
+in row M22.38.
+
+### The bus's own reserve of descriptors
+
+The bus keeps `RESERVED_DESCRIPTORS`, **258**, for itself, out of every
+user's share:
+
+- its own five: three standard streams, its end of the controller and its
+  listening socket;
+- what one read of the controller may bring, as many as a message carries
+  (253), which the launcher, no user, sends.
+
+The two a connection takes as it is accepted -- its socket and its
+process's pidfd, taken before its user is known, and so before a share
+can be asked -- fit in the room of that read: the bus never reads its
+controller while it accepts, and a connection accepted is counted in its
+user's share or closed before the next is accepted. (The first form built
+kept the two besides, 260; a reserve two larger than the bus can use
+would have left the socket test below unable to tell a sixth descriptor of
+the bus's own from none.)
+
+The users share the rest of the descriptors the broker's process may hold
+-- its unit's `LimitNOFILE=`, at most 65 536 (decision 0228). The broker
+is made with that limit (`Broker::new` takes it, so that no bus counts
+against a limit other than its process's); a bus served inside another
+process, a test's or the testkit's, is told that process's own soft limit
+(`program::descriptor_limit`). The count is kept as descriptors come and
+go (`broker/ledger.rs`), never by walking what the bus holds, and so is
+each user's number of connections:
+
+- **What a connection holds:** its socket and pidfd, the descriptors that
+  came from it that no message took yet, and the descriptors of its
+  frames while any outbox holds them -- one count shared by every frame a
+  broadcast makes, so that each descriptor is counted once, and let go of
+  when the last outbox has written it, after its sender left too. A
+  reply's and the bus's own frames carry descriptors the bus holds
+  already, a connection's pidfd, and are counted with it. What its
+  connections hold is what a user holds.
+- **A connection is accepted** only where its user's fair share of what
+  the users share -- one level, by user, the rule of the outboxes' --
+  admits its socket and pidfd and one read of it besides
+  (`Unadmitted::Descriptors`, said in the journal): no connection is
+  accepted that could not be read. The share by user is asked there
+  alone.
+- **A connection is read** only where what it holds itself admits one
+  read more within `CONNECTION_DESCRIPTORS`, 506, two messages' worth --
+  so that a message whose descriptors came in one read is always read
+  whole, and a sender whose frames wait in outboxes waits with them --
+  and where what all users hold admits one read more within what they
+  share. A connection held so is not waited on for its bytes, which stay
+  in the kernel's buffer; one that hung up then is let go with what it
+  sent last unread. No receiver that leaves another user's frames
+  unwritten thereby stops that user's other connections (the review of
+  block busquotas, finding 5, the coordinator's ruling (a), 2026-12-26:
+  reads gated per connection, the user's share asked at accept only).
+
+So the bus never reads past what its users share, and never comes to the
+limit where the kernel drops a sender's descriptors (`MSG_CTRUNC`) and the
+bus must end that sender (decision 0228, "What exhaustion still costs",
+amended so). A failure of `accept(2)` for `EMFILE` -- the process's limit
+lowered beneath what the broker was made with -- is handled as before.
+
+**What the ruling leaves:** a user's connections, each accepted while its
+share admitted it and each read within its own 506, can together hold
+what all users share, where no connection of any user is read until
+descriptors are let go; a second user is still accepted, within its own
+share, and its connections are read again as the first user's are
+written or hang up. Holding a user's connections to its share as they are
+read, too, is the per-user quota left in row M22.38 ("What it still
+leaves").
+
+### Each bus's longest message
+
+`Limits::longest_message`: **32 MiB** on a system bus, **128 MiB**, the
+spec's, on a session bus.
+
+- **The system bus's** is `dbus-daemon`'s (`max_message_size`), which
+  every client of a system bus has been built against for as long as it
+  has existed, and 63 times the longest message seen on a desktop's
+  session bus in ten days: none was longer than the 530 141 bytes the most
+  queued for or from one connection (measurement 0171), as a message is
+  whole in its sender's and its receiver's queue once. It is a quarter of
+  what one connection makes the bus gather and keep beyond its budgets
+  ("What it leaves").
+- **The session bus's** is the spec's, as `dbus-daemon`'s `session.conf`
+  and `dbus-broker` take on a session bus: a person's programs may send
+  each other what the spec allows, and nothing measured says which of them
+  relies on it.
+- **A longer message ends its sender** as soon as its first sixteen bytes
+  say its length, before the bus gathers more of it
+  (`Violation::Longer`), as `dbus-daemon` ends one; a message its sender's
+  name, written in, makes longer than the bus takes is refused
+  `LimitsExceeded` to its sender, as one made longer than the spec's is.
+  The bus's own messages are its own to keep short.
+
+### The controller's policy, version 2
+
+The launcher hands the two new budgets to the broker with the rest:
+`POLICY`'s budget is `(tttttttt)`, the connections per user and the
+longest message after the six it had, and the controller's interface is
+`de.ts13.atomos.Bus.Controller2` -- a change of the set is a new
+interface (decision 0228). The activation's change of the set (the names
+the bus may start, `POLICY` `(sb a{sau} (tttttttt) as)`, and its three
+messages) came in the same version: neither change had landed, and the
+number rises once for both (the coordinator, 2026-12-27).
+
+### What waits for a start counts to its principal
+
+A message to an activatable name nobody owns, and a
+`StartServiceByName`, wait in the name's queue (decision 0228, amended
+2026-12-26): what waits, and the start it asked, count to the principal
+whose connection sent it, by the rule above (`broker/activation/`,
+`outbox::Shares`, the one walk of the three levels an outbox's senders'
+budget uses too):
+
+- **a name's queue** of 1 024, in things waiting: a lone sender holds a
+  quarter, 256; one user's ten connections of no unit together 462, below
+  their user's half; a second user's one connection then 93;
+- **what a principal has waiting over every name,** in bytes and
+  descriptors, of an outbox's budget: a lone one a quarter, as in the
+  outbox it would wait in once its callee came;
+- **a waiting message's descriptors** are its sender's in the bus's
+  count -- its own, its user's and the bus's -- until the frame it
+  becomes is written in its owner's outbox, or its sender leaves; so its
+  sender is read no further than what it holds allows, waiting
+  descriptors among them.
+
+### What it still leaves
+
+- **What one user may make the bus hold, in all.** The budgets bound each
+  connection, the cap a user's connections: one connection may make the
+  bus hold its three charges of at most the budget or one message each,
+  and a message it gathers -- on a system bus 32 MiB gathered, a sender's
+  and a reply's message of 32 MiB and the bus's own 8 MiB, 104 MiB --, so
+  that a user at its 256 connections could make it hold about 26 GiB,
+  more than the broker's 16 GiB of address space (decision 0228); with no
+  message beyond the budgets', 256 × 3 × 8 MiB, 6 GiB. On a session bus,
+  of 128 MiB messages and 2 048 connections, 392 MiB a connection and
+  about 784 GiB a user: the address space ends the broker long before.
+  `dbus-broker` bounds a user's
+  bytes by a quota of its own across its connections (64 times 8 MiB);
+  that slot of the research's §4.4 -- a user's bytes, descriptors, rules,
+  names and pending replies, summed across its connections -- stays in
+  row M22.38.
+- **What one user's connections hold of the descriptors, together, as
+  they are read** ("What the ruling leaves", above): the same per-user
+  quota.
+- **The rate of connections made and closed** (above).
+- **A socket test of two users** needs processes of two users, which a
+  test may make only in a user namespace; the shares between users are
+  tested on the broker without a socket, and the reserve on sockets of
+  one user under the kernel's limit.
 
 ## What checks it
 
@@ -317,7 +572,70 @@ connection.
   budget; a frame written lets go of its charge; a reader is stalled only
   when it takes nothing for its patience.
 - **`budget.rs`'s unit tests:** the system and session budgets are the
-  numbers derived, and differ only in rules.
+  numbers derived, and differ in rules, connections and the longest
+  message (amended 2026-12-26).
+- **Accounting per principal (amended 2026-12-26):**
+  - `broker/principal.rs`: each level's share, to the byte;
+  - `broker/outbox.rs`: a lone sender holds a quarter; one user's 1 and
+    200 connections hold one user's share and leave a second user its
+    own; within a user each unit has a share and its connections of no
+    unit are each a member of their own, a second one taking its share
+    after the first floods; and a
+    property against a brute-force model of the three levels' rule over
+    every waiting frame, that the outbox takes a frame exactly when the
+    rule admits it and a user never holds more than half of what the
+    others leave;
+  - `tests/budgets.rs`: 200 connections of one user flooding a reader of
+    another end no reader and starve no third user's call;
+  - `broker/activation/tests.rs`: what waits for a start shared by principal
+    -- one user's ten connections, each filled to its last and one past
+    it, then a second user's; a principal's budget over every name at its
+    last byte -- and a property against a model that works the three
+    levels from the list of what waits;
+  - the same file's tests of the broker driven: ten connections of one
+    user and a second user's one against a name's queue, and a waiting
+    call's descriptors counted to its sender while it waits, while its
+    frame waits in the owner's outbox, and let go when written or when
+    its sender leaves;
+  - `broker/ledger.rs`: a count kept in each count it is in until the
+    last holder lets go; a user's share at its last descriptor, alone and
+    beside another; a connection's own bound and the bus's at their last
+    read; a user's part kept while its frames hold descriptors after its
+    last connection left;
+  - the broker's unit tests: a user's cap at n - 1, n and n + 1
+    connections while another user connects; one user's descriptors
+    leave another user room to connect and pass one, never past the
+    users' part; a connection beyond its user's share of descriptors
+    refused, naming it, at its boundary for a lone user and a second, and
+    none where the users share nothing; a connection read within what it
+    holds -- not while its frames wait with two reads' descriptors, its
+    sibling read meanwhile, and read again once they are written -- and
+    the bus within its share; each descriptor counted once, to its
+    sender's user -- a broadcast's, a pidfd in a reply, a frame of a
+    sender gone; a message of the longest taken, a byte longer ending its
+    sender at its first sixteen bytes, one its sender's name makes too
+    long refused;
+  - the event loop's: a connection read only while what it holds admits
+    a read, not read with two reads' descriptors waiting, and let go
+    unread when it hangs up; a connection beyond its user's cap closed as
+    it is accepted;
+  - `tests/program.rs`: the broker's program refuses a connection beyond
+    a cap of one and says so in the journal, naming the user, and serves
+    the first; and, its `RLIMIT_NOFILE` lowered to 1 774 so that its
+    users share 1 516, one user's 252 connections and four reads of 253
+    descriptors fill the share to the descriptor: a connection more is
+    accepted and refused for its user's share, said with the 1 516 held
+    (no `EMFILE`), every connection stays open (none ended for
+    descriptors cut), two hung up are let go and two more admitted and
+    filled again, and with the share held whole the launcher's message of
+    253 descriptors is read whole -- one descriptor of the bus's own more
+    than its five would have the kernel cut it;
+  - the fuzz target `drive_dbus_broker`: its four connections act for
+    users and units of their own, a hang-up chooses the next one's, a user
+    may hold two connections and a third is refused for exactly that, a
+    connection is read only while its user's share admits a read, what
+    the bus counts never passes what the connections can hold, and the
+    seed `many-principals`.
 - **A property test:** no run of requests, rules, calls, replies of up to
   2 100 bytes and floods, read or left unread, grows any connection past
   three times its budget or one frame, no connection is ended but for the

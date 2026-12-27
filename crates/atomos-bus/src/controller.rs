@@ -18,7 +18,7 @@
 //! another interface, member or signature -- is refused by its reader
 //! ([`Error`]), and the end that reads it ends: the two are one program,
 //! shipped together, and a message neither writes is a fault. The
-//! interface's name carries its version, `1`; a change to the set is a new
+//! interface's name carries its version, `2`; a change to the set is a new
 //! interface, never a message read two ways.
 //!
 //! | Message | From | Says |
@@ -33,12 +33,16 @@
 //! | `ReloadAsked()` | broker | a `ReloadConfig` asked for the policy to be compiled again |
 //! | `ActivationAsked(s)` | broker | an activatable name nobody owns is waited for: to be started |
 //!
-//! `POLICY` is `(sb a{sau} (tttttt) as)`: who may monitor the bus
+//! `POLICY` is `(sb a{sau} (tttttttt) as)`: who may monitor the bus
 //! (`refused`, `superuser`, `permitted`), whether a name the policy does
 //! not list is permitted, the names listed with the users that may own
-//! each, each connection's budget -- its outbox's bytes and descriptors,
-//! its match rules, its pending replies, its names and how many
-//! milliseconds it may stall --, and the names the bus may start.
+//! each, the bus's budgets -- each connection's outbox's bytes and
+//! descriptors, its match rules, its pending replies, its names, how many
+//! milliseconds it may stall, then the connections one user may hold and
+//! the longest message the bus takes --, and the names the bus may start
+//! (interface version 2, decision 0240 amended 2026-12-26, and decision
+//! 0228 amended 2026-12-26: the last three are new, and the activation's
+//! three messages; version 1 had neither).
 //!
 //! **Nothing in flight fills a socket.** The broker asks a name's start
 //! only while no earlier start of it is unanswered, and the launcher
@@ -70,7 +74,7 @@ use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Un
 use crate::identity::Identity;
 
 /// The controller's interface, its version in its name.
-pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller2";
 
 /// The object every controller message is a signal of.
 pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
@@ -489,6 +493,11 @@ fn policy_value(policy: &Policy) -> Result<Value, Error> {
         .chain([Value::Uint64(
             u64::try_from(limits.stall.as_millis()).unwrap_or(u64::MAX),
         )])
+        .chain(
+            [limits.connections, limits.longest_message]
+                .into_iter()
+                .map(|count| Value::Uint64(u64::try_from(count).unwrap_or(u64::MAX))),
+        )
         .collect(),
     );
     let grants = Array::dictionary(Type::String, Type::Array(Box::new(Type::Uint32)), grants)
@@ -543,6 +552,8 @@ fn read_policy(value: &Value) -> Option<Policy> {
         pending_replies,
         names,
         stall,
+        connections,
+        longest_message,
     ] = counts?[..]
     else {
         return None;
@@ -565,6 +576,8 @@ fn read_policy(value: &Value) -> Option<Policy> {
             pending_replies: size(pending_replies)?,
             names: size(names)?,
             stall: Duration::from_millis(stall),
+            connections: size(connections)?,
+            longest_message: size(longest_message)?,
         },
         activatable,
     })
@@ -876,7 +889,8 @@ mod tests {
         // set's table in the module's documentation.
         for foreign in [
             Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
-            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            // The former version's interface is no part of the set.
+            Message::signal(PATH, "de.ts13.atomos.Bus.Controller1", "Start").expect("a signal"),
             Message::method_call(PATH, "Start")
                 .and_then(|call| call.with_interface(INTERFACE))
                 .expect("a call"),
@@ -1144,7 +1158,7 @@ mod tests {
         for (error, said) in [
             (
                 Error::Foreign,
-                "the message is no signal of de.ts13.atomos.Bus.Controller1 on \
+                "the message is no signal of de.ts13.atomos.Bus.Controller2 on \
                  /de/ts13/atomos/Bus/Controller",
             ),
             (
@@ -1208,7 +1222,7 @@ mod tests {
                 proptest::collection::btree_set(any::<u32>(), 0..4),
                 0..6,
             ),
-            counts in proptest::array::uniform5(any::<u32>()),
+            counts in proptest::array::uniform7(any::<u32>()),
             stall in any::<u32>(),
             activatable in proptest::collection::btree_set("[a-z]{1,8}\\.[A-Z][a-z]{0,8}", 0..atomos_dbus::service::MOST),
         ) {
@@ -1225,6 +1239,8 @@ mod tests {
                     pending_replies: counts[3] as usize,
                     names: counts[4] as usize,
                     stall: Duration::from_millis(u64::from(stall)),
+                    connections: counts[5] as usize,
+                    longest_message: counts[6] as usize,
                 },
                 activatable,
             };

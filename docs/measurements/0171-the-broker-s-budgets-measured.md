@@ -335,3 +335,32 @@ and adding it again.
 **The broadcast's 2.4 µs** on a bus of 1 177 rules is the cost of running
 through the candidates' rules: every connection here holds a rule of no
 sender, so each one is a candidate. It is the same in every form.
+
+## Addendum 2026-12-26: the connections each user holds
+
+Block busquotas (decision 0240, amended 2026-12-26) caps the connections
+one user may hold on a bus. What a desktop's buses hold per user was read
+once, on 2026-12-26 at 16:47, on the same workstation, its desktop session
+up and in use, by each bus's own list of its connections, with their
+users, read-only:
+
+```
+for b in --system --user; do
+  timeout 10 busctl $b list --no-pager --unique | awk 'NR>1 {print $4}' | sort | uniq -c | sort -rn
+done
+```
+
+| Bus | Connections | Per user |
+|---|---:|---|
+| system (`dbus-daemon` 1.16.6) | 86 | the person at its seat 61, root 20, geoclue 2, polkitd, colord, avahi 1 each |
+| session | 94 | the person 94 |
+
+- **The system bus** holds about two thirds of its connections for the
+  person: each of the desktop's programs that asks a system service
+  something holds one. 61 sets the system bus's cap, 256, at 4.2 times
+  that; `dbus-broker`'s 64 per user would leave 1.05 times.
+- **The session bus** is one user's: its 94 connections (97 in the ten
+  days above) set its cap, 2 048, at 21.8 times.
+- **A reading, not a peak:** `dbus-daemon` keeps no peak of connections
+  per user. The figures are of a desktop at work, and of a login's start
+  no more than what it then holds; the caps' room over them is why.

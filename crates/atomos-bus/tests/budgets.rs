@@ -34,6 +34,8 @@ const SMALL: Limits = Limits {
     pending_replies: 2,
     names: 2,
     stall: Duration::from_secs(10),
+    connections: 256,
+    longest_message: 1 << 20,
 };
 
 /// What a call beyond its sender's share is refused with.
@@ -157,11 +159,14 @@ fn a_sender_beyond_its_share_of_a_stalled_reader_is_not_delivered_and_ends_nobod
         assert_eq!(bus.take(reader).len(), 1, "round {round}");
     }
     assert_eq!(bus.usage(stalled).outbox_frames, 1);
-    // A second sender may send it less: no number of senders takes it all.
+    // Another connection of the same user, of no unit and so a place of
+    // its own, may send it less -- a share of what the first left of its
+    // user's part, room kept for one to come: no number of senders takes
+    // it all (decision 0240, amended 2026-12-26).
     let other = bus.join(1000);
-    bus.send(other, signal("Changed", text(500))).expect("sent");
+    bus.send(other, signal("Changed", text(50))).expect("sent");
     assert_eq!(bus.usage(stalled).outbox_frames, 2);
-    bus.send(other, signal("Changed", text(500))).expect("sent");
+    bus.send(other, signal("Changed", text(50))).expect("sent");
     assert_eq!(bus.usage(stalled).outbox_frames, 2);
     assert!(bus.usage(stalled).outbox_bytes <= SMALL.outbox_bytes);
     assert_eq!(bus.ended(), Vec::new());
@@ -169,6 +174,45 @@ fn a_sender_beyond_its_share_of_a_stalled_reader_is_not_delivered_and_ends_nobod
     assert_eq!(bus.take(stalled).len(), 2);
     assert_eq!(bus.take(reader).len(), 2);
     assert_eq!(bus.usage(stalled), bus.usage(reader));
+}
+
+/// Requirement: one user's many connections together hold one user's
+/// share of a reader's senders' budget: 200 connections of one user,
+/// flooding a reader of another that reads nothing, end no reader and do
+/// not starve a third user's calls to it (decision 0240, amended
+/// 2026-12-26; research §4.4). The breaker of the row's "one user's many
+/// connections together fill a receiver's senders' budget": with shares by
+/// connection, the 200 took all but a 201st's sliver of it, and the third
+/// user's call was refused. Technique: boundary on the number of
+/// connections, 200. Oracle: the hierarchy's rule -- a user holds at most
+/// half of a reader's senders' budget while it holds alone.
+#[test]
+fn two_hundred_connections_of_one_user_end_no_reader_and_starve_no_other_user() {
+    let mut bus = bus(SMALL);
+    let reader = bus.join(1002);
+    assert_eq!(
+        add_match(&mut bus, reader, "member='Flood'").kind(),
+        Kind::MethodReturn
+    );
+    let flooders: Vec<PeerId> = (0..200).map(|_| bus.join(1000)).collect();
+    for flooder in &flooders {
+        for _ in 0..2 {
+            bus.send(*flooder, signal("Flood", text(100)))
+                .expect("sent");
+        }
+    }
+    // The flood holds one user's share: half the budget at most.
+    let flooded = bus.usage(reader).outbox_bytes;
+    assert!(2 * flooded <= SMALL.outbox_bytes, "{flooded}");
+    // A third user's call is taken, beside the flood.
+    let shell = bus.join(1001);
+    bus.send(shell, call_to(&reader.unique_name(), "Ask", text(100)))
+        .expect("sent");
+    assert!(bus.take(shell).is_empty(), "the call is refused");
+    assert_eq!(bus.ended(), Vec::new());
+    let arrived = bus.take(reader);
+    assert_eq!(member(arrived.last().expect("the call")), "Ask");
+    assert!(arrived.len() > 1);
 }
 
 #[test]
@@ -182,9 +226,10 @@ fn a_call_beyond_its_sender_s_share_is_refused_and_owes_nothing() {
     let callee = bus.join(1000);
     let destination = callee.unique_name();
     let mut refused = 0;
+    let mut cost = 0;
     for _ in 0..6 {
         let serial = bus
-            .send(asker, call_to(&destination, "Big", text(500)))
+            .send(asker, call_to(&destination, "Big", text(300)))
             .expect("sent");
         for answer in bus.take(asker) {
             assert_eq!(error(&answer), "org.freedesktop.DBus.Error.LimitsExceeded");
@@ -192,31 +237,41 @@ fn a_call_beyond_its_sender_s_share_is_refused_and_owes_nothing() {
             assert_eq!(answer.reply_serial(), Some(serial));
             refused += 1;
         }
+        // What one call costs the callee's outbox: the first's, taken
+        // whatever it costs.
+        if cost == 0 {
+            cost = bus.usage(callee).outbox_bytes;
+        }
     }
-    // A lone sender holds half the budget at most, as `dbus-broker`'s fair
-    // share gives it: three calls taken, and the rest refused. None of
-    // them waits for a reply, and the callee is not ended -- it may read
-    // yet.
-    assert_eq!(refused, 3);
-    assert_eq!(bus.usage(asker).pending_replies, 3);
-    assert!(bus.usage(callee).outbox_bytes <= SMALL.outbox_bytes / 2);
+    // A lone sender holds a quarter of the budget at most -- half of its
+    // user's half, its unit's whole -- as the shares by principal give it
+    // (decision 0240, amended 2026-12-26): as many calls taken as fit in
+    // it, and the rest refused. None of them waits for a reply, and the
+    // callee is not ended -- it may read yet.
+    let taken = SMALL.outbox_bytes / 4 / cost;
+    assert!(taken >= 2, "{cost}");
+    assert_eq!(refused, 6 - taken);
+    assert_eq!(bus.usage(asker).pending_replies, taken);
+    assert!(bus.usage(callee).outbox_bytes <= SMALL.outbox_bytes / 4);
     assert!(bus.broker.is_connected(callee));
-    // Another sender has its own share of what is left.
+    // Another connection of the same user, of no unit and so a place of
+    // its own, has its own share of what the first left of their user's
+    // part (decision 0240, amended 2026-12-26).
     let second = bus.join(1000);
-    bus.send(second, call_to(&destination, "Big", text(500)))
+    bus.send(second, call_to(&destination, "Big", text(50)))
         .expect("sent");
     assert!(bus.take(second).is_empty());
-    assert_eq!(bus.take(callee).len(), 4);
+    assert_eq!(bus.take(callee).len(), taken + 1);
     // A signal to it alone, refused the same way, goes to nobody: there is
     // nobody to tell.
-    for _ in 0..4 {
-        let flood = signal("Changed", text(500))
+    for _ in 0..6 {
+        let flood = signal("Changed", text(300))
             .with_destination(&destination)
             .expect("a signal");
         bus.send(asker, flood).expect("sent");
     }
     assert!(bus.take(asker).is_empty());
-    assert_eq!(bus.take(callee).len(), 3);
+    assert_eq!(bus.take(callee).len(), taken);
     assert_eq!(bus.ended(), Vec::new());
 }
 
@@ -470,9 +525,11 @@ fn where_nothing_of_a_sender_s_waits_its_one_frame_of_any_length_is_taken() {
 
 #[test]
 fn descriptors_waiting_for_a_callee_are_shared_out_as_its_bytes_are() {
-    // Room for the replies the calls wait for.
+    // Room for the replies the calls wait for, and a budget of four
+    // descriptors, of which a lone sender holds a quarter.
     let mut bus = bus(Limits {
         pending_replies: 16,
+        outbox_fds: 4,
         ..SMALL
     });
     let asker = bus.join(1000);
@@ -486,8 +543,9 @@ fn descriptors_waiting_for_a_callee_are_shared_out_as_its_bytes_are() {
             .expect("a call")
             .with_fds(nulls(usize::try_from(count).expect("small")))
     };
-    // A lone sender holds half the budget of two: the first descriptor is
-    // taken, the second refused, and a call without one passes.
+    // A lone sender holds a quarter of the budget of four: the first
+    // descriptor is taken, the second refused, and a call without one
+    // passes.
     bus.send(asker, with_fds(1)).expect("sent");
     bus.send(asker, with_fds(1)).expect("sent");
     assert_eq!(
@@ -748,12 +806,15 @@ fn a_connection_that_authenticates_without_reading_is_ended() {
         outbox_bytes: 64,
         ..SMALL
     });
-    let peer = bus.broker.connect(atomos_bus::broker::Credentials {
-        uid: 1000,
-        gids: Vec::new(),
-        pid: None,
-        pidfd: None,
-    });
+    let peer = bus
+        .broker
+        .connect(atomos_bus::broker::Credentials {
+            uid: 1000,
+            gids: Vec::new(),
+            pid: None,
+            pidfd: None,
+        })
+        .expect("admitted");
     // Every line answered, nothing read: the answers fill its outbox.
     bus.broker
         .receive(peer, b"\0", Vec::new())

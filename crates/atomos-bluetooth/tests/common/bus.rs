@@ -11,15 +11,16 @@ use atomos_testkit::timeout::Timeout;
 pub(crate) use atomos_testkit::bus::Bus;
 
 /// A bus of a Bluetooth test's own, listening, with room for a flood of
-/// more than the client's connection keeps while a call waits: four times
-/// [`QUEUED_BYTES`], where the images' budget lets one sender fill no more
-/// than half of 8 MiB and passes over the rest (decision 0240) -- for the
+/// more than the client's connection keeps while a call waits: eight times
+/// [`QUEUED_BYTES`], a lone sender's quarter of it twice what the client
+/// keeps, where the images' budget lets one sender fill no more than a
+/// quarter of 8 MiB and passes over the rest (decision 0240) -- for the
 /// tests of what the client does with messages let go, BlueZ's or a
 /// stranger's.
 pub(crate) fn started() -> Bus {
     Bus::configured(
         "bluetooth",
-        Configuration::session().outbox_budget(4 * QUEUED_BYTES),
+        Configuration::session().outbox_budget(8 * QUEUED_BYTES),
     )
 }
 
