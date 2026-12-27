@@ -3877,7 +3877,6 @@ it.
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, archive-read, config, confinement,
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
