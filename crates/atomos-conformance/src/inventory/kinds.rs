@@ -993,7 +993,9 @@ mod tests {
         assert_eq!(unread, ["fuzz/targets/broken.rs"]);
     }
 
-    /// Verifies: REQ-CI-42, roadmap M3.82. Technique: partition (a crate
+    /// Verifies: REQ-CI-42.
+    ///
+    /// REQ-CI-42, roadmap M3.82. Technique: partition (a crate
     /// under a flat domain, under a component, and a place's own file).
     /// Oracle: specification (a crate is read by its folder under its
     /// place, as it is read flat).

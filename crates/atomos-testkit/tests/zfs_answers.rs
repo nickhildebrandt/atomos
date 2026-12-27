@@ -242,7 +242,7 @@ fn the_model(state: &Path) -> impl Fn() -> Command {
     model
 }
 
-/// Requirement: Q-454, the model the backup's programs' tests run against
+/// Q-454, the model the backup's programs' tests run against
 /// answers as OpenZFS does. Technique: differential testing. Oracle: the
 /// answers recorded from OpenZFS.
 #[test]
@@ -406,7 +406,7 @@ fn below_a_parent_handed_only_the_calls_own_fresh_dataset_is_destroyed() {
     );
 }
 
-/// Requirement: Q-454, OpenZFS of this release answers the calls as it
+/// Q-454, OpenZFS of this release answers the calls as it
 /// did when they were recorded. Technique: differential testing, on the
 /// machine with a pool a QEMU test hands this program to, as root, the
 /// parent the calls make their fresh dataset below handed by [`BELOW`].

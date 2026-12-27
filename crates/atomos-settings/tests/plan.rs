@@ -618,7 +618,9 @@ fn a_wireguard_network_is_its_tunnel_and_a_joined_one_a_tunnel_beside_the_wire()
     assert_eq!(peers[0].allowed.len(), 2);
 }
 
-/// Verifies: M21.33 (Q-588's Q2) -- a session is renewed as its network
+/// Verifies: M21.33.
+///
+/// M21.33 (Q-588's Q2) -- a session is renewed as its network
 /// declares: learnt, the standard, `never`, or within a span of the day.
 /// Technique: partition over the three renewals. Oracle: specification (the
 /// declaration, carried whole into the plan's session).
@@ -647,7 +649,9 @@ fn a_session_is_renewed_as_its_network_declares() {
     }
 }
 
-/// Verifies: M21.33 (research pppoe-experience section 4.2) -- the units
+/// Verifies: M21.33.
+///
+/// M21.33 (research pppoe-experience section 4.2) -- the units
 /// whose run defers a renewal are the plan's as the image gives them, each
 /// once, in the order of their names whatever the order given, and a unit
 /// given twice is refused at the build. Technique: partition (none, several

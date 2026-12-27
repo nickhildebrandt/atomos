@@ -470,7 +470,9 @@ mod tests {
     };
     use crate::system_calls::REFUSED;
 
-    /// Verifies: REQ-BUILD-723 (roadmap M24.72). Technique: error guessing
+    /// Verifies: REQ-BUILD-723.
+    ///
+    /// REQ-BUILD-723 (roadmap M24.72). Technique: error guessing
     /// -- the kernel refusing a limit's read or setting, which no machine a
     /// test runs on does. Oracle: the error names the limit and keeps the
     /// kernel's answer.
@@ -520,7 +522,9 @@ mod tests {
         }
     }
 
-    /// Verifies: SC-12 for the program actions' filter. Technique:
+    /// Verifies: SC-12.
+    ///
+    /// SC-12 for the program actions' filter. Technique:
     /// partition of its instructions. Oracle: decision 0139's SC-12 --
     /// answers of `Allow`, `KillProcess` and `Unsupported` alone, and every
     /// denied call answered `Unsupported` by its own instruction.

@@ -446,7 +446,7 @@ mod tests {
         text.parse().expect("an address")
     }
 
-    /// Requirement: a prefix is read and written as RFC 4632 3.1 and RFC
+    /// A prefix is read and written as RFC 4632 3.1 and RFC
     /// 4291 2.3 write one, with its family. Technique: one example per
     /// family. Oracle: the RFCs' notation.
     #[test]
@@ -465,7 +465,7 @@ mod tests {
         assert_eq!(six.to_string(), "2001:db8::1/64");
     }
 
-    /// Requirement: a text that is no prefix is refused whole, naming
+    /// A text that is no prefix is refused whole, naming
     /// itself. Technique: error guessing over the ways a length is
     /// miswritten. Oracle: RFC 4632 3.1's notation, decimal digits alone.
     #[test]
@@ -490,7 +490,7 @@ mod tests {
         assert!(Prefix::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 33).is_err());
     }
 
-    /// Requirement: a prefix knows its network, its last address, its mask
+    /// A prefix knows its network, its last address, its mask
     /// and what is in it. Technique: boundary values of both families --
     /// a `/0`, a `/24`, a `/31`, a `/32` and a `/64`. Oracle: RFC 4632 3.1
     /// and RFC 919's broadcast address.
@@ -535,7 +535,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a prefix covers another wholly inside it, and two
+    /// A prefix covers another wholly inside it, and two
     /// prefixes overlap where one covers the other. Technique: the
     /// partitions inside, equal, wider, beside and of another family.
     /// Oracle: RFC 4632 3.1's networks as sets of addresses.
@@ -552,7 +552,7 @@ mod tests {
         assert!(!wide.overlaps(prefix("11.0.0.0/8")));
     }
 
-    /// Requirement: no network is made that systemd or nftables would read
+    /// No network is made that systemd or nftables would read
     /// as another, as scand's prefixes never were (decision 0224's
     /// `IPAddressAllow=`). Technique: boundary -- one past each family's
     /// bits, and the last bit past a prefix set; then the longest and the
@@ -581,7 +581,7 @@ mod tests {
         assert_eq!(Prefix::block(address("::"), 0), Prefix::every(Family::Ipv6));
     }
 
-    /// Requirement: a mask is a prefix's only where its ones are all
+    /// A mask is a prefix's only where its ones are all
     /// before its noughts (RFC 950, RFC 1878). Technique: boundary values
     /// and a gap, and a mask of the other family. Oracle: RFC 1878's table.
     #[test]
@@ -610,7 +610,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a range is covered by the fewest networks that hold
+    /// A range is covered by the fewest networks that hold
     /// exactly its addresses. Technique: examples at the edges of both
     /// families -- the whole family, its last address, ranges that touch
     /// and overlap, an empty one. Oracle: RFC 4632's aggregation, worked

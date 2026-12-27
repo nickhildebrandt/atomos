@@ -785,6 +785,7 @@ fn unpainted() {
 /// `after-paint` ends every frame it paints): the next frame of a shown
 /// widget is awaited -- a draw of it queued, the frame painted -- and each
 /// arrival takes one frame, so a second waits for a later one.
+///
 /// Verifies: STD-TEST-12
 fn next_frame_awaited() {
     let label = gtk::Label::new(Some("atomos"));
@@ -801,6 +802,7 @@ fn next_frame_awaited() {
 /// Error guessing, oracle the panic's words: a widget never realised has
 /// no frame clock, and a wait for its frame is refused at once, naming
 /// why, rather than waited out.
+///
 /// Verifies: STD-TEST-12
 fn next_frame_unrealised() {
     let label = gtk::Label::new(Some("atomos"));
@@ -823,6 +825,7 @@ fn next_frame_unrealised() {
 /// window shown and then hidden keeps its frame clock, no frame paints it,
 /// and the wait for its next frame fails by the liveness bound, saying what
 /// it waited for.
+///
 /// Verifies: STD-TEST-12
 fn next_frame_never_painted() {
     let label = gtk::Label::new(Some("atomos"));
@@ -849,6 +852,7 @@ fn next_frame_never_painted() {
 /// State transition of a property, oracle GObject's `notify` contract: a
 /// property a later dispatch changes -- an idle, as a reply would -- is
 /// awaited, and the value read after the wait is the changed one.
+///
 /// Verifies: STD-TEST-12
 fn notify_awaited() {
     let label = gtk::Label::new(Some("before"));
@@ -1793,7 +1797,7 @@ fn notifications() {
     assert_eq!(services.notified(), []);
 }
 
-/// Requirement: one palette of libadwaita's accents (decision 0267; the
+/// One palette of libadwaita's accents (decision 0267; the
 /// rulebook's R23.16): the bytes the compositor draws an accent in and the
 /// portal tells apps are the colour libadwaita draws it in. Technique:
 /// differential test, on the harness's thread, where libadwaita is

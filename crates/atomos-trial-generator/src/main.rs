@@ -573,7 +573,7 @@ mod tests {
 
     #[test]
     fn what_it_says_goes_into_the_kernel_s_log_or_else_onto_its_standard_error() {
-        // Requirement: a generator says what it did where systemd's own say
+        // A generator says what it did where systemd's own say
         // it, the kernel's log, as one record. Technique: equivalence
         // partitioning -- a log that takes the line, and none. Oracle: the
         // log's bytes.
@@ -632,7 +632,7 @@ mod tests {
 
     #[test]
     fn a_boot_marked_since_it_was_counted_lays_nothing_on_a_reload() {
-        // Requirement: decision 0067 -- after `systemd-bless-boot` marked
+        // Decision 0067 -- after `systemd-bless-boot` marked
         // the version, or an update ranked it below a new one, a
         // `systemctl daemon-reload` runs the generator again,
         // `LoaderBootCountPath` still naming the file renamed since: the
@@ -685,7 +685,7 @@ mod tests {
 
     #[test]
     fn a_counted_file_that_is_no_version_s_uki_is_counted_and_on_trial_only_where_a_try_is_left() {
-        // Requirement: decision 0067 -- a boot counted in a file the one
+        // Decision 0067 -- a boot counted in a file the one
         // reader refuses is counted all the same, as systemd-boot counts
         // it: on trial where a version's UKI keeps a try, so that it falls
         // back with no person there, and not where none does, so that it

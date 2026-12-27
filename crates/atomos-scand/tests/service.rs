@@ -1403,7 +1403,7 @@ impl atomos_scand::service::Answering for Handing {
     }
 }
 
-// Requirement: an app that goes while the scanner holds a page back ends
+// An app that goes while the scanner holds a page back ends
 // the scan at once as `Cancelled`, and the scanner is told to stop its job
 // (decision 0224, SC-8). Technique: the stand-in scanner holds the page
 // after its first bytes, the test reads them all -- the service then waits
@@ -1506,7 +1506,7 @@ fn an_app_gone_before_a_page_s_last_reply_ends_the_scan() {
     );
 }
 
-// Requirement: while a job's cancel is unanswered, the scanner stays
+// While a job's cancel is unanswered, the scanner stays
 // claimed -- another app's scan of it is `Busy` -- and it is free once the
 // scanner answered (decision 0224, amended 2026-12-23). Technique: state
 // transition -- a scan, its app gone and its job's cancel asked and held
@@ -1610,7 +1610,7 @@ impl Discovery for Counted {
     }
 }
 
-// Requirement: a scanner not reached where the last browse found it is
+// A scanner not reached where the last browse found it is
 // looked for by a browse before its call is refused -- but one a browse
 // has just found, for the call itself, is not browsed for a second time,
 // which would only delay the refusal by a browse's window (roadmap
@@ -1691,7 +1691,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-// Requirement: an app's connection is counted and answered as its user's
+// An app's connection is counted and answered as its user's
 // (decision 0224; the caller named by atomos-peer, decision 0216), the
 // user it connected as, never refused for a process that has ended since.
 // Technique: a connection whose process ended before the service took it;

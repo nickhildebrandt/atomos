@@ -619,7 +619,9 @@ mod tests {
         }
     }
 
-    /// Verifies: M4.97 (one fact, one verdict: a breaker from the networks
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (one fact, one verdict: a breaker from the networks
     /// is judged as the daemon's own run judges it). Technique: partition
     /// over the daemon's `mended` reasons (the declared refusal never came;
     /// its window unread; the mend failed). Oracle: the daemon's run --
@@ -1028,7 +1030,7 @@ mod tests {
         .into()
     }
 
-    /// Requirement: Q-230 and Q-239 -- each claim the prober saw hold is
+    /// Q-230 and Q-239 -- each claim the prober saw hold is
     /// broken by the image, asked by the prober (it must fail), mended and
     /// asked again (it must hold); a claim the run leaves unbroken is not
     /// broken, a breaker that would not run is wrong where the daemon says
@@ -1186,8 +1188,10 @@ mod tests {
         ));
     }
 
-    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor` fails,
-    /// the breaking run's included). Technique: partition -- the daemon's
+    /// Verifies: STD-SEC-38.
+    ///
+    /// A VM test with any refusal of `AppArmor` fails,
+    /// the breaking run's included. Technique: partition -- the daemon's
     /// last answer held, failed, or not asked. Oracle: testd's answer lines
     /// (docs/boot/testd.md).
     #[test]

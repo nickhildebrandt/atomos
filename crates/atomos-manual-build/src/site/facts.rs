@@ -265,7 +265,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the site counts every crate wherever it lies, directly
+    /// The site counts every crate wherever it lies, directly
     /// under `crates/` before the repository's move and under its place
     /// after it (roadmap M3.82). Technique: equivalence partitioning (a
     /// crate flat, under a domain, under a component; a fixture's manifest

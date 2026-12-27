@@ -56,7 +56,7 @@ fn a_service_started_by_its_socket_says_its_result_where_it_is_told_to_and_only_
     );
 }
 
-/// Requirement: a service its socket starts is handed that socket, which
+/// A service its socket starts is handed that socket, which
 /// listens framed as the service's protocol is spoken. Technique:
 /// equivalence partitioning over the framings, records and a stream.
 /// Oracle: systemd.socket(5) -- `ListenSequentialPacket=` makes a

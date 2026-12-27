@@ -1348,7 +1348,9 @@ mod tests {
         assert_eq!(manager.times_asked(), 4);
     }
 
-    /// Verifies: M4.97 (a declared refusal is excused only while its breaker
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a declared refusal is excused only while its breaker
     /// is broken). Technique: state transition -- the refusal comes as the
     /// breaker mends, after it was asked broken. Oracle: roadmap M4.97 (a
     /// mend may provoke refusals of its own, which are no break).
@@ -1397,7 +1399,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
     }
 
-    /// Verifies: M4.97 (a breaker's window that cannot be read is no verdict
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a breaker's window that cannot be read is no verdict
     /// on the breaker). Technique: state transition -- the journal read as
     /// the breaker breaks, and not as its window closes -- in both breaking
     /// paths. Oracle: what the breaker did is unknown: `unmended`, with why,
@@ -1460,7 +1464,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
     }
 
-    /// Verifies: M4.97 (a breaker's own refusal is declared, excused while
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a breaker's own refusal is declared, excused while
     /// it is broken, and wanted then). Technique: state transition over a
     /// breaking run -- the declared refusal comes while broken (excused, the
     /// breaker right), never comes (the breaker wrong), the journal unread
@@ -1587,7 +1593,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.97 (a refusing breaker breaks by its own script, as a
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a refusing breaker breaks by its own script, as a
     /// module's does). Technique: fault-injection -- the break changes the
     /// file and then fails -- in both breaking paths. Oracle: a breaker that
     /// could not break is wrong: `unmended`, with why, never `held`, and
@@ -1795,7 +1803,7 @@ mod tests {
 
     #[test]
     fn a_breaker_that_takes_the_voter_breaks_only_while_the_others_keep_the_quorum() {
-        // Requirement: decision 0148, amended 2026-12-26 -- the same
+        // Decision 0148, amended 2026-12-26 -- the same
         // declaration for a breaker that stops k3s as for a claim: it
         // breaks only once the others keep the quorum, and where they do
         // not it is a breaker that could not break, said with why -- never
@@ -2230,7 +2238,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
     }
 
-    /// Requirement: docs/boot/testd.md, the breaking run -- a claim with
+    /// Docs/boot/testd.md, the breaking run -- a claim with
     /// no breaker is said as such, and a breaker after which the claim is
     /// another's or fails is a breaker that is wrong. Technique:
     /// equivalence partitioning over what the claim answers once mended and
@@ -2626,7 +2634,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
     }
 
-    // Requirement: the unowned socket a breaker of `sockets-attributed`
+    // The unowned socket a breaker of `sockets-attributed`
     // makes is at a port no tunnel of the claim's is at, so that the rule
     // of a tunnel's port never counts it as that interface's and the claim
     // fails as it must (roadmap M3.170; the review's finding 4).
@@ -2655,7 +2663,7 @@ mod tests {
         assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
     }
 
-    // Requirement: the claims of the machine's sockets are broken by the
+    // The claims of the machine's sockets are broken by the
     // daemon's own commands, each a program and its words, no shell, and
     // mended as far as a breaker went where one fails (Q-230; roadmap
     // M3.170). Technique: partition (each kind's plan; a breaker that

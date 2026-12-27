@@ -164,6 +164,7 @@ fn affected(root: &Path, base: Option<&str>) -> (Option<i32>, String) {
         .env("ATOMOS_CI_KEPT", "commit")
         .env("ATOMOS_CI_TIER", "commit")
         .env("ATOMOS_CI_SKIPS", root.join("skips"))
+        .env("ATOMOS_CI_CHECKS", "")
         .env_remove("ATOMOS_AFFECTED_BASE")
         .env_remove("GIT_DIR")
         .env_remove("GIT_INDEX_FILE")

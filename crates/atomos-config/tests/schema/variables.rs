@@ -17,6 +17,7 @@ fn declared(
     atomos_config::schema::variables::declared(FILE, source)
 }
 
+/// Verifies: S-SUBST-1, S-FILE-5.
 #[test]
 fn the_variables_are_read_out_of_a_file_whose_values_are_not_yet_put_in() {
     // Requirement T1/T4; technique: partition (each source, a limit's three
@@ -141,6 +142,7 @@ fn a_variable_is_named_as_every_name_is() {
     }
 }
 
+/// Verifies: C-HOME-2.
 #[test]
 fn a_name_two_variables_of_a_file_have_is_refused_naming_the_first() {
     // Requirement T4 (no shadowing); technique: state (a second entry of a
@@ -156,6 +158,7 @@ fn a_name_two_variables_of_a_file_have_is_refused_naming_the_first() {
     assert!(error.found.contains("line 2"), "{}", error.found);
 }
 
+/// Verifies: S-SUBST-4.
 #[test]
 fn a_variable_needs_exactly_one_source() {
     // Requirement S3; technique: partition (none, two); oracle: the rule.
@@ -206,6 +209,7 @@ fn a_time_limit_without_a_command_is_refused() {
     );
 }
 
+/// Verifies: S-SUBST-3.
 #[test]
 fn a_variable_that_refers_to_another_variable_is_refused_at_its_opening() {
     // Requirement T3 (one pass); technique: partition (in a value, in a
@@ -507,7 +511,7 @@ fn a_command_s_structured_output_is_read_by_the_configuration_s_own_rules() {
 
 #[test]
 fn text_a_command_gives_is_a_number_only_where_written_as_one_prints() {
-    // Requirement: a value's kind is what it is, canonically; technique:
+    // A value's kind is what it is, canonically; technique:
     // partition and boundary; oracle: Rust's own printing of the number.
     use atomos_config::schema::variables::{Datum, detected};
     for (printed, read) in [

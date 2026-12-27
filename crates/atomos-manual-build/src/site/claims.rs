@@ -285,6 +285,8 @@ mod tests {
     /// no row, a row only the table of what was dropped or changed names,
     /// a row whose Done is no number and one without it -- and each state
     /// of a decision: pinned, changed, not pinned, not there.
+    ///
+    /// Verifies: C-SITE-6.
     #[test]
     fn a_claim_is_held_to_its_rows_its_decisions_and_the_pages() {
         let read = roadmap(ROADMAP);

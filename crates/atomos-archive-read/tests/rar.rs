@@ -636,7 +636,9 @@ fn rar5_inserted(bytes: &[u8], before: Rar5Header, from: &[u8], donor: Rar5Heade
     out
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a stored file,
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a stored file,
 /// a symbolic link, a directory, an index past the last. Oracle:
 /// specification -- libarchive's `test_read_format_rar_basic`.
 #[test]
@@ -717,7 +719,9 @@ fn rar4_stored_files_links_and_directories_read_as_libarchive_lists_them() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- LZSS at
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- LZSS at
 /// RAR's normal level, `PPMd` at its best, a link stored beside them.
 /// Oracle: specification -- libarchive's `test_read_format_rar_compress_normal`
 /// and `_compress_best`, the page's CRC-32 its headers store.
@@ -767,7 +771,9 @@ fn rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a match after
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a match after
 /// RAR 3's low-distance repeat is reset. Oracle: specification --
 /// libarchive's `test_read_format_rar3_lowdist_reset`, every byte.
 #[test]
@@ -780,7 +786,9 @@ fn rar3_s_low_distance_reset_decodes_every_byte_libarchive_expects() {
     assert_eq!(data(&mut archive, 0), expected);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- an archive
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- an archive
 /// made on Windows, one with a sub-block, one without an end block.
 /// Oracle: specification -- libarchive's `test_read_format_rar_windows`,
 /// `_subblock` and `_noeof`.
@@ -825,7 +833,9 @@ fn rar4_archives_of_windows_with_a_sub_block_or_no_end_read_whole() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- names stored
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- names stored
 /// in RAR 4's Unicode encoding, a name in UTF-8 without it, a link whose
 /// target is UTF-8, a file of no bytes. Oracle: specification --
 /// libarchive's `test_read_format_rar_unicode_UTF8`.
@@ -867,7 +877,9 @@ fn rar4_names_in_its_unicode_encoding_read_as_their_text() {
     assert_eq!(data(&mut archive, 5).len(), 16);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a program
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a program
 /// compressed with RAR 4's standard filters. Oracle: specification --
 /// libarchive's `test_read_format_rar_filter`: its size and its first
 /// twelve bytes, an MS-DOS executable's header.
@@ -880,7 +892,9 @@ fn rar4_s_standard_filters_decode_a_program_whole() {
     assert_eq!(program[..12], [0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0]);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: scenario -- `PPMd` blocks
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: scenario -- `PPMd` blocks
 /// that switch to LZSS and back, 241 MB from 176 kB; LZSS blocks with new
 /// tables, 20 MB. Oracle: specification -- libarchive's
 /// `test_read_format_rar_ppmd_lzss_conversion` and `_multi_lzss_blocks`:
@@ -914,7 +928,9 @@ fn the_large_ppmd_and_lzss_streams_decode_whole_into_a_sink_that_counts() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- headers
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- headers
 /// encrypted in RAR 4 and RAR 5, solid or not. Oracle: specification --
 /// libarchive's `test_read_format_rar_encryption.c` and
 /// `_encryption_header.c`, which refuse each at its first header.
@@ -930,7 +946,9 @@ fn an_archive_whose_headers_are_encrypted_is_refused_by_name() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- encrypted and
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- encrypted and
 /// plain entries side by side, stored and compressed, in RAR 4 and RAR 5,
 /// solid or not. Oracle: specification -- libarchive's
 /// `test_read_format_rar_encryption.c`, `_encryption_data.c` and
@@ -1004,7 +1022,9 @@ fn an_encrypted_entry_is_listed_and_its_data_refused_by_name() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- an archive
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- an archive
 /// after an executable stub, at the last place the search reaches and the
 /// first it does not; an archive at a reader's position; an executable,
 /// and a file, that hold none. Oracle: specification -- libarchive's
@@ -1072,7 +1092,9 @@ fn an_archive_after_an_executable_stub_is_found_and_one_beyond_the_search_is_not
 /// unsupported.
 type Change = (usize, usize, fn(u8) -> u8, Unsupported);
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a RAR 4 entry
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a RAR 4 entry
 /// that continues a solid stream, one compressed by RAR 2.0, one of an
 /// unknown method, each made by changing a field and sealing its header
 /// again. Oracle: specification -- libarchive's RAR reader, which reads
@@ -1111,7 +1133,9 @@ fn what_rar4_reads_nowhere_is_refused_as_unsupported_by_name() {
 /// it then lists, and what it makes unsupported.
 type Rar5Change = (fn(u64) -> u64, Method, Unsupported);
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a RAR 5 entry
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a RAR 5 entry
 /// said to be compressed by method 6, which the format does not name, and
 /// one said to be of compression version 1, RAR 7's; each made by changing
 /// its compression information and sealing its header again. Oracle:
@@ -1148,7 +1172,9 @@ fn what_rar5_reads_nowhere_is_refused_as_unsupported_by_name() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- every feature
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- every feature
 /// of the format the reader recognises and does not read. Oracle:
 /// specification -- the module's words for each, said alone and inside
 /// the refusal that carries it.
@@ -1182,7 +1208,9 @@ fn every_unsupported_feature_is_said_by_its_name() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- a RAR 4 entry
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- a RAR 4 entry
 /// whose header claims 4 GiB stored and 4 GiB unpacked, of which the
 /// volume holds a few hundred bytes, the header sealed again. Oracle:
 /// specification -- the ratio bound (`Limits::ratio`), held at `read` to
@@ -1210,7 +1238,9 @@ fn a_rar4_entry_that_claims_more_stored_bytes_than_its_volume_holds_is_held_to_t
     assert!(archive.extract(0, &mut Counted::new()).is_err());
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a header's CRC
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a header's CRC
 /// changed, in RAR 4 and in RAR 5. Oracle: specification -- the formats'
 /// header CRC (RAR 4's low half of a CRC-32, RAR 5's CRC-32), which
 /// libarchive holds every header to.
@@ -1232,7 +1262,9 @@ fn a_header_whose_crc_is_not_its_bytes_is_refused_as_such() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a bit changed
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a bit changed
 /// in compressed data, and in stored data. Oracle: specification -- the
 /// CRC-32 the header stores, which the data no longer has.
 #[test]
@@ -1258,7 +1290,9 @@ fn data_changed_after_it_was_stored_is_refused_by_its_crc_or_its_decoder() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- RAR 5 stored,
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- RAR 5 stored,
 /// compressed, of several files, solid, after its main header grew.
 /// Oracle: specification -- libarchive's `test_read_format_rar5_stored`,
 /// `_compressed`, `_multiple_files`, `_multiple_files_solid`,
@@ -1310,7 +1344,9 @@ fn rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again() {
     assert_eq!(data(&mut many, 2), generated(0, 300));
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- an entry that
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- an entry that
 /// stores a `BLAKE2sp` digest in place of a CRC-32. Oracle: specification
 /// -- libarchive's `test_read_format_rar5_blake2`, which holds the data to
 /// the CRC-32 0x7E5EC49E; and relation -- the same file stored in
@@ -1333,7 +1369,9 @@ fn a_blake2sp_digest_is_handed_on_and_the_data_read_as_its_other_copy() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- RAR 5's ARM
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- RAR 5's ARM
 /// filter; a Windows archive with a directory and a read-only file.
 /// Oracle: specification -- libarchive's `test_read_format_rar5_arm_filter`
 /// (its size and CRC-32) and `_extract_win32` (names, kinds, data).
@@ -1360,7 +1398,9 @@ fn rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- symbolic links
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- symbolic links
 /// to a file and to a directory, a hard link, a file's version, names
 /// beyond the Basic Multilingual Plane, a link's target of 128 bytes.
 /// Oracle: specification -- libarchive's `test_read_format_rar5_symlink`,
@@ -1437,7 +1477,9 @@ fn rar5_links_versions_and_names_read_as_libarchive_lists_them() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- owners by name
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- owners by name
 /// and by number, Windows's attributes, a stored ZIP archive inside, a
 /// record of a kind the reader does not know. Oracle: specification --
 /// libarchive's `test_read_format_rar5_owner`, `_fileattr`, `_zip_in_rar`
@@ -1487,7 +1529,9 @@ fn rar5_owners_attributes_and_unknown_records_leave_the_entries_readable() {
     assert_eq!(data(&mut unknown, 0).len(), 48);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: state-transition -- a solid
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: state-transition -- a solid
 /// stream's entries in the archive's order, backwards, and in part from a
 /// fresh archive. Oracle: specification -- the data libarchive's
 /// `verify_data` makes for each (`test_read_format_rar5_solid_skip_all_but_*`).
@@ -1511,7 +1555,9 @@ fn a_rar5_solid_stream_reads_in_any_order() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: M12.27, decision 0339. Technique: property, metamorphic --
+    /// Verifies: M12.27.
+    ///
+    /// M12.27, decision 0339. Technique: property, metamorphic --
     /// a solid stream's entries extracted in every order the generator
     /// draws. Oracle: relation -- each entry's data is the same whatever
     /// came before it, and the data libarchive's `verify_data` makes.
@@ -1528,7 +1574,9 @@ proptest! {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a solid stream
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a solid stream
 /// whose dictionary shrinks from its first entry to its second, as RAR
 /// makes one appended to with a smaller dictionary. Oracle: specification
 /// -- libarchive 3.8.12's `test_read_format_rar5_solid_window_shrink`:
@@ -1545,7 +1593,9 @@ fn a_solid_stream_whose_dictionary_shrinks_keeps_its_history() {
     assert_eq!(data(&mut archive, 1), expected);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: state-transition -- a solid
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: state-transition -- a solid
 /// stream's dictionary grows, then is declared smaller again; and grows
 /// under a match that reaches past the history it had. Oracle:
 /// specification -- libarchive 3.8.12's
@@ -1580,7 +1630,9 @@ fn a_solid_stream_whose_dictionary_grows_keeps_its_history_and_shows_nothing_els
     assert_eq!(data(&mut grow, 1), [0; 4]);
 }
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- an entry of a
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- an entry of a
 /// tebibyte from 423 bytes, at the default ratio and with it raised; a
 /// literal table that cannot be made, in a solid archive and not. Oracle:
 /// specification -- libarchive 3.8.12's
@@ -1620,7 +1672,9 @@ fn a_table_that_cannot_be_made_ends_its_entry_at_once_without_data() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- an extra
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- an extra
 /// record that says it is shorter than its hash, and than its times.
 /// Oracle: specification -- libarchive 3.8.12's
 /// `test_read_format_rar5_extra_record_toosmall`, which refuses the damaged
@@ -1642,7 +1696,9 @@ fn a_record_shorter_than_what_it_holds_refuses_the_archive() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- every damaged
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- every damaged
 /// archive libarchive keeps among its tests. Oracle: specification --
 /// libarchive's tests: refused where they refuse, the data refused where
 /// they read the headers and refuse the data; and invariant -- none
@@ -1687,7 +1743,9 @@ fn every_damaged_archive_is_refused_where_libarchive_refuses_it() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- every archive
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- every archive
 /// libarchive keeps among its tests that is not damaged, its headers
 /// unencrypted. Oracle: specification -- libarchive reads each whole; and
 /// invariant -- each file's data handed on is its stated size and its
@@ -1726,7 +1784,9 @@ fn every_other_archive_libarchive_keeps_reads_and_each_file_extracts_or_is_encry
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- four sets of
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- four sets of
 /// RAR 4 volumes: a `PPMd` file split over three, a stored file over three,
 /// two over six, sixteen entries over ten. Oracle: specification --
 /// libarchive's `test_read_format_rar_multivolume*`: names, link targets,
@@ -1797,7 +1857,9 @@ fn rar4_volume_sets_join_each_entry_s_parts_whatever_their_names() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- ten stored
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- ten stored
 /// volumes in RAR's two-digit names, with links and directories. Oracle:
 /// specification -- libarchive's
 /// `test_read_format_rar_multivolume_uncompressed_files`.
@@ -1868,7 +1930,9 @@ fn ten_stored_volumes_read_as_libarchive_lists_them() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- RAR 5 sets of
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- RAR 5 sets of
 /// eight volumes and of four, solid; each volume asked for once, in order.
 /// Oracle: specification -- libarchive's
 /// `test_read_format_rar5_multiarchive_*`: names and each entry's CRC-32.
@@ -1915,7 +1979,9 @@ fn rar5_volume_sets_are_asked_for_in_order_and_read_whole() {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: fault-injection -- a volume
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: fault-injection -- a volume
 /// missing, one out of order, a later volume handed in first, a volume
 /// that cannot be opened, an archive handed in that is no volume. Oracle:
 /// specification -- the volume numbers RAR 5's headers state and the parts
@@ -2012,7 +2078,9 @@ fn a_set_s_volumes_missing_out_of_order_or_failing_are_refused_by_name() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a volume of a
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a volume of a
 /// set whose entry and end were cut out, alone and after the first volume
 /// whose entry it was to continue; a last volume whose entry was cut out,
 /// its end saying it is volume 2; an archive of no set handed in as a
@@ -2103,7 +2171,9 @@ fn a_volume_without_entries_ends_its_set_and_one_of_no_set_is_refused() {
 /// A file header's field, its change, and the fault the change makes.
 type PartChange = (usize, fn(u8) -> u8, &'static str);
 
-/// Verifies: M12.27, decision 0339. Technique: fault-injection -- the
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: fault-injection -- the
 /// second volume's part of a stored entry renamed, said to be stored by
 /// another method, and said to begin an entry rather than continue one;
 /// each header sealed again. Oracle: specification -- RAR 4's file header,
@@ -2175,7 +2245,9 @@ fn a_part_that_says_another_entry_than_the_one_it_continues_is_refused_or_listed
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a stored entry,
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a stored entry,
 /// and an encrypted compressed one, each put into a solid stream after its
 /// first entry. Oracle: specification -- RAR 5's solid stream, which only
 /// data compressed passes through: the stored entry reads as itself and is
@@ -2278,7 +2350,9 @@ fn rar5_crcs_inverted(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Verifies: M12.27, decision 0339 (review of 2026-12-24, finding 1).
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339 (review of 2026-12-24, finding 1).
 /// Technique: boundary -- a RAR 5 solid stream of seven entries, every
 /// stored CRC-32 wrong, each extracted in the archive's order. Oracle:
 /// specification -- a stream decoded to each entry's size leaves a sound
@@ -2309,7 +2383,9 @@ fn a_solid_stream_whose_crcs_are_wrong_is_decoded_once_in_the_archive_s_order() 
     );
 }
 
-/// Verifies: M12.27, decision 0339 (review of 2026-12-24, finding 5).
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339 (review of 2026-12-24, finding 5).
 /// Technique: partition -- the last entry of a RAR 5 solid stream of
 /// seven, its six before it passed and written nowhere. Oracle:
 /// specification -- the module's progress point, the reading of the
@@ -2336,7 +2412,9 @@ fn passing_a_solid_stream_s_first_entries_reads_the_source_chunk_by_chunk() {
 /// The limits at the edge, one past it, and the refusal past it.
 type Case = (Limits, Limits, fn(&Error) -> bool);
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- entries, a
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- entries, a
 /// name's bytes, an entry's size, the entries' sizes together and a set's
 /// volumes, each at its bound and one past it. Oracle: specification --
 /// the bounds' own definition (`Limits`), against what the headers state:
@@ -2431,7 +2509,9 @@ fn every_count_bound_is_held_at_its_edge_and_refused_one_past_it() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- an entry that
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- an entry that
 /// expands 1368.3 times what it stores, at the default ratio, at 1368 and
 /// at 1369. Oracle: specification -- the ratio's definition
 /// (`Limits::ratio`): 241,647,978 bytes from 176,602.
@@ -2465,7 +2545,9 @@ fn an_entry_that_expands_past_the_ratio_is_refused_until_the_bound_is_raised() {
     );
 }
 
-/// Verifies: M12.27, decision 0339. Technique: boundary -- a decoder's
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: boundary -- a decoder's
 /// memory at what a RAR 5 dictionary of 128 kibibytes needs and a byte
 /// under it; RAR 4's `PPMd` model under a mebibyte; an entry of no bytes.
 /// Oracle: specification -- the dictionary the header states, which the
@@ -2515,7 +2597,9 @@ fn a_decoder_s_memory_is_held_at_its_edge_and_an_empty_entry_reads_as_nothing() 
     assert_eq!((written, out.len()), (0, 0));
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a solid
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a solid
 /// stream's first entry that says its dictionary is four gibibytes, a
 /// later one that says it grows to a gibibyte, and an exponent RAR 5's
 /// version 0 does not have; each header sealed again. Oracle:
@@ -2590,7 +2674,9 @@ fn a_solid_stream_whose_dictionary_lies_is_refused_as_the_memory_it_asks() {
     assert!(matches!(refusal, Error::Field { .. }), "{}", said(&refusal));
 }
 
-/// Verifies: M12.27, decision 0339. Technique: partition -- a filter's
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: partition -- a filter's
 /// block past the window, in RAR 4 (libarchive's issue #2565) and in RAR 5
 /// (CVE-2026-4111, a loop without progress); a Huffman table whose lengths
 /// are no prefix code. Oracle: specification -- libarchive's
@@ -2623,7 +2709,9 @@ fn a_filter_past_its_window_and_a_table_that_is_no_prefix_code_are_refused_as_su
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: fault-injection -- a writer
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: fault-injection -- a writer
 /// that fails at once and one with no room, for a stored entry and for a
 /// decoded one in a solid stream; a source that fails before and inside
 /// the headers. Oracle: specification -- the module's errors, the
@@ -2704,7 +2792,9 @@ const CHANGED: &[&str] = &[
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: M12.27, decision 0339. Technique: property -- bytes of any
+    /// Verifies: M12.27.
+    ///
+    /// M12.27, decision 0339. Technique: property -- bytes of any
     /// value and length up to 4 kB, after nothing, either signature or an
     /// executable's header. Oracle: invariant -- each is read within the
     /// bounds or refused, never a panic; each case ends; no data is handed
@@ -2724,7 +2814,9 @@ proptest! {
         }
     }
 
-    /// Verifies: M12.27, decision 0339. Technique: property, metamorphic --
+    /// Verifies: M12.27.
+    ///
+    /// M12.27, decision 0339. Technique: property, metamorphic --
     /// an archive cut anywhere, or one to three of its bytes changed.
     /// Oracle: invariant -- read or refused, never a panic; data handed on
     /// whole is its stated size and holds to its stored CRC-32: corruption

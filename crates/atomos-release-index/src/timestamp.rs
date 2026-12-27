@@ -180,7 +180,9 @@ mod tests {
         }
     }
 
-    /// Requirement: REQ-SIGN-95, a pin is the SHA-512 of the note's bytes.
+    /// Verifies: REQ-SIGN-95.
+    ///
+    /// A pin is the SHA-512 of the note's bytes.
     /// Technique: known answer. Oracle: FIPS 180-4's example "abc".
     #[test]
     fn a_note_is_pinned_by_its_sha512() {
@@ -191,7 +193,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a timestamp's text is one form, read back. Technique:
+    /// A timestamp's text is one form, read back. Technique:
     /// example from the format. Oracle: the module's grammar.
     #[test]
     fn a_timestamp_is_written_in_its_form_and_read_back() {
@@ -206,7 +208,7 @@ mod tests {
         assert!(!timestamp.index.names("another index\n\n"));
     }
 
-    /// Requirement: a timestamp is read in its one form alone. Technique:
+    /// A timestamp is read in its one form alone. Technique:
     /// error guessing, one fault per text. Oracle: the refusal names what
     /// the line should be.
     #[test]

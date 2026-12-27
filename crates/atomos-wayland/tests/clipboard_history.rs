@@ -125,7 +125,9 @@ fn told_at(events: &[Event], device: &ObjectId) -> Option<usize> {
     })
 }
 
-/// Verifies: D-20261224-1413-13 (copied text stays after its program is
+/// Verifies: D-20261224-1413-13.
+///
+/// D-20261224-1413-13 (copied text stays after its program is
 /// closed); R22.37. Technique: state-transition. Oracle: specification
 /// (atomos-clipboard-history-v1.xml's `keep` and `kept`).
 ///
@@ -187,7 +189,9 @@ fn a_kept_copy_is_the_clipboard_in_the_step_its_source_goes() {
     kept.world.assert_served();
 }
 
-/// Verifies: D-20261224-1413-13; decision 0303, items 1, 3 and 7 (the
+/// Verifies: D-20261224-1413-13.
+///
+/// D-20261224-1413-13; decision 0303, items 1, 3 and 7 (the
 /// lock empties the clipboard, a secret is never kept). Technique:
 /// partition of every other change of the selection, state-transition.
 /// Oracle: specification (atomos-clipboard-history-v1.xml's `keep`: "Once
@@ -262,7 +266,9 @@ fn a_stand_in_ends_at_every_other_change_of_its_selection() {
     }
 }
 
-/// Verifies: D-20261224-1413-13; decision 0303, item 7. Technique:
+/// Verifies: D-20261224-1413-13.
+///
+/// D-20261224-1413-13; decision 0303, item 7. Technique:
 /// partition. Oracle: specification ("Where that selection is no longer
 /// the one offer was made of, or it is marked sensitive, or it is not the
 /// clipboard, source is told cancelled at once").
@@ -319,7 +325,9 @@ fn a_stand_in_for_a_copy_replaced_or_marked_since_or_selected_is_cancelled_at_on
     kept.world.assert_served();
 }
 
-/// Verifies: D-20261224-1413-13 as the coordinator ruled on 2026-12-27
+/// Verifies: D-20261224-1413-13.
+///
+/// D-20261224-1413-13 as the coordinator ruled on 2026-12-27
 /// (review 1, finding 1): the history stands in for the programs whose
 /// secrets are marked, atomos's own, and not for Chromium, which marks
 /// none (D-20261226-2101's condition unmet). Technique: partition of the

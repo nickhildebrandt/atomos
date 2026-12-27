@@ -1236,6 +1236,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-PIPELINE-7.
     #[test]
     fn the_units_and_the_table_say_the_definition() {
         let job = of(Kind::Advisories);
@@ -1958,6 +1959,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: C-PIPELINE-7.
     #[test]
     fn docs_ci_md_says_the_table_of_the_definition() {
         // Oracle: the definition. docs/ci.md holds the table whole between

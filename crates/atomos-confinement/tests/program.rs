@@ -409,7 +409,9 @@ fn the_calls_left_to_the_kernel_run_under_the_filter() -> Result<(), Failed> {
 /// any seccomp filter sees it.
 const URETPROBE: u32 = 335;
 
-/// Verifies: REQ-BUILD-720 (roadmap M24.72, the floor kernel's calls).
+/// Verifies: REQ-BUILD-720.
+///
+/// REQ-BUILD-720 (roadmap M24.72, the floor kernel's calls).
 /// Technique: boundary -- the first and last number of each range
 /// past the floor's table, and the calls on either side of a range.
 /// Oracle: the floor's table (Linux 6.6's `syscall_64.tbl`, Q-308): a number

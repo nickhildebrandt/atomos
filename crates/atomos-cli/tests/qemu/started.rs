@@ -16,7 +16,9 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::desktop::{DesktopMachine, a_desktop_machine};
 use crate::acceptance::starts;
 
-/// Verifies: M22.32 (desktop-quality ST-5). Technique: state transition --
+/// Verifies: M22.32.
+///
+/// M22.32 (desktop-quality ST-5). Technique: state transition --
 /// an app started and crashed a hundred times; a breaker. Oracle:
 /// specification -- ST-5: after each crash the compositor's descriptors
 /// within two of after the first and its proportional set size within a

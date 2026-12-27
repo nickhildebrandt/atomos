@@ -327,6 +327,8 @@ pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
 
 /// The window's picture and tree compared with the goldens of `topic`, and
 /// no control unnamed.
+///
+/// Verifies: R11.1.
 pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
     pictured(window, topic);
     assert_eq!(

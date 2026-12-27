@@ -230,7 +230,7 @@ fn without_discovery_only_the_page_and_the_preferences_answer() {
     );
 }
 
-/// Requirement: M12.22 and Q13, trimming on save is off by default, an
+/// M12.22 and Q13, trimming on save is off by default, an
 /// `.editorconfig`'s `trim_trailing_whitespace` overrides the preference for
 /// its files, and the page's choice overrides the `.editorconfig`, as every
 /// setting's layers do. Technique: decision table over the three layers

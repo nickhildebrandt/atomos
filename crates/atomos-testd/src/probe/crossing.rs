@@ -334,7 +334,9 @@ mod tests {
     use super::{SENT, acknowledged, answered_for, got_through, listen, reaching, replied, taken};
     use crate::answer::{Answer, value};
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `routes`,
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `routes`,
     /// `no-route`, `echoed` and `not-echoed`. Technique: decision table of
     /// whether it should cross and whether it did, and an asking that failed.
     /// Oracle: docs/boot/testd.md ("What it says") -- a held answer carries
@@ -377,7 +379,9 @@ mod tests {
         }
     }
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `answers-for`
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `answers-for`
     /// and `answers-not-for`. Technique: equivalence partitions of what
     /// answered for the address -- the machine, another, none, an asking
     /// that failed -- each where it should and should not be the machine.

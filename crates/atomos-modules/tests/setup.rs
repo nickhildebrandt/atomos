@@ -38,7 +38,7 @@ acknowledge:
 
 #[test]
 fn an_image_declares_its_machine_and_each_pool_as_its_configuration_says_them() {
-    // Requirement: M8.29, Setup lays disks out as `atomos install` does,
+    // M8.29, Setup lays disks out as `atomos install` does,
     // from what the image declares, which is derived once from the
     // configuration. Technique: example of two pools, the second external.
     // Oracle: the configuration's own fields and its `least_member`, the one
@@ -186,7 +186,7 @@ fn turning(asked: &atomos_hardware::asked::Asked) -> Vec<u64> {
 
 #[test]
 fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
-    // Requirement: ruling (a) of the setupinstall fold, through decision
+    // Ruling (a) of the setupinstall fold, through decision
     // 0099 and measurement 0240 -- what atomos Setup holds a machine to,
     // from the files its image carries alone, is what the build records
     // for the same UKI. Technique: boundary-value over every configuration
@@ -221,7 +221,7 @@ fn setup_holds_every_machine_to_what_its_build_records_whatever_its_uki() {
 
 #[test]
 fn a_network_addressed_by_pppoe_is_declared_a_session_and_no_other() {
-    // Requirement: the settings on the ESP are held to the socket rule,
+    // The settings on the ESP are held to the socket rule,
     // which only the image can say (Q-121), on the machine itself
     // (setupinstall review, finding 1). Technique: example, a machine that
     // dials its uplink and has a network it does not dial. Oracle: the
@@ -240,7 +240,7 @@ fn a_network_addressed_by_pppoe_is_declared_a_session_and_no_other() {
 
 #[test]
 fn a_vault_its_tpm_opens_is_declared_sealed_and_no_other() {
-    // Requirement: decision 0258, only atomos Setup seals a vault to the
+    // Decision 0258, only atomos Setup seals a vault to the
     // machine's TPM -- and until it does (roadmap M8.30), no installation
     // writes such a machine's disks, Setup's no more than the build PC's.
     // Technique: partition of the vault's unlock -- the TPM, none.
@@ -256,7 +256,7 @@ fn a_vault_its_tpm_opens_is_declared_sealed_and_no_other() {
 
 #[test]
 fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() {
-    // Requirement: M8.29, a program of its own in every image, wanted by
+    // M8.29, a program of its own in every image, wanted by
     // `atomos-setup.target`, installing the image onto the disks the
     // settings name. Technique: example, the smallest image. Oracle:
     // systemd.service(5) and systemd.exec(5) -- what each line asks of
@@ -309,7 +309,7 @@ fn every_image_carries_setup_s_install_program_s_service_wanted_by_its_target() 
 
 #[test]
 fn no_unit_of_a_pool_s_and_no_mount_of_its_datasets_starts_in_setup() {
-    // Requirement: M8.29, pools are created at the installed machine's
+    // M8.29, pools are created at the installed machine's
     // first start, never in Setup, whose initialisation pulls in the local
     // filesystems. Technique: example of two pools, every unit a pool
     // brings. Oracle: systemd.unit(5)'s ConditionKernelCommandLine=, `!`

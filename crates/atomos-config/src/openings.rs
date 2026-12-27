@@ -1447,9 +1447,9 @@ mod tests {
         }
     }
 
+    /// Verifies: STD-SEC-53, C-HARDENING-16
     #[test]
     fn every_kind_of_opening_is_walked_and_has_a_limit_of_its_own_kind() {
-        // Verifies: STD-SEC-53
         // Class: C.
         // Every service limited (Q-036).
         // Technique: exhaustive enumeration over the kinds (oracle: the compiler's
@@ -1494,9 +1494,9 @@ mod tests {
     /// The other machine of the project [`walked`]'s kinds are opened for.
     const PEER: &str = "192.0.2.7";
 
+    /// Verifies: REQ-SEC-236
     #[test]
     fn every_kind_of_opening_names_its_service_and_whether_its_callers_prove_who_they_are() {
-        // Verifies: REQ-SEC-236
         // Class: C.
         // Technique: exhaustive enumeration over the kinds and their
         // transports, against a table written from the protocols (oracle:
@@ -1542,9 +1542,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SEC-236
     #[test]
     fn every_kind_of_opening_names_the_one_machine_it_is_for_and_what_flows_between_them() {
-        // Verifies: REQ-SEC-236
         // Class: C.
         // Technique: exhaustive enumeration over the kinds and their
         // transports (oracle: the peers the openings are made for and what
@@ -1577,9 +1577,9 @@ mod tests {
         assert_eq!(peered, 4, "the backup, the failover and the cluster's two");
     }
 
+    /// Verifies: STD-SEC-53
     #[test]
     fn a_count_is_one_at_the_least() {
-        // Verifies: STD-SEC-53
         // Class: C.
         // Technique: boundary values, one
         // and zero (oracle: a limit of no packet is none).
@@ -1587,9 +1587,9 @@ mod tests {
         assert!(std::panic::catch_unwind(|| super::count(0)).is_err());
     }
 
+    /// Verifies: STD-SEC-53
     #[test]
     fn a_limit_is_counted_per_source_and_said_as_nftables_and_a_person_say_it() {
-        // Verifies: STD-SEC-53
         // Class: C.
         // Technique: boundary values of
         // the bucket (oracle: nftables' grammar for `limit rate over`,
@@ -1617,9 +1617,9 @@ mod tests {
         }
     }
 
+    /// Verifies: STD-SEC-53
     #[test]
     fn the_manual_s_table_says_each_limit_by_what_keeps_and_counts_it() {
-        // Verifies: STD-SEC-53
         // Class: C.
         // Each limit documented with its
         // reason (§12). Technique: one row per kind and the echo, and a

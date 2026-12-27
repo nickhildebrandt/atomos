@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn where_it_reads_and_lays_out_is_where_atomos_init_and_its_service_put_them() {
-        // Requirement: M8.29, the program reads the ESP `atomos-init`
+        // M8.29, the program reads the ESP `atomos-init`
         // mounted and lays disks out in the directory its service hands it.
         // Technique: example. Oracle: `atomos-init`'s mount point, the
         // service's `RuntimeDirectory=`, the `setup` module's.
@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_what_the_image_declares_is_refused_before_anything() {
-        // Requirement: a file that does not read installs nothing (§7), and
+        // A file that does not read installs nothing (§7), and
         // an image whose vault its TPM opens is refused before anything
         // else (roadmap M8.30). Technique: partition -- the declaration
         // absent, refused; present and not as written, refused at its line;
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn the_image_the_machine_started_is_installed_onto_the_disk_its_settings_name() {
-        // Requirement: M8.29, Setup installs the image it started -- its UKI
+        // M8.29, Setup installs the image it started -- its UKI
         // beside the settings and the machine's ID on the disk's ESP -- onto
         // the disks the settings on its ESP name, by the installer's one
         // installation. Technique: example, end to end, of a class's device
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn from_the_medium_the_machine_whose_entry_started_it_is_installed_by_its_own_settings() {
-        // Requirement: decision 0133 as amended 2026-12-26 -- the project's
+        // Decision 0133 as amended 2026-12-26 -- the project's
         // medium starts Setup by a machine's entry, and Setup installs that
         // machine onto the disks its settings, beside its UKI on the
         // medium, name; an installed disk's settings are no medium's.
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn setup_holds_the_next_start_while_it_waits_and_lets_it_go_once_its_disks_are_found() {
-        // Requirement: the one-shot entry is spent only once the disks were
+        // The one-shot entry is spent only once the disks were
         // found (setupinstall review, finding 4). Technique: the front
         // end's moments in order on a directory standing for efivarfs --
         // found with no wait, a wait then found, a wait where the variables
@@ -585,7 +585,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_started_again_only_where_its_own_disks_have_a_boot_entry() {
-        // Requirement: the firmware would start the medium again where no
+        // The firmware would start the medium again where no
         // boot entry was written (setupinstall review, finding 2): Setup
         // ends 1, saying why, and succeeds -- its restart following on its
         // mark -- only with an entry written. Technique: partition -- an

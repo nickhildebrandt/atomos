@@ -229,7 +229,7 @@ fn disagreement(parameter: &Parameter, path: &str, row: &Row) -> Option<String> 
     }
 }
 
-/// Requirement: every module page's table of parameters says of each field
+/// Every module page's table of parameters says of each field
 /// it names by its path what docs/schema/fields.md says of its absence
 /// (decision 0100; rules.md D7). Technique: specification-based
 /// conformance, one judgement per class of absence. Oracle: the table of
@@ -272,7 +272,7 @@ fn parameter(line: &str) -> Parameter {
         .expect("the row is read")
 }
 
-/// Requirement: the judgement the conformance test makes of a row is the
+/// The judgement the conformance test makes of a row is the
 /// table's class of absence (decision 0100). Technique: equivalence
 /// partitioning by class, each partition with a row that agrees and one
 /// that does not -- the breaker of each. Oracle: the classes as rules.md D4
@@ -303,7 +303,7 @@ fn a_page_s_row_is_judged_by_the_class_of_its_field_s_absence() {
     assert!(judged("| `f` | s | empty | no | m |", &words));
 }
 
-/// Requirement: a row is held to the table by the path it names, in the
+/// A row is held to the table by the path it names, in the
 /// file it names. Technique: equivalence partitioning of the field cell's
 /// forms -- one path, a list's items, several paths, the project's, a
 /// relative name, words. Oracle: the paths of docs/schema/fields.md as
@@ -346,7 +346,7 @@ fn a_page_s_row_names_its_field_by_its_path() {
     assert_eq!(paths("the project's `target`"), Vec::<String>::new());
 }
 
-/// Requirement: a cell is read whole -- an escaped bar inside it, and the
+/// A cell is read whole -- an escaped bar inside it, and the
 /// last cell of a row that ends without a bar. Technique: boundary values
 /// of the Markdown table's syntax. Oracle: GitHub Flavored Markdown's
 /// tables, where `\|` is a bar in a cell and the closing bar is optional.

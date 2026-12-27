@@ -628,7 +628,7 @@ mod tests {
             probability: 43_180,
             percentile: 97_411,
         });
-        // Requirement: each row says the finding's level and its severity
+        // Each row says the finding's level and its severity
         // on the machine, the rating its sources give beside (decision
         // 0162, Q-479). Technique: an urgent finding on a household's
         // machine, an unfixed one there and on the most exposed. Oracle:
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn a_kev_entry_debian_holds_unimportant_is_a_row_of_why_it_is_not_urgent() {
-        // Requirement: a KEV entry Debian holds unimportant for its build
+        // A KEV entry Debian holds unimportant for its build
         // is still shown, with that reason (the coordinator's ruling of
         // 2026-12-23 on review finding 2). Technique: the entry, and one
         // of another urgency of Debian's. Oracle: the reason written by

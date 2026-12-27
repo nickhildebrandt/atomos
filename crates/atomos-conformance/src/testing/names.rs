@@ -33,7 +33,7 @@ const FEWEST: usize = 3;
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "a test is named as the sentence it proves, in three words at the least",
-    verifies: &["REQ-CI-42"],
+    verifies: &["REQ-CI-42", "C-TRACE-8"],
     // Positive (decision 0279): each test's name is a sentence, matched
     // against the rule's measure of one.
     class: Class::Positive,

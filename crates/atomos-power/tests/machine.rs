@@ -417,6 +417,7 @@ fn policy(number: u32) -> Policy {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: C-LISTING-1.
     #[test]
     fn the_order_a_directory_lists_in_changes_no_machine(
         numbers in proptest::collection::btree_set(0_u32..64, 0..12)
@@ -496,7 +497,7 @@ fn a_platform_profile_the_firmware_chose_stands_for_the_profile_it_fits() {
     }
 }
 
-/// Requirement: every file a row writes lies below one of the paths the
+/// Every file a row writes lies below one of the paths the
 /// unit makes writable ([`atomos_power::machine::WRITABLE`], decision
 /// 0202): the rest of `/sys` stays read-only under
 /// `ProtectKernelTunables=`, and a row written outside them would be

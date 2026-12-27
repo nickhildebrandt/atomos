@@ -2020,7 +2020,7 @@ mod tests {
 
     #[test]
     fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {
-        // Requirement: roadmap M5.244 -- a restart is admitted by the quorum
+        // Roadmap M5.244 -- a restart is admitted by the quorum
         // unless the administrator risks it by its named option. Technique:
         // equivalence partitioning over the word as it was had: risked,
         // kept, another word, none, and not had. Oracle: the reason left.
@@ -2170,7 +2170,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: decision 0097 -- a pass says nothing below half a limit;
+    /// Decision 0097 -- a pass says nothing below half a limit;
     /// at half a limit a warning naming the version, beside what the pass
     /// kept of the ledger and the clocks; an approval a warning naming its
     /// approvers, and the recovery key's at the highest priority as well
@@ -2249,7 +2249,7 @@ mod tests {
         assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
     }
 
-    /// Requirement: decision 0097 -- a block says at the highest priority
+    /// Decision 0097 -- a block says at the highest priority
     /// the version, its signer and the statement an approval names; a
     /// block at an earlier pass is said as one still blocked; what the
     /// pass kept of the ledger comes first, and an approval that does not
@@ -2310,7 +2310,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the program is started in a mode by
+    /// Decision 0067 -- the program is started in a mode by
     /// its words alone, each mode by words no other takes, each word its
     /// starter gives handed to it. Technique: each mode's words, those it
     /// names given as a starter gives them, and each one short. Oracle: the
@@ -2351,7 +2351,7 @@ mod tests {
         assert_eq!(started_by(Starter::Person), "`brake`");
     }
 
-    /// Requirement: decision 0078 -- where whether the version that runs
+    /// Decision 0078 -- where whether the version that runs
     /// is marked good cannot be said, the raise's unit fails, said at an
     /// alert's priority, and the minimum is not raised; marked good or not
     /// counted, it is; on trial -- a try left or none -- or marked bad, it
@@ -2403,7 +2403,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decisions 0078 and 0098 -- a push refused is said by
+    /// Decisions 0078 and 0098 -- a push refused is said by
     /// the message of its cause: its signature, its manifest, the minimum,
     /// an older version, a version that does not suit the machine, or a
     /// push not taken; a fault of the machine's is no refusal. Technique:
@@ -2468,7 +2468,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0078 -- the version that runs is said by the
+    /// Decision 0078 -- the version that runs is said by the
     /// message of why it is not held to the minimum: of no day, below it,
     /// below the last version marked good, or the minimum ahead.
     /// Technique: equivalence partitioning, a cause of each message.
@@ -2508,7 +2508,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the brief raiseunsaid -- a raise of the minimum the
+    /// The brief raiseunsaid -- a raise of the minimum the
     /// clock holds back is said after the raise's pass, and only while it
     /// is outstanding: never with the clock set, never on trial, never once
     /// the minimum is of the version's day, and never where the minimum or
@@ -2586,7 +2586,7 @@ mod tests {
         assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
     }
 
-    /// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+    /// CONTRIBUTING §6, a peer's fault never fails the
     /// instance of its connection. Technique: the kernel's own failures of
     /// a write -- to a connection whose reader hung up, and to a
     /// descriptor opened only to read. Oracle: the report's end decided by

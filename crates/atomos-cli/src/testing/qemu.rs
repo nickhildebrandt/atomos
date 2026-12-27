@@ -1695,7 +1695,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_whose_kernel_found_secure_boot_otherwise_than_its_store_is_refused_at_once() {
-        // Requirement: every machine `atomos test` starts runs under Secure
+        // Every machine `atomos test` starts runs under Secure
         // Boot (decision 0063), held on every boot by what its kernel says
         // it found, not by which firmware a source names (roadmap M20.5).
         // Technique: a breaker -- a store that enforces it, a kernel that
@@ -1735,7 +1735,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every_reading() {
-        // Requirement: every boot of every machine `atomos test` starts
+        // Every boot of every machine `atomos test` starts
         // says it runs under Secure Boot, positively (decision 0063, roadmap
         // M20.5). Technique: the breaker -- a boot that went as far as its
         // daemon's answers with no verdict said, as a kernel told to be
@@ -2086,8 +2086,10 @@ pub(super) mod tests {
         assert_eq!(&typed, b"abc123\rabc123\r");
     }
 
-    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor`
-    /// fails). Technique: partition -- an image that makes the claim and
+    /// Verifies: STD-SEC-38.
+    ///
+    /// A VM test with any refusal of `AppArmor`
+    /// fails. Technique: partition -- an image that makes the claim and
     /// was refused something late, one that does not make it, a run that
     /// left it out by its own list, and a round that did not answer it.
     /// Oracle: testd's own line protocol (docs/boot/testd.md, "Asked on its
@@ -2283,7 +2285,7 @@ pub(super) mod tests {
         drop(running);
     }
 
-    /// Requirement: a wait on a machine whose test daemon was killed or
+    /// A wait on a machine whose test daemon was killed or
     /// failed ends at once, naming systemd's line and the kernel's last kill
     /// for memory before it -- never a wait of its whole patience on a
     /// daemon that answers nothing more (the flagship's breaking run of
@@ -2337,7 +2339,7 @@ pub(super) mod tests {
         assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
     }
 
-    /// Requirement: a reboot the test ordered whose machine never comes back
+    /// A reboot the test ordered whose machine never comes back
     /// -- its order's span never closed -- still ends the wait at its own
     /// bound, saying so: the span excuses the daemon's clean end, never the
     /// wait. Technique: a stand-in machine's serial log of a stop that
@@ -2854,7 +2856,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
-        // Requirement: a round and a disturbance ask a machine under QEMU
+        // A round and a disturbance ask a machine under QEMU
         // through [`Asked`] (M3.175), as they ask a stand-in. Technique:
         // interface test against a stand-in daemon on the machine's line;
         // oracle: what the daemon heard and what its console says.

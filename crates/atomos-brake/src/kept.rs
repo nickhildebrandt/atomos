@@ -254,7 +254,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what the image carries reads back as itself, in the
+    /// What the image carries reads back as itself, in the
     /// order of the kind and then the name whatever order it was made in
     /// (research `platform-services.md` §4.1 item 2: a set). Technique:
     /// example over every kind. Oracle: the module's own grammar.
@@ -282,7 +282,7 @@ mod tests {
         assert_eq!(Kept::read(""), Ok(Kept::default()));
     }
 
-    /// Requirement: a line out of its order, twice, of no kind, without a
+    /// A line out of its order, twice, of no kind, without a
     /// name, with more than a name, a name no entry of its kind can have,
     /// not ended, empty or a `#` line after an entry is refused, naming its
     /// number. Technique: partition over the ways a line is none. Oracle:
@@ -325,7 +325,7 @@ mod tests {
         assert!(Kept::read(&format!("database {longest}a/a\n")).is_err());
     }
 
-    /// Requirement: what a newer version takes away is each entry the
+    /// What a newer version takes away is each entry the
     /// older keeps and the newer does not, and nothing it adds (§4.1 item
     /// 2). Technique: state transition over kept, added and removed.
     /// Oracle: set difference, stated as the expected entries.

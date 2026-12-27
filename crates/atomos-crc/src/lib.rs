@@ -190,7 +190,9 @@ impl Crc16 {
 mod tests {
     use super::{CASTAGNOLI, Crc16, Crc32, IEEE, ITU_T};
 
-    /// Verifies: REQ-FORMAT-251 (the CRC-16's; the CRC-32s' rows are owed).
+    /// Verifies: REQ-FORMAT-251.
+    ///
+    /// REQ-FORMAT-251 (the CRC-16's; the CRC-32s' rows are owed).
     /// Technique: partition, one case per catalogue entry. Oracle: specification --
     /// each catalogue's check value, the CRC of the nine ASCII digits.
     #[test]

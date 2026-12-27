@@ -409,7 +409,7 @@ proptest! {
     fn text_with_no_opening_brace_renders_as_itself(
         text in "[a-zA-Z0-9 .,:;=#%}\\n\\t/_-]{0,200}",
     ) {
-        // Requirement: a file template is the file with its values put in,
+        // A file template is the file with its values put in,
         // nothing else changed (decision 0030: no escaping, the line break a
         // file ends with kept). Technique: property over text holding every
         // character Jinja gives a meaning after a `{`. Oracle: the text.
@@ -421,7 +421,7 @@ proptest! {
         value in prop::collection::vec(any::<char>(), 0..64)
             .prop_map(|characters| characters.into_iter().collect::<String>()),
     ) {
-        // Requirement: decision 0030, nothing escaped -- a value is the
+        // Decision 0030, nothing escaped -- a value is the
         // file's text where it is named. Technique: property over any
         // characters, those of HTML's escapes and Jinja's syntax among
         // them. Oracle: the text around it and the value as given.

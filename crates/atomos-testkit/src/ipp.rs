@@ -1111,7 +1111,9 @@ mod tests {
         u16::from_be_bytes([answer[2], answer[3]])
     }
 
-    /// Verifies: M0.454 (a printer that stops answering is answered by nobody
+    /// Verifies: M0.454.
+    ///
+    /// M0.454 (a printer that stops answering is answered by nobody
     /// at its address while a test asks (M12.72)). Technique: state transition
     /// -- answering, gone. Oracle: tcp(7): a port bound and listened on by
     /// nobody is answered with a reset (`ECONNREFUSED`), and the port kept is

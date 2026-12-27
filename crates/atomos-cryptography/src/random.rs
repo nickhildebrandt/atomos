@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn a_seeded_stream_draws_splitmix64_s_published_sequence() {
-        // Requirement: M3.186, the one seeded generator is SplitMix64.
+        // M3.186, the one seeded generator is SplitMix64.
         // Technique: known-answer test; oracle: the output of Vigna's
         // reference implementation, splitmix64.c, for seed 0.
         let mut stream = Seeded::new(0);
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_draw_up_to_a_bound_is_the_high_word_of_the_draw_times_the_count() {
-        // Requirement: M3.186, the multiply-shift reduction. Technique:
+        // M3.186, the multiply-shift reduction. Technique:
         // known-answer test; oracle: floor(draw * count / 2^64) of the
         // reference sequence, computed apart.
         let mut stream = Seeded::new(0);
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_draw_of_the_unit_interval_is_the_draw_s_53_high_bits() {
-        // Requirement: M3.186, a double of the unit interval. Technique:
+        // M3.186, a double of the unit interval. Technique:
         // known-answer test; oracle: (draw >> 11) / 2^53 of the reference
         // sequence, computed apart.
         let mut stream = Seeded::new(0);
@@ -181,7 +181,7 @@ mod tests {
             seed in proptest::num::u64::ANY,
             most in proptest::num::u64::ANY,
         ) {
-            // Requirement: M3.186, a range never passed. Technique:
+            // M3.186, a range never passed. Technique:
             // property test over every seed and bound; oracle: the bounds.
             let mut stream = Seeded::new(seed);
             prop_assert!(stream.up_to(most) <= most);
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn small_ranges_are_reached_at_both_ends_in_equal_shares() {
-        // Requirement: M3.186, each value an equal share. Technique:
+        // M3.186, each value an equal share. Technique:
         // statistical test of a fixed seed; oracle: the binomial bound,
         // 60,000 draws of six values, each share 10,000 within five
         // standard deviations (sqrt(60,000 * 1/6 * 5/6) = 91).

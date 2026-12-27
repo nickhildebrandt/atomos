@@ -671,7 +671,9 @@ mod tests {
     /// The fields of a whole Git upstream of studied or generated code.
     const READ: &str = "licence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://gitlab.gnome.org/GNOME/gnome-shell\"\nversion = \"48.7\"\n";
 
-    /// Verifies: REQ-CI-634 (CONTRIBUTING §5d rule 47: every crate
+    /// Verifies: REQ-CI-634.
+    ///
+    /// REQ-CI-634 (CONTRIBUTING §5d rule 47: every crate
     /// declares its kind). Technique: partition, one case a kind.
     /// Oracle: specification.
     #[test]
@@ -841,7 +843,9 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-CI-634 (an adopted Git upstream judged by the
+    /// Verifies: REQ-CI-634.
+    ///
+    /// REQ-CI-634 (an adopted Git upstream judged by the
     /// crates.io release nearest below the commit it follows). Technique:
     /// partition, the release named with and without its checksum, and out
     /// of its form. Oracle: specification (CONTRIBUTING §5d rule 47: a lock

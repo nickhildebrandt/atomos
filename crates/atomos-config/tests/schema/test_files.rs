@@ -385,7 +385,7 @@ fn a_project_s_test_of_a_machine_says_its_files_are_the_project_s() {
     assert_eq!(test.files[0].from.value, "tests/readings.csv");
 }
 
-/// Requirement: archreview-r16 R16-5 (review finding 3, "and above") -- a
+/// Archreview-r16 R16-5 (review finding 3, "and above") -- a
 /// test's file is placed nowhere a copy may not land: above systemd's
 /// directories under `/etc`, which no place of the system's own covers, it
 /// decides what systemd finds below. Technique: error guessing. Oracle:

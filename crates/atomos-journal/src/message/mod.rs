@@ -451,7 +451,7 @@ mod tests {
     use super::journal::ENTRIES_LEFT_OUT;
     use super::{PROGRAMS, all, catalogue, page};
 
-    /// Requirement: an identifier and a name name one message (decision
+    /// An identifier and a name name one message (decision
     /// 0256 §2, `sd-id128(3)`); a name is kebab case and every text one
     /// line, as the catalogue's format and a terminal take it. Technique:
     /// every message of every program.

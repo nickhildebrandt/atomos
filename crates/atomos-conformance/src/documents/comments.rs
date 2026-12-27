@@ -437,7 +437,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: every link of a documentation comment to a path of the
+    /// Every link of a documentation comment to a path of the
     /// repository resolves from its file's directory (CONTRIBUTING §8;
     /// roadmap M3.81). Technique: one
     /// breaker per way to break it. Oracle: §8's text, and the line each
@@ -487,7 +487,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a link is told by where it goes -- rustdoc's, external,
+    /// A link is told by where it goes -- rustdoc's, external,
     /// a page rustdoc writes, or a path of the repository. Technique:
     /// equivalence classes, each with its boundaries. Oracle: rustdoc's
     /// book on intra-doc links, and RFC 3986's scheme.

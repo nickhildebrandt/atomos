@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_build_s_file_is_opened_once_never_through_a_link_and_read_as_it_was_verified() {
-        // Requirement: what is written is what was verified (decision
+        // What is written is what was verified (decision
         // 0133's one writer): a build's file opened once, by its own name,
         // never through a link, and read as it was hashed then. Technique:
         // state transition -- opened, replaced at its name, written to --

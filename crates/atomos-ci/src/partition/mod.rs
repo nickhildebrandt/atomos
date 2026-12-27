@@ -857,7 +857,7 @@ mod tests {
         Times::read(&format!("{HEADER}{rows}")).expect("times")
     }
 
-    // Requirement: M0.306, a part is `<index>/<count>`, the index from 1 to
+    // M0.306, a part is `<index>/<count>`, the index from 1 to
     // the count and the count from 1 to MOST_PARTS. Technique: boundary
     // values on both numbers, and malformed words. Oracle: the grammar.
     #[test]
@@ -899,7 +899,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the tree's times are a target, a test and its
+    // M0.306, the tree's times are a target, a test and its
     // seconds to a tenth, each test once. Technique: partition over well-
     // and malformed rows. Oracle: the file's declared columns.
     #[test]
@@ -964,7 +964,7 @@ mod tests {
         ));
     }
 
-    // Requirement: M0.306, a test the file does not hold may be the
+    // M0.306, a test the file does not hold may be the
     // slowest. Technique: partition -- measured, unmeasured of a measured
     // target, of an unmeasured target, measured at nought. Oracle: the
     // rule in Times::weight's documentation.
@@ -977,7 +977,7 @@ mod tests {
         assert_eq!(read.weight("t/q", "none"), 1);
     }
 
-    // Requirement: M0.306, the file is written as it is read. Technique:
+    // M0.306, the file is written as it is read. Technique:
     // round trip. Oracle: reading what was written gives the same times.
     #[test]
     fn the_times_written_read_back_as_they_were() {
@@ -1008,7 +1008,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the longest first, each to the part holding the
+    // M0.306, the longest first, each to the part holding the
     // least. Technique: a worked example with ties. Oracle: the rule, by
     // hand, each step written out below.
     #[test]
@@ -1037,7 +1037,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, no test runs twice. Technique: error guessing,
+    // M0.306, no test runs twice. Technique: error guessing,
     // a listing with a name twice. Oracle: the refusal names it.
     #[test]
     fn a_listing_that_names_a_test_twice_is_refused() {
@@ -1050,7 +1050,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, the check at run time: every test listed in
+    // M0.306, the check at run time: every test listed in
     // exactly one part, no other, in as many parts as asked. Technique:
     // partition over each way a division can fail. Oracle: the check's
     // own words, each list named.
@@ -1103,7 +1103,7 @@ mod tests {
         );
     }
 
-    // Requirement: M0.306, a part answers its own tests and writes the
+    // M0.306, a part answers its own tests and writes the
     // whole division as a line of the run's events. Technique: state, both
     // parts of one listing. Oracle: the division of the worked example
     // above, and its line read back.
@@ -1161,7 +1161,7 @@ mod tests {
         }
     }
 
-    // Requirement: M0.306, a test's time is the median of its last five
+    // M0.306, a test's time is the median of its last five
     // passed runs in the tier, as the effect stage orders its tests.
     // Technique: partition over the results and tiers, the boundary of
     // five runs, an even count. Oracle: the stage's awk, by hand.
@@ -1201,7 +1201,7 @@ mod tests {
         assert_eq!(rounded.weight("t/q", "b"), 123);
     }
 
-    // Requirement: M0.306, a run's tree is its index only where Git says no
+    // M0.306, a run's tree is its index only where Git says no
     // working file differs from it and none is untracked. Technique:
     // partition over `git status --porcelain=v1 -z`'s columns. Oracle:
     // git-status(1), the short format's X and Y.
@@ -1239,7 +1239,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: M0.306, every test is in exactly one part, for any
+        // M0.306, every test is in exactly one part, for any
         // listing and any count. Technique: property over arbitrary lists.
         // Oracle: the partition's definition -- the parts' union is the
         // listing, no two parts share a test, as many parts as asked.
@@ -1254,7 +1254,7 @@ mod tests {
             prop_assert_eq!(checked(&division, &tests, count), Ok(()));
         }
 
-        // Requirement: M0.306, two machines reach one division without
+        // M0.306, two machines reach one division without
         // asking each other, whatever order each listed the tests in.
         // Technique: metamorphic, a permutation of the input. Oracle: the
         // same division.
@@ -1279,7 +1279,7 @@ mod tests {
             );
         }
 
-        // Requirement: M0.306, the parts are balanced by their times.
+        // M0.306, the parts are balanced by their times.
         // Technique: property. Oracle: Graham's bound for the longest-
         // processing-time rule -- no part holds more than the mean of the
         // parts and the longest test.

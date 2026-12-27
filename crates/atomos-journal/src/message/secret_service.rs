@@ -262,7 +262,7 @@ pub const FIELDS: [FieldName; 5] = [PROGRAM, CONNECTION, COLLECTION, LABEL, APP]
 mod tests {
     use super::FIELDS;
 
-    /// Requirement: every field of the provider's entries is its own
+    /// Every field of the provider's entries is its own
     /// (decision 0256 §2), each named once, so that a reader asking for
     /// them by name reads each once. Oracle: the names written out.
     #[test]

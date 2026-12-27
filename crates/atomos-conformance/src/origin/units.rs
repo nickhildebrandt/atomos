@@ -193,7 +193,9 @@ mod tests {
 
     use super::{Error, holding, read};
 
-    /// Verifies: REQ-CI-635 (what of an upstream was not taken, held to its
+    /// Verifies: REQ-CI-635.
+    ///
+    /// REQ-CI-635 (what of an upstream was not taken, held to its
     /// units). Technique: partition, a file and a directory unit of a
     /// crate's src/ and of a project's other directories, and each way a
     /// line leaves its form. Oracle: specification (a unit is a path from
@@ -220,7 +222,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-635 (a unit is a path beneath the upstream's root).
+    /// Verifies: REQ-CI-635.
+    ///
+    /// REQ-CI-635 (a unit is a path beneath the upstream's root).
     /// Technique: partition, each way a path leaves the root or names
     /// nothing in it. Oracle: specification (no `/` before it, no segment
     /// `..`, `.` or empty).

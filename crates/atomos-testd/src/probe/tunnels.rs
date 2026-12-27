@@ -316,7 +316,9 @@ mod tests {
     use crate::answer::{Answer, value};
     use crate::probe::layout::networks;
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `joined-out`.
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `joined-out`.
     /// Technique: equivalence partitions of the reaching -- answered, not
     /// answered, not asked. Oracle: docs/boot/testd.md ("What it says") --
     /// a held answer carries what answered through the tunnel, at the
@@ -343,7 +345,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `joined`.
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `joined`.
     /// Technique: boundary of the latest handshake's time -- 0, none made,
     /// and 1 -- and partitions of what `wg show` printed: a peer with a time,
     /// one without, nothing. Oracle: wg(8) (`latest-handshakes`: a public

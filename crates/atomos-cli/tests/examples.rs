@@ -96,6 +96,7 @@ fn parsed(line: &str) -> Result<String, String> {
     Ok(named.join(" "))
 }
 
+/// Verifies: C-DOCS-2.
 #[test]
 fn every_command_people_see_has_an_example_and_every_example_a_command() {
     let seen = visible_commands();

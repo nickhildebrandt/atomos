@@ -118,7 +118,9 @@ mod tests {
         move |name| (name == TIER_CASES).then(|| count.to_owned())
     }
 
-    /// Verifies: REQ-CI-593 (§5d rules 34 and 51). Technique: partition
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rules 34 and 51. Technique: partition
     /// (the two ways a block is configured, a run that names its tier's
     /// count and one that does not). Oracle: specification -- proptest's
     /// own configuration, the count the tier names or the test's own, and
@@ -142,7 +144,9 @@ mod tests {
         assert!(kept_beside_the_test(&super::configuration()));
     }
 
-    /// Verifies: REQ-CI-593 (§5d rule 34). Technique: error guessing (a
+    /// Verifies: REQ-CI-593.
+    ///
+    /// §5d rule 34. Technique: error guessing (a
     /// count that is no number). Oracle: specification -- a run is never
     /// run with another count than the one it asked for.
     #[test]

@@ -150,6 +150,7 @@ fn two_builds_of_one_configuration_make_two_different_keys() {
     assert_ne!(public(&one), public(&other));
 }
 
+/// Verifies: C-MATERIAL-2.
 #[test]
 fn a_key_that_was_handed_in_comes_back_exactly_as_it_was() {
     // An update is a second image of the same machine. A build that made a new

@@ -65,7 +65,7 @@ fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
 
 #[test]
 fn the_stand_ins_of_the_whole_table_lie_in_a_directory_of_a_bounded_name() {
-    // Requirement: the directory of programs a test hands `--programs` is
+    // The directory of programs a test hands `--programs` is
     // named by what it holds, within the 255 bytes a name may have, however
     // many programs the table grows to. Technique: boundary -- every program
     // of the table at once, its full length; and equivalence -- two sets

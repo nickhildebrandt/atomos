@@ -311,6 +311,7 @@ mod tests {
         assert!(gio::Application::id_is_valid(CLOCKS.word()));
     }
 
+    /// Verifies: R14.1.
     #[test]
     fn every_call_is_a_method_of_the_introspection_and_reads_back_whole() {
         let node = gio::DBusNodeInfo::for_xml(XML)
@@ -397,6 +398,7 @@ mod tests {
         assert!(super::info_of("<node").is_err(), "no XML at all");
     }
 
+    /// Verifies: R14.1.
     #[test]
     fn every_refusal_is_named_in_the_interface_s_own_errors() {
         for refusal in [

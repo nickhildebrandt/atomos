@@ -393,7 +393,9 @@ mod tests {
         assert!(!matches("exact", "exactly"));
     }
 
-    /// Verifies: REQ-CI-46, roadmap M3.82. Technique: partition (each
+    /// Verifies: REQ-CI-46.
+    ///
+    /// REQ-CI-46, roadmap M3.82. Technique: partition (each
     /// pattern; a crate flat, under a flat domain, under a component; a
     /// crate no pattern names; a file of no crate). Oracle: specification
     /// (the places a catalogue, an attribution and the protocols' XML lie

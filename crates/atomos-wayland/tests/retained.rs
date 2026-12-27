@@ -255,7 +255,9 @@ fn what_a_store_held_is_given_back_as_it_goes_and_a_neighbour_s_bytes_are_its_ow
     assert_eq!(world.server.retained.held(&id), 0);
 }
 
-/// Verifies: R22.33, and the diagnostics rule's "a component that fails
+/// Verifies: R22.33.
+///
+/// R22.33, and the diagnostics rule's "a component that fails
 /// silently is a defect" (decision 0122). Technique: state transition --
 /// served, ended past the bound, its ending said, said once. Oracle:
 /// specification (`clients::Dropped::Refused`, `retained::EXHAUSTED`).

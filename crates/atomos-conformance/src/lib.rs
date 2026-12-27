@@ -112,7 +112,7 @@ mod protection_claims;
 mod provision;
 pub mod quarantine;
 mod records;
-mod registry;
+pub mod registry;
 mod rule_ids;
 mod rustdoc;
 mod said_tests;
@@ -149,7 +149,6 @@ pub use change::{
     change_places, check_history, compared_places,
 };
 pub use day::Day;
-pub use registry::{registered, unknown_verified};
 pub use unsafety::exception_crates;
 
 /// The files a commit holds, by their paths from the repository's root,
@@ -790,6 +789,8 @@ pub const RULES: &[Rule] = &[
     formats::versions::RULE,
     rule_ids::RULE,
     blessing::RULE,
+    registry::contract::RULE,
+    trace::RULE,
 ];
 
 // Every rule's id, of both lists, in decision 0279's grammar, and none an
@@ -1096,6 +1097,8 @@ mod tests {
         "C-FORMATS-3",
         "C-RULES-1",
         "C-GOLDEN-1",
+        "C-RULES-2",
+        "C-TRACE-2",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
@@ -1165,7 +1168,7 @@ mod tests {
         assert_eq!(run, RULES.len());
     }
 
-    /// Verifies: REQ-CI-21, REQ-CI-42. Technique: exhaustive, by fault
+    /// Verifies: REQ-CI-21, REQ-CI-42, C-RULES-9. Technique: exhaustive, by fault
     /// injection. Oracle: specification -- each breaker's own expectations,
     /// written from its rule's message. Every rule of the one list finds each
     /// of its breakers as it expects, each finding by its place and its
@@ -1426,8 +1429,10 @@ mod tests {
         ..EVERY_FILE
     };
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
-    /// finding 6). Technique: equivalence partitioning of a touched path --
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4; the review of oneparse,
+    /// finding 6. Technique: equivalence partitioning of a touched path --
     /// a file of the rule's kinds under its places, one of another kind
     /// there, its context, a path elsewhere -- by the rule's reach. Oracle:
     /// the definition of [`Reach`]: a rule of a file's reach judges the
@@ -1474,7 +1479,9 @@ mod tests {
         assert_eq!(said(&EVERY_FILE), [(false, false, false); 4]);
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4. Technique: equivalence
     /// partitioning of what a change touched -- a file the rule judges, its
     /// context, a file elsewhere, a path taken out -- by the rule's reach.
     /// Oracle: the definition of [`Reach`]: a rule of a file's reach reads
@@ -1668,7 +1675,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique:
+    /// Verifies: REQ-CI-42, C-RULES-7.
+    ///
+    /// Roadmap M0.213, step 4, C-RULES-7. Technique:
     /// metamorphic, over every breaker and passer of every rule. Oracle:
     /// [`Reach::File`]'s definition -- a rule declared to judge file by file
     /// finds the same in a tree read whole as in the tree read a file at a
@@ -1752,8 +1761,10 @@ mod tests {
         tree
     }
 
-    /// Verifies: REQ-CI-42 (the oneparse block: one reading of each file
-    /// per run). Technique: state-based, by the test build's count of the
+    /// Verifies: REQ-CI-42.
+    ///
+    /// The oneparse block: one reading of each file
+    /// per run. Technique: state-based, by the test build's count of the
     /// readings. Oracle: invariant -- a run of every rule of the lint and
     /// unsafe sets lexes each file at most once and parses it at most
     /// once, however many rules read it, and reads at least one file.
@@ -1799,6 +1810,7 @@ mod tests {
     };
 
     /// Partition: each class says its letter, as decision 0279 writes it.
+    ///
     /// Verifies: STD-HYG-10
     #[test]
     fn every_class_says_its_letter() {
@@ -1923,7 +1935,9 @@ mod tests {
         // keep the property within the unit tests' time.
         #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
-        /// Verifies: REQ-CI-42 (the oneparse block). Technique:
+        /// Verifies: REQ-CI-42.
+        ///
+        /// The oneparse block. Technique:
         /// metamorphic, over generated Rust. Oracle: invariant -- a rule
         /// finds the same whether the tree was read once for every rule of
         /// the lint and unsafe sets or by the rule alone, and a rule of a
@@ -1948,7 +1962,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: property, over
+        /// Verifies: REQ-CI-42.
+        ///
+        /// REQ-CI-42 (roadmap M0.213). Technique: property, over
         /// paths and places of a small alphabet, so that places begin one
         /// another, repeat, and are empty. Oracle: the definition --
         /// [`Tree::under`] and [`Tree::links_under`] hand every path one of

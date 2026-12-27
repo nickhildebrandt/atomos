@@ -694,7 +694,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: a departure carries its measurement (brief: "a
+    /// A departure carries its measurement (brief: "a
     /// departure without one is unrepresentable"). Technique: construction
     /// -- the reader is the only way to a value. Oracle: the type's
     /// required field.
@@ -721,7 +721,7 @@ mod tests {
         }
     }
 
-    /// Requirement: no recipe names a processor (the owner, 04:01: the
+    /// No recipe names a processor (the owner, 04:01: the
     /// baseline is one value). Technique: equivalence partitioning.
     /// Oracle: the four ways GCC, Clang and rustc choose one.
     #[test]
@@ -744,7 +744,7 @@ mod tests {
         assert!(Setting::try_from(String::new()).is_err());
     }
 
-    /// Requirement: a change removes only the profile's own settings, once,
+    /// A change removes only the profile's own settings, once,
     /// and adds only what the recipe lacks, of its language -- for Go only
     /// a flag of what `go build` makes of the code, never one of the plan's
     /// own, of where modules come from or of what the record keeps.
@@ -826,7 +826,7 @@ mod tests {
         assert_eq!(fit(rust, Language::Rust), Ok(()));
     }
 
-    /// Requirement: a constraint, which needs a citation alone, takes away
+    /// A constraint, which needs a citation alone, takes away
     /// only the common part's settings, never the project's release flags
     /// or a level; a departure that removes the build's optimisation level
     /// puts another in its place; and no setting turns optimisation off --
@@ -912,7 +912,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a recipe's compile line is the profile less what its
+    /// A recipe's compile line is the profile less what its
     /// departures and constraints remove, then what its departures add
     /// (brief). Technique: one example of each change, beside the property
     /// test, which the coverage stage does not run. Oracle: the profile.
@@ -936,7 +936,7 @@ mod tests {
         assert_eq!(applied.len(), PROFILE.compile.len() + PROFILE.link.len());
     }
 
-    /// Requirement: an autotools or a make build is given its project's
+    /// An autotools or a make build is given its project's
     /// release flags before the profile's, and a departure starts from them
     /// (decision 0300, point 10: each project's own release configuration
     /// with atomos's common part on top). Technique: example, with and
@@ -968,7 +968,7 @@ mod tests {
         assert_eq!(released.defaults(Language::Rust, &PROFILE), PROFILE.rust);
     }
 
-    /// Requirement: release flags are flags of the compile, at least one,
+    /// Release flags are flags of the compile, at least one,
     /// and none chooses the processor (decision 0300, point 10; the
     /// baseline is the line's alone). Technique: equivalence partitioning
     /// over the refusals. Oracle: the module's rules.
@@ -1024,7 +1024,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the C profile sends each flag where it acts.
+    /// The C profile sends each flag where it acts.
     /// Technique: specification table. Oracle: GCC's driver: `-Wl,` and
     /// `-pie` are the link's.
     #[test]
@@ -1044,7 +1044,7 @@ mod tests {
         assert_eq!(profile.canonical(), "-O2\n-pie\nlto=fat\n-trimpath");
     }
 
-    /// Requirement: the Rust half is the workspace's own release profile
+    /// The Rust half is the workspace's own release profile
     /// (brief: "Cargo recipes ... use the workspace's release profile").
     /// Technique: a fact of the repository read back. Oracle: the root
     /// `Cargo.toml`'s `[profile.release]` table.

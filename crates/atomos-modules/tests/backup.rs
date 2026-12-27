@@ -656,7 +656,9 @@ fn a_hub_that_pulls_nobody_admits_no_key_and_knows_no_host() {
     }
 }
 
-/// Verifies: M21.33 (research pppoe-experience section 4.2) -- the units a
+/// Verifies: M21.33.
+///
+/// M21.33 (research pppoe-experience section 4.2) -- the units a
 /// machine's vetoes name for its backup are units its image carries, each
 /// with the timer it runs on: on a machine backed up each pool's snapshot,
 /// on its hub each machine's pull; and none where the vault does not open,

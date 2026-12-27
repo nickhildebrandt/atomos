@@ -283,7 +283,7 @@ mod tests {
         assert_eq!(lock.resolve(""), None);
     }
 
-    /// Requirement: a lock is read in the shape Cargo writes it, and what
+    /// A lock is read in the shape Cargo writes it, and what
     /// departs from it is refused, never read past (decision 0159).
     /// Technique: equivalence partitioning, one breaker per refusal of a
     /// line. Oracle: specification -- the lock as Cargo writes it, version
@@ -382,7 +382,7 @@ mod tests {
         assert_eq!(lock.packages.len(), 1);
     }
 
-    /// Requirement: a lock is read only in a form this reads (decisions
+    /// A lock is read only in a form this reads (decisions
     /// 0045 and 0159). Technique: equivalence partitioning over the
     /// form's version -- none, each Cargo writes that this reads, one it
     /// does not, one of another kind -- and a text TOML does not read.
@@ -427,7 +427,7 @@ mod tests {
         }
     }
 
-    /// Requirement: every name and version a reader of the lock gets makes
+    /// Every name and version a reader of the lock gets makes
     /// one folder and one address (decision 0045). Technique: equivalence
     /// partitioning over a package's name and version -- a part of a path,
     /// a separator, a space, a quote, a version's own characters. Oracle:
@@ -477,7 +477,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: a lock is read whole (decision 0159). Technique:
+        /// A lock is read whole (decision 0159). Technique:
         /// property, over any text and over
         /// locks of packages drawn by name and version. Oracle: the reader
         /// never panics, and a lock Cargo's shape writes is read back

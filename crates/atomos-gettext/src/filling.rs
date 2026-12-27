@@ -150,6 +150,7 @@ mod tests {
 
     use super::filled;
 
+    /// Verifies: R9.2.
     #[test]
     fn each_placeholder_takes_its_value() {
         let rows: [(&str, &[&str], &str); 39] = [
@@ -213,6 +214,7 @@ mod tests {
         }
     }
 
+    /// Verifies: R9.2.
     #[test]
     fn a_value_is_never_read_for_placeholders() {
         assert_eq!(filled("%s then %s", &["%s", "x"]), "%s then x");

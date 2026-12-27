@@ -345,7 +345,7 @@ mod tests {
 
     use super::batches;
 
-    /// Requirement: one reading of the person's own group ends however
+    /// One reading of the person's own group ends however
     /// fast the home changes, so that the index's lock, held meanwhile, is
     /// let go -- after as many reads as the feed's service answers with
     /// (decision 0205 point 6). Technique: boundary values -- a group that

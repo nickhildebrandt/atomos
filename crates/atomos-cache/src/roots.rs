@@ -895,6 +895,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-6091.
     #[test]
     fn a_root_is_named_by_its_anchor_and_the_bytes_of_its_file() {
         let root = |path: &str, bytes: &[u8]| Root {
@@ -927,7 +928,7 @@ mod tests {
         };
         assert_ne!(file_name(&one), file_name(&named));
         assert_eq!(file_name(&one).len(), 32);
-        // Verifies: REQ-CI-6091. Technique: known answer. Oracle: FNV-1a
+        // Technique: known answer. Oracle: FNV-1a
         // of 128 bits as the IETF draft draft-eastlake-fnv specifies it,
         // computed apart from the workspace over `named srv`.
         assert_eq!(file_name(&named), "6e631ce44405df79e1466408fe2deaff");

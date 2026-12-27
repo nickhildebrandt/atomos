@@ -294,6 +294,7 @@ mod tests {
         out
     }
 
+    /// Verifies: C-MINIMAL-4.
     #[test]
     fn what_the_tree_holds_is_refused_by_component_codec_and_provenance_alike() {
         let Err(refusal) = held(&project(false), &catalogue(), &installed()) else {
@@ -362,6 +363,7 @@ mod tests {
         assert!(held(&project(false), &catalogue(), &free).is_ok());
     }
 
+    /// Verifies: C-MINIMAL-4.
     #[test]
     fn what_a_step_would_install_is_refused_before_it_runs_with_the_step_that_asks() {
         let catalogue = catalogue();

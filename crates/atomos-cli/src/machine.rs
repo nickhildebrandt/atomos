@@ -1803,7 +1803,7 @@ mod tests {
 
     #[test]
     fn a_configuration_is_bound_by_its_own_sockets_or_a_file_as_build_and_validate_bind_it() {
-        // Requirement: `atomos build` and `atomos validate` bind by one
+        // `atomos build` and `atomos validate` bind by one
         // function (benchgate item 2), each refusal at the file or the line
         // it is about (Q-119). Technique: partition -- nothing to bind, a
         // file that binds, a file the socket rule refuses, a file binding a
@@ -1890,7 +1890,7 @@ mod tests {
 
     #[test]
     fn a_refusal_of_the_settings_rules_names_the_network_bond_or_socket_it_is_about() {
-        // Requirement: a binding the settings' rules refuse is said at the
+        // A binding the settings' rules refuse is said at the
         // line of what the refusal is about. Technique: one example of each
         // refusal. Oracle: the refusal's own fields.
         use atomos_settings::{Error, Named};
@@ -1966,7 +1966,7 @@ mod tests {
 
     #[test]
     fn a_refusal_is_said_at_what_it_names_else_at_the_first_binding_else_at_the_name() {
-        // Requirement: a refusal points at a line of the configuration.
+        // A refusal points at a line of the configuration.
         // Technique: partition of what the name is -- a network, a bond, a
         // socket in a bond, nothing the configuration has, none -- and a
         // configuration that binds nothing. Oracle: the location the
@@ -2002,7 +2002,7 @@ mod tests {
 
     #[test]
     fn a_settings_file_is_told_as_the_shape_of_the_machine_it_binds() {
-        // Requirement: `atomos machine check` says what a file means.
+        // `atomos machine check` says what a file means.
         // Technique: one file with each kind of binding -- a bond, a network
         // untagged on it, one tagged on a socket's own network, one tagged
         // on a socket only sessions use, one untagged on a socket -- and of

@@ -151,6 +151,7 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     }
 }
 
+/// Verifies: C-HARDENING-15.
 #[test]
 fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     // Q-099: `replaces_atomos` lets a copy replace a file atomos writes -- not

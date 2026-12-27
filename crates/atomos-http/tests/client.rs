@@ -1849,7 +1849,7 @@ fn fed_whole(downloading: &mut Downloading, input: &[u8]) {
     }
 }
 
-// Requirement: item 2 of the brief httpsclient -- a reader over a link
+// Item 2 of the brief httpsclient -- a reader over a link
 // that never closes asks for no byte past an answer's end: what is
 // certain to come of the content is known at every step, at least one
 // byte while it has not ended, and none once it has; and the trailer

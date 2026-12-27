@@ -30,7 +30,7 @@ disallowed-methods = [
     # among them. A product's own way to start a program -- the CI's driver, the
     # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
     # exception of §15 and says why in an `expect`, where it is the one (§3).
-    { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)" },
+    { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3) (C-TEST-57, C-TEST-54, C-PROCESS-4)" },
     # §3: everything atomos does, it does inside its own binary. The C library's
     # ways to start a program or to become one -- a shell's `system` and
     # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which
@@ -43,23 +43,23 @@ disallowed-methods = [
     # `exec` of the handover (decision 0009) and the test kit's `fork` stand in
     # atomos-syscall's, each with its `expect`, and the rows are proved to name
     # the C library's functions by a test that refuses each by name there.
-    { path = "libc::system", reason = "starts a program through a shell: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::popen", reason = "starts a program through a shell: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execv", reason = "becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
-    { path = "libc::execve", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execveat", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execvp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execvpe", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execl", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execle", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::execlp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::fexecve", reason = "becomes another program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::posix_spawn", reason = "starts a program: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::posix_spawnp", reason = "starts a program found on PATH: a build depends on no program being installed (§3)", allow-invalid = true },
-    { path = "libc::fork", reason = "makes the process an exec turns into another program: the tests' child of atomos-syscall's raw module alone (§3)", allow-invalid = true },
-    { path = "libc::vfork", reason = "makes the process an exec turns into another program, sharing this one's memory until it does (§3)", allow-invalid = true },
-    { path = "libc::forkpty", reason = "makes the process an exec turns into another program, on a terminal of its own (§3)", allow-invalid = true },
-    { path = "libc::clone", reason = "makes the process an exec turns into another program (§3)", allow-invalid = true },
+    { path = "libc::system", reason = "starts a program through a shell: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::popen", reason = "starts a program through a shell: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execv", reason = "becomes another program: atomos-syscall's handover alone, by its absolute path (§3, decision 0009) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execve", reason = "becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execveat", reason = "becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execvp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execvpe", reason = "becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execl", reason = "becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execle", reason = "becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::execlp", reason = "becomes another program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::fexecve", reason = "becomes another program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::posix_spawn", reason = "starts a program: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::posix_spawnp", reason = "starts a program found on PATH: a build depends on no program being installed (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::fork", reason = "makes the process an exec turns into another program: the tests' child of atomos-syscall's raw module alone (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::vfork", reason = "makes the process an exec turns into another program, sharing this one's memory until it does (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::forkpty", reason = "makes the process an exec turns into another program, on a terminal of its own (§3) (C-PROCESS-4)", allow-invalid = true },
+    { path = "libc::clone", reason = "makes the process an exec turns into another program (§3) (C-PROCESS-4)", allow-invalid = true },
     # atomos-syscall's own: the handover's `execv` (decision 0009), atomos-init's
     # last act, which becomes the real init by its absolute path; and
     # `pidfd_spawn`, the one primitive that starts a program of the image's own
@@ -74,8 +74,8 @@ disallowed-methods = [
     # machine under test and never installed, starts systemd's client for its
     # units and its fork bomb's processes, each this program again (roadmap
     # M4.222, decision 0263).
-    { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
-    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263)", allow-invalid = true },
+    { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009) (C-PROCESS-4)", allow-invalid = true },
+    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's and the greeter's tests as their units start them, the tests of the testkit's watched wait, and the hardware harness's storm, never installed (§3, decisions 0139 and 0263) (C-CONFINEMENT-1)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
@@ -83,18 +83,18 @@ disallowed-methods = [
     # path takes atomos_testkit::shallow::directory. tempfile's own way to the
     # system's temporary directory is refused alike, in the crates that have
     # tempfile, but in the shallow directory's module, which takes it.
-    { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
-    { path = "tempfile::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)", allow-invalid = true },
+    { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31) (C-TESTCODE-7)" },
+    { path = "tempfile::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31) (C-TESTCODE-7)", allow-invalid = true },
     # A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
     # which lets it go by name the moment it is dropped: a close lets it go only
     # with the last copy of its descriptor, which a program another thread
     # starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
     # 0123).
-    { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
-    { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)" },
+    { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)" },
+    { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)" },
+    { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)" },
+    { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42) (C-LOCKS-1)" },
+    { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42) (C-LOCKS-1)" },
     # A file's content is replaced through
     # atomos_syscall_process::replacement::replace, the one way: written unnamed
     # in its directory, given the mode and owner its caller states, synced --
@@ -106,62 +106,62 @@ disallowed-methods = [
     # either, and tempfile's persist syncs neither. The one call of renameat2
     # is atomos-syscall-process's, beneath atomos-syscall, which the CI's driver
     # links too (decision 0200).
-    { path = "std::fs::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)" },
-    { path = "libc::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "libc::renameat", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "libc::renameat2", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's", allow-invalid = true },
-    { path = "tempfile::NamedTempFile::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
-    { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "std::fs::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)" },
+    { path = "libc::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "libc::renameat", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "libc::renameat2", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52) (C-REPLACEMENT-1, C-REPLACEMENT-2)", allow-invalid = true },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed
     # to a child -- so that nothing prints around atomos-output. The print
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
-    { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
-    { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (C-OUTPUT-1)" },
+    { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect (C-OUTPUT-1)" },
     # §5d rule 27, decision 0256 as amended 2026-12-25: a program says a
     # journal entry as an instance of a message of the journal's catalogue,
     # atomos_journal::say or a Journal's say. The free text of a program not
     # yet converted, an Entry::unidentified, is a debt of
     # ci/journal-unidentified.tsv, which only shrinks: atomos-journal's tests of
     # it and the listed programs' one say each.
-    { path = "atomos_journal::entry::Entry::unidentified", reason = "a journal entry is an instance of a message of the journal's catalogue (CONTRIBUTING.md §5d rule 27, decision 0256): free text is a debt of ci/journal-unidentified.tsv, which only shrinks", allow-invalid = true },
+    { path = "atomos_journal::entry::Entry::unidentified", reason = "a journal entry is an instance of a message of the journal's catalogue (CONTRIBUTING.md §5d rule 27, decision 0256): free text is a debt of ci/journal-unidentified.tsv, which only shrinks (C-HELPERS-2)", allow-invalid = true },
     # §5d rule 38: a socket given a timeout is read through
     # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
     # never by hand. The one module and the sockets it cannot take say why
     # in an expect.
-    { path = "std::net::TcpStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::net::TcpStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::net::UdpSocket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::net::UdpSocket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::os::unix::net::UnixStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::os::unix::net::UnixStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::os::unix::net::UnixDatagram::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
-    { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "std::net::TcpStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::net::TcpStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::net::UdpSocket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::net::UdpSocket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::os::unix::net::UnixStream::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::os::unix::net::UnixStream::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::os::unix::net::UnixDatagram::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)" },
+    { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)", allow-invalid = true },
+    { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)", allow-invalid = true },
+    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)", allow-invalid = true },
+    { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)", allow-invalid = true },
+    { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-1)", allow-invalid = true },
     # And every policy is in the register, `atomos_http_agent::policy::ALL`: a policy
     # derived from one is a test's harness -- a server on the loopback, a
     # bound a loaded machine needs -- or the register's own, and so is a
     # client connecting every host to one address.
-    { path = "atomos_http_agent::policy::Policy::plain", reason = "a policy over plain HTTP is the register's own or a test's server's: atomos_http_agent::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_http_agent::policy::Policy::within", reason = "a policy's deadline is the register's, raised by a test's harness alone: atomos_http_agent::policy::ALL (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_https::Client::connecting_to", reason = "every host connected to one address is a test's simulated device, or a page the test daemon's prober reads beside curl at the machine's address curl is handed (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_http_agent::policy::Policy::plain", reason = "a policy over plain HTTP is the register's own or a test's server's: atomos_http_agent::policy::ALL (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)", allow-invalid = true },
+    { path = "atomos_http_agent::policy::Policy::within", reason = "a policy's deadline is the register's, raised by a test's harness alone: atomos_http_agent::policy::ALL (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)", allow-invalid = true },
+    { path = "atomos_https::Client::connecting_to", reason = "every host connected to one address is a test's simulated device, or a page the test daemon's prober reads beside curl at the machine's address curl is handed (CONTRIBUTING.md §5d rule 38) (C-SOCKETS-2)", allow-invalid = true },
     # And every request is written, and every answer read, by the one HTTPS
     # client: its driver, atomos-http-agent, drives atomos-http's client
     # machine, and no other crate makes one (decision 0405).
-    { path = "atomos_http::client::Idle::new", reason = "an HTTP/1.1 client's machine is driven by atomos-http-agent alone, the one client's driver (decision 0405); atomos-http's own tests and fuzz target exercise it", allow-invalid = true },
+    { path = "atomos_http::client::Idle::new", reason = "an HTTP/1.1 client's machine is driven by atomos-http-agent alone, the one client's driver (decision 0405); atomos-http's own tests and fuzz target exercise it (C-SOCKETS-2, C-RUNTIME-2)", allow-invalid = true },
     # Decision 0319: a name atomos coins is fixed as the program is compiled,
     # a name it relays is the one read off the wire, and the types say which
     # is which. An error's name is made from a text by atomos-dbus alone, as
     # it reads a message, and by the bus's controller, which reads the name the
     # launcher relays off its own wire.
-    { path = "atomos_dbus::names::ErrorName::read", reason = "an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, the launcher's relayed one on the bus's controller, and a policy file's error rule, as the bus's policy compiler reads it and hands it on; a name atomos coins is a ReverseDomainName (decision 0319)", allow-invalid = true },
+    { path = "atomos_dbus::names::ErrorName::read", reason = "an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, the launcher's relayed one on the bus's controller, and a policy file's error rule, as the bus's policy compiler reads it and hands it on; a name atomos coins is a ReverseDomainName (decision 0319) (C-OWNERS-1)", allow-invalid = true },
     # The desktop's rulebook, R23.15 (decision 0209): what a person's work
     # holds off is held by the kit's one inhibitor, which lets go on drop.
     { path = "gtk4::prelude::GtkApplicationExt::inhibit", reason = "an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)", allow-invalid = true },
@@ -171,10 +171,10 @@ disallowed-methods = [
     # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
     # as long as the row stands; a pause that is a test's subject, or a backoff
     # no event can end, by its file named in its row of ci/owners.tsv.
-    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
-    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
-    { path = "gstreamer::init", reason = "GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386)", allow-invalid = true },
+    { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)" },
+    { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)", allow-invalid = true },
+    { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44 (C-WAITS-5)" },
+    { path = "gstreamer::init", reason = "GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386) (R12.4)", allow-invalid = true },
     # §13: a SHA-256 is made by the constructor of what it is of -- one value's
     # content, a named standard, a name another program shares, or the framing
     # -- in atomos_cryptography::digest alone (decision 0159, Left), so that
@@ -186,27 +186,27 @@ disallowed-methods = [
     # kernel's SHA-256 (AF_ALG) is the programs' that link the C library alone:
     # PID 1's machine identity and the hardware harness's firmware (decisions
     # 0039, 0263).
-    { path = "atomos_openssl::sha::sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
-    { path = "atomos_openssl::hash::MessageDigest::sha256", reason = "a signature takes its digest by the standard's name for it, atomos_cryptography::policy::Digest (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
-    { path = "atomos_openssl::hash::hash", reason = "a digest is one of atomos_cryptography::digest's named digests; OpenSSL's digest by its name is dpkg's MD5 and CHAP's alone, which have no other (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
-    { path = "atomos_syscall::net::alg::sha256", reason = "the kernel's SHA-256 is a program's that links the C library alone, PID 1 and the hardware harness (decisions 0039, 0263); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13)", allow-invalid = true },
-    { path = "atomos_cryptography::digest::Pinned::of", reason = "a signed statement's pin is made where the statement names its value, the release timestamp alone: what atomos signs rests on SHA-512 (REQ-SIGN-95), and a value is pinned by it nowhere else (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    { path = "atomos_openssl::sha::sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159) (C-DIGEST-1)", allow-invalid = true },
+    { path = "atomos_openssl::hash::MessageDigest::sha256", reason = "a signature takes its digest by the standard's name for it, atomos_cryptography::policy::Digest (CONTRIBUTING.md §13, decision 0159) (C-DIGEST-1)", allow-invalid = true },
+    { path = "atomos_openssl::hash::hash", reason = "a digest is one of atomos_cryptography::digest's named digests; OpenSSL's digest by its name is dpkg's MD5 and CHAP's alone, which have no other (CONTRIBUTING.md §13, decision 0159) (C-DIGEST-1)", allow-invalid = true },
+    { path = "atomos_syscall::net::alg::sha256", reason = "the kernel's SHA-256 is a program's that links the C library alone, PID 1 and the hardware harness (decisions 0039, 0263); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13) (C-DIGEST-1)", allow-invalid = true },
+    { path = "atomos_cryptography::digest::Pinned::of", reason = "a signed statement's pin is made where the statement names its value, the release timestamp alone: what atomos signs rests on SHA-512 (REQ-SIGN-95), and a value is pinned by it nowhere else (CONTRIBUTING.md §13, decision 0159) (C-DIGEST-1)", allow-invalid = true },
     # A file or a link in a directory systemd reads units or presets from, or
     # runs generators or programs from, is something systemd starts: the
     # module kit's tree refuses it to every writer but one, which takes the
     # grant the unit builder holds and notes what it placed in the tree's
     # record of units; a step from the cache puts the builder's back into
     # that record (archreview-r16 R16-5).
-    { path = "atomos_modulekit::rootfs::UnitGrant::issue", reason = "the grant to write in systemd's directories is the unit builder's, and the cache's for what the builder placed: every unit, drop-in and link of an image is the builder's typed record with the baseline (§12, archreview-r16 R16-5)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::UnitGrant::issue", reason = "the grant to write in systemd's directories is the unit builder's, and the cache's for what the builder placed: every unit, drop-in and link of an image is the builder's typed record with the baseline (§12, archreview-r16 R16-5) (C-SANDBOX-1)", allow-invalid = true },
     # The tree's doors that put in what they are given and ask nothing of it --
     # what the sandbox left, a tree put back as it was, a package's own tree --
     # are open to systemd's directories, as the package manager is: no module
     # calls one, so that a unit reaches an image through the unit builder or a
     # package alone (archreview-r16 R16-5, its review's finding 2).
-    { path = "atomos_modulekit::rootfs::Rootfs::undergo", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
-    { path = "atomos_modulekit::rootfs::Rootfs::restore", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
-    { path = "atomos_modulekit::rootfs::Rootfs::seeded", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
-    { path = "atomos_modulekit::rootfs::Rootfs::payload", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::undergo", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::restore", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::seeded", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::rootfs::Rootfs::payload", reason = "the tree's doors that ask nothing of what they put in -- systemd's directories open to them -- are the package manager's, the sandbox's and the cache's: a module writes through the checked writers, and a unit only through the unit builder's grant (§12, archreview-r16 R16-5) (C-SANDBOX-1)", allow-invalid = true },
     # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
     # program must not trust -- a photo from a web page, a message, a USB
     # stick, the picture a person chose -- is decoded in the confined decode
@@ -315,7 +315,7 @@ disallowed-methods = [
     # A port drawn at random is no port of the test's own: another test of the
     # binary may draw it, a program it starts bind it. It is drawn for a server
     # proven to hold it, or for code that binds by number and is asked again.
-    { path = "atomos_testkit::listening::candidate", reason = "a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)", allow-invalid = true },
+    { path = "atomos_testkit::listening::candidate", reason = "a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37) (C-TESTCODE-16)", allow-invalid = true },
     # Who runs a program in the build sandbox (§3, §15.5, §15.11, §15.18): the
     # dpkg step is the package module's, a package atomos built is installed by
     # the module that built it, each recipe of the facility's closed list is
@@ -324,13 +324,13 @@ disallowed-methods = [
     # The doors into the sandbox are atomos-modulekit's own (pub(crate)); these
     # are the one way through each, held to their files here; a module's code
     # lifts each on the one statement that calls it.
-    { path = "atomos_modulekit::packages::Installation::installed", reason = "runs dpkg and the maintainer scripts in the image: the package module's dpkg step alone (§15.5)", allow-invalid = true },
-    { path = "atomos_modules::apt::install_local", reason = "installs a package atomos built, its maintainer scripts run by dpkg: the module that built it alone (§15.5)", allow-invalid = true },
-    { path = "atomos_modulekit::recipes::OpenZfs::build", reason = "builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)", allow-invalid = true },
-    { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
-    { path = "atomos_modulekit::recipes::ImagePrograms::run", reason = "runs the image programs' recipe in the build facility: the engine's build of them alone (§15.11)", allow-invalid = true },
-    { path = "atomos_modulekit::recipes::Question::asked", reason = "runs the facility's question in an environment: the image programs' build alone (§15.11)", allow-invalid = true },
-    { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
+    { path = "atomos_modulekit::packages::Installation::installed", reason = "runs dpkg and the maintainer scripts in the image: the package module's dpkg step alone (§15.5) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modules::apt::install_local", reason = "installs a package atomos built, its maintainer scripts run by dpkg: the module that built it alone (§15.5) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::OpenZfs::build", reason = "builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::ImagePrograms::run", reason = "runs the image programs' recipe in the build facility: the engine's build of them alone (§15.11) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::Question::asked", reason = "runs the facility's question in an environment: the image programs' build alone (§15.11) (C-SANDBOX-1)", allow-invalid = true },
+    { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18) (C-SANDBOX-1)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -366,7 +366,7 @@ disallowed-types = [
     # §13: OpenSSL's SHA-256 state is atomos_cryptography::digest's alone,
     # which makes a digest only by the constructor of what it is of (decision
     # 0159, Left).
-    { path = "atomos_openssl::sha::Sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
+    { path = "atomos_openssl::sha::Sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159) (C-DIGEST-1)", allow-invalid = true },
 ]
 
 disallowed-macros = [
@@ -377,8 +377,8 @@ disallowed-macros = [
     # path, however it is imported. atomos-output's own tests log one as a
     # library's macro hands it to tracing, an event at its level, and lift
     # nothing.
-    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
-    { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
+    { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (C-WARNINGS-1)" },
+    { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a) (C-WARNINGS-1)", allow-invalid = true },
     # AFL's loop as its crate's macros write it is refused as its function is,
     # by the macro's path: a lint of a call inside another crate's macro is
     # not reported, so the function's row alone would let a target written
@@ -393,7 +393,7 @@ disallowed-macros = [
     # dispatch at the clean-up after clients gone (atomos_wayland::clients::
     # account; block panelbudget): wayland-server's delegation, which does
     # neither, is refused by its resolved path.
-    { path = "wayland_server::delegate_dispatch", reason = "an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account)", allow-invalid = true },
-    { path = "wayland_server::delegate_global_dispatch", reason = "a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account)", allow-invalid = true },
+    { path = "wayland_server::delegate_dispatch", reason = "an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account) (C-DISPATCH-1)", allow-invalid = true },
+    { path = "wayland_server::delegate_global_dispatch", reason = "a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account) (C-DISPATCH-1)", allow-invalid = true },
 ]
 # END ci/owners.tsv

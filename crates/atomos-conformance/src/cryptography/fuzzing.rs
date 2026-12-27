@@ -348,7 +348,9 @@ mod tests {
 
     use crate::Tree;
 
-    /// Verifies: C-CRYPTO-3 never passes emptily on atomos's own workspace.
+    /// Verifies: C-CRYPTO-3.
+    ///
+    /// C-CRYPTO-3 never passes emptily on atomos's own workspace.
     /// Technique: a test of the repository itself. Oracle: the brief of
     /// fuzzbehindlayers' fix, 2026-12-27 -- `atomos-cryptography` fences
     /// `harness`, and no build root of the workspace turns it on.
@@ -385,7 +387,9 @@ mod tests {
         assert!(judged.is_empty(), "{judged:?}");
     }
 
-    /// Verifies: C-CRYPTO-3 fails closed on what it cannot read. Technique:
+    /// Verifies: C-CRYPTO-3.
+    ///
+    /// C-CRYPTO-3 fails closed on what it cannot read. Technique:
     /// fault injection, one file a case: a manifest that is no TOML, and a
     /// resolution that is no UTF-8 beside a crate that fences a feature.
     /// Oracle: the rule's definition (fail closed).

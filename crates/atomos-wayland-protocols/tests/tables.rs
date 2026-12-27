@@ -160,7 +160,9 @@ fn sources() -> Vec<Source> {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// Verifies: M22.74 (the tables are the XML's). Technique: exhaustive over
+/// Verifies: M22.74.
+///
+/// The tables are the XML's. Technique: exhaustive over
 /// the pinned protocols. Oracle: the reader's model of each pinned XML,
 /// capped and chosen as its pin says, through `tables::expected`.
 #[test]
@@ -215,8 +217,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     assert_eq!((sources.len(), interfaces, messages), (23, 78, 391));
 }
 
-/// Verifies: M22.74 (the enumerations arguments are typed by are the
-/// XML's). Technique: exhaustive over the side files of the pinned
+/// Verifies: M22.74.
+///
+/// The enumerations arguments are typed by are the
+/// XML's. Technique: exhaustive over the side files of the pinned
 /// protocols. Oracle: the reader's model of each pinned XML, through
 /// `attribution::expected`.
 #[test]

@@ -17,7 +17,7 @@ fn named(manufacturer: &str, product: &str) -> Quirks {
     quirks::of(0x03f0, 0x0001, manufacturer, product)
 }
 
-// Requirement: SC-23 -- every row is found for its device. Technique:
+// SC-23 -- every row is found for its device. Technique:
 // specification, one case a row; oracle: ipp-usb's files.
 #[test]
 fn every_row_is_found_for_the_device_it_names() {
@@ -49,7 +49,7 @@ fn every_row_is_found_for_the_device_it_names() {
     }
 }
 
-// Requirement: a device no row names gets the default -- ipp-usb's `[*]`,
+// A device no row names gets the default -- ipp-usb's `[*]`,
 // the `Connection` header taken out. Technique: partition; the owner's
 // LiDE 400 among them.
 #[test]
@@ -66,7 +66,7 @@ fn a_device_no_row_names_gets_the_default() {
     assert_eq!(named("hp", "laserjet m406"), DEFAULT);
 }
 
-// Requirement: a device is named as ipp-usb names it. Technique:
+// A device is named as ipp-usb names it. Technique:
 // equivalence partitions of the manufacturer's writing; oracle:
 // ipp-usb's makemodel.go.
 #[test]
@@ -98,7 +98,7 @@ fn a_device_is_named_as_ipp_usb_names_it() {
     assert!(!quirks::of(0x03f0, 1, "HP Inc.", "HP Laser 107a").served);
 }
 
-// Requirement: a row of ids comes before a row of a name. Technique:
+// A row of ids comes before a row of a name. Technique:
 // combinatorial -- a device both rows name.
 #[test]
 fn a_row_of_ids_wins_over_a_row_of_a_name() {

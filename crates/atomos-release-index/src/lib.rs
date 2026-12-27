@@ -117,7 +117,7 @@ mod tests {
 
     use super::{WORD, Word, digest, seconds};
 
-    /// Requirement: a word parts a line at its spaces alone. Technique:
+    /// A word parts a line at its spaces alone. Technique:
     /// boundary value analysis at its length and its bytes. Oracle: the
     /// rule of [`Word`].
     #[test]
@@ -147,7 +147,7 @@ mod tests {
         assert_eq!(Word::new("base").expect("a word").to_string(), "base");
     }
 
-    /// Requirement: a digest has one written form. Technique: error
+    /// A digest has one written form. Technique: error
     /// guessing. Oracle: lower-case hexadecimal of its length.
     #[test]
     fn a_digest_is_read_in_lower_case_hexadecimal_of_its_length_alone() {
@@ -157,7 +157,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a moment is written in seconds since 1970. Technique:
+    /// A moment is written in seconds since 1970. Technique:
     /// boundary value analysis at 1970. Oracle: the definition.
     #[test]
     fn a_moment_is_its_seconds_since_1970_and_none_before() {

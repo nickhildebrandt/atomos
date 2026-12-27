@@ -1023,7 +1023,7 @@ mod tests {
         assert_eq!(verdict.words, "1 runs before, too few to judge by");
     }
 
-    /// Verifies: REQ-CI-780. Technique: boundary value analysis at twice
+    /// Verifies: REQ-CI-780, C-TEST-72. Technique: boundary value analysis at twice
     /// the level -- just under it, at it, just over it -- and state
     /// transition over two runs of one tree: the first run more than twice
     /// its level is said, the second fails; a run of another tree, or of no
@@ -1381,7 +1381,7 @@ mod tests {
     /// it failed. Oracle: specification -- decision 0358.
     #[test]
     fn a_test_judged_slower_is_said_with_the_phase_that_grew_the_most() {
-        // Requirement: roadmap M0.268, the judge names beside a test it
+        // Roadmap M0.268, the judge names beside a test it
         // calls slow the phase that grew. Technique: metamorphic -- one run
         // of a test whose phases held their levels, the next with one phase
         // made slower: that phase is named, whichever phase is longest.
@@ -1698,7 +1698,7 @@ mod tests {
         );
     }
 
-    // Requirement: a stage's time is judged on what its jobs spent of the
+    // A stage's time is judged on what its jobs spent of the
     // processor, never on the clock, which a loaded machine stretches
     // (CONTRIBUTING §5d rule 45; decision 0279 section 4, the cpu gate on
     // the judge's moving level). Technique: metamorphic -- the same runs'
@@ -1707,6 +1707,7 @@ mod tests {
     // by load changes no verdict on the processor. And partition: a row of
     // the clock's alone is no run of the processor's. Oracle: the judge's
     // rule, as the module states it.
+    /// Verifies: C-PIPELINE-9.
     #[test]
     fn a_time_is_judged_on_the_processor_and_a_loaded_clock_changes_nothing() {
         let measured = |when: u64, wall: f64, processor: f64| super::Row {
@@ -2336,7 +2337,7 @@ mod tests {
             prop_assert_ne!(verdict.verdict, SLOW_AGAIN);
         }
 
-        // Requirement: a stage whose work is counted is held to what its
+        // A stage whose work is counted is held to what its
         // runs took for that much work (roadmap M0.440): at its level for
         // its work, or quicker, never slow; more than twice it and more
         // than a second above, on a tree slow before, failed. Technique:

@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn a_restart_the_quorum_allows_is_admitted_and_said() {
-        // Requirement: roadmap M5.244 -- a member restarts only while the
+        // Roadmap M5.244 -- a member restarts only while the
         // other voters keep the quorum without it, holding the turn.
         // Technique: the admission over a stand-in member that reaches both
         // others. Oracle: the exit, which starts the unit that restarts,
@@ -630,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_restart_the_quorum_does_not_allow_is_held_the_turn_given_back_and_what_to_do_said() {
-        // Requirement: roadmap M5.244 -- it waits one start of k3s, then
+        // Roadmap M5.244 -- it waits one start of k3s, then
         // refuses with the counts and what to do, the turn given back.
         // Technique: a member gone for good, on a clock the pauses move.
         // Oracle: the exit, which starts nothing, the bound, what it said,
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn a_version_pushed_again_after_a_restart_held_is_unasked_until_its_admission_asks_again() {
-        // Requirement: roadmap M5.244 -- `atomos publish` refuses a restart
+        // Roadmap M5.244 -- `atomos publish` refuses a restart
         // held, and a version pushed again is taken at its next ask; what
         // the admission said before is no word on the push after it.
         // Technique: state transition over the reason's and the standing's
@@ -777,7 +777,7 @@ mod tests {
 
     #[test]
     fn a_member_started_again_says_its_quorum_whole_or_short() {
-        // Requirement: roadmap M5.244 -- once back, the turn is given back
+        // Roadmap M5.244 -- once back, the turn is given back
         // where the quorum is whole; `atomos publish` reads which. Oracle:
         // what it said, and the transaction.
         let (_directory, machine) = machine(&[]);
@@ -913,7 +913,7 @@ mod tests {
 
     #[test]
     fn a_trial_s_start_again_into_the_version_before_is_admitted_as_any_restart() {
-        // Requirement: decision 0148, amended 2026-12-26 -- the start again
+        // Decision 0148, amended 2026-12-26 -- the start again
         // a trial decides on the machine alone takes no second voter either.
         // Technique: equivalence partitioning over the quorum -- kept, short
         // -- with the trial's reason alone. Oracle: the exit, which starts
@@ -938,7 +938,7 @@ mod tests {
 
     #[test]
     fn a_server_back_puts_the_turn_it_holds_again_and_a_renewal_missed_is_said() {
-        // Requirement: decision 0148, amended 2026-12-26 -- the turn a
+        // Decision 0148, amended 2026-12-26 -- the turn a
         // server restarted on is put again under a lease of its own once its
         // etcd answers. Technique: equivalence partitioning over the turn --
         // this server's, another's -- and no client. Oracle: the

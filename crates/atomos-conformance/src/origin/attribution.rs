@@ -291,7 +291,9 @@ mod tests {
     /// A document of the template: its head, prose, and its file list.
     const WHOLE: &str = "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| rustix | crates.io | 1.1.6 | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |\n\nProse, and a second table:\n\n| A |\n| --- |\n| b |\n\n## Files\n\n- `rustix:src/io/read_write.rs` -> `src/io.rs`\n- `rustix:src/fs/at.rs` -> `src/fs.rs` -- the at-calls alone,\n  of a remark that wraps\n- own -> `src/lib.rs`\n\n## Not taken\n\n- `rustix:src/mm/` -- nothing of atomos maps\n  memory through it\n- `rustix:src/pipe.rs` -- no pipe is made\n\n## Licence\n\n- not a line of the list\n";
 
-    /// Verifies: REQ-CI-635 (the ATTRIBUTION template, CONTRIBUTING §5d
+    /// Verifies: REQ-CI-635.
+    ///
+    /// REQ-CI-635 (the ATTRIBUTION template, CONTRIBUTING §5d
     /// rule 47). Technique: partition, a whole document. Oracle:
     /// specification (the template).
     #[test]

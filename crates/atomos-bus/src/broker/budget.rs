@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(limits, Limits::system());
     }
 
-    /// Requirement: a session bus holds more rules and connections, takes
+    /// A session bus holds more rules and connections, takes
     /// the spec's longest message, and is alike in the rest (decision 0240,
     /// amended 2026-12-26). Technique: partition, by bus. Oracle: the
     /// derivations above and the spec's 128 MiB.

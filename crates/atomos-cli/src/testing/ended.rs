@@ -71,7 +71,7 @@ pub(super) fn daemon_ended(said: &str, ordered: &[(usize, Option<usize>)]) -> Op
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: an ordered stop of the daemon -- a reboot the test asked
+    /// An ordered stop of the daemon -- a reboot the test asked
     /// for -- ends no wait, and every way the daemon truly ends ends one at
     /// once, before a reboot and after it: a failure systemd says, and a
     /// clean end by a SIGTERM no order sent, before its boot's summary

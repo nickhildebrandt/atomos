@@ -178,7 +178,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-635 (a kept file is a path from the upstream's
+    /// Verifies: REQ-CI-635.
+    ///
+    /// REQ-CI-635 (a kept file is a path from the upstream's
     /// root). Technique: partition, each way a path leaves the root or
     /// names no file in it. Oracle: specification (no `/` before it, no
     /// segment `..`, `.` or empty).
@@ -222,7 +224,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-634 (the files adopted code follows are recorded
+    /// Verifies: REQ-CI-634.
+    ///
+    /// REQ-CI-634 (the files adopted code follows are recorded
     /// beneath their upstream's root, or in the repository beside a crate's
     /// release, decision 0348). Technique: partition -- one `../` and two,
     /// a directory of one segment and of two. Oracle: specification (`../`
@@ -240,7 +244,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-635 (a release that changes a file the code follows
+    /// Verifies: REQ-CI-635.
+    ///
+    /// REQ-CI-635 (a release that changes a file the code follows
     /// is read before it is followed). Technique: partition, a kept file
     /// as kept, changed and gone, beside a file the record does not keep.
     /// Oracle: specification (each kept file compared by its SHA-256).

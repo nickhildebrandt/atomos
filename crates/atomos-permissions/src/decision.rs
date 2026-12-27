@@ -412,7 +412,7 @@ mod tests {
         );
     }
 
-    /// Requirement: on a machine with persons no service has a sensor and
+    /// On a machine with persons no service has a sensor and
     /// no app anything the person did not allow, whatever a project wrote
     /// (the owner, 2026-12-22, ~22:29). Technique: the sensors of a service
     /// and an app, on a machine with persons. Oracle: his words.
@@ -694,7 +694,7 @@ mod tests {
         assert_eq!(person.answer(&maps), Some(Answer::Approximate));
     }
 
-    /// Requirement: the person's word reaches no service, whose grant is the
+    /// The person's word reaches no service, whose grant is the
     /// project's alone; narrowing it is refused whatever is asked, with
     /// nothing changed. Technique: each narrowing of a service's grant.
     /// Oracle: decision 0274, point 2.
@@ -718,7 +718,7 @@ mod tests {
         assert!(person.is_empty());
     }
 
-    /// Requirement: the person's word does not undo the project's grant
+    /// The person's word does not undo the project's grant
     /// (decision 0274, point 2), so a narrowing of it is refused, never a
     /// success after which the program keeps what it had. Technique: each
     /// narrowing of an app the project of a machine without a person
@@ -749,7 +749,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a narrowing changes the person's table alone; handed a
+    /// A narrowing changes the person's table alone; handed a
     /// table of the other origin it is refused, and nothing changes.
     /// Technique: the project's table where the person's belongs, and the
     /// person's where the project's belongs. Oracle: the tables before.
@@ -841,7 +841,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a location granted only this time is made approximate
+    /// A location granted only this time is made approximate
     /// for the instances that hold it, and is not taken away whole
     /// (narrowinghole: before, it was ended and the narrowing refused).
     /// Technique: an instance's precise grant narrowed. Oracle: what the
@@ -870,7 +870,7 @@ mod tests {
         );
     }
 
-    /// Requirement: an approximate narrowing where a denial or nothing is
+    /// An approximate narrowing where a denial or nothing is
     /// held is refused, and changes nothing: neither the person's table
     /// nor another's "only this time". Technique: nothing held, nothing
     /// held but another app's grant, a denial with a shadowed grant of an
@@ -905,7 +905,7 @@ mod tests {
         assert_eq!((person, once), (person_before, once_before));
     }
 
-    /// Requirement: a narrowing to approximate exists only for a resource
+    /// A narrowing to approximate exists only for a resource
     /// that has an approximate form, and what can be written of one that
     /// has none holds (narrowinghole: a program allowed the shortcuts,
     /// narrowed to approximate, was refused only after its "only this
@@ -943,7 +943,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the person's reply is kept as said; "approximate" of a
+    /// The person's reply is kept as said; "approximate" of a
     /// resource given whole or not at all is refused with nothing kept,
     /// never kept as the whole resource. Technique: an approximate reply,
     /// always and only this time, of each resource without an approximate
@@ -982,7 +982,7 @@ mod tests {
         assert_eq!(once.grants().count(), 0);
     }
 
-    /// Requirement: what nothing names again keeps no answer, so it is
+    /// What nothing names again keeps no answer, so it is
     /// narrowed in its "only this time" alone: made approximate by
     /// "approximate", ended by "ask" and by "never" -- at once, as decision
     /// 0274 point 6 asks of every grant taken back --, "never" saying that

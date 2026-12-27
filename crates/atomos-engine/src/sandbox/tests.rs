@@ -38,7 +38,9 @@ fn held(inode: u64) -> usize {
         .count()
 }
 
-/// Verifies: REQ-SEC-11 (docs/build/sandbox-security.md, R5). Technique:
+/// Verifies: REQ-SEC-11.
+///
+/// REQ-SEC-11 (docs/build/sandbox-security.md, R5). Technique:
 /// scenario (the handover as the part that makes the namespaces does it,
 /// with the network this test runs in, whose loopback is up). Oracle:
 /// proc(5) -- the descriptors of the handed socket this process holds,
@@ -218,7 +220,7 @@ fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
 /// line feed, a carriage return and ESC, one carrying none, and lines
 /// that are no notice). Oracle: round trip (what the build reads back
 /// is what the sandbox said).
-/// Requirement: the log says of a recipe built in the sandbox each
+/// The log says of a recipe built in the sandbox each
 /// command under the grant's holder, by name, then its outcome -- the
 /// output handed back, or the refusal with what the programs said last
 /// (CONTRIBUTING §15.11; roadmap M24.6; the coordinator's 2026-12-27

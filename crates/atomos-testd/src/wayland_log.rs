@@ -166,7 +166,7 @@ mod tests {
 
     use super::{Frames, Message, named};
 
-    // Requirement: libwayland's log of a client's messages read as it
+    // Libwayland's log of a client's messages read as it
     // writes it. Technique: partition (a request of libwayland 1.23, with
     // its queue's name and `#`; an event of earlier ones, with `@`; an event
     // let go of unread; lines that are no message). Oracle: libwayland's
@@ -217,7 +217,7 @@ mod tests {
         }
     }
 
-    // Requirement: a name of the protocol is letters, digits and `_`, at
+    // A name of the protocol is letters, digits and `_`, at
     // least one. Technique: partition (a name; empty; one other byte, at
     // the start, inside and at the end). Oracle: the Wayland protocol's
     // XML names, as wayland-scanner takes them.
@@ -256,7 +256,7 @@ mod tests {
         [1.020] {Default Queue} wl_callback#31.done(10)\n\
         [1.021] {Default Queue}  -> wl_surface#8.frame(new id wl_callback#34)\n";
 
-    // Requirement: a window's start is timed to the frame that first
+    // A window's start is timed to the frame that first
     // shows it. Technique: state transition over a client's log (a
     // cursor's frame, a commit without a buffer, a buffer taken back, then
     // the toplevel's frame with a buffer). Oracle: the Wayland protocol
@@ -300,7 +300,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: every message libwayland logs is read back as the
+        // Every message libwayland logs is read back as the
         // message it is, whatever its interface, object, name, queue and
         // arguments, in the forms of 1.22 and 1.23. Technique: property
         // over generated lines. Oracle: the line made from the message by

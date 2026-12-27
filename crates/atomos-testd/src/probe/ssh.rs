@@ -111,7 +111,9 @@ mod tests {
     use super::let_in_as;
     use crate::answer::{Answer, value};
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `logs-in`
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `logs-in`
     /// (Q-159). Technique: equivalence partitions of what `ssh` did -- let
     /// the account in, let another in, refused, could not be run. Oracle:
     /// docs/boot/testd.md ("What it says") -- a held answer carries the

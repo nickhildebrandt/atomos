@@ -38,7 +38,9 @@ const MARK: &str = "atomos-mark-after-the-carriage-return";
 /// line carries those, and systemd's word of each unit it starts.
 const BOOTED: &str = "systemd[1]: Startup finished in ";
 
-/// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
+/// Verifies: REQ-LOGIN-169.
+///
+/// No text login on any console, the serial
 /// line among them (D-20261226-1715). Technique: scenario -- after the whole
 /// boot, its vault opened by the passphrase typed on this line, a carriage
 /// return typed there, as a person at the console would to wake a login
@@ -96,7 +98,7 @@ fn a_timed_message(line: &str) -> bool {
         })
 }
 
-/// Requirement: Q-115 and §12b -- where the kernel's console is not the
+/// Q-115 and §12b -- where the kernel's console is not the
 /// first serial line, the keyring's passphrase is asked on that line as
 /// well, by systemd's agent in its unit of root's: no capability, the line
 /// its one device, local sockets alone, a read-only system. Technique:

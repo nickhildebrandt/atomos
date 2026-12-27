@@ -152,7 +152,7 @@ fn an_input_is_linked_or_run_once_and_cited() {
     );
 }
 
-/// Verifies: REQ-BUILD-704. Technique: state transition -- an input not
+/// Verifies: REQ-BUILD-704, C-CACHE-3. Technique: state transition -- an input not
 /// built yet, then built, then one more given than declared. Oracle: the
 /// invariant that what is laid for a build is what its key holds: each
 /// declared input at its own place, a `link` input where nothing runs,
@@ -259,7 +259,9 @@ fn digest(keyed: &Keyed) -> [u8; 32] {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BUILD-702. Requirement: a key holds of a `link` input
+    /// Verifies: REQ-BUILD-702.
+    ///
+    /// A key holds of a `link` input
     /// its interface and of a `run` input all of it. Technique:
     /// metamorphic, each digest of each input changed alone. Oracle:
     /// basebuildplan §3.1 -- an input's code changed under the same
@@ -294,7 +296,9 @@ proptest! {
         prop_assert_eq!(changed("expat", None, Some(interface)), key);
     }
 
-    /// Verifies: REQ-BUILD-702. Requirement: everything outside the recipe
+    /// Verifies: REQ-BUILD-702.
+    ///
+    /// Everything outside the recipe
     /// that its build reads is in its key -- the code that carries a plan
     /// out, the environment and its description, the compiler it is given
     /// -- and a compiler it is not given is not. Technique: metamorphic,
@@ -323,7 +327,7 @@ proptest! {
     }
 }
 
-/// Verifies: REQ-BUILD-702. Technique: metamorphic -- Rust's release
+/// Verifies: REQ-BUILD-702, C-CACHE-3. Technique: metamorphic -- Rust's release
 /// changed alone, under a cargo build and under a C build. Oracle: the
 /// table of a key's parts -- Rust is laid, and so keyed, where cargo builds
 /// alone.
@@ -623,7 +627,7 @@ fn a_changed_key_names_each_part_that_changed_with_both_digests() {
     );
 }
 
-/// Requirement: a kernel is built trusting the certificate its modules are
+/// A kernel is built trusting the certificate its modules are
 /// signed for, built into its trusted keys as the kernel's reproducible
 /// signing has it -- so a kernel's key holds who issued that certificate
 /// and its SHA-256, a kernel given none is not keyed, and no other recipe

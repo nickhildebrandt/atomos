@@ -294,7 +294,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         facility::source(&cache, (&unasked, &unasked), &small_release(), now).expect("kept"),
         b"release"
     );
-    // Requirement: Q-307, every download -- a recipe's source the first
+    // Q-307, every download -- a recipe's source the first
     // that is not Debian's -- from the one cache, `--fresh` included,
     // checked on every read. Technique: state transition (kept, fresh,
     // damaged) and fault injection. Oracle: the pin.
@@ -437,7 +437,7 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
 }
 
-/// Requirement: two builds that ask for one recipe at once build it once --
+/// Two builds that ask for one recipe at once build it once --
 /// the second waits for the key and finds the result kept -- and a builder
 /// killed while it holds the key holds nobody up: the one that waited
 /// builds it. Technique: state transitions across processes of this test
@@ -658,7 +658,7 @@ impl tracing::Subscriber for Listening {
     }
 }
 
-/// Requirement: every recipe is timed whole, whatever module asks -- the
+/// Every recipe is timed whole, whatever module asks -- the
 /// look, the build and the keeping inside the `recipe` span of a command's
 /// timeline -- and a wait for another build's key is no part of it, so a
 /// wait is never counted as building (roadmap M15.49). Technique: state

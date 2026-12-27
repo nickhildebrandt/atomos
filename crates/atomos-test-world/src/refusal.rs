@@ -823,7 +823,9 @@ mod tests {
             .join(" ")
     }
 
-    /// Verifies: M4.97 (one parser of the kernel's record). Technique:
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (one parser of the kernel's record). Technique:
     /// partition over record kinds. Oracle: `kernel/audit.c`'s stamp and
     /// `security/apparmor/audit.c`'s fields.
     #[test]
@@ -1028,7 +1030,9 @@ mod tests {
         assert_eq!((bare.profile(), bare.operation()), ("-", "-"));
     }
 
-    /// Verifies: M4.97 (one record, two transports). Technique: partition
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (one record, two transports). Technique: partition
     /// over the journal's transports. Oracle: systemd 257 journald-audit.c
     /// (`_AUDIT_TYPE`, `_AUDIT_ID`, `_SOURCE_REALTIME_TIMESTAMP` of the
     /// seconds and milliseconds, the type's name before the fields).
@@ -1061,7 +1065,9 @@ mod tests {
         assert_eq!(bare.body, "");
     }
 
-    /// Verifies: M4.97 (a breaker's declared refusal). Technique: partition
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a breaker's declared refusal). Technique: partition
     /// over the three fields. Oracle: a declared refusal is exactly its
     /// profile, operation and name.
     #[test]
@@ -1094,7 +1100,9 @@ mod tests {
         assert_eq!(nameless.to_string(), "p refusing capable -");
     }
 
-    /// Verifies: M4.97 (none lost unseen). Technique: partition over the
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (none lost unseen). Technique: partition over the
     /// kernel's notices of loss. Oracle: `kernel/audit.c` `audit_log_lost`
     /// and `audit_log_start`, and `lib/ratelimit.c`'s notice.
     #[test]
@@ -1116,7 +1124,9 @@ mod tests {
         }
     }
 
-    /// Verifies: M4.97 (none lost unseen). Technique: boundary (none, one,
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (none lost unseen). Technique: boundary (none, one,
     /// a gap at the start, in the middle). Oracle: `kernel/audit.c`
     /// `audit_serial`: one more for each record, from one.
     #[test]
@@ -1131,7 +1141,9 @@ mod tests {
         assert_eq!(missing(&set(&[1, u64::MAX])), vec![2..=u64::MAX - 1]);
     }
 
-    /// Verifies: M4.97 (a program's refusal by `AppArmor`'s profiles counts
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a program's refusal by `AppArmor`'s profiles counts
     /// as the kernel's does). Technique: partition over `USER_AVC` texts (a
     /// refusal of `AppArmor`'s, an allowance, another module's, none).
     /// Oracle: `kernel/audit.c` `audit_receive_msg` (` msg='%.*s'` last)
@@ -1183,7 +1195,9 @@ mod tests {
         }
     }
 
-    /// Verifies: M4.97 (failure grouped by profile; a line that only looks
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (failure grouped by profile; a line that only looks
     /// like a refusal named). Technique: partition (two profiles, one of
     /// them twice; the two refusing verdicts and others). Oracle: roadmap
     /// M4.97, `AppArmor`'s verdict words.
@@ -1217,7 +1231,9 @@ mod tests {
         assert!(!looks_like_a_refusal("apparmor=DENIED"));
     }
 
-    /// Verifies: M4.97 (a console's lines read as the kernel's only where
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a console's lines read as the kernel's only where
     /// the kernel began them). Technique: partition over lines (the
     /// kernel's, ended by a carriage return; begun again after a redraw;
     /// after a status systemd drew and did not end; a status alone; a
@@ -1256,7 +1272,9 @@ mod tests {
         assert_eq!(text(bracketed).as_deref(), bracketed.get(7..));
     }
 
-    /// Verifies: M4.97 (none lost unseen on a console). Technique: partition
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (none lost unseen on a console). Technique: partition
     /// (every record shown; a gap; no first record under the banner; the
     /// kernel's lines without its notices; nothing of the kernel's).
     /// Oracle: the banner and the records share `KERN_NOTICE`.

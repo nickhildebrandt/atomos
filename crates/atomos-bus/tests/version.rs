@@ -6,7 +6,7 @@
 
 use atomos_testkit::run::Run;
 
-/// Requirement: every program names its exact version and commit
+/// Every program names its exact version and commit
 /// (decision 0068). Technique: one run of the built program. Oracle: the
 /// decision's line, as `atomos_version::Identity` writes it for the name.
 #[test]

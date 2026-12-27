@@ -400,7 +400,7 @@ mod tests {
         assert!(!is_id("a/b"));
     }
 
-    /// Requirement: the local networks and the multicast DNS groups are
+    /// The local networks and the multicast DNS groups are
     /// written as systemd's `IPAddressAllow=` and nftables read them, each
     /// the network its RFC names. Technique: exhaustive over the two lists.
     /// Oracle: specification -- RFC 1918 section 3, RFC 6598 section 7, RFC
@@ -449,7 +449,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: the unit's reach (`IPAddressAllow=`) holds every
+        /// The unit's reach (`IPAddressAllow=`) holds every
         /// address of the local network and no other: the networks the
         /// service's unit and the firewall are written from are exactly
         /// those atomos-mdns's admission takes as the local network's
@@ -473,7 +473,7 @@ mod tests {
         }
     }
 
-    /// Requirement: each local network holds its first and last address
+    /// Each local network holds its first and last address
     /// and neither neighbour, and no scanner is reached at an address of
     /// IPv6's link-local one, whose answers the unit admits: its zone
     /// cannot be named in an `https` address (decision 0224; the rule

@@ -163,7 +163,9 @@ fn nothing_shown() {
     }
 }
 
-/// Verifies: R23.7 (a utility pane is between 280 and 360 `sp` wide
+/// Verifies: R23.7.
+///
+/// R23.7 (a utility pane is between 280 and 360 `sp` wide
 /// beside the content) for the Text Editor's two panes, whose content the
 /// pane would scroll sideways were it wider. Technique: boundary-value
 /// analysis at the pane's narrowest width, at the default text scale,

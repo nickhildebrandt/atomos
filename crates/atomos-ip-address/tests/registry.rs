@@ -337,7 +337,7 @@ fn table(rows: &[(Registry, Row)]) -> String {
     out
 }
 
-/// Requirement: the table is generated from the registries, never written
+/// The table is generated from the registries, never written
 /// by hand (CONTRIBUTING §5d rule 7, M3.237). Technique: the table the
 /// dated copies make, against the one the crate compiles; written again
 /// under `ATOMOS_BLESS=1`. Oracle: the registries, dated copies.
@@ -362,7 +362,7 @@ fn the_table_is_what_the_registries_make() {
     assert_eq!(ours, registries());
 }
 
-/// Requirement: the scope table is IANA's IPv4 Special-Purpose Address
+/// The scope table is IANA's IPv4 Special-Purpose Address
 /// Registry, row for row (M3.237; RFC 6890). Technique: table test of
 /// every row. Oracle: the registry, a dated copy.
 #[test]
@@ -373,7 +373,7 @@ fn every_row_of_the_ipv4_special_purpose_registry_is_held_with_its_scope() {
     );
 }
 
-/// Requirement: the scope table is IANA's IPv6 Special-Purpose Address
+/// The scope table is IANA's IPv6 Special-Purpose Address
 /// Registry, row for row (M3.237; RFC 6890). Technique: table test of
 /// every row. Oracle: the registry, a dated copy.
 #[test]
@@ -384,7 +384,7 @@ fn every_row_of_the_ipv6_special_purpose_registry_is_held_with_its_scope() {
     );
 }
 
-/// Requirement: IPv4's multicast is the address space registry's (RFC
+/// IPv4's multicast is the address space registry's (RFC
 /// 5771). Technique: the registry's rows designated multicast, covered
 /// by the fewest networks. Oracle: the IPv4 Address Space registry.
 #[test]
@@ -396,7 +396,7 @@ fn ipv4_s_multicast_is_the_address_space_registry_s() {
     assert_eq!(ours(Family::Ipv4, Registry::AddressSpace), ipv4_multicast());
 }
 
-/// Requirement: IPv6's address space is the registry's, every row the
+/// IPv6's address space is the registry's, every row the
 /// special-purpose registry does not name as well; reserved space and
 /// multicast are reached by nobody, global unicast by the internet (RFC
 /// 4291). Technique: table test of every row. Oracle: the IPv6 Address
@@ -406,7 +406,7 @@ fn every_other_row_of_the_ipv6_address_space_registry_is_held_with_its_scope() {
     assert_eq!(ours(Family::Ipv6, Registry::AddressSpace), ipv6_space());
 }
 
-/// Requirement: every IPv6 address is in a block of the address space
+/// Every IPv6 address is in a block of the address space
 /// registry, as the registry divides the whole space (RFC 4291 section
 /// 2.4). Technique: the cover of every IPv6 block. Oracle: `::/0`.
 #[test]
@@ -421,7 +421,7 @@ fn the_ipv6_address_space_registry_holds_every_ipv6_address() {
     assert_eq!(whole, [Prefix::every(Family::Ipv6)]);
 }
 
-/// Requirement: the CSV reader reads IANA's files as RFC 4180 writes them.
+/// The CSV reader reads IANA's files as RFC 4180 writes them.
 /// Technique: a quoted comma, a doubled quote, a footnote, a line end
 /// inside quotes. Oracle: RFC 4180 section 2.
 #[test]

@@ -478,7 +478,7 @@ mod tests {
         }
     }
 
-    // Requirement: RFC 9110 section 11.6.1's own example -- two challenges
+    // RFC 9110 section 11.6.1's own example -- two challenges
     // in one field, the second with three parameters, one a token and one
     // a quoted string with escaped quotes. Technique: the specification's
     // example. Oracle: the specification's reading of it.
@@ -512,7 +512,7 @@ mod tests {
         assert_eq!(read[1].parameter("charset"), None);
     }
 
-    // Requirement: a challenge carries a `token68`, or parameters, or
+    // A challenge carries a `token68`, or parameters, or
     // nothing; white space stands around a parameter's `=` and a list's
     // commas, and empty elements are passed over (sections 5.6.1, 11.2).
     // Technique: partition of what follows a scheme. Oracle: the
@@ -534,7 +534,7 @@ mod tests {
         assert_eq!(padded[0].token68.as_deref(), Some("abc="));
     }
 
-    // Requirement: a challenge's parameter given twice, case aside, is
+    // A challenge's parameter given twice, case aside, is
     // refused (section 11.2); one name in two challenges is no repeat.
     // Technique: boundary of what a repeat is. Oracle: the specification.
     #[test]
@@ -559,7 +559,7 @@ mod tests {
         );
     }
 
-    // Requirement: what is no list of challenges is refused, by the byte it
+    // What is no list of challenges is refused, by the byte it
     // fails at and why. Technique: partition of the ways a value fails.
     // Oracle: the specification's grammar.
     #[test]
@@ -580,7 +580,7 @@ mod tests {
         }
     }
 
-    // Requirement: section 5.6.6's parameters -- `;` before each, white
+    // Section 5.6.6's parameters -- `;` before each, white
     // space around the `;` alone, empty parameters passed over. Technique:
     // partition of a list's forms. Oracle: the specification's grammar.
     #[test]
@@ -610,7 +610,7 @@ mod tests {
         assert_eq!(parameters(";q=;"), Err(Unreadable::Token { at: 3 }));
     }
 
-    // Requirement: what is written reads back as itself -- a value a token
+    // What is written reads back as itself -- a value a token
     // bare, any other quoted with its quotes and backslashes escaped -- and
     // what cannot be written is not. Technique: partition of values.
     // Oracle: the reader.

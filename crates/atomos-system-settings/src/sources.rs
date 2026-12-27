@@ -123,7 +123,7 @@ mod tests {
         assert_ne!(local_zone(), "");
     }
 
-    /// Requirement: the power page calls the power service where it
+    /// The power page calls the power service where it
     /// serves: the socket systemd holds for it is the program's own place
     /// (decision 0202); a page calling elsewhere is said once as a service
     /// not there and never asked again (decision 0217 as amended

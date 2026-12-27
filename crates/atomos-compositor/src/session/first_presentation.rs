@@ -133,7 +133,9 @@ mod tests {
 
     use super::{FirstPresentation, line};
 
-    /// Verifies: M22.32 (desktop-quality SP-5's start, read from the
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (desktop-quality SP-5's start, read from the
     /// compositor's record). Technique: partition -- a process known and
     /// its time read, its time unread, a process unknown; an ID given,
     /// empty and none. Oracle: specification -- the line the start suites
@@ -161,7 +163,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M22.32 (the processor time a start spent, CONTRIBUTING
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (the processor time a start spent, CONTRIBUTING
     /// §5d rule 45). Technique: state transition -- read, work done, read
     /// again. Oracle: invariant -- a process's processor time grows with
     /// the work it does and never passes what it reads of itself after.

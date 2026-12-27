@@ -351,7 +351,7 @@ mod tests {
 
     #[test]
     fn a_first_frame_presented_late_has_its_lateness_counted_out_of_the_flash() {
-        // Requirement: decision 0257, the flash counted as the overview
+        // Decision 0257, the flash counted as the overview
         // counts its move. Technique: state transition; oracle: the fade's
         // curve from the first frame's time and its lateness.
         const REFRESH_US: i64 = 16_667;

@@ -365,7 +365,7 @@ mod tests {
 
     use super::heard;
 
-    // Requirement: SC-1 -- each read of udev's announcements says whether
+    // SC-1 -- each read of udev's announcements says whether
     // the machine's USB is to be read again: an announcement of a device on
     // USB, or some lost to a burst (`ENOBUFS`), among which one may have
     // been; nothing read is their end, and any other error is said.

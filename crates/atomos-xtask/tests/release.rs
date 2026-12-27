@@ -949,7 +949,7 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
 }
 
 /// Verifies: REQ-CI-493.
-/// Requirement: `release programs` lists nothing -- the shell's steps read
+/// `release programs` lists nothing -- the shell's steps read
 /// the set the driver writes (the coordinator's ruling, 2026-12-25) -- and
 /// a build in a checkout whose release set cannot be read fails, saying
 /// so, and builds nothing. Technique: the program on a repository of the

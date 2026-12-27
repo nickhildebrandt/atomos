@@ -7,7 +7,7 @@
 
 #[test]
 fn an_argument_is_refused_before_anything_is_read() {
-    // Requirement: M8.29, non-interactive -- what it installs is what the
+    // M8.29, non-interactive -- what it installs is what the
     // machine started, onto the disks its settings name, and nothing else
     // may be asked of it. Technique: example. Oracle: the program's
     // contract above.
@@ -24,7 +24,7 @@ fn an_argument_is_refused_before_anything_is_read() {
 
 #[test]
 fn a_machine_no_image_of_atomos_declares_an_installation_for_installs_nothing() {
-    // Requirement: section 7, what does not read installs nothing; run on
+    // Section 7, what does not read installs nothing; run on
     // a machine no image of atomos started -- the one the tests run on --
     // it finds no installation declared and ends 1, said. Technique:
     // example. Oracle: the program's first step, the file every image

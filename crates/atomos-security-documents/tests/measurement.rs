@@ -64,7 +64,7 @@ fn bill(packages: usize, programs: usize, crates: usize) -> String {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the reader of CycloneDX changes, in a release build"]
 fn an_image_s_bill_is_read_within_its_budget() {
-    // Requirement: reading the largest bill an image makes stays within a
+    // Reading the largest bill an image makes stays within a
     // measured budget (decision 0281, R2; measurement 0238). Technique:
     // measurement, the fastest of 21 rounds on the wall clock, on a quiet
     // machine. Oracle: the budget measurement 0238 set, twice what it

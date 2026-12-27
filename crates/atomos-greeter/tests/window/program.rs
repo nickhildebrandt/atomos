@@ -211,7 +211,7 @@ fn pid_of(process: &OwnedFd) -> i32 {
         .unwrap_or_else(|| panic!("no process ID in the pidfd's information: {information}"))
 }
 
-/// Requirement: the client connects to the login daemon itself, at the
+/// The client connects to the login daemon itself, at the
 /// path of the daemon's socket it is given, as the process the daemon
 /// judges by its unit; it inherits no descriptor. Technique: a worked
 /// example on a socket of the test's own. Oracle: the kernel's word of who
@@ -241,7 +241,7 @@ fn the_connection_reaches_the_daemon_s_socket() {
     assert_eq!(&heard, b"call");
 }
 
-/// Requirement: a daemon that cannot be reached is said with the path the
+/// A daemon that cannot be reached is said with the path the
 /// client asked at, and the kernel's answer under it. Technique: error
 /// guessing -- the path of a socket nobody bound. Oracle: the message,
 /// word for word.
@@ -358,7 +358,7 @@ fn said_as(
         .any(|line| line.starts_with(&entry) && line.contains(datum))
 }
 
-/// Requirement: a greeter whose command line names no absolute path of
+/// A greeter whose command line names no absolute path of
 /// the login daemon's socket, or whose daemon cannot be reached there,
 /// says why to the journal and ends unavailable (69), before GTK opens
 /// anything, so that its unit starts it again. Technique: equivalence
@@ -414,7 +414,7 @@ fn the_built_program_ends_saying_why() {
     }
 }
 
-/// Requirement: the greeter connects to the login daemon's socket its
+/// The greeter connects to the login daemon's socket its
 /// command line names, itself, before GTK opens anything. Technique: a
 /// worked example -- the built binary started as its unit starts it, a
 /// socket of the test's own listening at the path, and no display, so

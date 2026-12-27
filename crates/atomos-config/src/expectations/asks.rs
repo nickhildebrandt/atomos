@@ -364,6 +364,7 @@ mod tests {
     use super::{CERTIFICATE, PAGE, PORT, asked, whole_name};
     use crate::schema::operator_tests::Test;
 
+    /// Verifies: C-CRYPTO-7.
     #[test]
     fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
         // OpenSSL's client in each script, every one of it told the one

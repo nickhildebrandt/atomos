@@ -50,6 +50,7 @@ fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
     }
 }
 
+/// Verifies: C-HARDENING-15.
 #[test]
 fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
     // Q-099: these are read in name order, so a file there undoes the

@@ -574,7 +574,7 @@ mod tests {
         (port, thread)
     }
 
-    // Requirement: Q-237 and decision 0066 -- a server is taken by the
+    // Q-237 and decision 0066 -- a server is taken by the
     // roots a client trusts and by the name asked for. Technique:
     // partition (its root trusted, the machine's store alone, another
     // name, no root at all). Oracle: OpenSSL's own `s_server`.
@@ -623,7 +623,7 @@ mod tests {
         assert!(why.contains("certificate verify failed"), "{why}");
     }
 
-    // Requirement: item 3 of the brief httpsclient -- every TLS connection
+    // Item 3 of the brief httpsclient -- every TLS connection
     // offers HTTP/1.1 by ALPN and speaks it where the server agreed it or
     // agreed nothing; a server that speaks none of what was offered ends
     // the handshake with its alert, said as TLS's refusal (RFC 7301
@@ -778,7 +778,7 @@ mod tests {
             .expect("one answer")
     }
 
-    // Requirement: RFC 9112 section 9.8 and decision 0261 (amended
+    // RFC 9112 section 9.8 and decision 0261 (amended
     // 2026-12-23) -- a world's or a device's server that ends without TLS's
     // closure ended an answer whole only where its framing says so; atomos's
     // own servers end one by the closure alone. Technique: the framings'
@@ -841,7 +841,7 @@ mod tests {
         );
     }
 
-    // Requirement: RFC 9112 section 9.3 -- a connection carries one
+    // RFC 9112 section 9.3 -- a connection carries one
     // exchange after another, each answer read from its own beginning, a
     // `HEAD`'s with no body whatever its length says. Technique: state
     // transition over one kept connection. Oracle: the bodies read.
@@ -867,7 +867,7 @@ mod tests {
         );
     }
 
-    // Requirement: a kept connection found closed before any answer is
+    // A kept connection found closed before any answer is
     // asked again once, on a fresh connection, for an idempotent request
     // (RFC 9112 section 9.3.1; decision 0405 point 4) -- over TLS too,
     // where the server's end without its closure is said as `Incomplete`
@@ -916,7 +916,7 @@ mod tests {
         }
     }
 
-    // Requirement: decision 0224 -- a device is asked by the key confirmed
+    // Decision 0224 -- a device is asked by the key confirmed
     // for it and by nothing else, refused with what it showed where none
     // is confirmed or another was, every connection watched for its
     // network gone and none kept. Technique: partition of the key
@@ -969,7 +969,7 @@ mod tests {
         assert!(crate::device_refusal(&Failure::Unfound).is_none());
     }
 
-    // Requirement: §5d rule 38 -- a handshake ends by the time to connect
+    // §5d rule 38 -- a handshake ends by the time to connect
     // however slowly a server gives its bytes. Technique: a server that
     // drips a TLS record's header a byte every 20 ms. Oracle: the time
     // taken against the bound.
@@ -1029,7 +1029,7 @@ mod tests {
         head.to_ascii_lowercase()
     }
 
-    /// Requirement: M24.56, the agent's name is one product, the system's
+    /// M24.56, the agent's name is one product, the system's
     /// name and the workspace's version said apart. Technique:
     /// specification check. Oracle: RFC 9110 10.1.5's `product = token
     /// ["/" product-version]`, its token RFC 9110 5.6.2's characters.
@@ -1052,7 +1052,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M24.56, every client names the system as its
+    /// M24.56, every client names the system as its
     /// `os-release` does, and a service's terms may ask for the program.
     /// Technique: a request without and with its own. Oracle: the head the
     /// server received (RFC 9110 10.1.5).
@@ -1072,7 +1072,7 @@ mod tests {
         assert_eq!(head.matches("user-agent:").count(), 1, "{head}");
     }
 
-    // Requirement: RFC 9112 section 3.2.2 -- a plain-HTTP address is asked
+    // RFC 9112 section 3.2.2 -- a plain-HTTP address is asked
     // of a forward proxy in absolute form with its credentials, a host
     // no_proxy spares asked directly. Technique: two requests over the
     // proxy's one kept connection, then a spared one. Oracle: the heads
@@ -1122,7 +1122,7 @@ mod tests {
         assert_eq!(next, PROBE);
     }
 
-    // Requirement: RFC 9110 section 15.5.8 -- a forward proxy's `407` is
+    // RFC 9110 section 15.5.8 -- a forward proxy's `407` is
     // its own, ends the request naming the proxy, never its credentials,
     // and asking again is pointless. Oracle: the failure said.
     #[test]
@@ -1152,7 +1152,7 @@ mod tests {
         proxy.join().expect("the proxy");
     }
 
-    // Requirement: §5d rule 38 -- with a proxy, no name it takes is looked
+    // §5d rule 38 -- with a proxy, no name it takes is looked
     // up on the machine. Technique: a resolver that knows the proxy's name
     // alone. Oracle: the answer through the proxy, and the `CONNECT` heard.
     #[test]
@@ -1196,7 +1196,7 @@ mod tests {
         );
     }
 
-    // Requirement: RFC 9110 section 9.3.6 -- an `https` address is asked
+    // RFC 9110 section 9.3.6 -- an `https` address is asked
     // through a tunnel, its TLS made end to end with the origin and its
     // certificate checked for the origin's name. Oracle: OpenSSL's
     // `s_server` behind the tunnel, and the `CONNECT` the proxy read.
@@ -1242,7 +1242,7 @@ mod tests {
         );
     }
 
-    // Requirement: a proxy's refusals are said with the proxy and its
+    // A proxy's refusals are said with the proxy and its
     // status line -- never its credentials -- and a refusal of its own
     // lasts where a failure to reach the target does not. Technique:
     // partition of the proxy's answers. Oracle: the failure said, and
@@ -1299,7 +1299,7 @@ mod tests {
         )));
     }
 
-    // Requirement: a proxy is taken for the hosts no_proxy does not spare,
+    // A proxy is taken for the hosts no_proxy does not spare,
     // per scheme, a redirect's hop included. Technique: an origin that
     // redirects to `https`, its proxy refusing. Oracle: the heads heard.
     #[test]
@@ -1333,7 +1333,7 @@ mod tests {
         );
     }
 
-    // Requirement: a host no_proxy names is asked directly. Oracle: the
+    // A host no_proxy names is asked directly. Oracle: the
     // proxy's one connection is the test's own probe.
     #[test]
     fn a_host_no_proxy_names_is_asked_directly_and_never_through_it() {
@@ -1390,7 +1390,7 @@ mod tests {
         }
     }
 
-    // Requirement: a host whose name has no address, asked directly, is
+    // A host whose name has no address, asked directly, is
     // not found -- never a connection's failure -- so that a caller tells
     // a name nobody serves from a server that is down. Technique: a
     // resolver that answers with no address. Oracle: the failure.
@@ -1403,7 +1403,7 @@ mod tests {
         assert!(matches!(failed, Failure::Unfound), "{failed:?}");
     }
 
-    // Requirement: a request's own step times bound its steps (decision
+    // A request's own step times bound its steps (decision
     // 0405 point 2): a connection with no time to be made is late, said as
     // the step's. Technique: the boundary, no time at all. Oracle: the
     // failure.
@@ -1420,7 +1420,7 @@ mod tests {
         assert!(matches!(failed, Failure::Late(Step::Connect)), "{failed:?}");
     }
 
-    // Requirement: only `GET` and `HEAD` go through a forward proxy (the
+    // Only `GET` and `HEAD` go through a forward proxy (the
     // proxy's forwarding, decision 0336): any other is refused before a
     // byte of it is sent. Technique: a `POST` of plain HTTP through a
     // proxy. Oracle: the failure, and the nothing the proxy heard.
@@ -1473,7 +1473,7 @@ mod tests {
         }
     }
 
-    // Requirement: the machine's TLS client is made once for a client and
+    // The machine's TLS client is made once for a client and
     // taken again for each connection after (decision 0261: its store
     // read once). Technique: two handshakes with a server that ends each
     // connection at once. Oracle: each said as a connection's failure,
@@ -1498,7 +1498,7 @@ mod tests {
         server.join().expect("the server");
     }
 
-    // Requirement: a proxy that cannot be reached is named, its failure
+    // A proxy that cannot be reached is named, its failure
     // said, and asking again is not pointless; one whose name is no
     // address is said as such; one out of time is the step's time.
     // Technique: partition of the ways a proxy is not reached. Oracle: the
@@ -1557,7 +1557,7 @@ mod tests {
         );
     }
 
-    // Requirement: a proxy's answer is read by the one reader of heads
+    // A proxy's answer is read by the one reader of heads
     // within its limits, and one that never ends a line or a head opens
     // no tunnel; one that says nothing is the request's time. Oracle: the
     // failure said.
@@ -1614,7 +1614,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0122 item 7 -- a client presents its
+    // Decision 0122 item 7 -- a client presents its
     // certificate to a server that asks for one, and trusts its own roots
     // alone. Oracle: the request the server read.
     #[test]
@@ -1742,7 +1742,7 @@ mod tests {
         atomos_error::said(&failed)
     }
 
-    // Requirement: the brief httpsclient's breakers -- an answer framed
+    // The brief httpsclient's breakers -- an answer framed
     // both by a length and by chunks is refused whole, over the network and
     // over a link alike, and one framed by either alone is read (RFC 9112
     // section 6.3, rule 3; API-1116). Technique: breaker and its pair.
@@ -1767,7 +1767,7 @@ mod tests {
         }
     }
 
-    // Requirement: decision 0305 -- over a link that never closes, an
+    // Decision 0305 -- over a link that never closes, an
     // answer's end is found by its framing alone: two answers the device
     // sends back to back are two requests' answers, each whole, the second
     // never read into the first. Technique: answers of each framing, then
@@ -1813,7 +1813,7 @@ mod tests {
         );
     }
 
-    // Requirement: archreview-r80 R80-2 (ureq-proto's remote abort, fixed
+    // Archreview-r80 R80-2 (ureq-proto's remote abort, fixed
     // upstream in ureq-proto 0.7.0 by PR #44, no advisory) -- a response
     // past the reader's limits is refused, and no program on the client
     // aborts. Technique: breaker, run in a child process of this test's
@@ -1845,7 +1845,7 @@ mod tests {
         assert!(said.contains("1 passed"), "{said}");
     }
 
-    // Requirement: §6 -- no failure says what a request carried; the
+    // §6 -- no failure says what a request carried; the
     // address's key and a header's secret are said nowhere. Oracle: the
     // words of a failure of each kind the client makes.
     #[test]
@@ -1890,7 +1890,7 @@ mod tests {
         assert_eq!(atomos_http_agent::stood_still(&Failure::Unfound), None);
     }
 
-    // Requirement: Client::through -- a peer alive but silent is given up
+    // Client::through -- a peer alive but silent is given up
     // after the silence allowed, before the request's own time. Oracle:
     // `stood_still` on the failure, and the time it took.
     #[test]

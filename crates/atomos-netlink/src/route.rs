@@ -2410,7 +2410,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M3.170 (`sockets-attributed` broken on every image that
+    /// Verifies: M3.170.
+    ///
+    /// M3.170 (`sockets-attributed` broken on every image that
     /// carries it, its device made and taken away by the test daemon).
     /// Technique: partition (the device made; the device taken away).
     /// Oracle: rtnetlink(7) and the kernel's `vxlan` attributes

@@ -210,7 +210,7 @@ pub(crate) mod tests {
         bytes
     }
 
-    /// Requirement: M17.3 -- the signature databases' entries are read
+    /// M17.3 -- the signature databases' entries are read
     /// list by list. Technique: equivalence partitioning over the list
     /// kinds (certificates, digests, another type with a header of its
     /// own), several lists in one variable. Oracle: UEFI 2.10, 32.4.1.
@@ -249,7 +249,7 @@ pub(crate) mod tests {
         assert_eq!(read(&[]), Ok(Vec::new()));
     }
 
-    /// Requirement: §7 -- what is no whole list is refused at the list.
+    /// §7 -- what is no whole list is refused at the list.
     /// Technique: boundary values of each size field. Oracle: UEFI 2.10,
     /// 32.4.1: the list's size covers its header and whole signatures, a
     /// SHA-256 signature is its owner and 32 bytes.
@@ -286,7 +286,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: M17.3 -- which generation of Microsoft's authorities a
+    /// M17.3 -- which generation of Microsoft's authorities a
     /// database holds, known by fingerprint. Technique: every entry of the
     /// table, and one name that is not. Oracle: the certificates as
     /// Microsoft publishes them (the table's sources).

@@ -66,6 +66,7 @@ fn paired(pair: &str) -> Result<Vec<atomos_config::schema::Config>, atomos_confi
 /// and as which, and its file.
 type Named<'a> = (&'a str, Option<(&'a str, Member)>, String);
 
+/// Verifies: S-INSTANCE-3.
 #[test]
 fn a_pair_is_read_as_its_two_members() {
     let project = project::read(project::FILE, PAIRED).expect("the project reads");
@@ -179,6 +180,7 @@ fn each_member_is_told_the_virtual_address_its_own_and_its_partner_s() {
     assert_eq!(a.served_address(uplink), None);
 }
 
+/// Verifies: S-INSTANCE-3.
 #[test]
 fn a_pair_is_known_by_its_name_and_each_member_by_its_own() {
     let machines = paired(PAIR).expect("the pair assembles");

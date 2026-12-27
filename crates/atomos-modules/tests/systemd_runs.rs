@@ -50,7 +50,7 @@ fn update_steps(commands: Vec<Command>) -> ProgramManifest {
 
 // --- the steps of a oneshot, and what decides whether it runs -----------
 
-/// Requirement: section 12b -- a oneshot runs its steps in order, what
+/// Section 12b -- a oneshot runs its steps in order, what
 /// decides whether it runs first. Technique: one representative of every
 /// command a unit has, the order of their lines compared. Oracle:
 /// systemd.service(5) -- `ExecCondition=` runs before `ExecStartPre=`,
@@ -87,7 +87,7 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     );
 }
 
-/// Requirement: section 12b -- a step is a oneshot's alone, and named by
+/// Section 12b -- a step is a oneshot's alone, and named by
 /// its path. Technique: equivalence partitioning of each rule, a case each
 /// way it is broken. Oracle: systemd.service(5) -- several `ExecStart=`
 /// only for `Type=oneshot`; a command is an absolute path (or one systemd
@@ -144,7 +144,7 @@ fn a_step_a_unit_cannot_run_as_it_was_described_is_refused() {
     }
 }
 
-/// Requirement: section 12b -- a user of the moment makes no pool or
+/// Section 12b -- a user of the moment makes no pool or
 /// dataset, in a step or in what decides whether it runs. Technique: error
 /// guessing at the two command lists the second guard has to read.
 /// Oracle: zfs-create(8) and zpool-create(8) -- what they make belongs to
@@ -182,7 +182,7 @@ fn a_step_of_a_user_of_the_moment_that_makes_a_dataset_is_refused() {
 
 // --- root's cases ---------------------------------------------------------
 
-/// Requirement: section 12b -- each case of root's says why in its unit,
+/// Section 12b -- each case of root's says why in its unit,
 /// runs as root by name, and either among the machine's processes, saying
 /// why where the build's audit reads it, or each process the first of a
 /// PID namespace of its own. Technique: equivalence partitioning over the
@@ -247,7 +247,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
     }
 }
 
-/// Requirement: section 12b -- root opens a local socket only where its
+/// Section 12b -- root opens a local socket only where its
 /// case says why, never the network, and keeps running only among the
 /// machine's processes. Technique: equivalence partitioning -- a case of
 /// no socket with a local one, a case of local sockets with the network
@@ -258,6 +258,8 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
 /// `pid_namespaces(7)` -- the first process of a namespace is given no
 /// signal it has no handler for -- and systemd.exec(5)'s
 /// `RestrictAddressFamilies=`.
+///
+/// Verifies: C-ACCOUNTS-5.
 #[test]
 fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_refused() {
     let root = |case: Root, kind: Kind, network: Network| ProgramManifest {
@@ -328,7 +330,7 @@ fn root_with_a_socket_its_case_does_not_argue_or_running_on_in_a_namespace_is_re
     }
 }
 
-/// Requirement: a stop reaches what it stops -- a halt or a shutdown is
+/// A stop reaches what it stops -- a halt or a shutdown is
 /// held up by no unit whose program its signal cannot end (measurement
 /// 0358: the minimum's wait for the clock, the first of a PID namespace of
 /// its own, held every halt during its run, for up to its two minutes).
@@ -391,7 +393,7 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
     }
 }
 
-/// Requirement: section 12b -- a PID namespace of its own is a service
+/// Section 12b -- a PID namespace of its own is a service
 /// account's to ask for. Technique: equivalence partitioning over the
 /// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and
 /// section 12b's argument: a user of the moment shares its uid with
@@ -473,7 +475,7 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
     );
 }
 
-/// Requirement: a watched service that is the first of a PID namespace of
+/// A watched service that is the first of a PID namespace of
 /// its own is killed by its watchdog with `SIGKILL`, the one signal such a
 /// process takes without a handler; one among the machine's processes
 /// keeps systemd's `SIGABRT`. Technique: equivalence partitioning over
@@ -514,7 +516,7 @@ fn a_watched_service_first_of_its_own_namespace_is_killed_by_its_watchdog_with_s
 
 // --- what it sees -------------------------------------------------------
 
-/// Requirement: section 12 -- a unit sees of `/run` only what it is shown,
+/// Section 12 -- a unit sees of `/run` only what it is shown,
 /// each path required or not, and `/dev` read-only where it asks for it.
 /// Technique: equivalence partitioning -- shown paths of both kinds, none
 /// at all, and `/run` left as the baseline leaves it. Oracle:
@@ -563,7 +565,7 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     assert!(values_of(&left, "BindReadOnlyPaths").is_empty(), "{left}");
 }
 
-/// Requirement: section 12 -- a path is shown as it is or not at all.
+/// Section 12 -- a path is shown as it is or not at all.
 /// Technique: equivalence partitioning of a path: outside `/run`, relative,
 /// and each character a unit's list of paths reads otherwise. Oracle:
 /// systemd.exec(5) -- `BindReadOnlyPaths=` is a space-separated list, a
@@ -592,7 +594,7 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
     }
 }
 
-/// Requirement: section 12 -- a runtime directory of a service's own alone,
+/// Section 12 -- a runtime directory of a service's own alone,
 /// and never one its group reaches as well. Technique: equivalence
 /// partitioning over the three group accesses. Oracle: systemd.exec(5) --
 /// `RuntimeDirectoryMode=` is one mode for the directory; a later line
@@ -627,7 +629,7 @@ fn a_runtime_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
-/// Requirement: section 12 -- what a project's service keeps is its own
+/// Section 12 -- what a project's service keeps is its own
 /// alone to enter, and never its group's as well. Technique: equivalence
 /// partitioning over the three group accesses. Oracle: systemd.exec(5) --
 /// `StateDirectoryMode=` is one mode for the directory.
@@ -656,7 +658,7 @@ fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
-/// Requirement: section 12 -- a credential is imported by its name, and
+/// Section 12 -- a credential is imported by its name, and
 /// the boot's identifier handed in by the variable a program reads.
 /// Technique: equivalence partitioning of a credential's name and of a
 /// variable's, each way a name is broken. Oracle: systemd.exec(5) --
@@ -703,7 +705,7 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
     }
 }
 
-/// Requirement: section 12 -- a device is granted by name, and a slot is
+/// Section 12 -- a device is granted by name, and a slot is
 /// its root's partition and its verity's, nothing else of the disk
 /// (decision 0098). Technique: one case of each new device, the lines in
 /// the order devices are sorted. Oracle: systemd.resource-control(5) --
@@ -726,7 +728,7 @@ fn a_slot_and_the_serial_line_are_granted_as_the_nodes_they_are() {
     );
 }
 
-/// Requirement: section 12 -- a group of system calls refused by name,
+/// Section 12 -- a group of system calls refused by name,
 /// once each. Technique: every group, duplicated and out of order. Oracle:
 /// systemd.exec(5) -- `SystemCallFilter=~` refuses the group it names,
 /// `@privileged` and `@resources` among systemd's groups.
@@ -753,7 +755,7 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
     );
 }
 
-/// Requirement: section 12 -- a service whose memory holds a secret leaves
+/// Section 12 -- a service whose memory holds a secret leaves
 /// none of it in swap, in the compressed cache or in a core dump; and one
 /// that reaches no IP says so where the kernel holds it. Technique:
 /// equivalence partitioning over every network. Oracle:
@@ -815,7 +817,7 @@ const MDNS_GROUPS: &[Group] = &[
     Group::new(IpAddr::V6(Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb))),
 ];
 
-/// Requirement: a service held to the local networks reaches their
+/// A service held to the local networks reaches their
 /// addresses and its multicast groups over IP, and no other address
 /// (decision 0224, SC-18). Technique: one representative of the partition,
 /// read for every directive that decides what it reaches. Oracle:
@@ -843,7 +845,7 @@ fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_a
     assert_eq!(values_of(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
-/// Requirement: a reach of the local networks is written as systemd reads
+/// A reach of the local networks is written as systemd reads
 /// it, or refused with nothing written. Technique: boundary -- a prefix of
 /// each family's full length and of one bit, and a list of no network.
 /// Oracle: systemd.resource-control(5) -- an address with an optional
@@ -899,7 +901,7 @@ fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     }
 }
 
-/// Requirement: measurement 0240 -- a service whose reads and writes are
+/// Measurement 0240 -- a service whose reads and writes are
 /// counted says so in its unit, which makes systemd say, as it stops, what
 /// it held at most; every other is left to systemd's default. Technique:
 /// equivalence partitioning over the switch. Oracle:
@@ -920,7 +922,7 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
 
 // --- its start, its stop, and what follows -------------------------------
 
-/// Requirement: what a unit says of its start, its stop and its end is
+/// What a unit says of its start, its stop and its end is
 /// what it was given. Technique: equivalence partitioning with boundary
 /// values -- a status of nought and of 255, a span of nought and without
 /// its unit, a person's patience. Oracle: systemd.service(5) --
@@ -982,7 +984,7 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
     }
 }
 
-/// Requirement: a unit started again without end where it asks so, or
+/// A unit started again without end where it asks so, or
 /// recovers, says so once; what it conflicts with -- an early unit's
 /// `shutdown.target` -- is said in its place.
 /// Technique: equivalence partitioning over the two reasons, alone and
@@ -1024,7 +1026,7 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
-/// Requirement: a unit started at most so many times in a window says the
+/// A unit started at most so many times in a window says the
 /// window and the count, once each; a window or a count of nought, and a
 /// limit beside a restart that sets its own, are refused, said.
 /// Technique: equivalence partitioning -- a limit with a restart on
@@ -1065,7 +1067,7 @@ fn a_unit_started_at_most_so_often_says_its_window_and_its_count() {
     }
 }
 
-/// Requirement: a unit started again after a span it names on its failure
+/// A unit started again after a span it names on its failure
 /// says the span once, and one whose span is none systemd reads is
 /// refused, said. Technique: equivalence partitioning -- a span, and a
 /// word that is none. Oracle: systemd.service(5) -- `RestartSec=` takes a
@@ -1089,7 +1091,7 @@ fn a_unit_started_again_after_a_span_says_it_once() {
     assert!(problem.contains("is not a span of time"), "{problem}");
 }
 
-/// Requirement: a unit started again after a span restarts alone, and one
+/// A unit started again after a span restarts alone, and one
 /// that starts others on its failure does so whatever its restart; a unit
 /// started again otherwise without either, or never, says neither.
 /// Technique: equivalence partitioning over the two reasons, alone and
@@ -1121,7 +1123,7 @@ fn a_unit_that_restarts_alone_restarts_directly() {
     }
 }
 
-/// Requirement: what follows a unit's success is a service systemd starts
+/// What follows a unit's success is a service systemd starts
 /// by its name, a template's instance among them. Technique: equivalence
 /// partitioning of a service's name -- one that is, an instance, empty, a
 /// space, a bare template, a `/`, one with its suffix. Oracle:
@@ -1235,7 +1237,7 @@ fn verified_shapes() -> [Service; 4] {
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
-    // Requirement: sections 12 and 12b, every new directive read as written.
+    // Sections 12 and 12b, every new directive read as written.
     // Technique: one unit of each shape the steps, root's update case and
     // the accepting sockets give. Oracle: `systemd-analyze verify`, which
     // loads each unit as the manager would and says what it cannot read.

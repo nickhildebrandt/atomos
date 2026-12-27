@@ -131,6 +131,7 @@ fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error>
     )
 }
 
+/// Verifies: C-HARDENING-15.
 #[test]
 fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     let cold = run_on(&two_on_one_path(Touch::Write), &Cache::none()).expect_err("refused cold");

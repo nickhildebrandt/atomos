@@ -1083,7 +1083,7 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-493.
-    /// Requirement: the set is the command line, every program the table
+    /// The set is the command line, every program the table
     /// derives beside it, the tools and every program of the Desktop root,
     /// in that order, each with the table's profile, directory and schema
     /// (decision 0318), as the release set reads them from where each is
@@ -1158,7 +1158,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the release set written beside the epoch generator's
+    /// The release set written beside the epoch generator's
     /// file, which the shell's steps read, holds the compositor with its own
     /// profile, and the generator's root `release` -- what cargo resolves
     /// for the one invocation of the release profile -- holds none of its
@@ -1193,7 +1193,7 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-493.
-    /// Requirement: the Debian package ships the set's command line, under
+    /// The Debian package ships the set's command line, under
     /// the name its package builds, and every program beside it, each in
     /// `/usr/lib/atomos` (decision 0069), and nothing else of
     /// `target/release` but directories. Technique: equivalence of
@@ -1266,7 +1266,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the one command every hint names is this task's command
+    /// The one command every hint names is this task's command
     /// line (decision 0318). Technique: the constant read by the task's own
     /// reader. Oracle: a build with nothing asked besides.
     #[test]
@@ -1283,7 +1283,7 @@ mod tests {
         );
     }
 
-    /// Requirement: `release programs` takes each option of a build at
+    /// `release programs` takes each option of a build at
     /// most once, in any order, and no `--list`: the shell's steps read the
     /// set's file (the coordinator's ruling, 2026-12-25). Technique:
     /// equivalence classes and boundaries. Oracle: the usage.
@@ -1328,7 +1328,7 @@ mod tests {
         }
     }
 
-    /// Requirement: one cargo build a profile, `release` first, each
+    /// One cargo build a profile, `release` first, each
     /// package once, in the order the set names it. Technique: a set of
     /// three profiles with a package named twice. Oracle: specification.
     #[test]
@@ -1360,7 +1360,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the neutral paths are read as the engine's build script
+    /// The neutral paths are read as the engine's build script
     /// reads them, and refused where it refuses them. Technique: the
     /// repository's file, and each kind of malformed line. Oracle: the
     /// file's own rule.
@@ -1407,7 +1407,7 @@ mod tests {
         }
     }
 
-    /// Requirement: every build states the revision and, unless it is for
+    /// Every build states the revision and, unless it is for
     /// measuring, writes the machine's paths as neutral ones, the standard
     /// library's last, each a TOML string cargo reads back as written.
     /// Technique: a statement and paths with a quote and a backslash.
@@ -1470,7 +1470,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what cargo compiled anew is read from its messages:
+    /// What cargo compiled anew is read from its messages:
     /// an artefact not fresh, by its target's name, each once; a fresh one,
     /// another message and a blank line are nothing; a line that is no JSON
     /// is refused. Technique: equivalence classes. Oracle: cargo's JSON
@@ -1496,7 +1496,7 @@ mod tests {
         assert!(matches!(anew("not json"), Err(Error::Message { .. })));
     }
 
-    /// Requirement: the Desktop's tree is laid anew -- what an earlier run
+    /// The Desktop's tree is laid anew -- what an earlier run
     /// laid goes first --, its schemas compiled in the one directory of it
     /// that holds some and made readable by all, where the Desktop carries
     /// schemas; a tree that holds them in no directory where it carries
@@ -1606,7 +1606,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the target directory is cargo's own answer. Technique:
+    /// The target directory is cargo's own answer. Technique:
     /// one named to cargo, in a workspace of the test's own. Oracle: the
     /// name.
     #[test]
@@ -1709,7 +1709,7 @@ mod tests {
             .any(|window| window == text.as_bytes())
     }
 
-    /// Requirement: the set is built with the release's arguments: the
+    /// The set is built with the release's arguments: the
     /// machine's paths written as the neutral ones, or kept for measuring;
     /// asked again, cargo compiles nothing, and `--unchanged` holds; a
     /// change compiled anew is refused under `--unchanged`, named; cargo's
@@ -1818,7 +1818,7 @@ mod tests {
         assert!(matches!(full, Error::Unkept { .. }), "{full:?}");
     }
 
-    /// Requirement: `release programs` builds the set into the target
+    /// `release programs` builds the set into the target
     /// directory asked, the Desktop's tree with it, and succeeds; where the
     /// revision cannot be stated it fails, and where a signal ended a step,
     /// its status is `128 + n`. Technique: scenario on a workspace of the
@@ -1893,7 +1893,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a set that holds the Desktop's programs and not the
+    /// A set that holds the Desktop's programs and not the
     /// release tool that gathers their tree is refused, naming the tool,
     /// and no tree is laid. Technique: error guessing on a workspace of the
     /// test's own -- the gatherer's name not as a release tool, a release
@@ -1935,7 +1935,7 @@ mod tests {
         assert!(!target.join("release/desktop").exists(), "no tree laid");
     }
 
-    /// Requirement: the neutral paths are refused, said, where the file is
+    /// The neutral paths are refused, said, where the file is
     /// not there or misplaced. Technique: breakers. Oracle: specification.
     #[test]
     fn the_machine_s_paths_are_not_written_without_the_neutral_ones() {
@@ -1950,7 +1950,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: a release's build takes none of the flags, wrappers
+    /// A release's build takes none of the flags, wrappers
     /// and time a caller's environment holds, which would make other bytes
     /// (and `RUSTFLAGS` would put the neutral paths aside); a build for
     /// measuring takes each, as its instrumentation is in them. Technique:
@@ -1978,7 +1978,7 @@ mod tests {
         }
     }
 
-    /// Requirement: cargo's and rustup's homes are their variables, or
+    /// Cargo's and rustup's homes are their variables, or
     /// their directories in the user's home; the compiler's commit is what
     /// `rustc -vV` says, and refused where it says none. Technique:
     /// equivalence classes. Oracle: cargo's and rustup's documentation,

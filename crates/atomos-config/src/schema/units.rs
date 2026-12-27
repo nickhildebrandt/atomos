@@ -940,6 +940,7 @@ mod tests {
         assert_eq!(error.to_string(), format!("expected {}", Size::EXPECTED));
     }
 
+    /// Verifies: S-VALUE-1.
     #[test]
     fn a_size_is_a_whole_number_and_a_binary_unit_and_nothing_else() {
         for (written, bytes) in [
@@ -1033,6 +1034,7 @@ mod tests {
         }
     }
 
+    /// Verifies: S-VALUE-1.
     #[test]
     fn a_duration_has_one_unit_and_minutes_are_min() {
         for (written, milliseconds) in [
@@ -1086,6 +1088,7 @@ mod tests {
         }
     }
 
+    /// Verifies: S-VALUE-1.
     #[test]
     fn a_rate_counts_packets_or_bytes_over_a_second_a_minute_or_an_hour() {
         let rate = |written: &str| {

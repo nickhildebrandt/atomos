@@ -1258,7 +1258,9 @@ fn a_copy_from_a_password_field_is_pasted_but_never_told_to_the_history() {
     );
 }
 
-/// Verifies: D-20261224-1413-13 as the coordinator ruled on 2026-12-27
+/// Verifies: D-20261224-1413-13.
+///
+/// D-20261224-1413-13 as the coordinator ruled on 2026-12-27
 /// (review 1 of block clipboardholder): the desktop's half, which tells
 /// the program that copied by the process the kernel named as it connected
 /// (`copies::outlive`) and keeps nothing past the end of one it cannot

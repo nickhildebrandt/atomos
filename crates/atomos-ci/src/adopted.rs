@@ -1757,7 +1757,9 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-CI-636 (an upstream followed at a Git commit judged
+        /// Verifies: REQ-CI-636.
+        ///
+        /// REQ-CI-636 (an upstream followed at a Git commit judged
         /// by its release nearest below). Technique: partition, a
         /// vulnerability and a yank against that release. Oracle:
         /// specification (the vulnerability fails as against any release
@@ -2220,7 +2222,9 @@ mod tests {
     mod the_comparison {
         use super::{Error, Finding, compare, digest, fail};
 
-        /// Verifies: REQ-CI-635 (a release that changes a file the code
+        /// Verifies: REQ-CI-635.
+        ///
+        /// REQ-CI-635 (a release that changes a file the code
         /// follows is read before it is followed). Technique: partition, a
         /// studied file as kept, changed and gone in a release beside a
         /// file kept by none. Oracle: specification (each kept file held to
@@ -2264,7 +2268,9 @@ mod tests {
             );
         }
 
-        /// Verifies: REQ-CI-635 (a kept file is a path beneath the
+        /// Verifies: REQ-CI-635.
+        ///
+        /// REQ-CI-635 (a kept file is a path beneath the
         /// upstream's root). Technique: partition, a path outside the root
         /// in the record and in the release, and an upstream of no name.
         /// Oracle: specification (refused before anything is compared, an

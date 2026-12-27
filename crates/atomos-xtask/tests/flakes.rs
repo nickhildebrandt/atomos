@@ -817,7 +817,9 @@ fn detached_checkout() -> tempfile::TempDir {
     directory
 }
 
-/// Verifies: REQ-CI-655, REQ-CI-656, REQ-CI-654 (archreview-r41 R41-4).
+/// Verifies: REQ-CI-655, REQ-CI-656, REQ-CI-654.
+///
+/// REQ-CI-655, REQ-CI-656, REQ-CI-654 (archreview-r41 R41-4).
 /// Technique: scenario over a checkout without `main` or `develop`.
 /// Oracle: specification -- the release tier's scope is every crate,
 /// asked of no branch; another tier's is the crates the change since the

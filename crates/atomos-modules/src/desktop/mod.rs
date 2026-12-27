@@ -2306,7 +2306,7 @@ mod tests {
 
     #[test]
     fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {
-        // Requirement: the scan service's step is a session's where the
+        // The scan service's step is a session's where the
         // Desktop root takes the scan service, and no session's where it
         // does not -- the step is the program's, as the alarms' and the
         // power service's are theirs. No configuration takes it yet
@@ -2364,7 +2364,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the compositor sees, of the person's own, the
+    /// The compositor sees, of the person's own, the
     /// directory of its state alone -- written, from the one list the
     /// storage module makes it from -- and the person's bus, never the
     /// person's runtime directory; once the home is mounted (decision
@@ -2393,7 +2393,7 @@ mod tests {
         assert_eq!(unit("ada", None).program.persons_own, None);
     }
 
-    /// Requirement: each of the shell's components is a system unit of its
+    /// Each of the shell's components is a system unit of its
     /// own, run as the person in the person's session slice, started with
     /// the session once the compositor serves and stopped with it, started
     /// again after growing waits whenever it ends by itself (D-20261222-2030,
@@ -2494,7 +2494,9 @@ mod tests {
         assert_eq!(unit("ada", None).program.watchdog, session.program.watchdog);
     }
 
-    /// Verifies: D-20261224-1413-13 (copied text stays after its program
+    /// Verifies: D-20261224-1413-13.
+    ///
+    /// D-20261224-1413-13 (copied text stays after its program
     /// is closed, held in memory) and decision 0303, item 6 (the history's
     /// role granted by its unit). Technique: specification-based, the unit
     /// as written with and without the account's id. Oracle: the one name
@@ -2606,7 +2608,7 @@ mod tests {
         assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
     }
 
-    /// Requirement: wherever the Console is carried, its host-spawn
+    /// Wherever the Console is carried, its host-spawn
     /// service is too, with a unit of the person's service manager that
     /// the bus starts it by and the Console holds its owner to (roadmap
     /// M22.24, R22.35). Technique: the units the session writes, against
@@ -2655,7 +2657,7 @@ mod tests {
     /// one default alone, `KeyringMode`, which the unit sets.
     const HOST_SPAWN_EXPOSURE: u32 = 57;
 
-    /// Requirement: the Console's host-spawn service is confined under the
+    /// The Console's host-spawn service is confined under the
     /// ceiling its unit was measured at (roadmap M22.24: 5.7). Technique:
     /// the unit as the session writes it, scored. Oracle: `systemd-analyze
     /// security`, systemd's own exposure score, against
@@ -2755,7 +2757,7 @@ mod tests {
             .expect("text")
         }
 
-        /// Requirement: the scan service is laid with an account of its
+        /// The scan service is laid with an account of its
         /// own, no login and no home; its unit started by its socket alone,
         /// as a notifying service handed the socket, under its memory and
         /// thread bounds, reaching the local networks and the multicast DNS

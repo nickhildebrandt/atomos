@@ -197,7 +197,7 @@ fn connected(socket: &Path, journal: &mut Journal) -> Connection {
 
 #[test]
 fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
-    // Requirement: M22.12, the volume through PipeWire's PulseAudio server
+    // M22.12, the volume through PipeWire's PulseAudio server
     // (decision 0241); the brief's integration test, the state read
     // through atomos-pulseaudio. Technique: state transition against the
     // real server. Oracle: the server's own lists and defaults, and its
@@ -286,7 +286,7 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
 
 #[test]
 fn a_device_the_server_does_not_have_is_refused_before_it_is_asked() {
-    // Requirement: M22.12, the submenu offers only the server's devices.
+    // M22.12, the submenu offers only the server's devices.
     // Technique: partition. Oracle: the server's own list.
     let daemon = Daemon::started();
     let mut journal = Journal::default();

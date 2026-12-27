@@ -312,7 +312,7 @@ fn uncached() {
     window.destroy();
 }
 
-/// Requirement: a waveform cache that is there and damaged is decoded
+/// A waveform cache that is there and damaged is decoded
 /// anew and written over whole, and the journal says it was unreadable,
 /// at warning (the list's `cached`). State transition, damaged to whole;
 /// oracle the format's own reading: the cache written again is read by

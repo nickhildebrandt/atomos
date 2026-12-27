@@ -317,7 +317,7 @@ impl Connect for Network {
 mod tests {
     use super::agreed;
 
-    // Requirement: decision 0405 point 5 -- the protocol a TLS connection
+    // Decision 0405 point 5 -- the protocol a TLS connection
     // agreed is read in one place, and only what this driver speaks is
     // taken: none (a server without ALPN), or `http/1.1`; any other -- a
     // server that agreed what was never offered -- refused, naming it.

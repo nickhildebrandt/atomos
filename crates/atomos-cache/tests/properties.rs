@@ -98,7 +98,7 @@ proptest! {
         prop_assert_eq!(store.get(&key).expect("read"), Some(payload));
     }
 
-    /// Requirement: Q-307 -- a download is checked against the digest it
+    /// Q-307 -- a download is checked against the digest it
     /// is named by on every read, and a broken one is thrown away and
     /// fetched again. Technique: fault injection, a property over every
     /// entry and every damage -- a byte of its payload changed anywhere, or

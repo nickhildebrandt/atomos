@@ -2294,7 +2294,7 @@ mod tests {
     /// Verifies: GR-7
     #[test]
     fn a_string_egl_does_not_know_is_its_failure_with_the_code_read_back() {
-        // Requirement: a failed eglQueryString is said as the failure it is,
+        // A failed eglQueryString is said as the failure it is,
         // never read as an empty string (an empty extension list would say
         // "lacks EGL_..." for a query that failed). Technique: partition of
         // the names into one EGL knows and one it does not. Oracle: the EGL

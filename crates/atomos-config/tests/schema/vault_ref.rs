@@ -36,6 +36,7 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
     );
 }
 
+/// Verifies: S-SECRET-1.
 #[test]
 fn a_passphrase_written_out_is_refused_and_never_repeated() {
     // Refused at the field, which names the line -- and the error does not
@@ -147,6 +148,7 @@ fn a_vault_reference_keeps_its_entry_name() {
     assert_eq!(wifi.passphrase.value.to_string(), "vault:office-wifi");
 }
 
+/// Verifies: S-SECRET-1.
 #[test]
 fn every_secret_a_configuration_names_is_collected_in_one_place() {
     // A field added without being collected is a secret nothing checks, which

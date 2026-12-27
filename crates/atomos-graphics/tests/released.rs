@@ -70,7 +70,9 @@ fn drawn_texture(renderer: &mut Renderer, output: &mut Offscreen, edge: u32) {
     let _drawn = renderer.read(output, target).expect("the pixels");
 }
 
-/// Verifies: M22.32 (desktop-quality ST-5). Technique: scenario on Mesa's
+/// Verifies: M22.32.
+///
+/// M22.32 (desktop-quality ST-5). Technique: scenario on Mesa's
 /// driver. Oracle: the kernel's count of the process's anonymous memory.
 #[test]
 fn a_deleted_texture_s_storage_goes_with_the_next_frame_that_only_clears() {
@@ -125,7 +127,9 @@ fn grey_then_cleared(
     renderer.read(output, Rect::of(size)).expect("the pixels")
 }
 
-/// Verifies: M22.32 (desktop-quality ST-5). Technique: equivalence of a
+/// Verifies: M22.32.
+///
+/// M22.32 (desktop-quality ST-5). Technique: equivalence of a
 /// frame after a deletion and one without. Oracle: the frame drawn without.
 #[test]
 fn the_frame_after_a_deletion_draws_the_pixels_it_draws_without_one() {

@@ -516,7 +516,7 @@ mod tests {
 
     #[test]
     fn a_subnet_whose_directory_is_under_a_file_is_refused_at_its_watching() {
-        // Requirement: flannel's directory, where a file of that name stands
+        // Flannel's directory, where a file of that name stands
         // in the way, is refused with what the kernel answered, never waited
         // for. Technique: the one answer of inotify_add_watch(2) besides
         // ENOENT a path gives whoever runs it. Oracle: inotify_add_watch(2),

@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn a_record_is_read_with_each_package_it_affects() {
-        // Requirement: an OSV record is read with its identity and every
+        // An OSV record is read with its identity and every
         // package it affects (decision 0281, R2). Technique: an example of
         // each form OSV's archives hold. Oracle: OSV's schema 1.6.
         let record = read(RECORD.as_bytes()).expect("a record");
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn what_a_database_says_beyond_the_schema_is_read_where_it_is_of_the_form_expected() {
-        // Requirement: GitHub's rating and RustSec's kind of an advisory
+        // GitHub's rating and RustSec's kind of an advisory
         // are read, and a record reads whatever its database writes there
         // (roadmap M4.117). Technique: OSV's own records of crates.io, in
         // short, as its archive of 2026-12-22 held them, and members of
@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn an_advisory_that_carries_no_cve_is_read_by_its_own_identifier() {
-        // Requirement: an advisory without a CVE identifier is read and
+        // An advisory without a CVE identifier is read and
         // kept by its own (initstudy addendum: systemd's GitHub advisories
         // of 2026-08 have none, so Debian's tracker never sees them; OSV's
         // database holds none of the three either, 2026-12-23, so this is the
@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn a_record_is_read_to_its_bound_and_refused_past_it() {
-        // Requirement: every reader is bounded (decision 0281, R2).
+        // Every reader is bounded (decision 0281, R2).
         // Technique: boundary values, the bound and one past. Oracle: the
         // bound as stated.
         let record = br#"{"id": "CVE-1"}"#;
@@ -583,7 +583,7 @@ mod tests {
 
     #[test]
     fn nought_comes_before_every_version_and_the_rest_in_the_ecosystems_order() {
-        // Requirement: OSV's `0` is before every version (OSV's schema,
+        // OSV's `0` is before every version (OSV's schema,
         // `introduced`). Technique: each pair of nought and a version.
         // Oracle: the specification's evaluation.
         for (one, other, expected) in [
@@ -598,7 +598,7 @@ mod tests {
 
     #[test]
     fn a_range_is_evaluated_as_osvs_specification_says() {
-        // Requirement: a range of events is evaluated as OSV's
+        // A range of events is evaluated as OSV's
         // specification says. Technique: each kind of event, alone and
         // combined. Oracle: the specification's evaluation.
         // Introduced and fixed twice: a regression in between.
@@ -684,7 +684,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_a_record_or_its_error(bytes in any::<Vec<u8>>()) {
-            // Requirement: no input makes the reader panic (CONTRIBUTING
+            // No input makes the reader panic (CONTRIBUTING
             // §7). Technique: property over arbitrary bytes. Oracle: the
             // reader returns.
             let _ = read(&bytes);
@@ -694,7 +694,7 @@ mod tests {
         fn a_version_is_affected_exactly_between_its_introduction_and_its_fix(
             introduced in 1u32..50, length in 1u32..50, version in 0u32..120
         ) {
-            // Requirement: a range is evaluated as OSV's specification says.
+            // A range is evaluated as OSV's specification says.
             // Technique: property over generated ranges. Oracle: arithmetic
             // on the versions.
             let fixed = introduced + length;

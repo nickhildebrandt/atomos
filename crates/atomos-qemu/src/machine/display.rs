@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_monitors_are_told_its_virtio_gpu_over_the_bus_before_it_runs() {
-        // Requirement: QEMU has no option for a monitor's size; a machine
+        // QEMU has no option for a monitor's size; a machine
         // with monitors has its D-Bus display join their bus, by the
         // socket's name in its directory, a head for each monitor, and is
         // held before its first instruction -- whatever its start says --
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn monitors_are_refused_where_no_virtio_gpu_has_heads_for_them() {
-        // Requirement: a monitor's size is told a virtio GPU alone, which
+        // A monitor's size is told a virtio GPU alone, which
         // has one to sixteen heads. Technique: partition and boundary (0,
         // 1, 16, 17 monitors; each other screen). Oracle: the virtio
         // specification's VIRTIO_GPU_MAX_SCANOUTS and QEMU's ui_info,
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn a_bus_s_socket_that_is_no_utf_8_is_told_by_its_bytes_escaped() {
-        // Requirement: a monitors' bus's socket is told whatever bytes its
+        // A monitors' bus's socket is told whatever bytes its
         // name holds, none replaced. Technique: error guessing (a byte no
         // UTF-8 holds). Oracle: the D-Bus Specification's escaping, `%`
         // and the byte's two hexadecimal digits.
@@ -223,7 +223,7 @@ mod tests {
                         && name.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
                 }),
         ) {
-            // Requirement: the bus's socket is told by its name in the
+            // The bus's socket is told by its name in the
             // directory, whatever that name holds, as a D-Bus address's
             // value, in an option QEMU splits at no comma of it.
             // Technique: property over every printable name. Oracle: the

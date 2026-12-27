@@ -53,7 +53,9 @@ fn manifest_at(path: &Path) -> Manifest {
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
 }
 
-/// Verifies: REQ-DEP-2, decision 0159. Technique: scenario. Oracle: invariant.
+/// Verifies: REQ-DEP-2.
+///
+/// REQ-DEP-2, decision 0159. Technique: scenario. Oracle: invariant.
 /// Every manifest and lock of the repository is read by the one reader of
 /// each, whole, so that an epoch takes in exactly the crates a build links;
 /// held to the invariants of Cargo's lock -- every member is pinned as a

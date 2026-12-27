@@ -466,7 +466,7 @@ fn read(path: &Path) -> Result<String, Cause> {
 mod tests {
     use atomos_cryptography::digest::framed;
 
-    /// Requirement: a recipe's key names the code that carried its plan
+    /// A recipe's key names the code that carried its plan
     /// out -- this crate's epoch, framed by the protocol's own domain -- so
     /// that a change in it changes every recipe's key and nothing else's
     /// digest of the same epoch is the protocol (CONTRIBUTING.md §13; the

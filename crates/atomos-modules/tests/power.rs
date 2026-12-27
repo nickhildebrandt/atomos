@@ -28,7 +28,7 @@ type Building = fn() -> common::Built;
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
                        users: [ada]\n";
 
-/// Requirement: decision 0202, roadmap M12.50 and M12.104 -- the power
+/// Decision 0202, roadmap M12.50 and M12.104 -- the power
 /// service is laid on a machine of no declaration at all, socket-activated:
 /// systemd listens on its Varlink socket, a stream socket everybody may
 /// connect to, from `sockets.target` on, and hands it to the service as its
@@ -117,7 +117,7 @@ fn a_machine_of_no_declaration_has_the_power_service_on_systemd_s_socket() {
     );
 }
 
-/// Requirement: Q-631 and roadmap M12.104 -- power is managed by what the
+/// Q-631 and roadmap M12.104 -- power is managed by what the
 /// hardware has, never by a machine's role: a kiosk, a router and a desktop
 /// session's machine carry the power service as a machine of no
 /// declaration does, its units the same bytes, laid by the sleep module
@@ -158,7 +158,7 @@ fn every_image_carries_the_power_service_as_the_same_bytes() {
     }
 }
 
-/// Requirement: a desktop's session starts after the power service, so
+/// A desktop's session starts after the power service, so
 /// that the boot's row is written before its first frame (roadmap M5.27,
 /// M12.50) -- an order the session's unit states, since the power service
 /// knows no desktop. Technique: specification-based, the session's unit
@@ -184,7 +184,7 @@ fn a_desktop_s_session_starts_after_the_power_service() {
     );
 }
 
-/// Requirement: what every image carries of atomos's own programs
+/// What every image carries of atomos's own programs
 /// (`atomos_programs::every_image`) is what the modules run on a machine of
 /// no declaration, but the init the engine lays into every initramfs.
 /// Technique: equivalence of the program table's base and the registry's

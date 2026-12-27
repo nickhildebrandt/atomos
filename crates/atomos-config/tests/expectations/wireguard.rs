@@ -604,9 +604,9 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     }));
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a provided network: a
     // tunnel's, no wire carrying it. Oracle: the networks file an image

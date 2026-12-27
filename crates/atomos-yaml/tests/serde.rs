@@ -96,6 +96,7 @@ fn every_integer_width_reads_to_its_bounds_and_refuses_one_past_them() {
     );
 }
 
+/// Verifies: S-FILE-4.
 #[test]
 fn a_whole_number_is_refused_by_what_was_written_instead() {
     let field = "expected a whole number from 0 to 65535 here";
@@ -210,6 +211,7 @@ fn a_number_with_a_fraction_reads_as_json_writes_it() {
     }
 }
 
+/// Verifies: S-FILE-4, S-VALUE-1.
 #[test]
 fn a_truth_value_is_true_or_false_written_plain() {
     assert!(value_of::<bool>("true"));
@@ -376,6 +378,7 @@ impl<'de> Deserialize<'de> for Buffer {
     }
 }
 
+/// Verifies: S-FILE-4.
 #[test]
 fn where_a_value_of_any_kind_goes_a_word_other_readers_type_is_refused() {
     // Q-525: no field says what the value is, and YAML 1.1 or 1.2 would

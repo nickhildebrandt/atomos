@@ -308,6 +308,7 @@ fn pipelined_lines_past_the_output_s_bound_are_served_as_the_answers_are_sent() 
     reactor.stop().expect("stopped");
 }
 
+/// Verifies: API-1118.
 #[test]
 fn a_source_holds_at_most_its_bound_of_connections() {
     let (dropped, gone) = mpsc::channel();

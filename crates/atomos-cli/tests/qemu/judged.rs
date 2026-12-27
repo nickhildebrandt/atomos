@@ -12,7 +12,7 @@ use atomos_testkit::qemu::workspace;
 use crate::acceptance::booted::{claim_held, reported, tail};
 use crate::acceptance::pooled::started_on_its_pool;
 
-/// Requirement: D-20261224-0220 (no false alarm, by construction) and the
+/// D-20261224-0220 (no false alarm, by construction) and the
 /// review of 2026-12-25 -- the processor's flaws a guest's kernel says are
 /// its host's, so a virtual machine's judgement names it a virtual one and
 /// raises nothing of them. Technique: scenario -- the pooled machine booted

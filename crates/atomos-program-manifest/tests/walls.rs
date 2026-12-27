@@ -112,7 +112,7 @@ const LOCAL_NETWORKS: [Prefix; 2] = [
 /// The multicast DNS group of IPv4, as a browse asks at it.
 const MDNS: [Group; 1] = [Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)))];
 
-// Requirement: a program held to the local networks reaches IP's families
+// A program held to the local networks reaches IP's families
 // in the machine's namespace, every address refused but its networks' and
 // its groups', each written as systemd reads it (decision 0224). Technique:
 // the one case against the internet's reach. Oracle:
@@ -145,7 +145,7 @@ fn a_reach_held_to_the_local_networks_allows_their_addresses_alone() {
     assert_eq!(values(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
-// Requirement: a program held to the machine's own loopback reaches IPv4
+// A program held to the machine's own loopback reaches IPv4
 // in the machine's namespace, every address refused but the loopback's
 // (roadmap M5.244: the updater's admission asks the cluster's etcd on the
 // server alone). Technique: the one case. Oracle:

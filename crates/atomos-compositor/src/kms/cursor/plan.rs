@@ -1110,7 +1110,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: the `SIZE_HINTS` property's layout (Linux 6.8,
+    /// The `SIZE_HINTS` property's layout (Linux 6.8,
     /// `drm_plane.c`). Technique: equivalence partitions -- i915's three
     /// sizes, an empty blob, a side of nought, bytes short of a hint.
     /// Oracle: the sizes in the kernel's order, with no size of nought.
@@ -1128,7 +1128,7 @@ mod tests {
         assert_eq!(size_hints(&blob(&[(u16::MAX, 1)])), [(65_535, 1)]);
     }
 
-    /// Requirement: the first size the image fits (`SIZE_HINTS`), and
+    /// The first size the image fits (`SIZE_HINTS`), and
     /// roadmap M22.419. Technique: boundary values of the image against
     /// i915's sizes, and partitions of the heads' images. Oracle: the
     /// smallest size every placeable image fits; an image too large for
@@ -1157,7 +1157,7 @@ mod tests {
         assert_eq!(size_for(&[], &[side(24)]), None);
     }
 
-    /// Requirement: the property's documentation -- a plane that lists no
+    /// The property's documentation -- a plane that lists no
     /// sizes is sized by `DRM_CAP_CURSOR_WIDTH` and `_HEIGHT`. Technique:
     /// partitions of the planes' lists. Oracle: the sizes all recommend in
     /// the first's order; the device's alone where one recommends none, or
@@ -1183,7 +1183,7 @@ mod tests {
         assert_eq!(sizes_of(std::iter::empty(), device), [device]);
     }
 
-    /// Requirement: the coordinator's condition of 2026-12-25 -- grow at
+    /// The coordinator's condition of 2026-12-25 -- grow at
     /// once, shrink only once the smaller size held. Technique: a state
     /// transition over time by the images' sizes. Oracle: an image larger
     /// than the buffers grows them now; a smaller fit waits from its first

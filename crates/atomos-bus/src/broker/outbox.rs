@@ -587,7 +587,7 @@ mod tests {
         count
     }
 
-    /// Requirement: a lone sender holds a quarter of the senders' budget,
+    /// A lone sender holds a quarter of the senders' budget,
     /// half of its user's level and half of its unit's, its connection the
     /// whole of its unit's (decision 0240, amended 2026-12-26; research
     /// §4.4); where nothing of the senders' waits, its first frame is taken
@@ -610,7 +610,7 @@ mod tests {
         assert!(!outbox.takes(Cost::of(0, 2), &first, &LIMITS));
     }
 
-    /// Requirement: one user's many connections together hold no more than
+    /// One user's many connections together hold no more than
     /// one user's share of a receiver's senders' budget, whatever their
     /// number, and leave a second user its own (research §4.4; the breaker
     /// of the row's "one user's many connections together fill a
@@ -638,7 +638,7 @@ mod tests {
         }
     }
 
-    /// Requirement: within one user, a unit's flood leaves another unit of
+    /// Within one user, a unit's flood leaves another unit of
     /// the same user a share -- the level that tells a person's flooding
     /// app from its shell (research §4.4: "per-uid quotas cannot keep a
     /// flooding app away from the shell") -- and a connection of no unit
@@ -704,7 +704,7 @@ mod tests {
         assert_eq!(outbox.frames(), 3);
     }
 
-    /// Requirement: a frame written lets go of its charge at every level,
+    /// A frame written lets go of its charge at every level,
     /// and a member left holding nothing no longer counts among its
     /// level's (decision 0240). Technique: state transition -- pushed,
     /// half written, written. Oracle: the outbox's own counts, nought.
@@ -865,7 +865,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: no run of senders and writes gives one user more
+        /// No run of senders and writes gives one user more
         /// than its share of a receiver's senders' budget, whatever the
         /// number of its connections: the outbox takes a frame exactly when
         /// the hierarchy's rule, user, then unit, then connection, admits

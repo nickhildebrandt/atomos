@@ -78,7 +78,9 @@ mod tests {
 
     use super::without_escapes;
 
-    /// Verifies: M4.97 (one reader of a console). Technique: partition over
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (one reader of a console). Technique: partition over
     /// the sequences a console writes (a control sequence, a command ended by
     /// a bell, by `ESC \`, by another escape, never ended; a two-character
     /// sequence; a stray escape). Oracle: ECMA-48's sequence shapes.

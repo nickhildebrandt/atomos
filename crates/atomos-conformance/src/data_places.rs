@@ -366,7 +366,7 @@ pub(crate) const RULE: Rule = Rule {
             tests/golden/<id>/, a screen kept from a QEMU run has its source beside it, and a \
             crate's Rust climbs into another crate's sources only where ci/data-places.tsv says \
             why",
-    verifies: &["REQ-CI-50"],
+    verifies: &["REQ-CI-50", "C-TESTCODE-9"],
     // Positive (decision 0279): every file's place matched to the places
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,

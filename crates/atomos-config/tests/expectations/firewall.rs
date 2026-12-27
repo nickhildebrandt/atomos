@@ -518,9 +518,9 @@ fn a_network_s_rate_and_ceilings_are_claimed_from_the_project_s_lines() {
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a machine's networks by role:
     // one it provides, with the address it has there, and one it joins by

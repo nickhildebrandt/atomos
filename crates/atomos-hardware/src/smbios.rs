@@ -260,7 +260,7 @@ pub(crate) mod tests {
         )
     }
 
-    /// Requirement: M17.3 -- every memory module is recorded with its
+    /// M17.3 -- every memory module is recorded with its
     /// place, size, type, speed, maker, serial and part number. Technique:
     /// equivalence partitioning over the structure's versions (2.1's
     /// shortest area, 2.3's strings and speed, 2.7's extended size, 3.3's
@@ -324,7 +324,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: §7 -- the reader takes any bytes and refuses what is no
+    /// §7 -- the reader takes any bytes and refuses what is no
     /// structure. Technique: boundary values of the header and the string
     /// set. Oracle: DSP0134 6.1.2 and 6.1.3.
     #[test]
@@ -354,7 +354,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: M17.3 -- a module's type is recorded by the name the
+    /// M17.3 -- a module's type is recorded by the name the
     /// standard gives it. Technique: boundary values of Table 76's ranges.
     /// Oracle: DSP0134 3.7.0, Table 76.
     #[test]

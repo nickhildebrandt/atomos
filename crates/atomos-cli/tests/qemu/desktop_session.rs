@@ -533,7 +533,9 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     nothing_failed_to_start(&plain(&machine.said()));
 }
 
-/// Verifies: R23.15, roadmap M12.41. Technique: scenario. Oracle:
+/// Verifies: R23.15.
+///
+/// R23.15, roadmap M12.41. Technique: scenario. Oracle:
 /// observation.
 #[test]
 fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
@@ -1060,7 +1062,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
-/// Verifies: R22.63, roadmap M0.203. Technique: scenario. Oracle: observation.
+/// Verifies: R22.63.
+///
+/// R22.63, roadmap M0.203. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
     // The ends of a desktop session's compositor, on a machine of their

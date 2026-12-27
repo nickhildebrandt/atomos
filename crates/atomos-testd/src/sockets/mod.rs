@@ -1285,6 +1285,7 @@ mod tests {
     /// The facts of a machine of [`GROUPS`], whose processes hold sockets
     /// as `held` says -- a socket's inode, then its holders' pids and groups
     /// --, with `listening`.
+    ///
     /// Verifies: M3.163. Technique: partition -- a listener in the abstract
     /// namespace of each Unix type and of none, and an IPv6 link-local
     /// listener on no device, which no machine binds. Oracle: the owned
@@ -1380,7 +1381,7 @@ mod tests {
         matches!(owner, Owner::Unknown(_))
     }
 
-    // Requirement: an internet socket is the unit's whose control group the
+    // An internet socket is the unit's whose control group the
     // kernel says made it, and no one's where the group is no unit's
     // (roadmap M3.170; the module's rules 1 and 4). Technique:
     // partition of systemd's group layout (systemd.unit(5)). Oracle: the
@@ -1411,7 +1412,7 @@ mod tests {
         }
     }
 
-    // Requirement: a socket PID 1 made or holds is its socket unit's, by
+    // A socket PID 1 made or holds is its socket unit's, by
     // the unit's listen list, else the units' whose other processes hold
     // it, and otherwise the service manager's own (rule 3). Technique:
     // partition (an internet, a path and an abstract socket of a unit; the
@@ -1510,7 +1511,7 @@ mod tests {
         assert_eq!(lone.said(), "socket z.socket");
     }
 
-    // Requirement: a Unix or packet socket, of which the kernel says no
+    // A Unix or packet socket, of which the kernel says no
     // group, is the units' whose processes hold it, the harness's where
     // they are all the test slice's (rules 2 and 4). Technique: partition
     // (one unit, two, the harness alone, the harness beside a unit, no
@@ -1575,7 +1576,7 @@ mod tests {
         );
     }
 
-    // Requirement: a connection the kernel keeps after its close is a
+    // A connection the kernel keeps after its close is a
     // closed connection's, one being accepted its listener's; a socket the
     // kernel holds at a declared tunnel's port is that interface's, and one
     // made in a group that is gone is its holders' or no one's (rules 1 and
@@ -1647,7 +1648,7 @@ mod tests {
         assert!(unknown(&found.sockets[2].owner));
     }
 
-    // Requirement: each socket's kind -- a listener, a client's socket on
+    // Each socket's kind -- a listener, a client's socket on
     // an ephemeral port, a connection, a raw or a packet socket (roadmap
     // M3.170; the brief's kinds). Technique: partition, and boundary
     // at both ends of the ephemeral range. Oracle: the module's words.
@@ -1732,7 +1733,7 @@ mod tests {
         }
     }
 
-    // Requirement: the claim that every socket and bus name has an owner
+    // The claim that every socket and bus name has an owner
     // holds only where none is unknown, and names those that are (the
     // brief's first assertion). Technique: partition, and boundary at the
     // count of those named. Oracle: the module's words.
@@ -1834,7 +1835,7 @@ mod tests {
         assert!(said.ends_with("; and 2 more"), "{said}");
     }
 
-    // Requirement: every TCP listener outside the harness on an address of
+    // Every TCP listener outside the harness on an address of
     // a network is at a port `openings` declares on such a network (the
     // brief's second assertion), and one at a wildcard says each network it
     // reaches where the firewall alone keeps it out (the coordinator's
@@ -1939,7 +1940,7 @@ mod tests {
         );
     }
 
-    // Requirement: a service reached from a network the machine is on that
+    // A service reached from a network the machine is on that
     // somebody else runs -- SSH from the uplink alone, a page from the
     // internet -- listens at a wildcard, and so on the served networks'
     // addresses too, where the firewall alone keeps it out: it is declared
@@ -2005,7 +2006,7 @@ mod tests {
         );
     }
 
-    // Requirement: the claims' fields are read as the build writes them:
+    // The claims' fields are read as the build writes them:
     // a network, its role and its ports, triple after triple; an interface
     // and its port, pair after pair (docs/boot/testd.md). Technique:
     // partition (each role) and boundary. Oracle: the specification's
@@ -2048,7 +2049,7 @@ mod tests {
         );
     }
 
-    // Requirement: every socket and bus name is said a line each, a
+    // Every socket and bus name is said a line each, a
     // connected Unix socket too, and a TCP listener with the served
     // networks the firewall alone keeps it out of (docs/boot/testd.md,
     // "What its sockets are"; the review of roadmap M3.170, findings 2 and
@@ -2157,7 +2158,7 @@ mod tests {
         );
     }
 
-    // Requirement: a bus name is the unit's whose process owns it, the
+    // A bus name is the unit's whose process owns it, the
     // service manager's where that is PID 1, and no one's where the
     // process runs in no unit's group (the module's words). Technique:
     // partition. Oracle: the owners' groups.
@@ -2181,7 +2182,7 @@ mod tests {
         assert!(unknown(&found.names[1].1));
     }
 
-    // Requirement: an IPv6 listener takes what is sent to its own address,
+    // An IPv6 listener takes what is sent to its own address,
     // and at IPv6's wildcard IPv6's every address and -- where it is not
     // IPv6's alone -- IPv4's too, which a connection being accepted is
     // matched to its listener by (the module's rule 5). Technique: decision
@@ -2216,7 +2217,7 @@ mod tests {
         );
     }
 
-    // Requirement: each kind is said by its own word on a socket's line
+    // Each kind is said by its own word on a socket's line
     // (docs/boot/testd.md, "What its sockets are"). Technique: every value
     // of the enumeration. Oracle: the specification's words.
     #[test]
@@ -2234,7 +2235,7 @@ mod tests {
         );
     }
 
-    // Requirement: the daemon answers the claims of the machine's sockets
+    // The daemon answers the claims of the machine's sockets
     // as it answers every claim, by its one dispatch (`answer::about`); a
     // machine it cannot read fails them. Technique: scenario, on the
     // test's roots, which no machine has. Oracle: the claim fails.
@@ -2259,7 +2260,7 @@ mod tests {
         }
     }
 
-    // Requirement: the two claims are answered from the machine read once
+    // The two claims are answered from the machine read once
     // each time they are asked, and what could not be read fails them; the
     // inventory is said with the tunnels the claim declares (roadmap
     // M3.170). Technique: partition. Oracle: the module's words.
@@ -2341,7 +2342,7 @@ mod tests {
         );
     }
 
-    // Requirement: the lines are said on the serial line a line a write,
+    // The lines are said on the serial line a line a write,
     // each at most [`super::LINE`] bytes and a longer one cut and saying
     // so, so that a block the serial console loses is at most one record's
     // and another writer's line falls between two (the coordinator's ruling
@@ -2380,7 +2381,7 @@ mod tests {
         assert_eq!(super::bounded(&wide).len(), super::LINE - 1);
     }
 
-    // Requirement: a socket's holders are said bounded: the first
+    // A socket's holders are said bounded: the first
     // [`super::NAMED`] and how many more (docs/boot/testd.md). Technique:
     // boundary. Oracle: the count.
     #[test]

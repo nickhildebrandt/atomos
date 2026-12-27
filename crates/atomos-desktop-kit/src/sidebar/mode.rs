@@ -44,6 +44,7 @@ mod tests {
         assert_eq!(SidebarMode::collapsed(false), SidebarMode::Sidebar);
     }
 
+    /// Verifies: R2.3.
     #[test]
     fn the_modes_carry_libadwaita_s_nicks() {
         let class = glib::EnumClass::new::<SidebarMode>();

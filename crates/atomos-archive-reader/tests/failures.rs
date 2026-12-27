@@ -1188,7 +1188,7 @@ fn a_file_that_changed_or_went_after_it_was_chosen_is_said() {
     assert!(matches!(result, Err(Error::Changed { .. })), "{result:?}");
 }
 
-/// Requirement: a file is read only where it is still the very file
+/// A file is read only where it is still the very file
 /// gathered: another file put in its place, of the same size, is refused
 /// as changed (technique: state transition; oracle: the device and inode
 /// gathered, `Addition::identity`).

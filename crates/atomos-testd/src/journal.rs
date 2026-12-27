@@ -1370,7 +1370,7 @@ pub(crate) mod tests {
         (directory, journalctl)
     }
 
-    /// Requirement: the journal is read by what was written before it is
+    /// The journal is read by what was written before it is
     /// asked (the hardwaresaid brief; the effect stage's failure of
     /// a9472066df). Technique: state transition -- a line written and not
     /// yet stored. Oracle: journalctl(1), `--sync`: it returns once every
@@ -1391,7 +1391,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a person's read is of what journald has stored, asking
+    /// A person's read is of what journald has stored, asking
     /// no synchronisation journald refuses them (`journal:read_by_whom`,
     /// train K's QEMU tests, 2026-12-26). Technique: equivalence partitions
     /// -- a reader journald synchronises for, and one it does not. Oracle:
@@ -1417,7 +1417,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a synchronisation that does not end is bounded, and
+    /// A synchronisation that does not end is bounded, and
     /// said. Technique: boundary -- a `--sync` that never returns, given no
     /// time at all. Oracle: the patience given.
     #[test]
@@ -1437,7 +1437,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a synchronised read that cannot be relied on says
+    /// A synchronised read that cannot be relied on says
     /// why. Technique: equivalence partitions -- the synchronisation
     /// failed, the read failed, the read left a file out each time.
     /// Oracle: journalctl's exit status and its complaints.
@@ -2629,7 +2629,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: the hardware claim's read of what its unit said since
+    /// The hardware claim's read of what its unit said since
     /// its cursor that journalctl refuses says the read and its complaint,
     /// never an empty run (decision 0256 §1, hardware-seen). Technique:
     /// error guessing -- the synchronisation answered, the read refused.

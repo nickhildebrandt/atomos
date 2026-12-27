@@ -1385,7 +1385,9 @@ fn keeping(machine: &Machine, kept: usize) -> Declared {
     }
 }
 
-/// Verifies: REQ-UPDATE-237 (roadmap M5.87 and decision 0097) -- an entry
+/// Verifies: REQ-UPDATE-237.
+///
+/// REQ-UPDATE-237 (roadmap M5.87 and decision 0097) -- an entry
 /// that keeps a workload's data, taken out of the version a machine runs,
 /// is a deletion the machine counts before it writes a byte, weighed by how
 /// many entries go, and blocked past the class's limit until approved.

@@ -88,7 +88,7 @@ fn ended(mut child: Child, mut said: BufReader<ChildStderr>) -> (Option<i32>, St
     (status, rest)
 }
 
-/// Requirement: decision 0293, rule 2 -- the console held until the
+/// Decision 0293, rule 2 -- the console held until the
 /// session's unit stops its holder, then let go with success. Technique:
 /// the program run as its unit runs it, stopped as systemd stops it
 /// (`SIGTERM`). Oracle: its exit status and its words.
@@ -110,7 +110,7 @@ fn the_console_is_held_until_its_session_s_unit_stops_it() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- a holder that holds the console
+/// Decision 0293, rule 2 -- a holder that holds the console
 /// no longer ends with a failure, which ends the session bound to it.
 /// Technique: the terminal hung up under the program. Oracle: its exit
 /// status and its words.
@@ -132,7 +132,7 @@ fn a_console_hung_up_under_its_holder_ends_the_hold_with_a_failure() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- the holder holds only a console
+/// Decision 0293, rule 2 -- the holder holds only a console
 /// that is the controlling terminal of the session it leads. Technique:
 /// error guessing, the program started in its parent's session. Oracle:
 /// its exit status and its words.
@@ -157,7 +157,7 @@ fn a_terminal_that_is_not_its_own_session_s_is_refused() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- the holder holds only a console
+/// Decision 0293, rule 2 -- the holder holds only a console
 /// that is the controlling terminal of the session it leads. Technique:
 /// error guessing, the program the leader of a session that has no
 /// controlling terminal, the terminal only its standard input. Oracle: its

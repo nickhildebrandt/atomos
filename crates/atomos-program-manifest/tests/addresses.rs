@@ -9,7 +9,7 @@ use std::str::FromStr as _;
 
 use atomos_program_manifest::Group;
 
-/// Requirement: no group is made of an address that is no multicast
+/// No group is made of an address that is no multicast
 /// one. Technique: boundary -- the last address before and the first
 /// after each family's multicast range. Oracle: specification, RFC 5771
 /// section 3 and RFC 4291 section 2.7.

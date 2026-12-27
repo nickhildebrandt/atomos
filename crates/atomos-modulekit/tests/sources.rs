@@ -65,6 +65,7 @@ fn a_file_comes_back_with_its_contents_and_whether_it_is_executable() {
     );
 }
 
+/// Verifies: C-REPRODUCIBILITY-3.
 #[test]
 fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
     // The same file checked out under umask 002, 022 and 077, and the same

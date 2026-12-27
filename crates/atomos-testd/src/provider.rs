@@ -702,7 +702,7 @@ mod tests {
 
     #[test]
     fn an_update_is_never_printed_with_its_secret() {
-        // Requirement: a secret is never printed (decision 0156, §5d rule
+        // A secret is never printed (decision 0156, §5d rule
         // 48). Technique: one case per variant; oracle: the printing holds
         // what names the update and none of its secret.
         let dyndns2 = Update::Dyndns2 {
@@ -1171,7 +1171,7 @@ mod tests {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
-        // Requirement: the world's primary speaks DNS over TLS alone (RFC
+        // The world's primary speaks DNS over TLS alone (RFC
         // 7858), as the machine's claim that nothing leaves it in the clear
         // needs a world that takes nothing so. Technique: the question as a
         // client in the clear asks it; oracle: the connection ends, and not a
@@ -1211,7 +1211,7 @@ mod tests {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
-        // Requirement: the zone server answers each message of a client in
+        // The zone server answers each message of a client in
         // turn, and its conversation ends without an error where the client
         // closes its TLS after its question, or sends what is shorter than a
         // header and so has no answer (RFC 1035 section 4.1.1). Technique:

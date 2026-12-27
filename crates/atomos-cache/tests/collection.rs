@@ -1734,7 +1734,7 @@ fn an_entry_a_cap_cannot_take_is_kept_and_the_next_taken_in_its_place() {
     assert_eq!(collected.kept.bytes, 2 * each);
 }
 
-/// Requirement: a retained place is kept whole -- whatever reaches it, under
+/// A retained place is kept whole -- whatever reaches it, under
 /// any cap -- and emptied only deliberately (Q-307; roadmap M24.2, the
 /// recipes' sources). Technique: decision table over the three policies.
 /// Oracle: the entry still there, or gone.

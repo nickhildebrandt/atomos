@@ -1478,7 +1478,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a build starts only on a machine with the room a
+    /// A build starts only on a machine with the room a
     /// package step takes, and says each other shortfall of the table's
     /// rows by its id (M15.54 B3). Technique: boundary at the least room,
     /// on a machine found tight in memory. Oracle: the requirements table
@@ -1502,7 +1502,7 @@ mod tests {
         super::started(&found(atomos_engine::host::LEAST_SPACE), &output).expect("warned only");
     }
 
-    /// Requirement: the engine's stages are steps of the build's route,
+    /// The engine's stages are steps of the build's route,
     /// from its step `first` on -- each begun and ended, one from the cache
     /// as cached -- and a build that fails fails those still running
     /// (decision 0023). Technique: state transition through began, ended
@@ -1545,7 +1545,7 @@ mod tests {
     /// record's requirements say it, and say it nowhere else (C-DOCS-4;
     /// state: a build with key material made and one without).
     ///
-    /// Verifies: STD-DOC-17.
+    /// Verifies: STD-DOC-17, C-DOCS-4.
     #[test]
     fn a_build_ends_with_the_hardware_its_image_needs() {
         let directory = tempfile::Builder::new()
@@ -1768,7 +1768,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
-        // Requirement: the build reads the programs of atomos's own the
+        // The build reads the programs of atomos's own the
         // configuration's modules run, each once, where its option names
         // it (roadmap M15.101). Technique: one machine for each module's
         // condition, and one with none. Oracle: the module's condition as
@@ -1887,7 +1887,7 @@ mod tests {
 
     #[test]
     fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
-        // Requirement: the reflect module runs atomos-reflect where the
+        // The reflect module runs atomos-reflect where the
         // machine reflects anything (roadmap M5.68). Technique: equivalence
         // partitioning on whether the configuration reflects. Oracle: the
         // reflection's rule (R1) -- a route between two provided, wired,
@@ -2738,7 +2738,7 @@ mod tests {
 
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-        // Requirement: the bill names, beneath each program the image
+        // The bill names, beneath each program the image
         // holds -- the init, those its modules run and the atomos Desktop's
         // -- the crates of the list the release wrote beside it, and makes
         // up none where no list is (roadmap M4.102). Technique: one of each
@@ -2838,7 +2838,7 @@ mod tests {
 
     #[test]
     fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-        // Requirement: the record names each program of atomos's an image
+        // The record names each program of atomos's an image
         // takes with the crates its release listed beside it (roadmap
         // M4.102) -- atomos-reflect once taken and not read (line K's first
         // run on real machines, 2026-12-23). Technique: exhaustive over the
@@ -2889,7 +2889,7 @@ mod tests {
 
     #[test]
     fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-        // Requirement: a list the release did not write is said, never
+        // A list the release did not write is said, never
         // read in part or passed over (roadmap M4.102). Technique: one
         // breaker of each kind -- no list's lines, no file to read. Oracle:
         // the refusal's words.

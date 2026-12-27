@@ -250,6 +250,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: C-SOCKETS-3.
     #[test]
     fn a_socket_under_a_directory_deeper_than_an_address_is_bound_connected_and_sent_to() {
         use std::io::{Read as _, Write as _};

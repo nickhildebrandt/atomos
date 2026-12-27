@@ -1911,7 +1911,7 @@ mod tests {
             }
         }
 
-        /// Requirement: a check cut short -- its unit's stop is `SIGKILL`,
+        /// A check cut short -- its unit's stop is `SIGKILL`,
         /// which runs no trap -- never stops the next one. Technique: fault
         /// injection, the state such a cut leaves laid by hand: the key of
         /// what it read still loaded. Oracle: OpenZFS loads no key twice

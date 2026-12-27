@@ -134,7 +134,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: decision 0044, one Debian, its point releases none
+        /// Decision 0044, one Debian, its point releases none
         /// other. Technique: property over every point release and every
         /// other number. Oracle: Debian's `debian_version` form, `13.<n>`.
         #[test]

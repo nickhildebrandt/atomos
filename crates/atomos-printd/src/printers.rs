@@ -258,8 +258,10 @@ mod tests {
         }
     }
 
-    /// Verifies: Q-487 (a printer of the directory is found by its UUID,
-    /// and by nothing else). Technique: equivalence partitioning. Oracle:
+    /// Verifies: Q-487.
+    ///
+    /// A printer of the directory is found by its UUID,
+    /// and by nothing else. Technique: equivalence partitioning. Oracle:
     /// the UUIDs.
     #[test]
     fn a_printer_of_the_directory_is_found_by_its_uuid_alone() {
@@ -298,9 +300,11 @@ mod tests {
         assert_eq!(standing.described(), None);
     }
 
-    /// Verifies: M12.75 (the network's printers spoken to at the local
+    /// Verifies: M12.75.
+    ///
+    /// The network's printers spoken to at the local
     /// network's addresses alone, never this machine's own or the
-    /// internet's). Technique: equivalence partitioning of addresses.
+    /// internet's. Technique: equivalence partitioning of addresses.
     /// Oracle: RFC 1918 and RFC 6890's special-purpose ranges.
     #[test]
     fn the_network_admits_the_local_network_alone() {

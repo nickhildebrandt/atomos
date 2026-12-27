@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn every_row_names_one_package_exactly_and_why_with_its_decision() {
-        // Requirement: a hand list versioned with atomos, each row matched
+        // A hand list versioned with atomos, each row matched
         // by its exact name, with its reason (decision 0162). Technique: a
         // check of the table's every row. Oracle: Debian's package names --
         // lower case, digits, `+`, `-` and `.` (Debian Policy 5.6.1).
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_row_holds_debian_s_package_of_its_exact_name_alone() {
-        // Requirement: exact names, never a text search (decision 0162).
+        // Exact names, never a text search (decision 0162).
         // Technique: equivalence partitioning -- the named package, a name
         // it is the beginning of, a library of the language, and the same
         // name of another namespace. Oracle: the row's name.

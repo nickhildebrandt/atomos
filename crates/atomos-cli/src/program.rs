@@ -972,7 +972,9 @@ mod tests {
     use super::{built, cache_root, cache_under, said_refused};
     use crate::command_line::arguments::a_cache_size;
 
-    /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
+    /// Verifies: REQ-SEC-11.
+    ///
+    /// Under the sandbox's profile, a refusal
     /// ends the program before its words are read, and anything else lets
     /// it go on. Equivalence partition: the guard's two answers.
     #[test]

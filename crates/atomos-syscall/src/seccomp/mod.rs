@@ -770,7 +770,9 @@ mod tests {
         assert_eq!(answers, (Ok(()), Err(Errno::NOSYS), Err(Errno::NOSYS)));
     }
 
-    /// Verifies: SC-12 (the load of the third argument, decision 0139's
+    /// Verifies: SC-12.
+    ///
+    /// SC-12 (the load of the third argument, decision 0139's
     /// amendment of 2026-12-24). Technique: partition -- netlink's route
     /// family, and another (the kernel's events). Oracle: socket(2), whose
     /// third argument is the protocol.
@@ -802,7 +804,9 @@ mod tests {
         assert_eq!(answers, (Ok(()), Err(Errno::NOSYS)));
     }
 
-    /// Verifies: SC-12 (the answers of a socket refused, decision 0139's
+    /// Verifies: SC-12.
+    ///
+    /// SC-12 (the answers of a socket refused, decision 0139's
     /// amendment of 2026-12-24). Technique: partition -- a family refused,
     /// a netlink protocol refused, and one let run. Oracle: socket(2) and
     /// netlink(7): `EAFNOSUPPORT` for a family the kernel lacks,
@@ -964,7 +968,9 @@ mod tests {
         }
     }
 
-    /// Verifies: SC-12 (a notified call answered by the listener with the
+    /// Verifies: SC-12.
+    ///
+    /// SC-12 (a notified call answered by the listener with the
     /// call's own answer, decision 0139 as amended 2026-12-26). Technique:
     /// example -- `uname`, its buffer written through the thread's memory
     /// and answered `0`; and the notification's ID no longer valid once

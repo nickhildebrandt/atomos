@@ -70,11 +70,13 @@ const MEASURED: [(&str, &str); 38] = [
     ("libzstd.so.1", "libzstd"),
 ];
 
-/// Requirement: a library is planned by a row of the roadmap that is not
+/// A library is planned by a row of the roadmap that is not
 /// done, so that the plan is someone's work still to do (M24.8: "so no
 /// library is missed again"; C-RECIPES-3). Technique: the repository's
 /// data. Oracle: docs/planning/roadmap.md's rows, each a table line
 /// opening with its identifier, its Done column the fourth.
+///
+/// Verifies: C-RECIPES-3.
 #[test]
 fn every_plan_names_an_open_row_of_the_roadmap() {
     let roadmap =
@@ -92,7 +94,7 @@ fn every_plan_names_an_open_row_of_the_roadmap() {
     }
 }
 
-/// Requirement: a row whose Done column says 100 is no open row, nor is a
+/// A row whose Done column says 100 is no open row, nor is a
 /// line that is no row; a row below 100 is (C-RECIPES-3). Technique: one
 /// table of each case, the Item cell holding the separator once. Oracle:
 /// the roadmap's columns, ID, Item, Days, Done, Source.
@@ -133,7 +135,7 @@ fn planned_rows(list: &RecipeList) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Requirement: a program linked against a library with no recipe fails
+/// A program linked against a library with no recipe fails
 /// the check (the brief's breaker; archreview-r23 §7, Giac). Technique:
 /// a program made with the testkit's ELF builder, read by the one ELF
 /// reader. Oracle: its dynamic section, as written.
@@ -169,7 +171,7 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: every library a program of atomos's was measured to
+    /// Every library a program of atomos's was measured to
     /// need is provided, by the source the machine says it is, and a name
     /// no source ships is unprovided, in the order asked (M24.8: "so no
     /// library is missed again"). Technique: property, over the measured
@@ -196,7 +198,7 @@ proptest! {
     }
 }
 
-/// Requirement: the fuzz target that reads the list starts from the line's
+/// The fuzz target that reads the list starts from the line's
 /// own (CONTRIBUTING.md 7). Technique: golden file. Oracle: the line's
 /// list, blessed with `ATOMOS_BLESS=1`.
 #[test]

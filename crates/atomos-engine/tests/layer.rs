@@ -182,7 +182,7 @@ fn the_directories_a_step_made_below_a_link_are_noted_again_when_its_layer_is_ap
     );
 }
 
-/// Requirement: archreview-r16 R16-5 -- a step from the cache leaves the
+/// Archreview-r16 R16-5 -- a step from the cache leaves the
 /// image's record of units as the step that ran left it: what the unit
 /// builder placed is the builder's again, and what something else changed
 /// after it placed it is not. Technique: state transition over a step that
@@ -246,7 +246,7 @@ fn what_the_unit_builder_placed_is_its_record_again_when_its_layer_is_applied() 
     assert_eq!(restored.placed_units(), worked.placed_units());
 }
 
-/// Requirement: archreview-r16 R16-5 -- a layer says the unit builder
+/// Archreview-r16 R16-5 -- a layer says the unit builder
 /// placed only a file or a link in systemd's directories: a mark on a path
 /// taken away, on a directory, or on a file outside them is no layer this
 /// version wrote, refused before anything is put back. Technique: error
@@ -295,7 +295,7 @@ fn a_layer_marking_as_placed_what_no_builder_places_is_refused_and_changes_nothi
     }
 }
 
-/// Requirement: archreview-r16 R16-5 -- a step from the cache that took
+/// Archreview-r16 R16-5 -- a step from the cache that took
 /// back what the unit builder placed takes it back again, as the builder
 /// did, where nothing else may. Technique: state transition -- placed by
 /// one step, taken away by the next, the second's layer applied over the
@@ -327,7 +327,7 @@ fn what_the_unit_builder_took_back_is_taken_back_again_when_its_layer_is_applied
     assert!(restored.placed_units().is_empty());
 }
 
-/// Requirement: archreview-r16 R16-5 (its review's fix round) -- a step
+/// Archreview-r16 R16-5 (its review's fix round) -- a step
 /// from the cache that took away what a package laid in systemd's
 /// directories -- a link its script made, which the package facility took
 /// back, a unit dpkg took away -- takes it away again, though no module's

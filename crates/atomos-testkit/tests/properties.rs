@@ -33,7 +33,9 @@ fn names(directory: &Path) -> Vec<String> {
     names
 }
 
-/// Verifies: REQ-CI-593 (§5d rule 51). Technique: state transition (no
+/// Verifies: REQ-CI-593.
+///
+/// §5d rule 51. Technique: state transition (no
 /// kept case, a run fails, a case kept, the next run). Oracle:
 /// specification -- proptest's documentation of `WithSource` and of the
 /// cases it keeps: the file `<test>.proptest-regressions` beside the

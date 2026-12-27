@@ -631,6 +631,7 @@ mod tests {
             }
         }
 
+        /// Verifies: C-LISTING-1.
         #[test]
         fn the_choice_is_the_same_in_every_order(
             (all, shuffled) in proptest::collection::btree_map("[a-z]{1,6}", 0_usize..3, 1..6)

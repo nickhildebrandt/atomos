@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn a_rewrite_moves_every_mark_as_its_splices_one_after_the_other() {
-        // Requirement: a rewrite in one pass leaves the text and every mark
+        // A rewrite in one pass leaves the text and every mark
         // as the same edits one at a time (Buffer::rewrite). Technique:
         // partition of the marks by where they stand against each splice --
         // before it, at it, after it, of either gravity -- on one text.
@@ -354,7 +354,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: a rewrite in one pass leaves the text and every mark
+        /// A rewrite in one pass leaves the text and every mark
         /// as the same edits made one at a time leave them. Technique:
         /// differential property over texts, marks of both gravities and
         /// sets of splices. Oracle: `delete` and `insert`, which model
@@ -377,7 +377,7 @@ mod tests {
 
     #[test]
     fn a_rewrite_of_no_splices_changes_nothing() {
-        // Requirement: a rewrite makes exactly its splices. Technique:
+        // A rewrite makes exactly its splices. Technique:
         // boundary value, the empty set of splices. Oracle: the buffer as it
         // was.
         let mut buffer = marked("1,234", [1, 1, 0, 5, 2]);

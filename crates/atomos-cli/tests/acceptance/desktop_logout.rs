@@ -1432,7 +1432,7 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
 
 #[test]
 fn the_camera_s_lines_naming_the_portal_are_counted_as_its_warnings() {
-    // Requirement: the console's lines of the Camera's that name the
+    // The console's lines of the Camera's that name the
     // portal's bus name are its warnings of a missing portal; another
     // program's line naming it, and the Camera's other lines, are not.
     // Technique: equivalence. Oracle: the count.
@@ -1448,7 +1448,7 @@ fn the_camera_s_lines_naming_the_portal_are_counted_as_its_warnings() {
 
 #[test]
 fn the_camera_s_warnings_are_judged_once_a_run_by_the_runs_they_fall_in() {
-    // Requirement: the Camera says the missing portal once each time it is
+    // The Camera says the missing portal once each time it is
     // opened (M22.44), an opening being a run of its unit, which no session
     // starts. Technique: decision table over written records of two runs,
     // begun at 10 and 50 us. Oracle: the verdict, and the run it names.

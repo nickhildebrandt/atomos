@@ -1538,7 +1538,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a symbol the kernel's configuration asks that
+    /// A symbol the kernel's configuration asks that
     /// `olddefconfig` set otherwise -- `=y` asked, its dependencies unmet,
     /// not set after -- fails the build naming the symbol, its requested and
     /// its effective value, and one taken as asked passes (brief
@@ -1603,7 +1603,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: the check refuses exactly the switches whose entry
+        /// The check refuses exactly the switches whose entry
         /// differs from what is asked and passes a record that holds every one
         /// (brief recipeeffective, test 2). Technique: property over random
         /// requested and effective sets. Oracle: set equality on the requested
@@ -1645,7 +1645,7 @@ mod tests {
         }
     }
 
-    /// Requirement: each kind's switch is held to the entry its record
+    /// Each kind's switch is held to the entry its record
     /// gives it, with the value that switch asks, and a switch its record
     /// holds no form of says why (brief recipeeffective, item 2). Technique:
     /// decision table over kind and toggle. Oracle: each record's form --
@@ -1726,7 +1726,7 @@ mod tests {
         );
     }
 
-    /// Requirement: each record is read whole, as its build system writes
+    /// Each record is read whole, as its build system writes
     /// it (brief recipeeffective, item 2: "each record format atomos reads
     /// is a parser"). Technique: equivalence partitioning -- one
     /// well-formed record of each format, with each form of entry it holds.
@@ -1898,7 +1898,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Go's record is read whole, as `go version -m` prints it
+    /// Go's record is read whole, as `go version -m` prints it
     /// (brief k3srecipe, item 2). Technique: equivalence partitioning --
     /// two programs built alike, with each form of line and setting Go
     /// writes. Oracle: Go's `runtime/debug.BuildInfo.String` and
@@ -1960,7 +1960,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a record that is not one of its format is refused at
+    /// A record that is not one of its format is refused at
     /// the line where it stops being one (brief recipeeffective, item 2).
     /// Technique: equivalence partitioning -- one malformed line of each
     /// kind a format can hold. Oracle: each format's own definition, as
@@ -2161,7 +2161,7 @@ mod tests {
         }
     }
 
-    /// Requirement: as above, for the records of autotools, OpenSSL,
+    /// As above, for the records of autotools, OpenSSL,
     /// `CMake` and cargo. Technique: equivalence partitioning. Oracle: each
     /// format's own definition.
     #[test]
@@ -2255,7 +2255,7 @@ mod tests {
         );
     }
 
-    /// Requirement: as above, for the modules of Go's record: a module is
+    /// As above, for the modules of Go's record: a module is
     /// linked at a version and replaced right after it alone, and the
     /// programs of one build link one version of it, replaced by one
     /// module (k3srecipe review, finding 2). Technique: equivalence
@@ -2294,7 +2294,7 @@ mod tests {
         }
     }
 
-    /// Requirement: as above, for Go's record: a line that is none of Go's,
+    /// As above, for Go's record: a line that is none of Go's,
     /// a setting or a tag said twice, a quote not closed and a program
     /// built otherwise than the first are refused at their line (brief
     /// k3srecipe, item 2). Technique: equivalence partitioning and error
@@ -2390,7 +2390,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a switch the build took otherwise is refused where its
+    /// A switch the build took otherwise is refused where its
     /// record shows it only to a careful reader -- a definition made `0`
     /// where the switch enables, a `CMake` option `cmake_dependent_option`
     /// hid because its dependency is unmet -- and a section's title inside
@@ -2473,7 +2473,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the summary `configure` logs last is read, each line
+    /// The summary `configure` logs last is read, each line
     /// `<label>: <value>` an entry `yes` or `no`, so that a switch its
     /// package records in no conditional or definition is held too (the
     /// coordinator, 2026-12-24: a switch the build ignored fails).
@@ -2531,7 +2531,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the effective switches are kept as what the record
+    /// The effective switches are kept as what the record
     /// holds of the values the build took, the same for the same values
     /// whatever else the record held -- a `config.log`'s host and date, the
     /// output variables and answers no switch is held to -- so that one
@@ -2587,7 +2587,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a record that is not one refuses the build as such,
+    /// A record that is not one refuses the build as such,
     /// before any switch is held to it; the format of each kind is its
     /// build system's (brief recipeeffective, item 2). Technique: example.
     /// Oracle: the table of the module.

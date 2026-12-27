@@ -422,6 +422,7 @@ fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
     (status.success(), said, started.runtime)
 }
 
+/// Verifies: R22.33.
 #[test]
 fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_free() {
     // State transition (desktop-quality ST-7, R22.33): out of descriptors,
@@ -833,7 +834,7 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
     );
 }
 
-/// Requirement: asked to stop, the compositor tells systemd it stops once
+/// Asked to stop, the compositor tells systemd it stops once
 /// its content is concealed, so that the units bound to its unit -- the
 /// shell's parts -- are stopped then, and each session's parts begin
 /// afresh (the coordinator's ruling of 2026-12-23 22:15; `sd_notify(3)`'s `STOPPING=1`). Technique: the
@@ -876,7 +877,7 @@ fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside
     );
 }
 
-/// Requirement: a state the unit handed that is not the person's own
+/// A state the unit handed that is not the person's own
 /// directory is neither read nor written, that is said, and the program
 /// serves (decision 0361, the person's own places). Technique: `--state`
 /// naming a file. Oracle: the error the program says, and the file as it
@@ -1334,7 +1335,9 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     );
 }
 
-/// Verifies: 0122, R22.32 (a client the protocol ends is said, and the
+/// Verifies: R22.32.
+///
+/// Decision 0122, R22.32 (a client the protocol ends is said, and the
 /// others go on). Technique: state transition -- served, refused, gone.
 /// Oracle: wayland.xml, whose `wl_surface.error` 0 is `invalid_scale`.
 #[test]
@@ -1747,7 +1750,7 @@ fn greeting(before: &[&OsStr]) -> Started {
     started_on(&arguments, &[])
 }
 
-/// Requirement: in greeter mode the compositor serves the login screen's
+/// In greeter mode the compositor serves the login screen's
 /// unit alone, and closes every other connection to its socket before a
 /// byte of it is read -- this test's own process, the compositor's user
 /// and of no such unit, among them; it starts no program (block

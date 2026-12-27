@@ -240,7 +240,9 @@ fn layout_name(pane: &UtilityPane) -> String {
         .map_or_else(String::new, String::from)
 }
 
-/// Verifies: R23.7 (beside above the two-column width, over the content
+/// Verifies: R23.7.
+///
+/// R23.7 (beside above the two-column width, over the content
 /// below it, a bottom sheet from the narrow width down). Technique:
 /// equivalence partitioning, one width in each of the four ranges the
 /// pane's breakpoints make, the compact one included. Oracle: R23.7's
@@ -272,7 +274,9 @@ fn presentations() {
     unwarned();
 }
 
-/// Verifies: R23.7 (a window rearranges only at the kit's widths, in
+/// Verifies: R23.7.
+///
+/// R23.7 (a window rearranges only at the kit's widths, in
 /// `sp`). Technique: boundary-value analysis on both sides of each width,
 /// at the default text scale, where one `sp` is one pixel. Oracle: the
 /// conditions' `max-width`, inclusive.
@@ -338,7 +342,9 @@ fn replaced() {
     unwarned();
 }
 
-/// Verifies: R23.7's one pane over the content, for a pane no window
+/// Verifies: R23.7.
+///
+/// R23.7's one pane over the content, for a pane no window
 /// holds. Technique: error guessing -- a pane taken out of its window
 /// while a sheet. Oracle: it opens and closes by itself, nothing to close
 /// beside it and nothing warned of.
@@ -356,7 +362,9 @@ fn unrooted() {
     unwarned();
 }
 
-/// Verifies: R23.7 (a window rearranges only at the kit's widths, each a
+/// Verifies: R23.7.
+///
+/// R23.7 (a window rearranges only at the kit's widths, each a
 /// breakpoint written in a template). Technique: specification check of
 /// the kit's own interface definitions, the pane's among them. Oracle: the
 /// test kit's `layout::conditions` against `layout::CONDITIONS`, and the
@@ -377,7 +385,9 @@ fn own_widths() {
     }
 }
 
-/// Verifies: R23.7 for a pane inside another pane's content, as the Text
+/// Verifies: R23.7.
+///
+/// R23.7 for a pane inside another pane's content, as the Text
 /// Editor's properties are inside its folder's: laid out by the room it
 /// has. Technique: state transition of the outer pane beside and over the
 /// content at one window width. Oracle: the inner pane's presentation is
@@ -416,7 +426,9 @@ fn nested_room() {
     unwarned();
 }
 
-/// Verifies: R23.7 and the Calculator's M12.19 (the pane beside the
+/// Verifies: R23.7.
+///
+/// R23.7 and the Calculator's M12.19 (the pane beside the
 /// content as the person last chose, hidden over it until asked for; the
 /// width writes nothing). Technique: state transition -- shown and hidden
 /// beside, each carried over to both presentations over the content and
@@ -466,7 +478,9 @@ fn choice_kept() {
     unwarned();
 }
 
-/// Verifies: R23.7 with the brief's "focus kept" (a pane the person works
+/// Verifies: R23.7.
+///
+/// R23.7 with the brief's "focus kept" (a pane the person works
 /// in is not taken away by a change of width). Technique: state
 /// transition over every pair of presentations, the pane holding the
 /// focus, then the content; once in a window without breakpoints of its
@@ -634,7 +648,9 @@ fn dimmed_content(owner: &impl IsA<gtk::Widget>, name: &str) -> gtk::GestureClic
     )
 }
 
-/// Verifies: R23.7's "a click on the dimmed content" closing a pane over
+/// Verifies: R23.7.
+///
+/// R23.7's "a click on the dimmed content" closing a pane over
 /// it, and the focus given back. Technique: state transition, open to
 /// closed by a click on the dimmed content, in both presentations over
 /// the content. Oracle: the pane is closed, `open-beside` unchanged, and
@@ -689,7 +705,9 @@ fn close_button(sheet: &adw::BottomSheet) -> gtk::Button {
     panic!("no close button in the sheet's header")
 }
 
-/// Verifies: M12.19 and M12.22 (a pane over the content closes once it
+/// Verifies: M12.19.
+///
+/// M12.19 and M12.22 (a pane over the content closes once it
 /// has been used; beside it, it stays). Technique: equivalence
 /// partitioning over the three presentations. Oracle: the pane's `open`.
 fn used() {
@@ -710,7 +728,9 @@ fn used() {
     unwarned();
 }
 
-/// Verifies: M12.19 (the Conversion view has no history pane) and M12.22
+/// Verifies: M12.19.
+///
+/// M12.19 (the Conversion view has no history pane) and M12.22
 /// (no folder, no folder pane): a pane that cannot be shown. Technique:
 /// state transition, available to unavailable and back, in each
 /// presentation. Oracle: hidden, its action disabled and libadwaita's
@@ -747,7 +767,9 @@ fn availability() {
     unwarned();
 }
 
-/// Verifies: R23.7's "one pane" at the narrow width. Technique: state
+/// Verifies: R23.7.
+///
+/// R23.7's "one pane" at the narrow width. Technique: state
 /// transition with two panes, one in the other's content, as the Text
 /// Editor has its folder and its properties. Oracle: of the panes over
 /// the content, the last opened is the only one open; beside the content
@@ -782,7 +804,9 @@ fn one_at_a_time() {
     unwarned();
 }
 
-/// Verifies: R23.9 (F9, the pane that affects the main view) and R23.1
+/// Verifies: R23.9.
+///
+/// R23.9 (F9, the pane that affects the main view) and R23.1
 /// (the header's toggle of a utility pane). Technique: state transition
 /// through the action and the toggle button, and a specification check of
 /// the key's binding. Oracle: the action's state is the pane's `open`, F9
@@ -835,7 +859,9 @@ fn action_and_key() {
     unwarned();
 }
 
-/// Verifies: R15 (every control named; a pane announced by what it is).
+/// Verifies: R11.1.
+///
+/// R11.1 (every control named; a pane announced by what it is).
 /// Technique: specification check of the accessibility tree. Oracle: the
 /// region role, given a label as the pane is given its title (GTK reads
 /// no label's text back, only that one is set), every control named, and
@@ -910,7 +936,9 @@ fn sidebar_shown(split: &adw::OverlaySplitView) -> i32 {
     (split.width() - start).clamp(0, sidebar.width())
 }
 
-/// Verifies: R20 (every motion follows the person's "reduce animation"
+/// Verifies: R20.10.
+///
+/// R20.10 (every motion follows the person's "reduce animation"
 /// setting) for the pane's two motions, libadwaita's own (the kit's
 /// `motion`, "a pane shown or hidden"): the sheet rising and the pane
 /// sliding over the content from its side. Technique: comparison of the

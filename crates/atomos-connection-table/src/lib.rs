@@ -621,7 +621,7 @@ mod tests {
         assert_eq!(journal.said(), ["connection-table-least"]);
     }
 
-    /// Requirement: the program sizes the table only asked nothing, of the
+    /// The program sizes the table only asked nothing, of the
     /// memory the kernel counts. Technique: equivalence partitioning --
     /// no argument, an argument, memory unknown. Oracle: `sysinfo(2)` read
     /// the same way, and the files written.

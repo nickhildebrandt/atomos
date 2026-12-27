@@ -67,6 +67,7 @@ fn image_with(status: &str) -> Rootfs {
     image
 }
 
+/// Verifies: C-REPRODUCIBILITY-6.
 #[test]
 fn what_dpkg_says_is_installed_is_what_the_record_lists() {
     let packages = manifest::installed(&image_with(STATUS), &Catalogue::default(), &[])

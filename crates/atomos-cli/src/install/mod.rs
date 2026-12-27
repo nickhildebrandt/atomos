@@ -645,7 +645,7 @@ mod tests {
 
     #[test]
     fn every_disk_written_over_is_said_and_the_machine_s_name_typed_in_full_alone_confirms_it() {
-        // Requirement: Q-139, every disk to be written over said by name
+        // Q-139, every disk to be written over said by name
         // before the machine's name is typed, and nothing written unless it
         // is. Technique: partition -- the name, another word, an empty
         // line, the end of input, a name of another machine. Oracle: the
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_device_is_asked_for_where_a_serial_is_not_named_or_names_a_block_device() {
-        // Requirement: §6b, a run that would stop to ask is refused before
+        // §6b, a run that would stop to ask is refused before
         // the build where nobody is there to answer. Technique: partition
         // -- every disk a named file, one serial not named, one named a
         // device of characters. Oracle: the file's kind.
@@ -726,7 +726,7 @@ mod tests {
 
     #[test]
     fn a_cache_that_cannot_be_made_stops_the_installation_before_a_disk_is_laid_out() {
-        // Requirement: `atomos install` lays each disk out in the cache,
+        // `atomos install` lays each disk out in the cache,
         // made its own; one that cannot be made is said (§6). Technique:
         // example, the cache under a file. Oracle: what is said.
         use atomos_installer::installation::FrontEnd as _;
@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn a_disk_that_is_a_file_is_given_the_record_of_what_was_written_beside_it() {
-        // Requirement: REQ-TESTIMAGE-11, an installed disk image held to what
+        // REQ-TESTIMAGE-11, an installed disk image held to what
         // its version keeps as a build's image is. Technique: equivalence
         // partitions -- disks named by any ending, a record that is not
         // there. Oracle: the files beside them, and the refusal's words.

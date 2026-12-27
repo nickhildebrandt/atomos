@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn an_app_s_libraries_are_the_packages_the_table_declares_each_named() {
-        // Requirement: the about dialog credits the libraries an app links
+        // The about dialog credits the libraries an app links
         // beyond the toolkit as atomos's table of programs declares them,
         // the one fact (roadmap M22.298), each by its name. Technique:
         // equivalence classes. Oracle: the Calculator's manifest (GMP,
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn every_package_the_table_declares_has_its_name() {
-        // Requirement: every library an app of the table links is credited
+        // Every library an app of the table links is credited
         // by its name, never by its package alone. Technique: exhaustive
         // over the table. Oracle: NAMES.
         let declared: std::collections::BTreeSet<&str> = atomos_programs::PROGRAMS
@@ -212,6 +212,7 @@ mod tests {
         assert_eq!(declared, named);
     }
 
+    /// Verifies: R23.12.
     #[test]
     fn the_version_shown_is_the_release_alone_and_the_commit_is_left_to_the_debug_info() {
         // Dotted numbers, as a release is named: no commit, no "-dirty",

@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn each_verdict_the_kernel_says_is_read_from_its_line() {
-        // Requirement: the harness reads what the kernel found (decision
+        // The harness reads what the kernel found (decision
         // 0063). Technique: partition of the kernel's three verdicts, and
         // none said yet. Oracle: the kernel's own words (arch/x86/kernel/
         // setup.c), as the boots of tests/qemu.rs have shown them.
@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn a_boot_that_goes_on_without_its_kernel_s_verdict_is_refused() {
-        // Requirement: every boot of every machine says it runs under Secure
+        // Every boot of every machine says it runs under Secure
         // Boot, positively, not only that it does not say otherwise
         // (decision 0063, roadmap M20.5). Technique: state transition over
         // the boots of one serial line -- the banner, the verdict, what

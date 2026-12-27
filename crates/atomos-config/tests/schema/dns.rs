@@ -131,6 +131,7 @@ fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
     }
 }
 
+/// Verifies: C-HARDENING-8.
 #[test]
 fn answers_are_checked_unless_the_file_says_otherwise() {
     let dns = |block: &str| {

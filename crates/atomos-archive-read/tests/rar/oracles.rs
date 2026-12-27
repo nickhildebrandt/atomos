@@ -160,7 +160,9 @@ fn held_to_the_tree(archive: &mut Archive<Source>, out: &Path, what: &str) {
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: differential -- every
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: differential -- every
 /// archive the pinned bsdtar reads whole, listed and extracted by both.
 /// Oracle: reference -- libarchive's bsdtar 3.7.4 (Debian's
 /// libarchive-tools), whose readers this reader ports: the same names in
@@ -282,7 +284,9 @@ fn held_to_seven_zip(entry: &Entry, item: &BTreeMap<String, String>, whole: bool
     }
 }
 
-/// Verifies: M12.27, decision 0339. Technique: differential -- every
+/// Verifies: M12.27.
+///
+/// M12.27, decision 0339. Technique: differential -- every
 /// archive libarchive keeps that is not damaged, its headers unencrypted,
 /// sets of volumes among them, listed by both, and every stored member
 /// extracted by both. Oracle: reference -- 7-Zip 25.01 (Debian's

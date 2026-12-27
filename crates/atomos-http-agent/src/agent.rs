@@ -1217,7 +1217,7 @@ mod tests {
         (connection, server)
     }
 
-    // Requirement: the pool's bounds (the brief httpsclient, connection
+    // The pool's bounds (the brief httpsclient, connection
     // reuse) -- no more connections are kept to a host than it keeps to
     // one, nor in all than it keeps in all, the oldest let go first; one
     // its server closed meanwhile is never handed out. Technique: boundary
@@ -1253,7 +1253,7 @@ mod tests {
         assert_eq!(pool.kept.lock().expect("the pool").len(), 1);
     }
 
-    // Requirement: connection reuse as the machine's verdict decides it
+    // Connection reuse as the machine's verdict decides it
     // (the brief httpsclient) -- an answer read to its end leaves its
     // connection kept, and the next request to the same server is asked
     // over it; a kept connection the server closed meanwhile is replaced
@@ -1287,7 +1287,7 @@ mod tests {
         assert_eq!(server.join().expect("the server"), [2, 1]);
     }
 
-    // Requirement: RFC 9112 section 9.3.1 -- a request that is not
+    // RFC 9112 section 9.3.1 -- a request that is not
     // idempotent is never asked again by itself: a `POST` whose kept
     // connection the server closed fails, the server having heard it
     // once at most. Technique: breaker of the retry. Oracle: the failure,
@@ -1325,7 +1325,7 @@ mod tests {
         assert!(!second, "the POST was asked again on a second connection");
     }
 
-    // Requirement: a kept connection found closed before any answer is
+    // A kept connection found closed before any answer is
     // asked again once, on a fresh connection, for an idempotent request
     // (RFC 9112 section 9.3.1; decision 0405 point 4). Technique: the
     // close placed after the request was read, so that the connection
@@ -1360,7 +1360,7 @@ mod tests {
         assert!(asked.starts_with("GET /again "), "{asked}");
     }
 
-    // Requirement: decision 0305 -- bytes a device sends before an
+    // Decision 0305 -- bytes a device sends before an
     // answer's status line are passed over, a status line's beginning cut
     // off at the end of what came kept, and a device that sends more than
     // MOST_STRAY bytes of no answer is refused. Technique: boundary values
@@ -1400,7 +1400,7 @@ mod tests {
         )));
     }
 
-    // Requirement: decision 0405 point 4 -- a kept connection found closed
+    // Decision 0405 point 4 -- a kept connection found closed
     // is found so over TLS too, where its end without TLS's closure is said
     // as `Incomplete`: a reset, an end, an abort, a broken pipe, bare or so
     // wrapped; a time run out, or another failure, never. Technique:
@@ -1497,7 +1497,7 @@ mod tests {
         (failure, server.join().expect("the server"))
     }
 
-    // Requirement: the seam for HTTP/2 (decision 0405 point 5) -- a
+    // The seam for HTTP/2 (decision 0405 point 5) -- a
     // switch the client offered is not taken by this driver, which speaks
     // HTTP/1.1 alone: the `101` that answers an offer is refused.
     // Technique: a request offering `h2c`, answered `101`. Oracle: the
@@ -1520,7 +1520,7 @@ mod tests {
         assert!(asked.contains("\r\nUpgrade: h2c\r\n"), "{asked}");
     }
 
-    // Requirement: a request that expects `100-continue` sends its content
+    // A request that expects `100-continue` sends its content
     // all the same, and one whose content falls short of the length it
     // said is refused before its end is written (RFC 9110 section 10.1.1,
     // RFC 9112 section 6.2). Technique: the driver handed a request the
@@ -1559,7 +1559,7 @@ mod tests {
         assert!(asked.ends_with("\r\n\r\n"), "{asked}");
     }
 
-    // Requirement: a request is written only as HTTP/1.1's grammar takes
+    // A request is written only as HTTP/1.1's grammar takes
     // it (RFC 9112 section 3): a method that is no token is refused before
     // any connection. Technique: a method with a space. Oracle: the
     // failure.
@@ -1575,7 +1575,7 @@ mod tests {
         assert!(matches!(refused, Failure::Other(_)), "{refused:?}");
     }
 
-    // Requirement: a step of no time of its own -- the body's, the whole
+    // A step of no time of its own -- the body's, the whole
     // request's -- ends with the whole request, said as it (decision 0405
     // point 2). Technique: each step without a time of its own. Oracle:
     // the bound's instant and step.
@@ -1596,7 +1596,7 @@ mod tests {
         }
     }
 
-    // Requirement: a bound too large to reckon is no failure (the policy's
+    // A bound too large to reckon is no failure (the policy's
     // steps, decision 0405 point 2): the furthest instant the clock can
     // say in its place. Technique: boundary values of `Duration`. Oracle:
     // the instant's order beside a near one.
@@ -1678,7 +1678,7 @@ mod tests {
         }
     }
 
-    // Requirement: a request is sent whole before its answer is awaited --
+    // A request is sent whole before its answer is awaited --
     // over a stream that buffers what is written, flushed, its body
     // included, on a fresh connection and a kept one. Technique: breaker
     // of the flush (a stream that sends nothing unflushed). Oracle: the
@@ -1708,7 +1708,7 @@ mod tests {
         assert!(heads[1].starts_with("GET /held HTTP/1.1\r\n"), "{heads:?}");
     }
 
-    // Requirement: a tunnel's `CONNECT` is written by the client's machine
+    // A tunnel's `CONNECT` is written by the client's machine
     // alone: a target no request line takes is refused before a byte is
     // sent, and a connection that takes no byte fails as the connection's
     // failure. Technique: error guessing over the two refusals. Oracle:
@@ -1751,7 +1751,7 @@ mod tests {
         atomos_secret::SecretBox::new(Box::new(head.to_vec()))
     }
 
-    // Requirement: a connection reads a large body in ever larger pieces,
+    // A connection reads a large body in ever larger pieces,
     // up to 128 KiB, and a small answer in 16 KiB (decision 0405,
     // "Measurement"). Technique: boundary values of the doubling. Oracle:
     // the pieces asked for, worked out by hand.

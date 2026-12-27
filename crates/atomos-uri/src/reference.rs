@@ -586,7 +586,7 @@ mod tests {
     \"../../g\"    =  \"http://a/g\"
 ";
 
-    // Requirement: every normal example of RFC 3986 section 5.4.1 resolves
+    // Every normal example of RFC 3986 section 5.4.1 resolves
     // to the target the RFC gives. Technique: the specification's examples,
     // every row. Oracle: RFC 3986 section 5.4.1.
     #[test]
@@ -620,7 +620,7 @@ mod tests {
     \"http:g\"           =  \"http:g\"
 ";
 
-    // Requirement: every abnormal example of RFC 3986 section 5.4.2
+    // Every abnormal example of RFC 3986 section 5.4.2
     // resolves to the target the RFC gives, a strict parser's for `http:g`.
     // Technique: the specification's examples, every row. Oracle: RFC 3986
     // section 5.4.2.
@@ -631,7 +631,7 @@ mod tests {
         }
     }
 
-    // Requirement: a reference's dot segments go where it carries its own
+    // A reference's dot segments go where it carries its own
     // scheme or authority too, and a base with an authority and an empty
     // path, or with neither and a path of one segment, merges as section
     // 5.2.3 says. Technique: partition by what the base lacks. Oracle: RFC
@@ -654,7 +654,7 @@ mod tests {
         }
     }
 
-    // Requirement: a target with no authority whose path begins with `//`
+    // A target with no authority whose path begins with `//`
     // keeps `/.` before it, and so reads back as itself rather than as an
     // authority. Technique: error guessing, a dot segment before an empty
     // one. Oracle: the round trip.
@@ -671,7 +671,7 @@ mod tests {
         }
     }
 
-    // Requirement: a base without a scheme resolves nothing. Technique:
+    // A base without a scheme resolves nothing. Technique:
     // partition, a relative base. Oracle: RFC 3986 section 5.1, a base is
     // a URI.
     #[test]
@@ -681,7 +681,7 @@ mod tests {
         assert_eq!(base.resolve(&reference), None);
     }
 
-    // Requirement: each component is read into its place, an authority's
+    // Each component is read into its place, an authority's
     // parts too, and written back as it was.
     // Technique: partition of the forms of `hier-part` and `relative-part`,
     // each optional component present and absent. Oracle: RFC 3986
@@ -724,7 +724,7 @@ mod tests {
         }
     }
 
-    // Requirement: a scheme, case-insensitive, is kept and written in
+    // A scheme, case-insensitive, is kept and written in
     // lower case, and nothing else changes case. Technique: partition by
     // the case of each part. Oracle: RFC 3986 section 3.1.
     #[test]
@@ -734,7 +734,7 @@ mod tests {
         assert_eq!(read.to_string(), "urn:ISBN:1#A");
     }
 
-    // Requirement: an authority's user information, host and port are each
+    // An authority's user information, host and port are each
     // handed back as written. Technique: partition, each present and
     // absent. Oracle: RFC 3986 section 3.2.
     #[test]
@@ -752,7 +752,7 @@ mod tests {
         );
     }
 
-    // Requirement: a text outside the grammar is refused in the component
+    // A text outside the grammar is refused in the component
     // and at the byte it fails at -- an escape's failure at its `%`.
     // Technique: error guessing, one wrong byte in each component and in
     // each part of an authority. Oracle: RFC 3986 appendix A.
@@ -792,7 +792,7 @@ mod tests {
         }
     }
 
-    // Requirement: a refusal says its component and its byte. Technique:
+    // A refusal says its component and its byte. Technique:
     // one refusal of each component. Oracle: the sentence.
     #[test]
     fn a_refusal_says_where_it_fails() {
@@ -814,7 +814,7 @@ mod tests {
         }
     }
 
-    // Requirement: dot segments are removed as section 5.2.4's own walk
+    // Dot segments are removed as section 5.2.4's own walk
     // through `/a/b/c/./../../g` and `mid/content=5/../6` removes them.
     // Technique: the specification's examples. Oracle: RFC 3986 section
     // 5.2.4.
@@ -830,7 +830,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: a path without its dot segments has none to lose.
+        // A path without its dot segments has none to lose.
         // Technique: property, any path of segments, dots among them.
         // Oracle: relation, idempotence.
         #[test]

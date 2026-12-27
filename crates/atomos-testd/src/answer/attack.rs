@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn an_attack_on_a_voter_is_made_only_once_the_others_keep_the_quorum() {
-        // Requirement: decision 0148, amended 2026-12-26 -- an attack that
+        // Decision 0148, amended 2026-12-26 -- an attack that
         // takes this server's voter is made only once the other voters keep
         // the quorum without it, and fails naming why where they do not;
         // one that takes the workload alone asks nothing. Technique:

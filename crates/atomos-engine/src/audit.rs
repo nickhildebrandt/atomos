@@ -1033,7 +1033,9 @@ impl<'a> Asked<'a> {
 /// refuses. What the build asks of the finished image beside
 /// [`fit_to_ship`].
 ///
-/// Verifies: REQ-BUILD-13, STD-DIAG-04, class P: the build refuses to
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// REQ-BUILD-13, STD-DIAG-04, class P: the build refuses to
 /// make an image that holds a service of atomos's whose stream no journal
 /// reads, held to a model of how systemd reads its units, so no image that
 /// ships holds one.
@@ -1252,7 +1254,9 @@ const GIVERS: [(&str, &str); 2] = [(GIVE, KEYRING_UNIT), (EARLY_GIVE, EARLY_UNIT
 /// loads a credential from a keyring is ordered after the keyring's unit
 /// (STD-SEC-77). What [`fit_to_ship`] asks of the finished image.
 ///
-/// Verifies: STD-SEC-77, class C: the build refuses to make an image that
+/// Verifies: STD-SEC-77.
+///
+/// Class C: the build refuses to make an image that
 /// holds such a unit, so no image that ships can.
 ///
 /// # Errors
@@ -1449,7 +1453,9 @@ const SYSTEMD: &str = "/usr/lib/systemd/systemd";
 /// name alone (`%I`) with no terminal said of it; the gettys' own templates
 /// are not unpacked.
 ///
-/// Verifies: REQ-LOGIN-169, class C: the build refuses to make an image
+/// Verifies: REQ-LOGIN-169.
+///
+/// REQ-LOGIN-169, class C: the build refuses to make an image
 /// that holds another, so no image that ships can.
 ///
 /// # Errors
@@ -1641,7 +1647,9 @@ const PERSON_S_SERVICES: &str = "usr/share/dbus-1/services/";
 /// the bus reads it; a link to nothing is a file the bus never reads. So
 /// the launcher leaves out nothing of a release image's.
 ///
-/// Verifies: REQ-SEC-3, class S: the build refuses an image that holds a
+/// Verifies: REQ-SEC-3.
+///
+/// REQ-SEC-3, class S: the build refuses an image that holds a
 /// service file only D-Bus's set-user-ID activation helper could start
 /// (decision 0325), so no image that ships needs the helper.
 fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
@@ -1698,7 +1706,9 @@ fn every_bus_service_is_systemd_s(image: &Rootfs) -> Result<(), Carries> {
 /// bus runs as it starts (roadmap M22.37). What [`fit_to_ship`] asks of
 /// the finished image.
 ///
-/// Verifies: M22.37, class C: the build refuses to make an image whose
+/// Verifies: M22.37.
+///
+/// M22.37, class C: the build refuses to make an image whose
 /// bus would not start for its policy, so no image that ships has one.
 ///
 /// # Errors

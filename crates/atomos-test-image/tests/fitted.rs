@@ -497,7 +497,9 @@ fn specified_every() -> Vec<(&'static str, u32, Fitting)> {
         .collect()
 }
 
-/// Requirement: STD-STRUCT-27 -- a test image says every part it lays over
+/// Verifies: STD-STRUCT-27.
+///
+/// A test image says every part it lays over
 /// the root, so that what its start wrote is told from the test's own.
 /// Technique: the fitting every test image has, read back from its
 /// archive. Oracle: the archive itself (`cpio(5)`): every file and link
@@ -822,7 +824,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     ));
 }
 
-/// Verifies: REQ-TESTIMAGE-2. Technique: partition. Oracle: specification.
+/// Verifies: REQ-TESTIMAGE-2, C-HARDENING-27. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);

@@ -35,13 +35,15 @@ fn where_it_ships(program: &atomos_programs::Program) -> PathBuf {
     }
 }
 
-/// Requirement: no library a shipped program of atomos's needs is missed
+/// No library a shipped program of atomos's needs is missed
 /// by the base's recipes, and the libraries only planned or replaced do
 /// not grow in number (M24.8: "the recipe list checked against the
 /// `DT_NEEDED` of atomos's shipped binaries"; C-RECIPES-1). Technique:
 /// every program the effect stage builds, read by the one reader of ELF.
 /// Oracle: the recipe list, each library one source's, and the bound kept
 /// beside it.
+///
+/// Verifies: C-RECIPES-1.
 #[test]
 fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
     let list =

@@ -646,7 +646,7 @@ mod tests {
         Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Moment, Name, Sha256, Word,
     };
 
-    /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
+    /// A recipe's release moment is RFC 3339 in UTC to the
     /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).
     /// Technique: equivalence partitioning with boundary values at 1970
     /// and the form's variants. Oracle: RFC 3339 section 5.6 and the
@@ -678,7 +678,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a recipe's values are read or refused by their grammar
+    /// A recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1); a release's address names its file. Technique: equivalence partitioning with
     /// boundary values. Oracle: each type's grammar as its documentation
     /// states it.
@@ -758,7 +758,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a plan handed on to the recipe runner writes a digest
+    /// A plan handed on to the recipe runner writes a digest
     /// and a word as the recipe wrote them, and reads them back by the same
     /// grammar (roadmap M24.4). Technique: round trip. Oracle: the text the
     /// value was read from.
@@ -782,7 +782,7 @@ mod tests {
         assert!(atomos_json::from_str::<Word>("\"a b\"").is_err());
     }
 
-    /// Requirement: a citation names a release's file and rising lines,
+    /// A citation names a release's file and rising lines,
     /// and is said with the release's tag (decision 0300). Technique:
     /// round trip and boundary values. Oracle: the `file:lines@tag` form.
     #[test]
@@ -813,7 +813,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a licence is an SPDX expression (addendum item 1).
+    /// A licence is an SPDX expression (addendum item 1).
     /// Technique: grammar-based partitioning. Oracle: the SPDX
     /// specification's expression grammar.
     #[test]

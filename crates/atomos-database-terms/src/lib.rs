@@ -212,7 +212,9 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-DATABASE-188: a workload's roles are its name with each
+    /// Verifies: REQ-DATABASE-188.
+    ///
+    /// REQ-DATABASE-188: a workload's roles are its name with each
     /// hyphen an underscore and the role's word, `my-shop`'s as cnpg's
     /// manifests and `atomos-db` name them.
     /// Technique: partition: a name with hyphens, one without.
@@ -225,7 +227,9 @@ mod tests {
         assert_eq!(role("shop", "runtime"), "shop_runtime");
     }
 
-    /// Verifies: REQ-DATABASE-188: the longest name with a database keeps its
+    /// Verifies: REQ-DATABASE-188.
+    ///
+    /// REQ-DATABASE-188: the longest name with a database keeps its
     /// longest role and its Service's name within PostgreSQL's and DNS's 63.
     /// Technique: boundary value: a name of the longest length.
     /// Oracle: `NAMEDATALEN` 64 less its terminator; RFC 1035's label.
@@ -237,7 +241,9 @@ mod tests {
         assert_eq!(format!("{longest}-database-rw").len(), LONGEST);
     }
 
-    /// Verifies: REQ-DATABASE-189: each phase writes its word.
+    /// Verifies: REQ-DATABASE-189.
+    ///
+    /// REQ-DATABASE-189: each phase writes its word.
     /// Technique: partition over the three phases.
     /// Oracle: atomos-migrations §2.2's words.
     #[test]
@@ -255,7 +261,9 @@ mod tests {
         assert_eq!(words, ["expand", "contract", "convert"]);
     }
 
-    /// Verifies: REQ-DATABASE-191: a contract completes an expand of its name
+    /// Verifies: REQ-DATABASE-191.
+    ///
+    /// REQ-DATABASE-191: a contract completes an expand of its name
     /// that runs before it; one after it alone, or none, is refused; a contract
     /// that completes nothing is held to nothing; and a name contracted and
     /// expanded again years later is completed by the contract after the new
@@ -312,7 +320,9 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Verifies: REQ-DATABASE-188: two workloads' roles never meet, and a
+        /// Verifies: REQ-DATABASE-188.
+        ///
+        /// REQ-DATABASE-188: two workloads' roles never meet, and a
         /// role is an identifier PostgreSQL takes unquoted.
         /// Technique: property over any two names of the configuration's
         /// grammar, its letters, digits and hyphens.

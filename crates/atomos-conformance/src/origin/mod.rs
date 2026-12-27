@@ -775,7 +775,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-CI-636 (the register derived from the
+        /// Verifies: REQ-CI-636.
+        ///
+        /// REQ-CI-636 (the register derived from the
         /// manifests). Technique: property over generated workspaces.
         /// Oracle: invariant (the register is exactly the adopted crates'
         /// declared upstreams, each once, by directory; no other kind adds

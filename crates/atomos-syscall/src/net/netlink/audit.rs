@@ -152,7 +152,9 @@ mod tests {
         bytes
     }
 
-    /// Verifies: M4.97 (the kernel's count of lost records read). Technique:
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (the kernel's count of lost records read). Technique:
     /// partition over the kernel's answers. Oracle: `struct audit_status`
     /// of `include/uapi/linux/audit.h`, and netlink(7)'s `NLMSG_ERROR`.
     #[test]
@@ -208,7 +210,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.97 (every wait has a bound). Technique: boundary (no
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (every wait has a bound). Technique: boundary (no
     /// answer within no patience). Oracle: poll(2) returns 0 when nothing
     /// came within the timeout.
     #[test]

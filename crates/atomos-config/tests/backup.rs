@@ -79,6 +79,7 @@ fn refusal_said<T: std::fmt::Debug>(result: Result<T, Error>) -> (String, String
     }
 }
 
+/// Verifies: S-INSTANCE-5.
 #[test]
 fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site() {
     let keeper = keeper();
@@ -238,6 +239,7 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
     assert!(machines.iter().all(|config| config.backup.is_none()));
 }
 
+/// Verifies: S-INSTANCE-5.
 #[test]
 fn a_class_s_data_no_hub_pulls_is_said_with_where_it_goes_instead() {
     // The hub pulls `files`, and never `desks`, a class: its devices have no
@@ -795,7 +797,9 @@ fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_boots_beside_it() {
     assert!(!world(machine_named(&machines, "keeper")).contains("hub\t"));
 }
 
-/// Verifies: M21.33 (research pppoe-experience section 4.2). Technique:
+/// Verifies: M21.33.
+///
+/// M21.33 (research pppoe-experience section 4.2). Technique:
 /// partition -- the hub, a machine it pulls, and that machine without a
 /// vault. Oracle: the backup's unit names (`schema::backup`): a renewal
 /// waits for the hub's pull of each machine and for each pool's snapshot

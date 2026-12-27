@@ -29,7 +29,7 @@ fn the_daemon_s_answer(said: &str) -> String {
         .to_owned()
 }
 
-/// Requirement: M4.97 and STD-SEC-38 -- the claim reads the kernel's own
+/// M4.97 and STD-SEC-38 -- the claim reads the kernel's own
 /// records, loses none unseen, and counts a forged line for nothing.
 /// Technique: scenario on a booted machine -- the first round's answer, then
 /// a refusal's text said by root through syslog and the claim asked again.

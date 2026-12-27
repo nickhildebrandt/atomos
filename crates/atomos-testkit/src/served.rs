@@ -272,7 +272,9 @@ mod tests {
         answer
     }
 
-    /// Verifies: M0.454 (an archive that was there and is not is answered by
+    /// Verifies: M0.454.
+    ///
+    /// M0.454 (an archive that was there and is not is answered by
     /// nobody at its address while the test asks (atomos-engine's offline
     /// builds)). Technique: state transition -- served, away. Oracle: tcp(7): a
     /// port bound and listened on by nobody is answered with a reset

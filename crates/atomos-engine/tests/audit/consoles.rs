@@ -241,7 +241,9 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
     }
 }
 
-/// Verifies: REQ-LOGIN-169, and the coordinator's ruling of 2026-12-27 on
+/// Verifies: REQ-LOGIN-169.
+///
+/// REQ-LOGIN-169, and the coordinator's ruling of 2026-12-27 on
 /// D-20261226-1715: the login screen's session holds its console only
 /// while it logs nobody in. Technique: equivalence partitioning of the
 /// session -- as the desktop module writes it, and each of what would let

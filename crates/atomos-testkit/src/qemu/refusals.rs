@@ -80,7 +80,9 @@ mod tests {
         lines
     }
 
-    /// Verifies: M4.97 (every QEMU test fails on a refusal). Technique:
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (every QEMU test fails on a refusal). Technique:
     /// partition (none; one printed twice; one unreadable; the kernel's
     /// notice of loss). Oracle: the kernel's console line, `[time] text`,
     /// and the audit record's format.
@@ -111,7 +113,9 @@ mod tests {
         assert!(failed(&cut)[0].starts_with("a record is unreadable"));
     }
 
-    /// Verifies: M4.97 (none lost unseen on a serial line). Technique:
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (none lost unseen on a serial line). Technique:
     /// partition over what a console shows (its notices and every record;
     /// its notices and a gap; its notices and no record; the kernel's lines
     /// and not its notices; the console's own word of lines dropped).
@@ -151,7 +155,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M4.97 (a forged line counts for nothing; a line another
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a forged line counts for nothing; a line another
     /// writer broke into is read). Technique: partition over lines (the
     /// kernel's; after a status systemd redrew in place, coloured; a
     /// process's journald forwarded, timed, naming a record with a time in

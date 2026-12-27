@@ -58,7 +58,9 @@ mod tests {
     use super::Presentation;
     use crate::layout;
 
-    /// Verifies: R23.7 (a utility pane becomes a bottom sheet at the narrow
+    /// Verifies: R23.7.
+    ///
+    /// R23.7 (a utility pane becomes a bottom sheet at the narrow
     /// width, and content in two columns reflows into one at the
     /// two-column width). Technique: equivalence partitioning over the
     /// breakpoints a window can apply, none included. Oracle: R23.7's
@@ -74,7 +76,9 @@ mod tests {
         assert_eq!(Presentation::at(Some(layout::COMPACT)), Presentation::Sheet);
     }
 
-    /// Verifies: R23.7 (a window rearranges only at the kit's widths).
+    /// Verifies: R23.7.
+    ///
+    /// R23.7 (a window rearranges only at the kit's widths).
     /// Technique: equivalence partitioning, the class of conditions
     /// outside the kit's. Oracle: R23.7 -- such a condition is no width
     /// of the rulebook, so it moves no pane.
@@ -94,7 +98,9 @@ mod tests {
         }
     }
 
-    /// Verifies: R23.7 (a pane over the content shows until used).
+    /// Verifies: R23.7.
+    ///
+    /// R23.7 (a pane over the content shows until used).
     /// Technique: equivalence partitioning over the presentations.
     /// Oracle: the definition -- only beside stands apart from the
     /// content.

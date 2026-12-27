@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_digest_is_written_as_lowercase_hexadecimal() {
-        // Requirement: a document's digest is the SHA-256 of its bytes,
+        // A document's digest is the SHA-256 of its bytes,
         // written as atomos writes every digest (decision 0281, R1; decision
         // 0053). Technique: an example. Oracle: SHA-256 of nothing, as
         // `sha256sum` writes it.
@@ -208,7 +208,7 @@ mod tests {
 
     #[test]
     fn authorship_is_unverified_and_said_so() {
-        // Requirement: a document is never attributed to the author it
+        // A document is never attributed to the author it
         // claims; until a signature checks it is "author unverified"
         // (decision 0281, R1). Technique: the one value. Oracle: R1 as
         // written.
@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_third_party_s_reference_is_never_one_of_atomos_s() {
-        // Requirement: every bom-ref of a document atomos did not write is
+        // Every bom-ref of a document atomos did not write is
         // held to the document's digest (decision 0281, R2). Technique:
         // hostile partition -- a third party's reference spelled as
         // atomos's own `image`. Oracle: R2.

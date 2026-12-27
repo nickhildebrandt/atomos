@@ -1077,7 +1077,9 @@ mod tests {
         assert_eq!(written, [(200, true)]);
     }
 
-    /// Verifies: M0.454 (a server away is answered by nobody at its port -- not
+    /// Verifies: M0.454.
+    ///
+    /// M0.454 (a server away is answered by nobody at its port -- not
     /// by its own listener while a fork's copy of it is open -- and no other
     /// server is given the port, until it is back there, where it answers
     /// again: the receivers that go away and come back (atomos-node's shipped
@@ -1196,7 +1198,7 @@ mod tests {
         assert_eq!(record.exchanges.len(), 0);
     }
 
-    // Requirement: a `204` is written with no content and no framing,
+    // A `204` is written with no content and no framing,
     // whatever body or chunks the origin gave it. Technique: boundary --
     // the one status with no content an origin answers with. Oracle: RFC
     // 9110 section 15.3.5.

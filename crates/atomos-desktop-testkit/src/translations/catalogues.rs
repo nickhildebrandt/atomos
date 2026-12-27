@@ -1556,7 +1556,9 @@ mod tests {
         );
     }
 
-    /// Verifies: R9.4, R9.5 (C-GENERATED-1, `ci/generated.tsv`).
+    /// Verifies: R9.4, R9.5.
+    ///
+    /// R9.4, R9.5 (C-GENERATED-1, `ci/generated.tsv`).
     /// Technique: equivalence partitioning -- the two files blessing writes
     /// whole, the template and `LINGUAS`, and a catalogue begun empty, which
     /// takes the template's header. Oracle: C-GENERATED-1's reading,
@@ -1787,6 +1789,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R9.4.
     #[test]
     fn a_template_that_is_missing_differs_or_is_no_catalogue_is_found() {
         let directory = directory();
@@ -1828,6 +1831,7 @@ mod tests {
         assert!(broken[0].contains("\n-msgid \"open\n"), "{broken:?}");
     }
 
+    /// Verifies: R9.4.
     #[test]
     fn a_catalogue_that_is_not_the_template_s_says_each_difference() {
         let directory = directory();
@@ -1923,6 +1927,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R9.5.
     #[test]
     fn a_row_that_names_no_message_or_is_out_of_the_template_s_order_is_found() {
         let directory = directory();
@@ -1949,6 +1954,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R9.5.
     #[test]
     fn linguas_that_differs_from_the_complete_languages_and_a_listed_incomplete_language_are_found()
     {

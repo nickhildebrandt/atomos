@@ -40,7 +40,7 @@ wrong state unrepresentable; **T** a property of the tests' inventory;
 
 | Check | What it is | Where it runs |
 | --- | --- | --- |
-| **tree** | `atomos_cli::command_line::standard::CHECKS`: each check walks the grammar, `atomos_cli::command_line::command()`, declares the rules it verifies (`verifies`, the trace of decision 0259's `Verifies:`) and its class, and is proved on grammars that break each rule, by every departure it must find there and no other, and on one that keeps them all | stage 2, `affected`, whenever the grammar, this page or the gaps list changes |
+| **tree** | `atomos_cli::command_line::standard::CHECKS`: each check walks the grammar, `atomos_cli::command_line::command()`, declares the rules it holds (`holds`, each the registry's `atomos_conformance::Held`: the rule's id and the check's class, decision 0279) and a security invariant's reason, and is proved on grammars that break each rule, by every departure it must find there and no other, and on one that keeps them all | stage 2, `affected`, whenever the grammar, this page or the gaps list changes |
 | **surface** | the golden test of `docs/cli/surface.txt`, written from the grammar | stage 2, likewise |
 | **documented** | `tests/documented.rs` and `tests/readme.rs`: every `$ atomos ...` line of the help, the README, `docs/` but its records (`decisions/`, `measurements/`, `planning/`, which keep what was typed on their day) and the manual taken by the grammar | stage 2, likewise |
 | **run** | a test that runs the built program | stage 2 |

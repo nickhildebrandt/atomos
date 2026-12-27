@@ -92,7 +92,7 @@ fn a_catalogue_is_read_as_the_project_s_file_writes_it() {
     assert_eq!(project.roles[0].name.defined.line(), 2);
 }
 
-/// Verifies: REQ-SEC-27. Technique: boundary, partition. Oracle: specification.
+/// Verifies: REQ-SEC-27, S-ROLE-1. Technique: boundary, partition. Oracle: specification.
 /// The grammar of names (docs/schema/rules.md, "Names"): lowercase letters,
 /// digits and hyphens, a letter first, no hyphen last, one character at
 /// least and 63 at most; an underscore is atomos's own spelling.
@@ -124,7 +124,8 @@ fn a_role_s_name_is_held_to_the_grammar_of_names_at_its_line() {
     }
 }
 
-/// Verifies: REQ-SEC-26. Technique: partition, boundary. Oracle: specification.
+/// Verifies: REQ-SEC-26, S-ROLE-1, S-ROLE-3. Technique: partition, boundary.
+/// Oracle: specification.
 /// Every right of the administrators' catalogue once, and a name that holds
 /// a right's word without being it (Q-482, Q-392: a right is the control
 /// plane's, a role the operational plane's, and a role never reads as one).
@@ -159,7 +160,7 @@ fn a_role_named_with_a_right_s_word_is_refused_whatever_the_right() {
     assert_eq!(config.roles.len(), 2);
 }
 
-/// Verifies: REQ-SEC-27. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SEC-27, S-ROLE-1. Technique: partition. Oracle: specification.
 /// A role twice (docs/schema/rules.md, "Nothing is said twice": a list
 /// names nothing twice, the second refused).
 #[test]
@@ -172,7 +173,7 @@ fn a_role_named_twice_is_refused_at_the_second() {
     assert_eq!(field_and_line(&blocks), ("roles.name".to_owned(), 4));
 }
 
-/// Verifies: REQ-SEC-27. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SEC-27, S-ROLE-1. Technique: partition. Oracle: specification.
 /// A description of more than one line, and one with a tab: one line is
 /// what the rules take.
 #[test]

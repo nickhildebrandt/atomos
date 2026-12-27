@@ -364,7 +364,7 @@ mod tests {
         })
     }
 
-    // Requirement: `ask-scanner` is told the socket, `--more` and
+    // `ask-scanner` is told the socket, `--more` and
     // `--close-after <bytes>`, the method of `de.ts13.atomos.Scanner` and its
     // parameters, a JSON object, and says its usage with why otherwise
     // (its usage, roadmap M22.96). Technique: syntax -- every flag and
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn every_reply_is_said_and_each_page_read_whole_from_its_descriptor() {
-        // Requirement: every reply of a call is said as it comes, and each
+        // Every reply of a call is said as it comes, and each
         // page a reply hands over read from its descriptor to its end and
         // said by its length and SHA-256, as an app reads a scan (decision
         // 0224). Technique: scenario -- a service of the test's own
@@ -492,7 +492,7 @@ mod tests {
         assert!(lines[1]["took"].is_u64());
     }
 
-    // Requirement: with `--close-after`, a page is read to that many bytes
+    // With `--close-after`, a page is read to that many bytes
     // and the connection then closed, as an app ends a scan by going, the
     // moment said before; and an error reply is said as any other, the
     // conversation then over (SC-8). Technique: partition -- a page cut
@@ -559,7 +559,7 @@ mod tests {
         );
     }
 
-    // Requirement: `ask-scanner` fails, saying why, only where the
+    // `ask-scanner` fails, saying why, only where the
     // conversation cannot be had: a descriptor named that did not come, a
     // service that ends the connection before it replies, no service at
     // the socket, no arguments. Technique: fault injection -- each of
@@ -610,7 +610,7 @@ mod tests {
 
     #[test]
     fn a_call_is_made_at_the_socket_it_names_and_its_reply_said() {
-        // Requirement: the call is made at the socket the arguments name,
+        // The call is made at the socket the arguments name,
         // and its reply said. Technique: scenario -- a service of the
         // test's own listening at a path, as the scan service listens at
         // its socket. The program connects to the path it is told, so the
@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(lines[1]["reply"]["continues"], json!(false));
     }
 
-    // Requirement: a page whose bytes stop is waited for no longer than
+    // A page whose bytes stop is waited for no longer than
     // the client's patience, and the failure says how much came; one that
     // cannot be read says why. Technique: boundary -- a patience of nought,
     // the bytes stopped after five; and fault injection -- a descriptor
@@ -692,7 +692,7 @@ mod tests {
         }
     }
 
-    // Requirement: `ask-scanner` fails, saying why, where a reply does not
+    // `ask-scanner` fails, saying why, where a reply does not
     // come -- the service gone after it read the call -- or a line cannot
     // be said: of a reply, or of a page read. Technique: fault injection --
     // a service that reads the call and closes its end; a standard output

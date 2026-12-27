@@ -674,7 +674,7 @@ mod tests {
 
     const MEMINFO: &str = "MemTotal:        4194304 kB\n";
 
-    /// Requirement: decision 0152 §5 -- the machine's numbers laid over the
+    /// Decision 0152 §5 -- the machine's numbers laid over the
     /// two slices for this boot, under `/run`, in the text the image
     /// carries, and said. Technique: one image of both texts, each file read
     /// back whole. Oracle: [`of`], worked out apart.
@@ -710,7 +710,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0152 §5 -- an image without layers is left as
+    /// Decision 0152 §5 -- an image without layers is left as
     /// it is, and bounds that cannot be laid are said, naming why, with
     /// nothing laid. Technique: equivalence partitioning -- no layers, the
     /// memory unread, unworked, a text missing, a text unfilled, a drop-in
@@ -786,7 +786,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §5 as amended 2026-12-26 (memorystall,
+    /// Decision 0152 §5 as amended 2026-12-26 (memorystall,
     /// measurement 0412) -- the workload's bound leaves room for every floor
     /// and protection the image declares for a top-level slice beside the
     /// base and the workload, read from its own drop-ins as systemd reads
@@ -869,7 +869,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0152 as amended 2026-12-26 -- a share is read
+    /// Decision 0152 as amended 2026-12-26 -- a share is read
     /// one way, as the claim reads it: its whitespace left out, `<n>%` in
     /// decimal digits with no zero leading another, or `0`; a line that is
     /// no assignment of either is none. Technique: boundary values and the
@@ -904,7 +904,7 @@ mod tests {
         assert_eq!(kept(image.path()).ok(), Some(30));
     }
 
-    /// Requirement: measurement 0412 -- the lobby's kiosk at its least
+    /// Measurement 0412 -- the lobby's kiosk at its least
     /// memory leaves its workload what its services' guarantee and its
     /// logins' protection leave, 148 MB of 1.25 GiB, where it held 617 MB
     /// and the kernel killed its browser; a machine whose slices keep nothing

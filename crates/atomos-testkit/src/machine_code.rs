@@ -127,7 +127,9 @@ pub fn pausing() -> Vec<u8> {
 mod tests {
     use super::{UNSUPPORTED, calling, program_of_64_bits};
 
-    /// Verifies: REQ-PERM-189 (the program its breakers run). Technique:
+    /// Verifies: REQ-PERM-189.
+    ///
+    /// REQ-PERM-189 (the program its breakers run). Technique:
     /// partition -- a call's number and each of its arguments. Oracle: the Intel SDM's encodings of `mov r32,
     /// imm32` (B8+r), `xor`, `syscall` (0F 05), `neg` (F7 /3) and `mov
     /// r/m32, r32` (89 /r).

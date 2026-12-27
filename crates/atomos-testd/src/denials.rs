@@ -636,7 +636,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97, STD-SEC-38 (no record of this boot lost unseen).
+    /// Verifies: M4.97, STD-SEC-38.
+    ///
+    /// M4.97, STD-SEC-38 (no record of this boot lost unseen).
     /// Technique: scenario of the effect run of 2026-12-26 -- the claim
     /// asked, then journald deleting its oldest archive while a breaker
     /// filled the disk, then the claim asked again -- and fault injection
@@ -677,7 +679,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97 (refusals grouped by profile, said once each).
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (refusals grouped by profile, said once each).
     /// Technique: partition over transports (kernel only, audit only, both)
     /// and over the records of one event. Oracle: a record is its stamp,
     /// type and fields; one event's records share a stamp (`kernel/audit.c`).
@@ -718,7 +722,9 @@ pub(crate) mod tests {
     /// characters.
     const CUT: &str = "audit: type=1400 audit(1798123974.596:4): apparmor=\"DENIED\" …";
 
-    /// Verifies: M4.97 (only the kernel's records count; a forged line is
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (only the kernel's records count; a forged line is
     /// named). Technique: state partition over (transport, facility) x
     /// (a refusal's text, not). Oracle: journald sets `_TRANSPORT` and the
     /// kernel gives a line written to /dev/kmsg a facility other than 0.
@@ -760,7 +766,9 @@ pub(crate) mod tests {
         assert!(failed(judged_alone(&entries)).contains("counted for nothing"));
     }
 
-    /// Verifies: M4.97 (none lost unseen). Technique: boundary (a serial
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (none lost unseen). Technique: boundary (a serial
     /// missing at the start, between; the audit status's lost 0 and 1; the
     /// rate limit 0 and 5). Oracle: `kernel/audit.c` `audit_serial` and
     /// `audit_log_lost`; kernel/printk's rate limit.
@@ -844,7 +852,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97 (fail closed). Technique: partition over what cannot
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (fail closed). Technique: partition over what cannot
     /// be read. Oracle: a reading that says nothing proves nothing.
     #[test]
     fn a_journal_unread_or_a_record_unreadable_fails_the_claim() {
@@ -889,7 +899,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97 (a breaker's declared refusal is excused only while
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a breaker's declared refusal is excused only while
     /// it was broken). Technique: state transition (declared and seen ->
     /// excused; another refusal -> counted). Oracle: roadmap M4.97.
     #[test]
@@ -925,7 +937,9 @@ pub(crate) mod tests {
         (directory, program)
     }
 
-    /// Verifies: M4.97 (a breaker's window, and a breaker that did not
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (a breaker's window, and a breaker that did not
     /// break). Technique: state transition over a breaking run (declared
     /// seen after the window opened -> excused; declared seen only before
     /// it -> wrong; declared never seen -> wrong). Oracle: roadmap M4.97.
@@ -969,7 +983,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97 (every line stored before it is read; fail closed).
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (every line stored before it is read; fail closed).
     /// Technique: partition (journald stores, or refuses to). Oracle: a
     /// journal read whose `--sync` failed may miss the newest records.
     #[test]
@@ -989,7 +1005,9 @@ pub(crate) mod tests {
         );
     }
 
-    /// Verifies: M4.97 (what the claim reads of a machine). Technique:
+    /// Verifies: M4.97.
+    ///
+    /// M4.97 (what the claim reads of a machine). Technique:
     /// partition over the files read (there, and not). Oracle: the kernel
     /// says each in a word of its own file.
     #[test]

@@ -240,6 +240,7 @@ mod tests {
         absent(&at).expect("nothing there");
     }
 
+    /// Verifies: C-LISTING-2.
     #[test]
     fn a_removal_that_stops_part_of_the_way_leaves_the_directory_out_of_its_name() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -370,6 +371,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: C-LISTING-1.
         #[test]
         fn a_listing_is_sorted_out_the_same_in_every_order(
             (names, listed) in proptest::collection::btree_set("[a-z0-9]{1,6}(\\.gone)?", 0..12)

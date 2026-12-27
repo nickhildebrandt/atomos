@@ -554,6 +554,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R21.2.
     #[test]
     fn a_notification_is_numbered_bounded_reduced_and_unread() {
         let mut store = Store::default();
@@ -652,6 +653,7 @@ mod tests {
         assert_eq!(store.notifications().len(), KEPT);
     }
 
+    /// Verifies: R21.3.
     #[test]
     fn do_not_disturb_holds_back_every_banner_but_a_critical_one() {
         let mut store = Store::default();

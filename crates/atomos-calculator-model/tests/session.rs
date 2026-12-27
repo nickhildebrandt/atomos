@@ -220,7 +220,7 @@ fn brackets_left_open_or_closed_by_an_error_are_taken_in() {
 
 #[test]
 fn a_refused_edit_keeps_the_error_selected() {
-    // Requirement: a refused edit changes nothing, the characters a failed
+    // A refused edit changes nothing, the characters a failed
     // solve marked included (the editor's bound). Technique: an edit the
     // bound refuses right after a failed solve, the expression at the
     // bound. Oracle: the error's span and the selection the solve left.

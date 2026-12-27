@@ -1253,7 +1253,9 @@ mod tests {
     /// The pointer is made, and stepped only once the compositor said it
     /// took it, after it was made.
     ///
-    /// Verifies: M22.425, decision 0263's amendment of 2026-12-26.
+    /// Verifies: M22.425.
+    ///
+    /// M22.425, decision 0263's amendment of 2026-12-26.
     /// Technique: state-transition. Oracle: what the compositor was asked,
     /// before any step.
     #[test]
@@ -1293,7 +1295,9 @@ mod tests {
     /// The touchpad's finger goes down only once the compositor said it
     /// took the touchpad: a touch begun before would be lost whole.
     ///
-    /// Verifies: M22.425, decision 0263's amendment of 2026-12-26.
+    /// Verifies: M22.425.
+    ///
+    /// M22.425, decision 0263's amendment of 2026-12-26.
     /// Technique: state-transition. Oracle: the frames sent, and none
     /// before the compositor was asked.
     #[test]
@@ -1937,7 +1941,9 @@ mod tests {
         assert_eq!(Heard::default().after(torn), Heard::default());
     }
 
-    /// Verifies: M22.614 (decision 0225's precondition). Technique:
+    /// Verifies: M22.614.
+    ///
+    /// M22.614 (decision 0225's precondition). Technique:
     /// partition -- the vblank interrupt's delay absent, no number, 0, and
     /// not readable (the kernel's default is the recorder's own test).
     /// Oracle: the module documentation: kept on for the recording,

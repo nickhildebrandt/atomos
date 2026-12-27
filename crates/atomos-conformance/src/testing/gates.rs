@@ -102,7 +102,7 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "a test is ignored as an oracle an oracle group runs or as a measurement, and a \
             feature gates a whole file of tests/",
-    verifies: &["REQ-CI-42", "REQ-CI-619"],
+    verifies: &["REQ-CI-42", "REQ-CI-619", "C-TESTCODE-12"],
     // Positive (decision 0279): each ignore's reason is matched against its
     // two forms and the oracle groups, the list of the exceptions both
     // ways, and a feature's gate against the rule's written form.

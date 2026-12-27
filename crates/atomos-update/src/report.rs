@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_server_of_a_cluster_says_how_its_restart_and_its_return_stand() {
-        // Requirement: roadmap M5.244 -- `atomos publish` reads the
+        // Roadmap M5.244 -- `atomos publish` reads the
         // admission's and the rejoin's standing in the report. Technique:
         // every word, written and read back; and what is no such value.
         // Oracle: the one way each is written.

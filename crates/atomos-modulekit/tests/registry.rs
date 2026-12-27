@@ -165,7 +165,7 @@ fn a_level_is_every_module_whose_named_ones_came_before() {
     assert_eq!(levels, [vec!["a", "free"], vec!["b"], vec!["c", "late"]]);
 }
 
-/// Requirement: a need on the machine orders as an `after` does (the trait's
+/// A need on the machine orders as an `after` does (the trait's
 /// `same_machine`; decision 0022's fallback), and a need in the project
 /// orders nothing (nothing waits across machines). Technique: partition of
 /// the three declarations. Oracle: the levels each declaration implies.
@@ -225,7 +225,7 @@ fn naming_a_module_that_is_not_there_says_which_one() {
     );
 }
 
-/// Requirement: a module does not name another twice where one
+/// A module does not name another twice where one
 /// declaration already says the other, and each refusal says why for the
 /// pair it is (the owner's one dependency model, 2026-12-22 20:19; the
 /// review of moduleclosure, finding 6); declarations that each say
@@ -331,10 +331,12 @@ fn an_order_that_cannot_exist_names_every_cycle_and_nothing_that_only_waits() {
     );
 }
 
-/// Requirement: a cycle of needs is a registry (contract) error naming its
+/// A cycle of needs is a registry (contract) error naming its
 /// path (M3.60). Technique: breaker -- a circle through a need on the
 /// machine and an `after`. Oracle: the shortest way round, each declaration
 /// in its own words.
+///
+/// Verifies: C-ORDER-2.
 #[test]
 fn needs_that_go_round_are_refused_by_their_path() {
     let error = made_with(&[
@@ -507,7 +509,7 @@ impl Module for Naming {
 
 #[test]
 fn the_programs_run_are_of_those_a_module_names_and_no_others() {
-    // Requirement: what the modules run for a configuration is a part of
+    // What the modules run for a configuration is a part of
     // what they name they run for some configuration -- never a program a
     // module does not name, which a release would not put beside the
     // command line. Technique: a module whose condition holds of every
@@ -612,7 +614,7 @@ fn modules_whose_migrations_do_not_hold_together_make_no_registry() {
     );
 }
 
-/// Requirement: each declaration says itself in words a refusal can carry,
+/// Each declaration says itself in words a refusal can carry,
 /// and stands for the one relation of atomos-graph it is (decision 0159).
 /// Technique: partition of the declarations, one case each. Oracle: the
 /// texts and relations written out by hand.
@@ -645,7 +647,7 @@ fn the_declarations_say_their_names_and_their_relations() {
     }
 }
 
-/// Requirement: what comes before a module's steps is what it needs on its
+/// What comes before a module's steps is what it needs on its
 /// machine and names in its `after` list, through modules that have no
 /// steps of their own (decision 0022; 17-graphorder's `before_in_registry`
 /// on the kept graph). Technique: partition. Oracle: the transitive closure
@@ -673,7 +675,7 @@ fn what_comes_before_a_module_is_what_it_needs_and_names_transitively() {
     assert_eq!(registry.users(ModuleId::new("nothing")), []);
 }
 
-/// Requirement: a module that needs another on its machine gets it pulled
+/// A module that needs another on its machine gets it pulled
 /// in, and `validate` lists it with why (Q-464). Technique: partition --
 /// selected, pulled directly, pulled through a chain, never reached.
 /// Oracle: the chain of needs written out by hand.
@@ -729,7 +731,7 @@ fn a_machine_s_modules_are_what_it_selects_and_what_those_need_with_the_chain() 
     );
 }
 
-/// Requirement: the shortest chain explains a pulled module, the first
+/// The shortest chain explains a pulled module, the first
 /// selected module among equals (deterministic to the byte, decision 0159).
 /// Technique: boundary -- two roots at distances one and two. Oracle: the
 /// shorter by hand.
@@ -750,7 +752,7 @@ fn a_pulled_module_is_explained_by_its_shortest_chain() {
     );
 }
 
-/// Requirement: removing a module another one needs is refused, naming
+/// Removing a module another one needs is refused, naming
 /// the users (Q-488); removing one nothing needs takes what only it needed
 /// with it (the owner, 2026-12-22 20:21: "it comes with it or neither
 /// goes"). Technique: state transition -- select, add, remove, remove a
@@ -826,7 +828,7 @@ fn removing_a_module_is_refused_while_another_needs_it_and_takes_what_only_it_ne
     );
 }
 
-/// Requirement: across machines nothing is placed; a need no machine of the
+/// Across machines nothing is placed; a need no machine of the
 /// project meets is refused naming the best-suited machine (Q-464).
 /// Technique: breaker (unmet), partition (met on another machine, met on
 /// its own) and boundary (a tie broken for the asking machine). Oracle:
@@ -969,7 +971,7 @@ fn distance(modules: &[Declared], roots: &[&'static str], to: &str) -> Option<us
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: a machine's modules are the least set containing what
+    /// A machine's modules are the least set containing what
     /// its configuration selects and closed under the needs on one machine
     /// (Q-464; the owner's 20:21 "comes with it"), the same however the
     /// registry and the selection were handed over (decision 0159 point 4),
@@ -1023,7 +1025,7 @@ proptest! {
         }
     }
 
-    /// Requirement: removing a selected module nothing on the machine needs
+    /// Removing a selected module nothing on the machine needs
     /// leaves exactly the closure of the rest; one that something needs is
     /// refused naming every direct user on the machine (Q-488). Technique:
     /// property (state transition over every member). Oracle: the plain

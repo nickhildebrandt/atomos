@@ -548,7 +548,7 @@ mod tests {
         }
     }
 
-    // Requirement: what an abandoned response leaves on a link is read and
+    // What an abandoned response leaves on a link is read and
     // thrown away, or the link reset where it does not end -- bytes that
     // frame no response, or a time run out -- and a device gone is said as
     // gone, never reset (SC-7, SC-8). Technique: partition of what the
@@ -587,7 +587,7 @@ mod tests {
         assert_eq!(asked.lock().expect("asked").resets, 0);
     }
 
-    // Requirement: SC-8 -- links that hold abandoned responses when the
+    // SC-8 -- links that hold abandoned responses when the
     // links go are made ready side by side, within the one bound a device
     // has to be usable again: two links of silent devices take one drain's
     // bound, not two. Technique: a scenario that fails made one after
@@ -628,7 +628,7 @@ mod tests {
         );
     }
 
-    // Requirement: SC-7 -- a link whose device went while it held an
+    // SC-7 -- a link whose device went while it held an
     // abandoned response is dropped as it is made ready, and once no link
     // is left and none is out, a request fails at once as gone; one that
     // waits for a link with no bound named takes it once it comes free.
@@ -664,7 +664,7 @@ mod tests {
         assert!(waiting.join().expect("the waiter"));
     }
 
-    // Requirement: what came of an abandoned answer with its head is read
+    // What came of an abandoned answer with its head is read
     // first, and the link is asked for no more than is certain to come of
     // the answer -- never a byte of the next one (SC-8). Technique:
     // boundary values of what is held and certain. Oracle: the sizes each
@@ -688,7 +688,7 @@ mod tests {
         assert_eq!(wanted(u64::MAX), RECEIVED);
     }
 
-    // Requirement: a request's `Connection` field over a link is the
+    // A request's `Connection` field over a link is the
     // device's -- the caller's taken out, the links' own written before
     // the head's end, or none. Technique: partition of the fields given.
     // Oracle: specification.
@@ -706,7 +706,7 @@ mod tests {
         );
     }
 
-    // Requirement: a link taken for an exchange goes back as the exchange
+    // A link taken for an exchange goes back as the exchange
     // leaves it: ready, reset before its next exchange where it was given
     // back no other way, dropped where its device went. Technique: state
     // transition of a taken link. Oracle: the resets made and the links
@@ -753,7 +753,7 @@ mod tests {
         assert!(!wire.reusable());
     }
 
-    // Requirement: an answer over a link whose end cannot be known is
+    // An answer over a link whose end cannot be known is
     // refused at its head, never read until a close a link never makes
     // (RFC 9112 section 6.3, rule 8; the deleted framing test's
     // `Unbounded`, decision 0405) -- with the device's `Connection: close`

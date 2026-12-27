@@ -1031,7 +1031,9 @@ mod tests {
     };
     use crate::answer::{Answer, output_within, value};
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `leased` and
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `leased` and
     /// `not-leased`. Technique: decision table of whether an address should
     /// be handed within the range and what was handed -- one inside, one
     /// outside, none -- at the range's bounds, and a client that was not
@@ -1072,7 +1074,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `apart`.
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `apart`.
     /// Technique: equivalence partitions of the router's two names -- two
     /// apart, the same, one or both none. Oracle: docs/boot/testd.md ("What
     /// it says") -- a held answer carries both addresses with their names; a

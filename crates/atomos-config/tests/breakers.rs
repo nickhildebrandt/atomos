@@ -43,6 +43,7 @@ fn needing_no_module() -> BTreeSet<&'static str> {
     kinds
 }
 
+/// Verifies: C-TEST-60.
 #[test]
 fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_not() {
     let by_the_daemon = needing_no_module();

@@ -191,6 +191,8 @@ fn a_corpus_holds_bytes_and_ascii_text_alone() {
 /// regression, its row gone), of a target gone (said), open and not in
 /// the results (kept) -- and an input the corpus holds is not taken
 /// again.
+///
+/// Verifies: C-FUZZ-10.
 #[test]
 fn each_crash_becomes_a_task_or_a_regression() {
     let directory = tempfile::tempdir().expect("a directory");

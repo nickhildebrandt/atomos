@@ -49,6 +49,7 @@ mod tests {
     /// Fault injection, oracle `signal(7)` (`poll` is never restarted): a
     /// poll a signal ends twice is asked again each time, with no more time
     /// than was left before, and its answer is the wait's.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_poll_a_signal_ends_is_asked_again_with_the_time_left() {
@@ -71,6 +72,7 @@ mod tests {
 
     /// Equivalence partitioning of the answers: any but a signal's is the
     /// wait's at once, and a deadline that has passed leaves nothing.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn any_other_answer_ends_the_wait_at_once() {

@@ -361,7 +361,7 @@ mod tests {
 
     #[test]
     fn a_list_of_streams_is_read_whole_for_each_direction() {
-        // Requirement: M22.137, the applications' volumes. Technique:
+        // M22.137, the applications' volumes. Technique:
         // partition (a sink input, a source output; an application named,
         // none) and boundary (a list cut anywhere). Oracle:
         // sink_input_fill_tagstruct and source_output_fill_tagstruct at

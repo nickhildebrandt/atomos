@@ -95,7 +95,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: D-20261224-0016 (GCC only with why). Technique:
+    /// D-20261224-0016 (GCC only with why). Technique:
     /// equivalence partitioning over the written forms. Oracle: the one
     /// form `{gcc: <reason>}` reads, every other is refused.
     #[test]
@@ -112,7 +112,7 @@ mod tests {
         }
     }
 
-    /// Requirement: D-20261224-0016 (Clang by default). Technique:
+    /// D-20261224-0016 (Clang by default). Technique:
     /// specification table. Oracle: Clang's commands, LLVM's whole
     /// toolchain for the kernel, no reason.
     #[test]

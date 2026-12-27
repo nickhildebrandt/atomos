@@ -326,7 +326,9 @@ fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     );
 }
 
-/// Verifies: M0.268 (a passing claim keeps its evidence), `path-is`.
+/// Verifies: M0.268.
+///
+/// M0.268 (a passing claim keeps its evidence), `path-is`.
 /// Technique: equivalence partitions of what is at a path beside a file and
 /// a directory -- a symbolic link, asked of itself and not of what it points
 /// at, and a character device. Oracle: lstat(2)'s file types, said as
@@ -386,7 +388,9 @@ fn a_disc_claim_is_answered_by_the_disc_s_mount() {
     assert!(why.contains("disc.iso could not be written"), "{why}");
 }
 
-/// Requirement: STD-STRUCT-27 -- what a start wrote is asked as every
+/// Verifies: STD-STRUCT-27.
+///
+/// What a start wrote is asked as every
 /// claim is, by its own answer, never a kind this daemon does not know.
 /// Technique: one representative, held to the kind's own answer of
 /// the same host. Oracle: docs/boot/testd.md (`writes-declared`).
@@ -1012,6 +1016,7 @@ fn a_private_key_under_the_directory_is_found_and_named() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: C-LISTING-1.
     #[test]
     fn a_directory_is_walked_the_same_in_every_order_listed(
         (listed, shuffled) in proptest::collection::btree_map(

@@ -229,7 +229,7 @@ mod tests {
 
     #[test]
     fn a_disk_attached_late_is_waited_for_and_one_never_attached_is_said() {
-        // Requirement: the install program waits for a disk not attached
+        // The install program waits for a disk not attached
         // yet with one deadline, said, no polling and no pause (setupinstall
         // review, finding 4; the ruling of 2026-12-27), and finds it by the
         // one rule (`serial::found`). Technique: example -- found at once,
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_node_or_a_link_put_in_place_ends_the_wait_and_none_ends_it_by_its_deadline() {
-        // Requirement: a wait ends as the kernel adds a device's node or
+        // A wait ends as the kernel adds a device's node or
         // udev puts a link by serial in place, and by its deadline where
         // neither comes (finding 4; the ruling of 2026-12-27). Technique:
         // example -- nothing reported; a link made beside and renamed into

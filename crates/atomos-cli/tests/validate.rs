@@ -481,7 +481,7 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
 
 /// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
 fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it() {
-    // Requirement: what a build of the files refuses, `validate` refuses
+    // What a build of the files refuses, `validate` refuses
     // (Q-119; the benchgate measurement of 2026-12-22, where `validate`
     // passed a desk its build then refused): a stateless image's network
     // that neither its file nor the settings bind, at its line, the remedy
@@ -538,7 +538,7 @@ fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_sett
 
 /// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
 fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() {
-    // Requirement: ruling (b) of the setupinstall fold -- `validate
+    // Ruling (b) of the setupinstall fold -- `validate
     // --settings` with no configuration named checks the file alone, by the
     // one reader and its refusals, also in a project's directory, and says
     // so in one line; `--expectations` and `--plan`, which a file alone has
@@ -597,7 +597,7 @@ fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() 
 
 /// Verifies: REQ-CONFIG-709. Technique: differential. Oracle: specification.
 fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words() {
-    // Requirement: ruling (b) of the setupinstall fold -- a configuration
+    // Ruling (b) of the setupinstall fold -- a configuration
     // named with `--settings` is bound by the one function `atomos build
     // --settings` binds it with, so what the build refuses of the two files
     // `validate` refuses in the same words. Technique: differential, over a
@@ -702,7 +702,7 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
 
 /// Verifies: REQ-VAULT-244. Technique: fault-injection. Oracle: specification.
 fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file() {
-    // Requirement: the internal CA's root a machine trusts is bound before its
+    // The internal CA's root a machine trusts is bound before its
     // claims are derived, by `validate`, `protection show` and `coverage show`
     // alike (`claiming::bound`), and a file there that is not the one
     // certificate the build writes is refused naming the file and `atomos key
@@ -988,7 +988,7 @@ fn machines_of(project: &std::path::Path) -> Vec<String> {
 }
 
 fn every_machine_built_with_settings_is_a_fixture_s() {
-    // Requirement: the settings the acceptance tests bind a machine with
+    // The settings the acceptance tests bind a machine with
     // are of a machine a fixture keeps, so that validating the fixtures
     // validates what those tests build. Technique: every row of the list.
     // Oracle: the fixture's file, there.
@@ -1515,7 +1515,9 @@ fn a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected() 
     }
 }
 
-/// Verifies: Q-336 (a service is judged by what it speaks, never by a port).
+/// Verifies: Q-336.
+///
+/// Q-336 (a service is judged by what it speaks, never by a port).
 fn an_administration_interface_the_internet_reaches_holds_the_build_until_acknowledged() {
     // Technique: partition of what a service reachable from the internet
     // speaks -- ordinary pages and an administration interface. Oracle:
@@ -1981,7 +1983,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
     temporary
 }
 
-/// Requirement: one machine validated is read with every machine of its
+/// One machine validated is read with every machine of its
 /// project, since what it needs in its project may be on another (Q-464;
 /// the review of moduleclosure, finding 1), and a machine that does not
 /// read is said by a machine's own validation, with its route, never by the
@@ -2197,7 +2199,7 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
 }
 
 fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
-    // Requirement: one finding per root cause (Q-617), said once per run
+    // One finding per root cause (Q-617), said once per run
     // (the review's finding 1): a large project of one owner -- 300 people
     // -- raises its one owner on every machine, at the project's line, with
     // one digest; `atomos validate` of the whole project says it once.

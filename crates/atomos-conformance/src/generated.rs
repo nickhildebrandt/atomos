@@ -944,7 +944,9 @@ mod tests {
         assert_eq!(registered("x\ty\tz\twhy\n"), []);
     }
 
-    /// Verifies: C-LISTS-2's proof that a debt of the registry is paid.
+    /// Verifies: C-LISTS-2.
+    ///
+    /// C-LISTS-2's proof that a debt of the registry is paid.
     /// Technique: partition over the row asked -- a line no row stands
     /// on, a row still a debt, one that says `unmarked:`, one whose file
     /// lacks the mark, and one whose file carries it. Oracle:

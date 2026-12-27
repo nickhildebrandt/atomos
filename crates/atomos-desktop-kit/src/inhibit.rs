@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_person_s_keep_awake_holds_off_the_screen_s_blanking_and_sleep() {
-        // Requirement: M12.41, the keep-awake toggle turns idle and suspend
+        // M12.41, the keep-awake toggle turns idle and suspend
         // off (the owner, 2026-12-20). Oracle: decision 0209's table.
         assert_eq!(
             Reason::KeptAwake.flags(),

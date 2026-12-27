@@ -1633,7 +1633,7 @@ mod tests {
 
     #[test]
     fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_every_part() {
-        // Requirement: makeshift C1-08 -- every built part counts by its
+        // Makeshift C1-08 -- every built part counts by its
         // measured memory, in the minimum derived, once. Technique:
         // partition over machines that serve networks, hand addresses out
         // and fetch feeds and that do not; oracle: measurement 0240's
@@ -2096,7 +2096,7 @@ mod tests {
         );
     }
 
-    /// Requirement: D-20261224-0220 item 4 -- a processor's flaw is held as
+    /// D-20261224-0220 item 4 -- a processor's flaw is held as
     /// `processor-vulnerable` until acknowledged; a flaw lacking microcode
     /// lacks the one running now, which is `proprietary-left-out`'s where
     /// the image takes none and not judged where it takes it. Technique:
@@ -2186,7 +2186,7 @@ mod tests {
         );
     }
 
-    /// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
+    /// D-20261224-0220 item 4 and decision 0308 (detect and
     /// warn) -- a list of the processor's flaws that could not be read is
     /// warned of as operational, and never held. Technique: one case, the
     /// list unread. Oracle: the catalogue's `hardware-unread` entry.
@@ -2226,7 +2226,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every rule of the hardware's raises its catalogue's
+    /// Every rule of the hardware's raises its catalogue's
     /// entry, of its own kind. Technique: exhaustive over the rule table.
     /// Oracle: decision 0154's kinds and the catalogue.
     #[test]
@@ -2247,7 +2247,7 @@ mod tests {
         assert_eq!(super::of_rule("no-such-entry"), None);
     }
 
-    /// Requirement: decision 0099 as amended 2026-12-24 (an acknowledgement
+    /// Decision 0099 as amended 2026-12-24 (an acknowledgement
     /// in advance) -- refused as answering nothing only where the fact is
     /// known and contradicts it. Technique: partition -- known and
     /// contradicting, not reported, the host's, mended. Oracle: the brief
@@ -2320,7 +2320,7 @@ mod tests {
 
     #[test]
     fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
-        // Requirement: makeshift C1-08 -- every part atomos builds counts by
+        // Makeshift C1-08 -- every part atomos builds counts by
         // its need, and what waits waits for a part on a live row.
         // Technique: oracle; the roadmap as it is written.
         let roadmap = std::fs::read_to_string(
@@ -2403,7 +2403,7 @@ mod tests {
         assert_eq!(own.minimum.nvme, 0);
     }
 
-    /// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412)
+    /// Decision 0152 as amended 2026-12-26 (measurement 0412)
     /// -- a workload that declares what it needs holds the machine to the
     /// least memory whose workload's bound holds it, the image's other
     /// slices keeping what its shares keep; a workload that declares
@@ -2801,7 +2801,7 @@ mod tests {
 
     #[test]
     fn the_rest_of_a_machine_grows_with_its_memory_as_the_kernel_keeps_it() {
-        // Requirement: measurement 0240, amended 2026-12-25 -- the rest of
+        // Measurement 0240, amended 2026-12-25 -- the rest of
         // a machine is counted by its memory. Technique: boundary values at
         // 2 GiB, the most a machine has all below 4 GiB, and a byte above;
         // oracle: the rest the vaulted machine held on 2, 4 and 16 GiB, the
@@ -2838,7 +2838,7 @@ mod tests {
             rest in 0..=64 * GIB,
             pooled in proptest::bool::ANY,
         ) {
-            // Requirement: what the rest holds of the memory grows with the
+            // What the rest holds of the memory grows with the
             // memory required; the whole counted holds it, at every size to
             // 64 GiB, four times the most a floor states. Technique:
             // property; oracle: the definitions of the shares, summed.
@@ -2871,7 +2871,7 @@ mod tests {
 
     #[test]
     fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
-        // Requirement: Q-289 -- the requirements page, which each
+        // Q-289 -- the requirements page, which each
         // contributor's basis is written into, says how the system's memory
         // is derived, and `atomos test --memory` boots in that memory: the
         // basis says the constants `memory` computes with. Technique:

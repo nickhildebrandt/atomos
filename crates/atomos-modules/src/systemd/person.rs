@@ -509,7 +509,7 @@ mod tests {
 
     use super::{Exception, Unit, install, written_by};
 
-    /// Requirement: each unit of a person's says what it is for and nothing
+    /// Each unit of a person's says what it is for and nothing
     /// else (decisions 0138, 0205, 0239; rulebook R22.46, R22.63).
     /// Technique: one case per kind, a service of the session's
     /// infrastructure with no words after its program and of no case (one
@@ -621,7 +621,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a service of the session's infrastructure started with
+    /// A service of the session's infrastructure started with
     /// words, opening local sockets alone, and of a named case of the
     /// unprivileged baseline's, has exactly the case's directive lifted and
     /// says why in its unit (decision 0205; §5a). Technique: one unit with
@@ -669,7 +669,9 @@ mod tests {
         );
     }
 
-    /// Requirement: STD-PERF-13 -- a service started with every graphical
+    /// Verifies: STD-PERF-13.
+    ///
+    /// A service started with every graphical
     /// session says why, and one that says no reason, or none a unit says
     /// as it stands, is never written. Technique: equivalence partitioning
     /// -- no lines, lines of blanks alone, a control character, a `%` and a

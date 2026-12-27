@@ -64,7 +64,7 @@ impl ActionAvailability {
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: one numbering of gnome-session's availability (roadmap
+    //! One numbering of gnome-session's availability (roadmap
     //! M22.377). Technique: a round trip over every value, and the numbers
     //! beyond them. Oracle: gnome-session main's `GsmActionAvailability`.
 

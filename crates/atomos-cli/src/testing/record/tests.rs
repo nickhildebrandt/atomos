@@ -534,7 +534,7 @@ mod outcomes {
         assert_eq!(reached, BTreeSet::from(Outcome::ALL));
     }
 
-    /// Requirement: a claim that did not hold before its breaker ran is no
+    /// A claim that did not hold before its breaker ran is no
     /// verdict of the breaker's, and fails the test (the manual's "How a
     /// machine is tested"). Technique: example of the breaking run's one
     /// remaining outcome. Oracle: the outcome and reason the record keeps.
@@ -1132,7 +1132,9 @@ mod recording {
     use super::{CLAIMS, IMAGE, answered, kept_run, subject};
     use crate::command_line::arguments::{Report, ReportFormat};
 
-    /// Verifies: REQ-FILE-1, REQ-FILE-3 for a report. Technique:
+    /// Verifies: REQ-FILE-1, REQ-FILE-3.
+    ///
+    /// REQ-FILE-1, REQ-FILE-3 for a report. Technique:
     /// equivalence partitioning -- a report made, replaced by a shorter
     /// one, and one whose name a directory holds. Oracle: specification
     /// -- each read back whole, readable by all as every report; the

@@ -463,6 +463,7 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert!(warning.contains("security updates"), "{warning}");
 }
 
+/// Verifies: C-SIGNATURE-1.
 #[test]
 fn an_answer_that_does_not_verify_is_no_answer() {
     // A byte of what was signed changed: a forgery, whatever else it says.
@@ -484,6 +485,7 @@ fn an_answer_that_does_not_verify_is_no_answer() {
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+/// Verifies: C-SIGNATURE-1.
 #[test]
 fn a_release_file_past_its_valid_until_is_no_answer() {
     // Signed, and served by a mirror after the archive said it no longer
@@ -790,7 +792,7 @@ fn a_raced_mirror_that_froze_or_substitutes_is_passed_over_for_debian_s_network_
     assert_eq!(heard.passed_over, Vec::new());
 }
 
-// Requirement: a race is run on the release file Debian signs most often,
+// A race is run on the release file Debian signs most often,
 // held as `ask` holds it. Technique: one taken and one refused answer;
 // oracle: the date Debian signed and this machine's floor.
 #[test]

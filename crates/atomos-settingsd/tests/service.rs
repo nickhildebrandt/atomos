@@ -67,7 +67,7 @@ fn supplies(sysfs: &Path, online: bool, energy: u64) {
     );
 }
 
-/// Requirement: the daemon's subscription made on the socket systemd holds
+/// The daemon's subscription made on the socket systemd holds
 /// before the service runs is served once systemd starts the service, and
 /// what the service says reaches the notices and the interface (decision
 /// 0215 as amended 2026-12-24, roadmap M12.50). Technique: scenario, the

@@ -435,9 +435,9 @@ const NONE: [String; 0] = [];
 const PLAIN_NTP: &str = "udp/123 at 203.0.113.80 asked in the clear: \
      #.......................................";
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: partition of malformed inputs (oracle: pcap's header,
     // the magic number and link type 1).
@@ -492,9 +492,9 @@ fn a_capture_that_is_not_pcap_s_is_refused_by_what_it_is() {
     }
 }
 
+/// Verifies: STD-SEC-59, STD-SEC-52, C-HARDENING-10
 #[test]
 fn what_the_machine_answers_is_held_to_the_protocol_its_opening_declares() {
-    // Verifies: STD-SEC-59, STD-SEC-52
     // Class: P.
     // Technique: decision table over
     // what an opening declares x what was said (oracle: each protocol's
@@ -577,9 +577,9 @@ fn what_the_machine_answers_is_held_to_the_protocol_its_opening_declares() {
     );
 }
 
+/// Verifies: STD-SEC-59, C-HARDENING-11
 #[test]
 fn what_the_machine_asks_is_encrypted_or_its_declared_way_of_asking_names() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // "DNS over TLS, NTS, never
     // unencrypted", and Q-243, never plain NTP for its own clock. Technique: decision table
@@ -639,9 +639,9 @@ fn ppp(number: u16) -> Vec<u8> {
     ethernet(MACHINE, 0x8864, &session)
 }
 
+/// Verifies: REQ-PPPOE-5
 #[test]
 fn a_capture_tells_the_ppp_protocols_its_sessions_carried_by_their_card() {
-    // Verifies: REQ-PPPOE-5
     // Class: P.
     // What a line came to is read from the wire, which no end of it can
     // speak for: every frame of a PPPoE session by the card it came from
@@ -684,9 +684,9 @@ fn a_capture_tells_the_ppp_protocols_its_sessions_carried_by_their_card() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_named_it() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-joined` row passes a question only to a resolver the capture
     // shows a network naming to the machine. Technique: decision table over
@@ -772,9 +772,9 @@ fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_name
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row (Q-634, M5.132): until the project's router
     // offers DNS over TLS, a machine asks it on port 53 -- a client its
@@ -880,9 +880,9 @@ fn a_resolver_of_the_project_is_asked_in_the_clear_alone_and_as_its_debt() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `dns-project` row for a machine that runs its own resolver: it
     // asks the project's for the project's names alone, and a name of the
@@ -952,9 +952,9 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_router_for_its_zones_
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
-    // Verifies: STD-SEC-59
     // Class: B.
     // The owner's rule of 2026-12-22: exceptions expire and cannot be
     // forgotten. A row that is no fact of its protocol but an open question
@@ -1119,9 +1119,9 @@ fn of_every_row() -> Vec<Vec<u8>> {
     ]
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The classification table.
     // Technique: one case per row, and one outside every row (oracle: the
@@ -1206,9 +1206,9 @@ fn the_link_s_own_protocols_are_rows_and_any_other_frame_is_a_finding() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn the_layer_2_update_is_the_exact_frame_an_access_point_sends_and_no_other() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // The `layer2-update` row: the frame an access point sends to the
     // broadcast address in a station's name the moment it lets it in --
@@ -1260,9 +1260,9 @@ fn the_layer_2_update_is_the_exact_frame_an_access_point_sends_and_no_other() {
     assert_eq!(judged(tagged), [Verdict::Clear(Clear::Layer2Update)]);
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: decision table of a datagram to multicast DNS's group: its
     // source port (5353 or another) x what it says (a query, a response,
@@ -1348,9 +1348,9 @@ fn multicast_dns_is_a_query_from_any_port_and_a_response_from_5353_alone() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: decision table of a message's header to multicast DNS's
     // group, from 5353 or another port: a response with a question or an
@@ -1407,9 +1407,9 @@ fn a_message_to_the_group_holds_to_the_header_rfc_6762_gives_it() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a name a message to the group
     // asks of or answers for -- under `local.`, in another case, in the
@@ -1491,9 +1491,9 @@ fn multicast_dns_speaks_of_the_link_s_own_names_alone() {
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_provides() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: decision table of a datagram from multicast DNS's port to
     // one peer: what it says (a response, a query, no message) x the
@@ -1583,9 +1583,9 @@ fn multicast_dns_by_unicast_goes_from_its_port_to_a_peer_on_a_link_the_machine_p
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn multicast_dns_is_judged_datagram_by_datagram() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: state transition of one conversation to the group --
     // the same ports, an announcement first, then what follows it. Oracle:
@@ -1616,9 +1616,9 @@ fn multicast_dns_is_judged_datagram_by_datagram() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a response longer than the
     // capture keeps of a frame -- cut by the capture (pcap's own length
@@ -1724,9 +1724,9 @@ fn a_message_the_capture_cut_is_judged_as_far_as_it_was_kept() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn multicast_dns_over_ipv6_is_held_to_the_same_rules_and_the_rest_of_ipv6_to_none() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of an IPv6 packet of the
     // machine's own: multicast DNS to ff02::fb from 5353 and from another
@@ -1796,9 +1796,9 @@ fn fragment(
     ethernet(card, 0x0800, &packet)
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_datagram_in_fragments_is_judged_by_its_first_and_a_fragment_alone_is_a_finding() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: state partition of an IPv4 datagram's fragments -- the
     // first of several, a later one whose first the capture holds, a later
@@ -1864,9 +1864,9 @@ fn a_datagram_in_fragments_is_judged_by_its_first_and_a_fragment_alone_is_a_find
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a datagram the machine sends
     // from multicast DNS's, SSDP's or the reflector's search port by its
@@ -1977,9 +1977,9 @@ fn the_reflector_s_discovery_is_exempt_toward_its_group_and_its_links_alone() {
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_link_of_a_prefix_past_32_bits_holds_nobody() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: boundary values of a declared link's prefix, one past
     // IPv4's 32 -- which no configuration writes, and no reading accepts.
@@ -1999,9 +1999,9 @@ fn a_link_of_a_prefix_past_32_bits_holds_nobody() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_machine_that_declares_no_reflector_says_no_ssdp() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of the machine -- declaring the
     // reflector's ports or not. Oracle: decision 0284, the exemption is the
@@ -2024,9 +2024,9 @@ fn a_machine_that_declares_no_reflector_says_no_ssdp() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_discovery_port_that_is_none_of_the_three_is_judged_as_any_port() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence partitioning of a port the machine declares
     // for discovery -- multicast DNS's, SSDP's, the reflector's search
@@ -2049,9 +2049,9 @@ fn a_discovery_port_that_is_none_of_the_three_is_judged_as_any_port() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: error guessing, the review's case -- a responder on the
     // machine's multicast DNS port answering, in the clear, a unicast query
@@ -2078,9 +2078,9 @@ fn a_responder_answering_an_asker_beyond_the_machine_s_links_is_judged() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
-    // Verifies: STD-SEC-59
     // Class: C.
     // The classification table as the
     // classification's data. Technique: exhaustive over the rows -- the
@@ -2147,9 +2147,9 @@ fn every_row_is_the_verdict_of_a_frame_and_each_verdict_is_said_as_its_row() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_frame_is_read_tagged_untagged_or_in_a_session() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: equivalence of three encapsulations of one packet
     // (oracle: IEEE 802.1Q's tag and RFC 2516's session header).
@@ -2171,9 +2171,9 @@ fn a_frame_is_read_tagged_untagged_or_in_a_session() {
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn what_the_machine_routes_or_masquerades_is_its_client_s() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: state partition of a flow's ends -- the machine's own,
     // routed, translated (oracle: the two sides' cards and the timing of
@@ -2247,9 +2247,9 @@ fn what_the_machine_routes_or_masquerades_is_its_client_s() {
     );
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_declaration_is_written_and_read_back_as_it_was() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: round trip, and every malformed field (oracle: the
     // declaration itself).
@@ -2342,9 +2342,9 @@ fn a_declaration_is_written_and_read_back_as_it_was() {
     }
 }
 
+/// Verifies: STD-SEC-59
 #[test]
 fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
-    // Verifies: STD-SEC-59
     // Class: P.
     // Technique: partition of a run's
     // inputs -- captures held, a finding, a card or a capture unread, claims
@@ -2682,12 +2682,12 @@ fn a_payload() -> impl Strategy<Value = Vec<u8>> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: STD-SEC-59
     #[test]
     fn a_payload_to_the_group_is_a_finding_unless_it_reads_as_a_message_of_the_link(
         payload in a_payload(),
         from in prop_oneof![Just(5353_u16), Just(41000)],
     ) {
-        // Verifies: STD-SEC-59
         // Class: P.
         // Technique: property-based, over any payload of a datagram to
         // multicast DNS's group and messages of local names made to read.

@@ -219,7 +219,7 @@ impl Verdict {
 /// interpret-trailers --parse --no-divider` reads from it, a `Key: value`
 /// a line.
 ///
-/// Holds: §9, a commit message's conventions and no attribution
+/// It holds §9, a commit message's conventions and no attribution
 /// (STD-PROC-07); class P for the subject's form and the trailers'
 /// vocabulary, which states what a closing block holds; the mention of AI
 /// authorship, a credit's line naming a model among it, is a search over
@@ -448,7 +448,7 @@ fn differing(before: &toml::Table, after: &toml::Table, above: &str, keys: &mut 
 /// it, and `message` its message, none for a change staged and not yet
 /// committed. None where the change leaves the pin's file as it was.
 ///
-/// Holds: §2, a change of the toolchain is its own commit, and a raise
+/// It holds §2, a change of the toolchain is its own commit, and a raise
 /// with its own justification (STD-PROC-09); class P. Every change of the
 /// pin's file -- its release, its components, its targets, the file added
 /// or removed -- changes beside it only what a release forces --

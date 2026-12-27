@@ -1055,7 +1055,9 @@ mod tests {
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
 
-    /// Verifies: M0.541 (docs/boot/testd.md, "Asked on its line").
+    /// Verifies: M0.541.
+    ///
+    /// M0.541 (docs/boot/testd.md, "Asked on its line").
     /// Technique: decision table of the two credentials. Oracle: the
     /// specification -- a start handed both `atomos.unasked` and
     /// `atomos.deferred` asks no claim, its file read or not, and says why;
@@ -1089,7 +1091,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M3.152 (decision 0277 §3). Technique: partition -- each act
+    /// Verifies: M3.152.
+    ///
+    /// M3.152 (decision 0277 §3). Technique: partition -- each act
     /// of a test's step, one refused, a mark the journal cannot give, and a
     /// claim broken, mended and asked once that is none of the machine's.
     /// Oracle: the acts the line takes, and the mark it keeps.
@@ -1738,7 +1742,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what an accept loop of the prober's says is the
+    /// What an accept loop of the prober's says is the
     /// message the loop names (decision 0256). Technique: example. Oracle:
     /// the journal handed, which records the message.
     #[test]

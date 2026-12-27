@@ -89,9 +89,9 @@ fn built_gateway() -> (atomos_config::schema::Config, String) {
     (built.config, written)
 }
 
+/// Verifies: STD-SEC-53, C-HARDENING-16
 #[test]
 fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
-    // Verifies: STD-SEC-53
     // Class: C.
     // §12: "what a good value is belongs in the documentation of the service
     // it protects". Technique: golden comparison (oracle: `openings::table`,
@@ -110,9 +110,9 @@ fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
     atomos_testkit::golden::held(&page, made);
 }
 
+/// Verifies: STD-SEC-53, C-HARDENING-16
 #[test]
 fn every_opening_s_rule_carries_the_limit_the_opening_does() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // A limit per source on every service, a `WireGuard` access's among them.
     // Technique: property over every opening of the router and of the
@@ -155,9 +155,9 @@ fn every_opening_s_rule_carries_the_limit_the_opening_does() {
     assert!(written.contains(&echo), "{echo}:\n{written}");
 }
 
+/// Verifies: STD-SEC-53
 #[test]
 fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // Q-036, every service per client, always -- beside M4.55, a `WireGuard`
     // port the internet reaches kept from the tracker. Technique: state
@@ -196,9 +196,9 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
     }
 }
 
+/// Verifies: STD-SEC-53
 #[test]
 fn every_kind_of_opening_falls_in_a_partition_the_flood_oracle_floods() {
-    // Verifies: STD-SEC-53
     // Class: T.
     // A flood claim for every service. Technique: equivalence partitioning
     // over `kinds()`, exhaustive over `Of` by atomos-config's own test
@@ -241,10 +241,10 @@ fn single_quoted(word: &str) -> String {
     format!("'{}'", word.replace('\'', "'\\''"))
 }
 
+/// Verifies: STD-SEC-53
 #[test]
 #[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
 fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // Each `firewall:limit` claim a machine is held to, asked as the prober
     // asks it -- of `nft list ruleset`, nft's own listing of the ruleset the
@@ -467,10 +467,10 @@ fn the_tunnel_said(said: &str, opening: &str) -> (bool, u32, f64, u32) {
     }
 }
 
+/// Verifies: STD-SEC-53, C-HARDENING-17
 #[test]
 #[ignore = "an oracle: needs the pinned nft, ip, wg, ping and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answered_in_full() {
-    // Verifies: STD-SEC-53
     // Class: P.
     // §12: "a single client must never be able to trigger a limit for
     // everybody else" -- and a tunnel's handshake begun beside a flood of

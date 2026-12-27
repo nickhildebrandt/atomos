@@ -617,7 +617,7 @@ mod tests {
         );
     }
 
-    /// Requirement: D-20261224-0100 and D-20261224-0100-2 (the owner,
+    /// D-20261224-0100 and D-20261224-0100-2 (the owner,
     /// 2026-12-24 01:00), carried by the brief fitnessengine. Technique:
     /// the manual's page held against each decision's text. Oracle: the
     /// decisions' words -- a PIN keeps the links down after a power cut
@@ -882,6 +882,7 @@ mod tests {
         assert!(matches!(refused, Error::Book(_)), "{refused:?}");
     }
 
+    /// Verifies: C-MANUAL-12.
     #[test]
     fn a_destination_in_above_or_beside_other_files_is_refused_and_its_own_is_built_again() {
         let pages = [

@@ -35,7 +35,7 @@ fn reads_as(text: &str, notation: Notation, expected: &Number) -> bool {
 
 #[test]
 fn a_number_in_the_person_s_notation_reads_with_its_groups_read_past() {
-    // Requirement: the entry reads as the converter writes it. Technique:
+    // The entry reads as the converter writes it. Technique:
     // partition by notation and by the separators the serialiser writes.
     // Oracle: the value written.
     assert!(reads_as(
@@ -70,7 +70,7 @@ fn a_number_in_the_person_s_notation_reads_with_its_groups_read_past() {
 
 #[test]
 fn pi_alone_signed_or_times_a_factor_reads() {
-    // Requirement: the entry reads as the converter writes it, a multiple
+    // The entry reads as the converter writes it, a multiple
     // of pi included. Technique: partition of the forms a multiple of pi
     // takes. Oracle: pi, its negation and its product with the factor.
     let pi = Number::pi(DEFAULT_PRECISION);
@@ -87,7 +87,7 @@ fn pi_alone_signed_or_times_a_factor_reads() {
 
 #[test]
 fn each_way_a_text_does_not_read_is_its_own_failure_and_message() {
-    // Requirement: a failure says what failed (archreview-r31 R31-10).
+    // A failure says what failed (archreview-r31 R31-10).
     // Technique: partition of the failures. Oracle: the messages the
     // engine lists, an empty entry saying nothing.
     assert_eq!(read("", C).err(), Some(value::Error::Empty));
@@ -113,7 +113,7 @@ fn each_way_a_text_does_not_read_is_its_own_failure_and_message() {
 
 #[test]
 fn a_value_is_bounded_as_an_expression_is() {
-    // Requirement: every way in is bounded by the evaluation's
+    // Every way in is bounded by the evaluation's
     // input_characters. Technique: boundary values, the bound and one past
     // it. Oracle: Limits::interactive().
     let bound = Limits::interactive().input_characters;
@@ -128,7 +128,7 @@ fn a_value_is_bounded_as_an_expression_is() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: what the converter writes, it reads back. Technique:
+    /// What the converter writes, it reads back. Technique:
     /// metamorphic round trip over integers, bases and notations, the
     /// digits grouped. Oracle: the integer written.
     #[test]
@@ -152,7 +152,7 @@ proptest! {
         prop_assert!(read.as_ref().is_ok_and(|read| read.equals(&number)), "{written:?} read as {read:?}");
     }
 
-    /// Requirement: any text ends in a value or in a failure, never in a
+    /// Any text ends in a value or in a failure, never in a
     /// panic, and only a blank one is empty. Technique: property over
     /// arbitrary text. Oracle: the partition of the failures.
     #[test]

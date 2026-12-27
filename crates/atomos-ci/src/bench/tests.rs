@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use super::{Asked, Command, Misused, read};
 
-/// Requirement: a version whose programs are not built is named with
+/// A version whose programs are not built is named with
 /// where they were looked for and the one command that builds them
 /// (decision 0318). Technique: a checkout with no target. Oracle:
 /// `atomos_programs::BUILT_BY`.
@@ -216,6 +216,7 @@ fn asked(root: &Path, (before, candidate): (&Path, &Path), scenarios: &[&str]) -
     }
 }
 
+/// Verifies: C-BENCH-1.
 #[test]
 fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_load() {
     // Technique: example, a planted regression eight times the version
@@ -345,6 +346,7 @@ fn laid_out_and_seeded_once(root: &Path, measured: usize) {
     }
 }
 
+/// Verifies: C-BENCH-1.
 #[test]
 fn a_slowdown_not_seen_again_holds_and_one_accepted_for_this_release_is_said() {
     // Technique: state transition -- a candidate slow in its first six

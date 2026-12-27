@@ -14,7 +14,7 @@ use super::{
     LIMITED, ROOM, UNMAPPED, directories, path_only, sandbox_in, set_mode, shell, with_a_shell,
 };
 
-/// Requirement: the build host is proven by the real set-up, every step of a
+/// The build host is proven by the real set-up, every step of a
 /// run, before a build needs it (M15.54, build-host B2). Technique: state
 /// transition through the probe's steps on a machine that runs the
 /// sandbox, and under `no_new_privs`, which stops it at its first. Oracle:
@@ -63,7 +63,7 @@ pub(super) fn probed(work: &Path) {
     assert!(failed.said.contains("no_new_privs"), "{}", failed.said);
 }
 
-/// Requirement: every run, not the probe alone, proves the change times of
+/// Every run, not the probe alone, proves the change times of
 /// the file system the layers are on before it writes the tree out, since
 /// the guard of the layer below the programs relies on them (M15.6,
 /// M15.54). Technique: error guessing -- the sandbox's directory made one
@@ -101,7 +101,7 @@ pub(super) fn timestamps_every_run(work: &Path) {
     assert_eq!(probed.granularity, None);
 }
 
-/// Requirement: `newuidmap`'s verdict is the one that counts for the
+/// `newuidmap`'s verdict is the one that counts for the
 /// sandbox's ids, and a probe refused it names its step (M15.54, B2,
 /// build-host #9). Technique: state transition -- a user namespace of the
 /// test's own that maps its user alone, where the set-user-ID helper runs

@@ -443,9 +443,9 @@ fn the_apps_opened_run(port: u16, key: &Path, units: &[String]) {
     );
 }
 
+/// Verifies: R22.63. Technique: equivalence classes of systemd's
 #[test]
 fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_is_named() {
-    // Verifies: R22.63. Technique: equivalence classes of systemd's
     // `ActiveState` and `Result`: active; activating; inactive; a unit that
     // ends once idle, ended with success after its start, ended with a
     // failure, and never started; two managers' outputs, the blank line
@@ -496,9 +496,9 @@ fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_
     }
 }
 
+/// Verifies: R22.63. Technique: decision table over what the two
 #[test]
 fn an_app_ran_where_the_journal_names_its_unit_s_start_after_the_moment_asked() {
-    // Verifies: R22.63. Technique: decision table over what the two
     // managers say: the compositor's process started at 5 s; the
     // Calculator's unit started after it, twice, the Clocks' before it, a
     // unit of no app after it, and the Files never. Oracle: specification,

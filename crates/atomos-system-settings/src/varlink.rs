@@ -564,7 +564,7 @@ mod tests {
             bound.destroy();
         }
 
-        /// Requirement: a call to a service systemd has not started yet is
+        /// A call to a service systemd has not started yet is
         /// answered once the service runs, on the one connection it was
         /// made on. Technique: state transition -- the socket listening and
         /// its service not accepting, then the service accepting. Oracle:
@@ -631,7 +631,7 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
 
-        /// Requirement: a stream that ended after it took a reply is called
+        /// A stream that ended after it took a reply is called
         /// again at once, and a call that cannot be made is said once and
         /// ends the follow. Technique: equivalence partitioning of a
         /// stream's end, a case of each class in one sequence -- the
@@ -671,7 +671,7 @@ mod tests {
                 .unwrap_or_else(|_| panic!("the test's service panicked"));
         }
 
-        /// Requirement: a service whose socket is not there -- the Network
+        /// A service whose socket is not there -- the Network
         /// Manager's on an image without it -- is said once, and the follow
         /// ends. Technique: equivalence partitioning, the class of a call
         /// that cannot be made on its first connection. Oracle: connect(2)
@@ -684,7 +684,7 @@ mod tests {
             assert_eq!(*handed.borrow(), ["socket"]);
         }
 
-        /// Requirement: a stream that ends before it took a reply -- the
+        /// A stream that ends before it took a reply -- the
         /// service stopped under the call -- is called once more, and a
         /// second that ends so ends the follow, each end said. Technique:
         /// equivalence partitioning, the class of a stream's end with no
@@ -765,7 +765,7 @@ mod tests {
             handed.borrow().clone()
         }
 
-        /// Requirement: a stream whose one reply is final ends with it, on
+        /// A stream whose one reply is final ends with it, on
         /// a connection the service keeps open, and is called once more; a
         /// second such ends the follow, no third call made. Technique:
         /// state transition, a final reply twice in a row. Oracle: the
@@ -805,7 +805,7 @@ mod tests {
             );
         }
 
-        /// Requirement: a stream its follower asks for anew after a reply
+        /// A stream its follower asks for anew after a reply
         /// is called again at once. Technique: state transition, the first
         /// reply answered with [`Flow::Again`] on a connection the service
         /// holds open. Oracle: decision 0217, point 4 (a stream that asks

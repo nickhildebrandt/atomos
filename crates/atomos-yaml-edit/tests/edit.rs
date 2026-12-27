@@ -1928,7 +1928,7 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
 
 #[test]
 fn a_value_that_holds_a_reference_is_replaced_where_a_person_agrees_or_escaped() {
-    // Requirement: decision 0282 T2 and the explicit-choices design §2.5 --
+    // Decision 0282 T2 and the explicit-choices design §2.5 --
     // a value a variable fills is replaced only where a person agreed, and
     // `$${` is no reference. Technique: partition by how the value holds a
     // `${` and by the substitution the operation gives; oracle: the text
@@ -1954,7 +1954,7 @@ fn a_value_that_holds_a_reference_is_replaced_where_a_person_agrees_or_escaped()
 
 #[test]
 fn jinja_s_forms_and_a_dollar_brace_are_written_as_text_and_read_back_as_that_text() {
-    // Requirement: decision 0282 T1-T3 (Q-270) -- the configuration is YAML
+    // Decision 0282 T1-T3 (Q-270) -- the configuration is YAML
     // as written, `{{ }}`, `{% %}` and `{# #}` are text with no meaning, and
     // text that holds `${` is written `$${`. Technique: partition by form
     // and by place -- a value, a block text, a key, a comment. Oracle: the

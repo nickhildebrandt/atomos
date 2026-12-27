@@ -245,7 +245,7 @@ mod tests {
         OwnedFd::from(File::open("/dev/null").expect("/dev/null"))
     }
 
-    // Requirement: SC-7 of decision 0125 -- an `ioctl` is made only with
+    // SC-7 of decision 0125 -- an `ioctl` is made only with
     // the request the kernel defines. Technique: exhaustive, every request
     // this module makes. Oracle: reference, the kernel's own header as
     // linux-raw-sys generated it.
@@ -311,7 +311,7 @@ mod tests {
         }
     }
 
-    // Requirement: SC-4 -- a structure the kernel reads is laid out as its
+    // SC-4 -- a structure the kernel reads is laid out as its
     // header lays it out. Technique: exhaustive, every structure this
     // module hands the kernel. Oracle: reference, the size the kernel's
     // own request number carries, which `copy_from_user` copies.
@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(std::mem::offset_of!(DisconnectClaim, driver), 8);
     }
 
-    // Requirement: SC-7 -- the kernel writes only into a mutable buffer.
+    // SC-7 -- the kernel writes only into a mutable buffer.
     // Technique: partition of endpoints by their direction bit; oracle:
     // USB 2.0 section 9.6.6, bit 7 of bEndpointAddress is the direction.
     proptest! {
@@ -352,7 +352,7 @@ mod tests {
             prop_assert_eq!(inward(endpoint) & 0x7f, outward(endpoint));
         }
 
-        // Requirement: a transfer is always bounded (SC-7 of desktop-quality
+        // A transfer is always bounded (SC-7 of desktop-quality
         // SC: ENODEV never a timeout, and never an endless wait). Technique:
         // boundary and property; oracle: usbfs reads 0 as no bound.
         #[test]
@@ -367,7 +367,7 @@ mod tests {
         }
     }
 
-    // Requirement: a transfer is always bounded. Technique: boundary --
+    // A transfer is always bounded. Technique: boundary --
     // nought, under a millisecond, one, just over, the longest bound, one
     // past it, the 32 bits' end and the longest duration. Oracle: usbfs
     // reads 0 as no bound, and `msecs_to_jiffies` (include/linux/jiffies.h)
@@ -393,7 +393,7 @@ mod tests {
         assert_eq!(milliseconds(Duration::MAX), MOST_MILLISECONDS);
     }
 
-    // Requirement: SC-2, SC-7 -- each call reaches the kernel with its
+    // SC-2, SC-7 -- each call reaches the kernel with its
     // request and the kernel's answer comes back as it is. Technique:
     // exhaustive, every call. Oracle: observation, a descriptor of no
     // usbfs node answers every usbfs request `ENOTTY`
@@ -432,7 +432,7 @@ mod tests {
         );
     }
 
-    // Requirement: SC-1 and the header's bound -- a driver's name is at
+    // SC-1 and the header's bound -- a driver's name is at
     // most `USBDEVFS_MAXDRIVERNAME` bytes. Technique: boundary, at the
     // bound and one past it; the one past is refused before any call.
     // Oracle: observation, the kernel's `ENOTTY` for the one at the bound
@@ -452,7 +452,7 @@ mod tests {
         assert_eq!(disconnect_claim(&null, 1, &longer), Err(Errno::INVAL));
     }
 
-    // Requirement: a control transfer's length is 16 bits (USB 2.0 9.3.5).
+    // A control transfer's length is 16 bits (USB 2.0 9.3.5).
     // Technique: boundary, the longest and one past it. Oracle:
     // observation, the kernel's `ENOTTY` for the longest (it was called)
     // and `EINVAL` before any call for the one past.
@@ -477,7 +477,7 @@ mod tests {
         );
     }
 
-    // Requirement: opening a node that is not there says so. Technique:
+    // Opening a node that is not there says so. Technique:
     // partition, a node absent and a file that is no device. Oracle:
     // observation, open(2)'s `ENOENT` and the kernel's `ENOTTY`.
     #[test]

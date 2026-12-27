@@ -642,7 +642,9 @@ fn each_name_outside_the_namespace_or_its_place_is_found() {
     }
 }
 
-/// Verifies: REQ-NAMESPACE-6, roadmap M3.82. Technique: partition (a crate
+/// Verifies: REQ-NAMESPACE-6.
+///
+/// REQ-NAMESPACE-6, roadmap M3.82. Technique: partition (a crate
 /// serving Varlink and one serving none, both in one component under its
 /// place). Oracle: specification, decision 0319's sockets.
 /// After the repository's move, a socket is its own crate's -- the
@@ -673,7 +675,9 @@ fn a_socket_is_its_own_crate_s_under_its_place() {
     );
 }
 
-/// Verifies: REQ-NAMESPACE-6, roadmap M3.252. Technique: partition (two
+/// Verifies: REQ-NAMESPACE-6.
+///
+/// REQ-NAMESPACE-6, roadmap M3.252. Technique: partition (two
 /// crates of one component, their files in the component's `data/`, as the
 /// lift lays them). Oracle: specification -- a socket is held to the
 /// interfaces of the crate it was found in, never of another crate whose

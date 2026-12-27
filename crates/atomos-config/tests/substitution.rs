@@ -75,6 +75,7 @@ fn list_of_ports() -> Datum {
     ])
 }
 
+/// Verifies: S-SUBST-2, S-FILE-5.
 #[test]
 fn a_whole_value_takes_its_variable_s_value_with_its_kind() {
     // T2; technique: partition over the six kinds a value is, written plain
@@ -152,6 +153,7 @@ fn text_put_together_from_numbers_is_text_and_refused_where_a_number_goes() {
     assert!(!said.contains("quotes"), "{said}");
 }
 
+/// Verifies: S-SUBST-5.
 #[test]
 fn a_refusal_of_a_value_put_in_names_its_opening_and_the_variable() {
     // T5; technique: error guessing (a list where a number goes); oracle:
@@ -177,6 +179,7 @@ fn a_refusal_of_a_value_put_in_names_its_opening_and_the_variable() {
     assert!(said.contains("`${ports}` put in here"), "{said}");
 }
 
+/// Verifies: S-SUBST-2.
 #[test]
 fn a_list_or_a_table_inside_text_is_refused_at_its_opening() {
     // T2; technique: partition (list, table) and boundary (first and later
@@ -244,6 +247,7 @@ fn a_doubled_dollar_before_a_brace_is_the_characters_and_nothing_else_is_an_esca
     );
 }
 
+/// Verifies: S-SUBST-2, C-HOME-2.
 #[test]
 fn a_key_is_never_substituted() {
     // T2; technique: partition (a key, its value); oracle: the key as
@@ -279,6 +283,7 @@ fn an_opening_that_begins_no_variable_is_refused_at_it() {
     }
 }
 
+/// Verifies: S-SUBST-5, C-HOME-1.
 #[test]
 fn a_name_nobody_declared_is_refused_with_the_names_near_it() {
     // T5; technique: error guessing (a misspelling, a name far from any);
@@ -329,6 +334,7 @@ fn a_declared_variable_read_without_its_value_is_refused_where_it_is_used() {
     assert!(error.expected.contains("line 2"), "{}", error.expected);
 }
 
+/// Verifies: S-SUBST-1, S-SUBST-3, C-RESOLUTION-1.
 #[test]
 fn what_a_value_holds_is_never_substituted_again() {
     // T3; technique: error guessing (a value holding an opening, a
@@ -494,6 +500,7 @@ fn a_misspelt_name_in_a_machine_s_file_is_told_the_project_s_name_near_it() {
     assert_eq!(error.remedy, "did you mean `${release}`?");
 }
 
+/// Verifies: S-SUBST-4, C-HOME-2.
 #[test]
 fn a_name_the_project_and_a_machine_both_declare_is_refused_naming_both() {
     // T4 (no shadowing, no override); technique: state; oracle: both lines.
@@ -518,6 +525,7 @@ fn a_name_the_project_and_a_machine_both_declare_is_refused_naming_both() {
     );
 }
 
+/// Verifies: S-SUBST-4.
 #[test]
 fn a_variable_nothing_uses_is_refused_at_its_name() {
     // T4; technique: partition (a machine's, a project's); oracle: the

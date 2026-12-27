@@ -144,7 +144,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
 #[test]
 fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside()
  {
-    // Requirement: Q-300 and decision 0058 as amended (every release proves
+    // Q-300 and decision 0058 as amended (every release proves
     // the backups restorable), M10.31's scenario, M10.43. Technique: state
     // transition -- backed up, changed, ordered, fetched and checked,
     // restarted, put in place, confirmed -- each state read beside the
@@ -227,7 +227,7 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
 #[test]
 fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then()
  {
-    // Requirement: Q-300 -- a restore is put in place at the start after
+    // Q-300 -- a restore is put in place at the start after
     // its check, and taken up where a start cut short left it
     // (docs/modules/backup.md); a stop ends the restore's unit by SIGKILL
     // (its program is the first process of a PID namespace of its own,
@@ -371,7 +371,7 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
 #[test]
 fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
  {
-    // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
+    // Q-454 as amended by Q-468 (the hub is keyless; the pool's
     // key derives from the vault), Q-300, M10.31's scenario, M10.43; and
     // 01-restoreorderboot's case, merged here: a failed fetch or check
     // restarts nothing and is said. Technique: state transition on a disk
@@ -679,7 +679,7 @@ impl<'a> Checked<'a> {
 
 #[test]
 fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next() {
-    // Requirement: a check of what a restore fetched never stays stopped by
+    // A check of what a restore fetched never stays stopped by
     // one cut short (docs/modules/backup.md, "A key loaded while a check
     // reads"): its unit's stop is SIGKILL (its program is the first
     // process of a PID namespace of its own), which runs no trap, so the

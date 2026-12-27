@@ -32,7 +32,7 @@ fn the_image_s_caches_are_built_only_in_their_stage() {
 
 #[test]
 fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line() {
-    // Requirement: one rule for slot A's verity partition (setupinstall
+    // One rule for slot A's verity partition (setupinstall
     // review, finding 5) -- atomos Setup makes it again from the system
     // the kernel verified and the salt the UKI's line names, and writes
     // what the build wrote. Technique: example, two machines' names, as
@@ -777,7 +777,7 @@ mod programs {
 
     #[test]
     fn a_program_a_module_runs_is_laid_where_the_table_places_it_with_its_mode() {
-        // Requirement: every program a module runs is in the image at
+        // Every program a module runs is in the image at
         // its role's path, with its module's mode. Technique: a module
         // that runs atomos-pools for a machine with a pool. Oracle: the
         // table's path and the module's mode.
@@ -800,7 +800,7 @@ mod programs {
 
     #[test]
     fn an_undumpable_program_a_module_runs_is_laid_unreadable_to_those_who_run_it() {
-        // Requirement: an undumpable program is laid executable and not
+        // An undumpable program is laid executable and not
         // readable by those who run it, whichever writer lays it
         // (decision 0365): a module's mode cannot give back the bits the
         // program's own withholds. Technique: equivalence classes -- an
@@ -833,7 +833,7 @@ mod programs {
 
     #[test]
     fn a_build_handed_the_wrong_programs_is_refused_naming_the_program() {
-        // Requirement: the build is handed exactly the programs the
+        // The build is handed exactly the programs the
         // modules run. Technique: equivalence classes -- one missing,
         // one more. Oracle: the error and what it says.
         let missing = laid(POOLED, &[], Rootfs::new()).expect_err("none handed");
@@ -858,7 +858,7 @@ mod programs {
 
     #[test]
     fn a_program_the_image_cannot_take_is_refused_before_the_machine_starts() {
-        // Requirement: a program the image cannot run, or cannot hold
+        // A program the image cannot run, or cannot hold
         // where it goes, stops the build. Technique: bytes that are no
         // program; a directory in the program's place. Oracle: the error.
         assert!(matches!(
@@ -1051,7 +1051,7 @@ mod told {
     /// A day this atomos's Debian has years of support left on.
     const TODAY: i64 = 1_793_577_600;
 
-    /// Requirement: the exposure of a systemd before 263 -- a unit
+    /// The exposure of a systemd before 263 -- a unit
     /// under `ProtectSystem=strict` can write `/run` -- is said once
     /// for the image, for the one cause (the coordinator's ruling of
     /// 2026-12-25 on systemdrecipe's review, decision 1). Technique:
@@ -1086,6 +1086,7 @@ mod told {
         );
     }
 
+    /// Verifies: C-DEBIAN-6.
     #[test]
     fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {
         assert_eq!(about_the_tree(&[], TODAY, true), Vec::new());
@@ -1113,7 +1114,7 @@ mod told {
         );
     }
 
-    /// Requirement: decision 0044 (one Debian), read where base-files
+    /// Decision 0044 (one Debian), read where base-files
     /// says it, since the system's own os-release names atomos (M24.56).
     /// Technique: equivalence classes of the file -- this release, a
     /// point release, another release, testing's codename, none. Oracle:

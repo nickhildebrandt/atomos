@@ -144,7 +144,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-1, REQ-FILE-3 for the program's own files.
+    /// Verifies: REQ-FILE-1, REQ-FILE-3.
+    ///
+    /// For the program's own files.
     /// Technique: equivalence partitioning -- a file made, replaced, and a
     /// directory in its place. Oracle: specification -- whole and its
     /// owner's alone; a directory is not written over, and the refusal is

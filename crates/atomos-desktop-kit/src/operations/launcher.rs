@@ -116,6 +116,7 @@ mod tests {
         assert_eq!(percent(-1.0), 0);
     }
 
+    /// Verifies: R23.5.
     #[test]
     fn the_properties_say_the_progress_and_whether_it_shows() {
         let read = |properties: &glib::Variant| {

@@ -355,7 +355,9 @@ fn without_a_vault_opened_at_boot_nothing_is_opened() {
     assert_eq!(opened(&gw), Vec::<String>::new());
 }
 
-/// Verifies: M21.33 (research pppoe-experience section 4.2). Technique:
+/// Verifies: M21.33.
+///
+/// M21.33 (research pppoe-experience section 4.2). Technique:
 /// partition -- the router versions are pushed to, the same without a
 /// vault opened at boot, and the laptop updated by its stick alone.
 /// Oracle: decision 0098's receiver unit (`schema::update::RECEIVER`): a

@@ -544,7 +544,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a unit of the person's own is a subject by its name.
+    /// A unit of the person's own is a subject by its name.
     /// Technique: names outside every app unit form, one of them
     /// beginning as systemd's made-up names do. Oracle: systemd.unit(5)'s
     /// unit names.
@@ -741,7 +741,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a transient unit is never remembered, told by the
+    /// A transient unit is never remembered, told by the
     /// manager's `Transient` property and never by its name (archreview
     /// r11, R11-2). Technique: the property's two values, crossed with a
     /// name systemd makes up and a name a person gives. Oracle:

@@ -116,7 +116,7 @@ mod tests {
         std::fs::write(at, contents).expect("written");
     }
 
-    /// Requirement: D-20261224-0220 (no false alarm) -- every sign of a
+    /// D-20261224-0220 (no false alarm) -- every sign of a
     /// hypervisor is a veto by itself. Technique: equivalence partitioning,
     /// each sign alone, all together and none. Oracle: the module's table.
     #[test]

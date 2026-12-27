@@ -919,7 +919,7 @@ mod tests {
         bytes
     }
 
-    /// Requirement: M7.83 -- an Intel laptop's GPU says each reason that
+    /// M7.83 -- an Intel laptop's GPU says each reason that
     /// holds a tile back now, and its processors each count once per core
     /// and per package. Technique: a tree as the kernel lays it out, laid
     /// from Linux's sources at a79543c10b (2026-12-25) -- no capture of a
@@ -979,7 +979,7 @@ mod tests {
         assert_eq!(intel("thermal").limit(), Some(Limit::Thermal));
     }
 
-    /// Requirement: M7.83 -- an xe GPU says its reasons per tile and
+    /// M7.83 -- an xe GPU says its reasons per tile and
     /// unit, a status set with no reason known said as unnamed. Technique:
     /// a tree as xe lays it out under the PCI device. Oracle:
     /// `xe_gt_throttle.c`: `status`, `reasons`, `reason_*` under
@@ -1043,7 +1043,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- AMD GPUs say their throttling by their
+    /// M7.83 -- AMD GPUs say their throttling by their
     /// metrics' revision: the status now, the residencies that move, or a
     /// revision not known said as such; a GPU asleep is not asked, a
     /// virtual one says nothing, and metrics that do not read are said.
@@ -1144,7 +1144,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- a card named is the only GPU read: the
+    /// M7.83 -- a card named is the only GPU read: the
     /// compositor asks of the one it draws on. Technique: two cards, one
     /// named. Oracle: the tree.
     #[test]
@@ -1186,7 +1186,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- what held a part back between two readings is
+    /// M7.83 -- what held a part back between two readings is
     /// each reason held now and each whose counts moved, a reason once;
     /// a count the earlier reading lacks tells nothing. Technique: two
     /// readings of one tree. Oracle: the counts' differences.
@@ -1268,7 +1268,7 @@ mod tests {
         }));
     }
 
-    /// Requirement: M7.83 -- a file that does not say what the kernel
+    /// M7.83 -- a file that does not say what the kernel
     /// writes leaves its part unread, said with the file, and the rest is
     /// read; a processor whose topology says nothing is a core and a
     /// package by itself. Technique: one malformed file of each kind.
@@ -1379,7 +1379,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- a machine whose kernel shows no GPU and no
+    /// M7.83 -- a machine whose kernel shows no GPU and no
     /// processor says so, and a directory that cannot be listed is said.
     /// Technique: boundary: an empty root, a file where a directory is.
     /// Oracle: the tree.

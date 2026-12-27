@@ -79,7 +79,7 @@ impl Word {
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: one reading of the Specification's errors (roadmap
+    //! One reading of the Specification's errors (roadmap
     //! M22.377). Technique: equivalence partitioning of the names, each
     //! class by every name of it and by one name of none. Oracle: the D-Bus
     //! Specification's error names and libdbus's and GDBus's words for a

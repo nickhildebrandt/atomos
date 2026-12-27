@@ -459,7 +459,9 @@ mod tests {
         Verdict, first_presented, judged, launched, leaks,
     };
 
-    /// Verifies: M22.32 (SP-23's host-load guard). Technique: boundary --
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (SP-23's host-load guard). Technique: boundary --
     /// the steal at a fiftieth of the processor time measured and a
     /// microsecond past it; partition -- the steal unread, no processor
     /// time measured. Oracle: specification -- the guard's partition into
@@ -475,7 +477,9 @@ mod tests {
         assert_eq!(GUARD.load(stolen(0), Duration::ZERO), Load::Unknown);
     }
 
-    /// Verifies: M22.32 (SP-5's budgets judged by their median, SP-23).
+    /// Verifies: M22.32, SP-23.
+    ///
+    /// M22.32 (SP-5's budgets judged by their median, SP-23).
     /// Technique: boundary -- the median at the budget and one under it;
     /// the sequence's upper end at the budget and one past it, its lower
     /// end at the budget and one under it. Oracle: specification -- the
@@ -539,7 +543,9 @@ mod tests {
         assert_eq!(judged(&[], 1).holds(), None);
     }
 
-    /// Verifies: M22.32 (SP-23: a run on a loaded host repeated, never
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (SP-23: a run on a loaded host repeated, never
     /// judged). Technique: state transition -- quiet, loaded and unknown
     /// runs added until the runs end. Oracle: specification -- only quiet
     /// runs are judged; too few of them is undecided, neither green nor
@@ -575,7 +581,9 @@ mod tests {
         assert_eq!(runs.verdict(19, 3).holds(), Some(false));
     }
 
-    /// Verifies: M22.32 (SP-5's starts judged by their median, SP-23).
+    /// Verifies: M22.32, SP-23.
+    ///
+    /// M22.32 (SP-5's starts judged by their median, SP-23).
     /// Technique: boundary -- recorded samples: the calculator's fifteen
     /// first quiet warm starts of measurement 0380's run on build18, in two
     /// groups (317 to 368 ms and 467 to 654 ms of processor time), judged
@@ -645,7 +653,9 @@ mod tests {
         assert_eq!(judged(&slower, 358_492).holds(), Some(false));
     }
 
-    /// Verifies: M22.32 (desktop-quality SP-5's start, read from the
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (desktop-quality SP-5's start, read from the
     /// compositor's record). Technique: partition -- the fixture's line as
     /// the console carries it, a process unknown, a processor time unread,
     /// another line. Oracle: specification -- the compositor's line, held to
@@ -680,7 +690,9 @@ mod tests {
         assert_eq!(first_presented("a window was shown"), None);
     }
 
-    /// Verifies: M22.32 (desktop-quality SE-3's launch request to
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (desktop-quality SE-3's launch request to
     /// `execve`). Technique: partition -- the launcher's `execve` and the
     /// app's, systemd's executor's `execve` of the same process before the
     /// app's, another launcher's before and after, another process's, the
@@ -715,7 +727,9 @@ mod tests {
         );
     }
 
-    /// Verifies: M22.32 (ST-5's crash cycle). Technique: boundary -- the
+    /// Verifies: M22.32.
+    ///
+    /// M22.32 (ST-5's crash cycle). Technique: boundary -- the
     /// descriptors two and three apart either way, the memory 1 MiB and a
     /// KiB more grown. Oracle: specification -- desktop-quality ST-5:
     /// descriptors the baseline's +- 2, PSS at most the baseline's + 1 MiB.
@@ -761,7 +775,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: M22.32 (SP-23). Technique: property -- any quiet
+        /// Verifies: M22.32.
+        ///
+        /// M22.32 (SP-23). Technique: property -- any quiet
         /// values and budget. Oracle: invariant -- adding loaded runs
         /// changes nothing of the quiet runs' verdict, and a verdict the
         /// sequence did not decide holds exactly where the median is

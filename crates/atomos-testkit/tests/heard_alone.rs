@@ -7,7 +7,7 @@
 //! own, so that no other capture is open beside it -- in the crate's unit
 //! tests a sibling's capture may be, and hide the fault.
 
-/// Requirement: a line is heard by the capture of the thread it is said on,
+/// A line is heard by the capture of the thread it is said on,
 /// whichever thread reached its statement first. Technique: one statement,
 /// reached first on a thread no capture listens to, then on the capture's
 /// own, the capture the only one of the process. Oracle: the capture holds

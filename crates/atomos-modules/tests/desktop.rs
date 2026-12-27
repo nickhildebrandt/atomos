@@ -76,7 +76,7 @@ fn the_browser_comes_with_its_languages_whatever_the_locale() {
     }
 }
 
-/// Requirement: a desktop that carries the Console carries the service
+/// A desktop that carries the Console carries the service
 /// that starts its shells, as a unit of the person's service manager under
 /// `/usr`, which the Console holds the owner of the service's name to
 /// (roadmap M22.24, R22.35). Technique: the image a desktop session's
@@ -267,7 +267,7 @@ fn every_unit_a_desktop_image_lays_for_a_person_s_manager_is_the_image_s_own() {
     assert_eq!(PERSON_UNITS, atomos_modules::systemd::person::DIRECTORY);
 }
 
-/// Requirement: what only a test asks of the compositor at its start -- the
+/// What only a test asks of the compositor at its start -- the
 /// check of every frame, each frame's record -- no unit the image lays
 /// asks; a test image's drop-in alone gives it (the coordinator's ruling of
 /// 2026-12-27, D-20261224-1421: no signal and no shipped switch turns work
@@ -681,7 +681,7 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
     }
 }
 
-/// Requirement: each place of the person's home a part of the shell binds
+/// Each place of the person's home a part of the shell binds
 /// is made at every start, the person's and `0700`, only where it is not
 /// there, its base directory first -- so that a setting the person changes
 /// in their first session is in the place the bar reads (the coordinator's ruling (b) of 2026-12-23).
@@ -728,7 +728,7 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
     assert!(!bare.exists(atomos_modules::storage::SESSION_PLACES));
 }
 
-/// Requirement: the directory the compositor keeps the places of her
+/// The directory the compositor keeps the places of her
 /// windows in is there before the compositor starts, hers and `0700` --
 /// each directory of its path made by the same rule, none by another --,
 /// bound writable into the compositor's unit alone, and seen by no other
@@ -776,7 +776,7 @@ fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
     }
 }
 
-/// Requirement: under her account's bound an app falls before the session
+/// Under her account's bound an app falls before the session
 /// it runs in: the compositor's process and each part of the shell are
 /// weighed for memory at the system manager's own 0, below the 200 her
 /// service manager gives each app, and said so in their units (the
@@ -803,7 +803,7 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
     }
 }
 
-/// Requirement: a desktop machine lays the login screen as a unit of the
+/// A desktop machine lays the login screen as a unit of the
 /// system manager beside its compositor's (roadmap M22.366, Q-652): the
 /// compositor in greeter mode leading a session of the greeter class on
 /// the first console through the PAM service `atomos-greeter`, as that
@@ -1165,7 +1165,7 @@ fn a_desktop_session_carries_the_person_s_secret_service() {
     ));
 }
 
-/// Requirement: a desktop session's image lays the scan service -- its
+/// A desktop session's image lays the scan service -- its
 /// account, its unit and its socket -- where the machine runs it
 /// (`atomos_config::schema::desktop::scans`), and while the Desktop root does
 /// not take it, until its reach is held to the scanners a browse found,
@@ -1200,7 +1200,7 @@ fn a_desktop_session_lays_the_scan_service_where_the_machine_runs_it() {
     }
 }
 
-/// Requirement: the program, its socket and its unit are where the
+/// The program, its socket and its unit are where the
 /// configuration claims them and the build lays the program (decision
 /// 0224), and its state directory is the state model's place of the
 /// scanners' keys (decision 0094, roadmap M22.261). Technique: the one
@@ -1232,7 +1232,7 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
     );
 }
 
-/// Requirement: the scan service's unit scores under the ceiling the booted
+/// The scan service's unit scores under the ceiling the booted
 /// machine is held to (`hardening:confined/atomos-scand.service`, SC-18's
 /// 2.0 at most). Technique: the unit as the desktop module writes it where
 /// the machine runs the service, scored offline in a tree of its own. Oracle: `systemd-analyze security`'s own
@@ -1285,7 +1285,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     eprintln!("{score}");
 }
 
-/// Requirement: every image with a desktop session carries the person's
+/// Every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
 /// opening local sockets alone, declared the desktop shell's provider of file
 /// results by a hidden entry under Files' name and icon; and the feed of a
@@ -1347,7 +1347,7 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
     }
 }
 
-/// Requirement: the feed, whose unit has `RestrictSUIDSGID=` lifted for
+/// The feed, whose unit has `RestrictSUIDSGID=` lifted for
 /// `openat2(2)`, writes nowhere -- what makes the lift harmless (decision
 /// 0205 point 6; the coordinator's ruling of 2026-12-24): the file system
 /// read-only to it, no path made writable, no directory of its own, no
@@ -1915,7 +1915,7 @@ fn pairwise(factors: usize) -> Vec<Vec<bool>> {
 
 #[test]
 fn the_covering_array_covers_every_pair_of_factors_both_ways() {
-    // Requirement: the rows the choice of applications is tested by see
+    // The rows the choice of applications is tested by see
     // every two applications in all four combinations (pairwise testing).
     // Technique: an exhaustive check of the property over every pair, for
     // every count of factors up to twelve. Oracle: the definition of a
@@ -1953,7 +1953,7 @@ fn as_a_list(programs: &[&atomos_programs::Program]) -> String {
 
 #[test]
 fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way() {
-    // Requirement: a desktop takes the applications its configuration
+    // A desktop takes the applications its configuration
     // chooses, each with what it needs -- its unit, its file of the session
     // bus, its packages -- and the session's own, and an application not
     // chosen leaves none of them (the owner, 2026-12-22: the desktop in
@@ -2069,7 +2069,7 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
 
 #[test]
 fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_session_alone() {
-    // Requirement: the desktop alone gives the complete desktop, every
+    // The desktop alone gives the complete desktop, every
     // application (the coordinator's ruling: the default is the best); an
     // empty list gives the session alone -- the compositor, the Secret
     // Service, the grant of realtime scheduling and the Settings, there to be

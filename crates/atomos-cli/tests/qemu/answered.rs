@@ -15,7 +15,7 @@ use crate::{
 /// router hands out (`dhcp: 192.168.30.100-192.168.30.200`).
 const DESK: &str = "192.168.30.5";
 
-/// Requirement: round 15 and Q-230 -- a router answers each name of a
+/// Round 15 and Q-230 -- a router answers each name of a
 /// machine of its project with an address of its own on a network it runs,
 /// asked from that network; and every claim it makes fails while it is
 /// broken, and holds again once mended. Technique: scenario -- the

@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_place_is_the_line_and_the_character_after_the_text_before_it() {
-        // Requirement: an error says its place as `name:line:column`, a
+        // An error says its place as `name:line:column`, a
         // column counted in characters. Technique: partition (nothing
         // before, one line, several, characters of several bytes); oracle:
         // the place counted by hand.
@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_name_is_letters_digits_points_and_underscores_up_to_64() {
-        // Requirement: only a name is shown of what the engine marked, never
+        // Only a name is shown of what the engine marked, never
         // an expression that may hold a literal. Technique: boundary (the
         // empty text, 64 and 65 characters) and partition (a dotted name,
         // a space, a quote); oracle: the rule.

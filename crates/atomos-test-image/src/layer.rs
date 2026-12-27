@@ -940,7 +940,7 @@ mod tests {
     };
     use crate::fitting::{Fitting, TestFitting};
 
-    /// Requirement: the unit that hands the journal to the harness carries
+    /// The unit that hands the journal to the harness carries
     /// §12's baseline, each directive once, but `ProcSubset`, which hides
     /// the boot's id `journalctl` reads, while `ProtectProc` stays; and is
     /// granted the one device it writes to (the coordinator's rulings of

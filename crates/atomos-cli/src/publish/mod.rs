@@ -1704,7 +1704,7 @@ mod tests {
 
     #[test]
     fn the_risk_quorum_option_hands_over_the_word_that_risks_it() {
-        // Requirement: roadmap M5.244 -- the named option alone risks it.
+        // Roadmap M5.244 -- the named option alone risks it.
         // Oracle: the word handed over, which the machine's writer reads.
         assert_eq!(super::on_quorum(true), OnQuorum::Risked);
         assert_eq!(super::on_quorum(false), OnQuorum::Kept);

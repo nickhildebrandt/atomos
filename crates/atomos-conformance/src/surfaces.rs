@@ -1678,7 +1678,9 @@ mod tests {
         tree
     }
 
-    /// Verifies: REQ-CI-639 (the one reader of a library's public items).
+    /// Verifies: REQ-CI-639.
+    ///
+    /// REQ-CI-639 (the one reader of a library's public items).
     /// Technique: partition, each kind of item, each visibility, a public,
     /// a private and an inline module, a re-export by name and by glob, a
     /// test module. Oracle: specification (the Reference's visibility

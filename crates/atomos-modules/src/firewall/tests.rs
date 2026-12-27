@@ -181,7 +181,7 @@ mod browsing {
         rendered(&step).expect("rendered")
     }
 
-    /// Requirement: the answers to the scan service's browse reach it,
+    /// The answers to the scan service's browse reach it,
     /// and nothing else of multicast DNS does (decision 0224): the
     /// address and port a question of the service's account went to a
     /// group from, kept for the browse's window, and only what comes to
@@ -227,7 +227,7 @@ mod browsing {
         );
     }
 
-    /// Requirement: a set of the browse never refuses a browse for want
+    /// A set of the browse never refuses a browse for want
     /// of room. Technique: boundary value -- every address and port a
     /// process's browses can ask from, at their most, before the kernel
     /// collects what expired, twice over -- for both sets, IPv4's and
@@ -296,7 +296,7 @@ mod browsing {
         total
     }
 
-    /// Requirement: a responder's unicast answer to the scan service's
+    /// A responder's unicast answer to the scan service's
     /// browse reaches the port the browse asked from, and nothing else
     /// from port 5353 does (decision 0224, RFC 6762 section 6.7), over
     /// IPv4 and over IPv6. Technique: partition -- each family, and the

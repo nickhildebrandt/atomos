@@ -5,7 +5,7 @@
 //! evaluation makes and takes of the same tree (`atomos_modulekit::preset`,
 //! applied by `atomos_modules::systemd::presets`).
 //!
-//! Requirement: Q-398 and the unitpresets block -- what may start is the
+//! Q-398 and the unitpresets block -- what may start is the
 //! preset evaluated. Technique: differential testing against the reference
 //! implementation, combinatorial over the lines' verbs, their order, globs
 //! and a template's instances, over units whose `[Install]` sections cover

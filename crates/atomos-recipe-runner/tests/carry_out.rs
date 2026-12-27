@@ -185,7 +185,7 @@ fn order<'a>(release: Option<&'a str>, steps: &'a [Step]) -> Order<'a> {
     }
 }
 
-/// Requirement: the release is unpacked into the source directory with its
+/// The release is unpacked into the source directory with its
 /// one top directory stripped, every member as the archive has it -- a
 /// file's permission bits without set-ID bits, its modification time, a
 /// directory's time set after what is below it, a symbolic link's target
@@ -234,7 +234,7 @@ fn a_release_is_laid_as_its_archive_has_it() {
     assert_eq!(directory.permissions().mode() & 0o777, 0o750);
 }
 
-/// Requirement: what no release holds is refused, naming its member --
+/// What no release holds is refused, naming its member --
 /// a member outside the one top directory, a path with a `..` part, a
 /// path below a link the release made, a hard link to nothing laid before
 /// it, a pipe, a member named twice, a directory laid where a link of its
@@ -343,7 +343,7 @@ fn refused_as(
     }
 }
 
-/// Requirement: what no release holds is refused, naming its member, past
+/// What no release holds is refused, naming its member, past
 /// the ways out of the directory: a device, a member of a type no format
 /// defines, a top that is no directory, a tar that does not read, a member
 /// cut short (roadmap M24.4). Technique: equivalence partitioning, one
@@ -418,7 +418,7 @@ fn what_no_member_or_stream_of_a_release_holds_is_refused() {
     }
 }
 
-/// Requirement: each program a step starts is asked of the sandbox's door
+/// Each program a step starts is asked of the sandbox's door
 /// in the step's directory, with its command as the plan writes it -- no
 /// shell -- and the facility's variables where the plan names none of the
 /// same name, then the plan's own; a captured record goes to its file
@@ -473,7 +473,7 @@ fn a_program_is_asked_of_the_door_as_its_step_says() {
     assert!(below(root.path(), HOME).is_dir(), "the home is made first");
 }
 
-/// Requirement: the first step that fails ends the build, named by its
+/// The first step that fails ends the build, named by its
 /// place in the plan from 1 and by what the plan prints of it, and no step
 /// after it is taken (roadmap M24.4). Technique: example-based, a program
 /// that fails second of three. Oracle: the failure's index and the door's
@@ -501,7 +501,7 @@ fn the_first_failed_step_ends_the_build() {
     assert_eq!(asked.len(), 2, "nothing after the failed step starts");
 }
 
-/// Requirement: the steps carried out in Rust do as the plan says -- a
+/// The steps carried out in Rust do as the plan says -- a
 /// file made empty where the release has none and refused where it has
 /// one, a file written with its lines, a file installed with its mode, a
 /// link made -- and a mode that is none is refused (roadmap M24.4).
@@ -592,7 +592,7 @@ fn the_runners_own_steps_do_as_the_plan_says() {
     }
 }
 
-/// Requirement: a kernel's own steps -- its module certificate and the
+/// A kernel's own steps -- its module certificate and the
 /// line's configuration laid -- are refused by name, as no build is handed
 /// either yet (roadmap M24.13; the hand-in is 02-buildpath2's first item),
 /// so that the refusal cannot outlive the hand-in unnoticed. Technique:
@@ -634,7 +634,7 @@ fn a_kernel_s_certificate_and_configuration_are_refused_by_name() {
     }
 }
 
-/// Requirement: a crate a cargo build compiles is unpacked into its
+/// A crate a cargo build compiles is unpacked into its
 /// directory below the crates' place with the checksum cargo's directory
 /// source holds it to: the SHA-256 its release's `Cargo.lock` records
 /// (roadmap M24.4; cargo's directory source). Technique: example-based.
@@ -668,7 +668,7 @@ fn a_crate_is_laid_with_the_checksum_cargo_holds_it_to() {
     );
 }
 
-/// Requirement: a release is read in every form the line's releases are
+/// A release is read in every form the line's releases are
 /// published in -- gzip, xz, bzip2, Zstandard -- told by its magic bytes,
 /// not its name, and laid alike (roadmap M24.4). Technique: equivalence
 /// partitioning, one release per compression, each under a name that
@@ -699,7 +699,7 @@ fn every_compression_a_release_is_published_in_is_read() {
     }
 }
 
-/// Requirement: a pax global header is the archive's, not a member: it is
+/// A pax global header is the archive's, not a member: it is
 /// read and nothing is laid for it (POSIX pax, typeflag `g`; roadmap
 /// M24.4). Technique: example-based, a release whose first block is one.
 /// Oracle: what the source directory holds.
@@ -724,7 +724,7 @@ fn a_global_header_lays_nothing() {
     assert_eq!(every_path(&source), vec![PathBuf::from("x")]);
 }
 
-/// Requirement: what a release is unpacked into is the build's own
+/// What a release is unpacked into is the build's own
 /// directory, and nothing of it is written over or through: a file an
 /// earlier release laid is never written again, nor made a directory; a
 /// directory to unpack into that is a link, or that cannot be made, is
@@ -832,7 +832,7 @@ fn what_a_release_is_unpacked_into_is_held() {
     );
 }
 
-/// Requirement: a build whose releases cannot be laid ends before its
+/// A build whose releases cannot be laid ends before its
 /// first step, naming what could not be: a release that is not there or
 /// does not read, a crate that carries cargo's checksum file itself, a
 /// home that cannot be made (roadmap M24.4). Technique: equivalence
@@ -898,7 +898,7 @@ fn a_build_whose_releases_cannot_be_laid_ends_first() {
     );
 }
 
-/// Requirement: a hold step holds the build system's record to every
+/// A hold step holds the build system's record to every
 /// switch asked and keeps what it took as the build's switches, and holds
 /// the configuration's log to every run-check having run its program; a
 /// record that differs, a check that ran no program, or a record that is
@@ -982,7 +982,7 @@ fn a_record_is_held_to_the_switches_asked() {
     );
 }
 
-/// Requirement: a Go build's hold step holds each program's symbols to
+/// A Go build's hold step holds each program's symbols to
 /// every string its link was asked to set, and a string that names no
 /// variable of any program ends the build (brief k3srecipe, item 2), as
 /// does a table the build did not leave. Technique: example-based, one
@@ -1034,7 +1034,7 @@ fn a_go_build_s_symbols_are_held_to_the_strings_its_link_sets() {
     }
 }
 
-/// Requirement: a release beside the recipe's own is unpacked where its
+/// A release beside the recipe's own is unpacked where its
 /// step says, as the recipe's own is, and one that does not unpack ends
 /// the build at that step (roadmap M24.4). Technique: example-based, one
 /// laid and one refused. Oracle: the file laid, and the cause.
@@ -1074,7 +1074,7 @@ fn a_release_beside_is_unpacked_where_its_step_says() {
     );
 }
 
-/// Requirement: a configuring script is held to taking every option the
+/// A configuring script is held to taking every option the
 /// plan gives it, and one it says nothing of ends the build, named
 /// (roadmap M24.66: no option is dropped unseen). Technique: example-based,
 /// one script taken and refused. Oracle: the cause and what it names.
@@ -1105,7 +1105,7 @@ fn a_configuring_script_is_held_to_taking_every_option() {
     }
 }
 
-/// Requirement: a step whose file cannot be laid, or whose program cannot
+/// A step whose file cannot be laid, or whose program cannot
 /// be started, ends the build, naming the path or the start that failed
 /// (roadmap M24.4). Technique: equivalence partitioning -- a file made
 /// where no directory is, a file written below a file, a file that is the
@@ -1169,7 +1169,7 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
     );
 }
 
-/// Requirement: the debug information of every ELF file and static
+/// The debug information of every ELF file and static
 /// library the build installed is separated by the official LLVM's
 /// `llvm-objcopy` through the sandbox's door -- kept below the debug
 /// place at the file's path with `.debug` added, then stripped, an ELF
@@ -1251,7 +1251,7 @@ fn the_debug_information_of_every_object_is_separated() {
     assert_eq!(asked, Vec::<Asked>::new());
 }
 
-/// Requirement: debug information that cannot be separated ends the build,
+/// Debug information that cannot be separated ends the build,
 /// naming the file -- the tool not started, the tool failing, the debug
 /// place's directory not made, a destination that is no directory
 /// (roadmap M24.66). Technique: equivalence partitioning, one root per
@@ -1324,7 +1324,7 @@ fn name() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: a program sees the plan's variables, all of them and in
+    /// A program sees the plan's variables, all of them and in
     /// their order, after the facility's -- each of which it sees once,
     /// and only where the plan names none of its name (roadmap M24.4: the
     /// plan says every variable a build sees). Technique: property-based,
@@ -1404,7 +1404,7 @@ fn every_path(directory: &Path) -> Vec<PathBuf> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: whatever a release's archive names, nothing is laid
+    /// Whatever a release's archive names, nothing is laid
     /// outside the directory it is unpacked into -- a member outside its
     /// top, a `..`, a path below a link, a hard link to anything -- refused
     /// or laid inside (roadmap M24.4; the classic ways out of a directory

@@ -128,7 +128,9 @@ mod tests {
         }
     }
 
-    /// Verifies: M3.170 (the device's request answered and acknowledged).
+    /// Verifies: M3.170.
+    ///
+    /// M3.170 (the device's request answered and acknowledged).
     /// Technique: scenario -- a request of the route family every process
     /// may make, the loopback asked for by its name, acknowledged.
     /// Oracle: netlink(7): `NLM_F_ACK` has the kernel acknowledge a request

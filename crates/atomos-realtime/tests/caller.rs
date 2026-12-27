@@ -145,6 +145,7 @@ fn anybody_else_is_refused_and_said() {
     assert_eq!(atomos_error::said(&refused), neither);
 }
 
+/// Verifies: R22.47.
 #[test]
 fn the_compositor_of_the_session_at_a_seat_s_screen_may_ask() {
     let directory = tempfile::tempdir().expect("a directory");

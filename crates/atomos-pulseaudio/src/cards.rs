@@ -170,7 +170,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_list_of_cards_is_read_whole_with_profiles_and_ports() {
-        // Requirement: M22.137, the profiles of a device's card. Technique:
+        // M22.137, the profiles of a device's card. Technique:
         // partition (an available profile, one that is not) and boundary
         // (a list cut anywhere). Oracle: card_fill_tagstruct at version 35.
         let values = written_card(3, "alsa_card.pci");

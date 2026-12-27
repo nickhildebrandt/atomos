@@ -313,7 +313,7 @@ mod tests {
 
     #[test]
     fn a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits() {
-        // Requirement: M8.29, nothing of a pool's and not the SSH host key's
+        // M8.29, nothing of a pool's and not the SSH host key's
         // opener starts in Setup. Technique: example. Oracle: the parameter
         // `atomos-init` lets the kernel's line end in (decision 0260), as
         // systemd.unit(5)'s ConditionKernelCommandLine= reads an assignment
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_member_is_named_as_the_claim_of_its_partition_finds_it() {
-        // Requirement: M8.29, the disks Setup lays out and the claims of
+        // M8.29, the disks Setup lays out and the claims of
         // the configuration name a pool's member alike. The installer names a member through the image crate,
         // `atomos-pools` finds it by its own as the machine starts, and the
         // claim of its partition finds it on the machine by the

@@ -177,7 +177,7 @@ fn a_program_is_told_from_a_library_a_module_and_data() {
 
 #[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
-    // Requirement: decision 0061 -- the kernel boots from the UKI's own
+    // Decision 0061 -- the kernel boots from the UKI's own
     // section, so a copy under /boot is twelve megabytes nothing reads in
     // every slot the system is written to. Technique: state transition (the
     // tree before and after the kernel is taken out); oracle: the kernel's
@@ -272,7 +272,7 @@ fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
 
 #[test]
 fn a_kernel_without_a_setting_its_system_is_read_by_is_refused_before_anything_is_built() {
-    // Requirement: decision 0061 -- the system is a zstd squashfs, read
+    // Decision 0061 -- the system is a zstd squashfs, read
     // from its slot through dm-verity with its parity (FEC). Neither
     // squashfs's zstd nor dm-verity's FEC is a module of its own, so the
     // kernel's configuration answers for them, and a kernel without one
@@ -549,7 +549,9 @@ fn holds_no_program_but_the_init_and_what_it_names(uki: &[u8], needed: &[String]
     );
 }
 
-/// Verifies: REQ-BOOT-208; STD-SEC-47 (CONTRIBUTING §15.3, as worded since
+/// Verifies: REQ-BOOT-208.
+///
+/// REQ-BOOT-208; STD-SEC-47 (CONTRIBUTING §15.3, as worded since
 /// D-20261224-1352: the boot image carries no shell), class S.
 #[test]
 #[expect(

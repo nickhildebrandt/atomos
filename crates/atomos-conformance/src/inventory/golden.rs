@@ -58,7 +58,7 @@ const LISTED: (&str, &str) = (
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     statement: "every module of atomos-modules has golden cases, or is listed as writing nothing of its own",
-    verifies: &["REQ-CI-42"],
+    verifies: &["REQ-CI-42", "C-TEST-63"],
     // A property over the inventory of the tests (decision 0279): each
     // module has the golden test's cases, or the test's own word that it
     // needs none.

@@ -1009,7 +1009,9 @@ mod tests {
         assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
     }
 
-    /// Verifies: Q-274 (an end of a link between sites is tested only beside
+    /// Verifies: Q-274.
+    ///
+    /// Q-274 (an end of a link between sites is tested only beside
     /// its project's other end) through the whole of a test of an image, as
     /// `atomos test` asks it. Technique: example -- an end of a link tested
     /// alone. Oracle: the refusal's sentence, said before anything of the

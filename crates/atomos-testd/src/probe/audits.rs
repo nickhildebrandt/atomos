@@ -296,7 +296,9 @@ mod tests {
     };
     use crate::answer::{Answer, PATIENCE, content, output_within};
 
-    /// Verifies: M0.268 (a passing claim keeps its evidence), `tls-audited`
+    /// Verifies: M0.268.
+    ///
+    /// M0.268 (a passing claim keeps its evidence), `tls-audited`
     /// (Q-249). Technique: equivalence partitions of what the TLS checker
     /// came to -- nothing weak, something, no audit. Oracle:
     /// docs/boot/testd.md ("What it says") -- a held audit carries all the

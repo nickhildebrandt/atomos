@@ -367,7 +367,7 @@ mod tests {
         .map(|()| String::from_utf8_lossy(&output).into_owned())
     }
 
-    // Requirement: a page with nothing in it is answered whole, its length
+    // A page with nothing in it is answered whole, its length
     // nought; one whose status or content no answer can carry -- a status
     // no status line holds, an interim one, content to a `204` -- is said
     // and never answered. Technique: boundary and partition of the statuses

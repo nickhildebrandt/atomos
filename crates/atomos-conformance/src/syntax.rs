@@ -908,7 +908,9 @@ mod tests {
         assert!(!Rc::ptr_eq(&after, &again));
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition
+    /// Verifies: REQ-CI-42.
+    ///
+    /// REQ-CI-42 (roadmap M0.213). Technique: state transition
     /// (outside a run, in one over its whole tree, over another tree in
     /// it, after it). Oracle: invariant -- an index of the run's whole tree
     /// is derived once, however often it is asked for, and anew for any
@@ -951,7 +953,9 @@ mod tests {
         assert_eq!(derivations.get(), 6);
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition
+    /// Verifies: REQ-CI-42.
+    ///
+    /// REQ-CI-42 (roadmap M0.213). Technique: state transition
     /// (outside a run, in one, after it) and partition (the same bytes,
     /// others at the path, another type, a file the lexer refuses, one the
     /// derivation refuses). Oracle: invariant -- what is derived from a
@@ -1017,7 +1021,9 @@ mod tests {
         assert_eq!(derivations.get(), 5);
     }
 
-    /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based,
+    /// Verifies: REQ-CI-42.
+    ///
+    /// The oneparse block. Technique: state-based,
     /// by the test build's count of the readings. Oracle: invariant -- a
     /// file a run parses is lexed once, the syntax tree built from the
     /// tokens a rule that lexes it is handed, and a script's first line is

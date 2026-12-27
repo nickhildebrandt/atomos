@@ -571,7 +571,9 @@ fn denied_in(action: &str, unit: &str) -> (String, String) {
     )
 }
 
-/// Verifies: R23.15, M22.377 (the coordinator's ruling of 2026-12-26 on
+/// Verifies: R23.15, M22.377.
+///
+/// R23.15, M22.377 (the coordinator's ruling of 2026-12-26 on
 /// the panelsuspend review, finding 2). Technique: equivalence classes of
 /// the caller's unit. Oracle: specification -- the shell's top bar alone
 /// may ask the machine to suspend, power off or restart; logind is not

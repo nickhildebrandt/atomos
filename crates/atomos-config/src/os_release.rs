@@ -55,14 +55,14 @@ mod tests {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
     }
 
-    /// Requirement: os-release(5) on `NAME=` and `ID=` (M24.56). Technique:
+    /// Os-release(5) on `NAME=` and `ID=` (M24.56). Technique:
     /// specification check. Oracle: os-release(5)'s `ID` characters.
     #[test]
     fn the_name_is_one_an_id_may_be() {
         assert!(of_an_id(NAME), "{NAME}");
     }
 
-    /// Requirement: os-release(5) on `VERSION_ID` (M24.56), which the
+    /// Os-release(5) on `VERSION_ID` (M24.56), which the
     /// identity module writes this version into, and a name with it.
     /// Technique: specification check. Oracle: os-release(5)'s `VERSION_ID`
     /// characters, and the pretty name the two said apart by one space.
@@ -81,7 +81,7 @@ mod tests {
         assert_eq!(bug_report_url(), "mailto:info@ts13.de");
     }
 
-    /// Requirement: os-release(5) on `HOME_URL=`, an address a person opens
+    /// Os-release(5) on `HOME_URL=`, an address a person opens
     /// (M24.56). Technique: specification check. Oracle: an `https` address
     /// with a host after the scheme.
     #[test]

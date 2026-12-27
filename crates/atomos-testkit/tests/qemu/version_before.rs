@@ -145,7 +145,9 @@ fn its_setup_started(said: &str, line: &str) {
     );
 }
 
-/// Verifies: REQ-BOOT-61; D-20261224-1352 as ruled on 2026-12-24, its
+/// Verifies: REQ-BOOT-61.
+///
+/// REQ-BOOT-61; D-20261224-1352 as ruled on 2026-12-24, its
 /// second point (where this version's root is broken, the version before's
 /// atomos Setup starts from the boot menu, the step the sentence names
 /// first), class P. Technique: scenario. Oracle: decision 0260 (Setup the

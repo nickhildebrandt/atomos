@@ -500,7 +500,7 @@ mod tests {
         )
     }
 
-    /// Requirement: a folder chosen is added whole, each folder before what
+    /// A folder chosen is added whole, each folder before what
     /// it holds, in the order of its names (technique: example; oracle: the
     /// module's documentation).
     #[test]
@@ -542,7 +542,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a file chosen is added under its own name, from its own
+    /// A file chosen is added under its own name, from its own
     /// path, and read later from there (technique: example; oracle: the
     /// path the person gave).
     #[test]
@@ -563,7 +563,7 @@ mod tests {
         assert_eq!(found.additions[0].kind, AdditionKind::File { size: 7 });
     }
 
-    /// Requirement: a symbolic link is stored as the link it is and never
+    /// A symbolic link is stored as the link it is and never
     /// followed, the chosen one and one inside a folder alike (technique:
     /// partition by type; oracle: the module's documentation).
     #[test]
@@ -603,7 +603,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a folder replaced by a symbolic link after its names
+    /// A folder replaced by a symbolic link after its names
     /// were read is refused as changed, not followed (technique: state
     /// transition, the swap made between two steps of the walk; oracle:
     /// openat2(2)'s `RESOLVE_NO_SYMLINKS`, which refuses the link).
@@ -655,7 +655,7 @@ mod tests {
         assert!(walk.next().is_none(), "nothing walked past the error");
     }
 
-    /// Requirement: a file removed after its folder's names were read is
+    /// A file removed after its folder's names were read is
     /// said by the system's reason, as a source that cannot be read, and
     /// the walk ends there (technique: state transition, the removal made
     /// between two steps of the walk; oracle: openat2(2), which answers
@@ -686,7 +686,7 @@ mod tests {
         assert!(walk.next().is_none(), "nothing walked past the error");
     }
 
-    /// Requirement: a pipe and a device are left out and said, never opened
+    /// A pipe and a device are left out and said, never opened
     /// (technique: partition by type; oracle: the module's documentation).
     /// A pipe opened for reading would wait for its writer: the test would
     /// not end.
@@ -725,7 +725,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the limits of a name and of the entries hold at their
+    /// The limits of a name and of the entries hold at their
     /// bounds -- at the bound gathered, one past it refused with its own
     /// cause (technique: boundary values; oracle: [`Limits`]' fields).
     #[test]
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!(refused(Limits { entries: 2, ..at }), Err(2));
     }
 
-    /// Requirement: what is left out counts against the limit of entries as
+    /// What is left out counts against the limit of entries as
     /// what is added does, in a folder and across the chosen paths, so that
     /// a folder of pipes ends the walk at the bound (technique: boundary
     /// values -- at the bound gathered, one past it refused; oracle:
@@ -810,7 +810,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: what cannot be named or opened is said with its path,
+    /// What cannot be named or opened is said with its path,
     /// and a cancelled walk ends (technique: error guessing; oracle: the
     /// errors' documentation).
     #[test]
@@ -857,7 +857,7 @@ mod tests {
         assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
     }
 
-    /// Requirement: every type `st_mode` can say is either walked or a
+    /// Every type `st_mode` can say is either walked or a
     /// special file left out (technique: equivalence partition, every
     /// class; oracle: POSIX's file types).
     #[test]

@@ -451,6 +451,7 @@ pub(crate) mod tests {
         assert_eq!(release(directory.path()).expect("read").version, "1.0.0");
     }
 
+    /// Verifies: C-SITE-7.
     #[test]
     fn a_release_that_is_not_its_sums_is_refused_naming_why() {
         let directory = released(&RELEASE);

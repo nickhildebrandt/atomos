@@ -933,7 +933,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-23, roadmap M3.82. Technique: partition (an app's
+    /// Verifies: REQ-CI-23.
+    ///
+    /// REQ-CI-23, roadmap M3.82. Technique: partition (an app's
     /// list under its place, a test's fixture list beneath the app).
     /// Oracle: specification.
     /// R9.5 after the move: an app's list under its place is judged as a

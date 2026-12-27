@@ -617,7 +617,9 @@ fn the_reference_work_runs_under_the_helper_s_own_list() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (opens no path). Technique: breaker with control.
+/// Verifies: R18.5, R22.52.
+///
+/// R18.5, R22.52 (opens no path). Technique: breaker with control.
 /// Oracle: specification (Landlock: `EACCES`, 13).
 fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<(), Failed> {
     let (said, _) = run(&["privileges,access", "open"]);
@@ -631,7 +633,9 @@ fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (creates no socket). Technique: breaker with
+/// Verifies: R18.5, R22.52.
+///
+/// R18.5, R22.52 (creates no socket). Technique: breaker with
 /// control, a partition each of `socket` and `socketpair` -- a socket to
 /// connect, or a pair to hand on. Oracle: specification (the filter's
 /// end: `SIGSYS`).
@@ -660,7 +664,9 @@ fn the_filter_ends_the_helper_at_a_socket_and_without_it_the_socket_is_made() ->
     Ok(())
 }
 
-/// Verifies: R18.5, R22.52 (starts no program). Technique: breaker with control.
+/// Verifies: R18.5, R22.52.
+///
+/// R18.5, R22.52 (starts no program). Technique: breaker with control.
 /// Oracle: specification (the filter's end: `SIGSYS`; without it Landlock
 /// refuses the program's file, `EACCES`, and the start is tried).
 fn the_filter_ends_the_helper_at_a_program_s_start_and_without_it_the_start_is_tried()
@@ -759,7 +765,9 @@ fn the_calculator_s_side_answers_from_the_helper_and_keeps_it_running() -> Resul
     Ok(())
 }
 
-/// Verifies: R21.6 (the shell's deadline). Technique: state transition (a
+/// Verifies: R21.6.
+///
+/// R21.6 (the shell's deadline). Technique: state transition (a
 /// helper at work; a question whose deadline passed before it was asked;
 /// the next). Oracle: specification (the answers; the helper neither asked
 /// nor ended by the late one: its next answer comes from it).
@@ -786,7 +794,9 @@ fn linked_helper() -> PathBuf {
     linked(HELPER)
 }
 
-/// Verifies: R21.6 (a hung provider held to the shell's deadline).
+/// Verifies: R21.6.
+///
+/// R21.6 (a hung provider held to the shell's deadline).
 /// Technique: state transition (a silent helper, its deadline, a working
 /// one after it). Oracle: specification (decision 0262 point 6: an answer
 /// past the deadline is none, the deadline's own failure, and the helper
@@ -810,7 +820,9 @@ fn a_silent_helper_is_ended_at_the_deadline_and_the_next_question_starts_another
     Ok(())
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: state transition (a
+/// Verifies: R21.6.
+///
+/// R21.6 (a crashed provider). Technique: state transition (a
 /// helper that answers, ends, and is started again). Oracle:
 /// specification (the answers; the helper's exit status, 3).
 fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result<(), Failed> {
@@ -827,7 +839,9 @@ fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result
     Ok(())
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: state transition (a
+/// Verifies: R21.6.
+///
+/// R21.6 (a crashed provider). Technique: state transition (a
 /// helper that answers and ends while no question is asked, as the kernel's
 /// out-of-memory killer ends one between two queries). Oracle:
 /// specification (the answers: the question after its end is answered by
@@ -880,7 +894,9 @@ fn child_named(name: &str) -> Option<Pid> {
         })
 }
 
-/// Verifies: R21.6 (a crashed provider). Technique: partition (a helper a
+/// Verifies: R21.6.
+///
+/// R21.6 (a crashed provider). Technique: partition (a helper a
 /// signal ends in the middle of its question). Oracle: specification (the
 /// filter's end, `SIGSYS`; no helper left running).
 fn a_helper_that_crashes_in_its_question_costs_that_question() -> Result<(), Failed> {
@@ -925,7 +941,7 @@ fn an_answer_past_its_bound_ends_the_helper() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Requirement: every program names its exact version and commit
+/// Every program names its exact version and commit
 /// (decision 0068). Technique: one run of the built program. Oracle: the
 /// decision's line, as `atomos_version::Identity` writes it for the name.
 fn the_program_says_its_version_and_the_commit_it_was_built_from() -> Result<(), Failed> {

@@ -249,7 +249,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4. Technique: equivalence
     /// partitioning of a row's file in a change's part of the tree --
     /// touched, untouched, taken out. Oracle: [`Tree::judges`] -- a row of a
     /// touched file is judged, and of a file gone, and one of an untouched

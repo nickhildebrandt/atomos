@@ -1468,7 +1468,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a disconnection's process and bound are read apart
+    /// A disconnection's process and bound are read apart
     /// from its words (decision 0256 §2), as the fields of the
     /// compositor's entry. Technique: one case of each bound. Oracle: the
     /// cases' own process and the bound each names.

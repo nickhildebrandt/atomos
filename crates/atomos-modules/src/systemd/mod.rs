@@ -1501,7 +1501,7 @@ pub(crate) mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1558,7 +1558,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a generator is masked by its file's name alone, the
+    /// A generator is masked by its file's name alone, the
     /// link of that name in the generators' directory. Technique:
     /// equivalence partitioning -- an empty name and one with a `/`, each
     /// refused before the tree is touched. Oracle: systemd.generator(7), a

@@ -162,7 +162,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     );
 }
 
-/// Verifies: REQ-CRYPTO-4. Technique: scenario (each held profile's code
+/// Verifies: REQ-CRYPTO-4, C-CRYPTO-5. Technique: scenario (each held profile's code
 /// run once: a seal, a digest, the object seal). Oracle: specification
 /// (what the code writes has the lengths and the cipher its profile names).
 #[test]
@@ -367,6 +367,7 @@ fn planned_list() -> String {
 /// `ci/` is what the register says, written again under `ATOMOS_BLESS=1`
 /// (`cargo xtask bless atomos-cryptography policy`). The oracle is the
 /// register itself; the list's rules judge what the list says.
+///
 /// Verifies: REQ-CI-788, STD-UNI-05. Technique: differential. Oracle: the
 /// register.
 #[test]

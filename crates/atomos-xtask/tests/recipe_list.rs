@@ -15,12 +15,14 @@ use std::collections::BTreeSet;
 /// The hosts' list, as the driver reads it.
 const TOOLS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/tools.tsv");
 
-/// Requirement: every development package of the build hosts is one the
+/// Every development package of the build hosts is one the
 /// recipe list's sources name, and every package they name is a package of
 /// the hosts (M24.8: the recipe list checked against `ci/tools.tsv`;
 /// C-RECIPES-2). Technique: the repository's data, both lists read by
 /// their one readers. Oracle: Debian Policy 8.4's name of a development
 /// package, `-dev`.
+///
+/// Verifies: C-RECIPES-2.
 #[test]
 fn the_hosts_development_packages_are_the_recipe_list_s() {
     let tools = atomos_ci::tools::read_file(std::path::Path::new(TOOLS))

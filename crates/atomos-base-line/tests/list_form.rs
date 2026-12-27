@@ -40,7 +40,7 @@ fn refusal(text: &str) -> String {
     }
 }
 
-// Requirement: a library is named as DT_NEEDED names it: a stem,
+// A library is named as DT_NEEDED names it: a stem,
 // `.so`, its version's numbers each after a dot. Technique: boundary
 // values of each part. Oracle: the System V ABI's soname, as
 // ld.so(8) and the line's recipes write them.
@@ -81,7 +81,7 @@ fn a_library_is_a_stem_so_and_its_version_s_numbers() {
     }
 }
 
-// Requirement: a source and a package are named as Debian Policy 5.6.1
+// A source and a package are named as Debian Policy 5.6.1
 // allows. Technique: one valid and one invalid name of each class.
 // Oracle: the policy's sentence, as atomos-debian reads it.
 #[test]
@@ -98,7 +98,7 @@ fn a_source_and_a_package_are_named_as_debian_policy_allows() {
     }
 }
 
-// Requirement: an entry says what becomes of its source by exactly one
+// An entry says what becomes of its source by exactly one
 // kind, a recipe entry names a recipe, a plan and a replacement name
 // what they are for, and what is taken finished holds no host package.
 // Technique: every count of kinds but one, an empty recipe list, an
@@ -148,7 +148,7 @@ fn an_entry_says_exactly_one_kind_and_a_plan_says_what_for() {
     assert!(twice.contains("zlib"), "{twice}");
 }
 
-// Requirement: every kind reads into its disposition; the libraries a
+// Every kind reads into its disposition; the libraries a
 // recipe ships are its runtime files' and links' that are libraries --
 // not its development part, its directories or its other files --, a
 // source built by several recipes provides each one's; and a plan's
@@ -247,7 +247,7 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
     assert_eq!(list.developed_by("zlib1g"), None);
 }
 
-// Requirement: the list is held to the line -- each recipe it names is
+// The list is held to the line -- each recipe it names is
 // the line's, each recipe of the line is named, and a library and a
 // development package are one source's. Technique: one breaker each.
 // Oracle: the module's contradictions.
@@ -301,7 +301,7 @@ fn a_list_that_contradicts_the_line_is_refused_naming_the_entries() {
     );
 }
 
-// Requirement: an entry names each recipe, each library and each
+// An entry names each recipe, each library and each
 // development package once. Technique: a repeat in each list. Oracle:
 // the module's grammar.
 #[test]
@@ -317,7 +317,7 @@ fn an_entry_that_names_a_library_or_a_package_twice_is_refused() {
     }
 }
 
-// Requirement: a list held to a line whose recipe is refused says the
+// A list held to a line whose recipe is refused says the
 // recipe's refusal, as its own. Technique: one refused recipe.
 // Oracle: the recipe reader's refusal.
 #[test]
@@ -327,7 +327,7 @@ fn a_refused_recipe_of_the_line_is_said_as_the_list_s_refusal() {
     assert_eq!(Refused::from(refused).to_string(), said);
 }
 
-// Requirement: the line's own list reads against the line, and names
+// The line's own list reads against the line, and names
 // the line's every recipe. Technique: the repository's data. Oracle:
 // the line's recipes.
 #[test]

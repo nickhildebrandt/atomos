@@ -759,7 +759,9 @@ fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
     );
 }
 
-/// Verifies: M21.33 -- a renewal the plan's reader takes is `learnt`,
+/// Verifies: M21.33.
+///
+/// M21.33 -- a renewal the plan's reader takes is `learnt`,
 /// `never` or a span of the day, and a veto names a service systemd takes,
 /// each once. Technique: partition (a word of no renewal, an empty span, a
 /// timer, no suffix, a unit twice). Oracle: specification (the renewal's

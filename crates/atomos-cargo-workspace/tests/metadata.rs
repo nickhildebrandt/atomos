@@ -138,7 +138,9 @@ fn read_manifest(text: &str) -> Manifest {
     manifest::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// Verifies: REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
+/// Verifies: REQ-DEP-2.
+///
+/// REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
 /// The lock is read as Cargo reads it -- every package it pins, by name,
 /// version and source, and what each depends on -- so that an epoch takes
 /// in exactly the crates a build links: held to Cargo's own resolution of
@@ -219,7 +221,9 @@ fn the_lock_pins_the_packages_and_edges_cargo_resolves_from_it() {
     );
 }
 
-/// Verifies: REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
+/// Verifies: REQ-DEP-2.
+///
+/// REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
 /// A workspace's manifest says its members, where each crate it gives a
 /// path is, and the package each name it renames is, as Cargo reads them:
 /// held to `cargo metadata`'s members' folders, and each dependency's
@@ -266,7 +270,9 @@ fn the_workspace_s_manifest_says_the_members_places_and_packages_cargo_reads() {
     );
 }
 
-/// Verifies: REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
+/// Verifies: REQ-DEP-2.
+///
+/// REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
 /// A member's manifest says its package's name, its `[[bin]]` targets,
 /// what a build of it links and the facts it declares of its program, as
 /// Cargo reads them -- the crates linked by the name they are linked under,

@@ -165,7 +165,7 @@ fn keyring_writes_its_goldens() {
     .golden("keyring", "keyring/tpm");
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- every unit in a
+/// Archreview-r3, archreview-r16 R16-5 -- every unit in a
 /// built image is the unit builder's, told by the tree's record of units
 /// rather than by the steps' record or a header, which any writer can give
 /// a file. No module can write one beside the builder -- the tree refuses
@@ -208,7 +208,7 @@ fn a_unit_brought_beside_the_builder_fails_the_units_oracle_header_and_all() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// Archreview-r3, archreview-r16 R16-5 -- as above, for a
 /// link no builder placed: systemd loads a link in a unit directory as the
 /// unit it points at, so a file kept elsewhere and linked into a target's
 /// `.wants` is a unit. Technique: error guessing -- such a link, brought as
@@ -239,7 +239,7 @@ fn a_link_into_a_unit_directory_beside_the_builder_fails_the_units_oracle() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// Archreview-r3, archreview-r16 R16-5 -- as above, for a
 /// link: systemd loads a link in a unit directory as the unit it points
 /// at, so a file kept elsewhere and linked into a target's `.wants` is a
 /// unit -- and one the builder placed and something else changed after is
@@ -274,7 +274,7 @@ fn a_link_of_the_builder_s_changed_after_it_fails_the_units_oracle() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r16 R16-5 -- in every image a build makes, every
+/// Archreview-r16 R16-5 -- in every image a build makes, every
 /// unit, drop-in and link in systemd's directories that no package lays is
 /// the unit builder's: in the tree's record of units with its bytes or
 /// target, its mode and its owner, and the record names nothing the image
@@ -341,7 +341,9 @@ const NICK: &str =
 const RECOVERY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi";
 
-/// Verifies: M21.33 (research pppoe-experience section 4.2) -- a machine
+/// Verifies: M21.33.
+///
+/// M21.33 (research pppoe-experience section 4.2) -- a machine
 /// versions are pushed to defers a renewal while its receiver relays a push,
 /// the one unit its vetoes name for its updates, which its image carries;
 /// one that takes them by stick alone names none. Technique: partition
@@ -488,7 +490,7 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
     assert_ne!(carried(&filtered), stamped);
 }
 
-/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// Decision 0097 as amended 2026-12-25 and roadmap M5.87 --
 /// the image of a member of the cluster carries the entries its version
 /// keeps, so that the updater counts each one a newer version no longer
 /// keeps. Technique: golden comparison, and the file read back by the
@@ -614,7 +616,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
 
 /// A server of a site's cluster that versions are pushed to.
 ///
-/// Requirement: roadmap M5.244 -- its restart into a version written is
+/// Roadmap M5.244 -- its restart into a version written is
 /// admitted by its cluster's quorum, asked as an account of its own that
 /// keeps how it stands past its run (§12b). Technique: equivalence
 /// partitioning, a server of a cluster against a machine of none. Oracle:
@@ -858,7 +860,9 @@ fn desktop_writes_its_goldens() {
     .golden("desktop", "desktop/a-person");
 }
 
-/// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
+/// Verifies: REQ-LOGIN-169.
+///
+/// Every unit the kiosk's and the desktop's
 /// modules write that holds a terminal is one the image's audit lets hold
 /// one, so that a module's console and the audit's declared set cannot part.
 /// Technique: scenario -- the kiosk's and the desktop's cases of their

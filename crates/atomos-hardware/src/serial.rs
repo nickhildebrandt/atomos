@@ -213,7 +213,7 @@ mod tests {
     /// Verifies: REQ-STORAGE-348. Technique: partition. Oracle: reference.
     #[test]
     fn a_serial_is_spelled_as_udev_spells_it() {
-        // Requirement: the one serial (the coordinator's ruling of
+        // The one serial (the coordinator's ruling of
         // 2026-12-27, option B), spelled as udev spells it. Technique:
         // partition over udev's two functions -- a space inside, spaces
         // leading and trailing, a slash, a byte beyond ASCII that is no

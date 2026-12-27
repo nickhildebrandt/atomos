@@ -204,6 +204,9 @@ pub const SKIPS: &str = "ATOMOS_CI_SKIPS";
 pub const WORK: &str = "ATOMOS_CI_WORK";
 /// The cores the ledger granted a legacy stage, which the driver hands it.
 pub const JOB_CORES: &str = "ATOMOS_CI_JOB_CORES";
+/// The checks of `ci/rules/legacy-checks.tsv` a legacy stage runs, which
+/// the driver hands it ([`crate::run::handed_checks`]).
+pub const CHECKS: &str = "ATOMOS_CI_CHECKS";
 
 /// The variables of the revision a run builds, which the driver hands every
 /// job of a run as `ci/revision.py` states them (decision 0068).
@@ -217,7 +220,7 @@ pub const REVISION: [&str; 2] = ["ATOMOS_COMMIT", "ATOMOS_COMMIT_DATE"];
 /// the revision's ([`REVISION`]). A
 /// driver a job started finds them set by the one that started it, so
 /// that a plan does not say them as the caller's.
-pub const OF_THE_DRIVER: [&str; 17] = [
+pub const OF_THE_DRIVER: [&str; 18] = [
     "ATOMOS_CI_CORES",
     "ATOMOS_CI_HISTORY",
     TIER,
@@ -230,6 +233,7 @@ pub const OF_THE_DRIVER: [&str; 17] = [
     SKIPS,
     WORK,
     JOB_CORES,
+    CHECKS,
     crate::process::REAPER,
     crate::obsolete::VARIABLE,
     crate::obsolete::ROWS_VARIABLE,
@@ -371,7 +375,7 @@ mod tests {
         assert_eq!(names, sorted);
     }
 
-    /// Verifies: REQ-CI-601. Technique: partition (an input, a writer's
+    /// Verifies: REQ-CI-601, C-PIPELINE-4. Technique: partition (an input, a writer's
     /// mode, another variable of the project's own, a variable of anyone
     /// else's). Oracle: specification ([`INPUTS`]).
     #[test]

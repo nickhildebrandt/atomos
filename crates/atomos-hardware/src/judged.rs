@@ -928,7 +928,7 @@ mod tests {
         assert!(!judged_level(&requirements(), Some(&machine())).refuses());
     }
 
-    /// Requirement: D-20261224-0220 item 2 -- a capability not known is
+    /// D-20261224-0220 item 2 -- a capability not known is
     /// neither met nor short, and is said once, by the lowest level that
     /// asks for it, only where a level does. Technique: equivalence
     /// partitioning over the three states that are not known, a capability
@@ -972,7 +972,7 @@ mod tests {
         );
     }
 
-    /// Requirement: D-20261224-0220 item 4 -- the rules' findings join the
+    /// D-20261224-0220 item 4 -- the rules' findings join the
     /// one comparison. Technique: equivalence partitioning, the processor's
     /// flaws known and unmitigated, and a virtual machine's. Oracle: the
     /// rule table ([`crate::fitness::RULES`]).
@@ -1016,7 +1016,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0154 -- a configuration acknowledges a
+    /// Decision 0154 -- a configuration acknowledges a
     /// dimension below the recommended level and a rule's finding by the
     /// finding's identifier, and nothing else. Technique: partition -- a
     /// dimension's, a rule's, another's. Oracle: [`Dimension::finding`]

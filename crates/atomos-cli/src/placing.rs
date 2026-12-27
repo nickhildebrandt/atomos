@@ -456,7 +456,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FILE-4 for a build's files. Technique: state
+    /// Verifies: REQ-FILE-4.
+    ///
+    /// For a build's files. Technique: state
     /// transition -- a build killed on a file system without unnamed files
     /// left its file under a name of its own; the next build of that file
     /// begins. Oracle: specification -- what it left is gone, another

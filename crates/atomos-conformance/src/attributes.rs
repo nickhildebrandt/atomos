@@ -305,7 +305,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
 pub(crate) const EXPLICIT: Rule = Rule {
     id: EXPLICIT_ID,
     statement: "no #[non_exhaustive] and no #[macro_use], and every unreachable! says why",
-    verifies: &["REQ-CI-33"],
+    verifies: &["REQ-CI-33", "C-PANIC-2"],
     // Positive, of the properties the scan approximates (decision 0279;
     // measurement 0182 classes the check a rule): every match on a type of
     // the workspace is exhaustive, every macro is reached by its path, and

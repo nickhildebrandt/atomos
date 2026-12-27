@@ -686,7 +686,7 @@ fn breakers(walk: &[Walked], rows: &[Listed]) -> Vec<Breaker> {
     out
 }
 
-/// Verifies: REQ-CI-62. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-62, S-CLASS-9, S-CLASS-11, S-CLASS-12, S-CLASS-13. Technique: partition. Oracle: specification.
 /// The valid partition: the repository's own table against the schema's
 /// own walk -- one row per field the walk finds in its file's section, each
 /// with a kind of the rules' and an absence that says what the kind
@@ -705,7 +705,7 @@ fn every_field_is_a_row_of_its_file_s_section_with_its_kind_and_its_absence() {
     );
 }
 
-/// Verifies: REQ-CI-62. Technique: partition. Oracle: specification.
+/// Verifies: REQ-CI-62, S-CLASS-9, S-CLASS-11, S-CLASS-12, S-CLASS-13. Technique: partition. Oracle: specification.
 /// The invalid partition, one class per rule: the real table and walk
 /// broken one way at a time, each rule's own breaker made from what the
 /// table holds, and each refused with the finding its rule says.

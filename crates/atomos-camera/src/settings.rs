@@ -125,7 +125,7 @@ mod tests {
 
     use super::{unwritten, written};
 
-    /// Requirement: a setting the settings refuse is said as
+    /// A setting the settings refuse is said as
     /// `app-setting-not-written`, at warning, with the refusal; one written
     /// says nothing. Technique: equivalence -- written and refused.
     #[test]

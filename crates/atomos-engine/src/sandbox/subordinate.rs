@@ -311,12 +311,14 @@ mod tests {
         assert_eq!(ranges.uid().arguments()[4], "400000");
     }
 
-    /// Requirement: `newuidmap`'s verdict is the one that counts for the
+    /// `newuidmap`'s verdict is the one that counts for the
     /// range, the files only choose one (M15.54, build-host #9).
     /// Technique: partition -- no line, a file not read, too few ids.
     /// Oracle: shadow's newuidmap(1) maps what /etc/subuid or NSS's
     /// `subid:` grants, which the files alone do not show; Debian's
     /// login.defs(5) `SUB_UID_MIN` 100000.
+    ///
+    /// Verifies: C-SANDBOX-2.
     #[test]
     fn no_range_and_too_small_a_range_ask_for_the_conventional_one_and_keep_what_the_file_said() {
         let none = with(Some("other:100000:65536\n"), None).expect("asked for");
@@ -355,6 +357,7 @@ mod tests {
         assert_eq!(few.gid().unlisted(), None);
     }
 
+    /// Verifies: C-SANDBOX-2.
     #[test]
     fn no_new_privs_and_a_helper_not_installed_are_refused_first() {
         let nnp = judged(

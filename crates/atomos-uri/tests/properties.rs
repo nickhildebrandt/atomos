@@ -89,7 +89,7 @@ fn dotted_path(path: &str) -> bool {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    // Requirement: a reference built by the grammar reads, and is written
+    // A reference built by the grammar reads, and is written
     // back as its text with its scheme in lower case. Technique: property,
     // any combination of the components present. Oracle: relation, the
     // round trip.
@@ -107,7 +107,7 @@ proptest! {
         prop_assert_eq!(written, lowered);
     }
 
-    // Requirement: no text makes the reader panic, and whatever reads,
+    // No text makes the reader panic, and whatever reads,
     // written, reads as the same reference and is written the same again.
     // Technique: property, any text. Oracle: relation, the round trip.
     #[test]
@@ -120,7 +120,7 @@ proptest! {
         }
     }
 
-    // Requirement: a relative reference resolved against a base is a URI
+    // A relative reference resolved against a base is a URI
     // of the base's scheme, without dot segments, that reads as itself.
     // Technique: property, references of dot segments against bases with
     // and without an authority and a rooted path. Oracle: relation, RFC
