@@ -35,7 +35,6 @@
 use atomos_archive_read::ar;
 use atomos_image::elf;
 use atomos_recipe::Recipe;
-use atomos_recipe::outputs::Kind;
 use atomos_recipe::toolchain::{Place, Toolchain};
 
 /// The interpreter the x86-64 psABI names, which the line's root lays as a
@@ -81,12 +80,8 @@ impl Own {
             .map(|recipe| format!("GCC: (GNU) {}", recipe.version))
             .collect::<Vec<_>>();
         let mut libraries = shipped(Place::Destination)
-            .flat_map(|recipe| &recipe.outputs.runtime)
-            .filter(|output| !matches!(output.kind, Kind::Directory))
-            .filter_map(|output| {
-                let path = output.path.to_string();
-                path.rsplit('/').next().map(str::to_owned)
-            })
+            .flat_map(|recipe| recipe.outputs.shipped_names())
+            .map(str::to_owned)
             .collect::<Vec<_>>();
         libraries.sort();
         libraries.dedup();

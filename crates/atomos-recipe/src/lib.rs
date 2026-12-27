@@ -57,6 +57,14 @@
 //! ([`Layout`]). So changing the level is one line of code, and every
 //! recipe's key changes with it ([`Recipe::keyed`]).
 //!
+//! Beside its recipes, a line keeps **the recipe list** ([`list`], its
+//! form; `atomos-base-line` holds the line's): every foreign source whose
+//! libraries atomos's programs link, or whose development files the build
+//! hosts hold, with what becomes of it -- a recipe of the line, a recipe a
+//! roadmap row plans, atomos's own in its place, taken finished, or kept
+//! on the hosts -- so that no library a program needs is missed by the
+//! base (roadmap M24.8).
+//!
 //! What a recipe builds with is no Debian index: the line's build
 //! environment and compilers, and the artefacts of the other recipes it
 //! declares as its **inputs** ([`input`]), each `link` or `run`. And
@@ -170,6 +178,7 @@ pub mod compiler;
 pub mod effective;
 pub mod input;
 pub mod key;
+pub mod list;
 pub mod options;
 pub mod outputs;
 pub mod plan;
