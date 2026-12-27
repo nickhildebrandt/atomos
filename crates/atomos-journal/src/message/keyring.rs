@@ -24,18 +24,88 @@ messages! {
         id: 0x6789_1fcd_152c_4dc8_9d4f_7d90_5a8b_f98a,
         name: "keyring-stopped",
         subject: "The keyring stopped, and gives no secret",
-        explanation: "The keyring could not open the machine's vault, or could not serve \
-                      what it holds, and stopped: the entry says why -- the vault the \
-                      image carries could not be read, the passphrase did not open it or \
-                      asking for one was given up, the passphrase the TPM keeps was not \
-                      there, a socket could not be made, a table of credentials could not \
-                      be read, or an entry a table names is not in the vault. The machine \
-                      runs on without its secrets: every unit that needs one fails and \
-                      says why, and nothing the vault holds is handed out. The unit hands \
-                      this entry to the console as well.",
-        remedy: "Mend what the entry names. A vault the TPM no longer opens is \
-                 recovered through atomos Setup; a passphrase that was given up is \
-                 typed at the next start. Start the machine again once it is mended.",
+        explanation: "The keyring could not serve what it holds, and stopped: the entry \
+                      says why -- a socket could not be made, a table of credentials \
+                      could not be read, an entry a table names is not in the vault, or \
+                      the unit names a way to open the vault the keyring does not know. \
+                      A vault that does not open stops nothing \
+                      (`keyring-vault-not-opened`); this is the image built wrong or \
+                      the machine's runtime broken. Every unit that needs a secret fails \
+                      and says why, and nothing the vault holds is handed out. The unit \
+                      hands this entry to the console as well.",
+        remedy: "Mend what the entry names, and start the machine again.",
+        finding: None,
+    };
+
+    /// The vault did not open at this start, and the machine runs without
+    /// its secrets.
+    KEYRING_VAULT_NOT_OPENED = Message {
+        id: 0x68a4_6ea2_c5e8_48e1_9cd7_0e22_849d_f201,
+        name: "keyring-vault-not-opened",
+        subject: "The vault did not open, and the machine runs without its secrets",
+        explanation: "The keyring could not open the machine's vault at this start, for \
+                      the cause the entry names, and stays up without it (Q-499): what \
+                      needs a secret of the vault waits on atomos-vault-opened.service \
+                      and does not start, and everything else runs. It says so at every \
+                      start until the vault opens. The unit hands this entry to the \
+                      console as well.",
+        remedy: "Take the way back the entry names for its cause.",
+        finding: Some("vault-not-opened"),
+    };
+
+    /// The early key did not open at this start.
+    KEYRING_EARLY_KEY_NOT_OPENED = Message {
+        id: 0xf869_9b9c_c163_46a9_8101_2af5_eba1_29f6,
+        name: "keyring-early-key-not-opened",
+        subject: "The early key did not open, and the pool's first datasets stay shut",
+        explanation: "The early unit could not open the vault, and so derived no early \
+                      key, for the cause the entry names: the device vault's and the \
+                      journal's datasets stay shut, the device vault kept in memory and \
+                      the journal in /run, so this entry is on the console and in the \
+                      journal of this start alone.",
+        remedy: "Take the way back the entry names for its cause.",
+        finding: Some("vault-not-opened"),
+    };
+
+    /// The vault's gate found the vault open.
+    KEYRING_GATE_OPEN = Message {
+        id: 0x1a6f_5d02_3fc9_444d_83ab_adef_e7b3_144e,
+        name: "keyring-gate-open",
+        subject: "The vault is open, and what needs a secret of it starts",
+        explanation: "atomos-vault-opened.service found the keyring's socket that gives \
+                      secrets, which it makes once the vault opened: what needs a secret \
+                      of the vault starts after it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The vault's gate found the vault shut by the machine's measured state.
+    KEYRING_GATE_SHUT_BY_THE_MACHINE = Message {
+        id: 0x573f_7a35_c3a9_4b1b_b4cf_2126_cf9b_1c4b,
+        name: "keyring-gate-shut-by-the-machine",
+        subject: "The vault is shut by the machine's Secure Boot state, and nothing failed",
+        explanation: "atomos-vault-opened.service found the keyring's mark that this \
+                      machine's measured Secure Boot state is not the one the vault was \
+                      sealed in: nothing that needs a secret of it starts, and the gate \
+                      ends declaring its success, so that a version on trial is not \
+                      held to blame for the machine's state.",
+        remedy: "Read the keyring's `keyring-vault-not-opened` entry of this start, \
+                 which says how the state changed, and recover the vault through \
+                 atomos Setup.",
+        finding: None,
+    };
+
+    /// The vault's gate found the vault shut.
+    KEYRING_GATE_SHUT = Message {
+        id: 0xf100_5ae8_bce4_4ee2_891e_c92f_4f4f_81cf,
+        name: "keyring-gate-shut",
+        subject: "The vault is not open, and what needs a secret of it does not start",
+        explanation: "atomos-vault-opened.service found no socket of the keyring's that \
+                      gives secrets: the vault did not open at this start, nothing that \
+                      needs a secret of it starts, and the gate fails -- a version on \
+                      trial falls back to the one before.",
+        remedy: "Read the keyring's `keyring-vault-not-opened` entry of this start, \
+                 which says why and the way back.",
         finding: None,
     };
 
@@ -358,6 +428,21 @@ messages! {
                       NetworkManager comes back.",
         remedy: "Read NetworkManager's entries, and restart it \
                  (`systemctl restart NetworkManager`).",
+        finding: None,
+    };
+
+    /// A PPPoE session was not let dial, as the vault is shut.
+    KEYRING_DIAL_HELD = Message {
+        id: 0xc574_8608_b9af_480c_a936_f214_8af2_475e,
+        name: "keyring-dial-held",
+        subject: "A PPPoE session is not dialled, as the vault is not open",
+        explanation: "The PPPoE session the entry names has its password in the vault, \
+                      which did not open at this start: the keyring does not let it dial, \
+                      as its provider would refuse a session without a password and it \
+                      would dial again at once, without end. Its profile stays as it was \
+                      written, off.",
+        remedy: "Open the vault by the way back the keyring's `keyring-vault-not-opened` \
+                 entry names; the session dials at the next start.",
         finding: None,
     };
 

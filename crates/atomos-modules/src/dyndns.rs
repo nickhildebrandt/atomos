@@ -250,18 +250,16 @@ impl Legacy for Dyndns {
 
 /// atomos-dyndns's unit: its program ([`manifest`]), started once the
 /// provider's name can be asked -- the machine's resolver is up before
-/// `nss-lookup.target` -- and once the keyring that gives the secret
-/// answers; never after the network (`network-online.target`), which
-/// `multi-user.target`, waiting for it, would wait for too, and a network
-/// that never answers would hold the boot. The program waits for the way
-/// out itself: an interface's address as the kernel announces it, or a
-/// provider that could not be reached asked again a minute later.
+/// `nss-lookup.target` -- the vault that gives the secret waited for as its
+/// credential says (Q-499); never after the network
+/// (`network-online.target`), which `multi-user.target`, waiting for it,
+/// would wait for too, and a network that never answers would hold the
+/// boot. The program waits for the way out itself: an interface's address
+/// as the kernel announces it, or a provider that could not be reached
+/// asked again a minute later.
 fn unit(netlink: bool) -> Service {
     let mut service = Service::declared(manifest(netlink)).in_layer(Layer::Agent);
-    service.after = vec![
-        "nss-lookup.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
-    ];
+    service.after = vec!["nss-lookup.target".to_owned()];
     service.at_boot(
         Stage::MultiUser,
         "the provider is told the machine's address as it changes, which nothing asks for",

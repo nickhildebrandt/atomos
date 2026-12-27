@@ -160,7 +160,12 @@ the credential's file present in its directory with 0 bytes. Without the
 (`CREDENTIALS`). systemd documents `SetCredential=` as the default of a
 `LoadCredential=` it cannot load from version 247 on. So a pair member's
 Kea is given its three credentials empty where the keyring does not
-answer, and its own start decides
+answer, and its own start decides. **Amended 2026-12-24** (roadmap M7.34):
+run 8 set the default on a transient unit (`systemd-run -p`); in a unit
+file systemd 257 ignores `SetCredential=<name>:` with nothing after the
+colon ("Invalid syntax, ignoring", read on the vaulted machine's boot in
+QEMU) and fails the start with 243 as without it -- the default is words
+since, which the member's script takes as no credential
 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
 
 ### Run 9: a member given no certificate
