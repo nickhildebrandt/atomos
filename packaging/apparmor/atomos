@@ -157,11 +157,15 @@ profile atomos /usr/{local/bin,bin,lib/atomos}/atomos flags=(attach_disconnected
     /** ix,
     change_profile -> &atomos-sandboxed,
 
-    # The build's processes among themselves.
+    # The build's processes among themselves. The programs' process traces
+    # its programs, which are this profile's too, stacked: in a recipe's
+    # build it writes the answers of the machine the build sees into their
+    # memory (roadmap M24.72). It holds no capability they lack, so their
+    # tracing it back gives them nothing.
     signal,
     unix,
     network,
-    ptrace (read, readby) peer=atomos//sandbox,
+    ptrace (read, readby, trace, tracedby) peer=atomos//sandbox,
     ptrace (read, trace) peer=atomos-sandboxed,
     ptrace (readby),
 

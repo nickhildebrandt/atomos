@@ -71,13 +71,24 @@ pub enum Made {
 }
 
 /// Where a recipe's programs find its sources, and where they build: a
-/// directory of the build's own, writable, and gone once they are done.
-pub const BUILD_DIRECTORY: &str = "/build";
+/// directory of the build's own, writable, and gone once they are done --
+/// the executor's name for where a release is unpacked
+/// (`atomos_recipe::plan::SOURCE`), so that a recipe's build has one
+/// layout whichever way it runs (roadmap M24.72).
+pub const SOURCE_DIRECTORY: &str = "/source";
 
 /// The one directory a recipe's programs write what they built to -- `make
-/// install DESTDIR=/out` -- and the one whose contents come back: the
-/// result, with every path where the image has it.
-pub const OUTPUT_DIRECTORY: &str = "/out";
+/// install DESTDIR=/destination` -- and the one whose contents come back:
+/// the result, with every path where the image has it; the executor's name
+/// for it (`atomos_recipe::plan::DESTINATION`).
+pub const DESTINATION_DIRECTORY: &str = "/destination";
+
+/// The bytes a recipe's build may write where it writes -- its sources,
+/// its build, what it installs and its `/tmp`, together -- where the recipe
+/// names no other ([`Recipe::space`]): far above what a module's build
+/// writes, an `OpenZFS` tree built is under 2 GiB, and held to a build
+/// machine's memory and swap before the build starts (Q-308).
+pub const SPACE: u64 = 8 << 30;
 
 /// Who owns a path of a recipe's output, and its mode, as the recipe says
 /// it: the one way an owner other than root enters a result (roadmap M24.6).
@@ -102,7 +113,7 @@ pub struct Declared {
     pub mode: u32,
 }
 
-/// A file a recipe's programs find in [`BUILD_DIRECTORY`] as they start: a
+/// A file a recipe's programs find in [`SOURCE_DIRECTORY`] as they start: a
 /// release's archive, or a program's own sources. Data, read and written by
 /// them, never run from there as it was laid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,6 +145,7 @@ pub struct Source<'a> {
 ///     sources: &[],
 ///     commands: &[vec!["/bin/sh".to_owned()]],
 ///     declared: &BTreeMap::new(),
+///     space: atomos_modulekit::facility::SPACE,
 /// };
 /// ```
 ///
@@ -150,6 +162,7 @@ pub struct Source<'a> {
 ///         root,
 ///         sources: &[],
 ///         declared: &BTreeMap::new(),
+///         space: atomos_modulekit::facility::SPACE,
 ///     };
 ///     facility.build(&recipe, &[vec!["/usr/bin/make".to_owned()]], &BTreeMap::new())
 /// }
@@ -159,11 +172,16 @@ pub struct Recipe<'a> {
     /// The root its programs run in: the toolchain and what it needs. Read
     /// only to them -- nothing they do changes it.
     pub root: &'a Rootfs,
-    /// What [`BUILD_DIRECTORY`] holds when they start: the source, each
+    /// What [`SOURCE_DIRECTORY`] holds when they start: the source, each
     /// file by its name there.
     pub sources: &'a [Source<'a>],
     /// The owners and modes the result has besides root's, by path in it.
     pub declared: &'a BTreeMap<String, Declared>,
+    /// The bytes its build may write where it writes, together: the bound
+    /// of the one file system in memory its places share, [`SPACE`] where
+    /// it names no other, and held to the build machine's memory and swap
+    /// before anything is laid (Q-308).
+    pub space: u64,
 }
 
 /// A package as the verified indexes name it: what an environment is made of,
@@ -340,7 +358,7 @@ impl dyn Facility + '_ {
     /// [`Facility::environment`]'s sandbox: the build facility's door for a
     /// recipe, under its grant (§15.11), as [`Sandbox::build`] runs one --
     /// the commands over the recipe's root, read-only, with its sources in
-    /// [`BUILD_DIRECTORY`] and [`OUTPUT_DIRECTORY`] empty; what that
+    /// [`SOURCE_DIRECTORY`] and [`DESTINATION_DIRECTORY`] empty; what that
     /// directory holds afterwards is the answer, every path root's but what
     /// the recipe declares. Nothing of the image is touched: the step that
     /// asks places the answer.
@@ -508,6 +526,7 @@ mod tests {
             root: &root,
             sources: &[],
             declared: &declared,
+            space: super::SPACE,
         };
         let commands = [
             vec!["/usr/bin/make".to_owned()],

@@ -97,8 +97,17 @@
 //!   never ran -- a `mmap` answered with address nought; a call the filter
 //!   lets through runs, ends the process, or fails with `ENOSYS`, a fixed
 //!   error that no caller takes for success (decision 0247 amends 0139 so,
-//!   for `clone3`). A notified call is answered by letting it run, never
-//!   with a value of ours.
+//!   for `clone3`). A notified call is answered by letting it run, or --
+//!   the build sandbox's machine alone (decision 0139 as amended
+//!   2026-12-26, roadmap M24.72) -- by its listener with a value of nought
+//!   or more and no error (`seccomp_notify_answer`), and only once it has
+//!   written what the call returns into the caller's memory through
+//!   `/proc/<pid>/mem`, the notification found still valid after the file
+//!   was opened (`seccomp_notify_id_valid`), so that the memory is the
+//!   caller's and no later process's of its ID: `uname`, `sysinfo` and
+//!   `sched_getaffinity`, each of which writes a buffer the caller gave
+//!   and returns nought or the buffer's length; never a call whose value
+//!   is an address or a descriptor.
 //! - **SC-13** An object of the C library's that an `_init` function
 //!   initialises (`posix_spawn_file_actions_t`, `posix_spawnattr_t`) is
 //!   owned by one value from that call on, used only while it lives, and

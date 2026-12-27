@@ -117,4 +117,43 @@ pub enum Error {
         /// The first name in it that is not as it was.
         difference: String,
     },
+
+    /// The build machine's kernel is older than the floor (Q-308): a
+    /// recipe's build is told it runs on the floor and given its calls, and
+    /// some of them this kernel lacks.
+    #[error(
+        "the build machine runs Linux {release}, and a recipe's build is given the calls of \
+         Linux {floor}: it builds on Linux {floor} or later (Q-308)"
+    )]
+    BelowTheFloor {
+        /// The running kernel's release, as `uname(2)` names it.
+        release: String,
+        /// The floor's release.
+        floor: String,
+    },
+
+    /// A recipe may write more than the build machine's memory and swap
+    /// hold together, where it writes it: a file system in memory (Q-308).
+    #[error(
+        "the recipe may write {space} bytes where it builds, a file system in memory, and this \
+         build machine has {at_hand} bytes of memory and swap together (Q-308): build it on a \
+         machine with more, or give this one more swap"
+    )]
+    Space {
+        /// The bytes the recipe may write.
+        space: u64,
+        /// The bytes of memory and swap the machine has.
+        at_hand: u64,
+    },
+
+    /// A recipe names less space than a mebibyte where it builds; a file
+    /// system in memory reads a size of nought as no bound at all.
+    #[error(
+        "the recipe may write {space} bytes where it builds, below the mebibyte every build is \
+         given at least: name a space of a mebibyte or more"
+    )]
+    NoSpace {
+        /// The bytes the recipe names.
+        space: u64,
+    },
 }

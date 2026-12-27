@@ -80,7 +80,7 @@ use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{
-    BUILD_DIRECTORY, Facility, Made, OUTPUT_DIRECTORY, Package, Pinned, Recipe, Source,
+    DESTINATION_DIRECTORY, Facility, Made, Package, Pinned, Recipe, SOURCE_DIRECTORY, Source,
 };
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
@@ -451,6 +451,7 @@ fn built(
             contents: &tarball,
         }],
         declared: &BTreeMap::new(),
+        space: atomos_modulekit::facility::SPACE,
     };
     let output = facility
         .build(&recipe, &commands(&common, &object), &variables())
@@ -522,7 +523,7 @@ fn header_trees(environment: &Rootfs, kernel: &str) -> Result<(String, String), 
 /// programs stripped into the output directory, and strip the two modules
 /// of what they carry for a debugger and put them beside.
 fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
-    let source = format!("{BUILD_DIRECTORY}/zfs-{VERSION}");
+    let source = format!("{SOURCE_DIRECTORY}/zfs-{VERSION}");
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let owned = |command: &[&str]| -> Vec<String> {
         command.iter().map(|part| (*part).to_owned()).collect()
@@ -561,7 +562,7 @@ fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
         "-m",
         "0644",
         "-t",
-        &format!("{OUTPUT_DIRECTORY}/{MODULES}"),
+        &format!("{DESTINATION_DIRECTORY}/{MODULES}"),
     ]);
     put.extend(modules);
     vec![
@@ -569,9 +570,9 @@ fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
             "tar",
             "--no-same-owner",
             "-xzf",
-            &format!("{BUILD_DIRECTORY}/{}", tarball_name()),
+            &format!("{SOURCE_DIRECTORY}/{}", tarball_name()),
             "-C",
-            BUILD_DIRECTORY,
+            SOURCE_DIRECTORY,
         ]),
         configure,
         owned(&["make", "-s", "-C", &source, &format!("-j{jobs}")]),
@@ -581,7 +582,7 @@ fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
             "-C",
             &source,
             "install-strip",
-            &format!("DESTDIR={OUTPUT_DIRECTORY}"),
+            &format!("DESTDIR={DESTINATION_DIRECTORY}"),
         ]),
         strip,
         put,
@@ -1981,9 +1982,9 @@ mod tests {
         assert_eq!(words, ["tar", "env", "make", "make", "strip", "install"]);
         // Unpacked in the build directory, installed into the output
         // directory: the recipe sandbox's two (roadmap M24.6).
-        assert_eq!(run[0][run[0].len() - 2..], ["-C", "/build"]);
-        assert!(run[3].contains(&"DESTDIR=/out".to_owned()));
-        assert!(run[5].contains(&"/out/modules".to_owned()));
+        assert_eq!(run[0][run[0].len() - 2..], ["-C", "/source"]);
+        assert!(run[3].contains(&"DESTDIR=/destination".to_owned()));
+        assert!(run[5].contains(&"/destination/modules".to_owned()));
         assert!(run[1].contains(&"--with-linux=/common".to_owned()));
         assert!(run[1].contains(&"--with-linux-obj=/object".to_owned()));
         assert!(run[1].contains(&"--disable-pyzfs".to_owned()));

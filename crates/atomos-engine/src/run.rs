@@ -1471,6 +1471,7 @@ mod tests {
             root: &root,
             sources: &[],
             declared: &BTreeMap::new(),
+            space: atomos_modulekit::facility::SPACE,
         };
         assert!(!watched.used.load(Ordering::Relaxed));
         let built = facility

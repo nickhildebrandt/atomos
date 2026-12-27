@@ -267,18 +267,27 @@ the holder of every command a recipe ran. So:
 ```text
   the build                            the recipe's sandbox
   ---------                            --------------------
+  refuse a kernel below 6.6 and a
+  space beyond memory and swap or
+  below a mebibyte
   write the root (the toolchain),
-  its modes, the sources in build/,
-  out/ and tmp/ empty: all its own
+  its modes, the sources beside it:
+  all its own
   start the sandbox  ───────────▶      unshare(user, mount, uts, pid, ipc, net)
   wait                    ◀───────     "I am in a namespace of my own"
   write its maps: setgroups deny,
   "0 <own uid> 1", "0 <own gid> 1"
   "go on" ───────────────────────▶     bind the root read-only, nosuid, nodev;
-                                       bind build/, out/, tmp/ writable into it;
+                                       /source, /build, /destination, /tmp:
+                                       one tmpfs of the recipe's size; the
+                                       sources copied in, /tmp/home made;
                                        its own /sys and /dev; the programs'
-                                       process, /proc, pivot_root, run them
-                                       read out/ back, every path root's
+                                       process, /proc, the machine's files
+                                       bound, pivot_root, its names; the
+                                       filter and its listener; describe
+                                       what a program sees; run them
+                                       read destination/ back, every path
+                                       root's
   take in what came back  ◀───────     write it where the build reads it
   hold it to the recipe's declared
   owners and modes; take recipe/ away
@@ -300,9 +309,10 @@ the holder of every command a recipe ran. So:
 - **A read-only root and one output directory.** The root is a bind of the
   tree the build wrote, read-only: nothing a program does changes it, so
   there is no overlay to read back and no lower layer to fingerprint. What
-  comes back is `/out` alone -- `make install DESTDIR=/out` -- read by the
-  namespace's first process once every program has ended; `/build` and
-  `/tmp` are taken away with the rest.
+  comes back is `/destination` alone -- `make install
+  DESTDIR=/destination` -- read by the namespace's first process once every
+  program has ended; `/source`, `/build` and `/tmp` are taken away with the
+  rest.
 - **Taken away by the warden.** Every file the build laid out or the
   programs made is the person building's on disk, and the sandbox's warden
   takes it away after each build, and when the build is killed, as it takes
@@ -313,6 +323,111 @@ the holder of every command a recipe ran. So:
 
 The range of ids below is the package path's alone, and leaves with dpkg at
 the exit's stage B5 (M24.29).
+
+### The machine a recipe's build sees
+
+A recipe's build sees one machine, the same on every build machine, made by
+construction (roadmap M24.72; [decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md)
+as amended 2026-12-24: one build environment for atomos itself, the same on
+every host, with only the host's kernel used and no virtualisation). What a
+program could read of the machine it runs on, and what it reads instead
+(`atomos_engine::sandbox::hermetic`):
+
+| What | What a program sees | How |
+| --- | --- | --- |
+| The kernel's names | Linux, release `6.6.0`, version `#1 SMP PREEMPT_DYNAMIC Mon Oct 30 00:00:00 UTC 2023`, `x86_64`, host name `localhost`, domain `(none)` | `uname(2)` waits in the filter's listener, which writes the names into the caller's buffer and answers `0`; the host and domain names are the UTS namespace's own |
+| The kernel's calls | Linux 6.6's table and no later call -- not 454 to 462 (`futex_wake`, `futex_wait`, `futex_requeue`, `statmount`, `listmount`, the three `lsm_` calls, `mseal`) | the program actions' filter answers every number past the floor's table `ENOSYS` ([decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as amended 2026-12-26); the floor is Q-308's, the oldest kernel a build machine runs, and one constant (`atomos_syscall::seccomp::FLOOR`) gives the filter its calls and the build its release. A build machine whose kernel is older is refused by name before anything is laid. `uretprobe` (335) the filter never sees (below) |
+| The processors | one, of x86-64's third level | `sched_getaffinity(2)` answered by the listener; `/proc/cpuinfo` and `/proc/stat` files of the sandbox's own. Parallelism is the job server's, never a count of processors |
+| The memory | 32 GiB, half of it free, no swap | `sysinfo(2)` answered by the listener; `/proc/meminfo` a file of the sandbox's own |
+| procfs's other files | `version`, `cmdline`, `loadavg`, `uptime`, and the kernel's settings a build reads under `sys/` (the release, the boot's ID, `pid_max`, the limits of files and maps, inotify's) | files of the sandbox's own, bound read-only over the kernel's where the build machine has them |
+| The account | id 0, `root`, of a passwd(5) and group(5) of that one account, its home `/tmp/home`, empty | the account's files bound over the root's; the home made empty in the build's own `/tmp` before the first program |
+| The environment | the build's own variables with `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR` and the hash seeds `PYTHONHASHSEED`, `PERL_HASH_SEED`, `PERL_PERTURB_KEYS` 0 over them, and `PATH` `/tools/bin:/opt/llvm/bin:/usr/bin` where the build names none -- the executor's rule and its search path; in the order of their names' bytes; the mask 022 | the programs' process starts each program with them; a `PATH` a recipe names is data its key holds |
+| The places | `/source` (the sources, mode 0644 and time 0), `/build`, `/destination` and `/tmp` -- the plan executor's names (`atomos_recipe::plan`), one layout whichever way a recipe builds -- directories of one file system in memory, bound at each; `/dev/shm` the sandbox's own | the file system's size is the recipe's (`Recipe::space`, 8 GiB where it names none) and its number of files one for every 16 KiB of it, never the build machine's; a space the build machine's memory and swap cannot hold together is refused by name before anything is laid (Q-308) |
+| The limits | open files 1024, raisable to 524288, the pair systemd gives every service; a stack of 8 MiB, raisable without bound, the kernel's pair; beside the program actions' others | a build machine whose hard limit of either is lower refuses the build by name, never shows it a lower one |
+
+**The description.** What a build sees is read back by the sandbox itself,
+from inside, where the programs run, as a program would read it -- the
+kernel's answers, the machine's files, the environment over the build's and
+the default under it, the mounts (each by its place, type and options), the
+limits, the process's status (a field this kernel lacks said `absent`),
+the security modules' context of it and the one set for the program it
+starts next, the build's (`/proc/self/attr/current` and `attr/exec`,
+`AppArmor`'s `attr/apparmor/current` and `attr/apparmor/exec`), the
+kernel's settings it cannot fix (`kernel/randomize_va_space`,
+`vm/mmap_rnd_bits`, `vm/mmap_rnd_compat_bits`, `fs/protected_fifos`,
+`fs/protected_hardlinks`, `fs/protected_regular`, `fs/protected_symlinks`),
+the filter's instructions, the ids, the places' `statfs` and the devices --
+into one canonical record, whose SHA-256 is its digest
+(`Sandbox::describe`, `Sandbox::described`). A part that could not be read
+is said as its error, never left empty. It is never written by hand: a
+change of the sandbox that changes the view changes the digest, and one
+that does not, does not. Every build of a sandbox is held to its first
+description; a build that saw otherwise is refused, naming the first line
+that differs. A recipe's space is not in it -- it is the recipe's data, as
+its commands are. The digest is the environment's part of every key a
+recipe's result is kept under, which the plan executor adds.
+
+**What is not hidden** -- named, never pretended (the owner ruled out a
+virtual machine):
+
+- the processor's own answer to `CPUID`, so every recipe names its target
+  and native processor options stay refused;
+- the vDSO's clock, `getcpu` and `getrandom`, which no filter sees: a
+  thread's `getcpu`, and the processor `rseq` writes into its `cpu_id`,
+  are the build machine's -- processor 37 where the build sees one
+  processor --, and so are `Cpus_allowed` and `Cpus_allowed_list` of
+  `/proc/self/status`. A program that indexes an array it sized by the
+  processors it was told of, by the processor it runs on, reads past it;
+- `uretprobe` (335, Linux 6.11): a kernel that has it runs it before any
+  filter sees it, and called outside a uprobe it ends its caller by
+  `SIGILL` (measured on 6.12.122), where a kernel of 6.6 answers `ENOSYS`.
+  No program of a build calls it; a probe that did would see the build
+  machine's kernel;
+- a newer flag of a floor call, those in a structure (`clone3`'s,
+  `openat2`'s) and `statx`'s mask;
+- procfs's files beyond those bound, `mountinfo`'s sources and file
+  systems' options (a tmpfs's `uid=` is the builder's own ID outside) and
+  the outer side of the id maps, which the description leaves out;
+- the root's file system -- a read-only bind of the build machine's
+  directory, whose `statfs(2)`, and whose directories' order, are that
+  disk's;
+- the limits the sandbox does not set (pending signals, locked memory,
+  message queues, priorities), and a filter laid on atomos from outside (a
+  unit's `SystemCallFilter=`), which `Seccomp_filters` counts;
+- the times of `/source` and of the sources' inode changes, which are the
+  build's;
+- a kernel's behaviour beneath what a file says of it. Q-308's floor makes
+  a kernel of 6.6 to 6.12 look alike in its calls; whether each of the
+  four distributions' kernels shows the one description is proven by the
+  same recipe described on each (roadmap M24.72's waits).
+
+**In a container.** A sandbox inside another -- a CI runner's container,
+`podman`, a `toolbox` -- mounts a `proc` of its own for its PID namespace,
+which the kernel allows only where a `proc` it could have mounted is
+already fully visible in the mount namespace (`mnt_already_visible`,
+`fs/namespace.c`): a runtime that masks files of `/proc` with mounts over
+them (`/proc/kcore`, `/proc/sys`, as Docker's and `podman`'s defaults do)
+has none, and the mount is refused, `EPERM`. The sandbox then fails before
+any program runs, saying the `proc` could not be mounted -- never a build
+that sees the outer container's `/proc`. A container run with an unmasked
+`/proc` (`podman`'s `--security-opt unmask=ALL`, Docker's
+`systempaths=unconfined`), or a user namespace of the build's own on the
+host, builds.
+
+**The listener.** The listener writes as `/proc/<pid>/mem` does, past a
+read-only mapping's protection, where the kernel's `uname` would answer
+`EFAULT`; a buffer not mapped at all is let run, and the kernel answers
+`EFAULT` as anywhere. `sched_getaffinity` is answered alike for any
+process asked of. A filter that already has a listener -- a container
+runtime's that intercepts calls -- leaves the sandbox none (`EBUSY`), and a
+recipe's build there fails, saying so. Where the listener
+cannot write a caller's memory -- Yama's `ptrace_scope` 3, a security
+module that refuses the trace, or a program that made itself undumpable
+under AppArmor's profile, which grants no `sys_ptrace` -- the call is let
+run and the build fails, naming the call: the build machine's answer is
+never taken silently. The thread that answers runs in the programs'
+process under the programs' own filter, without the listener, and
+`no_new_privs` (`atomos_confinement::notify::Answering`).
 
 ## What a program inside can reach
 

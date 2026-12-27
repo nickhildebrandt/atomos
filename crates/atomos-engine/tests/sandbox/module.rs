@@ -47,9 +47,10 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
         root: &root,
         sources: &[],
         declared: &declared,
+        space: atomos_modulekit::facility::SPACE,
     };
     let recipe = |script: &str| asked.build(&built_by, &shell(script), &path_only());
-    let built = recipe("echo made > /out/made").expect("built");
+    let built = recipe("echo made > /destination/made").expect("built");
     assert_eq!(built.read("/made"), Some(&b"made\n"[..]));
     let Err(atomos_modulekit::sandbox::Refusal(said)) = recipe("exit 3") else {
         panic!("a recipe whose program failed was built");

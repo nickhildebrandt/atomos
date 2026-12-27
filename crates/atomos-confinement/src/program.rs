@@ -19,11 +19,15 @@
 //!    counted as it is mapped, while a reservation it may not touch is not
 //!    (`RLIMIT_DATA`, not `RLIMIT_AS`, which a runtime's reservations of
 //!    address space would exhaust) --, a file's size, the processes and
-//!    threads of each of its users, and no dump of its memory, which would
-//!    be a file in the tree. Each a bound, soft and hard alike. The time a
-//!    program action may take is its step's limit (decision 0051), and the
-//!    tree's space and inodes the bound of its upper layer (Q-308,
-//!    roadmap M15.11): neither is a limit of a process.
+//!    threads of each of its users, the descriptors it may hold, its
+//!    stack, and no dump of its memory, which would be a file in the tree.
+//!    Each a bound, soft and hard alike, the same on every build machine
+//!    but where the machine's own hard limit is lower; the descriptors and
+//!    the stack a pair each, soft and hard, held exactly or refused by name
+//!    where the machine's hard limit is lower (decision 0139 as amended
+//!    2026-12-26). The time a program action may take is its step's limit
+//!    (decision 0051), and the tree's space and inodes the bound of its
+//!    upper layer (Q-308, roadmap M15.11): neither is a limit of a process.
 //! 2. [`crate::layers::forbid_privileges`]: `no_new_privs` -- what a file's
 //!    set-user-ID bit or capabilities would give is never given (the
 //!    study's D-13a) -- and no dump.
@@ -41,9 +45,16 @@
 //!    `AF_UNIX`, `AF_INET`, `AF_INET6` and netlink's route protocol, which
 //!    it answers as a family (`EAFNOSUPPORT`) or a netlink protocol
 //!    (`EPROTONOSUPPORT`) the kernel does not have (SC-12): unmade, and
-//!    failed as a program falls back from, never a success. A call of another architecture or of x32's ABI ends
-//!    the process, as a helper's filter ends it: its numbers are not the
-//!    ones the filter reads.
+//!    failed as a program falls back from, never a success. Every number
+//!    the floor kernel has no call of -- Linux 6.6, Q-308's,
+//!    [`seccomp::FLOOR`] -- it answers the same way, before anything else
+//!    ([`past_the_floor`]), so that a program finds the same calls on every
+//!    build machine (roadmap M24.72). The calls a profile names as
+//!    answered it hands to a listener, which answers them in the kernel's
+//!    place (SC-12 as amended 2026-12-26): a recipe's build is given the
+//!    machine its sandbox describes. A call of another architecture or of
+//!    x32's ABI ends the process, as a helper's filter ends it: its numbers
+//!    are not the ones the filter reads.
 //!
 //! A program action's denied calls are the helpers' [`REFUSED`] but for
 //! what a program action is -- running a program -- and for the calls the
@@ -59,12 +70,13 @@
 //! run to make its accounts, go on without the kernel's audit where its
 //! socket fails so, and end where it fails as `ENOSYS`.
 
+use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use atomos_syscall::landlock::{AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::net::AddressFamily;
 use atomos_syscall::net::netlink;
-use atomos_syscall::process::Resource;
+use atomos_syscall::process::{Resource, Rlimit};
 use atomos_syscall::seccomp::{
     self, AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, X32_SYSTEM_CALL_BIT,
 };
@@ -149,8 +161,10 @@ const SOCKET: u32 = 41;
 /// `socketpair`'s number on x86-64.
 const SOCKETPAIR: u32 = 53;
 
-/// The bounds of a program action's resources, each its soft and hard
-/// limit, and none above 2^63 - 1.
+/// The bounds of a program action's resources: the first three bounds, each
+/// its soft and hard limit, none above 2^63 - 1, lowered to a machine's
+/// where that is lower; the last two pairs a program sees exactly, whatever
+/// the machine's own, or the action is refused ([`limit_resources`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Limits {
     /// The bytes of each process's data: its memory.
@@ -162,6 +176,12 @@ pub struct Limits {
     /// in the sandbox's user namespace; a `fork` past them fails with
     /// `EAGAIN`.
     pub processes: u64,
+    /// The descriptors each process may hold open (`RLIMIT_NOFILE`), soft
+    /// and hard: what a build sees whatever the machine's soft limit is,
+    /// which is 1024 on a build VM and 524288 on a workstation.
+    pub descriptors: Rlimit,
+    /// The bytes of each process's stack (`RLIMIT_STACK`), soft and hard.
+    pub stack: Rlimit,
 }
 
 /// What a program action is confined by.
@@ -172,6 +192,12 @@ pub struct Profile<'a> {
     /// The places beneath which it may make, write and remove: the tree's
     /// root, for a program action that writes the whole tree.
     pub writable: &'a [&'a Path],
+    /// The calls its filter hands to a listener rather than to the kernel,
+    /// which [`confine`] gives back: what a listener answers in the action's
+    /// place -- the build sandbox's `uname`, the description's machine
+    /// rather than the build machine's. None for an action whose every call
+    /// is the kernel's.
+    pub answered: &'a [SystemCall],
 }
 
 /// The rights of reading: a file read, a directory listed, a program run.
@@ -209,17 +235,34 @@ const DOMAIN: Domain = Domain {
     needed: (3, "6.2"),
 };
 
-/// The first layer: `limits`, soft and hard alike, and a dump's limit
-/// nought. A bound only ever lowers: where this process's hard limit is
-/// below it already -- a small machine's `RLIMIT_NPROC`, which the kernel
-/// derives from its memory, or one its administrator set -- that limit
-/// holds, as raising it needs a capability no program action has.
+/// The first layer: `limits`' bounds, soft and hard alike, its pairs as
+/// they are, and a dump's limit nought. A bound only ever lowers: where
+/// this process's hard limit is below it already -- a small machine's
+/// `RLIMIT_NPROC`, which the kernel derives from its memory, or one its
+/// administrator set -- that limit holds, as raising it needs a capability
+/// no program action has. A pair is what a build sees, and the same on
+/// every machine: where this process's hard limit is below the pair's, the
+/// action is refused by name, never shown a lower one.
 ///
 /// # Errors
 ///
 /// [`Error::Beyond`] for a limit above 2^63 - 1, before any is set;
+/// [`Error::Below`] for a pair above this process's hard limit;
 /// [`Error::Limit`] naming the limit the kernel refused.
 pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
+    let pairs = [
+        (Resource::Nofile, "RLIMIT_NOFILE", limits.descriptors),
+        (Resource::Stack, "RLIMIT_STACK", limits.stack),
+    ];
+    for &(resource, word, pair) in &pairs {
+        let machine = atomos_syscall::process::getrlimit(resource)
+            .map_err(|source| Error::Limit {
+                resource: word,
+                source,
+            })?
+            .maximum;
+        held(word, machine, pair)?;
+    }
     layers::set_limits(&[
         (
             Resource::Data,
@@ -237,7 +280,40 @@ pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
             lowered(Resource::Processes, limits.processes),
         ),
         (Resource::Core, "RLIMIT_CORE", 0),
-    ])
+    ])?;
+    for (resource, word, pair) in pairs {
+        atomos_syscall::process::setrlimit(resource, pair).map_err(|source| Error::Limit {
+            resource: word,
+            source,
+        })?;
+    }
+    Ok(())
+}
+
+/// Whether the pair `limit` of the limit `resource` names can be held
+/// where the machine's hard limit is `machine` -- `None` for none, as for
+/// the pair: a hard limit at least the pair's, as raising one needs a
+/// capability no program action has, and a lower one would show a build
+/// another machine than every other build machine shows it.
+///
+/// # Errors
+///
+/// [`Error::Below`], naming the limit, the machine's and the pair's.
+fn held(resource: &'static str, machine: Option<u64>, limit: Rlimit) -> Result<(), Error> {
+    let below = match (machine, limit.maximum) {
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some(machine), Some(needed)) => machine < needed,
+    };
+    if below {
+        Err(Error::Below {
+            resource,
+            machine,
+            needed: limit.maximum,
+        })
+    } else {
+        Ok(())
+    }
 }
 
 /// `bound`, or this process's hard limit of `resource` where that is
@@ -267,17 +343,52 @@ pub fn restrict_access(writable: &[&Path]) -> Result<(), Error> {
     layers::enter_domain(&DOMAIN, &rules)
 }
 
-/// The fourth layer: the filter of [`filter`]. Needs `no_new_privs`.
+/// The fourth layer: the filter of [`filter`], and its listener where it
+/// hands `answered` to one. Needs `no_new_privs`.
 ///
 /// # Errors
 ///
 /// [`Error::Filter`], with what the kernel answered.
-pub fn deny_system_calls() -> Result<(), Error> {
-    seccomp::seccomp_set_mode_filter(&filter()).map_err(Error::Filter)
+pub fn deny_system_calls(answered: &[SystemCall]) -> Result<Option<OwnedFd>, Error> {
+    let program = filter(answered);
+    if answered.is_empty() {
+        return seccomp::seccomp_set_mode_filter(&program)
+            .map(|()| None)
+            .map_err(Error::Filter);
+    }
+    seccomp::seccomp_set_mode_filter_listener(&program)
+        .map(Some)
+        .map_err(Error::Filter)
+}
+
+/// The calls of x86-64 the floor kernel does not have, as ranges of their
+/// numbers, each from its first to the first past it: every number below
+/// x32's bit that is no call the floor kernel, Linux 6.6 ([`seccomp::FLOOR`],
+/// Q-308), has ([`SystemCall::of_the_floor`]) -- the gaps its numbering
+/// left, which a later release fills as Linux 6.11 filled 335 with
+/// `uretprobe`, and every number past its last call, 453. A call a later
+/// kernel added answers in a program action as it does on the floor:
+/// unmade, `ENOSYS`, so that a configuration's probe of it finds the same
+/// on every build machine (roadmap M24.72).
+#[must_use]
+pub fn past_the_floor() -> Vec<(u32, u32)> {
+    let mut ranges = Vec::new();
+    let mut next = 0;
+    for call in SystemCall::all().filter(|call| call.of_the_floor()) {
+        if call.number() > next {
+            ranges.push((next, call.number()));
+        }
+        next = call.number() + 1;
+    }
+    ranges.push((next, X32_SYSTEM_CALL_BIT));
+    ranges
 }
 
 /// The filter of a program action: a call of another architecture or of
-/// x32's ABI ends the process; `socket` and `socketpair` of `AF_UNIX`,
+/// x32's ABI ends the process; a number past the floor kernel's calls
+/// ([`past_the_floor`]) is answered as a call the kernel does not have;
+/// each of `answered` waits for the filter's listener; `socket` and
+/// `socketpair` of `AF_UNIX`,
 /// `AF_INET`, `AF_INET6` or netlink's route protocol run, one of any other
 /// family is answered `EAFNOSUPPORT` and one of netlink's other protocols
 /// `EPROTONOSUPPORT` -- `socketpair` makes its sockets as `socket` does,
@@ -285,7 +396,7 @@ pub fn deny_system_calls() -> Result<(), Error> {
 /// names is answered as a call the kernel does not have; and every other
 /// call runs.
 #[must_use]
-pub fn filter() -> Vec<Instruction> {
+pub fn filter(answered: &[SystemCall]) -> Vec<Instruction> {
     let family = |family: AddressFamily| u32::from(family.raw());
     let mut program = vec![
         Instruction::load_architecture(),
@@ -294,6 +405,19 @@ pub fn filter() -> Vec<Instruction> {
         Instruction::load_system_call(),
         Instruction::jump_if_at_least(X32_SYSTEM_CALL_BIT, 0, 1),
         Instruction::give(Action::KillProcess),
+    ];
+    // Each range past the floor: from its first number, and below the first
+    // past it, unmade.
+    for (first, past) in past_the_floor() {
+        program.push(Instruction::jump_if_at_least(first, 0, 2));
+        program.push(Instruction::jump_if_at_least(past, 1, 0));
+        program.push(Instruction::give(Action::Unsupported));
+    }
+    for call in answered {
+        program.push(Instruction::jump_if_equal(call.number(), 0, 1));
+        program.push(Instruction::give(Action::Notify));
+    }
+    program.extend([
         // `socket` and `socketpair`, by the family and, for netlink, the
         // protocol: past the block, ten instructions on from the second
         // test, for every other call.
@@ -309,7 +433,7 @@ pub fn filter() -> Vec<Instruction> {
         Instruction::give(Action::ProtocolUnsupported),
         Instruction::give(Action::FamilyUnsupported),
         Instruction::give(Action::Allow),
-    ];
+    ]);
     for (call, _) in denied() {
         program.push(Instruction::jump_if_equal(call.number(), 0, 1));
         program.push(Instruction::give(Action::Unsupported));
@@ -326,11 +450,11 @@ pub fn filter() -> Vec<Instruction> {
 /// # Errors
 ///
 /// The first layer's [`Error`].
-pub fn confine(profile: &Profile<'_>) -> Result<(), Error> {
+pub fn confine(profile: &Profile<'_>) -> Result<Option<OwnedFd>, Error> {
     limit_resources(&profile.limits)?;
     layers::forbid_privileges()?;
     restrict_access(profile.writable)?;
-    deny_system_calls()
+    deny_system_calls(profile.answered)
 }
 
 #[cfg(test)]
@@ -340,7 +464,9 @@ mod tests {
     use atomos_syscall::process::Resource;
     use atomos_syscall::seccomp::{Action, Instruction, SystemCall};
 
-    use super::{LEFT_TO_THE_KERNEL, SOCKET, SOCKETPAIR, denied, filter, lowered};
+    use super::{
+        LEFT_TO_THE_KERNEL, SOCKET, SOCKETPAIR, denied, filter, held, lowered, past_the_floor,
+    };
     use crate::system_calls::REFUSED;
 
     /// Verifies: REQ-PERM-189. Technique: partition of the helpers' refused calls into the
@@ -383,7 +509,7 @@ mod tests {
     /// denied call answered `Unsupported` by its own instruction.
     #[test]
     fn the_filter_answers_a_denied_call_unsupported_and_lets_every_other_run() {
-        let program = filter();
+        let program = filter(&[]);
         // No call waits for a listener: nothing answers one.
         assert!(!program.contains(&Instruction::give(Action::Notify)));
         assert_eq!(program.last(), Some(&Instruction::give(Action::Allow)));
@@ -419,5 +545,176 @@ mod tests {
             hard.unwrap_or(u64::MAX)
         );
         assert_eq!(lowered(Resource::Processes, 1), 1);
+    }
+
+    /// Verifies: REQ-BUILD-720. Technique: equivalence classes of x86-64's
+    /// numbers below x32's bit -- a call of the floor's table, a gap in its
+    /// numbering, a number past its last. Oracle: Linux 6.6's
+    /// `syscall_64.tbl` (Q-308): calls 0 to 334 and 424 to 453, nothing else.
+    #[test]
+    fn past_the_floor_is_every_number_the_floor_s_table_has_no_call_of() {
+        assert_eq!(
+            past_the_floor(),
+            [
+                (335, 424),
+                (454, atomos_syscall::seccomp::X32_SYSTEM_CALL_BIT)
+            ]
+        );
+        assert_eq!(atomos_syscall::seccomp::FLOOR, (6, 6));
+    }
+
+    /// What the filter `program` answers a call `number` of `architecture`
+    /// with no argument: classic BPF run as the kernel runs it over
+    /// `struct seccomp_data` (its number at 0, its architecture at 4, its
+    /// arguments from 16), for the instructions the program is made of.
+    fn answered_by(program: &[Instruction], number: u32, architecture: u32) -> u32 {
+        let code = |instruction: Instruction| instruction.parts().0;
+        let load = code(Instruction::load_system_call());
+        let equal = code(Instruction::jump_if_equal(0, 0, 0));
+        let at_least = code(Instruction::jump_if_at_least(0, 0, 0));
+        let give = code(Instruction::give(Action::Allow));
+        let mut accumulator = 0;
+        let mut at = 0;
+        loop {
+            let (operation, if_true, if_false, constant) =
+                program.get(at).expect("a filter ends in a return").parts();
+            at += 1;
+            let jump = |taken: bool| usize::from(if taken { if_true } else { if_false });
+            if operation == load {
+                accumulator = match constant {
+                    0 => number,
+                    4 => architecture,
+                    _ => 0,
+                };
+            } else if operation == equal {
+                at += jump(accumulator == constant);
+            } else if operation == at_least {
+                at += jump(accumulator >= constant);
+            } else if operation == give {
+                return constant;
+            } else {
+                panic!("an instruction this test does not run: {operation:#x}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-BUILD-720, REQ-BUILD-721. Technique: boundary -- the
+    /// first and last number of each range past the floor and the numbers
+    /// either side of it, x32's bit, another architecture, and an answered
+    /// call. Oracle: classic BPF's semantics run over the filter
+    /// ([`answered_by`]) against Linux 6.6's table: a number it has no
+    /// call of is `Unsupported` whatever the kernel running it has.
+    #[test]
+    fn the_filter_answers_each_number_as_the_floor_s_table_says() {
+        let uname: SystemCall = "uname".parse().expect("a call");
+        let program = filter(&[uname]);
+        let action = |action: Action| Instruction::give(action).parts().3;
+        let x86_64 = atomos_syscall::seccomp::AUDIT_ARCH_X86_64;
+        let unsupported = action(Action::Unsupported);
+        let allowed = action(Action::Allow);
+        for (number, wanted) in [
+            (0, allowed),
+            (334, allowed),
+            (335, unsupported),
+            (423, unsupported),
+            (424, allowed),
+            (453, allowed),
+            (454, unsupported),
+            (462, unsupported),
+            (463, unsupported),
+            (0x3fff_ffff, unsupported),
+            (super::X32_SYSTEM_CALL_BIT, action(Action::KillProcess)),
+            (uname.number(), action(Action::Notify)),
+        ] {
+            assert_eq!(answered_by(&program, number, x86_64), wanted, "{number}");
+        }
+        assert_eq!(
+            answered_by(&program, 0, 0x4000_0003),
+            action(Action::KillProcess)
+        );
+        assert_eq!(answered_by(&filter(&[]), uname.number(), x86_64), allowed);
+    }
+
+    /// Verifies: REQ-BUILD-720, REQ-BUILD-721. Technique: partition of the
+    /// filter's instructions. Oracle: classic BPF's jumps over the program
+    /// -- each range past the floor answered `Unsupported` between its
+    /// bounds, each answered call handed to the listener by its own
+    /// instruction, and both before any call of the floor is let run.
+    #[test]
+    fn a_number_past_the_floor_is_unsupported_and_an_answered_call_notified() {
+        let uname: SystemCall = "uname".parse().expect("known");
+        let program = filter(&[uname]);
+        for (first, past) in past_the_floor() {
+            let at = program
+                .iter()
+                .position(|instruction| *instruction == Instruction::jump_if_at_least(first, 0, 2))
+                .unwrap_or_else(|| panic!("{first} is tested"));
+            assert_eq!(program[at + 1], Instruction::jump_if_at_least(past, 1, 0));
+            assert_eq!(program[at + 2], Instruction::give(Action::Unsupported));
+        }
+        let at = program
+            .iter()
+            .position(|instruction| {
+                *instruction == Instruction::jump_if_equal(uname.number(), 0, 1)
+            })
+            .expect("uname is tested");
+        assert_eq!(program[at + 1], Instruction::give(Action::Notify));
+        let first_allowed = program
+            .iter()
+            .position(|instruction| *instruction == Instruction::give(Action::Allow))
+            .expect("a call runs");
+        assert!(at < first_allowed);
+        assert_eq!(
+            program
+                .iter()
+                .filter(|instruction| **instruction == Instruction::give(Action::Notify))
+                .count(),
+            1
+        );
+    }
+
+    /// Verifies: REQ-BUILD-723. Technique: boundary -- a machine's hard
+    /// limit below, at and above a pair's, and none on either side. Oracle:
+    /// setrlimit(2), which refuses a hard limit raised without
+    /// `CAP_SYS_RESOURCE`: a pair is held where the machine's is at least
+    /// its own, and refused by name, never lowered, where it is not.
+    #[test]
+    fn a_pair_above_the_machine_s_hard_limit_is_refused_never_lowered() {
+        use atomos_syscall::process::Rlimit;
+
+        use crate::layers::Error;
+
+        let pair = |hard: Option<u64>| Rlimit {
+            current: Some(1024),
+            maximum: hard,
+        };
+        let open = pair(Some(1 << 19));
+        assert!(held("RLIMIT_NOFILE", Some(1 << 19), open).is_ok());
+        assert!(held("RLIMIT_NOFILE", Some(1 << 20), open).is_ok());
+        assert!(held("RLIMIT_NOFILE", None, open).is_ok());
+        assert!(held("RLIMIT_STACK", None, pair(None)).is_ok());
+        let refused = held("RLIMIT_NOFILE", Some(4096), open).expect_err("below");
+        assert!(matches!(
+            refused,
+            Error::Below {
+                resource: "RLIMIT_NOFILE",
+                machine: Some(4096),
+                needed: Some(524_288),
+            }
+        ));
+        assert_eq!(
+            atomos_error::said(&refused),
+            "this machine's hard limit of RLIMIT_NOFILE is 4096, below the 524288 every build has: \
+             start the build with that hard limit or more (systemd's `LimitNOFILE=` and \
+             `LimitSTACK=`, a shell's `ulimit -H`), for a build is never shown a lower one"
+        );
+        assert!(matches!(
+            held("RLIMIT_STACK", Some(8 << 20), pair(None)),
+            Err(Error::Below {
+                machine: Some(8_388_608),
+                needed: None,
+                ..
+            })
+        ));
     }
 }

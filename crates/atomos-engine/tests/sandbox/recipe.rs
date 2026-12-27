@@ -32,11 +32,11 @@ pub(super) fn a_recipe_under_no_new_privs(work: &Path) {
                 let built = recipe_built(
                     work,
                     "set -e
-                     cat /build/source.txt > /out/copied
-                     cat /proc/self/uid_map > /out/uid_map
-                     cat /proc/self/gid_map > /out/gid_map
-                     cat /proc/self/setgroups > /out/setgroups
-                     busybox id -u > /out/uid
+                     cat /source/source.txt > /destination/copied
+                     cat /proc/self/uid_map > /destination/uid_map
+                     cat /proc/self/gid_map > /destination/gid_map
+                     cat /proc/self/setgroups > /destination/setgroups
+                     busybox id -u > /destination/uid
                      mkdir /build/shut; echo x > /build/shut/file; chmod 0 /build/shut",
                     &BTreeMap::new(),
                 );
@@ -86,19 +86,19 @@ pub(super) fn a_recipe_gives_nothing_away(work: &Path) {
     let built = recipe_built(
         work,
         "set -e
-         echo x > /out/kept
-         chown 0:0 /out/kept",
+         echo x > /destination/kept
+         chown 0:0 /destination/kept",
         &BTreeMap::new(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(built.entry("/kept").expect("kept").owner, Owner::ROOT);
     for given in [
-        "chown 1 /out/f",
-        "chgrp 42 /out/f",
-        "chown 65534:65534 /out/f",
+        "chown 1 /destination/f",
+        "chgrp 42 /destination/f",
+        "chown 65534:65534 /destination/f",
     ] {
-        let error =
-            built_in_a_fresh(work, &format!("set -e\necho x > /out/f\n{given}")).expect_err(given);
+        let error = built_in_a_fresh(work, &format!("set -e\necho x > /destination/f\n{given}"))
+            .expect_err(given);
         let said = atomos_error::said(&error);
         assert!(
             matches!(error, sandbox::Error::Refused { .. }) && said.contains("Invalid argument"),
@@ -123,11 +123,11 @@ pub(super) fn a_recipe_s_root_is_read_only(work: &Path) {
     let built = recipe_built(
         work,
         "for place in /usr/new /etc/hostname /new; do
-           (echo x > $place) 2>>/out/refused || echo \"$place: refused\" >> /out/refused
+           (echo x > $place) 2>>/destination/refused || echo \"$place: refused\" >> /destination/refused
          done
-         echo x > /build/made && echo x > /tmp/made && echo x > /out/made
-         for point in / /build /out /tmp; do
-           awk -v p=\"$point\" '$5 == p { print $6; exit }' /proc/self/mountinfo > /out/options-$(echo $point | tr / _)
+         echo x > /build/made && echo x > /tmp/made && echo x > /destination/made
+         for point in / /source /build /destination /tmp; do
+           awk -v p=\"$point\" '$5 == p { print $6; exit }' /proc/self/mountinfo > /destination/options-$(echo $point | tr / _)
          done",
         &BTreeMap::new(),
     )
@@ -141,8 +141,9 @@ pub(super) fn a_recipe_s_root_is_read_only(work: &Path) {
     assert_eq!(text("/made"), "x\n");
     for (point, writable) in [
         ("_", false),
+        ("_source", true),
         ("_build", true),
-        ("_out", true),
+        ("_destination", true),
         ("_tmp", true),
     ] {
         let options = text(&format!("/options-{point}"));
@@ -160,7 +161,7 @@ pub(super) fn a_recipe_s_root_is_read_only(work: &Path) {
 /// What comes back of a recipe is its output directory and nothing else
 /// (requirement M24.6, one output directory; technique: one
 /// of each kind of thing a program
-/// leaves; oracle: the paths the program wrote under `/out`): a file, a
+/// leaves; oracle: the paths the program wrote under `/destination`): a file, a
 /// directory, a link and a second name, every one root's; what it wrote in
 /// the build directory and `/tmp` is gone, and so is everything the build
 /// laid out, from the sandbox's directory.
@@ -171,6 +172,7 @@ pub(super) fn only_the_output_comes_back(work: &Path) {
         root: &root,
         sources: &[],
         declared: &BTreeMap::new(),
+        space: atomos_modulekit::facility::SPACE,
     };
     let built = sandbox
         .build(
@@ -178,11 +180,11 @@ pub(super) fn only_the_output_comes_back(work: &Path) {
             &shell(
                 "set -e
          echo scratch > /build/scratch; echo scratch > /tmp/scratch
-         mkdir -p /out/usr/bin
-         echo program > /out/usr/bin/tool
-         chmod 755 /out/usr/bin/tool
-         ln /out/usr/bin/tool /out/usr/bin/other
-         ln -s tool /out/usr/bin/link",
+         mkdir -p /destination/usr/bin
+         echo program > /destination/usr/bin/tool
+         chmod 755 /destination/usr/bin/tool
+         ln /destination/usr/bin/tool /destination/usr/bin/other
+         ln -s tool /destination/usr/bin/link",
             ),
             &path_only(),
         )
@@ -237,9 +239,9 @@ pub(super) fn only_the_output_comes_back(work: &Path) {
 /// declaration of a path the programs did not make, refuses the build.
 pub(super) fn owners_and_modes_are_declared(work: &Path) {
     let script = "set -e
-                  mkdir -p /out/usr/bin /out/var/mail
-                  echo program > /out/usr/bin/tool
-                  chmod 4755 /out/usr/bin/tool";
+                  mkdir -p /destination/usr/bin /destination/var/mail
+                  echo program > /destination/usr/bin/tool
+                  chmod 4755 /destination/usr/bin/tool";
     let declared = BTreeMap::from([
         (
             "/usr/bin/tool".to_owned(),
@@ -323,18 +325,19 @@ pub(super) fn closed_to_its_owner(work: &Path) {
         root: &root,
         sources: &[],
         declared: &declared,
+        space: atomos_modulekit::facility::SPACE,
     };
     let in_it = |script: &str| sandbox.build(&recipe, &shell(script), &variables);
     let built = in_it(
         "set -e
-         mkdir /out/closed /build/shut
-         echo inside > /out/closed/file; echo inside > /build/shut/file
-         chmod 0 /out/closed /build/shut",
+         mkdir /destination/closed /build/shut
+         echo inside > /destination/closed/file; echo inside > /build/shut/file
+         chmod 0 /destination/closed /build/shut",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(built.entry("/closed").expect("there").mode, 0);
     assert_eq!(built.read("/closed/file"), Some(&b"inside\n"[..]));
-    let again = in_it("set -e\ntest ! -e /build/shut\necho again > /out/again")
+    let again = in_it("set -e\ntest ! -e /build/shut\necho again > /destination/again")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let paths: Vec<&str> = again.entries().keys().map(String::as_str).collect();
     assert_eq!(paths, ["again"], "nothing of the build before");
@@ -373,6 +376,7 @@ pub(super) fn a_recipe_refuses_what_it_cannot_lay_or_carry(work: &Path) {
             root,
             sources,
             declared: &BTreeMap::new(),
+            space: atomos_modulekit::facility::SPACE,
         };
         let refused = sandbox
             .build(&recipe, &shell("true"), &path_only())
@@ -391,7 +395,7 @@ pub(super) fn a_recipe_refuses_what_it_cannot_lay_or_carry(work: &Path) {
         );
     }
     drop(sandbox);
-    let piped = built_in_a_fresh(work, "mkfifo /out/a-pipe").expect_err("a pipe");
+    let piped = built_in_a_fresh(work, "mkfifo /destination/a-pipe").expect_err("a pipe");
     let said = atomos_error::said(&piped);
     assert!(
         said.contains("ran, and the sandbox failed afterwards")
@@ -402,7 +406,7 @@ pub(super) fn a_recipe_refuses_what_it_cannot_lay_or_carry(work: &Path) {
 
 /// The output directory is read back as it is and leads nowhere: a link in
 /// it, to an absolute path or to a directory, is kept verbatim and never
-/// followed, and a second name across the boundary of `/out` cannot be made
+/// followed, and a second name across the boundary of `/destination` cannot be made
 /// (requirement M24.6, one output directory; technique: error guessing --
 /// the three ways out of a directory; oracle: `link(2)`'s `EXDEV` between
 /// two mounts, and the links' own text).
@@ -410,9 +414,9 @@ pub(super) fn the_output_leads_nowhere(work: &Path) {
     let built = recipe_built(
         work,
         "set -e
-         ln -s /etc/passwd /out/absolute
-         ln -s /build /out/sources
-         (ln /build/source.txt /out/source) 2>/out/refused || echo refused >> /out/refused",
+         ln -s /etc/passwd /destination/absolute
+         ln -s /source /destination/sources
+         (ln /source/source.txt /destination/source) 2>/destination/refused || echo refused >> /destination/refused",
         &BTreeMap::new(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -428,7 +432,7 @@ pub(super) fn the_output_leads_nowhere(work: &Path) {
     );
     assert_eq!(
         built.entry("/sources").expect("there").content,
-        Content::Symlink("/build".to_owned())
+        Content::Symlink("/source".to_owned())
     );
     let refused = String::from_utf8_lossy(built.read("/refused").expect("said")).into_owned();
     assert!(
@@ -494,8 +498,13 @@ pub(super) fn left_behind_under_no_new_privs(work: &Path) {
                     root: &root,
                     sources: &[],
                     declared: &BTreeMap::new(),
+                    space: atomos_modulekit::facility::SPACE,
                 };
-                let built = sandbox.build(&recipe, &shell("echo built > /out/built"), &path_only());
+                let built = sandbox.build(
+                    &recipe,
+                    &shell("echo built > /destination/built"),
+                    &path_only(),
+                );
                 let asked: &dyn atomos_modulekit::sandbox::Sandbox = &sandbox;
                 (asked.left_behind(), built)
             })

@@ -84,8 +84,10 @@
 //! start under load is waited for, and one that ends first is heard of.
 
 mod action;
+mod description;
 mod error;
 mod handoff;
+mod hermetic;
 mod kept;
 mod own;
 mod recipe;
@@ -115,6 +117,7 @@ use self::security_modules::{
 };
 use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 
+pub use description::Description;
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, fold, stage, sync};
 pub use subordinate::Unready;
@@ -220,6 +223,14 @@ const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 /// and would make the directories of this path in the image (see [`runner`]).
 const PROFILE: &str = "LLVM_PROFILE_FILE";
 
+/// What the profile runtime of a build instrumented for coverage sets in
+/// its own process as it starts, so that a process of the same binary it
+/// starts sets up its record once (compiler-rt's `InstrProfilingFile.c`):
+/// in the sandbox's runner, which is this binary, never a variable of the
+/// build's, and never one its programs see -- they see the fixed list over
+/// what the build gives, and nothing of how the sandbox was built.
+const PROFILE_RUNTIME: &str = "__LLVM_PROFILE_RT_INIT_ONCE";
+
 #[cfg(coverage)]
 mod coverage;
 
@@ -270,6 +281,10 @@ pub struct Sandbox {
     /// step's group, where it has one, before it is told to go on
     /// ([`crate::accounting`]); none for a sandbox nothing measures.
     accounting: Option<std::sync::Arc<crate::accounting::Accounting>>,
+    /// What a recipe's build saw in this sandbox, as its first build
+    /// described it: every later build sees the same, or is refused
+    /// (roadmap M24.72).
+    described: std::sync::Mutex<Option<Description>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -674,6 +689,7 @@ impl Sandbox {
             left: Vec::new(),
             left_running: std::sync::Mutex::default(),
             accounting: None,
+            described: std::sync::Mutex::default(),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
@@ -1122,13 +1138,20 @@ impl Sandbox {
     /// [`Error`], saying whether it was setting the sandbox up, a program
     /// inside, the tree on the way in or out, or a declaration that cannot
     /// hold ([`Error::Unmade`], [`Error::DeclaredLink`],
-    /// [`Error::DeclaredSetId`]).
+    /// [`Error::DeclaredSetId`]); before anything is laid, a build machine
+    /// below the floor ([`Error::BelowTheFloor`]), a space beyond its
+    /// memory and swap ([`Error::Space`]) or below a mebibyte
+    /// ([`Error::NoSpace`]).
     pub fn build(
         &self,
         recipe: &atomos_modulekit::facility::Recipe<'_>,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, Error> {
+        // A build machine a build would see otherwise than every other is
+        // refused before anything is laid (roadmap M24.72, Q-308).
+        hermetic::kernel_at_the_floor()?;
+        hermetic::space_at_hand(recipe.space)?;
         // Warded before anything is laid, so that a build killed from here
         // on leaves nothing behind -- under `no_new_privs` too, where the
         // warden has the builder's own id, all a recipe's tree holds.
@@ -1158,6 +1181,7 @@ impl Sandbox {
         let removed = self.take_away(&place);
         let (gone, left) = read?;
         removed?;
+        self.note_the_description()?;
         let mut output = Rootfs::new();
         output
             .undergo(&gone, recipe::declared(left, recipe.declared)?)
@@ -1998,6 +2022,14 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
     } else {
         None
     };
+    // And, for a recipe, where it describes what a build sees (roadmap
+    // M24.72).
+    let recipe = handed.shape == Shape::Recipe;
+    let description = if recipe {
+        Some(std::fs::File::create(work.join(hermetic::DESCRIPTION)).map_err(at)?)
+    } else {
+        None
+    };
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
     // a person's keys from.
@@ -2022,8 +2054,17 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         "",
     )
     .or_unavailable("/proc could not be mounted in the tree")?;
+    // A recipe's build sees the machine of the sandbox's own, never the
+    // build machine (roadmap M24.72).
+    if recipe {
+        hermetic::the_machine_laid(work, &merged)?;
+    }
     become_the_root(&merged)?;
-    name_the_machine()?;
+    if recipe {
+        hermetic::name_the_machine()?;
+    } else {
+        name_the_machine()?;
+    }
     // Standing in the sandbox's own `/dev` rather than in the tree: whatever
     // this process writes where it stands as it ends -- an instrumented
     // build's record of what ran -- is not the image's. The programs start in
@@ -2046,13 +2087,58 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
     // Last, the confinement of a program action, which every program
-    // this process starts inherits.
-    action::confine()?;
-    run_in_order(
+    // this process starts inherits; for a recipe, with the calls the
+    // sandbox answers for the machine its build sees, and what answers them.
+    let answered = if recipe {
+        hermetic::answered()
+    } else {
+        Vec::new()
+    };
+    // What answers them is started first, under the programs' filter of
+    // its own and not the one with the listener, so that none of its own
+    // calls waits for it.
+    let answering = if recipe {
+        Some(
+            atomos_confinement::notify::Answering::ready(
+                hermetic::answer,
+                atomos_confinement::program::filter(&[]),
+            )
+            .or_unavailable("the sandbox could not start what answers for the machine")?,
+        )
+    } else {
+        None
+    };
+    match (action::confine(&answered)?, answering.as_ref()) {
+        (Some(listener), Some(answering)) => answering
+            .listen(listener)
+            .or_unavailable("the sandbox could not hand over what answers for the machine")?,
+        (None, None) => {}
+        _ => {
+            return Err(Error::Unavailable {
+                why: "the filter's listener and what answers for the machine do not match"
+                    .to_owned(),
+            });
+        }
+    }
+    // The environment every program is given over what the build gives it
+    // (roadmap M15.93, the study's D-22; for a recipe, M24.72).
+    let fixed = if recipe {
+        hermetic::environment(|name| std::env::var_os(name).is_some())
+    } else {
+        action::fixed()
+    };
+    if let Some(file) = description {
+        hermetic::described(file, &answered)?;
+    }
+    let ran = run_in_order(
         commands,
         (&mut status_file, &mut left_file),
-        answer.as_ref(),
-    )
+        (answer.as_ref(), &fixed),
+    );
+    if let Some(why) = answering.and_then(|answering| answering.failure()) {
+        return Err(Error::Unavailable { why });
+    }
+    ran
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -2136,7 +2222,10 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
 fn run_in_order(
     commands: &[Vec<String>],
     (status_file, left_file): (&mut std::fs::File, &mut std::fs::File),
-    answer: Option<&std::fs::File>,
+    (answer, fixed): (
+        Option<&std::fs::File>,
+        &[(std::ffi::OsString, std::ffi::OsString)],
+    ),
 ) -> Result<(), Error> {
     // Where what went wrong on the way to a program happened.
     let io = |path: &'static str| {
@@ -2161,12 +2250,13 @@ fn run_in_order(
             program: Path::new(&command[0]),
             name: command[0].clone().into(),
             arguments: command[1..].iter().map(Into::into).collect(),
-            // An instrumented build's record is this process's, not theirs;
-            // and the environment every program action has, over whatever
-            // its grant says (roadmap M15.93, the study's D-22).
+            // An instrumented build's record and its runtime's mark are this
+            // process's, not theirs; and the environment every program action
+            // has, over whatever its grant says (roadmap M15.93, the study's
+            // D-22).
             environment: Environment::This {
-                without: vec![PROFILE],
-                with: action::fixed(),
+                without: vec![PROFILE, PROFILE_RUNTIME],
+                with: fixed.to_vec(),
             },
             directory: Directory::At(Path::new("/")),
             group: Group::TheStarters,

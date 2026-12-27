@@ -109,7 +109,7 @@ use atomos_ingress::xdp::{Attachment, Protection};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::facility::{
-    BUILD_DIRECTORY, Facility, Made, OUTPUT_DIRECTORY, Package, Recipe, Source,
+    DESTINATION_DIRECTORY, Facility, Made, Package, Recipe, SOURCE_DIRECTORY, Source,
 };
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
@@ -722,6 +722,7 @@ fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<R
         root: &environment,
         sources: &sources,
         declared: &BTreeMap::new(),
+        space: atomos_modulekit::facility::SPACE,
     };
     let output = facility
         .build(&recipe, &commands(), &variables())
@@ -743,9 +744,9 @@ fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<R
 /// is, into the output directory.
 #[must_use]
 pub fn commands() -> Vec<Vec<String>> {
-    let object = format!("{OUTPUT_DIRECTORY}/{COMPILED}");
+    let object = format!("{DESTINATION_DIRECTORY}/{COMPILED}");
     vec![
-        ["env", "-C", BUILD_DIRECTORY, COMPILER.path]
+        ["env", "-C", SOURCE_DIRECTORY, COMPILER.path]
             .iter()
             .chain(COMPILER_ARGUMENTS)
             .chain(&[SOURCE, "-o", object.as_str()])
@@ -1624,8 +1625,8 @@ mod tests {
         assert_eq!(
             words,
             format!(
-                "env -C /build {} -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror \
-                 -mllvm -no-stack-slot-sharing -c ingress.c -o /out/ingress.o",
+                "env -C /source {} -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror \
+                 -mllvm -no-stack-slot-sharing -c ingress.c -o /destination/ingress.o",
                 COMPILER.path
             )
         );

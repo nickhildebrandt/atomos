@@ -962,6 +962,7 @@ impl atomos_modulekit::module::Module for Recipe {
             root: &tree,
             sources: &[],
             declared: &std::collections::BTreeMap::new(),
+            space: atomos_modulekit::facility::SPACE,
         };
         facility
             .build(&recipe, &[vec!["make".to_owned()]], &quiet)

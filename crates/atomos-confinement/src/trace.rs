@@ -43,13 +43,12 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::seccomp::{
-    self, Action, Instruction, SystemCall, seccomp_notify_continue, seccomp_notify_receive,
-};
+use atomos_syscall::seccomp::{self, Action, Instruction, SystemCall};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 use crate::launch::{self, Helper, Owned, Program};
+use crate::notify::{self, Answer};
 
 /// A trace that could not be made.
 #[derive(Debug, thiserror::Error)]
@@ -271,18 +270,20 @@ fn listen(shared: &Shared) -> Calls {
                 return refused.map_or(Ok((calls, true)), Err);
             }
             // A call received, noted unless the starting thread's, and let
-            // run; one whose thread was killed in between is gone with it.
-            let answered =
-                unless(seccomp_notify_receive(listener), Errno::NOENT).and_then(|received| {
-                    received.map_or(Ok(None), |notification| {
-                        if notification.pid != starter {
-                            calls.push((notification.pid, notification.number));
-                        }
-                        let answered = seccomp_notify_continue(listener, notification.id);
-                        unless(answered, Errno::NOENT)
-                    })
-                });
-            kept(&mut refused, answered);
+            // run (`notify`, the one way a listener answers); one whose
+            // thread was killed in between is gone with it.
+            let answered = notify::answer_one(
+                listener,
+                |notification| {
+                    if notification.pid != starter {
+                        calls.push((notification.pid, notification.number));
+                    }
+                    Ok(Answer::Run)
+                },
+                // Every call is let run as decided: nothing to say.
+                |_| {},
+            );
+            kept(&mut refused, answered.map(Some));
         }
     }
 }

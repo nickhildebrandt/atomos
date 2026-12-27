@@ -18,7 +18,10 @@ SC-12's loads of any argument, and the Network Manager's engines confined
 by these layers); amended 2026-12-24
 [below](#amended-2026-12-24-a-program-action-confined-by-the-same-layers)
 (a program action of the build confined by the same layers; SC-12's
-answers of a socket refused)
+answers of a socket refused); amended 2026-12-26
+[below](#amended-2026-12-26-the-calls-of-the-floor-kernel-and-the-machine-of-a-recipe-answered-by-a-listener)
+(the floor kernel's calls alone, the descriptors' and the stack's limits,
+and SC-12's one answer of a value, a recipe's machine)
 
 ## Context
 
@@ -540,3 +543,59 @@ The layers' errors say what failed without naming a helper, as the same
 functions now lay a program action's; a Landlock ABI below a domain's need
 names the ABI and the first release of Linux that speaks it.
 
+
+## Amended 2026-12-26: the calls of the floor kernel, and the machine of a recipe answered by a listener
+
+Roadmap M24.72 (brief hermeticsandbox; the owner's one build environment
+the same on every host, [0056](0056-the-build-sandbox-a-central-facility.md)
+as amended 2026-12-24, D-20261224-0027): what a program action sees of
+the kernel is the same on every build machine.
+
+- **The floor's calls alone.** The deny filter answers `Unsupported`
+  for every number the floor kernel, Linux 6.6 (Q-308, the oldest a build
+  machine runs; `atomos_syscall::seccomp::FLOOR`), has no call of -- the
+  numbers between its last legacy call (`rseq`, 334) and the first of the
+  64-bit table's second run, which a later release filled with
+  `uretprobe` (335, Linux 6.11) -- which a kernel that has it runs before
+  any filter sees it, named in the sandbox's documentation --, and every
+  number past its last call
+  (`map_shadow_stack`, 453), up to x32's bit --, before any other test, so
+  that a program probing a newer call falls back on a kernel that has it
+  as on one that has not. The ranges are worked out from the crate's one
+  table and the release each later call came with (`SystemCall::since`,
+  `of_the_floor`), never written twice; the same constant gives a recipe's
+  build its release and refuses a build machine below it by name. No
+  recipe of the base line's needs a call of 6.7 to 6.12 to build: their
+  sources were searched on 2026-12-27, and the only uses -- `glibc`'s two
+  tests of `mseal` and `util-linux`'s helpers of `statmount` and
+  `listmount` -- fall back on `ENOSYS`. What a filter cannot see stays as the kernel answers it
+  and is named, not hidden: a newer flag of a floor call, those in a
+  structure (`clone3`'s, `openat2`'s) and the vDSO's `getrandom` and
+  clock.
+- **Limits:** the descriptors a process may hold (`RLIMIT_NOFILE`,
+  soft 1024, select(2)'s `FD_SETSIZE`, and hard 524288, systemd's pair)
+  and its stack (`RLIMIT_STACK`, soft 8 MiB and hard unlimited, the
+  kernel's pair), beside the others: pairs held exactly, a build machine
+  whose hard limit of either is lower refused by name, never lowered
+  (the coordinator's ruling of 2026-12-27); the other bounds lowered to
+  the build machine's hard limit where that is less, as before.
+- **A recipe's machine.** In a recipe's build the filter hands `uname`,
+  `sysinfo` and `sched_getaffinity` to a listener
+  (`SECCOMP_FILTER_FLAG_NEW_LISTENER`), a thread of the process that
+  starts the programs, started before the filter and confined by a
+  filter of its own -- the programs' calls without the listener -- and
+  `no_new_privs`, which writes the machine the sandbox describes into the caller's buffer and
+  answers. A listener answers one way, this crate's `notify` -- the
+  trace's listener takes its calls through the same step and lets each
+  run --, never a second loop beside it (the coordinator's ruling of
+  2026-12-26). **SC-12** gains its one answer of
+  a value: `seccomp_notify_answer`, a value of nought or more and no
+  error, given only after what the call returns was written through
+  `/proc/<pid>/mem`, the notification found still valid after the file
+  was opened, so that the memory written is the caller's (seccomp_unotify(2),
+  "Design goals; use of SECCOMP_USER_NOTIF_FLAG_CONTINUE"). The reason
+  SC-12 refused a value holds for every other call: these three write a
+  buffer the caller gave and return nought or its length; none returns
+  an address or a descriptor that a caller would use. A call that cannot
+  be answered so is let run and fails the build when its program has
+  ended, never answered from the build machine silently.

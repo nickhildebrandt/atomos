@@ -583,7 +583,7 @@ pub trait Sandbox: Sync {
     /// [`build`](../facility/trait.Facility.html#method.build), what the
     /// engine's sandbox does in a namespace of the builder's own id over the
     /// recipe's root, read-only, answering what
-    /// [`OUTPUT_DIRECTORY`](crate::facility::OUTPUT_DIRECTORY) holds
+    /// [`DESTINATION_DIRECTORY`](crate::facility::DESTINATION_DIRECTORY) holds
     /// afterwards. A sandbox that builds nothing refuses, naming the first
     /// program.
     ///
@@ -936,6 +936,7 @@ mod tests {
             root: &root,
             sources: &[],
             declared: &declared,
+            space: crate::facility::SPACE,
         };
         let willing = Willing::default();
         let refused = |commands: Vec<Vec<String>>| {

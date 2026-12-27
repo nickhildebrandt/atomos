@@ -114,6 +114,9 @@ atomos-init = { workspace = true }
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The mount table a recipe's build sees, described by the one reader of it
+# (roadmap M24.72).
+atomos-mounts = { workspace = true }
 # The loopback of the sandbox's network brought up over route netlink,
 # framed and answered once (decision 0312).
 atomos-netlink = { workspace = true }

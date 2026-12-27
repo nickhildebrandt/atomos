@@ -211,6 +211,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a census: every site added since the move, one name each"
+    )]
     fn the_move_kept_every_unsafe_site_and_added_only_the_named_ones() {
         // Decision 0200: the calls moved here from atomos-syscall with
         // their `unsafe` unchanged -- 211 sites under its `raw/` before the
@@ -396,6 +400,14 @@ mod tests {
             // them -- as Python's runner did not (decision 0144's
             // amendment of 2026-12-24).
             "close_range",
+            // the build sandbox's listener answering a call it did itself,
+            // once the notification is found still valid, and the
+            // sandbox's domain name set, which the `libc` crate declares
+            // for no Linux target (decision 0139 as amended 2026-12-26,
+            // roadmap M24.72).
+            "notify_answer",
+            "notify_id_valid",
+            "setdomainname",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

@@ -56,6 +56,14 @@ fn limits() -> Limits {
         data: 256 << 20,
         file_size: 4096,
         processes,
+        descriptors: atomos_syscall::process::Rlimit {
+            current: Some(1024),
+            maximum: Some(1024),
+        },
+        stack: atomos_syscall::process::Rlimit {
+            current: Some(8 << 20),
+            maximum: Some(8 << 20),
+        },
     }
 }
 
@@ -63,7 +71,7 @@ fn limits() -> Limits {
 type Check = fn() -> Result<(), Failed>;
 
 /// The trials, each named for the function it runs.
-const CHECKS: [(&str, Check); 9] = [
+const CHECKS: [(&str, Check); 10] = [
     (
         "every_denied_call_is_answered_unsupported_and_without_the_filter_the_kernel_answers_it",
         every_denied_call_is_answered_unsupported_and_without_the_filter_the_kernel_answers_it,
@@ -71,6 +79,10 @@ const CHECKS: [(&str, Check); 9] = [
     (
         "the_calls_left_to_the_kernel_run_under_the_filter",
         the_calls_left_to_the_kernel_run_under_the_filter,
+    ),
+    (
+        "a_call_past_the_floor_kernel_is_answered_unsupported_and_the_floor_s_own_run",
+        a_call_past_the_floor_kernel_is_answered_unsupported_and_the_floor_s_own_run,
     ),
     (
         "a_socket_of_the_loopback_s_families_is_made_and_of_any_other_refused",
@@ -202,7 +214,9 @@ fn lay_program_action(
         return program::confine(&program::Profile {
             limits: *limits,
             writable: &[writable],
-        });
+            answered: &[],
+        })
+        .map(drop);
     }
     let named: Vec<&str> = layers.split(',').collect();
     if named.contains(&"limits") {
@@ -215,7 +229,7 @@ fn lay_program_action(
         restrict_access(&[writable])?;
     }
     if named.contains(&"calls") {
-        deny_system_calls()?;
+        deny_system_calls(&[])?;
     }
     Ok(())
 }
@@ -372,6 +386,56 @@ fn the_calls_left_to_the_kernel_run_under_the_filter() -> Result<(), Failed> {
     let mut wrong = Vec::new();
     for &(name, _) in LEFT_TO_THE_KERNEL {
         let call: SystemCall = name.parse().expect("a call the kernel knows");
+        let program = places.program(name, calling(call.number(), [0, 0, 0]));
+        let confined = places.ran("all", &program);
+        if confined == UNSUPPORTED {
+            wrong.push(format!("{name} is answered by the filter"));
+        }
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong.join("\n").into())
+    }
+}
+
+/// `uretprobe`'s number on x86-64, which a kernel that has it runs before
+/// any seccomp filter sees it.
+const URETPROBE: u32 = 335;
+
+/// Verifies: REQ-BUILD-720 (roadmap M24.72, the floor kernel's calls).
+/// Technique: boundary -- the first and last number of each range
+/// past the floor's table, and the calls on either side of a range.
+/// Oracle: the floor's table (Linux 6.6's `syscall_64.tbl`, Q-308): a number
+/// it has no call of is answered `ENOSYS` under the filter, whatever this
+/// machine's kernel has there -- `mseal`, 462, among them; the floor's own
+/// calls by the gaps, `rseq` (334, the last before the first),
+/// `pidfd_send_signal` (424, the first after it) and `futex_waitv` (449),
+/// the kernel answers, never the filter. `uretprobe` (335), which a kernel
+/// that has it runs before any filter sees it, is left out: its gap is
+/// tried from 336.
+fn a_call_past_the_floor_kernel_is_answered_unsupported_and_the_floor_s_own_run()
+-> Result<(), Failed> {
+    let places = Places::new();
+    let mut wrong = Vec::new();
+    for (first, past) in program::past_the_floor() {
+        // `uretprobe` on a kernel that has it: seccomp passes it through,
+        // and called outside a uprobe it ends its caller by `SIGILL`
+        // (measured on Linux 6.12.122).
+        let first = if first == URETPROBE { first + 1 } else { first };
+        for number in [first, past - 1] {
+            let program = places.program(&format!("past-{number}"), calling(number, [0, 0, 0]));
+            let confined = places.ran("all", &program);
+            if confined != UNSUPPORTED {
+                wrong.push(format!("{number}: {confined} under the filter"));
+            }
+        }
+    }
+    for name in ["rseq", "pidfd_send_signal", "futex_waitv"] {
+        let call: SystemCall = name.parse().expect("a call of the floor");
+        // `pidfd_send_signal` of descriptor nought -- the probe's standard
+        // input, no pidfd -- is the kernel's `EBADF`; `rseq` and
+        // `futex_waitv` of nothing its `EINVAL`.
         let program = places.program(name, calling(call.number(), [0, 0, 0]));
         let confined = places.ran("all", &program);
         if confined == UNSUPPORTED {

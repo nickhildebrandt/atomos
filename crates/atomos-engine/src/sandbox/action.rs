@@ -22,11 +22,17 @@ use super::{Error, OrUnavailable as _};
 /// The confinement of a program action laid on this process (roadmap
 /// M15.93), every program it starts after inheriting it: the limits of
 /// [`PROGRAM_ACTION`], a Landlock domain in which it may write the whole
-/// tree -- the root, after the pivot -- and the deny filter.
-pub(super) fn confine() -> Result<(), Error> {
+/// tree -- the root, after the pivot -- and the deny filter, which hands
+/// `answered` to the listener it answers with: the calls the sandbox
+/// answers for the machine a recipe's build sees (roadmap M24.72), none for
+/// the package path's.
+pub(super) fn confine(
+    answered: &[atomos_syscall::seccomp::SystemCall],
+) -> Result<Option<std::os::fd::OwnedFd>, Error> {
     atomos_confinement::program::confine(&atomos_confinement::program::Profile {
         limits: PROGRAM_ACTION,
         writable: &[Path::new("/")],
+        answered,
     })
     .or_unavailable("the programs could not be confined")
 }
@@ -46,6 +52,24 @@ const PROGRAM_ACTION: atomos_confinement::program::Limits = atomos_confinement::
     data: 16 << 30,
     file_size: 16 << 30,
     processes: 8192,
+    // The pair systemd gives every service and session since v240
+    // (`DefaultLimitNOFILE=1024:524288`): select(2)'s `FD_SETSIZE` as the
+    // soft limit, which a program that needs more raises to the hard one,
+    // the same everywhere. A build sees it whatever the soft limit it was
+    // started with -- 1024 on a build VM, 524288 on a workstation -- and a
+    // machine whose hard limit is lower refuses the build by name (roadmap
+    // M24.72).
+    descriptors: atomos_syscall::process::Rlimit {
+        current: Some(1024),
+        maximum: Some(1 << 19),
+    },
+    // The kernel's pair for every process, which systemd leaves as it is:
+    // 8 MiB, Linux's and the C library's default for a main thread, raised
+    // by a test suite's `ulimit -s` as far as it likes.
+    stack: atomos_syscall::process::Rlimit {
+        current: Some(8 << 20),
+        maximum: None,
+    },
 };
 
 /// The loopback of the programs' network up, through route netlink: the

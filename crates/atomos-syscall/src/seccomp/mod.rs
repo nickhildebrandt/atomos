@@ -34,6 +34,37 @@ pub const AUDIT_ARCH_X86_64: u32 = 0xc000_003e;
 /// is made in x86-64's architecture too and must be told apart by it.
 pub const X32_SYSTEM_CALL_BIT: u32 = 0x4000_0000;
 
+/// The oldest release of Linux a build machine runs, `(6, 6)` (Q-308): the
+/// floor a build's view of the kernel is held to (roadmap M24.72). The one
+/// constant the calls a build may make ([`SystemCall::of_the_floor`]), the
+/// release a build is told and the check of the running kernel
+/// ([`below_the_floor`]) are all read from, so that a build looks the same
+/// on every machine atomos builds on.
+pub const FLOOR: (u32, u32) = (6, 6);
+
+/// The release of Linux a kernel's release string names: its first two
+/// numbers -- `6.12` of `6.12.57+deb13-amd64` --, or none where it does not
+/// begin with two numbers apart by a dot.
+#[must_use]
+pub fn release_of(release: &[u8]) -> Option<(u32, u32)> {
+    let text = std::str::from_utf8(release).ok()?;
+    let mut parts = text.splitn(3, '.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?;
+    let digits = minor
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(minor.len());
+    Some((major, minor.get(..digits)?.parse().ok()?))
+}
+
+/// Whether a kernel of `release` -- its release string, as `uname(2)` names
+/// it -- is older than [`FLOOR`], or names no release at all: a kernel a
+/// build is refused on, by name.
+#[must_use]
+pub fn below_the_floor(release: &[u8]) -> bool {
+    release_of(release).is_none_or(|running| running < FLOOR)
+}
+
 /// A system call of x86-64's 64-bit ABI that Linux 6.12 knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SystemCall(usize);
@@ -46,6 +77,28 @@ impl SystemCall {
             .binary_search_by_key(&number, |&(_, known)| known)
             .ok()
             .map(Self)
+    }
+
+    /// Every call, in the order of their numbers.
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..table::SYSTEM_CALLS.len()).map(Self)
+    }
+
+    /// The release of Linux the call came with, where that is later than
+    /// the floor, Linux 6.6 ([`FLOOR`]); none for a call every kernel of
+    /// 6.6 has.
+    #[must_use]
+    pub fn since(self) -> Option<(u32, u32)> {
+        table::SINCE
+            .iter()
+            .find(|&&(name, _)| name == self.word())
+            .map(|&(_, release)| release)
+    }
+
+    /// Whether the floor kernel ([`FLOOR`]) has the call.
+    #[must_use]
+    pub fn of_the_floor(self) -> bool {
+        self.since().is_none_or(|release| release <= FLOOR)
     }
 
     /// Its number.
@@ -350,6 +403,11 @@ pub struct Notification {
     pub number: i32,
     /// The architecture it was made in.
     pub architecture: u32,
+    /// Its six arguments, as the thread made it: an address among them is
+    /// one in the thread's memory, which a listener reaches through the
+    /// thread's `/proc/<pid>/mem` once [`seccomp_notify_id_valid`] has
+    /// said the thread still waits.
+    pub arguments: [u64; 6],
 }
 
 /// `ioctl(SECCOMP_IOCTL_NOTIF_RECV)`: the next call a filtered thread waits
@@ -366,6 +424,7 @@ pub fn seccomp_notify_receive(listener: impl AsFd) -> Result<Notification, Errno
         pid: notification.pid,
         number: notification.data.nr,
         architecture: notification.data.arch,
+        arguments: notification.data.args,
     })
 }
 
@@ -383,6 +442,35 @@ pub fn seccomp_notify_continue(listener: impl AsFd, id: u64) -> Result<(), Errno
     raw::seccomp::notify_continue(listener.as_fd(), id)
 }
 
+/// `ioctl(SECCOMP_IOCTL_NOTIF_SEND)` with no flag: the call notification
+/// `id` stands for answered with `value`, the call not made by the kernel
+/// -- the answer of a call the listener has made itself, for a world of its
+/// own: the build sandbox's `uname`, written into the caller's buffer
+/// before, and answered `0`, as `uname` answers. Never an error and never
+/// a negative value, so that nothing answered this way is a failure the
+/// kernel did not say; and a call answered so is one the listener did in
+/// full, never one it skipped (SC-12, decision 0139 as amended
+/// 2026-12-26).
+///
+/// # Errors
+///
+/// As [`seccomp_notify_continue`].
+pub fn seccomp_notify_answer(listener: impl AsFd, id: u64, value: u32) -> Result<(), Errno> {
+    raw::seccomp::notify_answer(listener.as_fd(), id, value)
+}
+
+/// `ioctl(SECCOMP_IOCTL_NOTIF_ID_VALID)`: whether the thread notification
+/// `id` stands for still waits in its call -- asked after a listener
+/// opened the thread's memory, so that what it opened is that thread's and
+/// not a process's that took its ID after it ended (`seccomp_unotify(2)`).
+///
+/// # Errors
+///
+/// [`Errno::NOENT`] where the thread no longer waits: ended, or answered.
+pub fn seccomp_notify_id_valid(listener: impl AsFd, id: u64) -> Result<(), Errno> {
+    raw::seccomp::notify_id_valid(listener.as_fd(), id)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -394,8 +482,9 @@ mod tests {
 
     use super::{
         AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, Notification, SystemCall, Unknown,
-        X32_SYSTEM_CALL_BIT, seccomp_notify_continue, seccomp_notify_receive,
-        seccomp_set_mode_filter, seccomp_set_mode_filter_listener, table,
+        X32_SYSTEM_CALL_BIT, seccomp_notify_answer, seccomp_notify_continue,
+        seccomp_notify_id_valid, seccomp_notify_receive, seccomp_set_mode_filter,
+        seccomp_set_mode_filter_listener, table,
     };
     use crate::event::{PollFd, PollFlags, poll};
     use crate::raw::process::forked;
@@ -440,6 +529,48 @@ mod tests {
         assert_eq!(table::SYSTEM_CALLS.len(), 375);
         assert_eq!(SystemCall::from_number(463), None);
         assert_eq!(SystemCall::from_number(X32_SYSTEM_CALL_BIT), None);
+    }
+
+    /// Verifies: REQ-BUILD-720. Technique: exhaustive -- every call of the
+    /// table. Oracle: the floor, Linux 6.6 (Q-308), and each later
+    /// release's `syscall_64.tbl`: 6.6's last call is `map_shadow_stack`,
+    /// 453; 6.7 to 6.10 add 454 to 462, and 6.11 `uretprobe`, 335.
+    #[test]
+    fn the_floor_s_calls_are_linux_6_6_s() {
+        assert_eq!(super::FLOOR, (6, 6));
+        let newer: Vec<u32> = SystemCall::all()
+            .filter(|call| !call.of_the_floor())
+            .map(SystemCall::number)
+            .collect();
+        assert_eq!(newer, [335, 454, 455, 456, 457, 458, 459, 460, 461, 462]);
+        for (name, _) in table::SINCE {
+            let call: SystemCall = name.parse().expect("a call of the table");
+            assert!(call.since() > Some(super::FLOOR), "{name}");
+        }
+        let last: SystemCall = "map_shadow_stack".parse().expect("known");
+        assert!(last.of_the_floor());
+        assert_eq!(last.since(), None);
+    }
+
+    /// Verifies: REQ-BUILD-720. Technique: boundary -- the floor's own
+    /// release, the one below it, a later one, and strings that name none.
+    /// Oracle: uname(2)'s release as Debian, Fedora and a release
+    /// candidate write it.
+    #[test]
+    fn a_kernel_below_the_floor_is_told_by_its_release() {
+        use super::{below_the_floor, release_of};
+        assert_eq!(release_of(b"6.12.57+deb13-amd64"), Some((6, 12)));
+        assert_eq!(release_of(b"6.6.0"), Some((6, 6)));
+        assert_eq!(release_of(b"6.15.4-200.fc42.x86_64"), Some((6, 15)));
+        assert_eq!(release_of(b"6.8-rc1"), Some((6, 8)));
+        assert_eq!(release_of(b"6"), None);
+        assert_eq!(release_of(b"Linux"), None);
+        assert!(!below_the_floor(b"6.6.0"));
+        assert!(!below_the_floor(b"6.12.57+deb13-amd64"));
+        assert!(!below_the_floor(b"7.0.1"));
+        assert!(below_the_floor(b"6.5.13"));
+        assert!(below_the_floor(b"5.15.0-122-generic"));
+        assert!(below_the_floor(b""));
     }
 
     #[test]
@@ -811,5 +942,78 @@ mod tests {
         // A descriptor that is no listener is refused by its driver.
         let file = std::fs::File::open("/dev/null").expect("opened");
         assert_eq!(seccomp_notify_receive(&file).map(drop), Err(Errno::NOTTY));
+    }
+
+    /// Every call of the table, once each and in the order of their
+    /// numbers, each found again by its number and by its name (oracle:
+    /// the table, which `linux-raw-sys` holds to the kernel's).
+    #[test]
+    fn every_call_is_listed_once_in_the_order_of_its_number() {
+        let all: Vec<SystemCall> = SystemCall::all().collect();
+        assert_eq!(all.len(), table::SYSTEM_CALLS.len());
+        assert!(
+            all.windows(2)
+                .all(|pair| pair[0].number() < pair[1].number())
+        );
+        for call in all {
+            assert_eq!(SystemCall::from_number(call.number()), Some(call));
+            assert_eq!(call.word().parse::<SystemCall>(), Ok(call));
+        }
+    }
+
+    /// Verifies: SC-12 (a notified call answered by the listener with the
+    /// call's own answer, decision 0139 as amended 2026-12-26). Technique:
+    /// example -- `uname`, its buffer written through the thread's memory
+    /// and answered `0`; and the notification's ID no longer valid once
+    /// answered. Oracle: uname(2), whose success writes the structure and
+    /// returns nought, and `seccomp_unotify(2)`.
+    #[test]
+    fn a_notified_call_answered_by_the_listener_returns_what_it_wrote() {
+        use std::os::unix::fs::FileExt as _;
+
+        static LISTENER: OnceLock<OwnedFd> = OnceLock::new();
+        let watched = std::thread::spawn(|| {
+            crate::thread::set_no_new_privs(true).expect("set");
+            let listener = seccomp_set_mode_filter_listener(&answering("uname", Action::Notify))
+                .expect("installed");
+            let _ = LISTENER.set(listener);
+            crate::system::nodename()
+        });
+        let deadline =
+            std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+        let listener = loop {
+            if let Some(listener) = LISTENER.get() {
+                break listener;
+            }
+            assert!(
+                !watched.is_finished() && std::time::Instant::now() < deadline,
+                "the watched thread installed no listener"
+            );
+            std::thread::yield_now();
+        };
+        let notification = seccomp_notify_receive(listener).expect("received");
+        let uname: SystemCall = "uname".parse().expect("known");
+        assert_eq!(
+            notification.number,
+            i32::try_from(uname.number()).expect("small")
+        );
+        let memory = std::fs::OpenOptions::new()
+            .write(true)
+            .open(format!("/proc/{}/mem", notification.pid))
+            .expect("the thread's memory");
+        assert_eq!(seccomp_notify_id_valid(listener, notification.id), Ok(()));
+        // `struct utsname`: six fields of 65 bytes, the node name second.
+        let mut structure = [0u8; 6 * 65];
+        structure[65..65 + 7].copy_from_slice(b"written");
+        memory
+            .write_all_at(&structure, notification.arguments[0])
+            .expect("written");
+        assert_eq!(seccomp_notify_answer(listener, notification.id, 0), Ok(()));
+        let read = watched.join().expect("the thread ended");
+        assert_eq!(read.as_deref(), Ok(&b"written"[..]));
+        assert_eq!(
+            seccomp_notify_id_valid(listener, notification.id),
+            Err(Errno::NOENT)
+        );
     }
 }

@@ -1201,6 +1201,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-netlink",
  "atomos-oci",
  "atomos-pools",

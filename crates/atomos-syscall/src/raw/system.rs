@@ -22,6 +22,15 @@ pub(crate) fn sethostname(name: &[u8]) -> Result<(), Errno> {
     checked(unsafe { libc::sethostname(name.as_ptr().cast(), name.len()) }).map(drop)
 }
 
+/// `setdomainname(2)`, which the `libc` crate declares for no Linux
+/// target: by its number.
+pub(crate) fn setdomainname(name: &[u8]) -> Result<(), Errno> {
+    // SAFETY: SC-18 -- a slice the call reads and its length; the name
+    // needs no NUL.
+    checked_long(unsafe { libc::syscall(libc::SYS_setdomainname, name.as_ptr(), name.len()) })
+        .map(drop)
+}
+
 /// `uname(2)`: the kernel's and the machine's names.
 pub(crate) fn uname() -> Result<libc::utsname, Errno> {
     let mut names: libc::utsname = zeroed();

@@ -385,3 +385,19 @@ pub(super) const SYSTEM_CALLS: [(&str, u32); 375] = [
     ("lsm_list_modules", 461),
     ("mseal", 462),
 ];
+
+/// Each call of [`SYSTEM_CALLS`] that came after Linux 6.6, and the release
+/// it came with: the calls a build machine at the floor (Q-308) lacks.
+/// Read from each release's `syscall_64.tbl` against 6.6's.
+pub(super) const SINCE: [(&str, (u32, u32)); 10] = [
+    ("uretprobe", (6, 11)),
+    ("futex_wake", (6, 7)),
+    ("futex_wait", (6, 7)),
+    ("futex_requeue", (6, 7)),
+    ("statmount", (6, 8)),
+    ("listmount", (6, 8)),
+    ("lsm_get_self_attr", (6, 8)),
+    ("lsm_set_self_attr", (6, 8)),
+    ("lsm_list_modules", (6, 8)),
+    ("mseal", (6, 10)),
+];
