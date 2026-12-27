@@ -20,7 +20,7 @@ use proptest::prelude::*;
 use common::{BEFORE, TARGET, fleet, fleets, machine, patch, present, versions};
 
 /// A version the plan names for no machine.
-const OTHER: &str = "20261224T0000Z";
+const OTHER: &str = "20261224t0000z";
 
 /// The version's deadline: thirty days after the rollout began.
 const DEADLINE: u64 = 30 * DAY;

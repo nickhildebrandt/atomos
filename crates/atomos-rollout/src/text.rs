@@ -10,14 +10,14 @@
 //!
 //! ```text
 //! atomos wave plan
-//! version 20261225T0600Z
+//! version 20261225t0600z
 //! change patch
 //! profile normal
 //! deadline restart_within
 //! arrival 3600
 //! halts fell-back claim-fails unseen missed-arrival late-restart unplanned-version
 //! wave 1 canary window 86400
-//! machine desk-1 runs 20261201T0000Z image desks site berlin cluster - roles desktop presence in-use plane no
+//! machine desk-1 runs 20261201t0000z image desks site berlin cluster - roles desktop presence in-use plane no
 //! vendor LENOVO
 //! product 21HM0042GE
 //! ```
