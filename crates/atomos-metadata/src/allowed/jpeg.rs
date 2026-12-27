@@ -221,7 +221,7 @@ pub fn with_exif(jpeg: &[u8], block: &[u8]) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Part, parts, read, with_exif};
-    use crate::{Error, Found};
+    use crate::allowed::{Error, Found};
 
     /// The smallest JPEG the walker accepts: a start, a table, a scan and
     /// its data, and an end.
