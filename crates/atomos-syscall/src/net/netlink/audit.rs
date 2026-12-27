@@ -71,6 +71,10 @@ pub struct Status {
 /// `CAP_AUDIT_CONTROL`, `ECONNREFUSED` outside the first user namespace,
 /// [`Errno::TIMEDOUT`] where no answer came within `patience`, and
 /// [`Errno::PROTO`] for an answer that is no status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "asks the kernel's audit family for its status, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 pub fn status(patience: Duration) -> Result<Status, Errno> {
     let socket = super::socket(AUDIT, Waiting::Returns)?;
     let kernel = SocketAddrNetlink::new(0, 0);
