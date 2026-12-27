@@ -1005,16 +1005,14 @@ impl<S: Screen> Session<S> {
     ) {
         for context in self.desktop.take_security_contexts() {
             let source = ContextListenerSource::new(context);
-            let app = source
-                .identity()
-                .app_id
-                .clone()
-                .unwrap_or_else(|| String::from("an unnamed app"));
+            // The socket by the one name its source was given, as every
+            // line names it (`atomos_wayland::naming`).
+            let socket = source.name().to_owned();
             if let Err(error) = listen(source) {
                 self.said.push((
                     Priority::Warning,
                     format!(
-                        "the sandbox's socket of {app} is given up, as the loop refused it: {}",
+                        "{socket} is given up, as the loop refused it: {}",
                         atomos_error::said(&error)
                     ),
                 ));
