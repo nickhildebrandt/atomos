@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # Deflate, ZIP's method 8, encoded through Debian's zlib (decision 0039) by
-# the one encoder, which decodes nothing (C-FORMATS-1).
+# the one encoder, which decodes nothing (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

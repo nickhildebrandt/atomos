@@ -1537,6 +1537,10 @@ fn udev_announces(card: &str) {
 }
 
 /// `event` sent to udev's group as udev sends one, by root.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test plays udev's monitor, a kernel uevent sent to the manager's filtered socket (ci/raw-datagram-senders.tsv)"
+)]
 fn udev_sends(event: &[u8]) {
     use atomos_syscall::net::netlink::{self, KOBJECT_UEVENT, SocketAddrNetlink, udev};
     let sender = netlink::socket(KOBJECT_UEVENT, atomos_syscall::net::Waiting::Blocks)
