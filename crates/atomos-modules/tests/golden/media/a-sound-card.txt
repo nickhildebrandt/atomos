@@ -121,7 +121,6 @@ ConditionUser=!nobody
 [Service]
 # WirePlumber, PipeWire's session manager, finds the devices as udev announces them
 # (AF_NETLINK) and keeps the person's choices of devices and volumes in its state.
-# Bluetooth headsets, and the family they need, are M22.20's to add.
 #
 # The unit is a package's, run by the person's own service manager; this is
 # what such a manager can lay on it that the service lives with (decision 0220).
