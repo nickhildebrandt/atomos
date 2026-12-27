@@ -23,7 +23,7 @@ crates/atomos-cli/src/testing/booting.rs	387
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	190
-crates/atomos-cli/src/testing/handing.rs	90
+crates/atomos-cli/src/testing/handing.rs	89
 crates/atomos-cli/src/testing/mod.rs	101
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	48
@@ -100,7 +100,7 @@ crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk 
 crates/atomos-testd/src/answer/mod.rs	59
 crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	20
-crates/atomos-testd/src/breaking.rs	25
+crates/atomos-testd/src/breaking.rs	21
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
@@ -124,7 +124,7 @@ crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	134
 crates/atomos-testd/src/tls.rs	12
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	65
+crates/atomos-testkit/src/qemu/mod.rs	62
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-tui/src/lib.rs	29
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered

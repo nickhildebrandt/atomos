@@ -20,7 +20,7 @@ use super::workspaces::named_for;
 use super::{
     Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
     deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-    plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+    plain, prepared, serial_number, socket_opened, stopped, user_network, waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -515,6 +515,38 @@ fn a_serial_line_is_connected_once_it_listens_and_is_none_once_qemu_has_ended() 
     assert!(socket.exists(), "bound where its directory is");
     assert!(connected(&line, &mut running).is_some());
     stopped(&mut running);
+}
+
+/// Requirement: a serial line nobody listens on yet is asked again while
+/// its QEMU runs, and is none once it ended. Technique: state transition,
+/// running to ended. Oracle: the answer, after at least one more ask.
+#[test]
+fn a_serial_line_not_yet_listened_on_is_asked_again_while_its_qemu_runs() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let socket = temporary.path().join("serial.sock");
+    let line = (socket.clone(), socket);
+    let mut briefly = crate::run::command("sleep")
+        .arg("0.5")
+        .spawn()
+        .expect("it runs");
+    assert!(connected(&line, &mut briefly).is_none(), "nobody opened it");
+}
+
+/// Requirement: a test's own constant that is no hardware address fails
+/// the test saying so.
+/// Technique: error guessing. Oracle: the panic's words.
+#[test]
+#[should_panic(expected = "a test's card: ")]
+fn a_card_whose_address_is_none_fails_the_test() {
+    let _ = card("no address", None, user_network());
+}
+
+/// Requirement: as above, for a disk's serial number. Technique: boundary
+/// value, the empty one. Oracle: the panic's words.
+#[test]
+#[should_panic(expected = "a test's disk: ")]
+fn a_serial_number_no_disk_answers_with_fails_the_test() {
+    let _ = serial_number("");
 }
 
 /// A machine whose QEMU still runs -- a process of the test's own that

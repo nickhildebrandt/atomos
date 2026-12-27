@@ -1449,6 +1449,64 @@ mod tests {
         assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
     }
 
+    /// Requirement: docs/boot/testd.md, the breaking run -- a claim with
+    /// no breaker is said as such, and a breaker after which the claim is
+    /// another's or fails is a breaker that is wrong. Technique:
+    /// equivalence partitioning over what the claim answers once mended and
+    /// over the declarations. Oracle: the outcome and the word the run's
+    /// line says it by.
+    #[test]
+    fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
+        let held = claim("file-equals", &["/nonexistent/hostname", "gw"]);
+        let none = quick(
+            &held,
+            Some(&Declared::Unbreakable(
+                "the daemon's own environment".to_owned(),
+            )),
+        );
+        assert_eq!(
+            none,
+            Broken::None("the daemon's own environment".to_owned())
+        );
+        assert_eq!(none.word(), "none");
+        // Broken and mended by scripts that change nothing, the claim
+        // asked as `answers` answers it, every time.
+        let nothing = Declared::Commands {
+            breaks: "true".to_owned(),
+            mends: "true".to_owned(),
+            voter: false,
+        };
+        let asked = |answers: fn(&Claim) -> Answer| {
+            let manager = Manager::forgetting();
+            broken(
+                (&held, Some(&nothing)),
+                QUICK,
+                (manager.machine(), unasked),
+                &answers,
+            )
+        };
+        let elsewhere = asked(|_| Answer::Elsewhere("the prober's"));
+        assert_eq!(
+            elsewhere,
+            Broken::Unmended("it is asked elsewhere now: the prober's".to_owned())
+        );
+        assert_eq!(elsewhere.word(), "unmended");
+        assert_eq!(
+            asked(|_| Answer::Failed("it says other".to_owned())),
+            Broken::Unmended("it does not hold again: it says other".to_owned())
+        );
+        // In the run, a claim of a kind no breaker breaks is counted
+        // without one, and the run passes.
+        let unbroken = claim("command-succeeds", &["true"]);
+        let manager = Manager::forgetting();
+        assert!(run_over(
+            std::slice::from_ref(&unbroken),
+            &[true],
+            "",
+            manager.machine()
+        ));
+    }
+
     #[test]
     fn a_claim_its_breaker_does_not_break_is_said_to_have_held() {
         let temporary = scratch("held");
