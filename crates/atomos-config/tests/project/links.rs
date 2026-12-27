@@ -387,8 +387,8 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         (
             carries.origin.file(),
-            carries.origin.field.as_str(),
-            carries.origin.line
+            carries.origin.field(),
+            carries.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "links.name", Some(31))
     );
