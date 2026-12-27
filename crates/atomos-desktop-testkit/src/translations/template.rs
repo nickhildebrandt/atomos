@@ -785,7 +785,7 @@ mod tests {
 
     /// A program of the tests' own, with Preferences.
     static PROGRAM: Program = Program {
-        identifier: "de.ts13.atomos.KitTest.Template",
+        identifier: atomos_namespace::name!("KitTest", "Template"),
         name: "Template Test",
         summary: "Tests the template",
         about: Label::new("_About Template Test"),
