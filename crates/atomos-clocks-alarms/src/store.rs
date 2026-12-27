@@ -170,7 +170,11 @@ mod tests {
         let directory = directory();
         let file = path(directory.path(), ALARMS);
         assert_eq!(read(&file).ok().flatten(), None, "no file yet");
-        let mut timer = Timer::new(90, "Tea".to_owned());
+        let mut timer = Timer::new(
+            "fedcba9876543210fedcba9876543210".to_owned(),
+            90,
+            "Tea".to_owned(),
+        );
         timer.start(80 * SECOND);
         let alarm = Alarm::new("0123456789abcdef0123456789abcdef".to_owned(), 7, 30);
         let kept = Schedule::new(vec![alarm], vec![timer]);

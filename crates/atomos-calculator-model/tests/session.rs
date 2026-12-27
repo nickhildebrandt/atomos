@@ -23,7 +23,7 @@ fn idle_session() -> Session {
         Settings::default(),
         Serialiser::new(Format::Automatic, 10, 9),
     );
-    Session::new(editor, RandomStream::seeded(7))
+    Session::new(editor)
 }
 
 /// A session whose display shows `text`, its digits grouped with commas
@@ -32,22 +32,24 @@ fn session_showing(text: &str, grouped: bool) -> Session {
     let mut serialiser = Serialiser::new(Format::Automatic, 10, 9);
     serialiser.separator = ',';
     serialiser.show_separators = grouped;
-    let mut session = Session::new(
-        Editor::new(Settings::default(), serialiser),
-        RandomStream::seeded(11),
-    );
+    let mut session = Session::new(Editor::new(Settings::default(), serialiser));
     session.editor_mut().set(text);
     session
 }
 
-/// The job `=` starts, without variables or functions of the person's.
+/// The job `=` starts, without variables or functions of the person's,
+/// its `rand` drawing from a stream seeded from the kernel's randomness as
+/// the program's.
 fn equals_job(session: &mut Session) -> Option<Job> {
-    session.solve(
-        &Variables::new(),
-        &Functions::new(),
-        &Units::english(),
-        ENGLISH_KEYWORDS,
-    )
+    session
+        .solve(
+            &Variables::new(),
+            &Functions::new(),
+            &Units::english(),
+            ENGLISH_KEYWORDS,
+            RandomStream::from_system,
+        )
+        .expect("the kernel's randomness")
 }
 
 /// Presses `=` and runs every job it leads to, as the program would; what
@@ -100,6 +102,36 @@ fn an_empty_display_starts_no_solve() {
     assert!(equals_job(&mut session).is_none());
     assert!(session.factorise().is_none());
     assert!(!session.is_solving());
+}
+
+/// The stream `rand` draws from is asked for only where a job starts: not
+/// for an empty display, nor while a job runs; and a stream refused starts
+/// no job and leaves the display as it was.
+#[test]
+fn a_stream_is_asked_for_only_where_a_job_starts_and_a_refused_one_starts_none() {
+    let refused = |session: &mut Session| {
+        let asked = std::cell::Cell::new(false);
+        let solved = session.solve(
+            &Variables::new(),
+            &Functions::new(),
+            &Units::english(),
+            ENGLISH_KEYWORDS,
+            || {
+                asked.set(true);
+                Err::<RandomStream, &str>("refused")
+            },
+        );
+        (solved.map(|job| job.is_some()), asked.get())
+    };
+    assert_eq!(refused(&mut idle_session()), (Ok(false), false));
+    let mut session = session_showing("2+2", false);
+    assert_eq!(refused(&mut session), (Err("refused"), true));
+    assert!(!session.is_solving());
+    assert_eq!(session.editor().display(), "2+2");
+    let job = equals_job(&mut session).unwrap_or_else(|| panic!("a job"));
+    assert_eq!(refused(&mut session), (Ok(false), false));
+    session.finish(job.run());
+    assert_eq!(session.editor().display(), "4");
 }
 
 #[test]
@@ -279,9 +311,12 @@ fn variables_and_the_answer_are_read_from_the_snapshot() {
         &Functions::new(),
         &Units::english(),
         ENGLISH_KEYWORDS,
+        RandomStream::from_system,
     );
     variables.set("y", Number::integer(Settings::default().precision, 100));
-    let job = job.unwrap_or_else(|| panic!("a job"));
+    let job = job
+        .expect("the kernel's randomness")
+        .unwrap_or_else(|| panic!("a job"));
     session.finish(job.run());
     assert_eq!(session.editor().display(), "8");
     session.editor_mut().insert("+");
