@@ -22,21 +22,47 @@ use atomos_test_world::answer::{
 };
 use atomos_test_world::broken::Came;
 
-/// How a claim came out.
+/// How a claim came out: its verdict, in the one vocabulary of every
+/// runner's record (`atomos_test_record::Verdict`), and why -- empty where
+/// it held. The claim's id is its [`Claim`]'s.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Answer {
+pub(crate) struct Answer {
+    pub(crate) verdict: atomos_test_record::Verdict,
+    pub(crate) reason: String,
+}
+
+impl Answer {
     /// It holds.
-    Held,
+    pub(crate) const fn held() -> Self {
+        Self::new(atomos_test_record::Verdict::Held, String::new())
+    }
+
     /// It does not, and why.
-    Failed(String),
+    pub(crate) const fn failed(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::Failed, why)
+    }
+
     /// Nobody asked it, and why not.
-    Unasked(String),
+    pub(crate) const fn not_asked(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::NotAsked, why)
+    }
+
     /// It is about what is not built, and what.
-    Unbuilt(String),
+    pub(crate) const fn not_built(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::NotBuilt, why)
+    }
+
+    /// Of `verdict`, for `reason`.
+    pub(crate) const fn new(verdict: atomos_test_record::Verdict, reason: String) -> Self {
+        Self { verdict, reason }
+    }
+
     /// It was not judged, and why: an attack after one whose units outlived
-    /// their kill, not made (decision 0152). Never a pass: a run with one
-    /// did not pass.
-    Unjudged(String),
+    /// their kill, not made (decision 0152). Never a pass (REQ-BOOT-211): the
+    /// one record's failed, its reason saying it was not judged.
+    pub(crate) fn not_judged(why: &str) -> Self {
+        Self::failed(format!("not judged: {why}"))
+    }
 }
 
 /// One claim the image carries, and its answer.
@@ -106,7 +132,7 @@ pub(crate) fn answers(
                 ..Claim::new(id, origin, answer)
             };
             if let Some(why) = left.get(id) {
-                return Some(vec![claim(Answer::Unasked(why.clone()), None)]);
+                return Some(vec![claim(Answer::not_asked(why.clone()), None)]);
             }
             if let Some(answer) = here.get(id) {
                 return Some(vec![claim(answer.clone(), None)]);
@@ -119,17 +145,17 @@ pub(crate) fn answers(
                 _ => from_the_image.get(id),
             };
             let answer = match (said.map(|said| said.verdict), artefact) {
-                (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
-                (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
-                (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
+                (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::held(),
+                (Some(Verdict::Failed), _) => Answer::failed(reason(said)),
+                (Some(Verdict::Unbuilt), _) => Answer::not_built(reason(said)),
                 // A suite not asked, as its daemon says why: the report held
                 // no case.
-                (Some(Verdict::Skipped), _) => Answer::Unasked(reason(said)),
-                (Some(Verdict::Unjudged), _) => Answer::Unjudged(reason(said)),
+                (Some(Verdict::Skipped), _) => Answer::not_asked(reason(said)),
+                (Some(Verdict::Unjudged), _) => Answer::not_judged(&reason(said)),
                 (Some(Verdict::Elsewhere), false) => {
-                    Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
+                    Answer::not_asked(format!("{}, and the prober did not ask it", reason(said)))
                 }
-                (None, false) => Answer::Unasked("neither daemon answered it".to_owned()),
+                (None, false) => Answer::not_asked("neither daemon answered it".to_owned()),
             };
             // The line an answer of the machines' came from, and none for
             // what nobody asked.
@@ -177,9 +203,9 @@ fn cases(said: &[Line], suite: &Claim) -> Vec<Claim> {
 /// not asked, and what the suite said. None for a line no case is said by.
 fn of_a_case(line: &Line) -> Option<Answer> {
     Some(match line.verdict {
-        Verdict::Ok => Answer::Held,
-        Verdict::Failed => Answer::Failed(line.reason.clone()),
-        Verdict::Skipped => Answer::Unasked(skipped(&line.reason)),
+        Verdict::Ok => Answer::held(),
+        Verdict::Failed => Answer::failed(line.reason.clone()),
+        Verdict::Skipped => Answer::not_asked(skipped(&line.reason)),
         Verdict::Unbuilt | Verdict::Unjudged | Verdict::Elsewhere => return None,
     })
 }
@@ -352,7 +378,7 @@ pub(crate) fn left_to_the_attack_round(said: &str) -> BTreeSet<String> {
 pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
         .filter_map(|line| answered(line, speaker))
-        .filter(|claim| claim.given == Given::Held)
+        .filter(|claim| claim.answer == Answer::held())
         .map(|claim| (claim.id, claim.origin))
         .collect()
 }
@@ -404,28 +430,15 @@ pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
     by_id.into_values().collect()
 }
 
-/// What a daemon's answer gives a claim it asked: never that nobody asked
-/// it, which no answer says.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Given {
-    /// It holds.
-    Held,
-    /// It does not, and why.
-    Failed(String),
-    /// It is about what is not built, and what.
-    Unbuilt(String),
-    /// It was not judged, and why: no pass -- an attack's units outlived
-    /// their kill, and what was asked after it says nothing.
-    Unjudged(String),
-}
-
 /// A claim as one line of a daemon's answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Answered {
     pub(crate) id: String,
     /// The declaration it came from: a field and a line, or `-` for none.
     pub(crate) origin: String,
-    pub(crate) given: Given,
+    /// What the line gives it: never that nobody asked it, which no
+    /// answer says.
+    pub(crate) answer: Answer,
     /// The line it was answered by.
     pub(crate) said: Line,
 }
@@ -435,17 +448,17 @@ pub(crate) struct Answered {
 /// prober answers that one -- or says it was left out, which is no answer.
 pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
     let said = one(line, speaker)?;
-    let given = match said.verdict {
-        Verdict::Ok => Given::Held,
-        Verdict::Failed => Given::Failed(said.reason.clone()),
-        Verdict::Unbuilt => Given::Unbuilt(said.reason.clone()),
-        Verdict::Unjudged => Given::Unjudged(said.reason.clone()),
+    let answer = match said.verdict {
+        Verdict::Ok => Answer::held(),
+        Verdict::Failed => Answer::failed(said.reason.clone()),
+        Verdict::Unbuilt => Answer::not_built(said.reason.clone()),
+        Verdict::Unjudged => Answer::not_judged(&said.reason),
         Verdict::Elsewhere | Verdict::Skipped => return None,
     };
     Some(Answered {
         id: said.id.clone(),
         origin: said.origin.clone(),
-        given,
+        answer,
         said,
     })
 }
@@ -458,8 +471,8 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::{
-        Answer, Broken, BrokenClaim, Given, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, left_to_the_prober, summed_up, tests_in,
+        Answer, Broken, BrokenClaim, answered, answers, broken, broken_line, could_not, done,
+        every_broken, held, left_to_the_prober, summed_up, tests_in,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
@@ -507,15 +520,15 @@ mod tests {
                     units outlived their kill";
         let why = "not made: an attack's units outlived their kill".to_owned();
         assert_eq!(
-            super::answered(line, Speaker::Machine).map(|claim| claim.given),
-            Some(Given::Unjudged(why.clone()))
+            super::answered(line, Speaker::Machine).map(|claim| claim.answer),
+            Some(Answer::not_judged(&why))
         );
         let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
         let said = format!("{line}\n");
         let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
         assert_eq!(
             answer(&answered, "exhaustion:log_flood"),
-            &Answer::Unjudged(why)
+            &Answer::not_judged(&why)
         );
     }
 
@@ -551,9 +564,9 @@ mod tests {
         let claims = answers(CLAIMS, (IMAGE, PROBER), (&left, &BTreeMap::new()));
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
-            &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
+            &Answer::not_asked("left out: --leave-out dns:reaches/".to_owned())
         );
-        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Held);
+        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::held());
     }
 
     #[test]
@@ -566,27 +579,27 @@ mod tests {
         assert_eq!(claims.len(), 7, "one per claim the image carries");
         assert_eq!(
             answer(&claims, "output:built/uki"),
-            &Answer::Held,
+            &Answer::held(),
             "the UKI the image started is there"
         );
-        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Held);
+        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::held());
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
-            &Answer::Failed("nothing matched".to_owned()),
+            &Answer::failed("nothing matched".to_owned()),
             "the image's own answer, not the prober's about itself"
         );
-        assert_eq!(answer(&claims, "ssh:reachable/private"), &Answer::Held);
+        assert_eq!(answer(&claims, "ssh:reachable/private"), &Answer::held());
         assert_eq!(
             answer(&claims, "services:ntp/dmz"),
-            &Answer::Failed("udp/123 at 172.16.20.1 does not answer from dmz".to_owned())
+            &Answer::failed("udp/123 at 172.16.20.1 does not answer from dmz".to_owned())
         );
         assert_eq!(
             answer(&claims, "vault:sealed"),
-            &Answer::Unbuilt("the TPM's seal waits for the installer".to_owned())
+            &Answer::not_built("the TPM's seal waits for the installer".to_owned())
         );
         assert_eq!(
             answer(&claims, "ssh:reachable/uplink"),
-            &Answer::Unasked(
+            &Answer::not_asked(
                 "a port is answered from a network, not from here, and the prober did not ask it"
                     .to_owned()
             ),
@@ -645,7 +658,7 @@ mod tests {
             (
                 Speaker::Prober,
                 Some("lan"),
-                Answer::Failed("answered with 404".to_owned())
+                Answer::failed("answered with 404".to_owned())
             )
         );
         assert_eq!(
@@ -694,23 +707,27 @@ mod tests {
             [
                 (
                     "tests:suite",
-                    &Answer::Failed("1 of 3 cases failed".to_owned()),
+                    &Answer::failed("1 of 3 cases failed".to_owned()),
                     suite
                 ),
-                ("tests:suite/login%20page", &Answer::Held, suite),
+                ("tests:suite/login%20page", &Answer::held(), suite),
                 (
                     "tests:suite/health",
-                    &Answer::Failed("expected 200".to_owned()),
+                    &Answer::failed("expected 200".to_owned()),
                     suite
                 ),
                 (
                     "tests:suite/slow",
-                    &Answer::Unasked("the suite skipped it: nightly only".to_owned()),
+                    &Answer::not_asked("the suite skipped it: nightly only".to_owned()),
                     suite
                 ),
-                ("tests:other", &Answer::Held, suite),
-                ("tests:other/a", &Answer::Held, suite),
-                ("tests:left", &Answer::Unasked("left out".to_owned()), suite),
+                ("tests:other", &Answer::held(), suite),
+                ("tests:other/a", &Answer::held(), suite),
+                (
+                    "tests:left",
+                    &Answer::not_asked("left out".to_owned()),
+                    suite
+                ),
             ]
         );
         // Each case of its suite's place, its time its own line's.
@@ -738,7 +755,7 @@ mod tests {
             said,
             [(
                 "tests:suite",
-                &Answer::Unasked("the report holds no case".to_owned())
+                &Answer::not_asked("the report holds no case".to_owned())
             )]
         );
     }
@@ -781,7 +798,7 @@ mod tests {
                 &answers(CLAIMS, (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
                 "system:hostname/live"
             ),
-            &Answer::Held
+            &Answer::held()
         );
     }
 
@@ -860,11 +877,11 @@ mod tests {
             "a console's line is none of the daemon's"
         );
         assert_eq!(
-            (claim.id.as_str(), claim.origin.as_str(), &claim.given),
+            (claim.id.as_str(), claim.origin.as_str(), &claim.answer),
             (
                 "dns:reaches/9.9.9.9",
                 "dns.upstream:12",
-                &Given::Failed("nothing matched".to_owned())
+                &Answer::failed("nothing matched".to_owned())
             )
         );
         assert_eq!(
@@ -873,12 +890,12 @@ mod tests {
             "the line it came from, kept"
         );
         assert_eq!(
-            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.given),
-            Some(Given::Held)
+            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.answer),
+            Some(Answer::held())
         );
         assert_eq!(
-            said("TESTD unbuilt vault:sealed [vault.unlock:-]\tno TPM").map(|claim| claim.given),
-            Some(Given::Unbuilt("no TPM".to_owned()))
+            said("TESTD unbuilt vault:sealed [vault.unlock:-]\tno TPM").map(|claim| claim.answer),
+            Some(Answer::not_built("no TPM".to_owned()))
         );
         assert_eq!(
             said("TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a network"),
@@ -892,8 +909,8 @@ mod tests {
                 "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
                 Speaker::Prober
             )
-            .map(|claim| claim.given),
-            Some(Given::Held)
+            .map(|claim| claim.answer),
+            Some(Answer::held())
         );
     }
 
@@ -987,7 +1004,7 @@ mod tests {
         assert_eq!(claims.len(), 1);
         assert_eq!(claims[0].kind, None);
         assert_eq!(claims[0].origin, "hostname:4");
-        assert_eq!(claims[0].answer, Answer::Held);
+        assert_eq!(claims[0].answer, Answer::held());
     }
 
     #[test]

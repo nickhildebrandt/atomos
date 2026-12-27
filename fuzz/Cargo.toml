@@ -420,6 +420,9 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # and sends of the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
+# A claim's conclusion as the hardware harness writes it and the CI reads
+# it, read alone (`read_hardware_record`).
+atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), and a
 # test daemon's answer as `atomos test` reads it off a console
@@ -1171,8 +1174,8 @@ name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 
 [[bin]]
-name = "read_coverage_record"
-path = "targets/read_coverage_record.rs"
+name = "read_reach_record"
+path = "targets/read_reach_record.rs"
 
 [[bin]]
 name = "read_brake_approval"
