@@ -113,11 +113,13 @@ pub enum Claim {
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
+    /// An NVIDIA card no driver takes sleeps, cut from its power.
+    UndrivenGraphics,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -143,6 +145,7 @@ impl Claim {
         Self::AttackSurface,
         Self::AppMemory,
         Self::Storm,
+        Self::UndrivenGraphics,
     ];
 
     /// The word the claim is asked by.
@@ -174,6 +177,7 @@ impl Claim {
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
             Self::Storm => crate::claims::storm::CLAIM,
+            Self::UndrivenGraphics => "undriven-graphics",
         }
     }
 }
@@ -207,6 +211,7 @@ impl Claim {
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
             Self::Storm => &["start-longest"],
+            Self::UndrivenGraphics => &["awake-functions"],
         }
     }
 }
