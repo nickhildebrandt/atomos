@@ -272,3 +272,19 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/formw.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is the tag's export file for file, and the export the
+# commit's own tree (2026-12-27). The repository is Thomas Dickey's own
+# git of his releases, ncurses-snapshots.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: a1c9c082bbe6ac18d96eb2e1ee2146e1665deaf8
+  commit: 0096bd402c4a9c8f39bd7ed266e1b8920327e4d8
+  tree: a6ad7350d1b1100356ca59616d22c51dd29743eb
+  export_tree: a6ad7350d1b1100356ca59616d22c51dd29743eb
+  url: https://github.com/ThomasDickey/ncurses-snapshots/archive/refs/tags/v6_6.tar.gz
+  content: 6e07e118153c092f03222d8c4257776c52e4633fb2c59a9894ac223e0c07dafd
