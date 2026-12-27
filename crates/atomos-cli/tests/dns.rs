@@ -9,7 +9,8 @@
 
 #[expect(
     dead_code,
-    reason = "a summary read back alone: this target runs every command itself"
+    reason = "a summary read back and the acknowledging of a finding alone: this target runs \
+              every command itself"
 )]
 mod common;
 
@@ -188,13 +189,15 @@ fn of_two_names_the_project_lets_through_the_one_asked_is_said_with_its_own_line
 
 #[test]
 fn a_project_that_takes_no_feed_of_names_refuses_nothing_as_a_threat_and_says_where() {
-    let directory = office_with(
-        // The framed digest (`digest::framed`, domain "atomos finding facts") of
-        // "threat-feed-left-out", "", "threats: drop", as an independent implementation (Python's
-        // hashlib over the length-prefixed fields) computes it.
-        "\nthreats:\n  - feed: drop\nacknowledge:\n  - warning: threat-feed-left-out\n    \
-         digest: a8095f3077de5c697ab65636f00d5c4de8419595182e6fe2cd4d64e8986b2b3f\n    because: \
-         the office's provider filters names upstream\n",
+    let directory = office_with("\nthreats:\n  - feed: drop\n");
+    // Acknowledged where its line is, as `atomos validate` says to copy it.
+    common::administrator::acknowledging(
+        directory.path(),
+        "gw01.atomos.yaml",
+        &[common::administrator::Acknowledged {
+            warning: "threat-feed-left-out",
+            because: "the office's provider filters names upstream",
+        }],
     );
     // Where the list is written: its first feed's line.
     let project = directory.path().join("atomos.project.yaml");
