@@ -75,6 +75,10 @@ thiserror = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The window's controls the portal tells every app of a session, which a
+# test holds drawn at the window's top right in a language written either
+# way (D-20261223-0742).
+atomos-portal = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).
