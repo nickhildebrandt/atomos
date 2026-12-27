@@ -54,6 +54,12 @@ pub enum Error {
     /// The renderer could not be started.
     #[error("GTK's Cairo renderer could not be started")]
     Renderer(#[source] glib::Error),
+    /// GTK chose no renderer for the widget's surface.
+    #[error("GTK chose no renderer for the widget's surface")]
+    Unchosen,
+    /// The view could not be recorded as a reference of the look.
+    #[error("the view could not be recorded as a reference of the look")]
+    Reference(#[source] crate::reference::Error),
     /// There is no reference, and the run does not bless; the reference
     /// could not be read, or, blessing, written.
     #[error(transparent)]
@@ -346,17 +352,31 @@ fn rendered_scaled_within(
     let widget = widget.as_ref();
     let drawn = drawn(widget, bound)?;
     let (width, height) = (drawn.intrinsic_width(), drawn.intrinsic_height());
+    // A record of the look's references draws the widget as the session
+    // does: at its display's scale -- one to one on the tests' display, two
+    // to one on a session's at scale two -- by the renderer GTK chooses for
+    // its surface (crate::reference).
+    let recorded = crate::reference::Capture::asked()
+        .map_err(Error::Reference)?
+        .is_some();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a display's scale is a small whole number, which an f32 holds exactly"
+    )]
+    let scale = if recorded {
+        widget.scale_factor() as f32
+    } else {
+        scale
+    };
     let snapshot = gtk::Snapshot::new();
     snapshot.scale(scale, scale);
     drawn.snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().ok_or(Error::Empty)?;
-    let renderer: gsk::Renderer = match renderer {
-        Renderer::Cairo => gsk::CairoRenderer::new().upcast(),
-        Renderer::Gl => gsk::GLRenderer::new().upcast(),
+    let renderer = if recorded {
+        surface_renderer(widget)?
+    } else {
+        realised(widget, renderer)?
     };
-    renderer
-        .realize_for_display(&widget.display())
-        .map_err(Error::Renderer)?;
     #[expect(
         clippy::cast_precision_loss,
         reason = "a widget's size is far below the 2^24 an f32 holds exactly"
@@ -368,8 +388,33 @@ fn rendered_scaled_within(
         (height as f32 * scale).ceil(),
     );
     let texture = renderer.render_texture(&node, Some(&viewport));
+    crate::reference::drawn(widget, &texture, &renderer);
     renderer.unrealize();
     Ok(texture)
+}
+
+/// The renderer GTK chooses for `widget`'s surface, as the session's apps
+/// draw, on a GPU or on Mesa's software rasteriser
+/// (`crate::reference::Renderer`): a record of the look's references draws
+/// by it.
+fn surface_renderer(widget: &gtk::Widget) -> Result<gsk::Renderer, Error> {
+    widget
+        .native()
+        .and_then(|native| native.surface())
+        .and_then(|surface| gsk::Renderer::for_surface(&surface))
+        .ok_or(Error::Unchosen)
+}
+
+/// `renderer`, realised for `widget`'s display.
+fn realised(widget: &gtk::Widget, renderer: Renderer) -> Result<gsk::Renderer, Error> {
+    let renderer: gsk::Renderer = match renderer {
+        Renderer::Cairo => gsk::CairoRenderer::new().upcast(),
+        Renderer::Gl => gsk::GLRenderer::new().upcast(),
+    };
+    renderer
+        .realize_for_display(&widget.display())
+        .map_err(Error::Renderer)?;
+    Ok(renderer)
 }
 
 /// Draws `widget` again and runs the main loop until a frame has drawn it,
@@ -472,6 +517,11 @@ pub fn compare_keeping(
 
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
+    // A run that records the look's references judges nothing: the view is
+    // recorded as the session draws it.
+    if crate::reference::picture(drawn, reference).map_err(Error::Reference)? {
+        return Ok(());
+    }
     let png = drawn.save_to_png_bytes();
     // What the judgement found where the two are not alike, for a failure
     // to say and keep.
