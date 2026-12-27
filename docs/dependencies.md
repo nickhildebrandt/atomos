@@ -13,7 +13,7 @@ Every crate atomos depends on directly -- from a crate of the workspace or from 
 
 A dependency's `unsafe` is not counted yet (roadmap M3.271), and its size is no column: it depends on the features a build turns on and says little of a crate alone (the coordinator, 2026-12-24).
 
-## Linked by a member (73)
+## Linked by a member (76)
 
 What a member of the workspace declares in its `[dependencies]`, and so links. Which members ship is not said here: that needs each crate's role (roadmap M3.270).
 
