@@ -713,6 +713,7 @@ fn rank(kind: ValueKind) -> ValueKind {
 
 impl Ord for Value {
     fn cmp(&self, other: &Self) -> Ordering {
+        fuel::compared();
         let kind_ordering = rank(self.kind()).cmp(&rank(other.kind()));
         if kind_ordering != Ordering::Equal {
             return kind_ordering;
@@ -1348,10 +1349,14 @@ impl Value {
     /// one: `user.name`, `0.address`, a number an index and a name an
     /// attribute.
     pub(crate) fn get_path(&self, path: &str) -> Result<Value, Error> {
-        // Read for every item a filter looks it up on, and paid for each time.
-        fuel::read(path.len());
+        // Read a character at a time for every item a filter looks it up on
+        // -- split at each `.`, each part read as a number or a name -- and
+        // paid for each time; each part looked up as `.` or `[]` looks one
+        // up in a template, an instruction.
+        ok!(fuel::walk(fuel::Walk::Read, path.len()));
         let mut rv = self.clone();
         for part in path.split('.') {
+            ok!(fuel::consume(1));
             if let Ok(num) = part.parse::<usize>() {
                 rv = ok!(rv.get_item_by_index(num));
             } else {

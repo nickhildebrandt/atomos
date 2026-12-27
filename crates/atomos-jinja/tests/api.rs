@@ -1466,13 +1466,38 @@ fn a_chain_past_a_thousand_links_is_a_syntax_error() {
     }
 }
 
+/// `trim` with more characters than it looks through one after another:
+/// ASCII, the first plane and past it, each taken away from both ends, as
+/// Python's `str.strip` takes them; and with a few.
+#[test]
+fn trim_takes_away_many_characters_as_python_strips_them() {
+    assert_eq!(
+        rendered(
+            "{{ 'x\u{e9}\u{1f600}ab\u{e9}x'|trim('0123456789\u{e9}\u{1f600}x') }}",
+            Value::from(())
+        ),
+        "ab"
+    );
+    assert_eq!(
+        rendered(
+            "{{ 'x\u{3a3}a\u{1f600}'|trim('\u{1f600}\u{3a3}x') }}",
+            Value::from(())
+        ),
+        "a"
+    );
+}
+
 #[test]
 fn a_chain_of_table_merges_stays_flat() {
     // Merged tables are taken apart as they are merged again: a loop of
-    // merges would otherwise nest as deep as it ran.
-    let template = "{% set ns = namespace(d={'k0': 0}) %}{% for i in range(500) %}\
-         {% set ns.d = ns.d|chain({'k' ~ i: i}) %}{% endfor %}{{ ns.d|length }}|{{ ns.d.k499 }}";
-    assert_eq!(rendered(template, Value::from(())), "500|499");
+    // merges would otherwise nest as deep as it ran. Three hundred, past the
+    // hundred levels a value may nest: each merge stored is walked key by
+    // key, each key looked up in each table in turn, every comparison paid
+    // for -- some nine million fuel for three hundred, and more than the
+    // default fuel for five hundred.
+    let template = "{% set ns = namespace(d={'k0': 0}) %}{% for i in range(300) %}\
+         {% set ns.d = ns.d|chain({'k' ~ i: i}) %}{% endfor %}{{ ns.d|length }}|{{ ns.d.k299 }}";
+    assert_eq!(rendered(template, Value::from(())), "300|299");
 }
 
 /// Safe text joined to plain text is held to the bound on text as it is

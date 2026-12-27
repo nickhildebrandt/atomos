@@ -11,6 +11,9 @@ use std::fmt;
 /// call printable as its code. Text a template marked safe is markupsafe's
 /// `Markup`, which writes its name around that.
 pub(crate) fn text(text: &str, safe: bool, out: &mut impl fmt::Write) -> Result<(), fmt::Error> {
+    // Each character looked at, and the most of them looked up in
+    // Python's table of what is printable: paid for as such a walk.
+    crate::vm::fuel::walked(crate::vm::fuel::Walk::Read, text.len());
     if safe {
         out.write_str("Markup(")?;
     }

@@ -22,7 +22,13 @@ use crate::value::Value;
 /// The fuel a render has unless [`Environment::set_fuel`] says otherwise:
 /// the bound atomos renders with -- far past any file it renders, where a
 /// loop over ten thousand hosts is a few hundred thousand, and far short of
-/// a loop over a billion items, or a wait.
+/// a loop over a billion items. Every walk over text, every float written,
+/// every call and every comparison that orders two values is priced by the
+/// work it does (`vm::fuel::Walk`), and the work a filter does with each
+/// item as the template doing it would be, so that this much ends any
+/// render within about a second on a build VM -- a plain loop of
+/// instructions in a third of one, the slowest built-in, `groupby`, in
+/// 1.01, where the slowest took ninety-six (measurement 0419).
 pub(crate) const DEFAULT_FUEL: u64 = 50_000_000;
 
 /// How templates are compiled and rendered: the filters, tests and globals

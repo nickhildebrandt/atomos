@@ -11,6 +11,7 @@ use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
 use crate::macros::ok;
 use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
+use crate::vm::fuel::Walk;
 
 /// `value` as JSON, laid out over lines and indented by `indent` at each
 /// level where it is given, on one line where not.
@@ -23,22 +24,10 @@ use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
 pub(crate) fn dumps(value: &Value, indent: Option<&str>) -> Result<String, Error> {
     let mut out = String::new();
     ok!(write(value, indent, 0, &mut out));
-    // The four characters only stand inside a string -- or an indentation,
-    // which Python escapes as well.
-    let mut safe = String::with_capacity(out.len());
-    for c in out.chars() {
-        match c {
-            '<' => safe.push_str("\\u003c"),
-            '>' => safe.push_str("\\u003e"),
-            '&' => safe.push_str("\\u0026"),
-            '\'' => safe.push_str("\\u0027"),
-            c => safe.push(c),
-        }
-    }
-    if safe.len() > MAX_TEXT {
+    if out.len() > MAX_TEXT {
         return Err(too_long());
     }
-    Ok(safe)
+    Ok(out)
 }
 
 /// A value of the kind JSON has not.
@@ -124,7 +113,9 @@ fn nested<T>(
         if let Some(indent) = indent {
             out.push('\n');
             for _ in 0..level {
-                out.push_str(indent);
+                for c in indent.chars() {
+                    html_safe(c, out);
+                }
             }
         }
     };
@@ -201,13 +192,17 @@ fn float(x: f64, out: &mut String) {
     } else if x.is_infinite() {
         out.push_str(if x < 0.0 { "-Infinity" } else { "Infinity" });
     } else {
+        // Text takes all that is written to it.
         let _ = crate::printf::float_repr(x, out);
     }
 }
 
 /// Text as a JSON string with every character past ASCII escaped: Python's
-/// `ensure_ascii`, a character past the first plane as two halves.
+/// `ensure_ascii`, a character past the first plane as two halves. Each
+/// character is read on its own and may be escaped into six bytes or
+/// twelve, and is paid for as such.
 fn string(text: &str, out: &mut String) {
+    crate::vm::fuel::walked(Walk::Transformed, text.len());
     out.push('"');
     for c in text.chars() {
         match c {
@@ -218,11 +213,11 @@ fn string(text: &str, out: &mut String) {
             '\t' => out.push_str("\\t"),
             '\u{8}' => out.push_str("\\b"),
             '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
+            ' '..='~' => html_safe(c, out),
             c => {
                 let mut halves = [0; 2];
-                for half in c.encode_utf16(&mut halves) {
-                    let _ = write!(out, "\\u{half:04x}");
+                for &half in c.encode_utf16(&mut halves).iter() {
+                    unit(half, out);
                 }
             }
         }
@@ -230,10 +225,42 @@ fn string(text: &str, out: &mut String) {
     out.push('"');
 }
 
+/// A character as it stands, but for the four of ASCII that HTML reads --
+/// `<`, `>`, `&` and `'` -- which Jinja2's `htmlsafe_json_dumps` escapes after
+/// Python wrote the JSON: they only stand inside a string, or an
+/// indentation, which Python escapes as well.
+fn html_safe(c: char, out: &mut String) {
+    match c {
+        '<' => out.push_str("\\u003c"),
+        '>' => out.push_str("\\u003e"),
+        '&' => out.push_str("\\u0026"),
+        '\'' => out.push_str("\\u0027"),
+        c => out.push(c),
+    }
+}
+
+/// One UTF-16 unit escaped as JSON writes it: `\u` and four hexadecimal
+/// digits in lower case.
+fn unit(unit: u16, out: &mut String) {
+    let _ = write!(out, "\\u{unit:04x}");
+}
+
 #[cfg(test)]
 mod tests {
     use super::dumps;
     use crate::value::Value;
+
+    #[test]
+    fn what_html_reads_is_escaped_in_an_indentation_as_in_a_string() {
+        // Python's `htmlsafe_json_dumps(['<&'], indent="'>\u{e9}")`: the
+        // indentation's four escaped as the string's are, and nothing else
+        // of it.
+        let list = Value::from(vec![Value::from("<&")]);
+        assert_eq!(
+            dumps(&list, Some("'>\u{e9}")).expect("JSON"),
+            "[\n\\u0027\\u003e\u{e9}\"\\u003c\\u0026\"\n]"
+        );
+    }
 
     #[test]
     fn values_are_written_as_python_writes_them() {

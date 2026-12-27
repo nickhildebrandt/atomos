@@ -16,7 +16,7 @@ use crate::macros::{ok, some};
 use crate::numeric;
 use crate::value::merge_object::MergeSeq;
 use crate::value::{DynObject, ObjectRepr, Value, ValueKind, ValueRepr};
-use crate::vm::fuel;
+use crate::vm::fuel::{self, Walk};
 
 /// Iterator wrapper that provides exact size hints for iterators with known length.
 pub(crate) struct LenIterWrap<I: Send + Sync>(pub(crate) usize, pub(crate) I);
@@ -186,8 +186,8 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
     match value.0 {
         // Safe text sliced is safe, as markupsafe slices `Markup`.
         ValueRepr::String(..) | ValueRepr::SmallStr(_) if let Some(s) = value.as_str() => {
-            // Read through however little it keeps.
-            fuel::read(s.len());
+            // Read through, a character at a time, however little it keeps.
+            fuel::walked(Walk::Read, s.len());
             let sliced = if let Ok(step) = usize::try_from(step) {
                 let (start, len) = forward(start, end, || s.chars().count());
                 s.chars().skip(start).take(len).step_by(step).collect()
@@ -619,7 +619,7 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
         // Text holds text, and nothing else is in it: Python refuses to look.
         match value.as_str() {
             Some(needle) => {
-                fuel::read(s.len());
+                fuel::walked(Walk::Searched, s.len());
                 s.contains(needle)
             }
             None => {

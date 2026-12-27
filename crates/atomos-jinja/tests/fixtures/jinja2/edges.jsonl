@@ -379,6 +379,11 @@
 {"t": "{{ 1.5|int(base=16) }}", "out": "1"}
 {"t": "{{ 'a\\r\\nb'|indent }}", "out": "a\n    b"}
 {"t": "{{ 'a\\rb\\x0bc\\x0cd\\x1ce\\x1df\\x1eg\\x85h\\u2028i\\u2029j'|indent(1) }}", "out": "a\n b\n c\n d\n e\n f\n g\n h\n i\n j"}
+{"t": "{{ 'a\\r'|indent }}", "out": "a"}
+{"t": "{{ 'a\\r'|indent(4, blank=true) }}", "out": "a"}
+{"t": "{{ 'a\\r'|indent(2, true, true) }}", "out": "  a"}
+{"t": "{{ 'a\\rb\\r'|indent(2) }}", "out": "a\n  b"}
+{"t": "{{ '\\r'|indent(2, true) }}", "out": "  "}
 {"t": "{{ 'a\\n\\nb'|indent(blank=true) }}", "out": "a\n    \n    b"}
 {"t": "{{ 'a\\n'|indent(first=true) }}", "out": "    a\n"}
 {"t": "{{ ''|indent(first=true) }}", "out": "    "}
@@ -1086,3 +1091,9 @@
 {"t": "{{ 'a' 'b' \"c\\t\" }}", "out": "abc\t"}
 {"t": "{% set x = 1, %}{{ x }}", "out": "[1]", "j2": "(1,)", "why": "tuple-is-list"}
 {"t": "{% set x = 1, 2 %}{{ x }}", "out": "[1, 2]", "j2": "(1, 2)", "why": "tuple-is-list"}
+{"t": "{{ 'x'|attr('format') }}", "err": "undefined value (in case:1)", "j2": "<built-in method format of str object at 0x>", "why": "python-objects", "cve": "CVE-2025-27516"}
+{"t": "{{ ''|attr('__class__') }}", "err": "undefined value (in case:1)", "j2": "<class 'str'>", "why": "python-objects", "cve": "CVE-2025-27516"}
+{"t": "{{ ''.format }}", "err": "undefined value (in case:1)", "j2": "<built-in method format of str object at 0x>", "why": "python-objects", "cve": "CVE-2016-10745"}
+{"t": "{{ '{0.__class__}'.format(1) }}", "err": "unknown method: string has no method named format (in case:1)", "j2": "<class 'int'>", "why": "python-objects", "cve": "CVE-2016-10745"}
+{"t": "{{ ''.format_map }}", "err": "undefined value (in case:1)", "j2": "<built-in method format_map of str object at 0x>", "why": "python-objects", "cve": "CVE-2019-10906"}
+{"t": "{% set f = '{0.__class__}'.format %}{{ f(1) }}", "err": "invalid operation: value of type undefined is not callable (in case:1)", "j2": "<class 'int'>", "why": "python-objects", "cve": "CVE-2024-56326"}

@@ -64,7 +64,7 @@ mod builtins {
         MAX_ITEMS, MAX_TEXT, collect_bounded, push_bounded, text_of, too_long, too_many,
     };
     use crate::error::ErrorKind;
-    use crate::macros::ok;
+    use crate::macros::{ok, some};
     use crate::numeric;
     use crate::printf::{self, Conversion};
     use crate::splitting::splitn_whitespace;
@@ -74,7 +74,7 @@ mod builtins {
         Enumerator, Given, Kwargs, Object, ObjectRepr, Rest, StringInput, ValueKind, ValueRepr,
         assert_sortable, assert_sortable_as_lists,
     };
-    use crate::vm::fuel;
+    use crate::vm::fuel::{self, Walk};
 
     /// Converts a value to uppercase.
     ///
@@ -87,9 +87,10 @@ mod builtins {
     /// U+0308 U+0301), so 16 MiB of text takes up to 48 MiB for the moment
     /// before the result is refused. As `lower`, `title` and `capitalize`, which map as Python
     /// does, a word at a time where a capital sigma ends one.
-    pub(crate) fn upper(value: StringInput<'_>) -> Value {
+    pub(crate) fn upper(value: StringInput<'_>) -> Result<Value, Error> {
+        ok!(fuel::walk(Walk::Transformed, value.as_str().len()));
         let output = value.as_str().to_uppercase();
-        value.preserve_safety(output)
+        Ok(value.preserve_safety(output))
     }
 
     /// Converts a value to lowercase.
@@ -99,9 +100,10 @@ mod builtins {
     /// ```
     ///
     /// Mapped whole before the bound is held, as [`upper`] is.
-    pub(crate) fn lower(value: StringInput<'_>) -> Value {
+    pub(crate) fn lower(value: StringInput<'_>) -> Result<Value, Error> {
+        ok!(fuel::walk(Walk::Transformed, value.as_str().len()));
         let output = value.as_str().to_lowercase();
-        value.preserve_safety(output)
+        Ok(value.preserve_safety(output))
     }
 
     /// Converts a value to title case, as Jinja2 does: a word begins after
@@ -113,10 +115,29 @@ mod builtins {
     /// ```jinja
     /// <title>{{ title|title }}</title>
     /// ```
-    pub(crate) fn title(v: Cow<'_, str>) -> String {
+    pub(crate) fn title(v: Cow<'_, str>) -> Result<String, Error> {
+        ok!(fuel::walk(Walk::Transformed, v.len()));
         let between =
             |c: char| crate::unicode::is_space(c) || matches!(c, '-' | '(' | '{' | '[' | '<');
         let mut rv = String::with_capacity(v.len());
+        if v.is_ascii() {
+            // A byte at a time: ASCII cases one character to one, with no
+            // sigma to look after.
+            let mut word = false;
+            rv.extend(v.bytes().map(|byte| {
+                let c = char::from(byte);
+                let titled = if between(c) {
+                    c
+                } else if word {
+                    c.to_ascii_lowercase()
+                } else {
+                    c.to_ascii_uppercase()
+                };
+                word = !between(c);
+                titled
+            }));
+            return Ok(rv);
+        }
         let mut rest = v.as_ref();
         // A run of characters between words, or a word, at a time.
         while let Some(first) = rest.chars().next() {
@@ -132,7 +153,7 @@ mod builtins {
             }
             rest = after;
         }
-        rv
+        Ok(rv)
     }
 
     /// The text in lower case but for its first character, in title case:
@@ -141,8 +162,9 @@ mod builtins {
     /// ```jinja
     /// <h1>{{ chapter.title|capitalize }}</h1>
     /// ```
-    pub(crate) fn capitalize(value: StringInput<'_>) -> Value {
+    pub(crate) fn capitalize(value: StringInput<'_>) -> Result<Value, Error> {
         let text = value.as_str();
+        ok!(fuel::walk(Walk::Transformed, text.len()));
         let output = match text.chars().next() {
             None => String::new(),
             // The rest lowercased as part of the whole, which a final sigma
@@ -154,7 +176,53 @@ mod builtins {
                 crate::case::titlecase(first) + rest
             }
         };
-        value.preserve_safety(output)
+        Ok(value.preserve_safety(output))
+    }
+
+    /// The characters `trim` takes away, looked up as fast as their number
+    /// allows: a few one after another, more in a table -- ASCII's, and
+    /// those past ASCII in order. Nothing is made for them beyond what they
+    /// are, which their walk pays for.
+    enum Trimmed {
+        Few(Vec<char>),
+        Many {
+            ascii: [bool; 128],
+            beyond: Vec<char>,
+        },
+    }
+
+    impl Trimmed {
+        /// How many characters are looked through one after another.
+        const FEW: usize = 8;
+
+        fn of(chars: &str) -> Trimmed {
+            if chars.chars().nth(Self::FEW).is_none() {
+                return Trimmed::Few(chars.chars().collect());
+            }
+            let mut ascii = [false; 128];
+            let mut beyond = Vec::new();
+            for c in chars.chars() {
+                match ascii.get_mut(usize::from(u8::try_from(c).unwrap_or(u8::MAX))) {
+                    Some(slot) => *slot = true,
+                    None => beyond.push(c),
+                }
+            }
+            beyond.sort_unstable();
+            beyond.dedup();
+            Trimmed::Many { ascii, beyond }
+        }
+
+        fn holds(&self, c: char) -> bool {
+            match self {
+                Trimmed::Few(chars) => chars.contains(&c),
+                Trimmed::Many { ascii, beyond } => {
+                    match ascii.get(usize::from(u8::try_from(c).unwrap_or(u8::MAX))) {
+                        Some(&held) => held,
+                        None => beyond.binary_search(&c).is_ok(),
+                    }
+                }
+            }
+        }
     }
 
     /// Replaces each `old` in the text with `new` -- or only the first `count`
@@ -173,6 +241,7 @@ mod builtins {
         new: StringInput<'_>,
         count: Option<i64>,
     ) -> Result<Value, Error> {
+        ok!(fuel::walk(Walk::Read, value.as_str().len()));
         let safety_aware = !matches!(state.auto_escape(), AutoEscape::None)
             && (value.is_safe() || old.is_safe() || new.is_safe());
         // A negative count, as no count, is every one.
@@ -237,15 +306,35 @@ mod builtins {
     /// What an item sorts by, as Jinja2's `ignore_case` makes it: text
     /// lowered unless `case_sensitive` -- whole text only, not text inside a
     /// list -- and anything else as it is. Lowered once for each item, as
-    /// Python's key is, and paid for: not again at every comparison.
+    /// Python's key is, and paid for: not again at every comparison. Text
+    /// that lowering leaves as it is -- most keys -- is its own key, and
+    /// nothing is copied for it.
     fn lowered(key: Value, case_sensitive: bool) -> Value {
         match key.as_str() {
             Some(text) if !case_sensitive => {
-                fuel::read(text.len());
-                Value::from(text.to_lowercase())
+                fuel::walked(Walk::Read, text.len());
+                if lowered_already(text) {
+                    key
+                } else {
+                    Value::from(text.to_lowercase())
+                }
             }
             _ => key,
         }
+    }
+
+    /// Whether lowering leaves `text` as it is: no character in it that
+    /// lowering changes -- a capital sigma, which lowers as its place says,
+    /// among them.
+    fn lowered_already(text: &str) -> bool {
+        text.chars().all(|c| {
+            if c.is_ascii() {
+                !c.is_ascii_uppercase()
+            } else {
+                let mut lowered = c.to_lowercase();
+                lowered.next() == Some(c) && lowered.next().is_none()
+            }
+        })
     }
 
     /// Two sort keys in order, backwards with `reverse`.
@@ -362,6 +451,7 @@ mod builtins {
         if value.kind() == ValueKind::String
             && let Some(string) = value.as_str()
         {
+            ok!(fuel::walk(Walk::Read, string.len()));
             Ok(value.preserve_safety(string.chars().rev().collect()))
         } else {
             value.reverse()
@@ -382,18 +472,28 @@ mod builtins {
     /// ```jinja
     /// {{ "1212foo12bar1212" | trim("12") }} -> "foo12bar"
     /// ```
-    pub(crate) fn trim(value: StringInput<'_>, chars: Option<Cow<'_, str>>) -> Value {
+    pub(crate) fn trim(
+        value: StringInput<'_>,
+        chars: Option<Cow<'_, str>>,
+    ) -> Result<Value, Error> {
+        ok!(fuel::walk(Walk::Read, value.as_str().len()));
         let output = match chars {
             Some(chars) => {
-                let chars = chars.chars().collect::<Vec<_>>();
-                value.as_str().trim_matches(&chars[..]).to_string()
+                // The characters set apart once, and each of the text's
+                // looked up in them at once, however many they are.
+                ok!(fuel::walk(Walk::Transformed, chars.len()));
+                let trimmed = Trimmed::of(&chars);
+                value
+                    .as_str()
+                    .trim_matches(|c| trimmed.holds(c))
+                    .to_string()
             }
             None => value
                 .as_str()
                 .trim_matches(crate::unicode::is_space)
                 .to_string(),
         };
-        value.preserve_safety(output)
+        Ok(value.preserve_safety(output))
     }
 
     /// Joins the items with `d` between them, or an attribute of each with
@@ -514,6 +614,7 @@ mod builtins {
         maxsplits: Option<i64>,
     ) -> Result<Value, Error> {
         let string = Arc::<str>::try_from(value.clone())?;
+        ok!(fuel::walk(Walk::Read, string.len()));
         // Python splits at most `maxsplit` times, into one piece more; a negative
         // `maxsplit` is no limit.
         let maxsplits = maxsplits
@@ -548,6 +649,7 @@ mod builtins {
     /// ```
     pub(crate) fn lines(value: &Value) -> Result<Value, Error> {
         let string = Arc::<str>::try_from(value.clone())?;
+        ok!(fuel::walk(Walk::Read, string.len()));
         collect_bounded(
             string
                 .lines()
@@ -675,6 +777,10 @@ mod builtins {
     /// ```
     pub(crate) fn int(value: &Value, default: Given, base: Option<i128>) -> Result<Value, Error> {
         ok!(refuse_undefined(value));
+        ok!(fuel::walk(
+            Walk::Read,
+            value.text_bytes().map_or(0, <[u8]>::len)
+        ));
         let fallback = || default.0.clone().unwrap_or_else(|| Value::from(0));
         // A base Python refuses is an error Jinja2 catches, and the text is
         // then read as a float: any base outside 0 and 2 to 36 is that.
@@ -700,6 +806,10 @@ mod builtins {
     /// ```
     pub(crate) fn float(value: &Value, default: Given) -> Result<Value, Error> {
         ok!(refuse_undefined(value));
+        ok!(fuel::walk(
+            Walk::Read,
+            value.text_bytes().map_or(0, <[u8]>::len)
+        ));
         let fallback = || default.0.clone().unwrap_or_else(|| Value::from(0.0));
         match &value.0 {
             ValueRepr::String(s, _) => Ok(str_to_float(s).map_or_else(fallback, Value::from)),
@@ -742,6 +852,8 @@ mod builtins {
                 // as nothing would be a sum that left something out.
                 return Err(Error::from(ErrorKind::UndefinedError));
             }
+            // Each addition as `+` makes it in a template, an instruction.
+            ok!(fuel::consume(1));
             rv = ok!(ops::add(&rv, &value));
         }
         Ok(rv)
@@ -1199,11 +1311,10 @@ mod builtins {
             ));
         };
         let (first, blank) = (first.unwrap_or(false), blank.unwrap_or(false));
-        let lines = splitlines(text);
-        // The indention is every line's but the first's, and the first's too
-        // with `first`: what that adds is known, bounded and paid for before
-        // any of it is made -- a width nothing is indented by costs nothing.
-        let places = lines.len() - 1 + usize::from(first);
+        // Every character looked at for a line break Python knows, once to
+        // count the lines and once to lay them: two walks.
+        ok!(fuel::walk(Walk::Read, text.len()));
+        ok!(fuel::walk(Walk::Read, text.len()));
         let width = match width {
             None => Indention::Spaces(4),
             Some(ref width) if let Some(text) = width.as_str() => Indention::Text(text.to_owned()),
@@ -1212,6 +1323,13 @@ mod builtins {
                 Indention::Spaces(usize::try_from(ok!(i128::try_from(width))).unwrap_or(0))
             }
         };
+
+        // The indention is every line's but the first's, and the first's
+        // too with `first`: what that adds is known, bounded and paid for
+        // before any of it is made -- a width nothing is indented by costs
+        // nothing. The lines are counted first, and found again as they
+        // are laid: none of them held.
+        let places = splitlines(text).count() - 1 + usize::from(first);
         let added = width.len().saturating_mul(places);
         if text.len().saturating_add(added) > MAX_TEXT {
             return Err(too_long());
@@ -1226,29 +1344,20 @@ mod builtins {
         // Jinja2's algorithm, line for line: the lines Python's `splitlines`
         // finds in the text with a line break added, joined with a line
         // break and the indention -- the first line not indented unless
-        // `first`, and an empty one not unless `blank`.
-        let mut rv = String::with_capacity(text.len());
-        if blank {
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
-                    rv.push('\n');
+        // `first`, and an empty one not unless `blank`; with `first` the
+        // indention goes before all of it, as Jinja2 puts it there.
+        let mut rv = String::with_capacity(text.len().saturating_add(added));
+        if first {
+            rv.push_str(&indention);
+        }
+        for (index, line) in splitlines(text).enumerate() {
+            if index > 0 {
+                rv.push('\n');
+                if blank || !line.is_empty() {
                     rv.push_str(&indention);
                 }
-                rv.push_str(line);
             }
-        } else {
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
-                    rv.push('\n');
-                    if !line.is_empty() {
-                        rv.push_str(&indention);
-                    }
-                }
-                rv.push_str(line);
-            }
-        }
-        if first {
-            rv.insert_str(0, &indention);
+            rv.push_str(line);
         }
         Ok(value.preserve_safety(rv))
     }
@@ -1271,25 +1380,34 @@ mod builtins {
     /// The lines Python's `str.splitlines` finds in `text` with a `\n` added,
     /// which is how Jinja2's `indent` reads it: split at every line boundary
     /// Python knows, and a last empty line kept where the text ended with one.
-    fn splitlines(text: &str) -> Vec<&str> {
-        let mut lines = Vec::new();
-        let mut start = 0;
+    /// Found as they are asked for, none of them held.
+    fn splitlines(text: &str) -> impl Iterator<Item = &str> {
+        let mut start = Some(0);
         let mut chars = text.char_indices().peekable();
-        while let Some((at, c)) = chars.next() {
-            let end = match c {
-                '\r' if chars.peek().is_some_and(|&(_, next)| next == '\n') => {
-                    chars.next();
-                    at + 2
-                }
-                c if crate::splitting::is_line_break(c) => at + c.len_utf8(),
-                _ => continue,
-            };
-            lines.push(&text[start..at]);
-            start = end;
-        }
-        // The line break Jinja2 adds ends the last line, empty or not.
-        lines.push(&text[start..]);
-        lines
+        std::iter::from_fn(move || {
+            let from = some!(start);
+            while let Some((at, c)) = chars.next() {
+                let end = match c {
+                    '\r' if chars.peek().is_some_and(|&(_, next)| next == '\n') => {
+                        chars.next();
+                        at + 2
+                    }
+                    // A carriage return the text ends with makes one line
+                    // break with the `\n` Jinja2 adds: the last line.
+                    '\r' if chars.peek().is_none() => {
+                        start = None;
+                        return Some(&text[from..at]);
+                    }
+                    c if crate::splitting::is_line_break(c) => at + c.len_utf8(),
+                    _ => continue,
+                };
+                start = Some(end);
+                return Some(&text[from..at]);
+            }
+            // The line break Jinja2 adds ends the last line, empty or not.
+            start = None;
+            Some(&text[from..])
+        })
     }
 
     /// `select` and `reject`, `selectattr` and `rejectattr`: the items, or
@@ -1317,6 +1435,9 @@ mod builtins {
         } else {
             None
         };
+        // The arguments a test is called with, the item's value first: one
+        // list for every item, rather than one made for each.
+        let mut test_args = Vec::with_capacity(args.0.len() + 1);
         for value in ok!(gone_through(value)) {
             let test_value = if let Some(ref attr) = attr {
                 ok!(value.get_path(attr))
@@ -1324,11 +1445,13 @@ mod builtins {
                 value.clone()
             };
             let passed = if let Some(test) = test {
-                let new_args = Some(test_value)
-                    .into_iter()
-                    .chain(args.0.iter().cloned())
-                    .collect::<Vec<_>>();
-                ok!(test.call(state, &new_args)).is_true()
+                // Each item tested as `is` tests it in a template: the
+                // test's instruction paid for here, its call by the call.
+                ok!(fuel::consume(1));
+                test_args.clear();
+                test_args.push(test_value);
+                test_args.extend(args.0.iter().cloned());
+                ok!(test.call(state, &test_args)).is_true()
             } else {
                 ok!(crate::undefined::is_true(&test_value))
             };
@@ -1553,13 +1676,18 @@ mod builtins {
         let default = default.0.unwrap_or(Value::UNDEFINED);
         let case_sensitive = case_sensitive.unwrap_or(false);
         // Each item by what it sorts by, and the value its group is shown by.
-        let mut keyed: Vec<(Value, Value, Value)> = ok!(gone_through(value))
+        let mut keyed: Vec<(Value, Value, Value)> = ok!(ok!(gone_through(value))
             .into_iter()
             .map(|item| {
+                // Each part of the attribute's path paid for as it is looked
+                // up (`Value::get_path`); running out ends it here.
                 let grouper = item.get_path_or_default(&attribute, &default);
-                (lowered(grouper.clone(), case_sensitive), grouper, item)
+                if fuel::ran_out() {
+                    return Err(Error::from(ErrorKind::OutOfFuel));
+                }
+                Ok((lowered(grouper.clone(), case_sensitive), grouper, item))
             })
-            .collect();
+            .collect::<Result<_, Error>>());
         ok!(assert_sortable(keyed.iter().map(|(key, ..)| key)));
         keyed.sort_by(|(a, ..), (b, ..)| a.cmp(b));
 
@@ -1766,9 +1894,10 @@ mod builtins {
         kwargs: Kwargs,
     ) -> Result<Value, Error> {
         ok!(crate::undefined::assert_defined(format_str));
-        // Any value's text, as Jinja2 takes it.
-        let text = format_str.to_string();
-        let string = format_str.as_str().unwrap_or(&text);
+        // Any value's text, as Jinja2 takes it: written out only where the
+        // value is no text already, and refused past the most text there is.
+        let text = ok!(text_of(format_str));
+        let string = text.as_ref();
         let mapping = Value::from(kwargs);
         let no_kwargs = mapping.len().is_none_or(|len| len == 0);
         let args = match (args.0.is_empty(), no_kwargs) {
@@ -1821,6 +1950,7 @@ mod builtins {
     pub(crate) fn center(value: &Value, width: Option<i128>) -> Result<Value, Error> {
         ok!(crate::undefined::assert_defined(value));
         let text = ok!(text_of(value));
+        ok!(fuel::walk(Walk::Read, text.len()));
         let width = width.unwrap_or(80);
         let length = text.chars().count();
         let margin = width.saturating_sub(i128::try_from(length).unwrap_or(i128::MAX));
@@ -2006,11 +2136,10 @@ mod builtins {
         let (joiner, safe) = wrapstring
             .as_ref()
             .map_or(("\n", false), |joiner| (joiner.as_str(), joiner.is_safe()));
-        let mut wrapped = String::new();
-        for (index, line) in crate::splitting::split_lines(text).enumerate() {
-            if index > 0 {
-                ok!(push_bounded(&mut wrapped, joiner));
-            }
+        ok!(fuel::walk(Walk::Transformed, text.len()));
+        // As long as the text, which lines joined by a line break are.
+        let mut wrapped = String::with_capacity(text.len().min(MAX_TEXT));
+        for (paragraphs, paragraph) in crate::splitting::split_lines(text).enumerate() {
             if width.at_most(Measure::Whole(0)) {
                 return Err(Error::new(
                     ErrorKind::InvalidOperation,
@@ -2032,24 +2161,27 @@ mod builtins {
                 hyphen_chunks,
                 hyphen_breaks: hyphen_breaks.as_ref().ok().copied(),
             };
-            let characters: Vec<char> = line.chars().collect();
-            let lines = match crate::textwrap::wrap(&characters, &settings) {
-                Ok(lines) => lines,
-                Err(crate::textwrap::Refused::Fraction) => {
-                    return Err(Error::new(
-                        ErrorKind::InvalidOperation,
-                        "slice indices must be integers",
-                    ));
-                }
-                Err(crate::textwrap::Refused::BreakLongWords) => {
-                    return break_long_words.map(Value::from);
-                }
-                Err(crate::textwrap::Refused::BreakOnHyphens) => {
-                    return hyphen_breaks.map(Value::from);
-                }
-            };
-            for (index, line) in lines.iter().enumerate() {
-                if index > 0 {
+            // Each paragraph's lines joined, and the paragraphs joined, by
+            // the same text: one join over every line, but that a paragraph
+            // with no lines is still one, and joined.
+            let mut laid = 0_usize;
+            for line in crate::textwrap::wrap(paragraph, &settings) {
+                let line = match line {
+                    Ok(line) => line,
+                    Err(crate::textwrap::Refused::Fraction) => {
+                        return Err(Error::new(
+                            ErrorKind::InvalidOperation,
+                            "slice indices must be integers",
+                        ));
+                    }
+                    Err(crate::textwrap::Refused::BreakLongWords) => {
+                        return break_long_words.map(Value::from);
+                    }
+                    Err(crate::textwrap::Refused::BreakOnHyphens) => {
+                        return hyphen_breaks.map(Value::from);
+                    }
+                };
+                if paragraphs > 0 || laid > 0 {
                     ok!(push_bounded(&mut wrapped, joiner));
                 }
                 // Lines joined by markup are escaped, as `Markup.join` does.
@@ -2058,6 +2190,10 @@ mod builtins {
                 } else {
                     ok!(push_bounded(&mut wrapped, line));
                 }
+                laid += 1;
+            }
+            if laid == 0 && paragraphs > 0 {
+                ok!(push_bounded(&mut wrapped, joiner));
             }
         }
         Ok(if safe {
@@ -2076,6 +2212,7 @@ mod builtins {
     pub(crate) fn wordcount(value: &Value) -> Result<Value, Error> {
         ok!(crate::undefined::assert_defined(value));
         let text = ok!(text_of(value));
+        ok!(fuel::walk(Walk::Read, text.len()));
         let mut count = 0_usize;
         let mut inside = false;
         for c in text.chars() {
@@ -2149,6 +2286,7 @@ mod builtins {
     /// Text as Python's `urllib.parse.quote` writes it: `/` kept but for a
     /// query, where a space is `+`.
     fn url_quoted(text: &str, query: bool) -> Result<String, Error> {
+        ok!(fuel::walk(Walk::Transformed, text.len()));
         let mut quoted = String::with_capacity(text.len());
         for byte in text.bytes() {
             match byte {
@@ -2268,6 +2406,7 @@ mod builtins {
     pub(crate) fn striptags(value: &Value) -> Result<Value, Error> {
         ok!(crate::undefined::assert_defined(value));
         let text = ok!(text_of(value));
+        ok!(fuel::walk(Walk::Transformed, text.len()));
         let bare = without_tags(&without_comments(&text));
         let mut spaced = String::with_capacity(bare.len());
         for word in bare
