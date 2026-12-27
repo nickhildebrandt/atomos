@@ -22,7 +22,7 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{SCREEN, as_ada, every_app_stopped, first_screen_that};
-use super::desktop_apps::every_app_opened;
+use super::desktop_apps::{every_app_opened, opened};
 use super::login::ssh_as;
 use super::pooled::as_root;
 
@@ -405,12 +405,9 @@ pub(crate) fn an_app_that_hangs_is_recorded(
     every_app_opened(machine, port, key);
     every_app_stopped(machine, port, key);
     let unit = format!("app-{APP}.service");
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {unit}"),
-        "the Calculator could not be started",
-    );
+    // Opened as a launcher opens it: its unit runs it as the session bus's
+    // service, which shows a window for the call it was started for alone.
+    opened(port, key, &[APP]);
     first_screen_that(machine, "the Calculator", |shown| {
         shown.share_of(BACKGROUND, 2) < 0.95
     });
