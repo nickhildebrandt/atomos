@@ -1,3 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of `atomos build`: the route a build takes and what the
+//! operator keeps of it, on a project's machines and the refusals before
+//! anything is written -- set apart from the module they test for its
+//! length alone.
+
+#![cfg(test)]
+
 use std::time::UNIX_EPOCH;
 
 use atomos_engine::build::Built;

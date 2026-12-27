@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of reading a project: its files located, checked, said and
+//! derived into claims, its secrets and its edits' journal -- set apart
+//! from the module they test for its length alone.
+
+#![cfg(test)]
+
 use std::path::{Path, PathBuf};
 
 use atomos_config::warnings::{self, Said, Warning};
