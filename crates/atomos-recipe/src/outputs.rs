@@ -56,6 +56,17 @@ impl Outputs {
         self.runtime.iter().chain(&self.development)
     }
 
+    /// The file name of every file and link the image ships, in the order
+    /// they are declared: what a loader or a program finds them by -- a
+    /// directory installed whole names none of its files, which are not
+    /// declared one by one.
+    pub fn shipped_names(&self) -> impl Iterator<Item = &str> {
+        self.runtime
+            .iter()
+            .filter(|output| !matches!(output.kind, Kind::Directory))
+            .filter_map(|output| output.path.as_str().rsplit('/').next())
+    }
+
     /// Every output as one line, its part first: `runtime file
     /// /usr/lib/libz.so.1 0644`, with its owner and group where it is not
     /// root's, and its licence where it has its own; then every path left

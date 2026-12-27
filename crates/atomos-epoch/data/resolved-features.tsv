@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	d94171f7b2601056
+inputs	ac25c3aa498fab19
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -34,6 +34,7 @@ workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
+workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
@@ -88,8 +89,10 @@ workspace	atomos-encoding 0.1.0	-
 workspace	atomos-engine 0.1.0	-
 workspace	atomos-epoch 0.1.0	-
 workspace	atomos-error 0.1.0	-
+workspace	atomos-error 0.1.0	serde_json
 workspace	atomos-escl 0.1.0	-
 workspace	atomos-escl-simulator 0.1.0	-
+workspace	atomos-etcd 0.1.0	-
 workspace	atomos-event-loop 0.1.0	-
 workspace	atomos-exchange-rates 0.1.0	-
 workspace	atomos-feeds 0.1.0	-
@@ -188,6 +191,7 @@ workspace	atomos-qr 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
 workspace	atomos-recipe 0.1.0	-
+workspace	atomos-recipe-runner 0.1.0	-
 workspace	atomos-recovery 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-register 0.1.0	-
@@ -242,6 +246,7 @@ workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
+workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
@@ -597,6 +602,7 @@ workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
+workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
@@ -650,9 +656,10 @@ workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
 workspace-tests	atomos-engine 0.1.0	-
 workspace-tests	atomos-epoch 0.1.0	-
-workspace-tests	atomos-error 0.1.0	-
+workspace-tests	atomos-error 0.1.0	serde_json
 workspace-tests	atomos-escl 0.1.0	-
 workspace-tests	atomos-escl-simulator 0.1.0	-
+workspace-tests	atomos-etcd 0.1.0	-
 workspace-tests	atomos-event-loop 0.1.0	-
 workspace-tests	atomos-exchange-rates 0.1.0	-
 workspace-tests	atomos-feeds 0.1.0	-
@@ -751,6 +758,7 @@ workspace-tests	atomos-qr 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
 workspace-tests	atomos-recipe 0.1.0	-
+workspace-tests	atomos-recipe-runner 0.1.0	-
 workspace-tests	atomos-recovery 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-register 0.1.0	-
@@ -805,6 +813,7 @@ workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
+workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
@@ -1142,7 +1151,7 @@ atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
-atomos-cli	atomos-archive-decoder 0.1.0	-
+atomos-cli	atomos-archive-decoder 0.1.0	bzip2
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
@@ -1165,7 +1174,9 @@ atomos-cli	atomos-ecosystem 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
 atomos-cli	atomos-epoch 0.1.0	-
 atomos-cli	atomos-error 0.1.0	-
+atomos-cli	atomos-error 0.1.0	serde_json
 atomos-cli	atomos-escl 0.1.0	-
+atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
@@ -1211,6 +1222,7 @@ atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
+atomos-cli	atomos-recipe-runner 0.1.0	-
 atomos-cli	atomos-recovery 0.1.0	-
 atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-register 0.1.0	-
@@ -1233,6 +1245,7 @@ atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
+atomos-cli	atomos-tsv 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
@@ -1248,6 +1261,8 @@ atomos-cli	atomos-yaml 0.1.0	-
 atomos-cli	base64 0.23.1	alloc,std
 atomos-cli	bitflags 2.13.2	std
 atomos-cli	bytes 1.12.1	default,std
+atomos-cli	bzip2 0.6.1	bzip2-sys
+atomos-cli	bzip2-sys 0.1.13+1.0.8	-
 atomos-cli	cc 1.4.7	parallel
 atomos-cli	cfg-if 1.0.5	-
 atomos-cli	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -1330,7 +1345,7 @@ atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
-atomos-manual-build	atomos-archive-decoder 0.1.0	-
+atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
@@ -1355,7 +1370,9 @@ atomos-manual-build	atomos-ecosystem 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
 atomos-manual-build	atomos-epoch 0.1.0	-
 atomos-manual-build	atomos-error 0.1.0	-
+atomos-manual-build	atomos-error 0.1.0	serde_json
 atomos-manual-build	atomos-escl 0.1.0	-
+atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
@@ -1408,6 +1425,7 @@ atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
+atomos-manual-build	atomos-recipe-runner 0.1.0	-
 atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
 atomos-manual-build	atomos-register 0.1.0	-
@@ -1432,6 +1450,7 @@ atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
+atomos-manual-build	atomos-tsv 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
@@ -1453,6 +1472,8 @@ atomos-manual-build	brotli 9.1.6	alloc-stdlib,std
 atomos-manual-build	brotli-decompressor 6.4.2	alloc-stdlib,std
 atomos-manual-build	byteorder-lite 0.1.0	default,std
 atomos-manual-build	bytes 1.12.1	default,std
+atomos-manual-build	bzip2 0.6.1	bzip2-sys
+atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
 atomos-manual-build	cc 1.4.7	parallel
 atomos-manual-build	cfg-if 1.0.5	-
 atomos-manual-build	clap 4.6.7	derive,error-context,help,std,suggestions,usage

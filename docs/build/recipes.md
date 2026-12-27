@@ -1301,6 +1301,77 @@ The line's systemd recipe sets `default-user-shell` to `/bin/sh` and
 `nologin-path` to `/usr/sbin/nologin`, the defaults the databases are
 written with.
 
+## The recipe list
+
+The base's first list of sources was the images' package closures, and it
+lacked what atomos's own programs link beyond them: Giac and its
+libraries, jemalloc, liblz4 (archreview-r23 §7; the debianexit report
+§1.6). So the list is data of the line now, `atomos-base-line`'s
+`data/list.yaml` (its form `atomos_recipe::list`, roadmap M24.8), and
+every program of atomos's that ships is held to it by the libraries its
+`DT_NEEDED` names.
+
+An entry is a source, by the name an image's build record knows it by --
+its Debian source package's, while images are laid from Debian's packages
+(M24.29) -- and says exactly one of: **`recipe`**, the recipes of the line
+that build it, an image's or the toolchain's, one at least -- a source may
+be built by several, as Debian's `linux` is the kernel's headers and the
+kernel, and a recipe is one source's; **`planned`**, the roadmap row that
+is to write its recipe, with the libraries that recipe will ship;
+**`replaced`**, the decision that puts atomos's own in its place, with the
+libraries atomos's programs link of it until then (the own interface
+library in place of the GNOME stack, D-20261226-1736); **`finished`**,
+taken finished from its project, with the decision -- and no package of
+the hosts beside it, which would be Debian's build of it; **`host`**, it stays
+on the build hosts and reaches no image, with the decision (dpkg's tools
+for the command line's own package, decision 0069). Beside it,
+**`development`** names the build hosts' packages of `ci/tools.tsv` that
+carry its headers, its links or its tools today, which the base's SDK
+takes off the hosts -- Debian's LLVM 19 among them, planned under M24.8,
+whose official release from the base replaces it (the r51 addendum).
+
+What the list answers is which source provides a library: the source whose
+recipe ships a file by that name -- a file or a link of its runtime part --
+or whose plan or replacement names it. It is refused where a library or a
+development package would be two sources', where an entry names a recipe
+the line does not have, and where a recipe of the line is no entry's.
+
+A planned or a replaced library counts as provided until the base is laid
+from the recipes (the coordinator's ruling of 2026-12-27): the list says
+what the base is to have. Those no recipe of the line ships yet are
+counted: the effect stage prints them by program, and their number is kept
+beside the list, `atomos_base_line::UNBUILT`, which may only fall -- the
+stage fails where the programs need more, and where they need fewer until
+the number is lowered to their count. From the first image laid from the
+recipes (`base::lay`'s first caller), a planned library is no provider
+(M24.8).
+
+Three checks hold the list to the rest of the repository:
+
+- **C-RECIPES-1, the effect stage**
+  (`crates/atomos-cli/tests/qemu/provided.rs`) reads every program of
+  atomos's table that an image carries or a machine's test runs -- the
+  programs the stage builds, as they ship -- by the one ELF reader, and
+  fails naming each program and each library no source provides -- before
+  an image is laid without it -- and where the count of those only planned
+  or replaced is not `UNBUILT`;
+- **C-RECIPES-2, the hosts' list**
+  (`crates/atomos-xtask/tests/recipe_list.rs`): every `-dev` package of
+  `ci/tools.tsv`, as Debian Policy 8.4 names a development package, is one
+  an entry names, and every package an entry names is a package row there;
+- **C-RECIPES-3, the roadmap** (`crates/atomos-base-line/tests/list.rs`):
+  every plan names a row of it whose Done column is below 100.
+
+The first reading of every release program's `DT_NEEDED` (2026-12-27,
+develop cd29e401d4) found eight sources that no roadmap row named among
+its recipes: libglvnd, tpm2-tss, libinput, libxkbcommon, cairo, pango,
+gdk-pixbuf and graphene. The rows were amended on the coordinator's ruling
+of 2026-12-27: libglvnd is built with Mesa (M24.17), tpm2-tss with the
+system recipes (M24.19), libinput and libxkbcommon by M24.22, which the
+GNOME stack left for the own interface library (D-20261226-1736); GLib,
+GTK, libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
+beneath GTK are `replaced` in the list.
+
 ## Caveats
 
 - The engine epoch's `digest::framed` will replace the recipe's own
