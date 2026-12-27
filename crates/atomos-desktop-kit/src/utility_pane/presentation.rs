@@ -3,11 +3,11 @@
 //! Where a utility pane is shown at each of the kit's widths (the desktop's
 //! rulebook, R23.7).
 
-use crate::layout;
+use atomos_layout::Breakpoint;
 
 /// Where a [`UtilityPane`](super::UtilityPane) shows its pane, chosen by
-/// the room it is given: the kit's breakpoint (`atomos_desktop_kit::layout`)
-/// the pane applies there.
+/// the room it is given: the desktop's breakpoint
+/// ([`atomos_layout::Breakpoint`]) the pane applies there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
 #[enum_type(name = "AtomosKitUtilityPanePresentation")]
 pub enum Presentation {
@@ -32,14 +32,19 @@ impl Presentation {
     /// as `adw::BreakpointCondition` writes it, or with no breakpoint
     /// applied (`None`): beside above the two-column width, over the
     /// content below it, a sheet from the narrow width down. A condition
-    /// that is none of the kit's widths, which `layout::conditions` keeps
-    /// out of every interface definition, moves nothing: beside.
+    /// that is none of the desktop's widths, which `layout::conditions`
+    /// keeps out of every interface definition, moves nothing: beside.
     #[must_use]
     pub fn at(condition: Option<&str>) -> Self {
-        match condition {
-            Some(layout::TWO_COLUMN) => Self::Overlay,
-            Some(layout::NARROW | layout::COMPACT) => Self::Sheet,
-            Some(_) | None => Self::Beside,
+        let applied = condition.and_then(|condition| {
+            Breakpoint::ALL
+                .into_iter()
+                .find(|breakpoint| breakpoint.to_string() == condition)
+        });
+        match applied {
+            Some(Breakpoint::TwoColumn) => Self::Overlay,
+            Some(Breakpoint::Narrow | Breakpoint::Compact) => Self::Sheet,
+            None => Self::Beside,
         }
     }
 
@@ -53,10 +58,15 @@ impl Presentation {
 
 #[cfg(test)]
 mod tests {
+    use atomos_layout::Breakpoint;
     use glib::prelude::*;
 
     use super::Presentation;
-    use crate::layout;
+
+    /// The condition of `breakpoint` as libadwaita's templates write it.
+    fn written(breakpoint: Breakpoint) -> String {
+        breakpoint.to_string()
+    }
 
     /// Verifies: R23.7 (a utility pane becomes a bottom sheet at the narrow
     /// width, and content in two columns reflows into one at the
@@ -67,11 +77,17 @@ mod tests {
     fn each_width_of_the_kit_has_its_presentation() {
         assert_eq!(Presentation::at(None), Presentation::Beside);
         assert_eq!(
-            Presentation::at(Some(layout::TWO_COLUMN)),
+            Presentation::at(Some(&written(Breakpoint::TwoColumn))),
             Presentation::Overlay
         );
-        assert_eq!(Presentation::at(Some(layout::NARROW)), Presentation::Sheet);
-        assert_eq!(Presentation::at(Some(layout::COMPACT)), Presentation::Sheet);
+        assert_eq!(
+            Presentation::at(Some(&written(Breakpoint::Narrow))),
+            Presentation::Sheet
+        );
+        assert_eq!(
+            Presentation::at(Some(&written(Breakpoint::Compact))),
+            Presentation::Sheet
+        );
     }
 
     /// Verifies: R23.7 (a window rearranges only at the kit's widths).
