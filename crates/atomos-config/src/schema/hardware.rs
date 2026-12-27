@@ -19,14 +19,14 @@
 //! ## Why the categories are shaped like this
 //!
 //! Two graphics vendors, because that is how the free drivers are organised:
-//! `amdgpu` and `i915`/`xe` are two kernel drivers with a firmware package
-//! each behind them. (Each also has an Xorg driver, which is not installed:
-//! it would bring an X server with it, and which display server a machine
-//! runs is not a hardware question.) Audio, wireless and Bluetooth
+//! `amdgpu` and `i915`/`xe` are two kernel drivers, each with its family of
+//! linux-firmware's files behind it (the `kernel` module's, roadmap M24.15).
+//! (Each also has an Xorg driver, which is not installed: it would bring an
+//! X server with it, and which display server a machine runs is not a
+//! hardware question.) Audio, wireless and Bluetooth
 //! are one each, because there the vendor is not the question — the question is
-//! whether the machine has a sound card or a radio at all, and the firmware for
-//! every wireless or Bluetooth chipset Debian can distribute is a handful of
-//! packages.
+//! whether the machine has a sound card or a radio at all, and the firmware
+//! the kernel step lays is what the family's drivers ask for, every chipset's.
 //!
 //! **No NVIDIA graphics in atomos 1.0** ([decision 0407], the owner,
 //! 2026-12-27 10:51, D-20261227-1051): `nvidia_graphics` is no category, and
