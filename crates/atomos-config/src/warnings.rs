@@ -562,6 +562,12 @@ entries! {
     /// while longer, tried again by every later publication.
     NOT_PRUNED = "not-pruned", Build, Information, Operation, None,
         "A version the publication store no longer keeps could not be taken away";
+    /// A version the publication store keeps whose record names it and
+    /// whose generation does not read -- a record without the package
+    /// atomos's release is read from: passed over by the chain and the
+    /// prune, and said naming its directory and why (decision 0098).
+    VERSION_PASSED_OVER = "version-passed-over", Build, Operational, Operation, None,
+        "A version the publication store keeps was passed over: its generation does not read";
     /// Packages of a project's lock that run a script when they are
     /// installed -- npm's `install` scripts, node-gyp's native build --
     /// whose scripts stay off: nothing runs, and a script runs only where
