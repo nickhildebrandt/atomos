@@ -1076,6 +1076,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-quic",
  "atomos-realtime",
  "atomos-recipe",
  "atomos-recovery",
@@ -1135,6 +1136,7 @@ dependencies = [
  "atomos-xml",
  "atomos-yaml",
  "atomos-yaml-edit",
+ "bytes",
  "hex",
  "http",
  "jiff",
@@ -2120,6 +2122,19 @@ name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-quic"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "bytes",
+ "hex",
+ "slab",
+ "thiserror",
+ "tinyvec",
 ]
 
 [[package]]
@@ -3974,6 +3989,12 @@ dependencies = [
  "smallvec",
  "yoke",
 ]
+
+[[package]]
+name = "slab"
+version = "0.4.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
