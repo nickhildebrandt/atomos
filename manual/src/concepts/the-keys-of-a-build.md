@@ -52,8 +52,10 @@ summary names the directory of the key the image is signed with.
 
 No build is unsigned. A machine whose keys directory holds no db key is
 refused before anything is built, and the refusal names the directory and
-the two files. Another machine of the project takes a copy of the first
-machine's key and certificate. A key that does not belong to its
+the two files. A project has one db key, made once: another machine of the
+project takes a copy of the first machine's key and certificate, and
+`atomos key create secure-boot-db` makes the pair for a project that has
+none. A key that does not belong to its
 certificate, or a certificate without its key, also stops the build before
 it starts.
 
@@ -78,13 +80,13 @@ none is refused before anything is built, and the refusal says how one is
 made. A key made where the machine's key was lost would sign an update
 under which no installed machine opens its sealed secrets.
 
-`atomos build --new-pcr-policy-key` makes one where none is there. It is
-for another machine of the project, whose first build it is, or for a key
-that is knowingly made anew in place of a lost one. After that, every
-installed machine of it opens its sealed secrets once by its recovery path
-and seals them again. Where a key is there, the option is refused, and it
-is refused for a build of several machines. A file of that name that is not
-an RSA-2048 key with the exponent 65537 stops the build before it starts.
+`atomos key create pcr-policy --machine <name>` makes one where none is
+there, before the build. It is for another machine of the project, whose
+first build it is, or for a key that is knowingly made anew in place of a
+lost one. After that, every installed machine of it opens its sealed
+secrets once by its recovery path and seals them again. Where a key is
+there, it is refused. A file of that name that is not an RSA-2048 key with
+the exponent 65537 stops the build before it starts.
 
 ## The version, inside the signed image
 
@@ -131,10 +133,10 @@ WireGuard link.
 A machine needs the root where its clock or its database is certified by
 it, or where it trusts the root and its vault opens at boot. [Secrets the
 project derives](trust-and-keys.md#secrets-the-project-derives) explains
-these entries and how `atomos vault rotate` replaces them.
+these entries and how `atomos key rotate` replaces them.
 
 Where the project's vault lacks one of these keys, the build makes it, as
-`atomos vault rotate` makes one, before it reads anything of it. It asks
+`atomos key rotate` makes one, before it reads anything of it. It asks
 for the passphrase of your administrator key once for the command. The key
 goes into the vault as `ca_root`, `wireguard_<network>` or
 `wireguard_<link>_<end>`. Its public part goes into the project's keys
@@ -147,7 +149,7 @@ finds them and makes nothing.
 
 A public part in the keys directory whose entry the vault lacks is refused
 rather than made again, because something may still trust it, and the
-refusal names `atomos vault rotate`. A vault that cannot be written fails
+refusal names `atomos key rotate`. A vault that cannot be written fails
 the build, naming the entries it was to keep.
 
 What a build makes, it makes under the vault's lock, `vault.lock` in the
