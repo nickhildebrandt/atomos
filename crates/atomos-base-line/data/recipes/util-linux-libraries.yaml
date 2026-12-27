@@ -1,14 +1,23 @@
 # util-linux's five libraries -- libblkid, libmount, libuuid, libsmartcols
-# and libfdisk -- built before systemd, which links libmount and libblkid;
-# its programs are a second pass after it, until atomos's own commands
-# replace them (corecommands). Switches as read in configure.ac at the tag,
-# each with its reason and what of config.log it decides; every option
-# whose default is decided by what the build host holds (`auto`, `check`)
-# and reaches the libraries' sources -- btrfs and the two mount supports in
-# libmount, libeconf in libblkid, wide characters in libsmartcols -- is a
-# switch, so that none is. The other such options (udev, ncursesw, ncurses,
-# tinfo, readline, cap-ng, plymouth, libz, libmagic, the hwclock's CMOS,
-# libuser, libutil) reach programs alone, none of which this pass builds.
+# and libfdisk -- built before systemd, which links libmount and libblkid.
+# util-linux's programs are no interim: an image's come from this release
+# (decision 0300, point 4 as amended 2026-12-27, D-20261227-1045-3), and
+# they join this build, which then names them and is called util-linux
+# (M24.19): built without libsystemd and libudev they give up only
+# logger's --journald form and its test for a running systemd (logger
+# writes through /dev/log, which journald serves) and findmnt's labels
+# from udev (libblkid probes them, as root), so one build before systemd
+# makes the libraries and the programs. --disable-all-programs stays:
+# each program is switched on by its own --enable-. Switches as read in
+# configure.ac at the tag, each with its reason and what of config.log it
+# decides; every option whose default is decided by what the build host
+# holds (`auto`, `check`) and reaches the libraries' sources -- btrfs and
+# the two mount supports in libmount, libeconf in libblkid, wide
+# characters in libsmartcols -- is a switch, so that none is. The other
+# such options (udev, ncursesw, ncurses, tinfo, readline, cap-ng,
+# plymouth, libz, libmagic, the hwclock's CMOS, libuser, libutil) reach
+# programs alone, none of which this recipe builds yet: each becomes a
+# switch where the programs join.
 # cryptsetup, which libmount's dm-verity hook links or loads, defaults to
 # `no` at the tag; it is a switch too, so that the record proves it off.
 # --without-python decides no conditional or definition of its own: it is
@@ -39,7 +48,7 @@ build:
     switches:
       - disable: all-programs
         verified_in: [configure.ac:896-897]
-        reason: {decision: D-20261223-0251}
+        reason: {decision: D-20261227-1045-3}
         conditional: BUILD_MOUNT
       - enable: libuuid
         verified_in: [configure.ac:1297-1301]
