@@ -8,9 +8,10 @@
 //! waits for, the parent whose end it hears, its limits and its mask of
 //! permissions.
 
-use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
+use std::os::fd::OwnedFd;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
-use super::{checked, zeroed};
+use super::{checked, owned_long, zeroed};
 use crate::Errno;
 
 /// `kill(2)`: a process by its ID, or a group by the negated ID.
@@ -38,11 +39,47 @@ pub(crate) static NOTED: AtomicI32 = AtomicI32::new(0);
 /// How many signals [`noted`] has taken.
 pub(crate) static TIMES_NOTED: AtomicU64 = AtomicU64::new(0);
 
+/// The writing end of the pipe [`noted`] tells of the first signal it
+/// takes, a descriptor's number; nought-less, `-1`, before one is laid
+/// ([`tell_noted_to`]).
+static TOLD_TO: AtomicI32 = AtomicI32::new(-1);
+
+/// Whether [`noted`] has told [`TOLD_TO`]: it writes one byte, once, so
+/// that its write never finds the pipe full.
+static TOLD: AtomicBool = AtomicBool::new(false);
+
 /// The handler of [`note_signal`]: the signal's number stored and counted,
-/// which is all it does -- atomic operations, which a handler may make.
+/// and the first signal it takes told by one byte written to [`TOLD_TO`]
+/// where a pipe is laid -- atomic operations and `write(2)`, which
+/// signal-safety(7) lists, all a handler may make.
 extern "C" fn noted(signal: libc::c_int) {
     NOTED.store(signal, Ordering::SeqCst);
     TIMES_NOTED.fetch_add(1, Ordering::SeqCst);
+    let told_to = TOLD_TO.load(Ordering::SeqCst);
+    if told_to >= 0 && !TOLD.swap(true, Ordering::SeqCst) {
+        let byte = [1_u8];
+        // SAFETY: SC-3 -- one byte of our own, borrowed for the call, its
+        // length told; the descriptor is the writing end of a pipe this
+        // process keeps open for the rest of its life ([`tell_noted_to`]),
+        // which nothing closes, and an empty pipe takes one byte without
+        // blocking. What it answers changes nothing: the signal is noted
+        // above.
+        let _ = unsafe { libc::write(told_to, byte.as_ptr().cast(), 1) };
+    }
+}
+
+/// The pipe's writing end `told_to` -- open for the rest of the process's
+/// life, as its `'static` borrow says -- made the one [`noted`] tells of the
+/// first signal it takes.
+pub(crate) fn tell_noted_to(told_to: std::os::fd::BorrowedFd<'static>) {
+    use std::os::fd::AsRawFd as _;
+    TOLD_TO.store(told_to.as_raw_fd(), Ordering::SeqCst);
+}
+
+/// `pidfd_open(2)`, through `syscall(2)`.
+pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-16 -- integers only; SC-5 for what it returns.
+    owned_long(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) })
 }
 
 /// `sigaction(2)`: `signal` caught by [`noted`], the calls it interrupts
