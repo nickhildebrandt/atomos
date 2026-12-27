@@ -101,6 +101,27 @@
 //!   that part, and its `get0` accessors (`EC_KEY_get0_group`,
 //!   `RSA_get0_key`'s modulus and public exponent) answer pointers that are
 //!   not null.
+//! - **OS-12** A computation OpenSSL runs on threads of its own pool ends
+//!   them within the call that started them: Argon2's lanes, the pool's one
+//!   user in OpenSSL 3.5, are computed by threads started for each slice of
+//!   each pass and joined before the next, and on a failure every thread
+//!   started has finished its work before the derivation returns
+//!   (`providers/implementations/kdfs/argon2.c`, `fill_mem_blocks_mt`).
+//!   It rests on a join that does not fail: a join waits for its thread's
+//!   work to finish before anything else (`crypto/thread/arch.c`,
+//!   `ossl_crypto_thread_native_join`), and then fails only where
+//!   `pthread_join` does, which it does not for a joinable thread not yet
+//!   joined, joined from another (`pthread_join(3)`: `EDEADLK`, `EINVAL`,
+//!   `ESRCH`); were one to fail, 3.5.0 to 3.5.9 would leave the slice's
+//!   later threads unjoined, and 3.5.10 still joins every one. On that
+//!   ground it holds in every release from 3.5.0 for the lanes a thread
+//!   each, where no thread's slot is reused within a slice; it does not
+//!   hold for fewer threads than lanes before 3.5.10, whose slots are
+//!   reused after their handles are freed, so a failed start joins freed
+//!   handles: `kdf::Threads` offers one thread or one a lane only.
+//!   They read and write only the memory the KDF holds for the call, and
+//!   the calling thread writes its output after the last join, so nothing
+//!   lent to `EVP_KDF_derive` is reached once it has returned.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -174,6 +195,7 @@ pub mod ssl;
 pub mod stack;
 pub mod string;
 pub mod symm;
+pub mod thread;
 pub mod version;
 pub mod x509;
 
