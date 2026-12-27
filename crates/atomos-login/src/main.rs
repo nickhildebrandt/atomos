@@ -27,7 +27,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -150,6 +149,9 @@ fn verified(socket: &std::path::Path) -> ExitCode {
             ),
             None => verify::Verdict::Refused,
         },
+        (Some(_), Err(error)) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+            verify::Verdict::Refused
+        }
         _ => verify::Verdict::Unavailable,
     };
     ExitCode::from(verdict.code())

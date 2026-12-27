@@ -148,9 +148,11 @@ pub(crate) fn rights(
         }
         _ => None,
     };
-    performance.ready(&vault::opening_asks(project))?;
+    // The key's passphrase to be had, and its file checked without reading
+    // it -- rehearsed as run, and nothing asked (CLI-060).
+    performance.before_opening(&[vault::Opening::AdministratorKey], output)?;
     let asking = match performance {
-        Performance::Rehearsed { .. } => {
+        Performance::Rehearsed(_) => {
             return rehearsed(project, name, (&was, &appointment), vaulted, output);
         }
         Performance::Performed(asking) => asking,
@@ -161,7 +163,7 @@ pub(crate) fn rights(
         Some(Vault::Lost) => crate::derived::rotations(project),
         _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
     };
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
     // The register's scope judged, and kept pending, before anything is
