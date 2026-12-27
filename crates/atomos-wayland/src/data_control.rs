@@ -119,6 +119,20 @@ impl ControlSourceData {
     pub fn mime_types(&self) -> Vec<WireString> {
         locked(&self.inner).offered.mime_types.clone()
     }
+
+    /// The source used -- given to a `set_selection`, a
+    /// `set_primary_selection` or the clipboard history's `keep` -- on
+    /// `seat`, which is told when it goes: whether it was not used before,
+    /// as each may be given once.
+    pub(crate) fn used_on(&self, seat: Weak<Mutex<Inner>>) -> bool {
+        let mut held = locked(&self.inner);
+        if held.used {
+            return false;
+        }
+        held.used = true;
+        held.offered.seat = Some(seat);
+        true
+    }
 }
 
 /// The mime types the data-control `source` offers.
@@ -159,8 +173,8 @@ pub struct ControlDeviceData {
 /// with its source, and the seat.
 #[derive(Debug)]
 pub struct ControlOfferData {
-    held: Held,
-    seat: Weak<Mutex<Inner>>,
+    pub(crate) held: Held,
+    pub(crate) seat: Weak<Mutex<Inner>>,
 }
 
 /// A new offer of `held` introduced on the data-control `device`, its mime
@@ -320,6 +334,7 @@ where
             inner.selections.source_gone::<Clipboard>(&gone);
             let gone = Source::Control(source.clone());
             inner.selections.source_gone::<Primary>(&gone);
+            inner.selections.forget_stand_in(source);
         }
     }
 }
@@ -347,18 +362,13 @@ where
         if let Some(data) = source
             .as_ref()
             .and_then(|source| source.data::<ControlSourceData>())
+            && !data.used_on(Arc::downgrade(seat.inner()))
         {
-            let mut held = locked(&data.inner);
-            if held.used {
-                drop(held);
-                device.post_error(
-                    ext_data_control_device_v1::Error::UsedSource,
-                    "a data-control source is set as a selection once",
-                );
-                return;
-            }
-            held.used = true;
-            held.offered.seat = Some(Arc::downgrade(seat.inner()));
+            device.post_error(
+                ext_data_control_device_v1::Error::UsedSource,
+                "a data-control source is set as a selection, or given to keep, once",
+            );
+            return;
         }
         // A new serial, as for an input: the history's choice is newer than
         // every serial a client was handed before it.
