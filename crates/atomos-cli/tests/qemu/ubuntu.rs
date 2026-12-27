@@ -293,6 +293,14 @@ fn on_ubuntu_a_person_s_configuration_alone_has_the_sandbox_make_its_namespace_a
             watched.join("\n")
         );
     }
+    // Their network's loopback up, which the build raised.
+    assert!(
+        lines(&said, &format!("{WATCHED}loopback pid="))
+            .iter()
+            .any(|line| line.contains(" part=3 ") && line.ends_with(" lo=up")),
+        "the programs' loopback was not up in the watched build:\n{}",
+        lines(&said, WATCHED).join("\n")
+    );
     let programs_part = watched
         .iter()
         .find(|line| line.contains(" part=3 "))
@@ -484,6 +492,16 @@ fn every_breaker_refused(said: &str) {
         ),
         "the tracer in the sandbox reached other than the residual REQ-SEC-11 names:\n{}",
         traced.join("\n")
+    );
+    // And the programs' loopback up all the same: raised by the build, the
+    // namespace's owner, through a socket of the network the sandbox hands
+    // it, never by the sandbox's profile (R5).
+    assert!(
+        lines(said, &format!("{ATTACHED}loopback pid="))
+            .iter()
+            .any(|line| line.contains(" part=3 ") && line.ends_with(" lo=up")),
+        "the programs' loopback was not up in the sandbox:\n{}",
+        lines(said, ATTACHED).join("\n")
     );
     attaching_refused_or_held(said);
     // A copy of atomos the person can write: refused, saying how.
