@@ -12,7 +12,7 @@
 
 use std::time::Duration;
 
-use crate::answer::{self, Answer};
+use crate::answer::{self, Answer, Asking};
 use crate::claim::Claim;
 
 /// How long the machine is given to be back as it was before an attack:
@@ -262,9 +262,9 @@ impl Round {
     /// start hands its round.
     pub(crate) fn asking<'a>(
         &'a self,
-        ask: impl Fn(&Claim) -> Answer + 'a,
-    ) -> impl Fn(&Claim) -> Answer + 'a {
-        move |claim| self.ask(claim, &ask)
+        ask: impl Fn(&Claim, &Asking) -> Answer + 'a,
+    ) -> impl Fn(&Claim, &Asking) -> Answer + 'a {
+        move |claim, asking| self.ask(claim, |claim| ask(claim, asking))
     }
 
     /// What runs in the workload now, as systemd says it.
@@ -384,7 +384,7 @@ mod tests {
     use super::{
         BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, outlived_in, running_in_the_workload,
     };
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Asking};
     use crate::claim::Claim;
 
     /// How the stand-in answers a program that begins so -- once a claim
@@ -489,7 +489,7 @@ mod tests {
                     kind: (*kind).to_owned(),
                     fields: vec!["true".to_owned()],
                 };
-                round.asking(|claim: &Claim| {
+                round.asking(|claim: &Claim, _: &Asking| {
                     made.borrow_mut().push(claim.id.clone());
                     if readable {
                         stand_in_groups(&groups, &claim.id);
@@ -502,7 +502,7 @@ mod tests {
                     } else {
                         Answer::Ok
                     }
-                })(&claim)
+                })(&claim, &Asking::default())
             })
             .collect();
         let ran = ASKED.with_borrow_mut(|(asked, _)| std::mem::take(asked));

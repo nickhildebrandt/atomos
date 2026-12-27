@@ -20,6 +20,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_error::said;
 use atomos_syscall_process::Errno;
 
 use super::steps::refusing_namespaces;
@@ -369,6 +370,10 @@ pub(super) struct Machine {
     pub(super) kernel: Option<(u32, u32)>,
     /// `OpenZFS`'s version, major and minor, where its module is loaded.
     pub(super) zfs: Option<(u32, u32)>,
+    /// Each of the files above that could not be read -- any failure but
+    /// the file's absence -- said whole: what is not known is said as such,
+    /// never taken for absent (§6).
+    pub(super) unread: Vec<String>,
 }
 
 /// The magic numbers statfs(2) names the file systems by that a cause
@@ -401,29 +406,76 @@ impl Machine {
     /// What this machine says, the work file system's being `work`'s.
     #[must_use]
     pub(super) fn read(work: &Path) -> Self {
-        let read = |path: &str| std::fs::read_to_string(path).ok();
+        Self::read_under(Path::new("/"), work)
+    }
+
+    /// [`Machine::read`], each file of the kernel's read under `root` --
+    /// the machine's `/`, or a test's. Only a file that is not there is
+    /// absent; one that could not be read is said in [`Machine::unread`].
+    fn read_under(root: &Path, work: &Path) -> Self {
+        let under = |path: &str| root.join(path.trim_start_matches('/'));
+        let mut unread = Vec::new();
+        let mut read = |path: &str| {
+            super::security_modules::present(&under(path)).unwrap_or_else(|error| {
+                unread.push(format!("{path} could not be read: {}", said(&error)));
+                None
+            })
+        };
         let version = |text: Option<String>| {
             let text = text?;
             let mut parts = text.trim().split(['.', '-']);
             Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
         };
+        let switch = SWITCHES.iter().find_map(|(path, _)| {
+            read(path)
+                .is_some_and(|value| value.trim() == "0")
+                .then_some(*path)
+        });
+        let selinux = read("/sys/fs/selinux/enforce").is_some_and(|value| value.trim() == "1");
+        let restricting = restricts(read(super::security_modules::APPARMOR_RESTRICTS).as_deref());
+        let kernel = version(read("/proc/sys/kernel/osrelease"));
+        let zfs = version(read("/sys/module/zfs/version"));
+        let label =
+            label(|path| super::security_modules::label(&under(path))).unwrap_or_else(|error| {
+                unread.push(format!(
+                    "this process's own label could not be read: {}",
+                    said(&error)
+                ));
+                None
+            });
+        let mut container = false;
+        for marker in ["/.dockerenv", "/run/.containerenv"] {
+            match under(marker).try_exists() {
+                Ok(found) => container |= found,
+                Err(error) => unread.push(format!(
+                    "whether {marker} exists could not be read: {}",
+                    said(&error)
+                )),
+            }
+        }
+        let filesystem = match atomos_syscall::fs::statfs(work) {
+            Ok(found) => u64::try_from(found.f_type).ok(),
+            // The work directory not made yet: no file system to name.
+            Err(Errno::NOENT) => None,
+            Err(error) => {
+                unread.push(format!(
+                    "the file system of {} could not be read: {}",
+                    work.display(),
+                    said(&error)
+                ));
+                None
+            }
+        };
         Self {
-            switch: SWITCHES.iter().find_map(|(path, _)| {
-                read(path)
-                    .is_some_and(|value| value.trim() == "0")
-                    .then_some(*path)
-            }),
-            selinux: read("/sys/fs/selinux/enforce").is_some_and(|value| value.trim() == "1"),
-            label: label(read),
-            container: ["/.dockerenv", "/run/.containerenv"]
-                .iter()
-                .any(|marker| Path::new(marker).exists()),
-            restricting: restricts(read(super::security_modules::APPARMOR_RESTRICTS).as_deref()),
-            filesystem: atomos_syscall::fs::statfs(work)
-                .ok()
-                .and_then(|found| u64::try_from(found.f_type).ok()),
-            kernel: version(read("/proc/sys/kernel/osrelease")),
-            zfs: version(read("/sys/module/zfs/version")),
+            switch,
+            selinux,
+            label,
+            container,
+            restricting,
+            filesystem,
+            kernel,
+            zfs,
+            unread,
         }
     }
 }
@@ -431,8 +483,17 @@ impl Machine {
 /// This process's own security label, as `read` gives the files of
 /// `/proc/self/attr`: `AppArmor`'s own where the kernel has one, else the
 /// one every security module shares.
-fn label(read: impl Fn(&str) -> Option<String>) -> Option<String> {
-    read("/proc/self/attr/apparmor/current").or_else(|| read("/proc/self/attr/current"))
+///
+/// # Errors
+///
+/// What reading either failed with, as `read` says it.
+fn label(
+    mut read: impl FnMut(&str) -> Result<Option<String>, std::io::Error>,
+) -> Result<Option<String>, std::io::Error> {
+    match read("/proc/self/attr/apparmor/current")? {
+        Some(label) => Ok(Some(label)),
+        None => read("/proc/self/attr/current"),
+    }
 }
 
 /// Whether Ubuntu's `AppArmor` switch for user namespaces, read as
@@ -481,6 +542,12 @@ pub enum Cause {
     XfsFileTypes,
     /// The work directory is on an overlay itself -- a container's root.
     OverlayOnOverlay,
+    /// A file of the machine's that says what refuses a step could not be
+    /// read ([`Machine::unread`]): what it would have said is not known.
+    Unread {
+        /// Which, and why, said whole.
+        what: String,
+    },
 }
 
 impl Cause {
@@ -498,6 +565,7 @@ impl Cause {
             Self::ZfsOverlay { .. } => "zfs-before-2.2",
             Self::XfsFileTypes => "xfs-ftype-0",
             Self::OverlayOnOverlay => "overlay-on-overlay",
+            Self::Unread { .. } => "unread",
         }
     }
 }
@@ -572,14 +640,36 @@ impl std::fmt::Display for Cause {
                 "the cache is on an overlay itself -- a container's root -- and an overlay's \
                  upper layer cannot be one: keep the cache on a volume of its own",
             ),
+            Self::Unread { what } => write!(
+                formatter,
+                "{what}, so what it says of this machine is not known: atomos reads it as the \
+                 kernel mounts it, which has to be readable to the user running atomos"
+            ),
         }
     }
 }
 
 /// What on `machine` is known to refuse `step` with `errno`, the likeliest
-/// first: none where nothing known explains it.
+/// first, and after them each file of the machine's that could not be read
+/// ([`Cause::Unread`]): none where nothing known explains it and every file
+/// was read.
 #[must_use]
 pub(super) fn causes(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<Cause> {
+    let mut found = known_causes(step, errno, machine);
+    found.extend(unread(machine));
+    found
+}
+
+/// Each file of `machine`'s that could not be read, as a cause.
+fn unread(machine: &Machine) -> impl Iterator<Item = Cause> + '_ {
+    machine
+        .unread
+        .iter()
+        .map(|what| Cause::Unread { what: what.clone() })
+}
+
+/// [`causes`], of what `machine` was read to say.
+fn known_causes(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<Cause> {
     // A user namespace beyond the limit `max_user_namespaces` sets is
     // refused with `ENOSPC` (user_namespaces(7)); every other refusal of a
     // namespace or a mount, a security module's included, with `EPERM` or
@@ -712,12 +802,16 @@ fn layered(step: Step, errno: Option<i32>, machine: &Machine) -> Vec<Cause> {
 
 /// What may be refusing a user namespace on `machine`, said where making
 /// one failed: what the kernel and its security modules make of it there,
-/// after the usual reason.
+/// after the usual reason -- and each file that says it that could not be
+/// read, said as such.
 #[must_use]
 pub(super) fn refusing_namespaces_on(machine: &Machine) -> String {
     let mut said =
         String::from("a kernel with unprivileged user namespaces turned off is the usual reason");
-    for cause in refusing(Step::Namespaces, machine) {
+    for cause in refusing(Step::Namespaces, machine)
+        .into_iter()
+        .chain(unread(machine))
+    {
         if !matches!(cause, Cause::Switch { .. } | Cause::Seccomp) {
             said.push_str("; ");
             said.push_str(&cause.to_string());
@@ -943,20 +1037,113 @@ mod tests {
         let files = |own: Option<&str>, shared: Option<&str>| {
             let (own, shared) = (own.map(str::to_owned), shared.map(str::to_owned));
             move |path: &str| match path {
-                "/proc/self/attr/apparmor/current" => own.clone(),
-                "/proc/self/attr/current" => shared.clone(),
+                "/proc/self/attr/apparmor/current" => Ok(own.clone()),
+                "/proc/self/attr/current" => Ok(shared.clone()),
                 other => panic!("{other} is not read"),
             }
         };
         assert_eq!(
-            label(files(Some("unconfined\n"), Some("other\n"))).as_deref(),
+            label(files(Some("unconfined\n"), Some("other\n")))
+                .expect("read")
+                .as_deref(),
             Some("unconfined\n")
         );
         assert_eq!(
-            label(files(None, Some("system_u:system_r:unconfined_t\n"))).as_deref(),
+            label(files(None, Some("system_u:system_r:unconfined_t\n")))
+                .expect("read")
+                .as_deref(),
             Some("system_u:system_r:unconfined_t\n")
         );
-        assert_eq!(label(files(None, None)), None);
+        assert_eq!(label(files(None, None)).expect("read"), None);
+        // A label that could not be read is the error, never the other's.
+        let refused = label(|path: &str| match path {
+            "/proc/self/attr/apparmor/current" => Err(std::io::Error::from_raw_os_error(
+                Errno::ACCESS.raw_os_error(),
+            )),
+            other => panic!("{other} is not read"),
+        })
+        .expect_err("refused");
+        assert_eq!(refused.raw_os_error(), Some(Errno::ACCESS.raw_os_error()));
+    }
+
+    /// Verifies: REQ-SEC-11. Technique: partition, fault-injection. Oracle:
+    /// specification -- only a file that is not there is absent (§6).
+    /// The machine read under a root of the test's own: a label only the
+    /// older `attr/current` holds is read there, and every file that could
+    /// not be read -- the `SELinux` switch a directory, a container's marker
+    /// and `AppArmor`'s switch under a file -- is said with why, as a cause
+    /// and where a namespace is refused, never taken for absent.
+    #[test]
+    fn a_file_of_the_machine_s_that_could_not_be_read_is_said_never_taken_for_absent() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-machine-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let work = root.join("work");
+        std::fs::create_dir_all(&work).expect("the work directory");
+        // Read whole -- nothing there -- nothing is said unread.
+        let whole = Machine::read_under(root, &work);
+        assert_eq!(whole.unread, Vec::<String>::new());
+        assert_eq!((whole.label.as_deref(), whole.selinux), (None, false));
+        std::fs::create_dir_all(root.join("sys/fs/selinux/enforce")).expect("a directory");
+        std::fs::create_dir_all(root.join("proc/self/attr")).expect("attr");
+        std::fs::write(
+            root.join("proc/self/attr/current"),
+            "snap.thing (enforce)\n",
+        )
+        .expect("a label");
+        std::fs::write(root.join("run"), "").expect("a file where /run is");
+        std::fs::create_dir_all(root.join("proc/sys/kernel")).expect("the kernel's switches");
+        std::fs::create_dir_all(
+            root.join(super::super::security_modules::APPARMOR_RESTRICTS.trim_start_matches('/')),
+        )
+        .expect("a directory where AppArmor's switch is");
+        let machine = Machine::read_under(root, &work);
+        assert_eq!(machine.label.as_deref(), Some("snap.thing (enforce)\n"));
+        for unread in [
+            "/sys/fs/selinux/enforce could not be read: ",
+            "whether /run/.containerenv exists could not be read: ",
+            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns could not be read: ",
+        ] {
+            assert!(
+                machine.unread.iter().any(|said| said.starts_with(unread)),
+                "{unread}: {:?}",
+                machine.unread
+            );
+        }
+        assert_eq!(machine.unread.len(), 3, "{:?}", machine.unread);
+        let said = refusing_namespaces_on(&machine);
+        assert!(
+            said.contains("this process runs under the AppArmor profile snap.thing"),
+            "{said}"
+        );
+        for what in &machine.unread {
+            assert!(said.contains(&format!("; {what}")), "{what}: {said}");
+        }
+        let found = causes(Step::Namespaces, EPERM, &machine);
+        assert_eq!(
+            found.iter().filter(|cause| cause.id() == "unread").count(),
+            3,
+            "{found:?}"
+        );
+        assert!(
+            matches!(found.last(), Some(Cause::Unread { what }) if what == &machine.unread[2]),
+            "{found:?}"
+        );
+        // A label that could not be read is said, never taken for none.
+        std::fs::remove_file(root.join("proc/self/attr/current")).expect("removed");
+        std::fs::create_dir(root.join("proc/self/attr/current")).expect("a directory");
+        let unlabelled = Machine::read_under(root, &work);
+        assert_eq!(unlabelled.label, None);
+        assert!(
+            unlabelled
+                .unread
+                .iter()
+                .any(|said| said.starts_with("this process's own label could not be read: ")),
+            "{:?}",
+            unlabelled.unread
+        );
     }
 
     /// Requirement: a refused namespace or mount is explained by what on

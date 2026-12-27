@@ -17,14 +17,19 @@ use atomos_accounts::Database;
 use atomos_error::said;
 
 use crate::claim::Claim;
+use clock::about_the_clock;
 use running::{dated, output_of};
 
+pub(crate) use asking::Asking;
 pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
+pub(crate) use clock::{NTP, asked_for_the_time};
 pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
+mod asking;
 mod attack;
+mod clock;
 mod command;
 mod password;
 mod running;
@@ -163,6 +168,12 @@ impl Answer {
 
 /// Ask the machine about one claim.
 pub(crate) fn about(claim: &Claim) -> Answer {
+    asked(claim, &Asking::default())
+}
+
+/// [`about`], within `asking`: a claim that runs a unit answered by its run
+/// in it, where it ran already.
+pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
 
@@ -177,7 +188,7 @@ pub(crate) fn about(claim: &Claim) -> Answer {
             fields: rest.to_vec(),
             ..claim.clone()
         };
-        return if about(&inside).holds() {
+        return if asked(&inside, asking).holds() {
             Answer::Ok
         } else {
             Answer::Unbuilt(why.clone())
@@ -191,6 +202,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = crate::pool_services::about(kind, &fields, asking) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {
@@ -526,92 +540,6 @@ fn refused(needle: &str, argv: &[&str]) -> Answer {
         )),
         Err(why) => Answer::Failed(why),
     }
-}
-
-/// The claim about the clock as a server: asked for the time the way a client
-/// asks, it answers (Q-091).
-fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("ntp-answers", [address]) = (kind, fields) else {
-        return None;
-    };
-    let Ok(address) = address.parse::<std::net::Ipv4Addr>() else {
-        return Some(Answer::Failed(format!(
-            "{address:?} is not an address to ask for the time"
-        )));
-    };
-    Some(
-        asked_for_the_time(std::net::SocketAddrV4::new(address, NTP))
-            .map_or_else(Answer::Failed, |()| Answer::Ok),
-    )
-}
-
-/// The port a clock answers on.
-pub(crate) const NTP: u16 = 123;
-
-/// How long an answer may take. A clock on this machine answers in well under
-/// a millisecond, and a claim that is asked again while the machine settles
-/// needs no long wait each time.
-const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
-
-/// Ask, and take only a server's answer to this request: mode 4, with the
-/// request's transmit time given back as its origin, which is how a client
-/// tells its answer from any other packet (RFC 5905, 8). Whether the clock is
-/// synchronised is not asked -- one with nobody to ask yet answers all the
-/// same, and says so in its answer.
-pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
-    let asking = |what: &str, error: std::io::Error| {
-        format!("asking {server} for the time: {what}: {}", said(&error))
-    };
-    let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
-        .map_err(|error| asking("a socket to ask from", error))?;
-    socket
-        .connect(server)
-        .map_err(|error| asking("a way there", error))?;
-
-    // Version 4, mode 3 -- a client -- and as the transmit time this moment,
-    // which no other request carries.
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    let mut origin = [0_u8; 8];
-    origin[..4].copy_from_slice(&now.as_secs().to_be_bytes()[4..]);
-    origin[4..].copy_from_slice(&now.subsec_nanos().to_be_bytes());
-    let mut request = [0_u8; 48];
-    request[0] = 0x23;
-    request[40..].copy_from_slice(&origin);
-    // A signal is no answer and no refusal: a child of this daemon ending
-    // while it waits interrupts the wait, and the wait goes on.
-    let again = |error: &std::io::Error| error.kind() == std::io::ErrorKind::Interrupted;
-    loop {
-        match socket.send(&request) {
-            Err(error) if again(&error) => {}
-            sent => break sent,
-        }
-    }
-    .map_err(|error| asking("the request", error))?;
-
-    let mut answer = [0_u8; 512];
-    let length = atomos_cryptography::tls::Uninterrupted::new(&socket, ANSWER_WITHIN)
-        .received(|socket| socket.recv(&mut answer))
-        .map_err(|error| asking("no answer", error))?;
-    let answer = &answer[..length];
-    if answer.len() < request.len() {
-        return Err(format!(
-            "{server} answered with {length} bytes, which is not a time"
-        ));
-    }
-    if answer[0] & 0b111 != 4 {
-        return Err(format!(
-            "{server} answered in mode {}, which is not a server's",
-            answer[0] & 0b111
-        ));
-    }
-    if answer[24..32] != origin {
-        return Err(format!(
-            "{server} answered, and not this request: its origin is not the time it was asked at"
-        ));
-    }
-    Ok(())
 }
 
 /// What a machine cannot ask about itself.
@@ -1542,6 +1470,25 @@ mod tests {
             panic!("no account of that name is on this machine");
         };
         assert!(why.starts_with("/etc/shadow "), "{why}");
+    }
+
+    /// Verifies: REQ-TEST-860. Technique: partition. Oracle: specification.
+    /// A pool's service claimed is answered by its kind's own reader: a pool
+    /// this machine has not imported is said so, and the service is never
+    /// started.
+    #[test]
+    fn a_pool_service_of_a_pool_not_imported_is_said_and_never_started() {
+        let Answer::Failed(why) = about(&claim(
+            "pool-service-runs",
+            &["atomos-no-such-pool", "atomos-no-such.service"],
+        )) else {
+            panic!("no pool of that name is on this machine");
+        };
+        assert!(
+            why.contains("atomos-no-such-pool")
+                && why.contains("so atomos-no-such.service was not started: "),
+            "{why}"
+        );
     }
 
     #[test]

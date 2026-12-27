@@ -2053,12 +2053,20 @@ The service hears that a USB device came by the kernel's announcements (a netlin
 What to do: Read the error the entry names: a kernel without netlink's uevents, or a unit that keeps the service from them, cannot run it.
 
 -- 458e870a2bcf4bbea5e81adaac0e059c
-Subject: The kernel's tables of its modules are not of their form
+Subject: The kernel's tables of its modules are not read
 Defined-By: atomos
 
-The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and they are not of the form the kernel writes. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
+The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and one of them could not be read -- a table the kernel does not have is read as empty, any other failure is said -- or is not of the form the kernel writes, as the entry says. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
 
-What to do: Install the kernel's modules again, or update the machine, so that its tables are whole.
+What to do: Read the error the entry names. Install the kernel's modules again, or update the machine, so that its tables are whole and readable.
+
+-- a20a8f572a4b49549b772aef42694076
+Subject: The USB service cannot read the running kernel's release
+Defined-By: atomos
+
+The service finds the kernel's modules and their tables in the directory named by the running kernel's release (/proc/sys/kernel/osrelease), which could not be read or is empty, as the entry says. It never guesses the directory, so it ended: no driver is loaded for a device plugged in until it runs. systemd starts it again, and opens every gate where it cannot.
+
+What to do: The release is the running kernel's own word, which nothing on the machine can mend: report the entry to atomos, with what the error names.
 
 -- 94680b1e5b78456f8952b959b6b18d3b
 Subject: The USB service cannot use its runtime directory

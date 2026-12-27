@@ -18,8 +18,8 @@
 //! - **The machine suspended**: the manager's `Suspend`, not interactive,
 //!   which polkit grants the active session's person (logind's
 //!   `org.freedesktop.login1.suspend`).
-//! - **Inhibitors** are logind's, as the kit's inhibit API takes them (the
-//!   operations lane's decision 0209, not yet landed): whenever the manager announces that
+//! - **Inhibitors** are logind's, as the kit's inhibit API takes them
+//!   (decision 0209): whenever the manager announces that
 //!   its `BlockInhibited` changed, `ListInhibitors` says who holds which --
 //!   the `idle` the person's own, the `sleep` anyone's ([`held`]).
 //! - **The lid** is the manager's `LidClosed`, announced as it changes,
