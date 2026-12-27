@@ -1141,6 +1141,10 @@ fn heights_of_next_menu(sidebar: &Sidebar) -> Rc<Cell<Heights>> {
     heights
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu whose size it reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn menu_built_before_shown() {
     let (window, sidebar, model) = with_menu();
     let more = gio::Menu::new();

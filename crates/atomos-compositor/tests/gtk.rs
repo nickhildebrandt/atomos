@@ -2136,6 +2136,10 @@ const COLUMN: i32 = 15;
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test client builds the menu and the button the compositor's context menu test reads, as GTK lets any app (ci/owners.tsv)"
+)]
 fn context_client(text: i32) {
     use gtk::gio::prelude::ActionMapExt as _;
 
@@ -2231,6 +2235,10 @@ fn context_client(text: i32) {
 /// selection, one item shown while its action is enabled and one hidden
 /// while its action is disabled. No item names its key: the keys are
 /// bound on the menu's holder, as Files binds its views' keys ([`KEYS`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test builds the menu its checks read, as GTK lets any app build it (ci/owners.tsv)"
+)]
 fn context_model() -> gtk::gio::Menu {
     use gtk::prelude::ToVariant as _;
 
