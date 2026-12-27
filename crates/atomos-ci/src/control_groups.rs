@@ -497,46 +497,6 @@ pub fn killed_for_memory(group: &Path) -> Result<u64, Error> {
         })
 }
 
-/// What `group` and the groups below it hold that the kernel cannot give
-/// back at once, in bytes: `memory.current` less the page cache of files
-/// (`memory.stat`'s `file`), its tmpfs and shared memory (`shmem`) counted
-/// with what is held, as no reclaim frees them without swap. The one
-/// measure of what a group holds: the room a bounded group has left is its
-/// bound less this (`crate::admission::room`), and a test's peak is the
-/// most its two groups held so (`crate::admission`).
-///
-/// # Errors
-///
-/// [`Error::Read`] where `memory.current` or `memory.stat` cannot be read,
-/// and [`Error::Unsaid`] where one does not say its count.
-pub fn held(group: &Path) -> Result<u64, Error> {
-    let current_path = group.join("memory.current");
-    let current = read(&current_path)?
-        .trim()
-        .parse::<u64>()
-        .map_err(|_| Error::Unsaid {
-            path: current_path.clone(),
-            what: "a count of bytes",
-        })?;
-    let stat_path = group.join("memory.stat");
-    let stat = read(&stat_path)?;
-    let field = |name: &'static str| {
-        stat.lines()
-            .find_map(|line| {
-                line.strip_prefix(name)?
-                    .strip_prefix(' ')?
-                    .parse::<u64>()
-                    .ok()
-            })
-            .ok_or_else(|| Error::Unsaid {
-                path: stat_path.clone(),
-                what: name,
-            })
-    };
-    let reclaimable = field("file")?.saturating_sub(field("shmem")?);
-    Ok(current.saturating_sub(reclaimable))
-}
-
 /// Every process of `group` and of the groups below it, as their
 /// `cgroup.procs` list them: a process whose parent ended stays in its
 /// group, where a walk of its parents' children loses it.
@@ -1028,46 +988,6 @@ mod tests {
         std::fs::remove_file(&events).expect("removed");
         let error = super::killed_for_memory(group).expect_err("unread");
         assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
-    }
-
-    /// Verifies: REQ-CI-641. Technique: decision table (the page cache
-    /// given back, shared memory not; a group that holds less than its
-    /// cache says; each file missing or saying nothing). Oracle:
-    /// specification (the kernel's cgroup v2 documentation): what a group
-    /// holds is `memory.current` less `file` with `shmem` added back.
-    #[test]
-    fn what_a_group_holds_is_its_current_less_the_page_cache_shared_memory_kept() {
-        const GIB: u64 = 1 << 30;
-        let at = tempfile::tempdir().expect("a directory of the test's own");
-        let group = at.path();
-        // 40 GiB held, 30 of it page cache, 2 of that shared memory: 12.
-        std::fs::write(group.join("memory.current"), format!("{}\n", 40 * GIB)).expect("written");
-        std::fs::write(
-            group.join("memory.stat"),
-            format!("anon 1\nfile {}\nkernel 2\nshmem {}\n", 30 * GIB, 2 * GIB),
-        )
-        .expect("written");
-        assert_eq!(super::held(group).expect("read"), 12 * GIB);
-        std::fs::write(group.join("memory.current"), "5\n").expect("written");
-        assert_eq!(super::held(group).expect("read"), 0, "never below nought");
-        std::fs::write(group.join("memory.stat"), "anon 1\nfile 2\n").expect("written");
-        assert_eq!(
-            super::held(group).map_err(|error| said(&error)),
-            Err(format!(
-                "{} does not say shmem",
-                group.join("memory.stat").display()
-            ))
-        );
-        std::fs::write(group.join("memory.current"), "max\n").expect("written");
-        assert_eq!(
-            super::held(group).map_err(|error| said(&error)),
-            Err(format!(
-                "{} does not say a count of bytes",
-                group.join("memory.current").display()
-            ))
-        );
-        std::fs::remove_file(group.join("memory.current")).expect("removed");
-        assert!(matches!(super::held(group), Err(Error::Read { .. })));
     }
 
     /// Verifies: REQ-CI-641. Technique: partition (a group's own
