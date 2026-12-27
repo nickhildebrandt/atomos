@@ -290,11 +290,31 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ("file-equals" | "file-contains", [path, _]) => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
-        ("path-is", [path, _]) => ByItsKind::MovedAside(PathBuf::from(path)),
+        // A copied tree (roadmap M3.227) as well: moved aside, since a tree
+        // may hold more than its source and every entry of it is the
+        // source's to say.
+        ("path-is", [path, _]) | ("tree-matches-source", [path, _, _]) => {
+            ByItsKind::MovedAside(PathBuf::from(path))
+        }
         ("symlink-ends-with", [path, _]) => {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
+        // A copy (roadmap M3.227): a file's bytes or mode changed, as a
+        // file's claims are broken; a link, which neither may be written
+        // through nor has a mode of its own, pointed elsewhere or moved
+        // aside.
+        ("file-matches-source" | "mode-from-source", [path, _]) => {
+            let link = std::fs::symlink_metadata(path).is_ok_and(|found| found.is_symlink());
+            match (kind, link) {
+                ("file-matches-source", false) => ByItsKind::Replaced(PathBuf::from(path), BROKEN),
+                ("file-matches-source", true) => {
+                    ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
+                }
+                (_, false) => ByItsKind::Flipped(PathBuf::from(path)),
+                (_, true) => ByItsKind::MovedAside(PathBuf::from(path)),
+            }
+        }
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
         ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
         ("no-private-keys", [root, ..]) => ByItsKind::Planted(
@@ -2115,6 +2135,92 @@ mod tests {
                 None
             ),
             Broken::Failed("the installer".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-TEST-862. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_copy_s_claims_fail_while_the_copy_is_broken_and_hold_again_once_mended() {
+        // Roadmap M3.227: each claim of a copy held to the record of its
+        // source, broken as its kind says -- the file's bytes, its mode, the
+        // tree moved aside -- failing while broken, the copy put
+        // back as it was after.
+        use atomos_test_world::sources::{Content, Laid, written};
+        let temporary = scratch("copies");
+        let at = temporary.path();
+        let motd = at.join("motd");
+        std::fs::write(&motd, "Welcome.\n").expect("the copy");
+        std::fs::set_permissions(&motd, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        let site = at.join("site");
+        std::fs::create_dir(&site).expect("the tree");
+        let (motd, site) = (motd.display().to_string(), site.display().to_string());
+        let record = at.join("sources");
+        let laid = [
+            Laid {
+                copy: motd.clone(),
+                relative: String::new(),
+                content: Content::File {
+                    sha256: atomos_cryptography::digest::sha256(b"Welcome.\n"),
+                    mode: 0o644,
+                },
+            },
+            Laid {
+                copy: site.clone(),
+                relative: String::new(),
+                content: Content::Directory,
+            },
+        ];
+        std::fs::write(&record, laid.iter().map(written).collect::<String>()).expect("recorded");
+        let ask = |claim: &Claim| {
+            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+            crate::sources::held_to(&claim.kind, &fields, &record).expect("a copy's claim")
+        };
+        let manager = Manager::forgetting();
+        for (claim, why) in [
+            (
+                claim("file-matches-source", &[&motd, "./motd"]),
+                format!("{motd} holds other bytes than its source"),
+            ),
+            (
+                claim("mode-from-source", &[&motd, "./motd"]),
+                format!("{motd} is 645, where its source gives it 644"),
+            ),
+            (
+                claim("tree-matches-source", &[&site, "./site", "no-dotfiles"]),
+                format!("{site} is not there"),
+            ),
+        ] {
+            assert_eq!(
+                broken((&claim, None), QUICK, (manager.machine(), unasked), &ask),
+                Broken::Failed(why),
+                "{}",
+                claim.kind
+            );
+            assert_eq!(ask(&claim), Answer::Ok, "{} mended", claim.kind);
+        }
+    }
+
+    /// Verifies: REQ-TEST-862. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_copied_link_is_pointed_elsewhere_or_moved_aside_never_written_through() {
+        let temporary = scratch("copied-link");
+        let link = temporary.path().join("current");
+        std::os::unix::fs::symlink("releases/7", &link).expect("a link");
+        let path = link.display().to_string();
+        assert_eq!(
+            by_its_kind("file-matches-source", &[&path, "./current"]),
+            Ok(ByItsKind::Relinked(
+                link.clone(),
+                PathBuf::from("/atomos-broken")
+            ))
+        );
+        assert_eq!(
+            by_its_kind("mode-from-source", &[&path, "./current"]),
+            Ok(ByItsKind::MovedAside(link))
+        );
+        assert_eq!(
+            by_its_kind("tree-matches-source", &["/srv/www", "./site", "dotfiles"]),
+            Ok(ByItsKind::MovedAside(PathBuf::from("/srv/www")))
         );
     }
 

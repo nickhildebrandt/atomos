@@ -31,13 +31,13 @@ the thing that asks.
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | Whether the clock answers a time request on an address | It asks, the way a client does: one NTP request from a socket of its own, and only a server's reply to that request counts — mode 4, with the request's transmit time given back as its origin. A clock that has nobody to ask yet still answers, saying so, and that is an answer: whether it is synchronised is a question about the networks it asks |
 | That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh`. Nothing else is: ssl-cert's snakeoil pair is made nowhere (the cryptography standard of 2026-12-13), so one found is a leak like any other key ([what a package makes for one machine](../modules/apt.md#what-a-package-makes-for-one-machine)) |
+| Whether a copied file holds what its source holds, has the mode its source gives it, and whether a copied tree holds its source tree | It reads each where it lies and holds it to [the record of the copies' sources](#what-each-copy-was-copied-from) the test lays beside it -- each source's SHA-256, never its bytes. An image tested without the project it was built from has no such record, and the claims are said elsewhere |
 | That nothing under a directory keeps a log of its own | It can walk it: every regular file but the excused ones, which are the journal's, is a file somebody writes a log into beside the journal. A link is neither followed nor counted — `README` points at systemd's documentation, and a log that is a link to `/dev/null` is a log of nothing — and a directory is no log. A directory it cannot read fails the claim |
 
 | It cannot answer | Who can |
 | --- | --- |
 | Whether a port answers **from another network** | [The prober](#as-the-prober), from a card on that network — asking the host whether it is listening is not the same question |
 | Whether traffic crosses between two networks, or a port is forwarded | The same |
-| Whether a file matches the source it was copied from | Something that has the build tree, which a running machine does not |
 | Whether the build produced an artefact | Something that has the build's output |
 
 A claim it cannot answer is reported as **elsewhere**, never as passed. That is
@@ -154,9 +154,9 @@ unescaped is part of the field it is in.
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `reached-apart` | network, `tcp/<port>`; the claim is that a client of that network whose provider keeps its clients apart (Q-492) -- one that takes the latest answer to its question for a neighbour, as Windows and macOS do -- reaches this machine's address there on that port and has what it sends acknowledged |
-| `file-matches-source` | path, source |
-| `mode-from-source` | path, source |
-| `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
+| `file-matches-source` | path, source; the claim is that the file at the path -- or the link, where its source is one -- holds what its source holds, by [the record of the copies' sources](#what-each-copy-was-copied-from) |
+| `mode-from-source` | path, source; the claim is that the file has the mode its source gives it, `0755` where its owner may execute it and `0644` otherwise -- a link, which has none, is a link |
+| `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles`; the claim is that the directory holds each entry its source tree holds: every name, of the same kind, each file of the same bytes and each link to the same target; and, with `no-dotfiles`, none of the dot names the copy leaves out. It may hold more: other files may be laid into the same directory |
 | `artefact` | kind |
 
 **A claim the run leaves out is not asked** (Q-187). `atomos test` hands
@@ -635,6 +635,51 @@ TESTD air shop broadcasts "Shop Floor" in air0, bridged to 52:54:00:a2:00:00
 They outlive the daemon, in the unit that ran it. An image that ships has
 neither the list nor the unit.
 
+### What each copy was copied from
+
+A machine's `files:` copies are held to what they were copied from (roadmap
+M3.227): `atomos test`, testing the project, reads each source the claims
+name from the directory of the machine's file, by the reader the build
+copied it with (`atomos_modulekit::sources`), and lays a record of them in
+the test's layer, `/usr/lib/atomos/sources`, root's alone, `0600`: a line
+for each place a copy laid -- its kind, the copy's own place, the place
+below it, what its source holds and the mode its source gives a file --
+and an `absent` line for each top-most dot name a tree copied without its
+dot files leaves out:
+
+```
+file	/etc/motd		4f1c...e2	644
+directory	/srv/www		-	-
+file	/srv/www	index.html	9a0b...41	644
+link	/srv/www	latest	index.html	-
+absent	/srv/www	.git	-	-
+```
+
+A file's line holds its source's SHA-256 alone, never a byte of it: the
+operator's file may be a secret, and the digest is what anybody holding
+the image could compute from the copy it already carries. The daemon reads
+the copy where it lies -- never through a link -- takes its digest, and says
+whether it holds; neither the digest nor the file reaches what it says:
+`/etc/motd holds other bytes than its source`, `/etc/motd is 600, where its
+source gives it 644`, `/srv/www differs from its source in 2 place(s):
+index.html holds other bytes than its source; .git is there, which the
+copy leaves out`. A tree is held to each entry of its source and may hold
+more, since the image or another block may lay files into the same
+directory. The record is the test's: the build reads no source for its
+claims (§13), and nothing of it ships (Q-146). An image tested without
+its project has none, and its copies' claims are said elsewhere: `what the
+file was copied from is in the project it was built from, which atomos
+test was not handed with the image`. A record that cannot be read, or that
+names no copy at a claim's place, judges nothing, and says so. The format
+is `atomos_test_world::sources`', the one definition both sides hold.
+
+No copy comes from the vault: `files:` copies from the project, and a
+secret the machine needs belongs in the vault ([files](../modules/files.md)),
+whose values no `files:` block names. Were a copy from the vault to come,
+its line would name the vault's entry in place of a digest, and the daemon
+would hold the copy to the value the machine's own keyring opens: the
+value would never leave the machine, nor its digest reach the host.
+
 ### How each claim is broken
 
 And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
@@ -659,6 +704,9 @@ about something not built yet as the claim inside it:
 | --- | --- |
 | `file-equals`, `file-contains` | Its content replaced |
 | `file-mode` | Others' execute flipped |
+| `file-matches-source` | Its content replaced -- a link, which is never written through, pointed elsewhere |
+| `mode-from-source` | Others' execute flipped -- a link, which has no mode of its own, moved aside |
+| `tree-matches-source` | The tree moved aside |
 | `file-owner`, `file-group` | Made nobody's, or root's where it was nobody's |
 | `file-acl` | Its access control list taken away, and put back |
 | `path-is` | Moved aside |
@@ -692,8 +740,7 @@ answers or the prober asks needs its module's line -- `synproxied`,
 `window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `reached-apart`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-served`, `dhcp-held-back`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen`, `udf-read-only`, `dhcp-flood-withstood`, `reflected` and `reflected-under-flood` among them, each broken by
 the commands its line names: what takes a guard of the firewall's away for
 a moment is the firewall module's to say, not the daemon's. The kinds nobody asks on
-a running machine are not broken at all: `file-matches-source`,
-`mode-from-source`, `tree-matches-source`, `artefact`.
+a running machine are not broken at all: `artefact`.
 
 ### Two implementations, one specification
 

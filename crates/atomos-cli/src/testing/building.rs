@@ -669,8 +669,9 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
 
 /// The image a test boots, made from the UKI that ships
 /// ([`atomos_test_image::tested`]) and kept in the cache, sealed, under
-/// the name [`atomos_test_image::kept_as`] gives it -- by the UKI
-/// and the daemon `testd`: a newer daemon, another test image -- never
+/// the name [`atomos_test_image::kept_as`] gives it -- by the UKI, the
+/// daemon `testd` and the record of its copies' sources it lays: a newer
+/// daemon or another record, another test image -- never
 /// beside the image or in the project (Q-184): made again only when it is
 /// not there whole. Reached in the cache from the image file `image` it was
 /// made from, for as long as that file is what it was: an image built again
@@ -709,7 +710,8 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_cache::places::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, setup);
+    let fitting = testd.fitting();
+    let name = atomos_test_image::kept_as(shipped, fitting.daemon, setup, fitting.sources);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -2109,7 +2111,7 @@ mod tests {
         recorded_keeping(&image, &KEEPING, &[]);
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_test_image::kept_as(shipped, testd, false);
+        let name = atomos_test_image::kept_as(shipped, testd, false, None);
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2128,7 +2130,7 @@ mod tests {
         );
         // One that stands in for atomos Setup is another image, kept under
         // a name of its own (decision 0258).
-        let stood_in = atomos_test_image::kept_as(shipped, testd, true);
+        let stood_in = atomos_test_image::kept_as(shipped, testd, true, None);
         assert_ne!(stood_in, name);
         std::fs::write(
             root.join("tests").join(&stood_in),
@@ -2159,14 +2161,22 @@ mod tests {
             .map(|entry| entry.expect("an entry").file_name())
             .collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
-        // Another daemon, or the image of another UKI, is another name.
+        // Another daemon, or the image of another UKI, is another name --
+        // as is one that holds its copies to a record of their sources, and
+        // one that holds them to another (roadmap M3.227).
         assert_ne!(
-            atomos_test_image::kept_as(shipped, b"a newer daemon", false),
+            atomos_test_image::kept_as(shipped, b"a newer daemon", false, None),
             name
         );
         assert_ne!(
-            atomos_test_image::kept_as(b"another UKI", testd, false),
+            atomos_test_image::kept_as(b"another UKI", testd, false, None),
             name
+        );
+        let copied = atomos_test_image::kept_as(shipped, testd, false, Some(""));
+        assert_ne!(copied, name);
+        assert_ne!(
+            atomos_test_image::kept_as(shipped, testd, false, Some("directory\t/srv\t\t-\t-\n")),
+            copied
         );
     }
 
@@ -2211,7 +2221,7 @@ mod tests {
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, false);
+        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, false, None);
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2242,7 +2252,8 @@ mod tests {
                 .join(atomos_test_image::kept_as(
                     b"#!/bin/sh",
                     testd.fitting().daemon,
-                    false
+                    false,
+                    None
                 ))
                 .exists()
         );

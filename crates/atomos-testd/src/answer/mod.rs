@@ -188,6 +188,11 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_a_file(kind, &fields) {
         return answer;
     }
+    // What the machine copies, held to what it was copied from, which the
+    // test hands it (roadmap M3.227).
+    if let Some(answer) = crate::sources::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = about_a_command(kind, &fields) {
         return answer;
     }
@@ -709,19 +714,12 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
     })
 }
 
-/// What only the machine that built the image can say: where a file came
-/// from, and what the build produced.
+/// What only the machine that built the image can say: what the build
+/// produced.
 fn beside_the_build(kind: &str) -> Option<Answer> {
-    Some(match kind {
-        "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
-            "what the file was copied from is on the machine that built the image, which this \
-             is not",
-        ),
-        "artefact" => Answer::Elsewhere(
-            "what the build produced is beside the build, and a running machine cannot see it",
-        ),
-        _ => return None,
-    })
+    (kind == "artefact").then_some(Answer::Elsewhere(
+        "what the build produced is beside the build, and a running machine cannot see it",
+    ))
 }
 
 /// A file that is not there, which is a failure and not an error: the claim
@@ -2698,15 +2696,33 @@ mod tests {
             "answers-for",
             "answers-not-for",
             "reached-apart",
-            "file-matches-source",
-            "mode-from-source",
-            "tree-matches-source",
             "artefact",
         ] {
             let Answer::Elsewhere(who) = about(&claim(kind, &["a", "b"])) else {
                 panic!("{kind} is not a question for the machine itself");
             };
             assert!(!who.is_empty(), "and it says whose question it is");
+        }
+    }
+
+    /// Verifies: REQ-TEST-862. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_copy_s_claim_is_held_to_the_record_of_its_source_and_elsewhere_without_one() {
+        // Roadmap M3.227: asked of the machine, held to the record the test
+        // lays -- which no test laid here, so said to be the project's.
+        for (kind, fields) in [
+            ("file-matches-source", &["/etc/motd", "./motd"][..]),
+            ("mode-from-source", &["/etc/motd", "./motd"]),
+            (
+                "tree-matches-source",
+                &["/srv/www", "./site", "no-dotfiles"],
+            ),
+        ] {
+            assert_eq!(
+                about(&claim(kind, fields)),
+                Answer::Elsewhere(crate::sources::UNHANDED),
+                "{kind}"
+            );
         }
     }
 
