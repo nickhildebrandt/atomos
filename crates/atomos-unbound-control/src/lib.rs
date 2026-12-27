@@ -15,13 +15,15 @@
 //!
 //! - [`command`]: the commands atomos gives -- a zone read again, records
 //!   added and taken away, the configuration read again and the status
-//!   that answers once it is, a zone of a view's set and taken away --
+//!   that answers once it is, a zone of a view's set and taken away, what
+//!   it learnt of the servers it asks forgotten and its authority zones
+//!   listed --
 //!   each written as the one line Unbound reads as that command, and a
 //!   line for each record it carries, and nothing else: a name's every
 //!   byte that is no letter, digit, `-` or `_` escaped, so that no space or
 //!   line ends it early, within the lines Unbound reads.
 //! - [`reply`]: Unbound's answer read: done, said, or refused with its
-//!   reason.
+//!   reason; and a list of its authority zones read, a zone a line.
 //! - [`tell`]: one command given and its answer read, once connected
 //!   within a bound of time the caller sets, and of bytes the crate does
 //!   ([`reply::MOST`]),
@@ -97,9 +99,11 @@ pub enum Error {
 }
 
 /// `command` given to the Unbound listening on `socket`, and its answer
-/// judged by what it asked ([`command::judged`]): the command and the
-/// answer within `within` together, and at most [`reply::MOST`] bytes of
-/// answer read. Each write and each read waits no longer than what is left
+/// judged by what it asked ([`command::judged`]) -- an empty answer is the
+/// said one of no lines where Unbound answers so what it has nothing to
+/// list ([`command::answers_nothing_where_none`]), and no answer otherwise:
+/// the command and the answer within `within` together, and at most
+/// [`reply::MOST`] bytes of answer read. Each write and each read waits no longer than what is left
 /// of `within`, and is made again with what is left where a signal
 /// interrupted it -- a stop and a continue of the caller's process, which
 /// a socket with a timeout answers with `EINTR` (signal(7)). Connecting to a
@@ -147,7 +151,14 @@ pub fn tell(socket: &Path, command: &Command, within: Duration) -> Result<Reply,
             break;
         }
     }
-    Ok(command::judged(command, reply::read(&answer)?))
+    let reply = match reply::read(&answer) {
+        // A list of what Unbound has none of: no line, and no `ok` after.
+        Err(Malformed::Empty) if command::answers_nothing_where_none(command) => {
+            Reply::Said(String::new())
+        }
+        read => read?,
+    };
+    Ok(command::judged(command, reply))
 }
 
 /// One write or read, `step`, given what is left before `deadline` -- all of
