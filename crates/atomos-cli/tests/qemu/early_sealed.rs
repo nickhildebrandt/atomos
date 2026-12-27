@@ -21,8 +21,8 @@ use crate::acceptance::booted::{
     claim_held, it_handed_over, nothing_failed_to_start, reported, tail,
 };
 use crate::acceptance::building::{
-    Starting, around, built_answering, enrolled_firmware, its_raw_disk, listed_on, output, shipped,
-    signed_as_built, signing_keys, staged_unlock_key, started_from,
+    Starting, around, built_answering, enrolled_firmware, fitted_for_a_test, its_raw_disk,
+    listed_on, output, signing_keys, staged_unlock_key, started_from,
 };
 use crate::acceptance::kept::{kept_in_its_project, vault_secret};
 use crate::acceptance::slots::{after_the_last, on_the_esp};
@@ -412,20 +412,15 @@ fn sealing_kept_image(at: &Path) -> Vec<u8> {
         (false, None),
         &[PASSPHRASE],
     );
-    // atomos Setup's seal, stood in for at the first start by the program a
-    // release lays beside the daemon (decision 0258 as amended 2026-12-23).
-    let setup = std::fs::read(shipped("atomos-test-setup")).expect("the stand-in");
-    signed_as_built(
+    // atomos Setup, stood in for at the first start by the program a release
+    // lays beside the daemon, as for every test machine: its seal, the TPM
+    // opening the vault (decision 0258 as amended 2026-12-23), and atomos's
+    // NV indices, the machine taking updates (decision 0094 as amended
+    // 2026-12-26).
+    fitted_for_a_test(
         at,
-        &atomos_test_image::tested(
-            &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &atomos_test_image::fitting::TestFitting {
-                setup: Some(&setup),
-                ..atomos_test_image::fitting::TestFitting::alone(
-                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-                )
-            },
-        )
-        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+        &configuration,
+        &std::fs::read(output(at, "efi")).expect("the UKI"),
+        (&[], false),
     )
 }

@@ -72,8 +72,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
-    build_from, built, built_answering, enrolled_firmware, on_what_it_needs, signing_keys,
-    started_from, wire,
+    build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
+    on_what_it_needs, signing_keys, started_from, wire,
 };
 use crate::acceptance::entries;
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
@@ -1808,15 +1808,17 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     // The brief raiseunsaid, "clock late: raised, sentence gone", and the
     // review of 2026-12-26 (1) -- a machine that takes updates, whose clock
     // its world's time servers alone set, started with its cable to them
-    // pulled: its raise's five minutes for the clock run out and the raise
-    // is said outstanding; the cable plugged in, the servers answer, the
-    // time service marks the clock synchronised, its target starts the
-    // raise again in the same start, and the minimum is raised to the
-    // version's day, nothing said outstanding after it. And the brief
-    // trialnetwork, item 2: the time service, started without the network,
-    // asks its servers again as the kernel announces a route -- not when
-    // its wait after its last failure ends, up to 1024 s. The clock's
-    // transitions under PID 1 of the image -- what measurement 0415
+    // pulled -- installed by atomos Setup with the version before, two days
+    // earlier, its minimum that version's day, and the version built its
+    // update since --: its raise's five minutes for the clock run out and
+    // the raise is said outstanding; the cable plugged in, the servers
+    // answer, the time service marks the clock synchronised, its target
+    // starts the raise again in the same start, and the minimum is raised
+    // to the version's day, nothing said outstanding after it. And the
+    // brief trialnetwork, item 2: the time service, started without the
+    // network, asks its servers again as the kernel announces a route --
+    // not when its wait after its last failure ends, up to 1024 s. The
+    // clock's transitions under PID 1 of the image -- what measurement 0415
     // measured in a user's manager --, observed in the console's lines,
     // systemd's of the raise among them, the TPM's counter as the raise
     // last read it, and the raise's unit's journal.
@@ -1831,6 +1833,12 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
         (true, None),
         &[PASSPHRASE],
     );
+    let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
+    let installed = crate::acceptance::slots::days_before(
+        &atomos_engine::manifest::version(&record).expect("a record that names its version"),
+        2,
+    );
+    installed_with(&at, &configuration, &installed);
     let ahead = world_ahead(Duration::ZERO, the_image_s_date(&at), SystemTime::now());
     let prober_at = workspace.directory("prober");
     let prober = started_as_the_world(&prober_at, &configuration, ahead);
@@ -1840,10 +1848,12 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     );
     // Pulled before its firmware ends: no server answers its first start.
     machine.cable(0, false).expect("the cable pulled");
-    let first = atomos_update::floor::day(atomos_image::floor::Floor { count: 1 });
+    let first = atomos_update::floor::day(atomos_image::floor::Floor {
+        count: installed_count(&installed),
+    });
     let unraised = format!("{}{first}, not yet raised to ", crate::OUTSTANDING);
-    // The minimum's check judges at once -- a version of the minimum's
-    // day -- and the raise waits five minutes for the clock.
+    // The minimum's check judges at once -- a version of a day after the
+    // minimum's -- and the raise waits five minutes for the clock.
     let said = plain(&machine.waiting_for(
         &format!("{unraised:?}"),
         Timeout::Scenario.duration(),
@@ -1954,8 +1964,10 @@ const A_DESKTOP: &str =
 
 /// The machine of `configuration` -- [`SAVED_CONFIGURATION`], or that
 /// machine as a desktop where `desktop` ([`A_DESKTOP`]) -- of a project
-/// that admits an administrator, built in `at`, its version laid on trial
-/// as the writer leaves a version it wrote: its UKI counted with three
+/// that admits an administrator, built in `at`, installed by atomos Setup
+/// with the version before it, two days earlier, so that its minimum is
+/// that version's day ([`installed_with`]), and its version laid on trial
+/// as the writer leaves an update it wrote: its UKI counted with three
 /// tries, and, where `before`, a copy of it named as the version before
 /// the writer ranked below it, with one try -- the entry systemd-boot
 /// starts once the version on trial has spent its tries. Answers the
@@ -1963,16 +1975,17 @@ const A_DESKTOP: &str =
 fn built_on_trial(at: &Path, configuration: &Path, (desktop, before): (bool, bool)) -> String {
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
-    let configuration = configuration.display().to_string();
+    let source = configuration.display().to_string();
     if desktop {
-        build_from(at, &configuration);
+        build_from(at, &source);
     } else {
-        built_answering(at, &configuration, (true, None), &[PASSPHRASE]);
+        built_answering(at, &source, (true, None), &[PASSPHRASE]);
     }
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     let version =
         atomos_engine::manifest::version(&record).expect("a record that names its version");
     let earlier = crate::acceptance::slots::days_before(&version, 2);
+    installed_with(at, configuration, &earlier);
     let mut named = vec![(version.as_str(), "+3")];
     if before {
         named.push((earlier.as_str(), "+1"));
@@ -2186,15 +2199,16 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
 /// clock ([`waits_of_the_check`]) -- read from the console, so that a boot
 /// that did not complete, which the updater starts again at once, still
 /// says why; then, asked as root through `port` by the key `root` once
-/// root logged in to `machine`, its minimum the count its machine's first
-/// start gave the counter, raised by no clock ([`said_of_the_start`]).
+/// root logged in to `machine`, its minimum the count atomos Setup gave the
+/// counter as it installed the version `installed`, raised by no clock
+/// ([`said_of_the_start`]).
 /// Held by what was called, never by how long the boot took
 /// (CONTRIBUTING.md §5d rule 45): that moment, systemd's of
 /// `boot-complete.target`, is printed, a measurement.
 fn marked_good_without_waiting_for_the_clock(
     said: &str,
     (machine, port, root): (&Machine, u16, &Path),
-    what: &str,
+    (what, installed): (&str, &str),
 ) {
     assert!(
         said.contains(&format!("Finished {THE_MINIMUM_S_CHECK}")),
@@ -2236,9 +2250,10 @@ fn marked_good_without_waiting_for_the_clock(
         [
             "good".to_owned(),
             atomos_config::schema::time::NOT_YET.to_string(),
-            "1".to_owned()
+            installed_count(installed).to_string()
         ],
-        "{what}: marked good, the clock not set, the minimum its first count"
+        "{what}: marked good, the clock not set, the minimum the day of {installed}, \
+         which atomos Setup installed"
     );
 }
 
@@ -2339,7 +2354,11 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
         Timeout::Boot.duration(),
         assessed,
     ));
-    marked_good_without_waiting_for_the_clock(&said, (&machine, port, &root), "the start offline");
+    marked_good_without_waiting_for_the_clock(
+        &said,
+        (&machine, port, &root),
+        ("the start offline", &before),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}\n{}", tail(&said)));
@@ -2421,7 +2440,8 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     let configuration = changed_in_its_project(&at, SAVED_CONFIGURATION, |fixture| {
         format!("{fixture}\n{A_DESKTOP}")
     });
-    built_on_trial(&at, &configuration, (true, false));
+    let version = built_on_trial(&at, &configuration, (true, false));
+    let installed = crate::acceptance::slots::days_before(&version, 2);
     let root = at.join("keys/ssh-root");
     let (machine, port) = started_offline(&at, 0, (true, true));
     let said = plain(&machine.waiting_for(
@@ -2475,7 +2495,7 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),
-        "the desktop's start offline",
+        ("the desktop's start offline", &installed),
     );
     // The person's search service, started with her graphical session,
     // asks the feed for the changes of her home: its instance may start
