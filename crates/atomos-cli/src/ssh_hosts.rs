@@ -418,14 +418,12 @@ pub(crate) fn admit(
                 ("key", Value::text(&key.to_string())),
             ]),
         ),
-        &[],
     )?;
     if let Some(before) = &before {
         crate::admin::appended(
             &mut document,
             &At::root(),
             ("revoked_host_keys", Value::text(&before.to_string())),
-            &[],
         )?;
     }
     written(project, &source, document.text())?;
@@ -469,7 +467,6 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
         &mut document,
         &At::root(),
         ("revoked_host_keys", Value::text(&key.to_string())),
-        &[],
     )?;
     written(project, &source, document.text())?;
     let mut summary = Summary::new("SSH host key revoked");

@@ -38,6 +38,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::edit::{
     self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
 };
+use atomos_config::schema::registry::File;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
@@ -1508,16 +1509,11 @@ fn readable(project: &Path, changed: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The keys of an administrator's entry, in the order the reference writes
-/// them.
-const ADMINISTRATOR: [&str; 9] = [
-    "name", "mail", "key", "created", "expires", "external", "rights", "admitted", "renewed",
-];
-
-/// The placement of a key among `order`, the canonical order of its
-/// mapping's keys.
-pub(crate) fn ordered(order: &[&str]) -> Placement {
-    Placement::Ordered(order.iter().map(|key| (*key).to_owned()).collect())
+/// Where the entry `key` goes in the mapping at `at` of the project's file,
+/// and `value` arranged as the canonical form writes it: the schema's order
+/// (decision 0282, S-FORM-1).
+pub(crate) fn canonical(at: &At, key: &str, value: Value) -> (Placement, Value) {
+    atomos_config::canonical::placed(File::Project, &at.clone().key(key), value)
 }
 
 /// The project's file `source`, read to be changed.
@@ -1544,7 +1540,7 @@ fn entry_in(document: &Document, name: &str) -> Result<At, Error> {
 }
 
 /// The block `key: value` of the mapping at `at` in `document`, in place of
-/// the one there, at its canonical place among `order`.
+/// the one there, at its canonical place.
 ///
 /// # Errors
 ///
@@ -1553,24 +1549,24 @@ pub(crate) fn put(
     document: &mut Document,
     at: &At,
     (key, value): (&str, Value),
-    order: &[&str],
 ) -> Result<(), Error> {
     let there = at.clone().key(key);
     if document.contains(&there) {
         document.apply(&Operation::Remove { path: there })?;
     }
+    let (placement, value) = canonical(at, key, value);
     document.apply(&Operation::Insert {
         path: at.clone(),
         key: key.to_owned(),
         value,
-        placement: ordered(order),
+        placement,
     })?;
     Ok(())
 }
 
 /// `value` at the end of the list `key` of the mapping at `at` in
-/// `document` -- the list begun, at its canonical place among `order`,
-/// where there is none.
+/// `document` -- the list begun, at its canonical place, where there is
+/// none.
 ///
 /// # Errors
 ///
@@ -1579,18 +1575,22 @@ pub(crate) fn appended(
     document: &mut Document,
     at: &At,
     (key, value): (&str, Value),
-    order: &[&str],
 ) -> Result<(), Error> {
     let list = at.clone().key(key);
-    if document.contains(&list) {
-        document.apply(&Operation::Append { path: list, value })?;
-    } else {
-        document.apply(&Operation::Insert {
-            path: at.clone(),
-            key: key.to_owned(),
-            value: Value::Sequence(vec![value]),
-            placement: ordered(order),
-        })?;
+    let (placement, value) = canonical(at, key, Value::Sequence(vec![value]));
+    match value {
+        Value::Sequence(mut items) if document.contains(&list) => {
+            let value = items.remove(0);
+            document.apply(&Operation::Append { path: list, value })?;
+        }
+        value => {
+            document.apply(&Operation::Insert {
+                path: at.clone(),
+                key: key.to_owned(),
+                value,
+                placement,
+            })?;
+        }
     }
     Ok(())
 }
@@ -1676,7 +1676,6 @@ fn listed(
         &mut document,
         &At::root(),
         ("administrators", Value::mapping(fields)),
-        &[],
     )?;
     Ok(document.into_text())
 }
@@ -1703,14 +1702,13 @@ pub(crate) fn admitted_in(
             document.apply(&Operation::Remove { path: external })?;
         }
         for field in appointment::fields(appointment) {
-            put(&mut document, &entry, field, &ADMINISTRATOR)?;
+            put(&mut document, &entry, field)?;
         }
     }
     put(
         &mut document,
         &entry,
         ("admitted", admission(by, signature)),
-        &ADMINISTRATOR,
     )?;
     Ok(document.into_text())
 }
@@ -1761,7 +1759,7 @@ fn renewed_in(
         ("expires", Value::plain(&previous.expires.to_string())),
         ("signature", armoured(signature)),
     ]);
-    appended(&mut document, &entry, ("renewed", renewal), &ADMINISTRATOR)?;
+    appended(&mut document, &entry, ("renewed", renewal))?;
     Ok(document.into_text())
 }
 
@@ -1906,7 +1904,8 @@ mod tests {
             admitted.ends_with("    expires: 2027-12-12\n    admitted:\n      by: nick\n      signature: |\n        THREE\n"),
             "{admitted}"
         );
-        // Appointed anew: the rights and staff said again, the admission
+        // Appointed anew: the rights and staff said again, each at its place
+        // in the schema's order -- `external` after `mail` -- the admission
         // after them.
         let external = Appointment {
             external: true,
@@ -1915,10 +1914,11 @@ mod tests {
         let appointed = admitted_in(&admitted, "anna", ("nick", "SEVEN\n"), Some(&external))
             .expect("appointed");
         assert!(
-            appointed.ends_with(
-                "    expires: 2027-12-12\n    external: true\n    rights:\n      - right: full\n    \
-                admitted:\n      by: nick\n      signature: |\n        SEVEN\n"
-            ),
+            appointed.contains("    mail: anna@example.org\n    external: true\n    key: ")
+                && appointed.ends_with(
+                    "    expires: 2027-12-12\n    rights:\n      - right: full\n    admitted:\n      \
+                     by: nick\n      signature: |\n        SEVEN\n"
+                ),
             "{appointed}"
         );
         let staff = admitted_in(&appointed, "anna", ("nick", "EIGHT\n"), Some(&owner()))
