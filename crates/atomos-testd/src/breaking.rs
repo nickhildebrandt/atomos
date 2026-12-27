@@ -821,6 +821,21 @@ impl Broken {
             Self::None(_) => "none",
         }
     }
+
+    /// The line that says how `claim` came out, breaking it having taken
+    /// `took` milliseconds: why escaped as a field is, so that every line of
+    /// it reaches the run (a command's why is a script and what it said,
+    /// over many lines), on the one line of the claim.
+    fn line(&self, claim: &Claim, took: u128) -> String {
+        let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
+        format!(
+            "TESTD broken {} {} [{}]\t{}\ttook={took}",
+            self.word(),
+            claim.id,
+            claim.origin,
+            atomos_test_world::escape(why)
+        )
+    }
 }
 
 /// Break `claim`, ask it, mend it and ask it again -- each of the breaking
@@ -960,26 +975,12 @@ pub(crate) fn run_over(
             &crate::fixtures::ask,
         );
         let took = began.elapsed().as_millis();
-        let detail = match &came {
-            Broken::Failed(why) => {
-                failed += 1;
-                why
-            }
-            Broken::Held(why) | Broken::Unmended(why) => {
-                wrong += 1;
-                why
-            }
-            Broken::None(why) => {
-                none += 1;
-                why
-            }
-        };
-        println!(
-            "TESTD broken {} {} [{}]\t{detail}\ttook={took}",
-            came.word(),
-            claim.id,
-            claim.origin
-        );
+        match &came {
+            Broken::Failed(_) => failed += 1,
+            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
+            Broken::None(_) => none += 1,
+        }
+        println!("{}", came.line(claim, took));
     }
     println!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
@@ -1505,6 +1506,25 @@ mod tests {
             "",
             manager.machine()
         ));
+    }
+
+    #[test]
+    fn why_a_claim_failed_while_broken_is_said_whole_on_its_one_line() {
+        // A command's why: the script over lines, a tab, and what it said.
+        let why = "timeout 180 sh -c node=$0\nroot=/sys/fs/cgroup/$1\texited 1: a\\b\r";
+        let held = claim("command-succeeds", &["true"]);
+        let line = Broken::Failed(why.to_owned()).line(&held, 212);
+        assert!(!line.contains(['\n', '\r']), "{line}");
+        let (said, took) = line
+            .strip_prefix("TESTD broken failed a:b [a:1]\t")
+            .and_then(|rest| rest.rsplit_once("\ttook="))
+            .expect(&line);
+        assert_eq!(took, "212");
+        assert_eq!(atomos_test_world::unescape(said), why);
+        assert_eq!(
+            Broken::None(String::new()).line(&held, 0),
+            "TESTD broken none a:b [a:1]\t\ttook=0"
+        );
     }
 
     #[test]
