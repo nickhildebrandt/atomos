@@ -20,13 +20,17 @@ use atomos_config::inputs::TestSource;
 use atomos_modulekit::sources::{self, Source};
 
 /// The daemon a test image is made with, the files its tests place, as read
-/// for its layer, and in a coverage run the services it measures.
+/// for its layer, the record of what its copies were copied from, and in a
+/// coverage run the services it measures.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Daemon<'a> {
     /// The daemon's program.
     program: &'a [u8],
     /// The files the image's tests place.
     fixtures: &'a [Laid],
+    /// The record of what the image's copies were copied from (roadmap
+    /// M3.227): none for an image tested without its project.
+    sources: Option<&'a str>,
     /// The machine's own services a coverage run measures, by name: none in
     /// any other run (decision 0277 §9).
     measured: &'a [String],
@@ -42,6 +46,7 @@ impl<'a> Daemon<'a> {
         Self {
             program,
             fixtures,
+            sources: None,
             measured: &[],
             signers: None,
         }
@@ -63,12 +68,19 @@ impl<'a> Daemon<'a> {
         self.signers
     }
 
+    /// The same daemon, holding the image's copies to `sources`, the
+    /// record of what they were copied from (`testing::sources`).
+    pub(crate) fn copied_from(self, sources: Option<&'a str>) -> Self {
+        Self { sources, ..self }
+    }
+
     /// The same daemon, for another image whose tests place `fixtures`:
     /// a machine booted beside the one under test, which no coverage run
-    /// measures.
+    /// measures and whose copies are not the run's to judge.
     pub(crate) fn with(self, fixtures: &'a [Laid]) -> Self {
         Self {
             fixtures,
+            sources: None,
             measured: &[],
             ..self
         }
@@ -95,6 +107,7 @@ impl<'a> Daemon<'a> {
     pub(crate) fn fitting(self) -> atomos_test_image::fitting::TestFitting<'a> {
         atomos_test_image::fitting::TestFitting {
             fixtures: self.fixtures.iter().map(Laid::part).collect(),
+            sources: self.sources,
             measured: self.measured.iter().map(String::as_str).collect(),
             signers: self.signers,
             ..atomos_test_image::fitting::TestFitting::alone(self.program)
@@ -102,7 +115,9 @@ impl<'a> Daemon<'a> {
     }
 
     /// Whether the image made with it is the run's own, and never kept: its
-    /// tests place files, or it measures services.
+    /// tests place files, or it measures services. One that holds its
+    /// copies to the record of their sources is kept under a name of that
+    /// record's (`atomos_test_image::kept_as`).
     pub(crate) fn made_for_the_run(self) -> bool {
         !self.fixtures.is_empty() || !self.measured.is_empty()
     }
@@ -440,6 +455,14 @@ mod tests {
                 content: b"x",
             }]
         );
+        // And one that holds its copies to what they were copied from
+        // (roadmap M3.227): the record laid as it was handed, its image
+        // kept under a name of the record's, and a machine booted beside it
+        // handed none.
+        let copying = alone.copied_from(Some("directory\t/srv\t\t-\t-\n"));
+        assert!(!copying.made_for_the_run());
+        assert_eq!(copying.fitting().sources, Some("directory\t/srv\t\t-\t-\n"));
+        assert_eq!(copying.with(&[]).fitting().sources, None);
     }
 
     #[test]
