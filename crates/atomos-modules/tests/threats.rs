@@ -18,7 +18,7 @@ use atomos_modulekit::written::Written;
 use atomos_modules::threats::Threats;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out, program_laid, scratch};
 use common::sandboxes::Nothing;
 use common::{build_config, of_a_project, on};
 
@@ -788,16 +788,36 @@ fn kept_zones(at: &std::path::Path) {
     .expect("written");
 }
 
+/// The operator's test that a name a feed lists is not answered on `lan`
+/// (Q-186), which its breaker is to make answered for a moment, beneath
+/// the feeds' zones.
+const LISTED_TEST: &str = "tests:\n  - name: files-refused\n    resolves: files.example.net\n    \
+                           from: lan\n    holds: false\n";
+
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, unbound-control, unbound-checkconf, ip and dig, and unshare, and the mechanism stage runs it"]
 fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
-    let config = of_a_project(CLUB, CLUB_ROUTER);
+    let config = of_a_project(CLUB, &format!("{CLUB_ROUTER}{LISTED_TEST}"));
+    // The operator's test of a listed name, broken as `atomos test` breaks
+    // it: answered from `lan`'s view, before the feeds' zones are asked
+    // (unbound.md, "The names the machine answers from its own data").
+    let Some(atomos_config::expectations::Breaker::Commands { breaks, mends }) =
+        atomos_config::expectations::derive(&config)
+            .into_iter()
+            .find(|claim| claim.id == "tests:files-refused")
+            .map(|claim| claim.breaker)
+    else {
+        panic!("the operator's test of a listed name, broken by commands");
+    };
     let image = build_config(&config, &Nothing);
     let temporary = scratch("atomos-feeds-");
     let at = temporary.path();
     laid_out(&image, &["etc/unbound/"], at);
     stood_in(at);
     kept_zones(at);
+    // The breaker tells the resolver's view through the test daemon, as on
+    // the machine.
+    program_laid(at, &atomos_programs::TESTD);
     let script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
          echo checked=$(unbound-checkconf 2>&1 | grep -c ' error: ')\n{ASKED}\
@@ -831,10 +851,14 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          echo allowed-unlogged=$(grep -c 'rpz: applied \\[allow' /run/unbound.log)\n\
          echo unexplained=$(unbound-control set_option ede: no)\n\
          asked fine.example.net 172.16.9.5 192.168.10.1 stranger-unexplained\n\
+         {breaks}\n\
+         asked files.example.net 192.168.10.5 192.168.10.1 listed-broken\n\
+         {mends}\n\
+         asked files.example.net 192.168.10.5 192.168.10.1 listed-mended\n\
          unbound-control stop >/dev/null",
         at = at.display()
     );
-    let (ran, said) = contained(&[], &script);
+    let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
@@ -895,6 +919,11 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
             // Extended DNS Error -- no reason, and no `ad` echoed.
             "unexplained=ok",
             "stranger-unexplained=REFUSED qr rd ",
+            // The operator's test that a listed name is not answered, broken:
+            // answered from the view's zone of its own, which is asked before
+            // the feeds' -- and refused by the feed again once mended.
+            "listed-broken=NOERROR qr aa rd ra 192.0.2.53",
+            "listed-mended=NXDOMAIN qr aa rd ",
         ],
         "{said}"
     );

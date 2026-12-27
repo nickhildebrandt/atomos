@@ -41,7 +41,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::timeout::Timeout;
 
 use common::files::text;
-use common::oracle::{contained, laid_out, scratch};
+use common::oracle::{contained, laid_out, program_laid, scratch};
 use common::sandboxes::Nothing;
 use common::units::{confined, unbound_unit};
 
@@ -1744,26 +1744,6 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
     );
 }
 
-/// `program` of atomos's laid in `at` where the image carries it -- the
-/// service that names the leases, the resolver's reload: built from this
-/// checkout as the oracle starts (`atomos_testkit::workspace`).
-fn program_laid(at: &std::path::Path, program: &atomos_programs::Program) {
-    let built = atomos_testkit::workspace::program(
-        program.package,
-        program.name,
-        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
-    );
-    let laid = at.join(program.path.trim_start_matches('/'));
-    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
-    std::fs::copy(&built, &laid).unwrap_or_else(|error| {
-        panic!(
-            "{} is the program cargo built: {}",
-            built.display(),
-            atomos_error::said(&error)
-        )
-    });
-}
-
 /// What a script of [`serving_router_script`]'s runs last to keep its
 /// Kea's and its naming service's logs in `at`, beside the test's own.
 fn keeping_logs(at: &std::path::Path) -> String {
@@ -2104,23 +2084,41 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     );
 }
 
-/// The names a router answers of another machine of its project on a
-/// network it runs, as their claims ask them from that network (round 15,
-/// Q-230): the router's Unbound, told what the build tells it, in a network
-/// namespace of its own across a pair of cards from a client on `lan` --
-/// whose questions Unbound answers from `lan`'s view first. Each name asked,
+/// The operator's tests of the router's names (Q-186), each a name asked
+/// from `lan`, one its view holds or not, to resolve or not: the
+/// neighbour's whole name, held; its short name, held, not to be at an
+/// address; a lease's name, which the service that reads Kea's leases tells
+/// the server alone; and a name of the world's, which a router with no way
+/// out refuses (Q-268), not to resolve.
+const OPERATOR_S: &str = "tests:\n  - name: files-found\n    resolves: files.office.example.com\n    \
+                          from: lan\n  - name: files-not-elsewhere\n    resolves: files\n    \
+                          address: 192.168.10.9\n    from: lan\n    holds: false\n  - name: \
+                          laptop-found\n    resolves: laptop.lan.office.example.com\n    from: \
+                          lan\n  - name: the-world-not-found\n    resolves: www.example.org\n    \
+                          from: lan\n    holds: false\n";
+
+/// The names a router answers on a network it runs, as their claims ask
+/// them from that network (round 15, Q-186, Q-230): of another machine of
+/// its project, and the operator's own tests of names. The router's Unbound,
+/// told what the build tells it and a lease's name as the service that
+/// reads Kea's leases tells it -- the server alone -- in a network namespace
+/// of its own across a pair of cards from a client on `lan`, whose
+/// questions Unbound answers from `lan`'s view first. Each name asked,
 /// broken by its claim's breaker, asked again, mended and asked once more:
-/// answered with the neighbour's address, then as a name that does not
-/// exist -- an answer, never a resolver gone quiet -- then with it again,
-/// and the view's zones and records once more as they were written.
+/// answered as before, then as the breaker tells it -- a name that does not
+/// exist, or the one address -- an answer, never a resolver gone quiet --
+/// then as before again, and the view's zones and records once more as they
+/// were written. And asked at the router's address on a network it does
+/// not serve, by a client there, answered by no resolver at all.
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, unbound-control, dig, sort, cmp and diff, and nsenter and unshare, and the mechanism stage runs it"]
-fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
+fn the_names_a_router_answers_fail_from_the_network_while_their_breakers_hold() {
     use std::fmt::Write as _;
 
     use atomos_config::expectations::{Breaker, Check, derive};
 
-    let built = common::built_assembled(common::neighbouring_router());
+    let built = common::built_assembled(common::the_router_testing(OPERATOR_S));
+    let router = &built.config;
     let temporary = scratch("atomos-answered-");
     let at = temporary.path();
     laid_out(&built.image, &["etc/unbound/"], at);
@@ -2128,68 +2126,95 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     // (decision 0313): built from this checkout and laid where it stands.
     program_laid(at, &atomos_programs::TESTD);
     let unbound = confined(&built.image, &unbound_unit(), &at.join("unbound.bpf"));
+    // The router on lan, and on a network it does not serve, 10.0.0.0/24.
     let serving = format!(
-        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
-         && ({unbound} unbound -d >/dev/null 2>&1 &) && i=0 && until unbound-control status \
-         >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done"
+        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip address add \
+         10.0.0.1/24 dev router && ip link set router up && ({unbound} unbound -d >/dev/null \
+         2>&1 &) && i=0 && until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i \
+         -lt 100 ] || exit 1; sleep 0.1; done"
     );
     let mut script = format!(
         "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
          mkdir /run/unbound && ip link set lo up && ip link add lan type veth peer name router \
          && namespaced router_namespace unshare --net sleep 600 && ip link set router netns \
          $router_namespace && nsenter -t $router_namespace -n sh -c '{serving}' && \
-         ip address add 192.168.10.7/24 dev lan && ip link set lan up && sleep 1 && \
-         asked() {{ dig +time=2 +tries=1 @192.168.10.1 \"$1\" A | awk '/ status: / {{ sub(/,.*/, \
-         \"\", $6); printf \"%s \", $6 }} $1 !~ /^;/ && $4 == \"A\" {{ printf \"%s \", $5 }}'; }} && \
-         view() {{ {{ unbound-control view_list_local_zones lan && unbound-control \
-         view_list_local_data lan; }} | sort; }} && view > /run/view.written",
+         ip address add 192.168.10.7/24 dev lan && ip address add 10.0.0.7/24 dev lan && ip link \
+         set lan up && sleep 1 && unbound-control local_data 'laptop.lan.office.example.com. 300 \
+         IN A 192.168.10.150' && asked() {{ dig +time=2 +tries=1 -b \"${{2:-192.168.10.7}}\" \
+         @\"${{3:-192.168.10.1}}\" \"$1\" A | awk '/ status: / {{ sub(/,.*/, \"\", $6); printf \"%s \", $6 \
+         }} $1 !~ /^;/ && $4 == \"A\" {{ printf \"%s \", $5 }}'; }} && view() {{ {{ \
+         unbound-control view_list_local_zones lan && unbound-control view_list_local_data lan; \
+         }} | sort; }} && view > /run/view.written && echo \"at 10.0.0.1 from 10.0.0.7 \
+         files=$(asked files 10.0.0.7 10.0.0.1)\"",
         at = at.display(),
     );
-    let mut names = Vec::new();
-    for claim in derive(&common::neighbouring_router())
-        .into_iter()
-        .filter(|claim| claim.id.starts_with("networks:answers/lan/"))
-    {
+    let mut asked_for = Vec::new();
+    for claim in derive(router).into_iter().filter(|claim| {
+        claim.id.starts_with("networks:answers/lan/") || claim.id.starts_with("tests:")
+    }) {
         let Check::Resolves(asked) = &claim.check else {
             panic!("{}: a name asked: {:?}", claim.id, claim.check);
         };
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("{}: broken by commands: {:?}", claim.id, claim.breaker);
         };
-        assert_eq!(
-            asked.address.as_deref(),
-            Some("192.168.10.5"),
-            "{}",
-            claim.id
-        );
+        assert_eq!(asked.network, "lan", "{}", claim.id);
         let _ = write!(
             script,
-            " && echo \"{name} before=$(asked {name})\" && {breaks} && echo \"{name} \
-             broken=$(asked {name})\" && {mends} && echo \"{name} mended=$(asked {name})\" && \
-             if view | cmp -s - /run/view.written; then echo \"{name} view=as written\"; \
-             else echo \"{name} view=changed\"; view | diff /run/view.written - || true; fi",
+            " && echo \"{id} before=$(asked {name})\" && {breaks} && echo \"{id} \
+             broken=$(asked {name})\" && {mends} && echo \"{id} mended=$(asked {name})\" && \
+             if view | cmp -s - /run/view.written; then echo \"{id} view=as written\"; \
+             else echo \"{id} view=changed\"; view | diff /run/view.written - || true; fi",
+            id = claim.id,
             name = asked.name,
         );
-        names.push(asked.name.clone());
+        asked_for.push(claim.id);
     }
-    assert_eq!(names, ["files", "files.office.example.com"]);
+    assert_eq!(
+        asked_for,
+        [
+            "networks:answers/lan/files",
+            "networks:answers/lan/files.office.example.com",
+            "tests:files-found",
+            "tests:files-not-elsewhere",
+            "tests:laptop-found",
+            "tests:the-world-not-found",
+        ]
+    );
     let (ran, said) = contained(&[at], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
-    assert_eq!(
-        answers,
-        [
-            "files before=NOERROR 192.168.10.5 ",
-            "files broken=NXDOMAIN ",
-            "files mended=NOERROR 192.168.10.5 ",
-            "files view=as written",
-            "files.office.example.com before=NOERROR 192.168.10.5 ",
-            "files.office.example.com broken=NXDOMAIN ",
-            "files.office.example.com mended=NOERROR 192.168.10.5 ",
-            "files.office.example.com view=as written",
-        ],
-        "{said}"
-    );
+    // Asked at the router's address on a network it does not serve, by a
+    // client there: no resolver answers, and nothing told it can change that.
+    let mut expected = vec!["at 10.0.0.1 from 10.0.0.7 files=".to_owned()];
+    for (id, before, broken) in [
+        (
+            "networks:answers/lan/files",
+            "NOERROR 192.168.10.5",
+            "NXDOMAIN",
+        ),
+        (
+            "networks:answers/lan/files.office.example.com",
+            "NOERROR 192.168.10.5",
+            "NXDOMAIN",
+        ),
+        ("tests:files-found", "NOERROR 192.168.10.5", "NXDOMAIN"),
+        (
+            "tests:files-not-elsewhere",
+            "NOERROR 192.168.10.5",
+            "NOERROR 192.168.10.9",
+        ),
+        ("tests:laptop-found", "NOERROR 192.168.10.150", "NXDOMAIN"),
+        ("tests:the-world-not-found", "REFUSED", "NOERROR 192.0.2.53"),
+    ] {
+        expected.extend([
+            format!("{id} before={before} "),
+            format!("{id} broken={broken} "),
+            format!("{id} mended={before} "),
+            format!("{id} view=as written"),
+        ]);
+    }
+    assert_eq!(answers, expected, "{said}");
 }
 
 // --- bound to one machine ----------------------------------------------
