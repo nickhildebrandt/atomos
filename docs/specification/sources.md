@@ -784,7 +784,7 @@ entered by the block that adds it.
 | Q-527 | amended by Q-622 | in force | REQ-FIREWALL-37, REQ-FIREWALL-85, REQ-VAULT-150 |
 | Q-528 | - | in force | owed: DESKTOP, CONFIG |
 | Q-534 | - | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-80 |
-| Q-535 | - | in force | REQ-PERM-271; carried by CONTRIBUTING §13a and 0082 (decided 2026-12-23, option (a): no format of atomos's own carries a format number before 1.0) |
+| Q-535 | - | in force | REQ-PERM-271 |
 | Q-536 | - | in force | REQ-CI-548; owed: TEST, BUILD |
 | Q-537 | - | in force | none: carried by 0135 |
 | Q-539 | - | in force | none: carried by 0137 |
