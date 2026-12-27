@@ -32,28 +32,8 @@ use atomos_testkit::timeout::Timeout;
 mod declared;
 
 fn main() -> ExitCode {
-    let mut tests = vec![
-        Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
-        Test::new(
-            "a_menu_with_preferences_leads_the_standard_group_with_them",
-            menu_with_preferences,
-        ),
-        Test::new("a_window_without_one_primary_menu_is_said", menu_counted),
-        Test::new("a_primary_button_of_another_look_is_said", menu_button),
-        Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
-        Test::new("a_menu_too_large_is_said", menu_large),
-        Test::new(
-            "the_actions_apps_offer_on_the_file_shown_are_a_group_apart",
-            menu_with_file_actions,
-        ),
-        Test::new(
-            "a_view_row_is_the_first_group_alone_and_no_counted_item",
-            menu_view_row,
-        ),
-        Test::new(
-            "a_tab_overview_s_own_button_shows_the_primary_menu_or_none",
-            menu_tab_overview,
-        ),
+    let mut tests = menu_tests();
+    tests.extend([
         Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
         Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
         Test::new("breakpoints_at_other_widths_are_said", conditions),
@@ -127,12 +107,39 @@ fn main() -> ExitCode {
             "an_app_that_opens_no_files_and_takes_open_is_said",
             open_taken,
         ),
-    ];
+    ]);
     tests.extend(context_menu_tests());
     tests.extend(label_tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The menu rule's tests.
+fn menu_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
+        Test::new(
+            "a_menu_with_preferences_leads_the_standard_group_with_them",
+            menu_with_preferences,
+        ),
+        Test::new("a_window_without_one_primary_menu_is_said", menu_counted),
+        Test::new("a_primary_button_of_another_look_is_said", menu_button),
+        Test::new("every_broken_rule_of_a_menu_is_said", menu_broken),
+        Test::new("a_menu_too_large_is_said", menu_large),
+        Test::new(
+            "the_actions_apps_offer_on_the_file_shown_are_a_group_apart",
+            menu_with_file_actions,
+        ),
+        Test::new(
+            "a_view_row_is_the_first_group_alone_and_no_counted_item",
+            menu_view_row,
+        ),
+        Test::new(
+            "a_tab_overview_s_own_button_shows_the_primary_menu_or_none",
+            menu_tab_overview,
+        ),
+    ]
 }
 
 /// The label rule's tests (the desktop's rulebook, R23.6).
