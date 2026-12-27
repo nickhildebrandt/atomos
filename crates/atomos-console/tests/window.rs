@@ -825,12 +825,8 @@ fn refused() {
         banner.title()
     );
     let failure = journal::awaited(Sought::Failure("a shell could not be started"));
-    assert_eq!(failure.priority(), Priority::Warning);
-    assert!(
-        failure.message().contains("no shell today"),
-        "{}",
-        failure.message()
-    );
+    assert_eq!(failure.priority, Priority::Warning);
+    assert!(failure.text.contains("no shell today"), "{}", failure.text);
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
     // The inspection of a tab that never started asks nothing.
@@ -984,8 +980,8 @@ fn stray_ends() {
         "an end of a shell said by {}, not the service, is passed over",
         stranger.unique_name()
     );
-    let stray = journal::awaited(Sought::Field("MESSAGE", &passed_over));
-    assert_eq!(stray.priority(), Priority::Notice);
+    let stray = journal::awaited(Sought::Text(&passed_over));
+    assert_eq!(stray.priority, Priority::Notice);
     Host::get().state().unit = Unit {
         transient: true,
         ..host::installed()
@@ -998,7 +994,7 @@ fn stray_ends() {
     let unchecked = journal::awaited(Sought::Failure(
         "an end of a shell said by another name was not checked",
     ));
-    assert_eq!(unchecked.priority(), Priority::Notice);
+    assert_eq!(unchecked.priority, Priority::Notice);
     Host::get().state().unit = host::installed();
     typed(&tab, "exit\n");
     until("the window closes", || !window.is_visible());
@@ -1574,7 +1570,7 @@ fn clipboard_without_text() {
     act(&tab, "term.paste");
     toasted(&tab, "Couldn't Paste Text");
     let failure = journal::awaited(Sought::Failure("the clipboard could not be read"));
-    assert_eq!(failure.priority(), Priority::Info);
+    assert_eq!(failure.priority, Priority::Info);
     // Text that is none pastes nothing.
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
@@ -1782,11 +1778,11 @@ fn application_paths() {
     application::started(Err(glib::Error::new(gio::IOErrorEnum::Failed, "no bundle")));
     let unregistered =
         journal::awaited(Sought::Failure("the status icons could not be registered"));
-    assert_eq!(unregistered.priority(), Priority::Error);
+    assert_eq!(unregistered.priority, Priority::Error);
     application::started(Ok(()));
     PROGRAM.translate_from(Path::new("in\0valid"));
     let unbound = journal::awaited(Sought::Failure("the translations could not be bound"));
-    assert_eq!(unbound.priority(), Priority::Warning);
+    assert_eq!(unbound.priority, Priority::Warning);
     PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     application.activate();
     until("a window", || application.active_window().is_some());

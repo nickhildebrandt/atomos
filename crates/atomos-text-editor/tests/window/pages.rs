@@ -824,7 +824,7 @@ fn refused_save() {
     assert_eq!(dialog.heading().as_deref(), Some("Failed to save document"));
     assert!(!dialog.body().is_empty());
     let failure = journal::awaited(Sought::Failure("saving a document"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     respond(&dialog, "_Close");
     assert!(window.visible_dialog().is_none());
     assert!(document.is_modified());

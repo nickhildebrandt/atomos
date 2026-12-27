@@ -197,7 +197,7 @@ fn unregistered() {
     let failure = journal::awaited(Sought::Failure(
         "the icons and sounds could not be registered",
     ));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     application::started(Ok(()));
 }
 

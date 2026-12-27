@@ -309,7 +309,7 @@ fn refused() {
     let unserved = journal::awaited(Sought::Failure(
         "the Clocks could not be served to the shell",
     ));
-    assert_eq!(unserved.priority(), Priority::Error);
+    assert_eq!(unserved.priority, Priority::Error);
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),
         gio::ApplicationFlags::NON_UNIQUE,

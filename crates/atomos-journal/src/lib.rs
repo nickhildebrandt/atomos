@@ -17,6 +17,9 @@
 //! to journald by its native protocol where the program's standard error is
 //! journald's stream, and as `<N>` text on standard error elsewhere -- a
 //! person's terminal, a test -- each line of the source held to a [`limit`].
+//! A test reads what a program said by its messages' identities through a
+//! [`Recording`], the one journal that keeps what it is told, or hears it
+//! from another thread as it is said through a [`Sending`].
 //! `atomos-init` alone writes the kernel's log, before journald runs. The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
 //! serving loop's failure is said by; besides the entries it writes only
@@ -50,8 +53,10 @@ pub mod message;
 pub mod notify;
 pub mod per_connection;
 pub mod reader;
+mod recording;
 mod system;
 
+pub use recording::{Recorded, Recording, Sending};
 pub use system::{Journal, Process, SOCKET, Stream, System, keep_the_stream, record, say, say_to};
 
 /// How much a line matters, as syslog and the journal count it: the prefix

@@ -309,7 +309,7 @@ fn journalled_once() {
     );
     // Journalled once for the two refusals.
     let failure = journal::awaited(Sought::Failure("a process's files could not be read"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(
         journal::count(Sought::Failure("a process's files could not be read")),
         1

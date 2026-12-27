@@ -988,7 +988,7 @@ fn in_files() {
             .any(|label| label.label() == toast)
     });
     let unshown = journal::awaited(Sought::Failure("the folder could not be opened in Files"));
-    assert_eq!(unshown.priority(), Priority::Warning);
+    assert_eq!(unshown.priority, Priority::Warning);
 
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));

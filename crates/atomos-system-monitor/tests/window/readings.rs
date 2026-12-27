@@ -380,7 +380,7 @@ fn unreadable_file_systems() {
     read(&window);
     assert_eq!(shown(&window, "The system's state could not be read"), 1);
     let failure = journal::awaited(Sought::Failure("the system could not be read"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(window.file_systems_page().rows().len(), 0);
     assert_eq!(processor_points(&window), 2);
     window.destroy();
@@ -399,9 +399,9 @@ fn omitted() {
         1
     );
     let message = "3 processes are not listed: more run than the list holds";
-    let left_out = journal::awaited(Sought::Field("MESSAGE", message));
-    assert_eq!(left_out.priority(), Priority::Warning);
-    assert_eq!(journal::count(Sought::Field("MESSAGE", message)), 1);
+    let left_out = journal::awaited(Sought::Text(message));
+    assert_eq!(left_out.priority, Priority::Warning);
+    assert_eq!(journal::count(Sought::Text(message)), 1);
     window.destroy();
 }
 
