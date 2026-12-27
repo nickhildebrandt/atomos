@@ -514,15 +514,23 @@ impl Fixture {
     }
 
     /// The rows kept in the history's `stages.tsv`: tier, result, name --
-    /// each of seven fields, its processor time a number of seconds.
+    /// each of seven fields, its processor time a number of seconds; or of
+    /// six, a failed stage's with a job that never started, whose processor
+    /// time is not accounted.
     fn kept(&self) -> Vec<(String, String, String)> {
         std::fs::read_to_string(self.history().join("stages.tsv"))
             .unwrap_or_default()
             .lines()
             .map(|line| {
                 let fields: Vec<&str> = line.split('\t').collect();
-                assert_eq!(fields.len(), 7, "{line}");
-                assert!(fields[6].parse::<f64>().is_ok(), "{line}");
+                assert!(
+                    match fields.as_slice() {
+                        [_, _, _, _, _, _, processor] => processor.parse::<f64>().is_ok(),
+                        [_, _, _, _, result, _] => *result == "failed",
+                        _ => false,
+                    },
+                    "{line}"
+                );
                 (
                     fields[1].to_owned(),
                     fields[4].to_owned(),
@@ -638,16 +646,18 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-cryptography.log",
         "contract-suites.log",
         "contract-obsolete.log",
+        "contract-canonical.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Six jobs, each started and ended: clippy's two -- the shell script's
-    // passes and the products' refusals -- and the contract stage's four --
-    // the shell script's checks, the cryptography audit, the test targets'
-    // suites and the tests on their way out. The fixture's list is empty:
-    // no line says a test left out.
+    // Seven jobs, each started and ended: clippy's two -- the shell
+    // script's passes and the products' refusals -- and the contract
+    // stage's five -- the shell script's checks, the cryptography audit,
+    // the test targets' suites, the tests on their way out and the
+    // configuration's canonical form. The fixture's list is empty: no line
+    // says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 12, "{events}");
+    assert_eq!(events.lines().count(), 14, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.

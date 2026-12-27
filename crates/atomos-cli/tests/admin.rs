@@ -1661,10 +1661,11 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     assert!(opens(&at, &opened(&ada)));
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(
-        project.contains(
-            "    external: true\n    rights:\n      - right: diagnostics\n      - right: lock\n        \
-             sites:\n          - berlin\n"
-        ),
+        project.contains("    mail: anna@example.org\n    external: true\n    key: ")
+            && project.contains(
+                "    rights:\n      - right: diagnostics\n      - right: lock\n        sites: \
+                 [berlin]\n"
+            ),
         "{project}"
     );
     let (ok, said) = run(&at, &["admin", "list"], &[]);
