@@ -729,7 +729,7 @@ keys:
     not: [gids, memberships, roles, teams]
 
   - word: hardware
-    sense: The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`.
+    sense: The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `audio` or `wifi`.
     form: mass
     shape: values
     source: english
@@ -2504,7 +2504,7 @@ catalogues:
     reason: The catalogue is atomos's own (decision 0154); each identifier names what it finds in general words.
 
   - catalogue: hardware families
-    sense: "The families of hardware a machine's image carries drivers and firmware for: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` and `wifi`."
+    sense: "The families of hardware a machine's image carries drivers and firmware for: `amd_graphics`, `intel_graphics`, `audio` and `wifi`."
     keys: [hardware]
     source: atomos
     reason: Each family is a set of drivers and firmware of Debian's archive that atomos ships together; no general catalogue groups them so.
