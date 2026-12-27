@@ -680,7 +680,7 @@ mod tests {
             TimexModes::OFFSET | TimexModes::STATUS,
         ];
         let status = forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && writes.iter().all(|&modes| {
                     let timex = Timex {
                         modes,
