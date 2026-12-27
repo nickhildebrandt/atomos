@@ -13,10 +13,13 @@
 
 use atomos_testkit::transcript::holds;
 
+use super::command_lines::commands_of;
+
 /// One command of a transcript and what the page says it does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Shown {
-    /// The words typed after `$ `.
+    /// The words typed after `$ `, read as a shell reads them: a quoted
+    /// value one word.
     pub(crate) command: Vec<String>,
     /// The status it exits with.
     pub(crate) status: Status,
@@ -42,7 +45,7 @@ pub(crate) fn shown(block: &str) -> Vec<Shown> {
     for line in block.lines() {
         if let Some(command) = line.strip_prefix("$ ") {
             found.push(Shown {
-                command: command.split_whitespace().map(str::to_owned).collect(),
+                command: words_of(command),
                 status: Status::Succeeds,
                 output: String::new(),
             });
@@ -61,6 +64,20 @@ pub(crate) fn shown(block: &str) -> Vec<Shown> {
         last.output.push('\n');
     }
     found
+}
+
+/// The words of the one command typed after a `$ `, as
+/// [`commands_of`] reads a line.
+///
+/// # Panics
+///
+/// Where the line holds no command or more than one.
+fn words_of(command: &str) -> Vec<String> {
+    let commands = commands_of(command);
+    <[Vec<String>; 1]>::try_from(commands).map_or_else(
+        |commands| panic!("a `$ ` line types one command, not {commands:?}: {command}"),
+        |[words]| words,
+    )
 }
 
 /// How many of a stream's last lines [`said_on`] shows.

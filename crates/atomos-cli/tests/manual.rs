@@ -422,6 +422,23 @@ fn a_block_reads_as_its_commands_each_with_its_status_and_its_output() {
 }
 
 #[test]
+fn a_quoted_value_of_a_transcript_s_command_is_one_word() {
+    // The first image's page gives its organisation and title quoted, as a
+    // reader types them into a shell.
+    assert_eq!(
+        shown("$ atomos init --organisation \"Example Workshop\" --title 'My image'\n")[0].command,
+        [
+            "atomos",
+            "init",
+            "--organisation",
+            "Example Workshop",
+            "--title",
+            "My image"
+        ]
+    );
+}
+
+#[test]
 fn a_transcript_without_a_listing_or_of_another_program_is_refused() {
     let page = |text: &str| read_as_a_page(text).remove(0);
     let nowhere = page("# A\n\n```console\n$ atomos validate\n```\n");
