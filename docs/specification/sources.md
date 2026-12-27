@@ -1078,6 +1078,7 @@ entered by the block that adds it.
 | M0.408 | - | in force | REQ-CI-785 |
 | M0.411 | - | in force | REQ-CI-778, REQ-CI-779, REQ-CI-780, REQ-CI-781 |
 | M0.435 | - | in force | REQ-CI-799, REQ-CI-800, REQ-CI-801 |
+| M0.465 | - | in force | REQ-CI-612 |
 | M0.510 | - | in force | REQ-CI-509, REQ-CI-6098 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
