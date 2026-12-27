@@ -2816,35 +2816,35 @@ fn a_service_that_imports_none_has_its_imports_reset_after_the_package_s_file() 
     let mut rootfs = Rootfs::new();
     systemd::import_none(
         &mut rootfs,
-        "getty@.service",
+        "systemd-journald.service",
         &[
             "Imports no credential the machine was handed:",
-            "agetty.autologin",
+            "journal.forward_to_socket",
         ],
     )
     .expect("written");
     let path = format!(
-        "/etc/systemd/system/getty@.service.d/{}.conf",
+        "/etc/systemd/system/systemd-journald.service.d/{}.conf",
         atomos_config::expectations::CREDENTIALS_DROP_IN
     );
     assert_eq!(
         body_of(&rootfs, &path),
-        "# Imports no credential the machine was handed:\n# agetty.autologin\n\
+        "# Imports no credential the machine was handed:\n# journal.forward_to_socket\n\
          [Service]\nImportCredential=\n"
     );
     assert!(systemd::placed_by_the_builder(
         &path,
         rootfs.entry(&path).expect("there")
     ));
-    assert!(systemd::importing_none("getty@.service").holds(&path[1..]));
+    assert!(systemd::importing_none("systemd-journald.service").holds(&path[1..]));
 }
 
 #[test]
 fn imports_closed_on_what_is_no_service_or_cannot_be_said_are_refused() {
     for (unit, because, problem) in [
-        ("getty@.socket", "why", "not a service"),
-        ("getty .service", "why", "not a unit's name"),
-        ("getty@.service", "two\nlines", "is not one line"),
+        ("systemd-journald.socket", "why", "not a service"),
+        ("systemd journald.service", "why", "not a unit's name"),
+        ("systemd-journald.service", "two\nlines", "is not one line"),
     ] {
         let mut rootfs = Rootfs::new();
         let said = systemd::import_none(&mut rootfs, unit, &[because])

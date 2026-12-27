@@ -3,7 +3,8 @@
 //! The serial line's password agent (Q-115) under the confinement the unit
 //! builder gives it: root's case `PasswordAgent`, no capability, the line its
 //! one device, local sockets alone -- asked a question on a booted machine
-//! and answering it from the serial line.
+//! and answering it from the serial line; and the line, the vault opened
+//! there, answering a carriage return with no login (D-20261226-1715).
 
 use std::time::Duration;
 
@@ -25,6 +26,68 @@ const QUESTION: &str = "the question of the serial line agent";
 
 /// What is typed on the serial line in answer.
 const ANSWER: &str = "typed-on-the-serial-line";
+
+/// What root writes on the serial line once a carriage return was typed
+/// there: the end of what the line is read for in answer to it.
+const MARK: &str = "atomos-mark-after-the-carriage-return";
+
+/// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
+/// line among them (D-20261226-1715). Technique: scenario -- after the whole
+/// boot, its vault opened by the passphrase typed on this line, a carriage
+/// return typed there, as a person at the console would to wake a login
+/// prompt; the window it is read for ends at a mark root writes on the line
+/// over SSH, an event after any answer a program reading the line would
+/// have given (a getty answers at once with its prompt). The window begins
+/// with the whole line the carriage return was typed on, so that a line
+/// half printed then is read whole. Oracle: every line the line says in
+/// that window is a message led by its time since the start, as the
+/// kernel's console prints the kernel's and journald forwards the
+/// journal's to it (`systemd.journald.forward_to_console=1` of a test's
+/// image) -- no prompt, which a getty writes on the line as it is, and
+/// nothing else of a program reading the line.
+fn nothing_answers_on_the_line(machine: &Machine, port: u16, key: &std::path::Path) {
+    let said = machine.said();
+    let before = said
+        .as_bytes()
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |newline| newline + 1);
+    machine.type_line("");
+    let (marked, why) = logged_in_as(
+        "root",
+        port,
+        key,
+        &format!("printf '%s\\n' {MARK} >/dev/ttyS0"),
+    );
+    assert!(marked, "root could not write on the serial line:\n{why}");
+    let said = machine.until(&[MARK], Timeout::Boot.duration());
+    let window = plain(&said[before..]);
+    let answered = window.split(MARK).next().unwrap_or_default();
+    let words: Vec<&str> = answered
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert!(
+        words.iter().all(|line| a_timed_message(line)),
+        "the serial line answered a carriage return: {words:?}"
+    );
+}
+
+/// Whether `line` is a message led by its time since the start in
+/// brackets, `[   12.345678] `, as the kernel's console prints the kernel's
+/// and journald forwards the journal's.
+fn a_timed_message(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|rest| rest.split_once(']'))
+        .is_some_and(|(time, _)| {
+            let time = time.trim();
+            !time.is_empty()
+                && time
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        })
+}
 
 /// Requirement: Q-115 and §12b -- where the kernel's console is not the
 /// first serial line, the keyring's passphrase is asked on that line as
@@ -90,9 +153,9 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
-    // The console's agents and any login on the line stopped, so that the
-    // serial line's agent is the one left that reads it; its condition
-    // lifted, and it started.
+    nothing_answers_on_the_line(&machine, port, &key);
+    // The console's agents stopped, so that the serial line's agent is the
+    // one left that reads it; its condition lifted, and it started.
     let (started, why) = logged_in_as(
         "root",
         port,
@@ -100,7 +163,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         &format!(
             "systemctl stop systemd-ask-password-console.path \
              systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+             systemd-ask-password-wall.service 2>/dev/null; \
              mkdir -p /run/systemd/system/{AGENT}.d && \
              printf '[Unit]\\nConditionKernelCommandLine=\\n' \
              >/run/systemd/system/{AGENT}.d/10-test.conf && \

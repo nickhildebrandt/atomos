@@ -541,6 +541,21 @@ fn unsayable_user(service: &Service) -> Option<String> {
     }
 }
 
+/// Why `service` may not hold its console as a session, if it may not: the
+/// image's audit lets a session hold its console only where it is one of
+/// the set the unit builder writes sessions for (D-20261226-1715), and no
+/// other unit opens one.
+fn outside_the_console_sessions(service: &Service) -> Option<String> {
+    let unit = format!("{}.service", service.program.name);
+    (!atomos_config::expectations::CONSOLE_SESSIONS.contains(&unit.as_str())).then(|| {
+        format!(
+            "{unit} would open a login session on a console, which only {} do -- the set the \
+             image's audit lets hold a console (atomos_config::expectations::CONSOLE_SESSIONS)",
+            atomos_config::expectations::CONSOLE_SESSIONS.join(" and ")
+        )
+    })
+}
+
 /// What in a service's login session, or in the account's slice it is in, a
 /// unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
@@ -591,6 +606,9 @@ fn unsayable_session(service: &Service) -> Option<String> {
         ));
     }
     if let Some(session) = &service.program.session {
+        if let Some(why) = outside_the_console_sessions(service) {
+            return Some(why);
+        }
         if service.program.user == User::Dynamic {
             return Some(
                 "a login session is an account's, and a dynamic user is nobody's".to_owned(),

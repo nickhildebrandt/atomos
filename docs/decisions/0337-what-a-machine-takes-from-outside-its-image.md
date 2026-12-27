@@ -1,13 +1,16 @@
 # 0337 -- What a machine takes from outside its image: systemd's credentials closed, its advisories mitigated until 261
 
-**Date:** 2026-12-24 · **Status:** accepted 2026-12-24 by the coordinator
+**Date:** 2026-12-24 · **Status:** amended; accepted 2026-12-24 by the coordinator
 (the brief `securitygaps`: "they only strengthen"), on three findings that
 were reported and never put to anybody (forgottenblocks B4-440, B7-49,
 B3-555); its one departure from the brief, every image closed alike,
 accepted by the coordinator at 08:35 the same day · **Adds to:** Q-064's
 module blocklist (a category) · **Paragraphs:** §12 · roadmap M4.168, M4.169, M4.170 · research: the
 reports of missedruns (Q4), securityintake (the advisories' addendum) and
-graphicsdevice (the console's framebuffer)
+graphicsdevice (the console's framebuffer) · **Amended by:** the owner's
+decision D-20261226-1715 (2026-12-26 17:15: no text login on any console;
+the getty generator masked and the gettys' units not unpacked, the note of
+2026-12-27)
 
 ## Context
 
@@ -108,10 +111,15 @@ release built for atomos -- is carried by the recipe block
   every glob of the package's. What such a service needs it is given by
   `LoadCredential=` from the image's own files, as any service of atomos's
   is.
-- **Kept**: `systemd-getty-generator`, which starts the serial console's
+- **Kept**: ~~`systemd-getty-generator`, which starts the serial console's
   getty a virtual machine's `console=ttyS0` names; its credential adds a
   login prompt on another line of the hypervisor's, and the credentials that
-  would skip the login are closed. And PID 1's own three, which run
+  would skip the login are closed.~~ **Amended 2026-12-27** (nologinserial;
+  the owner's D-20261226-1715, no text login on any console, the serial
+  line among them): the generator is masked as the three above, and the
+  gettys' units are not unpacked -- see the note of 2026-12-27; the old
+  reason was that a virtual machine's serial line was its console's login.
+  And PID 1's own three, which run
   nothing: the machine's ID is `atomos-init`'s, from the ESP, which systemd
   reuses before any credential; the host name is the configuration's file,
   read first; the notification socket tells the hypervisor how far the boot
@@ -173,7 +181,8 @@ risk are M4.170's.
 ## Consequences
 
 - A machine handed `systemd.extra-unit.*`, `systemd.unit-dropin.*`,
-  `fstab.extra`, `tmpfiles.extra`, `udev.rules.*`, `agetty.autologin`,
+  `fstab.extra`, `tmpfiles.extra`, `udev.rules.*`, `agetty.autologin` (amended
+  2026-12-27: `getty.ttys.serial` in its place, D-20261226-1715),
   `ssh.authorized_keys.root` or `sysctl.extra` by its SMBIOS table, or a
   `udev.rules.*` by the firmware configuration device, keeps each in
   systemd's store and acts on none: what a unit or a rule would have run
@@ -214,3 +223,41 @@ and their claims `hardening:credentials_refused/<unit>` go, and the claims
 (`LoadState=not-found`), broken by a unit of the name added where systemd
 reads units first. Every other import stays closed as above. The block is
 unusedfiles.
+
+## Note of 2026-12-27: no getty, and its generator masked
+
+The owner decided on 2026-12-26 at 17:15 (D-20261226-1715): no text login
+on any console, the serial line of virtual machines and servers among them;
+the kernel's and PID 1's messages and the vault's passphrase prompt stay
+there, and a machine is administered by SSH. So what this decision kept --
+`systemd-getty-generator`, and with the gettys the credentials `agetty.*`
+and `login.*` they would hand on -- goes, each by systemd's own facility
+(the lane nologinserial, roadmap M4.233):
+
+- `systemd-getty-generator` is the fourth of `MASKED_GENERATORS`: it would
+  start a login on the line `console=` names, on each the
+  `getty.ttys.serial` credential names, on a hypervisor's console and in a
+  container (`src/getty-generator/getty-generator.c`, `run()` and its
+  table of credentials, at v257.13). Its claim is
+  `hardening:generator_masked/systemd-getty-generator`; the QEMU acceptance
+  hands the machine `getty.ttys.serial` in place of `agetty.autologin`, and
+  the generator lays nothing.
+- The gettys' units -- `getty@.service` and its alias `autovt@.service`,
+  `serial-getty@.service`, `console-getty.service`,
+  `container-getty@.service` and Debian's `getty-static.service` -- are not
+  unpacked (the apt module's dpkg settings), so they leave
+  `CREDENTIAL_IMPORTS`: there is no unit left to import `agetty.*` or
+  `login.*`.
+- logind starts no login on a virtual terminal and reserves none:
+  `NAutoVTs=0`, `ReserveVT=0` (`src/login/logind-core.c:37-38`, `:560-562`).
+- `systemd-firstboot` and `systemd-storagetm` are not unpacked either, with
+  their programs (the coordinator's ruling of 2026-12-27 on the lane's
+  review): nothing atomos ships runs either, firstboot would ask for root's
+  password on the console were its condition ever met, and storage target
+  mode exports every disk without authentication. So
+  `systemd-firstboot.service` leaves `CREDENTIAL_IMPORTS` too: no unit is
+  left to import `passwd.*` and `firstboot.*` but sysusers, whose drop-in
+  stays.
+- What holds a terminal on an image is one declared set,
+  `atomos_config::expectations::CONSOLES`, and the build refuses an image
+  with another (REQ-LOGIN-169).

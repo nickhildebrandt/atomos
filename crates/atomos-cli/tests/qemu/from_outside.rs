@@ -62,12 +62,13 @@ const HANDED: &[(&str, &str, &str, &str)] = &[
         "file: '/run/udev/rules.d/99-atomos-mark.rules'\n    holds: false",
     ),
     (
-        // A login at the console without a password: the console's getty
-        // is given no credential at all.
-        "agetty.autologin",
-        "root",
-        "no-autologin-from-a-credential",
-        "directory: '/run/credentials/getty@tty1.service'\n    holds: false",
+        // A login on another serial line, which systemd-getty-generator
+        // would start: no machine has a text login on any console
+        // (D-20261226-1715), and the generator is masked.
+        "getty.ttys.serial",
+        "ttyS1\n",
+        "no-login-from-a-credential",
+        "directory: '/run/systemd/generator/getty.target.wants'\n    holds: false",
     ),
     (
         // A key that would let root in over SSH.
@@ -97,7 +98,7 @@ const RAN: &str = "  - name: no-unit-from-a-credential-ran
     command: [/usr/bin/systemctl, cat, --, atomos-mark.service]
     holds: false
   - name: a-unit-of-the-image-s-known
-    command: [/usr/bin/systemctl, cat, --, getty@tty1.service]
+    command: [/usr/bin/systemctl, cat, --, systemd-journald.service]
   - name: no-udev-rule-from-a-credential-ran
     file: '/run/atomos-mark-udev'
     holds: false
@@ -116,9 +117,8 @@ const CONFIGURED: (&str, &str) = (
 
 /// The operator's tests, in the configuration's own words: one for each of
 /// [`HANDED`], one that each reached the machine -- without it, a machine
-/// handed nothing would pass -- the effects of [`RAN`], one that the
-/// console's getty runs, and [`CONFIGURED`]: in systemd's store, and of no
-/// effect.
+/// handed nothing would pass -- the effects of [`RAN`], and [`CONFIGURED`]:
+/// in systemd's store, and of no effect.
 fn tests() -> String {
     use std::fmt::Write as _;
     let mut out = String::from("\ntests:\n");
@@ -132,9 +132,6 @@ fn tests() -> String {
         );
     }
     out.push_str(RAN);
-    // And the console's getty runs, so that its credentials' absence is its
-    // own and not a getty's that never started.
-    out.push_str("  - name: the-console-s-getty-runs\n    unit: getty@tty1.service\n");
     let (configured, _) = CONFIGURED;
     let _ = writeln!(
         out,
@@ -159,7 +156,6 @@ fn operator_tests_named() -> Vec<String> {
                 "no-unit-from-a-credential-known",
                 "a-unit-of-the-image-s-known",
                 "no-udev-rule-from-a-credential-ran",
-                "the-console-s-getty-runs",
                 "handed-by-the-firmware-configuration",
                 "no-udev-rule-from-the-firmware-configuration",
                 "no-udev-rule-from-the-firmware-configuration-ran",
@@ -249,7 +245,8 @@ fn a_machine_handed_systemd_s_credentials_from_outside_takes_none_of_them() {
         "hardening:generator_masked/systemd-debug-generator",
         "hardening:generator_masked/systemd-fstab-generator",
         "hardening:unit_masked/debug-shell.service",
-        "hardening:credentials_refused/getty@.service",
+        "hardening:generator_masked/systemd-getty-generator",
+        "hardening:credentials_refused/systemd-journald.service",
         "hardening:importer_not_shipped/systemd-network-generator.service",
         "hardening:importer_not_shipped/systemd-networkd.service",
         "hardening:varlink_for_root/systemd-creds.socket",

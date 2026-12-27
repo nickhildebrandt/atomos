@@ -424,8 +424,8 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
         "workload.slice",
         "base-agent.slice",
         "user-.slice",
-        "system-getty.slice",
-        "getty@.service",
+        "system-modprobe.slice",
+        "modprobe@.service",
         "session-.scope",
     ] {
         let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);

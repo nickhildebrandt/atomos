@@ -157,52 +157,36 @@ impl Shares {
 /// A service the machine must not lose to a shortage of memory, and what of
 /// its memory is never reclaimed from it on a machine with a seat session:
 /// the services named as the ones that must survive -- logind, the journal,
-/// the network, the clock and the console (measurement 0193).
+/// the network and the clock (measurement 0193), and not the console's
+/// login, which no machine has (D-20261226-1715).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Survivor {
-    /// Its unit, or the template every instance of it is: `getty@.service`.
+    /// Its unit: `systemd-logind.service`.
     pub unit: &'static str,
-    /// The slice its instances are in, where that is neither
-    /// `system.slice` itself nor a layer of the base, each of which keeps
-    /// what it is guaranteed already -- `system.slice` its share, a base
-    /// layer the base's floor (decision 0152): what is kept for a unit is
-    /// bounded by what is kept for the slice it is in.
-    pub slice: Option<&'static str>,
     /// What is kept for it, in mebibytes: what it held at most in
     /// measurement 0193 (run 5, its unit's `memory.peak`), rounded up to a
     /// power of two with at least a quarter of it to spare -- what it runs
     /// in does not grow with the machine.
     pub mebibytes: u32,
-    /// The most instances of it that run at once: one for a unit; for a
-    /// template, what starts them -- logind's six consoles (`NAutoVTs=`),
-    /// the one serial console the kernel's command line names. Its slice
-    /// is kept as much for each.
-    pub instances: u32,
     /// What it is, for whoever reads the drop-in, as a sentence starts.
     pub what: &'static str,
 }
 
 /// The services that must survive, each kept what it runs in.
-pub const SURVIVORS: [Survivor; 7] = [
+pub const SURVIVORS: [Survivor; 5] = [
     Survivor {
         unit: "systemd-logind.service",
-        slice: None,
         mebibytes: 4,
-        instances: 1,
         what: "The logins' daemon",
     },
     Survivor {
         unit: "systemd-journald.service",
-        slice: None,
         mebibytes: 16,
-        instances: 1,
         what: "The journal",
     },
     Survivor {
         unit: "NetworkManager.service",
-        slice: None,
         mebibytes: 16,
-        instances: 1,
         what: "The network",
     },
     // The clock: the time service's two processes that keep it (decision
@@ -214,31 +198,13 @@ pub const SURVIVORS: [Survivor; 7] = [
     // it.
     Survivor {
         unit: crate::schema::time::SYNCHRONISER_UNIT,
-        slice: None,
         mebibytes: 8,
-        instances: 1,
         what: "The clock's synchronising process",
     },
     Survivor {
         unit: crate::schema::time::STEERER_UNIT,
-        slice: None,
         mebibytes: 8,
-        instances: 1,
         what: "The clock's steerer",
-    },
-    Survivor {
-        unit: "getty@.service",
-        slice: Some("system-getty.slice"),
-        mebibytes: 4,
-        instances: 6,
-        what: "The console",
-    },
-    Survivor {
-        unit: "serial-getty@.service",
-        slice: Some("system-serial\\x2dgetty.slice"),
-        mebibytes: 4,
-        instances: 1,
-        what: "The serial console",
     },
 ];
 

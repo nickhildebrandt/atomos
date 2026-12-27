@@ -825,20 +825,13 @@ before it -- its verdict, its claim and what values it had said -- and the
 rest is the other writer's. The daemon writes each answer as one line; the
 console is what splits it.
 
-**No getty on the line.** A serial line's getty, as it starts, throws away
-whatever the console has not yet sent: systemd hangs the line up
-(`TTYVHangup=yes`) and `agetty` flushes it (`tcflush(TCIOFLUSH)`). Started
-as `Type=idle`, it waited on the daemon's own start job, five seconds at
-most, and so started in the middle of the answers -- on a busy host, where
-the line is slow to empty, it took the end of one answer and the three after
-it, and the answer after them was glued to what was left (the effect runs of
-2026-12-26). Started before the daemon, `agetty`'s own flush still came a
-second later on a busy host, among the first answers. A test image
-therefore starts no getty on the serial line: a drop-in of the test's,
-`serial-getty@.service.d/95-atomos-test.conf`, holds it to
-`ConditionPathExists=!/usr/lib/atomos/atomos-testd`. Its unit stays loaded
-as the image ships it, for the claims that ask its configuration; nobody
-logs in on the harness's line.
+**No getty on the line.** No image starts a text login on any console, the
+serial line among them (the owner's D-20261226-1715): nothing hangs the
+harness's line up or flushes what the console has not yet sent. Until then
+a serial line's getty did both as it started -- systemd hung the line up
+(`TTYVHangup=yes`) and `agetty` flushed it (`tcflush(TCIOFLUSH)`), in the
+middle of the answers on a busy host (the effect runs of 2026-12-26) -- and
+a test image held it off by a drop-in of the test's, which went with it.
 
 The kinds that carry values, and which:
 
@@ -2069,11 +2062,9 @@ It waits for the target the machine starts into to be active (`systemctl
 get-default`, five minutes at most) -- not for the manager's start-up to
 end, which holds the daemon's own unit -- then writes to `<report>` -- the console,
 where the harness reads the serial line -- every line at once after the last
-time was taken, each a tab-separated record after `SLOT-READS`. A getty
-starting on the serial line hangs up every description of the console open
-before it (`vhangup(2)`), and a write to one fails with `EIO`; the report is
-then opened again, three times at most, and goes on where the failed write
-stopped, which wrote nothing:
+time was taken, each a tab-separated record after `SLOT-READS`, in one
+write of the whole: no getty hangs the line up while it is written
+(D-20261226-1715). It says:
 
 | Record | What it holds |
 | --- | --- |

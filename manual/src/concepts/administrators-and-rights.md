@@ -104,6 +104,44 @@ No right is a login. An administrator holding `diagnostics` on a machine
 has no account and no key on it: the machine's SSH server lets in exactly
 the accounts its configuration names, whatever the administrators hold.
 
+## No login at a console
+
+No atomos machine has a login at any of its consoles: not on the screen's
+text consoles, not on the serial line of a virtual machine or a server,
+not on a hypervisor's console. A machine is administered over SSH, by the
+accounts its configuration names. What a console shows is what the machine
+says by itself:
+
+- the kernel's messages and systemd's, as far as the console's level lets
+  them through;
+- the question for the vault's passphrase, on a machine whose vault opens
+  by one, and the answer typed there;
+- why a start failed. Emergency and rescue mode say that they were entered
+  and ask for root's password, which no account has: no shell opens there,
+  and pressing Enter starts the machine's own start again.
+
+One shell can still open on a console, and only when someone asks for it
+before the machine starts: the **rescue shell** (decision 0102). It is a
+root shell with no login, which the machine opens on its console when a
+start fails -- in the initramfs when the image itself would not mount, or
+in the image when only its init failed -- if, and only if, the kernel's
+command line says `atomos.rescue`. A machine that starts under Secure Boot
+takes its command line from its signed image alone, so there the shell opens
+only where the image's own line says so. Without Secure Boot, whoever stands at the machine
+can add `atomos.rescue` to the boot loader's line for one start, and is
+given that shell when the start fails; a machine others can reach in person
+is kept under Secure Boot for that reason as well.
+
+A machine whose network does not come up is therefore not reached at its
+console. Read what its console says, then:
+
+1. Reach it over another network its configuration gives SSH, where it has
+   one.
+2. Start the version before from the boot menu, where the machine took an
+   update: the previous version is still there, unchanged.
+3. Build the configuration with its network corrected, and install the
+   machine again from its installer medium.
+
 ## The vault belongs to the owners
 
 The vault is encrypted to every administrator holding `full`, and to the

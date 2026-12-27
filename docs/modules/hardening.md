@@ -287,7 +287,7 @@ into `sysctl.d` is: a rule after atomos's would grant the card again.
 
 ### The generators atomos switches off
 
-Three of systemd's own generators are masked on every image, by a link to
+Four of systemd's own generators are masked on every image, by a link to
 `/dev/null` at `/etc/systemd/system-generators/<name>`, the way
 [`systemd.generator(7)`](https://www.freedesktop.org/software/systemd/man/257/systemd.generator.html)
 disables one. The list is `atomos_config::expectations::MASKED_GENERATORS`,
@@ -299,9 +299,10 @@ running machine to it.
 | `systemd-ssh-generator` | Wherever `sshd` is installed -- by the [`ssh`](ssh.md) block or by a package -- it binds it to sockets of its own: `AF_VSOCK` port 22 in a virtual machine, `/run/ssh-unix-local/socket` always, and whatever `systemd.ssh_listen=` on the kernel's command line or the `ssh.listen` credential names. Each is a way in by SSH the `ssh` block did not declare, past the firewall's rules for `reachable_from`. atomos uses none of them: SSH is the `ssh` block's, on the networks it names. And in a virtual machine without vsock the generator fails at every boot (`Failed to query local AF_VSOCK CID: Cannot assign requested address`, the desktop demonstration of 2026-12-21) | the `ssh` block's `sshd`, on the networks it names, past the firewall's rules for `reachable_from` |
 | `systemd-debug-generator` | It writes any unit, and any drop-in over one, that a `systemd.extra-unit.*` or `systemd.unit-dropin.*` credential carries -- a unit of the credential's, run as root at the next boot of a signed image whose sealed secrets open -- and masks and starts units by `systemd.mask=`, `systemd.wants=` and `systemd.debug_shell` on the command line ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) | the image's own units, as its build writes them; no debug shell |
 | `systemd-fstab-generator` | It mounts whatever the `fstab.extra` credential names, wherever it says, and an atomos machine has no `/etc/fstab` of its own for it to read (master prompt D-30): its mounts are units of the unit builder's ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) | the image's mount units, named as systemd names them (master prompt D-30) |
+| `systemd-getty-generator` | It starts a text login on the serial line `console=` names, on each line the `getty.ttys.serial` credential names, on a hypervisor's console and in a container; no atomos machine has a text login on any console (the owner's D-20261226-1715; decision 0337, amended 2026-12-27) | SSH, by the accounts the configuration names; the console carries messages and the vault's passphrase prompt alone ([no login at a console](#no-login-at-a-console)) |
 
 Masking is systemd's own documented way to switch a generator off, and one
-way for the three; it replaces the switch `systemd.ssh_auto=no`, which left
+way for the four; it replaces the switch `systemd.ssh_auto=no`, which left
 the generator reading the `ssh.listen` credential and `systemd.ssh_listen=`
 (decision 0337, 2026-12-25). Generators are no units: the image's preset,
 which refuses a mask of its own, decides units alone. The claim
@@ -312,6 +313,49 @@ is one fewer case to reason about. A boot of every QEMU acceptance test
 fails where any generator says it failed (`no_generator_failed`, beside the check that
 nothing failed to start): what a failed generator would have made is missing
 without any unit failing, so its line is its only trace.
+
+### No login at a console
+
+No image starts a text login on any console -- a virtual terminal, the
+serial line of a virtual machine or a server, a hypervisor's console -- and
+a machine is administered by SSH (the owner, 2026-12-26 17:15,
+D-20261226-1715). Each way systemd 257 has to start one is closed by its
+own facility: the login on the first virtual terminal, which Debian's
+script enables (`systemctl enable getty@tty1.service || true`), finds no
+unit to enable, so no link is made; the getty generator is
+masked (above); logind is told `NAutoVTs=0` and `ReserveVT=0`
+(`/etc/systemd/logind.conf.d/atomos-consoles.conf`), so it starts none on a
+terminal a person switches to and reserves none; and the units themselves
+-- `getty@.service`, its alias `autovt@.service`, `serial-getty@.service`,
+`console-getty.service`, `container-getty@.service` and Debian's
+`getty-static.service` -- are not unpacked ([apt](apt.md)).
+
+What a console carries is one declared set,
+`atomos_config::expectations::CONSOLES`, each with what a person sees of
+it: emergency and rescue mode -- systemd's words, then sulogin's refusal,
+as root's account is locked, and on Enter the machine's start again --
+the vault's passphrase prompt by systemd's agent on the kernel's console
+and the keyring's on the serial line. systemd's two other programs that
+would hold a console are not in the image (the coordinator, 2026-12-27):
+its first-boot questions, which would ask for root's password were their
+condition ever met, and its storage target mode, which exports every disk
+over NVMe-TCP without authentication once anything reaches its target.
+Beside them stand the sessions the unit builder writes, exactly the units
+`atomos_config::expectations::CONSOLE_SESSIONS` names -- a kiosk's and
+the desktop's; the builder writes a session for no other unit, and a unit
+of another name shaped like one is refused: systemd opens those through PAM without
+asking anything. The build refuses an image that holds any other unit
+that holds a terminal -- by `TTYPath=`, a terminal as its input or output,
+`tty` or a terminal's device opened as a file, or a terminal its program
+is given by an argument, its `--console` or a device's name -- one of the
+declared that runs something other than declared (a drop-in that changes
+emergency mode's program is refused), or an image that lacks one of
+systemd's declared ones (`atomos_engine::audit::every_console_is_declared`,
+REQ-LOGIN-169). A template whose program is given its line by the
+instance's name alone, with no terminal said of it, is the one form the
+rule cannot see; the gettys' templates are not unpacked, and `agetty`
+leaves the image with M4.235. The
+kernel's and PID 1's messages reach the console by its level, as before.
 
 ### What the machine takes from outside its image
 
@@ -327,10 +371,9 @@ closed on every image ([decision 0337](../decisions/0337-what-a-machine-takes-fr
 - **The services that import them**, each of systemd 257's units that says
   `ImportCredential=` (`atomos_config::expectations::CREDENTIAL_IMPORTS`):
   a drop-in of the image's, `15-atomos-credentials.conf`, resets it, so the
-  service imports none. The gettys (`agetty.autologin`, `login.noauth`: a
-  root shell at the console unasked), tmpfiles (`tmpfiles.extra`: any file;
-  `ssh.authorized_keys.root`), sysusers and firstboot (`passwd.*`: root's
-  password), sysctl (`sysctl.extra`: every kernel setting), udev's loader
+  service imports none: tmpfiles (`tmpfiles.extra`: any file;
+  `ssh.authorized_keys.root`), sysusers (`passwd.*`: root's password;
+  firstboot, which took it too, is not in the image), sysctl (`sysctl.extra`: every kernel setting), udev's loader
   (`udev.rules.*`: a rule whose `RUN` runs as root), and journald
   (`journal.forward_to_socket`). networkd and its generator, which would
   take `network.*`, are not in the image at all: dpkg leaves them out with
@@ -338,7 +381,10 @@ closed on every image ([decision 0337](../decisions/0337-what-a-machine-takes-fr
   D-20261226-1707), and the claims `hardening:importer_not_shipped/<unit>`
   ask systemd that it knows neither. The claims
   `hardening:credentials_refused/<unit>` ask
-  systemd what each imports, and that it loaded the unit at all.
+  systemd what each imports, and that it loaded the unit at all. The
+  gettys, which would hand `agetty.*` and `login.*` on (`agetty.autologin`,
+  `login.noauth`: a root shell at the console unasked), are not in the
+  image at all ([no login at a console](#no-login-at-a-console)).
 - **The debug shell**, `debug-shell.service`, masked: a root shell on
   `tty9` without a password, which nothing of atomos's starts and which a
   crafted storage device could start through udev before systemd 261
@@ -420,9 +466,9 @@ part of it:
   spanning tree needs; `bridge` and `8021q`; and `thunderbolt`, because docks and
   displays use it.
 - **Some services run as their packages ship them**, each named with its
-  reason in `atomos_config::expectations::AS_SHIPPED` (Q-091): `sshd` and the
-  console logins, because a session is a child of what confines it and a
-  drop-in on them would confine every shell a user logs in to; the bus, which
+  reason in `atomos_config::expectations::AS_SHIPPED` (Q-091): `sshd`,
+  because a session is a child of what confines it and a drop-in on it
+  would confine every shell a user logs in to; the bus, which
   no network reaches and whose policy is what it lets through; systemd's own
   services, which systemd confines as far as each can be; NetworkManager's
   privileged helper, which ships confined; the service manager logind
@@ -561,9 +607,11 @@ Not taken, each with its reason:
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine whose `packages` name `udisks2` -- claimed there, at that line, and on no other; what udisks does with it is measurement 0153's and the module's test's |
 | `hardening:graphics_device/cards_for_no_person` | L2 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` is the module's text, whole: the `uaccess` tag taken off every `card[0-9]*` of the `drm` subsystem | No person's process is granted a graphics card's primary node (decision 0293, rule 1); that one is refused it is the desktop machine's QEMU test's, with a person in front |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs` -- none of a package's: the kernel's own list leaves it out, as `hardening:modules/blocked` holds. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
-| `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the three ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
+| `hardening:generator_masked/systemd-ssh-generator`, `/systemd-debug-generator`, `/systemd-fstab-generator`, `/systemd-getty-generator` | L2 | `/etc/systemd/system-generators/<name>` is a link to `/dev/null` | systemd runs none of the four ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)). Broken by the link pointed elsewhere |
+| `hardening:consoles/logind-file` | L1 | `/etc/systemd/logind.conf.d/atomos-consoles.conf` says `NAutoVTs=0` and `ReserveVT=0` | logind is told to start no login on a virtual terminal and to reserve none (D-20261226-1715) |
+| `hardening:consoles/logind` | L3 | logind's own `NAutoVTs` property, read over the bus, is `u 0` | logind starts no login when a person switches to a virtual terminal. Broken by the file moved aside and logind told to read its configuration again, and mended the same way |
 | `hardening:unit_masked/debug-shell.service` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the debug shell, a device's `SYSTEMD_WANTS` among them. Broken by `systemctl unmask`, mended by `systemctl mask` |
-| `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit -- of `getty@tty1.service` for the template `getty@.service` -- says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
+| `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
 | `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
