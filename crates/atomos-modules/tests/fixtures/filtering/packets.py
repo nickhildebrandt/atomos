@@ -37,6 +37,18 @@
 #                                        not greeted` (the handshake answered,
 #                                        nothing read after it), or `not
 #                                        connected: <error>`
+#   lost <target> <port> <kind> <deadline>
+#                                        a client that speaks first: its request,
+#                                        517 bytes -- a TLS ClientHello's size --,
+#                                        written at once (<kind> `speaks`), or its
+#                                        first byte alone and then the rest
+#                                        (`first`); how long from its connect to
+#                                        the server's greeting, which comes once
+#                                        the request is whole: `lost: answered in
+#                                        <s> s`, `lost: unanswered in <deadline>
+#                                        s`, `lost: closed unanswered`, `lost:
+#                                        reset: <error>`, or `lost: not
+#                                        connected: <error>`
 #   counters                             the SYN proxy's counters here, summed
 #                                        over the processors:
 #                                        `synproxy: cookie_invalid <n>
@@ -446,6 +458,48 @@ elif what == "again":
 
     first = greeted()
     print("again: first %s, second %s" % (first, greeted()))
+elif what == "lost":
+    target, port, kind, deadline = sys.argv[2], int(sys.argv[3]), sys.argv[4], float(sys.argv[5])
+    if kind not in ("speaks", "first"):
+        sys.exit("lost: %s is no kind of client: speaks or first" % kind)
+    request = b"Q" * 517
+    began = time.monotonic()
+    try:
+        connection = socket.create_connection((target, port), timeout=deadline)
+    except OSError as why:
+        print("lost: not connected: %s" % (errno.errorcode.get(why.errno) or type(why).__name__))
+    else:
+        with connection:
+            if kind == "first":
+                connection.sendall(request[:1])
+                connection.sendall(request[1:])
+            else:
+                connection.sendall(request)
+            # Waited for as the kernel says it comes, to the deadline: no
+            # look at a clock between. A deadline already passed is no wait.
+            remaining = deadline - (time.monotonic() - began)
+            heard = b""
+            greeted = None
+            if remaining > 0:
+                connection.settimeout(remaining)
+                try:
+                    while len(heard) < 5:
+                        more = connection.recv(5 - len(heard))
+                        if not more:
+                            break
+                        heard += more
+                    greeted = heard == b"hello"
+                except socket.timeout:
+                    greeted = None
+                except OSError as why:
+                    print("lost: reset: %s" % (errno.errorcode.get(why.errno) or type(why).__name__))
+                    sys.exit(0)
+            if greeted:
+                print("lost: answered in %.3f s" % (time.monotonic() - began))
+            elif greeted is None:
+                print("lost: unanswered in %g s" % deadline)
+            else:
+                print("lost: closed unanswered")
 elif what == "counters":
     with open("/proc/net/stat/synproxy") as stat:
         names, *processors = [line.split() for line in stat]
