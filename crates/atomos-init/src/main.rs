@@ -710,7 +710,11 @@ fn told_of_the_slot(slot: &Path, run: bool) {
 /// without it, and that is said where it is asked.
 fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
-    match policy::hand(Path::new(policy::FROM), Path::new(MERGED), setup) {
+    match policy::hand(
+        Path::new(atomos_init_interface::policy::FROM),
+        Path::new(MERGED),
+        setup,
+    ) {
         Ok(policy::Handed::Both) => say(
             Priority::Info,
             "atomos-init: the image's signed PCR policy is handed to systemd\n",
@@ -745,7 +749,8 @@ fn handed_the_policy(setup: bool) {
 /// every other ESP of the boot set, `booted` and the ID it keeps, in place of
 /// the one atomos Setup staged there (decision 0258).
 fn handed_the_sealed_secrets(booted: Option<&(machine_id::Booted, String)>) {
-    use atomos_init::sealed_key::{self, Form, HOST_KEY, Handed, VAULT};
+    use atomos_init::sealed_key::{self, Handed};
+    use atomos_init_interface::sealed_key::{Form, HOST_KEY, VAULT};
     let root = Path::new(MERGED);
     let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
     for (kept, instead) in [
@@ -807,7 +812,11 @@ fn handed_the_sealed_secrets(booted: Option<&(machine_id::Booted, String)>) {
 /// boot set -- those keeping its ID, `id` -- in place of the one staged
 /// there, which the machine never opens again once its TPM keeps the mark
 /// of the full seal (decision 0258); said, and never a reason to stop.
-fn sealed_alike(booted: &machine_id::Booted, id: &str, kept: &atomos_init::sealed_key::Kept) {
+fn sealed_alike(
+    booted: &machine_id::Booted,
+    id: &str,
+    kept: &atomos_init_interface::sealed_key::Kept,
+) {
     use atomos_init::sealed_key::{self, Spread};
     let Ok(full) = std::fs::read(Path::new(MERGED).join(kept.handed)) else {
         return;

@@ -279,7 +279,8 @@ fn what_the_slices_keep_is_what_the_build_reckons_the_workload_s_declared_need_a
                 .expect("laid out");
         }
         assert_eq!(
-            atomos_init::layers::kept(root.path()).expect("the slices say what they keep"),
+            atomos_init_interface::layers::kept(root.path())
+                .expect("the slices say what they keep"),
             shares.kept(),
             "{source}"
         );
