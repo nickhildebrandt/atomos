@@ -20,16 +20,17 @@
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Why};
+use crate::schema::Config;
 use crate::schema::hardware::{Hardware, SUPPLICANT_BUS_NAME};
 
 /// What a category cannot work without, and would therefore be a lie
-/// without -- a graphics card's firmware, which every image carries where
-/// the category is written ([`crate::proprietary`]): the `GuC` an Intel GPU
-/// is wedged without, the firmware an AMD card does not come up without.
+/// without: a graphics card's Mesa drivers, a current laptop's sound
+/// card's routing, the supplicant, BlueZ. Its firmware is the kernel
+/// step's, laid from linux-firmware for the drivers the image carries and
+/// claimed by its record (`base:firmware`; roadmap M24.15).
 fn keystone(driver: Hardware) -> &'static str {
     match driver {
-        Hardware::AmdGraphics => "firmware-amd-graphics",
-        Hardware::IntelGraphics => "firmware-intel-graphics",
+        Hardware::AmdGraphics | Hardware::IntelGraphics => "libgl1-mesa-dri",
         // The routing a current laptop's sound card has none without; the
         // sound server is the media stack's (decision 0220).
         Hardware::Audio => "alsa-ucm-conf",
@@ -218,4 +219,20 @@ fn supplicant_callers(origin: Origin) -> Expectation {
             needle: "Call failed: Access denied".to_owned(),
         },
     }
+}
+
+/// The record of the devices' firmware and the microcode the kernel step
+/// laid (roadmap M24.15): a line a file, its SHA-256, two spaces and its
+/// path, as `sha256sum` writes and checks them, in the order of the paths.
+/// What the claims of the firmware read: the one list the step laid by.
+pub const FIRMWARE_RECORD: &str = "/usr/lib/atomos/firmware";
+
+/// Whether a machine of `config` lays any firmware, and so writes
+/// [`FIRMWARE_RECORD`]: every real machine, its network's and storage's
+/// and each hardware category's it names; a `vm` target none, whatever it
+/// names (Q-466: "a `vm` target carries none") -- a card passed through
+/// to one is the owner's to bring up.
+#[must_use]
+pub fn firmware_laid(config: &Config) -> bool {
+    config.target.value != crate::schema::Target::Vm
 }

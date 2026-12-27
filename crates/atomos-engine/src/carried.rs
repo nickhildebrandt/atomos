@@ -96,7 +96,7 @@ pub fn read(text: &str, key: &ProjectKey) -> Result<Carried, Unread> {
                 Identity::Laid {
                     thing: laid.name.clone(),
                     kind: laid.kind,
-                    path: (laid.kind == Kind::Tree).then_some(file.path),
+                    path: matches!(laid.kind, Kind::Tree | Kind::Firmware).then_some(file.path),
                     atomos: record.atomos.clone(),
                     commit: record.commit.clone(),
                 },
@@ -207,6 +207,7 @@ mod tests {
                 })
                 .collect(),
             crates: None,
+            version: None,
         }
     }
 

@@ -15,10 +15,13 @@
 //! 1.0 (D-20261227-1051).
 //!
 //! What a machine takes follows from what atomos knows of its hardware, and
-//! from nothing else (Q-465, Q-466): a hardware category's firmware where
-//! the category is written, and the codecs wherever something decodes video
-//! or sound; the microcode of both vendors and the general firmware on a
-//! real machine alone ([`microcode_and_firmware`]).
+//! from nothing else (Q-465, Q-466): the codecs wherever something decodes
+//! video or sound; on a real machine alone the microcode of both vendors
+//! and every firmware file the drivers of its network, its storage and each
+//! hardware category it names ask for (the `kernel` module's, from
+//! linux-firmware's release and SOF's: roadmap M24.15) -- a `vm` target
+//! carries none, whatever hardware category it names
+//! ([`microcode_and_firmware`]).
 
 use crate::schema::{Config, Target};
 
@@ -34,8 +37,8 @@ pub const SAID: &str = "an atomos image carries the proprietary parts its hardwa
                         one agrees to their terms";
 
 /// Whether the machine's image carries the processor microcode of both
-/// vendors, loaded early from the UKI, and the general firmware: on a real
-/// machine, where the processor is not known when the image is built and
+/// vendors, loaded early from the UKI, and the firmware files its drivers
+/// ask for (the `kernel` module's, roadmap M24.15): on a real machine, where the processor is not known when the image is built and
 /// the other vendor's is inert. Never on a virtual machine: the kernel does
 /// not load microcode under a hypervisor -- `check_loader_disabled_bsp()`
 /// keeps the loader off where CPUID leaf 1 sets ECX bit 31 -- as the host

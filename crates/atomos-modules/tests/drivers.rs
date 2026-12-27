@@ -84,10 +84,9 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
     let (_, asked) = build_asking("hardware: [amd_graphics]\n");
 
     for name in [
-        // The vendor's half.
-        "firmware-amd-graphics",
-        // And the half both share, which is the part a person asking for
-        // "AMD graphics" is not going to think of.
+        // The half both share, which is the part a person asking for
+        // "AMD graphics" is not going to think of; the vendor's firmware is
+        // the kernel step's, laid from linux-firmware (roadmap M24.15).
         "mesa-vulkan-drivers",
         "mesa-va-drivers",
         "libgl1-mesa-dri",
@@ -100,13 +99,11 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
 
-    // Not the other vendor's: a machine with an AMD card has no use for
-    // Intel's firmware, and CONTRIBUTING.md's section 12c says only what was
-    // asked for is added.
-    assert!(
-        !asked.iter().any(|word| word == "firmware-intel-graphics"),
-        "firmware-intel-graphics came along"
-    );
+    // And no firmware of Debian's, whichever vendor's: the firmware is laid
+    // from linux-firmware's release (decision 0300).
+    for name in ["firmware-amd-graphics", "firmware-intel-graphics"] {
+        assert!(!asked.iter().any(|word| word == name), "{name} came along");
+    }
 }
 
 #[test]
@@ -123,14 +120,12 @@ fn no_graphics_category_brings_a_display_server() {
         );
     }
     // And the video path is whole without it: OpenGL through EGL, Vulkan,
-    // video decoding through VA-API, each vendor's firmware.
+    // video decoding through VA-API.
     for name in [
         "libgl1-mesa-dri",
         "libegl-mesa0",
         "mesa-vulkan-drivers",
         "mesa-va-drivers",
-        "firmware-amd-graphics",
-        "firmware-intel-graphics",
         "intel-media-va-driver-non-free",
         "i965-va-driver",
     ] {
@@ -168,17 +163,10 @@ fn a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing
         names.sort_unstable();
         names
     };
-    assert_eq!(
-        packages(&[Hardware::AmdGraphics]),
-        with(&["firmware-amd-graphics"])
-    );
+    assert_eq!(packages(&[Hardware::AmdGraphics]), with(&[]));
     assert_eq!(
         packages(&[Hardware::IntelGraphics]),
-        with(&[
-            "firmware-intel-graphics",
-            "i965-va-driver",
-            "intel-media-va-driver-non-free",
-        ])
+        with(&["i965-va-driver", "intel-media-va-driver-non-free"])
     );
 }
 
@@ -188,7 +176,7 @@ fn audio_names_what_recommends_would_have_brought() {
     // configuration is a recommends of the sound library. Without it a modern
     // laptop has a sound card and no way to reach its speakers.
     let (_, asked) = build_asking("hardware: [audio]\n");
-    for name in ["alsa-ucm-conf", "alsa-topology-conf", "firmware-sof-signed"] {
+    for name in ["alsa-ucm-conf", "alsa-topology-conf"] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
 }
@@ -248,22 +236,22 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // network-manager *recommends* wpasupplicant and wireless-regdb, so both
     // are absent on a machine that installs only what it depends on.
     let (_, asked) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
-    for name in [
-        "wpasupplicant",
-        "wireless-regdb",
-        "firmware-iwlwifi",
-        "firmware-realtek",
-    ] {
+    for name in ["wpasupplicant", "wireless-regdb"] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
 }
 
+/// Requirement: a category's free parts and its video decoding, and no
+/// package of Debian's firmware (D-20261229-1147-10; roadmap M24.15).
+/// Technique: one case of every category but Bluetooth. Oracle: the
+/// decision's words and the packages' names.
 #[test]
-fn every_category_gets_its_free_parts_its_firmware_and_its_video_decoding() {
+fn every_category_gets_its_free_parts_and_its_video_decoding_and_no_firmware_package() {
     // D-20261229-1147-10: every image carries the proprietary parts its
-    // hardware needs -- Debian's non-free-firmware and the video decoding
-    // whose drivers Debian builds with H.264 and HEVC in them -- beside what
-    // is free of each category.
+    // hardware needs -- the video decoding whose drivers Debian builds with
+    // H.264 and HEVC in them -- beside what is free of each category; and no
+    // package of Debian's non-free-firmware: the firmware is laid from
+    // linux-firmware's release (roadmap M24.15).
     let (_, asked) = build_asking_on(
         &sited_in("Europe/Vienna"),
         "hardware: [amd_graphics, intel_graphics, audio, wifi]\n",
@@ -275,12 +263,6 @@ fn every_category_gets_its_free_parts_its_firmware_and_its_video_decoding() {
         "alsa-ucm-conf",
         "wpasupplicant",
         "wireless-regdb",
-        "firmware-amd-graphics",
-        "firmware-intel-graphics",
-        "firmware-sof-signed",
-        "firmware-intel-sound",
-        "firmware-iwlwifi",
-        "firmware-realtek",
         "mesa-va-drivers",
         "intel-media-va-driver-non-free",
         "i965-va-driver",
@@ -765,26 +747,20 @@ fn bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin() {
     assert!(!audio.iter().any(|word| word == "libspa-0.2-bluetooth"));
 }
 
+/// Requirement: a Bluetooth controller's firmware is no package of
+/// Debian's (decision 0300; roadmap M24.15). Technique: the category
+/// alone. Oracle: the category's one package.
 #[test]
-fn bluetooth_s_firmware_is_every_controller_s_debian_can_distribute() {
+fn bluetooth_takes_bluez_and_no_firmware_package() {
+    // A controller's firmware is the kernel step's, laid from
+    // linux-firmware's release for the drivers the image carries -- Intel's
+    // `ibt-*` by btusb's stanza, Realtek's `rtl_bt/`, Qualcomm's `qca/`,
+    // MediaTek's, Broadcom's, TI's (roadmap M24.15) -- never one of Debian's
+    // packages (decision 0300).
     use atomos_config::schema::hardware::Hardware;
 
     let taken = atomos_modules::drivers::packages(&[Hardware::Bluetooth]);
-    for name in [
-        "firmware-iwlwifi",
-        "firmware-realtek",
-        "firmware-atheros",
-        "firmware-mediatek",
-        "bluez-firmware",
-        "firmware-ti-connectivity",
-    ] {
-        assert!(taken.iter().any(|word| word == name), "{name}: {taken:?}");
-    }
-    assert!(
-        !taken.iter().any(|word| word == "firmware-misc-nonfree"),
-        "two dongles of 2009 are not worth every other device's firmware"
-    );
-    assert!(taken.iter().any(|word| word == "bluez"), "{taken:?}");
+    assert_eq!(taken, ["bluez"]);
 }
 
 #[test]
