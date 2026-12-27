@@ -620,7 +620,16 @@ const NO_CALLER: &[&str] = &[
     "/usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper",
 ];
 
-/// What follows the set-user-ID programs with no caller, before [`NOT_UNPACKED`].
+/// What follows the set-user-ID programs with no caller: OpenSSL's
+/// configuration, which atomos writes whole ([`crate::openssl`]).
+const DPKG_REPLACED_OPENSSL: &str = "\
+# OpenSSL's configuration file, and Debian's link to it where its libssl
+# reads it, are atomos's: one policy every program on the machine starts
+# its TLS from, written from the cryptography standard (its section 3.5).
+# The openssl package's own would take the policy back.
+";
+
+/// What follows OpenSSL's configuration, before [`NOT_UNPACKED`].
 const DPKG_REPLACED_UNITS: &str = "\
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
@@ -663,10 +672,11 @@ const RUNNER_NOT_UNPACKED: [&str; 5] = atomos_config::expectations::DISPATCHER_N
 
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
-/// atomos's own replaces, one for each of [`NO_CALLER`], one for each path
-/// of a package a module's own unit takes the place of ([`NOT_UNPACKED`]),
-/// and one for each of NetworkManager's script runner
-/// ([`RUNNER_NOT_UNPACKED`]).
+/// atomos's own replaces, one for each of [`NO_CALLER`], one for OpenSSL's
+/// configuration and Debian's link to it, which atomos writes
+/// ([`crate::openssl`]), one for each path of a package a module's own unit
+/// takes the place of ([`NOT_UNPACKED`]), and one for each of
+/// NetworkManager's script runner ([`RUNNER_NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -679,6 +689,11 @@ fn dpkg_settings() -> String {
     );
     let _ = write!(settings, "\n{DPKG_NO_CALLER}");
     for path in NO_CALLER {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
+    settings.push('\n');
+    settings.push_str(DPKG_REPLACED_OPENSSL);
+    for path in [crate::openssl::CONFIGURATION, crate::openssl::DEBIAN_S_LINK] {
         let _ = writeln!(settings, "path-exclude {path}");
     }
     settings.push('\n');
@@ -1820,6 +1835,14 @@ mod tests {
             ("/usr/sbin/alsactl", false),
             ("/usr/share/alsa/init/00main", false),
             ("/etc/udev/rules.d/90-atomos-alsa-init.rules", false),
+            // OpenSSL's configuration and Debian's link to it, atomos's
+            // (REQ-SEC-247); the trust store and the program beside them
+            // the packages'.
+            ("/etc/ssl/openssl.cnf", true),
+            ("/usr/lib/ssl/openssl.cnf", true),
+            ("/etc/ssl/certs/ca-certificates.crt", false),
+            ("/usr/lib/ssl/cert.pem", false),
+            ("/usr/bin/openssl", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

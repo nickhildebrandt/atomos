@@ -41,6 +41,7 @@ mod lifecycle;
 mod paths;
 mod resources;
 mod session;
+mod variables;
 mod walls;
 
 use std::collections::BTreeMap;
@@ -58,9 +59,11 @@ pub use lifecycle::{
 pub use paths::{DevSeen, Directories, Entered, GroupAccess, Shown};
 pub use resources::Limits;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session,
+    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, RUNTIME_DIRECTORY, SESSION_BUS,
+    SESSION_CLASS, SESSION_TYPE, SESSION_UNSET, SOFTWARE_RASTERISER, Screen, Session,
+    WAYLAND_DISPLAY,
 };
+pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
     AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,
 };
@@ -224,8 +227,10 @@ pub struct ProgramManifest {
     pub person_bus: Option<PersonBus>,
     /// The directory it starts in, if it cares.
     pub working_directory: Option<String>,
-    /// Variables it is started with.
-    pub environment: BTreeMap<String, String>,
+    /// Variables it is started with: each a [`Variable`], which refuses a
+    /// name systemd does not set and one that would hand OpenSSL another
+    /// policy than the machine's.
+    pub environment: BTreeMap<Variable, String>,
     /// A file of variables its manager reads as it starts it
     /// (`EnvironmentFile=`), after [`Self::environment`]: one another unit
     /// writes for it, which must be there -- without it the program does
@@ -234,7 +239,7 @@ pub struct ProgramManifest {
     /// The environment variable its processes find the boot's identifier
     /// in, as systemd says it (`%b`): where the kernel says it, `/proc/sys`,
     /// is hidden from a unit by `ProcSubset=pid`.
-    pub boot_in: Option<String>,
+    pub boot_in: Option<Variable>,
     /// What its manager reads into its own credential directory as it
     /// starts it: the credential's name, and where it is read from -- a
     /// file, or a socket that answers with it, as the keyring does

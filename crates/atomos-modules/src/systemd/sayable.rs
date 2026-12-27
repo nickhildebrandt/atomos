@@ -67,17 +67,8 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = a_nul_in_its_commands(service) {
         return Some(problem);
     }
+    // A variable's name is one systemd sets by its type (`Variable`).
     for (name, value) in &service.program.environment {
-        let mut characters = name.chars();
-        let first = characters.next();
-        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            return Some(format!(
-                "the environment variable {name:?} is not a name systemd sets: letters, \
-                 digits and `_`, not starting with a digit"
-            ));
-        }
         if value.contains('\0') {
             return Some(format!(
                 "the value of {name} holds a NUL byte, where an environment variable ends"
@@ -274,19 +265,6 @@ fn unsayable_run(service: &Service) -> Option<String> {
             "{:?} is not a path of /run a unit can show as it is",
             path.path
         ));
-    }
-    if let Some(name) = &service.program.boot_in {
-        let mut characters = name.chars();
-        if !characters
-            .next()
-            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            return Some(format!(
-                "the environment variable {name:?} is not a name systemd sets: letters, digits \
-                 and `_`, not starting with a digit"
-            ));
-        }
     }
     if service.program.directories.private_runtime
         && service.program.directories.group_access != super::GroupAccess::None
@@ -702,7 +680,7 @@ fn unsayable_session(service: &Service) -> Option<String> {
         }
         if let Some(name) = SESSION_UNSET
             .iter()
-            .find(|name| service.program.environment.contains_key(**name))
+            .find(|name| service.program.environment.contains_key(*name))
         {
             return Some(format!(
                 "{name} is taken out of a session's environment after PAM sets it \
@@ -714,7 +692,7 @@ fn unsayable_session(service: &Service) -> Option<String> {
         if session.screen == Screen::NodesFromLogind
             && let Some((name, _)) = MESA_ENVIRONMENT
                 .iter()
-                .find(|(name, _)| service.program.environment.contains_key(*name))
+                .find(|(name, _)| service.program.environment.contains_key(name))
         {
             return Some(format!(
                 "{name} is said by a compositor's confinement, once, and never by its unit's own \
@@ -939,7 +917,7 @@ fn unsayable_persons_own(service: &Service) -> Option<String> {
     }
     own.environment("")
         .iter()
-        .find(|(name, _)| service.program.environment.contains_key(name))
+        .find(|(name, _)| service.program.environment.contains_key(name.as_str()))
         .map(|(name, _)| {
             format!(
                 "{} sets {name}, which it is told as it sees a person's own: said once",
