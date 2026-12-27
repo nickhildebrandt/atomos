@@ -10,7 +10,11 @@
 //!
 //! Checksums: none.
 
-use atomos_power::supply::{LOW, Supply, read};
+use atomos_power::supply::{Supply, read};
+
+/// A low battery's charge in per cent, the oracle's own: the warning of the
+/// runtime catalogue's battery row (Q-631 P-5, roadmap M7.18).
+const LOW: u8 = 20;
 
 /// One run: the input read as one file, and the input split at its NULs
 /// as several, taken together.

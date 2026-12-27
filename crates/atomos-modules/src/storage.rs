@@ -1521,12 +1521,13 @@ fn health(pool: &str) -> String {
 
 /// What watches how full `pool` is, as `sh` runs it: `zpool list`'s
 /// `capacity`, the share of the pool's blocks that are written. At
-/// [`FULL`] per cent, said at the journal's warning level, the unit
+/// [`full`] per cent, said at the journal's warning level, the unit
 /// failing; under it, said, the unit passing.
 fn room(pool: &str) -> String {
+    let full = full();
     format!(
         "used=$({ZPOOL} list -H -p -o capacity {pool}) || exit 1; \
-         if [ \"$used\" -ge {FULL} ]; then echo \"<4>the pool {pool} is $used % full\"; exit 1; fi; \
+         if [ \"$used\" -ge {full} ]; then echo \"<4>the pool {pool} is $used % full\"; exit 1; fi; \
          echo \"the pool {pool} is $used % full\""
     )
 }
@@ -1536,9 +1537,16 @@ fn room(pool: &str) -> String {
 /// health and of its room.
 const LOOKED_AFTER: [&str; 4] = ["scrub", "trim", "device-errors", "pool-room"];
 
-/// How full a pool may get before it is said: nine tenths of what it can
-/// hold (Q-296).
-pub const FULL: u32 = 90;
+/// How full a pool may get before it is said, in per cent: the fault of
+/// the pool's row of the runtime catalogue, nine tenths of what it can hold
+/// (Q-296; roadmap M7.18), the one place the number is written. A bound
+/// between two whole per cent is taken at the lower, so that the watch,
+/// which counts whole per cent, says a pool early rather than late.
+fn full() -> i64 {
+    atomos_catalogue::runtime::rows::POOL_ALLOCATED
+        .fault
+        .map_or(100, |bound| bound.at.hundredths())
+}
 
 /// A pool looked after: scrubbed every month and trimmed every week, its
 /// devices' health checked and its room watched every day (Q-296) -- each a

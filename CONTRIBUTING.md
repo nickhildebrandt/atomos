@@ -2491,7 +2491,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-output` says every finding by, so that no diagnostic is said
   without its identifier. A crate that names an entry's kind or a severity
   -- `atomos-engine`, `atomos-scan`, `atomos-cli` -- depends on it itself,
-  never through `atomos-config` (§5d rule 11).
+  never through `atomos-config` (§5d rule 11). Its runtime entries, the
+  checks a running machine judges itself by, and the one table of
+  thresholds are in it too (roadmap M7.18), with each check's evaluator, so
+  that the node agent, `atomos status`, the power service and the session
+  -- none of which may reach the configuration -- judge a reading alike.
 - `atomos-output` depends on nothing of this project but
   `atomos-syscall-process`, the terminal's size, `atomos-error`, a leaf
   of nothing, which says a command's timeline that could not be written
@@ -5732,6 +5736,20 @@ stands.)*
   acknowledged (Q-225), nor an operational finding: four eyes in operation
   are an approval between administrators, not an acknowledgement.
 - A warning without an entry, or an entry no code raises, is a defect.
+- **A running machine judges itself by entries of the same catalogue**
+  (roadmap M7.18, [decision
+  0302](docs/decisions/0302-what-a-machine-says-of-itself.md)): each check
+  `atomos status` says is a runtime entry of `atomos-catalogue`, *operational*,
+  with its check -- the status item and category it belongs to, a row of the
+  one table of thresholds in base units with vectors below, at and above
+  each bound, or, where there is no threshold, its source's states or marks
+  and why, a remedy at every problem verdict, and what to do where its
+  source cannot be read (C-WARNINGS-3). Its pages under
+  [`docs/warnings/runtime/`](docs/warnings/runtime/README.md) are generated
+  from it. As Kea checks its messages, every runtime entry and every
+  message of the journal's catalogue is raised at exactly one place --
+  its evaluator, its writer -- and every identifier, a finding's, a runtime
+  entry's or a message's name, names one entry alone (C-WARNINGS-2).
 
 **Enforcement:** a `Warning` is made from a catalogue entry or not at all
 (`crates/atomos-config/src/warnings.rs`, decisions
@@ -8173,7 +8191,7 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |

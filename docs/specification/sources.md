@@ -160,7 +160,7 @@ entered by the block that adds it.
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | REQ-DEP-274; owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
-| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14, REQ-ECOSYSTEM-7, REQ-STATUS-11; owed: BUILD, CONFIG |
+| [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-OBSERVE-369, REQ-PLANE-13, REQ-SERVICES-14, REQ-ECOSYSTEM-7, REQ-STATUS-11; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
@@ -225,7 +225,7 @@ entered by the block that adds it.
 | [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | - | in force | REQ-PLANE-25; owed: CONFIG |
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
 | [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | - | in force | owed: SCAN |
-| [0302](../decisions/0302-what-a-machine-says-of-itself.md) | - | in force | REQ-STATUS-1, REQ-STATUS-2, REQ-STATUS-3, REQ-STATUS-4, REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-11, REQ-STATUS-12, REQ-STATUS-13; owed: OBSERVE, CLI |
+| [0302](../decisions/0302-what-a-machine-says-of-itself.md) | - | in force | REQ-OBSERVE-369, REQ-OBSERVE-371, REQ-STATUS-1, REQ-STATUS-2, REQ-STATUS-3, REQ-STATUS-4, REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-11, REQ-STATUS-12, REQ-STATUS-13; owed: CLI |
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
@@ -849,7 +849,7 @@ entered by the block that adds it.
 | Q-628 | - | in force | owed: DESKTOP |
 | Q-629 | - | in force | REQ-PERM-97; owed: DESKTOP |
 | Q-630 | amended 2026-12-22 | in force | REQ-PERM-104, REQ-PERM-105, REQ-PERM-106; owed: DESKTOP, CONFIG |
-| Q-631 | - | in force | none: carried by 0202 |
+| Q-631 | - | in force | REQ-OBSERVE-374 |
 | Q-632 | - | in force | owed: NET, DEP |
 | Q-633 | - | in force | owed: NET |
 | Q-634 | - | in force | owed: NET, CRYPTO |
@@ -1529,7 +1529,7 @@ entered by the block that adds it.
 | M7.15 | - | in force | owed: OBSERVE, STORAGE |
 | M7.16 | - | in force | owed: OBSERVE |
 | M7.17 | amended 2026-12-15 | in force | REQ-FIREWALL-120; owed: OBSERVE |
-| M7.18 | - | in force | owed: OBSERVE, CLI |
+| M7.18 | - | in force | REQ-OBSERVE-369, REQ-OBSERVE-370, REQ-OBSERVE-371, REQ-OBSERVE-372, REQ-OBSERVE-373, REQ-OBSERVE-374, REQ-OBSERVE-375; owed: CLI |
 | M7.19 | amended 2026-12-22 | in force | REQ-PERM-161; owed: OBSERVE, SEC |
 | M7.20 | - | in force | owed: OBSERVE |
 | M7.21 | - | in force | owed: OBSERVE |

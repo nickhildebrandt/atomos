@@ -467,6 +467,23 @@ fn what_the_operation_met_cannot_be_acknowledged() {
     }
 }
 
+/// Verifies: REQ-OBSERVE-369. Technique: partition. Oracle: specification.
+#[test]
+fn a_check_a_running_machine_judges_cannot_be_acknowledged() {
+    // A runtime entry is of the one catalogue and of the operational kind
+    // (decision 0256 §2): written in an acknowledgement, it is refused as
+    // about the operation, never as an identifier nothing knows -- one with
+    // a subject and one without.
+    for id in ["pool-room", "clock-offset"] {
+        let said = refusal(&unfiltered(&format!(
+            "acknowledge:\n  - warning: {id}\n    because: the pool is meant to be full\n"
+        )));
+        assert!(said.contains("about the operation"), "{id}: {said}");
+        assert!(said.contains("docs/warnings/"), "{id}: {said}");
+        assert!(warnings::entry(id).is_some_and(|entry| entry.check.is_some()));
+    }
+}
+
 #[test]
 fn information_and_an_error_cannot_be_acknowledged() {
     let said = refusal(&unfiltered(

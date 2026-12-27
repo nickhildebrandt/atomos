@@ -93,6 +93,11 @@ atomos-archive-decoder = { workspace = true }
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
 atomos-brake = { workspace = true }
+# The runtime catalogue's table of thresholds: the pool watch warns at the
+# fault of its row of a pool's allocated share (roadmap M7.18); and the
+# catalogue's kinds of what is known, a test's findings said as (decision
+# 0154).
+atomos-catalogue = { workspace = true }
 # The resources the base modules' constructors declare, in the one
 # vocabulary (decision 0275, roadmap M3.137).
 atomos-composition = { workspace = true }
@@ -220,9 +225,6 @@ atomos-archive-read = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }
-# The catalogue's kinds of what is known, a test's findings said as
-# (decision 0154).
-atomos-catalogue = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
 # The program that sizes the connection table of the share the firewall

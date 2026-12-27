@@ -1,0 +1,578 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The evaluators of the runtime entries: one function a check, which
+//! takes what the check's inputs are -- as its readers give them, in their
+//! own units -- derives the reading in the base unit its rule judges, and
+//! raises its entry judged. Each is the one place its entry is raised; the
+//! agent and `atomos status` are to call them (decision 0302). They read
+//! nothing: what is read, and when, is the caller's.
+//!
+//! Each takes its reading as `Option`: `None` where its source could not
+//! be read, judged unknown with the check's own text of what to do then,
+//! so that no caller says a reading it does not have. An input that makes
+//! no reading -- a whole of nought, a part above its whole, a period of
+//! nought -- is judged unknown too, never guessed.
+
+use std::time::{Duration, SystemTime};
+
+use super::entries::{
+    BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
+    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
+};
+use super::{Judged, Marked, Observed, Quantity};
+use crate::status::Verdict;
+
+/// A share as a reading: unknown where there is none, or where the part
+/// is above its whole, which no share is.
+fn share(part: u64, whole: u64) -> Observed<'static> {
+    Quantity::ratio(part, whole)
+        .filter(|share| *share <= Quantity::whole(1))
+        .map_or(Observed::Unreadable, Observed::Quantity)
+}
+
+/// The share of time stalled within a window, to the microsecond: unknown
+/// for a window shorter than one, and for a stall longer than its window.
+fn stalled_share(stalled: Duration, within: Duration) -> Observed<'static> {
+    let micros = |duration: Duration| u64::try_from(duration.as_micros()).unwrap_or(u64::MAX);
+    share(micros(stalled), micros(within))
+}
+
+/// Whole seconds from `earlier` to `later`, negative where `later` comes
+/// first; a part of a second is not counted, which says a time left a
+/// moment shorter than it is.
+fn seconds_between(earlier: SystemTime, later: SystemTime) -> Observed<'static> {
+    let seconds = match later.duration_since(earlier) {
+        Ok(apart) => i64::try_from(apart.as_secs()).ok(),
+        Err(before) => i64::try_from(before.duration().as_secs())
+            .ok()
+            .map(i64::wrapping_neg),
+    };
+    seconds.map_or(Observed::Unreadable, |seconds| {
+        Observed::Quantity(Quantity::whole(seconds))
+    })
+}
+
+/// `pool-room`: a pool of `size` bytes whose blocks take `allocated`, read
+/// as `(allocated, size)`.
+#[must_use]
+pub fn pool_room(pool: &str, read: Option<(u64, u64)>) -> Judged {
+    let observed = read.map_or(Observed::Unreadable, |(allocated, size)| {
+        share(allocated, size)
+    });
+    Judged::of(&POOL_ROOM, Some(pool), &observed)
+}
+
+/// `pool-health`: a pool in the state ZFS names `state`.
+#[must_use]
+pub fn pool_health(pool: &str, state: Option<&str>) -> Judged {
+    let observed = state.map_or(Observed::Unreadable, Observed::State);
+    Judged::of(&POOL_HEALTH, Some(pool), &observed)
+}
+
+/// `file-system-room`: the file system mounted at `mount`, of `size` bytes,
+/// `available` of them still available to write, read as `(available,
+/// size)`.
+#[must_use]
+pub fn file_system_room(mount: &str, read: Option<(u64, u64)>) -> Judged {
+    let observed = read.map_or(Observed::Unreadable, |(available, size)| {
+        share(available, size)
+    });
+    Judged::of(&FILE_SYSTEM_ROOM, Some(mount), &observed)
+}
+
+/// `certificate-expiring`: the certificate for `name`, which ends at
+/// `not_after`, at `now`.
+#[must_use]
+pub fn certificate_expiring(name: &str, not_after: Option<SystemTime>, now: SystemTime) -> Judged {
+    let observed = not_after.map_or(Observed::Unreadable, |not_after| {
+        seconds_between(now, not_after)
+    });
+    Judged::of(&CERTIFICATE_EXPIRING, Some(name), &observed)
+}
+
+/// `backup-late`: the backup `name`, asked for `every` so long, whose last
+/// good copy was made at `last_good` -- for one that has never made a copy,
+/// when it was first asked for -- at `now`. A last copy from the future is
+/// fine: the age the record states is no later than now.
+#[must_use]
+pub fn backup_late(
+    name: &str,
+    last_good: Option<SystemTime>,
+    every: Duration,
+    now: SystemTime,
+) -> Judged {
+    let nanoseconds = |duration: Duration| u64::try_from(duration.as_nanos()).unwrap_or(u64::MAX);
+    let observed = last_good.map_or(Observed::Unreadable, |last_good| {
+        let age = now.duration_since(last_good).unwrap_or_default();
+        share_of_periods(nanoseconds(age), nanoseconds(every))
+    });
+    Judged::of(&BACKUP_LATE, Some(name), &observed)
+}
+
+/// An age in periods: unknown for a period of nought. Unlike a share, it
+/// may pass one.
+fn share_of_periods(age: u64, every: u64) -> Observed<'static> {
+    Quantity::ratio(age, every).map_or(Observed::Unreadable, Observed::Quantity)
+}
+
+/// `clock-offset`: the clock `offset` nanoseconds from its time sources,
+/// either way.
+#[must_use]
+pub fn clock_offset(offset: Option<i64>) -> Judged {
+    let observed = offset
+        .and_then(|offset| {
+            let apart = i64::try_from(offset.unsigned_abs()).unwrap_or(i64::MAX);
+            Quantity::fraction(apart, 1_000_000_000)
+        })
+        .map_or(Observed::Unreadable, Observed::Quantity);
+    Judged::of(&CLOCK_OFFSET, None, &observed)
+}
+
+/// `memory-pressure`: every task stalled on memory for `stalled` of
+/// `within` -- the change of the kernel's `full` total over a window, or
+/// its average times the window.
+#[must_use]
+pub fn memory_pressure(stalled: Option<Duration>, within: Duration) -> Judged {
+    let observed = stalled.map_or(Observed::Unreadable, |stalled| {
+        stalled_share(stalled, within)
+    });
+    Judged::of(&MEMORY_PRESSURE, None, &observed)
+}
+
+/// `io-pressure`: every task stalled on input and output for `stalled` of
+/// `within`, as [`memory_pressure`] reads its own.
+#[must_use]
+pub fn io_pressure(stalled: Option<Duration>, within: Duration) -> Judged {
+    let observed = stalled.map_or(Observed::Unreadable, |stalled| {
+        stalled_share(stalled, within)
+    });
+    Judged::of(&IO_PRESSURE, None, &observed)
+}
+
+/// `battery-low`: the batteries at `percent` of their capacity, the machine
+/// running on them where `on_battery`. Off its batteries -- on mains, or a
+/// machine with none -- nothing is at risk: fine, whatever the charge is or
+/// whether it was read. On them, a charge past a hundred is no reading.
+#[must_use]
+pub fn battery_low(percent: Option<u8>, on_battery: bool) -> Judged {
+    let observed = percent.map_or(Observed::Unreadable, |percent| {
+        share(u64::from(percent), 100)
+    });
+    let judged = Judged::of(&BATTERY_LOW, None, &observed);
+    if on_battery {
+        judged
+    } else {
+        Judged {
+            verdict: Verdict::Fine,
+            remedy: None,
+            ..judged
+        }
+    }
+}
+
+/// `temperature-high`: the sensor `sensor`, its reading and its marks.
+/// None where the sensor states no mark and raised no alarm: absent, for
+/// the reason its rule's [`Marks::unmarked`](super::Marks::unmarked)
+/// says, as nothing says what is too hot for it -- never judged fine.
+#[must_use]
+pub fn temperature_high(sensor: &str, marked: Option<Marked>) -> Option<Judged> {
+    let observed = marked.map_or(Observed::Unreadable, Observed::Marked);
+    let judged = Judged::of(&TEMPERATURE_HIGH, Some(sensor), &observed);
+    // A reading the marks judge unknown is one that states no mark.
+    (marked.is_none() || judged.verdict != Verdict::Unknown).then_some(judged)
+}
+
+/// `unit-failed`: the unit `unit` in the active state systemd names
+/// `state`.
+#[must_use]
+pub fn unit_failed(unit: &str, state: Option<&str>) -> Judged {
+    let observed = state.map_or(Observed::Unreadable, Observed::State);
+    Judged::of(&UNIT_FAILED, Some(unit), &observed)
+}
+
+/// `unit-restarting`: the unit `unit`, restarted `restarts` times within
+/// the window its row reads.
+#[must_use]
+pub fn unit_restarting(unit: &str, restarts: Option<u32>) -> Judged {
+    let observed = restarts.map_or(Observed::Unreadable, |restarts| {
+        Observed::Quantity(Quantity::whole(i64::from(restarts)))
+    });
+    Judged::of(&UNIT_RESTARTING, Some(unit), &observed)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::{
+        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
+        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
+        unit_restarting,
+    };
+    use crate::runtime::Marked;
+    use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
+    use crate::runtime::{Judged, Observed, Quantity, Rule};
+    use crate::status::Verdict::{self, Fault, Fine, Unknown, Warning};
+
+    /// A judged finding's entry, subject, item and verdict.
+    fn said(judged: &Judged) -> (&'static str, Option<String>, Verdict) {
+        (judged.entry.id, judged.item(), judged.verdict)
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
+    /// -- the share of bytes, by hand.
+    #[test]
+    fn a_pool_and_a_file_system_are_judged_by_their_share_of_bytes() {
+        // Bounds of the pool's room at 80 % and 90 %, of the file system's
+        // at 10 % and 5 % available; a size of nought, and a part above its
+        // whole, are no reading.
+        assert_eq!(
+            said(&pool_room("tank", Some((799, 1_000)))),
+            ("pool-room", Some("storage.pool.tank".to_owned()), Fine)
+        );
+        assert_eq!(pool_room("tank", Some((800, 1_000))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((9, 10))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((0, 0))).verdict, Unknown);
+        assert_eq!(pool_room("tank", Some((u64::MAX, 1))).verdict, Unknown);
+        assert_eq!(
+            said(&file_system_room("/var", Some((100, 1_000)))),
+            (
+                "file-system-room",
+                Some("storage.state".to_owned()),
+                Warning
+            )
+        );
+        assert_eq!(file_system_room("/var", Some((101, 1_000))).verdict, Fine);
+        assert_eq!(
+            file_system_room("/var", Some((1_001, 1_000))).verdict,
+            Unknown
+        );
+        assert_eq!(file_system_room("/var", Some((50, 1_000))).verdict, Fault);
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_pool_and_a_unit_are_judged_by_their_source_s_words() {
+        // A word of each verdict and one of none.
+        assert_eq!(pool_health("tank", Some("ONLINE")).verdict, Fine);
+        assert_eq!(pool_health("tank", Some("DEGRADED")).verdict, Warning);
+        assert_eq!(pool_health("tank", Some("SUSPENDED")).verdict, Fault);
+        assert_eq!(pool_health("tank", Some("degraded")).verdict, Unknown);
+        assert_eq!(
+            said(&unit_failed("kea.service", Some("failed"))),
+            (
+                "unit-failed",
+                Some("health.units.kea.service".to_owned()),
+                Fault
+            )
+        );
+        assert_eq!(unit_failed("kea.service", Some("active")).verdict, Fine);
+        assert_eq!(unit_restarting("kea.service", Some(2)).verdict, Fine);
+        assert_eq!(unit_restarting("kea.service", Some(3)).verdict, Warning);
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
+    /// -- days and seconds by hand.
+    #[test]
+    fn a_certificate_is_judged_by_its_time_left() {
+        // 30 days and a second, 30 days, 7 days, an end passed, and the end
+        // a certificate that never ends states.
+        let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
+        let left = |seconds: u64| {
+            certificate_expiring("example.org", Some(now + Duration::from_secs(seconds)), now)
+        };
+        assert_eq!(left(30 * 86_400 + 1).verdict, Fine);
+        assert_eq!(left(30 * 86_400).verdict, Warning);
+        assert_eq!(left(7 * 86_400).verdict, Fault);
+        let ended = certificate_expiring("example.org", Some(now - Duration::from_secs(1)), now);
+        assert_eq!(
+            said(&ended),
+            (
+                "certificate-expiring",
+                Some("security.certificates.example.org".to_owned()),
+                Fault
+            )
+        );
+        // RFC 5280's end of no end, 9999-12-31T23:59:59Z, is far, not
+        // unknown.
+        let never = certificate_expiring(
+            "example.org",
+            Some(SystemTime::UNIX_EPOCH + Duration::from_secs(253_402_300_799)),
+            now,
+        );
+        assert_eq!(never.verdict, Fine);
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
+    /// -- periods by hand.
+    #[test]
+    fn a_backup_is_judged_by_its_age_in_its_periods() {
+        // Just under and at one and a half periods, two periods, a copy
+        // from the future, and a period of nought.
+        let every = Duration::from_hours(24);
+        let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
+        let aged = |seconds: u64| {
+            backup_late(
+                "state",
+                Some(now - Duration::from_secs(seconds)),
+                every,
+                now,
+            )
+        };
+        assert_eq!(aged(129_599).verdict, Fine);
+        assert_eq!(aged(129_600).verdict, Warning);
+        assert_eq!(
+            said(&aged(172_800)),
+            ("backup-late", Some("backup.copies.state".to_owned()), Fault)
+        );
+        assert_eq!(
+            backup_late("state", Some(now + every), every, now).verdict,
+            Fine
+        );
+        assert_eq!(
+            backup_late("state", Some(now), Duration::ZERO, now).verdict,
+            Unknown
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_clock_is_judged_by_its_offset_either_way() {
+        // Bounds of 100 ms and 1 s, ahead and behind, and the most negative
+        // offset.
+        assert_eq!(
+            said(&clock_offset(Some(99_999_999))),
+            ("clock-offset", Some("time".to_owned()), Fine)
+        );
+        assert_eq!(clock_offset(Some(100_000_000)).verdict, Warning);
+        assert_eq!(clock_offset(Some(-100_000_000)).verdict, Warning);
+        assert_eq!(clock_offset(Some(-1_000_000_000)).verdict, Fault);
+        assert_eq!(clock_offset(Some(i64::MIN)).verdict, Fault);
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification.
+    #[test]
+    fn pressure_is_judged_by_the_share_of_time_stalled() {
+        // 5 % and 20 % of a minute for memory, 10 % of 10 s for input and
+        // output, a window shorter than a microsecond, and a stall longer
+        // than its window.
+        let minute = Duration::from_secs(60);
+        assert_eq!(
+            memory_pressure(Some(Duration::from_millis(2_999)), minute).verdict,
+            Fine
+        );
+        assert_eq!(
+            memory_pressure(Some(Duration::from_secs(3)), minute).verdict,
+            Warning
+        );
+        assert_eq!(
+            said(&memory_pressure(Some(Duration::from_secs(12)), minute)),
+            ("memory-pressure", Some("health.pressure".to_owned()), Fault)
+        );
+        assert_eq!(
+            io_pressure(Some(Duration::from_secs(1)), Duration::from_secs(10)).verdict,
+            Warning
+        );
+        assert_eq!(
+            io_pressure(Some(Duration::ZERO), Duration::from_nanos(1)).verdict,
+            Unknown
+        );
+        assert_eq!(
+            memory_pressure(Some(Duration::from_secs(61)), minute).verdict,
+            Unknown
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-372, REQ-OBSERVE-374. Technique: boundary,
+    /// decision-table. Oracle: specification (Q-631 P-5: 20 %).
+    #[test]
+    fn a_battery_is_judged_only_while_the_machine_runs_on_it() {
+        // On battery at 21, 20, 5 %; on mains at 3 %; a charge past a
+        // hundred on either; and off the batteries -- a machine with none,
+        // or on mains with its charge unread -- fine, never unknown.
+        assert_eq!(battery_low(Some(21), true).verdict, Fine);
+        assert_eq!(battery_low(Some(20), true).verdict, Warning);
+        assert_eq!(
+            said(&battery_low(Some(5), true)),
+            ("battery-low", Some("health.power".to_owned()), Fault)
+        );
+        assert_eq!(battery_low(Some(3), false).verdict, Fine);
+        assert_eq!(battery_low(Some(100), true).verdict, Fine);
+        assert_eq!(battery_low(Some(101), true).verdict, Unknown);
+        assert_eq!(battery_low(Some(101), false).verdict, Fine);
+        assert_eq!(
+            (
+                battery_low(None, false).verdict,
+                battery_low(None, false).remedy
+            ),
+            (Fine, None)
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: decision-table. Oracle:
+    /// specification.
+    #[test]
+    fn a_sensor_is_judged_by_its_own_marks() {
+        // The reading against its high and critical marks, and the alarm;
+        // the sensor is under the hardware's one line, never an item of
+        // its own; a sensor that states no mark is absent, and one with an
+        // alarm but no mark is judged by the alarm.
+        let marked = |value: i64, alarm: bool| Marked {
+            value: Quantity::whole(value),
+            high: Some(Quantity::whole(80)),
+            critical: Some(Quantity::whole(100)),
+            alarm,
+        };
+        let verdict =
+            |marked: Marked| temperature_high("s", Some(marked)).map(|judged| judged.verdict);
+        assert_eq!(
+            temperature_high("coretemp Package id 0", Some(marked(79, false)))
+                .map(|judged| said(&judged)),
+            Some(("temperature-high", Some("hardware".to_owned()), Fine))
+        );
+        assert_eq!(verdict(marked(80, false)), Some(Warning));
+        assert_eq!(verdict(marked(100, false)), Some(Fault));
+        assert_eq!(verdict(marked(20, true)), Some(Fault));
+        let unmarked = |alarm: bool, mark: Option<i64>| Marked {
+            value: Quantity::whole(90),
+            high: mark.map(Quantity::whole),
+            critical: mark.map(Quantity::whole),
+            alarm,
+        };
+        assert_eq!(verdict(unmarked(false, None)), None);
+        assert_eq!(verdict(unmarked(false, Some(0))), None);
+        assert_eq!(verdict(unmarked(true, None)), Some(Fault));
+        // Asked of the check itself, an unmarked reading says why it is
+        // absent, not that the sensor could not be read.
+        let check = TEMPERATURE_HIGH.check.expect("its check");
+        let Rule::Marks(marks) = check.rule else {
+            panic!("temperature is judged by its marks");
+        };
+        let absent = check.remedy(&Observed::Marked(unmarked(false, None)));
+        assert_eq!(absent, Some(marks.unmarked));
+        assert_ne!(absent, Some(check.unreadable));
+        assert_eq!(check.remedy(&Observed::Unreadable), Some(check.unreadable));
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle:
+    /// specification.
+    #[test]
+    fn every_entry_is_found_by_its_identifier_and_names_its_evaluator() {
+        // Each entry by its identifier; one of none; and each evaluator
+        // named is a function of this module, as its source declares it.
+        let source = include_str!("evaluate.rs");
+        for each in ENTRIES {
+            assert_eq!(entry(each.id), Some(*each));
+            let evaluator = each.check.expect("a check").evaluator;
+            assert!(
+                source.contains(&format!("pub fn {evaluator}(")),
+                "{evaluator}"
+            );
+        }
+        assert_eq!(entry("archive-not-asked"), None);
+    }
+
+    /// Verifies: REQ-OBSERVE-371. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_entry_without_a_check_judges_nothing_fine() {
+        // A build entry has no check: what it is asked to judge is unknown,
+        // and it names no item.
+        static BUILT: crate::Entry = crate::Entry {
+            id: "built",
+            category: crate::Category::Build,
+            kind: crate::Kind::Operational,
+            known: crate::Known::Operation,
+            subject: None,
+            title: "A finding",
+            impact: None,
+            check: None,
+        };
+        let judged = Judged::of(&BUILT, None, &crate::runtime::Observed::Unreadable);
+        assert_eq!((judged.verdict, judged.item()), (Unknown, None));
+    }
+
+    /// Verifies: REQ-OBSERVE-371. Technique: exhaustive. Oracle:
+    /// specification -- the check's own text of what to do where its
+    /// source cannot be read.
+    #[test]
+    fn every_evaluator_says_a_source_it_could_not_read_unknown_with_its_remedy() {
+        // Each evaluator given no reading; the battery on its batteries, as
+        // off them nothing is at risk.
+        let now = SystemTime::UNIX_EPOCH;
+        let every = Duration::from_secs(60);
+        let unread = [
+            pool_room("tank", None),
+            pool_health("tank", None),
+            file_system_room("/var", None),
+            certificate_expiring("example.org", None, now),
+            backup_late("state", None, every, now),
+            clock_offset(None),
+            memory_pressure(None, every),
+            io_pressure(None, every),
+            battery_low(None, true),
+            temperature_high("s", None).expect("an unread sensor is judged"),
+            unit_failed("kea.service", None),
+            unit_restarting("kea.service", None),
+        ];
+        let evaluated: std::collections::BTreeSet<&str> =
+            unread.iter().map(|judged| judged.entry.id).collect();
+        assert_eq!(evaluated.len(), ENTRIES.len());
+        for judged in unread {
+            let check = judged.entry.check.expect("a check");
+            assert_eq!(
+                (judged.verdict, judged.remedy),
+                (Unknown, Some(check.unreadable)),
+                "{}",
+                judged.entry.id
+            );
+        }
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: partition. Oracle:
+    /// specification -- each state's own text in the catalogue.
+    #[test]
+    fn a_finding_says_what_to_do_about_the_state_it_was_read_in() {
+        // Two states of one verdict are mended each its own way; a fine
+        // one says nothing to do; a word the list does not name says its
+        // own text, not the unread one; on mains a low charge says nothing.
+        let said = |state: &str| pool_health("tank", Some(state)).remedy;
+        let suspended = said("SUSPENDED");
+        let faulted = said("FAULTED");
+        assert!(suspended.is_some_and(|text| text.contains("restart the machine")));
+        assert!(faulted.is_some());
+        assert_ne!(suspended, faulted);
+        assert_eq!(said("ONLINE"), None);
+        let unlisted = said("online");
+        assert!(unlisted.is_some_and(|text| text.contains("does not know")));
+        assert_ne!(unlisted, pool_health("tank", None).remedy);
+        assert_eq!(battery_low(Some(3), false).remedy, None);
+        assert!(battery_low(Some(3), true).remedy.is_some());
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: partition. Oracle:
+    /// specification -- the status model's grammar of an item's
+    /// identifier (decision 0302; its table's rows).
+    #[test]
+    fn an_item_is_its_row_and_for_a_row_of_subjects_its_subject() {
+        // A row of one item for each subject, given its subject and given
+        // an empty one; a row of one item given a subject it does not
+        // name; a subject with dots of its own.
+        assert_eq!(
+            pool_room("tank", Some((1, 2))).item(),
+            Some("storage.pool.tank".to_owned())
+        );
+        assert_eq!(pool_room("", Some((1, 2))).item(), None);
+        assert_eq!(
+            file_system_room("/var", Some((1, 2))).item(),
+            Some("storage.state".to_owned())
+        );
+        assert_eq!(
+            unit_failed("kea-dhcp4.service", Some("failed")).item(),
+            Some("health.units.kea-dhcp4.service".to_owned())
+        );
+        assert_eq!(
+            certificate_expiring("example.org", None, SystemTime::UNIX_EPOCH).item(),
+            Some("security.certificates.example.org".to_owned())
+        );
+    }
+}

@@ -9,8 +9,10 @@ mod common;
 
 use std::time::Duration;
 
+use atomos_catalogue::Entry;
+use atomos_catalogue::runtime::entries::POOL_HEALTH;
+use atomos_catalogue::runtime::{self, Check, Observed};
 use atomos_catalogue::status::Verdict;
-use atomos_catalogue::{Category, Entry, Kind, Known, Remedy};
 use atomos_status::{
     Absence, Assessment, Cause, Fact, Freshness, Reading, Rule, Stated, Unreadable, Value, judge,
 };
@@ -197,44 +199,15 @@ fn a_fact_only_said_is_fine_where_it_was_read_and_unknown_where_it_was_not() {
     );
 }
 
-/// A pool's health as its source says it, in words: each state its own
-/// text of what to do, two faults mended apart.
-static POOL_HEALTH: Entry = Entry {
-    id: "pool-health",
-    category: Category::Reliability,
-    kind: Kind::Operational,
-    known: Known::Operation,
-    subject: Some("pool"),
-    title: "A pool's health",
-    impact: None,
-    remedies: &[
-        Remedy {
-            verdict: Verdict::Unknown,
-            state: None,
-            text: "Find why the pool's state could not be read.",
-        },
-        Remedy {
-            verdict: Verdict::Fault,
-            state: Some("FAULTED"),
-            text: "Replace the failed disk.",
-        },
-        Remedy {
-            verdict: Verdict::Fault,
-            state: Some("SUSPENDED"),
-            text: "Clear the pool's errors once its disks answer again.",
-        },
-    ],
-};
-
-/// The check of a pool's health: judged by its state's word.
+/// The check of a pool's health, the runtime catalogue's own: judged by
+/// its state's word.
 struct PoolHealth;
 
 impl Rule<Vec<Fact>> for PoolHealth {
     fn verdict(&self, value: &Vec<Fact>) -> Verdict {
         match self.state(value) {
-            Some("ONLINE") => Verdict::Fine,
-            Some("FAULTED" | "SUSPENDED") => Verdict::Fault,
-            _ => Verdict::Unknown,
+            Some(word) => pool_check().judge(&Observed::State(word)),
+            None => Verdict::Unknown,
         }
     }
 
@@ -254,12 +227,34 @@ impl Rule<Vec<Fact>> for PoolHealth {
     }
 }
 
-/// Verifies: REQ-STATUS-11. Technique: partition. Oracle: specification.
+/// The pool's check and its states, as the catalogue holds them.
+fn pool_check() -> &'static Check {
+    POOL_HEALTH
+        .check
+        .expect("the pool's health is a runtime check")
+}
+
+/// What the catalogue says to do about a pool in the state `word`, from
+/// its table of states.
+fn said_of(word: &str) -> Option<&'static str> {
+    let runtime::Rule::States(states) = &pool_check().rule else {
+        panic!("a pool's health is judged by its states");
+    };
+    states
+        .states
+        .iter()
+        .find(|state| state.word == word)
+        .and_then(|state| state.remedy)
+}
+
+/// Verifies: REQ-STATUS-11. Technique: partition. Oracle: specification
+/// -- the catalogue's table of a pool's states.
 ///
 /// A judgement holds its entry, its verdict and the state its source was
-/// read in, never a text: what to do is asked of the catalogue's entry,
-/// for that verdict and that state -- two faults of one pool mended apart
-/// -- and for an unreadable source, its entry's text for an unknown.
+/// read in, never a text: what to do is asked of the check the catalogue's
+/// entry holds, for that verdict and that state -- two faults of one pool
+/// mended apart -- a word its states do not name said with their own text,
+/// and for an unreadable source, the check's text for it.
 #[test]
 fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     let in_state = |word: &'static str| Reading::Read {
@@ -273,16 +268,21 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
     let faulted = judge(&in_state("FAULTED"), &PoolHealth, now());
     assert_eq!(faulted.verdict(), Some(Verdict::Fault));
     assert_eq!(faulted.state(), Some("FAULTED"));
-    assert_eq!(faulted.remedy(), Some("Replace the failed disk."));
+    assert_eq!(faulted.remedy(), said_of("FAULTED"));
     let suspended = judge(&in_state("SUSPENDED"), &PoolHealth, now());
-    assert_eq!(
-        suspended.remedy(),
-        Some("Clear the pool's errors once its disks answer again.")
-    );
+    assert_eq!(suspended.remedy(), said_of("SUSPENDED"));
+    assert!(suspended.remedy().is_some());
+    assert_ne!(suspended.remedy(), faulted.remedy());
     assert_eq!(
         judge(&in_state("ONLINE"), &PoolHealth, now()).remedy(),
         None
     );
+    let runtime::Rule::States(states) = &pool_check().rule else {
+        panic!("a pool's health is judged by its states");
+    };
+    let unlisted = judge(&in_state("online"), &PoolHealth, now());
+    assert_eq!(unlisted.verdict(), Some(Verdict::Unknown));
+    assert_eq!(unlisted.remedy(), Some(states.unlisted));
     let unreadable = judge(
         &Reading::Unreadable(Unreadable::Source {
             why: "permission denied".to_owned(),
@@ -291,8 +291,6 @@ fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
         now(),
     );
     assert_eq!(unreadable.state(), None);
-    assert_eq!(
-        unreadable.remedy(),
-        Some("Find why the pool's state could not be read.")
-    );
+    assert_eq!(unreadable.remedy(), Some(pool_check().unreadable));
+    assert_ne!(unreadable.remedy(), unlisted.remedy());
 }

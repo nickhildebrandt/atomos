@@ -202,7 +202,7 @@ macro_rules! entries {
                 subject: $subject,
                 title: $title,
                 impact: entries!(@impact $($impact)?),
-                remedies: &[],
+                check: None,
             };
         )+
 
@@ -890,10 +890,18 @@ fn knowable(id: &str, read: Known) -> bool {
     entry(id).is_none_or(|known| known.known <= read)
 }
 
-/// One entry, by its identifier.
+/// One entry of the one catalogue, by its identifier: a finding a command
+/// raises, of [`CATALOGUE`], or a check a running machine judges itself
+/// by, of the runtime part beneath every program
+/// (`atomos_catalogue::runtime`, roadmap M7.18) -- one space of
+/// identifiers, so that `atomos explain <id>` answers both alike.
 #[must_use]
 pub fn entry(id: &str) -> Option<&'static Entry> {
-    CATALOGUE.iter().copied().find(|entry| entry.id == id)
+    CATALOGUE
+        .iter()
+        .chain(atomos_catalogue::runtime::entries::ENTRIES)
+        .copied()
+        .find(|entry| entry.id == id)
 }
 
 /// The findings no build raises any more, each with why: an
@@ -1174,6 +1182,23 @@ mod tests {
             assert_eq!(entry(one.id).map(|found| found.id), Some(one.id));
         }
         assert_eq!(entry("no-such-warning"), None);
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle:
+    /// specification.
+    #[test]
+    fn the_runtime_entries_are_of_the_one_catalogue_and_its_one_space_of_identifiers() {
+        // Every runtime entry is found by the one lookup, and no identifier
+        // names both a finding a command raises and a check a running
+        // machine judges (roadmap M7.18; decision 0042's one catalogue).
+        for one in atomos_catalogue::runtime::entries::ENTRIES {
+            assert_eq!(entry(one.id), Some(*one));
+            assert!(
+                CATALOGUE.iter().all(|built| built.id != one.id),
+                "{:?} twice",
+                one.id
+            );
+        }
     }
 
     #[test]

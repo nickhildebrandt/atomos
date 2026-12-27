@@ -25,6 +25,8 @@
 //! machine is about to shut down is shown exactly while it is, held and
 //! called off as the service holds and calls it off.
 
+use atomos_catalogue::runtime::evaluate::battery_low;
+use atomos_catalogue::status::Verdict;
 use serde_json::{Map, Value};
 
 /// The interface's name.
@@ -35,12 +37,6 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Powe
 
 /// The method that answers the state, and again at each change.
 pub const SUBSCRIBE: &str = atomos_namespace::reverse_domain!("Power", "Subscribe");
-
-/// The charge at and below which a battery is low, in percent.
-pub const LOW: u8 = 20;
-
-/// The charge at and below which a battery is critically low.
-pub const CRITICAL: u8 = 5;
 
 /// Why the power service's state could not be read.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -162,10 +158,13 @@ impl Power {
         if self.powering_off {
             return Warning::Action;
         }
-        match self.percent.filter(|_| self.on_battery()) {
-            Some(percent) if percent <= CRITICAL => Warning::Critical,
-            Some(percent) if percent <= LOW => Warning::Low,
-            _ => Warning::None,
+        // The battery's row of the runtime catalogue, the one threshold of
+        // a low battery (roadmap M7.18): its warning is low, its fault
+        // critically low.
+        match battery_low(self.percent, self.on_battery()).verdict {
+            Verdict::Fault => Warning::Critical,
+            Verdict::Warning => Warning::Low,
+            Verdict::Fine | Verdict::Notice | Verdict::Unknown => Warning::None,
         }
     }
 }

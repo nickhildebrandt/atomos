@@ -1182,7 +1182,7 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            remedies: &[],
+            check: None,
         }
     }
     static HELD: atomos_catalogue::Entry = of("root-over-ssh", atomos_catalogue::Kind::Held);

@@ -8,8 +8,9 @@
 
 use std::time::Duration;
 
+use atomos_catalogue::runtime::{self, Bound, Check, Quantity, Threshold, Unit, Worse};
 use atomos_catalogue::status::Verdict;
-use atomos_catalogue::{Category, Entry, Kind, Known, Remedy};
+use atomos_catalogue::{Category, Entry, Kind, Known};
 use atomos_status::table::{ItemId, Spec};
 use atomos_status::{Fact, Freshness, Item, Reading, Rule, Stated, Timestamp, judge};
 
@@ -46,23 +47,38 @@ pub(crate) static ENTRY: Entry = Entry {
     subject: None,
     title: "The tests' check",
     impact: None,
-    remedies: &[
-        Remedy {
-            verdict: Verdict::Warning,
-            state: None,
-            text: REMEDY,
-        },
-        Remedy {
-            verdict: Verdict::Unknown,
-            state: None,
-            text: REMEDY,
-        },
-        Remedy {
-            verdict: Verdict::Fault,
-            state: None,
-            text: REMEDY,
-        },
-    ],
+    check: Some(&CHECK),
+};
+
+/// The tests' check: [`REMEDY`] is what to do at a warning and a fault,
+/// and where its source was not read within its bounds.
+static CHECK: Check = Check {
+    item: "health",
+    evaluator: "none: a test tells the verdict",
+    inputs: &[],
+    rule: runtime::Rule::Bounds(&BOUNDS),
+    explanation: "The tests' check, whose verdict a test tells.",
+    unreadable: REMEDY,
+};
+
+/// The tests' check's bounds, each saying [`REMEDY`].
+static BOUNDS: Threshold = Threshold {
+    name: "test-told",
+    quantity: "what a test tells",
+    unit: Unit::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Quantity::whole(1),
+        remedy: REMEDY,
+    }),
+    fault: Some(Bound {
+        at: Quantity::whole(2),
+        remedy: REMEDY,
+    }),
+    window: "as told",
+    source: "the tests",
+    vectors: &[],
 };
 
 /// What the tests' check says to do about each problem: its entry's text,

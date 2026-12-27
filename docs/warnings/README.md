@@ -323,6 +323,17 @@ rather than left to answer nothing:
 | `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
 | `databases-in-memory` | No machine runs a PostgreSQL of its own: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; [roadmap M5.9](../planning/roadmap.md)) |
 
+## What a running machine checks
+
+A running machine judges itself by entries of the same catalogue, each an
+operational finding with its check: the item of `atomos status` it belongs
+to, the bounds or states it is judged by, and what to do at each verdict
+(roadmap M7.18,
+[decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)). Their
+pages, generated from the catalogue with the one table of thresholds, are
+[the runtime checks](runtime/README.md); their identifiers share the one
+space of the identifiers here.
+
 ## The catalogue
 
 | Identifier | Category | What it says | Kind | Subject |

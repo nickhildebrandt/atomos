@@ -21,15 +21,15 @@ use std::fmt;
 use std::io::Read as _;
 use std::path::Path;
 
+use atomos_catalogue::runtime::evaluate::battery_low;
+use atomos_catalogue::status::Verdict;
+
 /// The longest `uevent` file read: the kernel's own buffer for one
 /// (`UEVENT_BUFFER_SIZE`) is 2,048 bytes.
 pub const LONGEST: usize = 8192;
 
 /// Where under the system's sysfs the supplies are listed.
 pub const CLASS: &str = "class/power_supply";
-
-/// The percentage at or below which a battery is low (P-5, Q-631).
-pub const LOW: u8 = 20;
 
 /// The percentage at or below which a battery is empty and the machine is
 /// powered off (roadmap M22.73): `UPower`'s `PercentageAction`.
@@ -303,10 +303,17 @@ impl Supply {
         !self.mains && self.battery.is_some()
     }
 
-    /// Whether it runs on batteries at [`LOW`] percent or less.
+    /// Whether it runs on batteries whose charge is low (P-5, Q-631): at
+    /// or past the warning of the battery's row of the runtime catalogue,
+    /// the one threshold of a low battery (roadmap M7.18). A battery whose
+    /// charge is not known is never low.
     #[must_use]
     pub fn low(&self) -> bool {
-        self.at_most(LOW)
+        let percent = self.battery.and_then(|battery| battery.percent);
+        matches!(
+            battery_low(percent, self.on_battery()).verdict,
+            Verdict::Warning | Verdict::Fault
+        )
     }
 
     /// Whether it runs on batteries at [`EMPTY`] percent or less: a

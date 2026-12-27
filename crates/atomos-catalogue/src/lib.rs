@@ -11,13 +11,16 @@
 //! `&'static Entry` wherever it says a finding, and its label -- `warning[...]`,
 //! `note[...]`, `error[...]` -- comes from the entry's kind, never from a
 //! string a caller wrote. The entries themselves are `atomos-config`'s
-//! `warnings` module, where the configuration's findings are raised.
+//! `warnings` module, where the configuration's findings are raised, and
+//! [`runtime`]'s, the checks a running machine judges itself by (roadmap
+//! M7.18): one catalogue, one type, one space of identifiers.
 //!
 //! Beside them, [`status`]: the verdicts and the categories a machine's
 //! status is said in (decision 0302).
 
 #![forbid(unsafe_code)]
 
+pub mod runtime;
 pub mod status;
 
 use std::fmt;
@@ -176,7 +179,9 @@ pub enum Known {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Entry {
     /// What it is looked up and acknowledged by: lower case, words joined by
-    /// hyphens, never reused. Its page is `docs/warnings/<id>.md`.
+    /// hyphens, never reused. Its page is `docs/warnings/<id>.md`, and a
+    /// runtime entry's, one with a [`Entry::check`],
+    /// `docs/warnings/runtime/<id>.md`.
     pub id: &'static str,
     /// What it is about.
     pub category: Category,
@@ -198,45 +203,13 @@ pub struct Entry {
     /// acknowledged has one, and no other: what is not held is never
     /// weighed.
     pub impact: Option<Severity>,
-    /// What to do about a finding of it, each text with the verdict it is
-    /// said at and the source's state it is said of, where its check judges
-    /// states: the runtime part of a check a running machine judges itself
-    /// by (roadmap M7.18). Empty for a finding a command raises, whose page
-    /// says it.
-    pub remedies: &'static [Remedy],
-}
-
-/// A text of what to do about a finding: the verdict it is said at, and the
-/// source's state it is said of where its check judges states.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Remedy {
-    /// The verdict it is said at: unknown for a source that could not be
-    /// read.
-    pub verdict: status::Verdict,
-    /// The source's word for the state it is said of, where its check
-    /// judges states.
-    pub state: Option<&'static str>,
-    /// What to do, in English: the text every surface says, translated
-    /// where a surface is.
-    pub text: &'static str,
+    /// Its runtime part, where it is a check a running machine judges
+    /// itself by ([`runtime`]): what it judges, by what rule, what it
+    /// means and what to do. None for a finding a command raises.
+    pub check: Option<&'static runtime::Check>,
 }
 
 impl Entry {
-    /// What to do about a finding of it at `verdict`, its source in `state`
-    /// where its check judges states: the one text said at that verdict
-    /// and, where texts differ by state, of that state; none where it has
-    /// none, and none rather than a guess where `state` is not given and
-    /// two states of the verdict are mended apart.
-    #[must_use]
-    pub fn remedy(&self, verdict: status::Verdict, state: Option<&str>) -> Option<&'static str> {
-        let mut found = self.remedies.iter().filter(|remedy| {
-            remedy.verdict == verdict
-                && (remedy.state.is_none() || state.is_none_or(|word| remedy.state == Some(word)))
-        });
-        let first = found.next()?;
-        found.next().is_none().then_some(first.text)
-    }
-
     /// The label it is said with, by its kind: `warning[<id>]` for what is
     /// held or met, `note[<id>]` for information, `error[<id>]` for a
     /// refusal.
@@ -249,12 +222,18 @@ impl Entry {
         };
         format!("{said}[{}]", self.id)
     }
+
+    /// What a finding of its check means; none for an entry without one,
+    /// whose page says it.
+    #[must_use]
+    pub fn explanation(&self) -> Option<&'static str> {
+        self.check.map(|check| check.explanation)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Category, Entry, Kind, Known, Remedy, Severity};
-    use crate::status::Verdict;
+    use super::{Category, Entry, Kind, Known, Severity};
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
@@ -298,7 +277,7 @@ mod tests {
             subject: None,
             title: "A finding",
             impact: None,
-            remedies: &[],
+            check: None,
         };
         assert_eq!(
             [
@@ -315,62 +294,5 @@ mod tests {
                 "error[some-finding]"
             ]
         );
-    }
-
-    /// Verifies: REQ-STATUS-11. Technique: partition. Oracle: specification.
-    ///
-    /// What to do is the one text said at the verdict -- of the state the
-    /// source was read in, where texts differ by state -- and none where
-    /// the entry says none at that verdict, or where two states of it are
-    /// mended apart and the state is not given: never a guess.
-    #[test]
-    fn what_to_do_is_the_one_text_of_the_verdict_and_the_state() {
-        static REMEDIES: [Remedy; 4] = [
-            Remedy {
-                verdict: Verdict::Unknown,
-                state: None,
-                text: "read it",
-            },
-            Remedy {
-                verdict: Verdict::Warning,
-                state: None,
-                text: "make room",
-            },
-            Remedy {
-                verdict: Verdict::Fault,
-                state: Some("FAULTED"),
-                text: "replace the disk",
-            },
-            Remedy {
-                verdict: Verdict::Fault,
-                state: Some("SUSPENDED"),
-                text: "clear the errors",
-            },
-        ];
-        let entry = Entry {
-            id: "pool-health",
-            category: Category::Reliability,
-            kind: Kind::Operational,
-            known: Known::Operation,
-            subject: Some("pool"),
-            title: "A pool's health",
-            impact: None,
-            remedies: &REMEDIES,
-        };
-        assert_eq!(entry.remedy(Verdict::Unknown, None), Some("read it"));
-        assert_eq!(
-            entry.remedy(Verdict::Warning, Some("DEGRADED")),
-            Some("make room")
-        );
-        assert_eq!(
-            entry.remedy(Verdict::Fault, Some("FAULTED")),
-            Some("replace the disk")
-        );
-        assert_eq!(
-            entry.remedy(Verdict::Fault, Some("SUSPENDED")),
-            Some("clear the errors")
-        );
-        assert_eq!(entry.remedy(Verdict::Fault, None), None);
-        assert_eq!(entry.remedy(Verdict::Fine, None), None);
     }
 }

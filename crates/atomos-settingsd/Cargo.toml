@@ -48,6 +48,9 @@ version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 # agent of the session, and the Varlink service they are asked through
 # (decision 0226).
 atomos-bluetooth = { workspace = true }
+# The battery's row of the runtime catalogue, by whose check a battery is
+# low or critically low (roadmap M7.18).
+atomos-catalogue = { workspace = true }
 # D-Bus without GLib: logind and systemd on the system bus, its object and
 # the notifications on the session bus (decision 0150).
 atomos-dbus = { workspace = true }

@@ -1811,6 +1811,7 @@ dependencies = [
 name = "atomos-power"
 version = "0.1.0"
 dependencies = [
+ "atomos-catalogue",
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
@@ -2176,6 +2177,7 @@ name = "atomos-settingsd"
 version = "0.1.0"
 dependencies = [
  "atomos-bluetooth",
+ "atomos-catalogue",
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",

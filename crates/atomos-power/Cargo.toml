@@ -20,6 +20,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The battery's row of the runtime catalogue, the one threshold of a low
+# battery, judged by its check (roadmap M7.18).
+atomos-catalogue = { workspace = true }
 # systemd's manager asked to power the machine off at an empty battery,
 # on its private socket (roadmap M22.73): D-Bus as atomos speaks it
 # (decision 0150).

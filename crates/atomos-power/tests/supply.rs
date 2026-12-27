@@ -7,9 +7,13 @@
 mod common;
 
 use atomos_power::supply::{
-    Amount, Battery, Kind, LOW, Scope, Source, Status, Supply, Unread, listed, read,
+    Amount, Battery, Kind, Scope, Source, Status, Supply, Unread, listed, read,
 };
 use proptest::prelude::*;
+
+/// The owner's low battery, the oracle of `Supply::low` (Q-631, P-5): 20 %
+/// or less, which the runtime catalogue's battery row holds.
+const LOW: u8 = 20;
 
 #[test]
 fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() {

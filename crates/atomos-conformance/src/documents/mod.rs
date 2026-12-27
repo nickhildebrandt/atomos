@@ -21,6 +21,7 @@ mod comments;
 mod cut;
 mod links;
 mod modules;
+mod runtime;
 mod standards;
 mod technology;
 
@@ -43,6 +44,14 @@ pub(crate) const COMMENT_LINKS: Rule = comments::RULE;
 /// §6a: every entry of the warnings' catalogue has its page, listed, and is
 /// raised; every page is an entry's.
 pub(crate) const CATALOGUE: Rule = catalogue::RULE;
+
+/// After Kea's check of its messages: every runtime entry and every
+/// message of the journal is raised at exactly one place, and every
+/// identifier of the one catalogue names one entry.
+pub(crate) const RAISED_ONCE: Rule = runtime::RAISED;
+
+/// Decision 0302: every runtime entry has its check whole.
+pub(crate) const RUNTIME_CHECKS: Rule = runtime::CHECKS;
 
 /// Q-355: the API Standard's table of rules has its form.
 pub(crate) const API_STANDARD: Rule = standards::API;
