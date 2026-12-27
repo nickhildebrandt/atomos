@@ -15,6 +15,7 @@ use crate::command_line::arguments::ReportFormat;
 /// `wires`, and nothing else: a UKI of no bytes.
 pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>) -> super::Carried {
     super::Carried {
+        sources: None,
         image: atomos_image::read::Image {
             format: atomos_image::read::Format::Uki,
             uki: Vec::new(),
@@ -919,6 +920,25 @@ pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         coverage: false,
         measured: None,
     }
+}
+
+/// Verifies: REQ-TEST-861. Technique: partition. Oracle: specification.
+#[test]
+fn a_machine_s_daemon_is_handed_the_record_of_its_copies_where_it_carries_one() {
+    let alone = wired("", "", Vec::new());
+    assert_eq!(
+        alone.daemon(b"the daemon", &[], &[]).fitting().sources,
+        None
+    );
+    let copying = super::Carried {
+        sources: Some("directory\t/srv\t\t-\t-\n".to_owned()),
+        ..alone
+    };
+    let services = ["greeter".to_owned()];
+    let fitting = copying.daemon(b"the daemon", &[], &services).fitting();
+    assert_eq!(fitting.daemon, b"the daemon");
+    assert_eq!(fitting.sources, Some("directory\t/srv\t\t-\t-\n"));
+    assert_eq!(fitting.measured, ["greeter"]);
 }
 
 #[test]
