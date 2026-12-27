@@ -217,7 +217,7 @@ pub enum Error {
     Dependencies(Vec<atomos_conformance::Finding>),
     /// A program could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] crate::process::Error),
+    Program(#[from] atomos_syscall_process::supervision::Error),
     /// A test's files could not be listed.
     #[error(transparent)]
     Bless(#[from] bless::Error),

@@ -523,7 +523,7 @@ pub enum Failed {
     Program(#[source] std::io::Error),
     /// A stage's run could not be started.
     #[error("the stage's run could not be started")]
-    Unrun(#[from] crate::process::Error),
+    Unrun(#[from] atomos_syscall_process::supervision::Error),
     /// A stage's run failed.
     #[error("cargo xtask ci {stage} ended with status {status}")]
     Ended {
@@ -661,7 +661,7 @@ pub enum Failed {
         arguments: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// systemctl refused.
     #[error("systemctl {arguments} failed: {said}")]

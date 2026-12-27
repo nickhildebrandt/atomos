@@ -16,7 +16,7 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::sync::{Condvar, Mutex, mpsc};
 use std::time::Duration;
 
@@ -196,8 +196,8 @@ impl Kept {
 /// says so of it a moment later, its pidfd ready to read then.
 pub(crate) fn waited_out(pidfd: &OwnedFd) {
     assert_eq!(
-        atomos_syscall::process::pidfd_ended_by(
-            pidfd,
+        atomos_syscall_process::process::ended_by(
+            pidfd.as_fd(),
             std::time::Instant::now() + Timeout::Answer.duration()
         ),
         Ok(true),

@@ -87,10 +87,11 @@ use std::time::{Duration, Instant};
 
 use atomos_output::Output;
 use atomos_syscall_process::control_group::Group;
+use atomos_syscall_process::supervision::Started;
 
 use crate::control_groups;
 use crate::history::{self, Fields};
-use crate::process::{Program, Started};
+use crate::process::Program;
 use broker::{Broker, Event};
 use ledger::{Account, Free, Ledger, Refusal, Ticket};
 
@@ -302,7 +303,14 @@ impl Running {
 
     /// Its processes ([`processes`]).
     fn processes(&self, host: &room::Host) -> Vec<u32> {
-        processes(self.groups.as_ref(), self.started.pid(), host)
+        // Its ID until it is reaped: reaped, nothing of it runs.
+        self.started.id().map_or_else(Vec::new, |pid| {
+            processes(
+                self.groups.as_ref(),
+                pid.as_raw_nonzero().get().unsigned_abs(),
+                host,
+            )
+        })
     }
 
     /// Its groups' memory read, the most kept.

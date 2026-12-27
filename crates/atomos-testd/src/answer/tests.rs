@@ -1193,6 +1193,7 @@ fn a_key_after_its_certificates_is_found_and_the_words_alone_are_not() {
 fn the_machine_s_zone_is_asked_without_the_caller_s() {
     let named = |zone| {
         super::running::dated(zone)
+            .command()
             .get_envs()
             .map(|(key, value)| (key.to_owned(), value.map(ToOwned::to_owned)))
             .collect::<Vec<_>>()
@@ -1215,7 +1216,7 @@ fn the_zone_this_machine_is_in_is_asked_of_the_c_library() {
 
     // Its raw answer: the offset and abbreviation `date` gave, the one
     // value the claim is judged by.
-    let mut date = super::running::dated(None);
+    let mut date = super::running::dated(None).command();
     date.stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
     let offset = atomos_testkit::run::finished(

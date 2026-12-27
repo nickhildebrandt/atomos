@@ -600,7 +600,7 @@ mod tests {
         let stated = |at: &Path| -> Result<Vec<(String, String)>, programs::Error> {
             assert!(at.ends_with("checkout"), "the checkout's: {}", at.display());
             Err(programs::Error::Program(
-                crate::process::Error::Interrupted {
+                atomos_syscall_process::supervision::Error::Interrupted {
                     program: "ci/revision.py".to_owned(),
                     signal: 15,
                 },

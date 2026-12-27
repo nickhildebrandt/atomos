@@ -56,11 +56,12 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use atomos_syscall_process::supervision::{self, Deadline, Exit, Stop, Waited};
+
 use crate::model::Tier;
-use crate::process::{self, Exit, Program, Waited};
+use crate::process::Program;
 use crate::run::{Outcome, written};
 use crate::snapshot::adopted::{REFRESH_WAIT, alone};
 use crate::snapshot::toolchain::{CANDIDATES, GATED, Release, Unmatched, as_recorded};
@@ -132,7 +133,7 @@ pub struct Setting {
     /// The driver, which runs the tier.
     pub driver: Program,
     /// Set once the job is asked to end.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
 }
 
 impl Setting {
@@ -145,7 +146,7 @@ impl Setting {
         root: PathBuf,
         snapshots: &crate::snapshot::Snapshots,
         within: &crate::task::Within,
-        stop: Arc<AtomicBool>,
+        stop: Arc<Stop>,
     ) -> Self {
         Self {
             root,
@@ -219,7 +220,7 @@ pub enum Error {
     },
     /// A program could not be run.
     #[error(transparent)]
-    Run(#[from] process::Error),
+    Run(#[from] supervision::Error),
     /// What rustup installed is not the candidate recorded.
     #[error(transparent)]
     Unmatched(#[from] Unmatched),
@@ -352,7 +353,7 @@ fn ran(setting: &Setting, log: &File, said: &mut Vec<String>) -> Result<Outcome,
             });
         }
         // Asked to end while it ran: the job's end, not a finding.
-        Err(process::Error::Stopped { .. } | process::Error::Interrupted { .. }) => {
+        Err(supervision::Error::Stopped { .. } | supervision::Error::Interrupted { .. }) => {
             return Ok(Outcome::Cancelled);
         }
         Err(error) => return Err(error.into()),
@@ -583,7 +584,7 @@ fn under(
         )
         .start(log, None)?;
     let waited = started
-        .wait(Duration::MAX, Some(&setting.stop))
+        .wait(&mut Deadline::within(Duration::MAX), Some(&setting.stop))
         .map_err(Error::Unwaited)?;
     Ok(concluded(waited, tier, &candidate.said))
 }
@@ -601,7 +602,9 @@ fn concluded(waited: Waited, tier: Tier, said: &str) -> Outcome {
             "{under} ended with status {}: its jobs' findings are above",
             exit.status()
         )),
-        Waited::Overran | Waited::Interrupted(_) | Waited::Stopped => Outcome::Cancelled,
+        Waited::Overran | Waited::Excess | Waited::Interrupted(_) | Waited::Stopped => {
+            Outcome::Cancelled
+        }
     }
 }
 
@@ -610,11 +613,12 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::{Exit, Stop, Waited};
 
     use super::{Setting, concluded, run, tier_of};
     use crate::model::Tier;
-    use crate::process::{Exit, Program, Waited};
+    use crate::process::Program;
     use crate::run::Outcome;
     use crate::snapshot::toolchain::Release;
     use crate::snapshot::{STABLE, STAMP};
@@ -733,7 +737,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
                 history: self.path("history"),
                 rustup: programs("rustup"),
                 driver: programs("driver"),
-                stop: Arc::new(AtomicBool::new(false)),
+                stop: Arc::new(Stop::new()),
             }
         }
 
@@ -942,9 +946,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
              could not download the manifest"
         );
         let held_up = fixture.setting(&[("ATOMOS_FIXTURE_HOLD", "1")]);
-        held_up
-            .stop
-            .store(true, std::sync::atomic::Ordering::SeqCst);
+        held_up.stop.set();
         assert_eq!(fixture.ran(&held_up).0, Outcome::Cancelled);
         let absent = Setting {
             rustup: Program::new(fixture.path("none")),
@@ -1125,7 +1127,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
                 PathBuf::from("/repository"),
                 snapshots,
                 &within,
-                Arc::new(AtomicBool::new(false)),
+                Arc::new(Stop::new()),
             )
         };
         // The run's history and the run's driver, which the tier runs again.

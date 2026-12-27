@@ -27,7 +27,7 @@
 //! **The deadline.** Each program to its own, from its own start: the
 //! CI's rule over its runs in the tree's history, its step's where it
 //! never ran there ([`Measured::deadline`]). Past it, its group is asked to
-//! end and ended a [`crate::process::GRACE`] later, and it counts as hung.
+//! end and ended a [`atomos_syscall_process::supervision::GRACE`] later, and it counts as hung.
 //! Before that first signal, what each of its processes and threads was
 //! doing and the last lines it had said are read ([`crate::stacks`]), and
 //! kept after its output in its step's `.ran`; the grace counts from after.
@@ -69,6 +69,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, note_signals, noted_signal, waitid,
 };
+use atomos_syscall_process::supervision::{Exit, Started};
 
 use super::bound::{MachineBound, Network};
 use super::kept::{self, Measured};
@@ -76,7 +77,7 @@ use super::network;
 use super::recorded::{self, Recorded};
 use super::stage::NOT_STARTED;
 use crate::deadline::{Basis, Deadline};
-use crate::process::{Exit, Program, Started};
+use crate::process::Program;
 use crate::stacks;
 
 /// How often the machine's load is looked at.

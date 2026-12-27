@@ -86,7 +86,7 @@ pub enum Undigested {
     Written(#[source] std::io::Error),
     /// `sha256sum` could not be started, or ran too long.
     #[error("sha256sum could not be asked")]
-    Asked(#[from] crate::process::Error),
+    Asked(#[from] atomos_syscall_process::supervision::Error),
     /// It answered no digest.
     #[error("sha256sum answered {answer:?}: {said}")]
     Refused {

@@ -593,7 +593,7 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
     // A program the image does not have is said so, and the rest is
     // measured: one wrong name does not cost a boot its other answers.
     let ended = match ended {
-        Ok(Some(status)) => status
+        Ok(Some(exit)) => std::process::ExitStatus::from(exit)
             .code()
             .map_or_else(|| "signalled".to_owned(), |code| code.to_string()),
         Ok(None) => "timed-out".to_owned(),
@@ -662,7 +662,7 @@ fn service_started(unit: &str, round: u32, machine: &Machine) -> Result<String, 
 
 /// `argv` run to its end, `patience` at most, and timed from its start to
 /// its end as [`crate::answer::Running::waited`] tells it, to within a
-/// tenth of a millisecond: how it ended -- none where it had not, and it
+/// wake-up: how it ended -- none where it had not, and it
 /// is killed -- how long that took, and what it said on its standard
 /// error, read as it ran so that no pipe it writes fills.
 fn timed(
@@ -682,7 +682,7 @@ fn timed(
     });
     let mut output = running.output().ok_or("no standard output to read")?;
     std::thread::spawn(move || std::io::copy(&mut output, &mut std::io::sink()));
-    let ended = running.waited(patience);
+    let ended = running.waited(patience).map(std::process::ExitStatus::from);
     let took = began.elapsed();
     let words = errors
         .and_then(|reading| reading.join().ok())

@@ -94,6 +94,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use crate::Errno;
 
+pub(crate) mod event;
 pub(crate) mod file;
 pub(crate) mod memory;
 pub(crate) mod netdevice;
@@ -551,6 +552,12 @@ mod tests {
         "freeaddrinfo",
         "gai_strerror",
         "gai_strerror's words",
+        // the first noted signal told by one byte, `write(2)` in the
+        // handler, so that the runner's wait for a program polls it beside
+        // the program's pidfd (decision 0200, roadmap M0.294). The wait's
+        // `ppoll` and `pidfd_open` moved here from atomos-syscall's `raw/`,
+        // unchanged, which the count over both does not see.
+        "the noted signal's write",
     ];
 
     #[test]
