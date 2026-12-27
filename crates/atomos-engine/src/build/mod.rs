@@ -1659,7 +1659,7 @@ pub fn recipes(
     let from_source = |planned: &plan::Planned| {
         registry
             .get(planned.module)
-            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
+            .is_some_and(|module| module.builds_from_source(&planned.step))
     };
     let Some(last) = prepared.plan.steps.iter().rposition(from_source) else {
         return Ok(Prebuilt::default());
@@ -1788,7 +1788,7 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
     plan.steps.iter().any(|planned| {
         registry
             .get(planned.module)
-            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
+            .is_some_and(|module| module.builds_from_source(&planned.step))
     })
 }
 

@@ -175,9 +175,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pam | yes | yes | yes | no -- it parses nothing: Linux-PAM's messages reach the caller's conversation as they came, and the login daemon's PAM exchange is held by `atomos-login`'s tests |
 | atomos-password-policy | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | yes | yes |
-| atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree` |
+| atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree`, and linux-firmware's `WHENCE` atomos-kernel-firmware's, fuzzed as `read_whence` |
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-elf | yes | yes | yes | yes |
+| atomos-kernel-firmware | yes | yes | yes | yes |
 | atomos-plugin-registries | yes | no -- each reader is a function over a file's text, held by its unit tests on the upstream release files under `tests/fixtures/` and by atomos-engine's tests, which draw every registry of a tree | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-backup-moment | yes | no -- one reader of one grammar, held by its unit tests and by its callers' integration tests, the configuration's and Files's | yes | no -- no target under fuzz/targets/ names its library: a moment is read within a restore order, which `read_restore_order` fuzzes through atomos-config, and from the names of snapshots root makes; its property test holds the reader against jiff over every second it reads |
