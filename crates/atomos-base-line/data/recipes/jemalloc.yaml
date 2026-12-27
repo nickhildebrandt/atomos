@@ -50,6 +50,7 @@
 # neither is installed, and `--disable-doc` decides nothing else
 # (`make` builds build_lib alone, Makefile.in:442), so it is no switch.
 name: jemalloc
+project: jemalloc
 version: 5.4.0
 tag: 5.4.0
 # Unsigned: the date upstream announces -- the GitHub release's
