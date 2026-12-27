@@ -49,15 +49,15 @@ thiserror = { workspace = true }
 # What the configuration's reader makes of a `${` the editor escaped: the
 # text as written, no variable (decision 0282, T4; tests/edit.rs).
 atomos-config = { workspace = true }
+# Any YAML read into one type by the configuration's reader: the editor's
+# second judge, beside its own reading (tests/edit.rs).
+atomos-json = { workspace = true }
 # The stand-ins a test's writer and key maker run as, started so that
 # starting one is never refused as busy (§5d rule 36), and the deadlines
 # they are waited for by (rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# Any YAML read into one type by the configuration's reader: the editor's
-# second judge, beside its own reading (tests/edit.rs).
-serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
