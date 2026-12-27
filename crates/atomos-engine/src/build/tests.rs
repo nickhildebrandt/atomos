@@ -72,12 +72,9 @@ fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
     let least = crate::manifest::needed(&config, b"").minimum.memory;
     let kept = atomos_config::memory::Shares::of(&config).kept();
     let own = atomos_config::requirements::own(&config);
-    let bound = atomos_config::layers::workload_tasks(
-        atomos_config::requirements::mem_total(least),
-        kept,
-        &own,
-    );
-    let installed = atomos_config::layers::workload_tasks(least, kept, &own);
+    let total = atomos_config::requirements::mem_total(least);
+    let bound = atomos_init_interface::layers::of(total, kept, own.within(total)).tasks;
+    let installed = atomos_init_interface::layers::of(least, kept, own.within(least)).tasks;
     assert!(installed > bound, "{installed} against {bound}");
     let units = |most: u64| {
         [
