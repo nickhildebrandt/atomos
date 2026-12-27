@@ -137,10 +137,10 @@ impl Embedded {
             .get::<Stream<'_>>(FONT_FILE3)
             .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE))
             .ok_or(false)?;
-        let Some(program) = fonts.load(&stream) else {
-            fonts.said(Code::FontProgramBroken, dictionary);
-            return Err(true);
-        };
+        let program = fonts.load(&stream).map_err(|error| {
+            fonts.said_because(Code::FontProgramBroken, dictionary, error.cause());
+            true
+        })?;
         let widths = Widths::new(dictionary, &descriptor);
         Ok(Self {
             program,
