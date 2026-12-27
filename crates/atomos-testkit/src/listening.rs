@@ -380,6 +380,41 @@ fn started_by<T>(
     Err(NotListening::Attempts { attempts })
 }
 
+/// Two TCP listeners on the loopback address at a port and the next, as a
+/// stand-in takes them for a program that finds its second channel at the
+/// port after its first (`swtpm`'s, as the TPM stack's TCTI asks): the
+/// first a [`candidate`], both bound here, which proves them this
+/// process's, and drawn again where either is taken.
+///
+/// Never a port the kernel gives a socket bound to port 0: it gives those
+/// of one parity and an outgoing connection's of the other
+/// (`inet_csk_find_open_port`, `__inet_hash_connect`), so the port after it
+/// is one any connection on the machine may hold, a closed one for a
+/// minute in `TIME_WAIT`. Beside the coverage stage's connections all 64
+/// tries of that form met one held (2026-12-28), and after 20,000 closed
+/// connections on the loopback every try did.
+///
+/// # Panics
+///
+/// Where no pair is free in 64 draws.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a stand-in binds its two ports by number; a pair either of which is taken is drawn \
+              again (CONTRIBUTING.md §5d rule 37)"
+)]
+#[must_use]
+pub fn side_by_side() -> (std::net::TcpListener, std::net::TcpListener) {
+    std::iter::repeat_with(candidate)
+        .take(64)
+        .find_map(|port| {
+            let first = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).ok()?;
+            let next =
+                std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port.checked_add(1)?)).ok()?;
+            Some((first, next))
+        })
+        .expect("two free ports side by side in 64 draws")
+}
+
 /// A port of the loopback to start a server on, or to hand code under test
 /// in this process that binds a port by its number and says itself when it
 /// could not, and is asked again on another: a number drawn at random from
@@ -582,8 +617,8 @@ mod tests {
 
     use super::{
         DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate, drawn,
-        drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, started, started_by,
-        stop, zombie_or_dead,
+        drawn_by, ended, exit_status, holding, refusing, refusing_datagrams, side_by_side, started,
+        started_by, stop, zombie_or_dead,
     };
     use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
@@ -1168,6 +1203,29 @@ mod tests {
             let port = candidate();
             assert!(port >= first.max(1), "{port}");
             assert!(!(low..=high).contains(&port), "{port} in {low}..={high}");
+        }
+    }
+
+    #[test]
+    fn two_listeners_side_by_side_are_at_a_port_and_the_next_outside_the_kernel_s_range() {
+        // Requirement: a stand-in's two channels at a port and the next,
+        // neither a port the kernel hands a socket bound to port 0 or an
+        // outgoing connection, so that no connection made meanwhile holds
+        // the second. Technique: partition, the ports against the range.
+        // Oracle: specification (ip-sysctl, ip_local_port_range).
+        let range = std::fs::read_to_string(KERNEL_RANGE).expect("the kernel's range");
+        let mut bounds = range
+            .split_whitespace()
+            .map(|bound| bound.parse::<u16>().expect("a port"));
+        let (low, high) = (
+            bounds.next().expect("its low"),
+            bounds.next().expect("its high"),
+        );
+        for _ in 0..16 {
+            let (first, next) = side_by_side();
+            let first = first.local_addr().expect("its address").port();
+            assert_eq!(next.local_addr().expect("its address").port(), first + 1);
+            assert!(!(low..=high).contains(&first), "{first} in {low}..={high}");
         }
     }
 
