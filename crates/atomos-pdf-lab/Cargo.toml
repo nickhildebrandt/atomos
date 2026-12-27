@@ -45,7 +45,7 @@ atomos-oci = { workspace = true }
 atomos-output = { workspace = true }
 # A page an engine drew, read from the PNG file it wrote by the one reader
 # of PNG, the decode helper's decoder, its samples as the file holds them
-# (ci/formats.tsv).
+# (ci/technologies.tsv).
 atomos-picture = { workspace = true }
 atomos-picture-loader = { workspace = true }
 # A file kept in the store, and the name of the file a corpus gate is
@@ -63,13 +63,13 @@ unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # The archives a test serves, packed with gzip as a source packs them, by
-# the one encoder (C-FORMATS-1).
+# the one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # Files hosted on the loopback, what the store is filled from in its
 # tests.
 atomos-testkit = { workspace = true }
 # The pages a test reads, written by png's own encoder, beside the one
-# reader (`tests:` of ci/formats.tsv).
+# reader (`tests:` of ci/technologies.tsv).
 png = { workspace = true }
 # The measures' properties over any page.
 proptest = { workspace = true }
