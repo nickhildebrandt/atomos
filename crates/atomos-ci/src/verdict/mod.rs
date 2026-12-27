@@ -7,10 +7,16 @@
 //! recorded it ([`Recorded`]) -- which classifies the failure and changes
 //! nothing else: failing each time it is **broken**, failing only sometimes
 //! it is **flaky**, a program that failed without naming a test that failed
-//! in it is **unnamed** (a class of its own, never foreign), and a flaky
+//! in it is **unnamed** (a class of its own, never foreign), a failure that
+//! cannot be run again as its stage ran it is **unrepeated**, with why
+//! ([`Unrepeatable`]), and fails its job as a broken test does, and a flaky
 //! test that `ci/quarantine.tsv` holds in force, for the cause it failed
-//! of, is **quarantined**. A test broken or flaky so is run again on the
-//! base's own build ([`base`]): where the base fails it of the same cause,
+//! of, is **quarantined**. Every failure the log reads as the program's
+//! own stands in the verdict: only a test's child's word, which the
+//! log's frames tell apart ([`log`]), is no test of the job's, never one
+//! whose name its program's listing lacks (archreview-r76 R76-7). A test
+//! broken or flaky so is run again on the base's own build ([`base`]):
+//! where the base fails it of the same cause,
 //! and that failure accounts for the change's, it is **foreign** -- the
 //! base's red, said and counted with the evidence, the job failed all the
 //! same. A repetition never turns a red green: a job whose every failure
@@ -192,10 +198,11 @@ pub enum Class {
     /// It is flaky, and `ci/quarantine.tsv` holds it in force for this
     /// cause.
     Quarantined,
-    /// It could not be run again: no libtest name, no start recorded, or
-    /// beyond [`REPEATED_AT_MOST`].
-    Unrepeated,
-    /// A program failed and named no test that failed in it.
+    /// It could not be run again, for the reason held: it fails its job
+    /// as a broken test does, and no quarantine holds it.
+    Unrepeated(Unrepeatable),
+    /// A program failed and named no test that failed in it, or failed
+    /// with its run unfinished ([`log::Read::unfinished`]).
     Unnamed,
     /// It is broken or flaky, and the base's own build fails it of the same
     /// cause, as [`base::of_the_base`] says: the base's red, said and
@@ -211,9 +218,54 @@ impl Class {
             Self::Broken => "broken",
             Self::Flaky => "flaky",
             Self::Quarantined => "quarantined",
-            Self::Unrepeated => "unrepeated",
+            Self::Unrepeated(_) => "unrepeated",
             Self::Unnamed => "unnamed",
             Self::Foreign => "foreign",
+        }
+    }
+}
+
+/// Why a failed test could not be run again as its stage ran it. The
+/// verdict file holds it as its keyword (`check`, `property`,
+/// `unrecorded`, `unlisted`, `beyond`, `spent`), data a reader matches;
+/// the job's log says it in words ([`std::fmt::Display`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Unrepeatable {
+    /// libtest does not name it: a `harness = false` target's check.
+    Check,
+    /// It is a property's failure, whose input a run by its name draws
+    /// anew.
+    Property,
+    /// The run kept no start of its program.
+    Unrecorded,
+    /// Its program lists its tests, and none of its name: a run by its
+    /// name would run nothing.
+    Unlisted,
+    /// It came after the first [`REPEATED_AT_MOST`] failures of its job.
+    Beyond,
+    /// The judging's share of the job's deadline ([`JUDGING_SHARE`]) was
+    /// spent before it ran again.
+    Spent,
+}
+
+impl std::fmt::Display for Unrepeatable {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Check => formatter.write_str(
+                "it is a check of a program without libtest, which no run can ask for by its name",
+            ),
+            Self::Property => formatter
+                .write_str("it is a property's failure, whose input a run by its name draws anew"),
+            Self::Unrecorded => formatter.write_str("the run kept no start of its program"),
+            Self::Unlisted => formatter.write_str("its program lists no test of its name"),
+            Self::Beyond => write!(
+                formatter,
+                "it came after the first {REPEATED_AT_MOST} failures of its job"
+            ),
+            Self::Spent => {
+                formatter.write_str("the judging's share of the job's deadline was spent first")
+            }
         }
     }
 }
@@ -323,10 +375,11 @@ pub struct Verdict {
 impl Verdict {
     /// The tests whose failure fails the job, by their names, in the order
     /// they were judged: each that failed in the stage's own run but one
-    /// judged quarantined, which fails the job no more than a pass does,
-    /// and each program that failed naming no test. A failure its program
-    /// does not list is no test of the job's -- the output of a test's own
-    /// child -- and is none of them (`judge`).
+    /// judged quarantined, which fails the job no more than a pass does --
+    /// one not run again with why -- and each program that failed naming no
+    /// test or with its run unfinished. A test's child's word is no test of
+    /// the job's, and is not read as one where libtest's frames tell it
+    /// apart ([`log`]).
     #[must_use]
     pub fn failed(&self) -> Vec<program::Failed> {
         self.tests
@@ -336,6 +389,10 @@ impl Verdict {
                 krate: test.krate.clone(),
                 program: test.program(),
                 test: test.test.clone(),
+                unrepeated: match test.class {
+                    Some(Class::Unrepeated(why)) => Some(why),
+                    _ => None,
+                },
             })
             .collect()
     }
@@ -513,23 +570,21 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
 /// filter that ran nothing is no pass -- or the cause it failed of.
 #[must_use]
 pub fn repetition(output: &str, name: &str, ended_well: bool) -> Option<String> {
-    let passed = output
-        .lines()
-        .any(|line| line == format!("test {name} ... ok"));
-    if ended_well && passed {
-        return None;
-    }
-    let cause = log::read(&format!("     Running -\n{output}"))
+    // Read as the stage's log is, so that the test's name is read bare
+    // (`log`): a `should_panic` test says its mode after it.
+    let came = log::read(&format!("     Running -\n{output}"))
         .tests
         .into_iter()
-        .find_map(|test| match test.came {
-            Came::Failed { site, message } if test.name == name => Some(quarantine::signature(
-                site.as_deref().unwrap_or("-"),
-                message.as_deref().unwrap_or("-"),
-            )),
-            _ => None,
-        });
-    Some(cause.unwrap_or_else(|| quarantine::signature("-", "-")))
+        .find(|test| test.name == name)
+        .map(|test| test.came);
+    match came {
+        Some(Came::Passed) if ended_well => None,
+        Some(Came::Failed { site, message }) => Some(quarantine::signature(
+            site.as_deref().unwrap_or("-"),
+            message.as_deref().unwrap_or("-"),
+        )),
+        _ => Some(quarantine::signature("-", "-")),
+    }
 }
 
 /// What a job's log says, as it is judged: its tests, and whether its
@@ -610,10 +665,46 @@ fn named(entry: &Entry, judged: &Judged) -> String {
     )
 }
 
+/// Why the failed test `test`, its program's start `start`, cannot run
+/// again as its stage ran it, where it cannot: `listings` its programs'
+/// listings asked so far, by their files, `asking` its programs,
+/// `repetitions` the failures run again so far. A run by a name its
+/// program does not list runs nothing.
+fn unrepeatable<'a>(
+    test: &log::Ran,
+    start: Option<&'a Recorded>,
+    listings: &mut BTreeMap<&'a str, Option<BTreeSet<String>>>,
+    asking: &Asking<'_>,
+    repetitions: usize,
+) -> Option<Unrepeatable> {
+    if test.property {
+        return Some(Unrepeatable::Property);
+    }
+    if !test.libtest {
+        return Some(Unrepeatable::Check);
+    }
+    let Some(start) = start else {
+        return Some(Unrepeatable::Unrecorded);
+    };
+    let unlisted = listings
+        .entry(start.program.as_str())
+        .or_insert_with(|| (asking.listed)(start))
+        .as_ref()
+        .is_some_and(|names| !names.contains(&test.name));
+    if unlisted {
+        Some(Unrepeatable::Unlisted)
+    } else if repetitions >= REPEATED_AT_MOST {
+        Some(Unrepeatable::Beyond)
+    } else {
+        None
+    }
+}
+
 /// The tests `said` judged: `entries` the quarantine's rows, `starts` each
-/// program's start by its file, `asking` its programs. A failure a program
-/// does not list is no test of its own -- the output of a test's own
-/// child, a cargo it ran, printed beside it -- and is passed over.
+/// program's start by its file, `asking` its programs. Every test the log
+/// read is judged: a failure its program cannot run again by its name --
+/// its program's listing names no test of it -- is unrepeated, with why,
+/// never passed over.
 fn judge(
     said: &Said<'_>,
     judging: &Judging<'_>,
@@ -630,16 +721,6 @@ fn judge(
     for test in &read.tests {
         let program = &read.programs[test.program];
         let start = starts.get(&program.path);
-        if let Some(start) =
-            start.filter(|_| test.libtest && matches!(test.came, Came::Failed { .. }))
-            && listings
-                .entry(program.path.as_str())
-                .or_insert_with(|| (asking.listed)(start))
-                .as_ref()
-                .is_some_and(|names| !names.contains(&test.name))
-        {
-            continue;
-        }
         // The test by the lists' one identity, read from its program's
         // start as the runner recorded it from cargo.
         let identity = start.and_then(|start| start.identity(&test.name));
@@ -669,9 +750,13 @@ fn judge(
                     .is_none_or(|signature| of_its_cause(entry, signature))
             });
         let failed = signature.is_some();
+        let unrepeatable = failed
+            .then(|| unrepeatable(test, start, &mut listings, asking, repetitions))
+            .flatten();
         let repeat = test.libtest
+            && !test.property
             && match (failed, test.came == Came::Passed) {
-                (true, _) => repetitions < REPEATED_AT_MOST,
+                (true, _) => unrepeatable.is_none(),
                 (false, passed) => passed && holding.is_some(),
             };
         // Every cause it failed of: the stage's run's, and each
@@ -696,7 +781,11 @@ fn judge(
                 Some(Class::Quarantined)
             }
             (false, _, _, _) => None,
-            (true, false, _, _) => Some(Class::Unrepeated),
+            // Run once only: why it was not run again, or else the
+            // judging's share was spent before its turn.
+            (true, false, _, _) => Some(Class::Unrepeated(
+                unrepeatable.unwrap_or(Unrepeatable::Spent),
+            )),
             (true, true, true, None) => Some(Class::Flaky),
             (true, true, false, _) => Some(Class::Broken),
         };
@@ -736,6 +825,7 @@ fn not_started(read: &Read, starts: &BTreeMap<String, Recorded>) -> Vec<program:
                 program: judged.program(),
                 krate: judged.krate,
                 test: None,
+                unrepeated: None,
             }
         })
         .collect()
@@ -797,8 +887,8 @@ mod tests {
     use atomos_conformance::{Day, Tree};
 
     use super::{
-        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
-        alone, judge, kept_whole, listed_in, outcome, starts, whole,
+        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said,
+        Unrepeatable, Verdict, alone, judge, kept_whole, listed_in, outcome, starts, whole,
     };
     use crate::run::Outcome;
 
@@ -821,7 +911,7 @@ mod tests {
             Class::Broken,
             Class::Flaky,
             Class::Quarantined,
-            Class::Unrepeated,
+            Class::Unrepeated(Unrepeatable::Unlisted),
             Class::Unnamed,
             Class::Foreign,
         ]
@@ -1012,14 +1102,15 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-CI-653. Technique: equivalence partitioning of a
-    /// judged test -- passed, ignored, failed and broken, failed and flaky
-    /// but held by no quarantine, failed and quarantined, failed
-    /// unrepeated, failed and the base's red, a program failed naming no
-    /// test.
-    /// Oracle: the specification -- the tests whose failure fails the job
-    /// are every failure but a quarantined one, a red of the base among
-    /// them, in the order judged, each by its crate, program and name.
+    /// Verifies: REQ-CI-653, REQ-CI-606. Technique: equivalence
+    /// partitioning of a judged test -- passed, ignored, failed and broken,
+    /// failed and flaky but held by no quarantine, failed and quarantined,
+    /// failed unrepeated, failed and the base's red, a program failed
+    /// naming no test -- and of why a failure was not run again, each
+    /// reason once. Oracle: the specification -- the tests whose failure
+    /// fails the job are every failure but a quarantined one, a red of the
+    /// base among them, in the order judged, each by its crate, program and
+    /// name, an unrepeated one with why.
     #[test]
     fn the_tests_that_fail_a_job_are_its_failures_but_the_quarantined() {
         let judged = |test: Option<&str>, outcome: &str, class: Option<Class>| Judged {
@@ -1045,7 +1136,11 @@ mod tests {
                 judged(Some("closes"), "failed", Some(Class::Broken)),
                 judged(Some("flickers"), "failed", Some(Class::Flaky)),
                 judged(Some("shifts"), "failed", Some(Class::Quarantined)),
-                judged(Some("resizes"), "failed", Some(Class::Unrepeated)),
+                judged(
+                    Some("resizes"),
+                    "failed",
+                    Some(Class::Unrepeated(Unrepeatable::Unlisted)),
+                ),
                 judged(Some("reddens"), "failed", Some(Class::Foreign)),
                 judged(None, "failed", Some(Class::Unnamed)),
             ],
@@ -1054,26 +1149,61 @@ mod tests {
             foreign: Vec::new(),
             not_started: Vec::new(),
         };
-        let named: Vec<(Option<String>, String, Option<String>)> = verdict
-            .failed()
-            .into_iter()
-            .map(|failed| (failed.krate, failed.program, failed.test))
-            .collect();
-        let named_as = |test: Option<&str>| {
-            (
-                Some("atomos-files".to_owned()),
-                "window".to_owned(),
-                test.map(str::to_owned),
-            )
+        let named_as = |test: Option<&str>, unrepeated| super::program::Failed {
+            krate: Some("atomos-files".to_owned()),
+            program: "window".to_owned(),
+            test: test.map(str::to_owned),
+            unrepeated,
         };
         assert_eq!(
-            named,
+            verdict.failed(),
             [
-                named_as(Some("closes")),
-                named_as(Some("flickers")),
-                named_as(Some("resizes")),
-                named_as(Some("reddens")),
-                named_as(None)
+                named_as(Some("closes"), None),
+                named_as(Some("flickers"), None),
+                named_as(Some("resizes"), Some(Unrepeatable::Unlisted)),
+                named_as(Some("reddens"), None),
+                named_as(None, None)
+            ]
+        );
+        let every = [
+            Unrepeatable::Check,
+            Unrepeatable::Property,
+            Unrepeatable::Unrecorded,
+            Unrepeatable::Unlisted,
+            Unrepeatable::Beyond,
+            Unrepeatable::Spent,
+        ];
+        // The verdict file holds why as data, a keyword each, read back
+        // as written.
+        let keywords = every.map(|why| atomos_json::to_string(&why).expect("written"));
+        assert_eq!(
+            keywords,
+            [
+                r#""check""#,
+                r#""property""#,
+                r#""unrecorded""#,
+                r#""unlisted""#,
+                r#""beyond""#,
+                r#""spent""#,
+            ]
+        );
+        assert_eq!(
+            keywords
+                .each_ref()
+                .map(|keyword| { atomos_json::from_str::<Unrepeatable>(keyword).expect("read") }),
+            every
+        );
+        // The job's log says it in words.
+        assert_eq!(
+            every.map(|why| why.to_string()),
+            [
+                "it is a check of a program without libtest, which no run can ask for by its name"
+                    .to_owned(),
+                "it is a property's failure, whose input a run by its name draws anew".to_owned(),
+                "the run kept no start of its program".to_owned(),
+                "its program lists no test of its name".to_owned(),
+                format!("it came after the first {REPEATED_AT_MOST} failures of its job"),
+                "the judging's share of the job's deadline was spent first".to_owned(),
             ]
         );
     }
@@ -1296,16 +1426,17 @@ mod tests {
         assert_eq!(past.quarantined, None);
     }
 
-    /// Verifies: REQ-CI-606. Technique: equivalence partitioning of a
-    /// failure by its program's own listing -- named in it, not named, the
-    /// listing unknown -- and of `--list --format terse`'s lines. Oracle:
-    /// libtest's listing; a failure its program does not list is the
-    /// output of a child the test ran, no test of the program, and neither
-    /// recorded nor keeps the job from its quarantine.
+    /// Verifies: REQ-CI-606, REQ-CI-653. Technique: equivalence
+    /// partitioning of a failure by its program's own listing -- named in
+    /// it, not named, the listing unknown -- and of `--list --format
+    /// terse`'s lines. Oracle: archreview-r76 R76-7 and libtest's listing
+    /// -- a failure its program does not list stands in the verdict,
+    /// unrepeated because a run by its name would run nothing, and keeps
+    /// the job from its quarantine; one it lists is run again.
     #[test]
-    fn a_failure_its_program_does_not_list_is_passed_over() {
+    fn a_failure_its_program_does_not_list_stands_unrepeated() {
         let held = [entry("closes")];
-        let read = super::log::read(&log(&["closes", "stand-ins - Giac (line 21)"], &[]));
+        let read = super::log::read(&log(&["closes", "moves"], &[]));
         let judged_listing = |listed: &dyn Fn(&Recorded) -> Option<BTreeSet<String>>| {
             judge(
                 &Said::of(&read, &read),
@@ -1327,17 +1458,45 @@ mod tests {
         let verdict = judged_listing(&own);
         assert_eq!(
             classes(&verdict),
-            [(
-                Some("closes".to_owned()),
-                Some(Class::Quarantined),
-                2,
-                REPETITIONS
-            )]
+            [
+                (
+                    Some("closes".to_owned()),
+                    Some(Class::Quarantined),
+                    2,
+                    REPETITIONS
+                ),
+                (
+                    Some("moves".to_owned()),
+                    Some(Class::Unrepeated(Unrepeatable::Unlisted)),
+                    1,
+                    1
+                ),
+            ]
         );
-        assert!(verdict.quarantined.is_some());
-        // Where the program cannot list its tests, every failure stands.
+        assert_eq!(verdict.quarantined, None);
+        assert_eq!(
+            verdict
+                .failed()
+                .into_iter()
+                .map(|failed| (failed.test, failed.unrepeated))
+                .collect::<Vec<_>>(),
+            [(Some("moves".to_owned()), Some(Unrepeatable::Unlisted))]
+        );
+        // Where the program cannot list its tests, every failure is run
+        // again.
         let unknown = judged_listing(&|_| None);
-        assert_eq!(unknown.tests.len(), 2);
+        assert_eq!(
+            classes(&unknown),
+            [
+                (
+                    Some("closes".to_owned()),
+                    Some(Class::Quarantined),
+                    2,
+                    REPETITIONS
+                ),
+                (Some("moves".to_owned()), Some(Class::Flaky), 2, REPETITIONS),
+            ]
+        );
         assert_eq!(unknown.quarantined, None);
         assert_eq!(
             listed_in("a::b: test\nc: benchmark\nd: test extra\n"),
@@ -1362,7 +1521,7 @@ mod tests {
         assert_eq!(repeated, REPEATED_AT_MOST);
         assert_eq!(
             verdict.tests[REPEATED_AT_MOST].class,
-            Some(Class::Unrepeated)
+            Some(Class::Unrepeated(Unrepeatable::Beyond))
         );
         let unstarted = judged_of(
             &log(&["closes"], &[]),
@@ -1371,7 +1530,10 @@ mod tests {
             1,
             &BTreeMap::new(),
         );
-        assert_eq!(unstarted.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            unstarted.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Unrecorded))
+        );
         let own = judged(
             &format!(
                 "     Running {PROGRAM}\nFAILED: a check\nerror: test failed: {PROGRAM} of atomos-files ended with status 1\n"
@@ -1380,7 +1542,29 @@ mod tests {
             "2026-12-24",
             0,
         );
-        assert_eq!(own.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            own.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Check))
+        );
+        // A property's failure: proptest says the input it shrank it to,
+        // which a run by its name draws anew.
+        let property = judged(
+            &format!(
+                "     Running {PROGRAM}
+---- p stdout ----
+thread 'p' (1) panicked at {SITE}:
+Test failed: x; minimal failing input: 3
+error: test failed: {PROGRAM} of atomos-files ended with status 101
+"
+            ),
+            &[],
+            "2026-12-24",
+            0,
+        );
+        assert_eq!(
+            property.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Property))
+        );
     }
 
     /// Verifies: REQ-CI-799. Technique: equivalence partitioning of a red
@@ -1504,12 +1688,22 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-603. Technique: equivalence partitioning of a
-    /// repetition's end -- passed and said so, ended well saying nothing
+    /// repetition's end -- passed and said so, a `should_panic` test
+    /// passed with its mode said after its name, ended well saying nothing
     /// (a filter that ran no test), failed with its panic, failed saying
-    /// nothing. Oracle: libtest's `test <name> ... ok` and its panic's form.
+    /// nothing. Oracle: libtest's `test <name> ... ok`, with ` - should
+    /// panic` after a `should_panic` test's name, and its panic's form.
     #[test]
     fn a_repetition_passes_only_where_libtest_said_the_test_passed() {
         assert_eq!(super::repetition("test a::b ... ok\n", "a::b", true), None);
+        assert_eq!(
+            super::repetition(
+                "\nrunning 1 test\ntest a::b - should panic ... ok\n\ntest result: ok.\n",
+                "a::b",
+                true
+            ),
+            None
+        );
         assert_eq!(
             super::repetition("running 0 tests\n", "a::b", true),
             Some(signature("-", "-"))
@@ -1637,8 +1831,23 @@ mod tests {
                 (Some("slow"), "ignored")
             ]
         );
-        assert_eq!(verdict.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            verdict.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Unrecorded))
+        );
         assert_eq!(verdict.quarantined, None);
+    }
+
+    /// Verifies: REQ-CI-603, REQ-CI-606. Technique: scenario -- a job's
+    /// log and its run on disk, its failed test's start kept: a program
+    /// that fails whatever it is asked, the judging's share spent, a
+    /// program gone. Oracle: 0259 section 9 -- run again under its start
+    /// it is broken; with no time left it is unrepeated and says so; a
+    /// repetition that cannot start is a failure, never a pass.
+    #[test]
+    fn a_job_s_failure_whose_start_is_kept_is_run_again() {
+        let root = tempfile::tempdir().expect("a directory");
+        let log_path = root.path().join("affected-legacy.log");
         // A program that fails whatever it is asked, its start kept: run
         // again four times, it failed five of five, broken.
         let fails = "/usr/bin/false";
@@ -1677,7 +1886,12 @@ mod tests {
         });
         assert_eq!(
             classes(&spent),
-            [(Some("closes".to_owned()), Some(Class::Unrepeated), 1, 1)]
+            [(
+                Some("closes".to_owned()),
+                Some(Class::Unrepeated(Unrepeatable::Spent)),
+                1,
+                1
+            )]
         );
         assert!(verdict.tests[0].repeated_for > 0.0);
         // A program that is gone, its start kept: each repetition that
@@ -1709,5 +1923,414 @@ mod tests {
                 REPETITIONS
             )]
         );
+    }
+
+    /// The kept log of archreview-r76 R76-7: atomos-bus's tests `ownership`,
+    /// `program` and `transcripts` and atomos-ci's `doctests` as the
+    /// `affected` job of uiunicode's stage 2 of 2026-12-27 01:24 ran them,
+    /// its paths moved below `/w`. One real failure, atomos-bus's, its
+    /// name padded as libtest-mimic pads it; and the doc tests' stand-ins,
+    /// failing in the runs atomos-ci's test started on purpose.
+    const KEPT: &str = include_str!("../../tests/fixtures/verdict/uiunicode-affected.log");
+
+    /// The program of the kept log's one real failure.
+    const BUS: &str = "/w/debug/build/atomos-bus/b108195be886f3c8/out/program-b108195be886f3c8";
+
+    /// The tests of each program's own run in the kept log, by its file's
+    /// name, as its result lines name them.
+    const KEPT_OWN: &[(&str, &[&str])] = &[
+        (
+            "ownership-6d0fb7c1abfc7dfb",
+            &[
+                "a_session_bus_permits_unlisted_names_and_keeps_listed_ones_to_their_users",
+                "the_system_bus_refuses_every_name_its_policy_does_not_give",
+            ],
+        ),
+        (
+            "program-b108195be886f3c8",
+            &[
+                "the_broker_s_filter_lets_fcntl_read_a_descriptor_s_own_flags_alone",
+                "the_launched_broker_runs_confined",
+                "a_sighup_and_a_reload_config_compile_the_policy_again",
+                "a_client_whose_process_ends_before_hello_is_refused_alone",
+                "the_launcher_s_end_ends_the_broker",
+                "landlock_refuses_a_file_under_the_broker_s_layer_and_without_it_the_file_opens",
+                "a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start",
+                "a_launcher_started_wrongly_ends_and_says_why",
+                "the_broker_drops_every_capability_it_was_started_with",
+                "the_broker_s_end_ends_the_launcher_and_is_said",
+                "a_connection_whose_process_is_gone_when_accepted_is_refused_and_said",
+                "a_policy_handed_again_is_what_the_next_request_meets",
+                "a_broker_whose_controller_or_socket_fails_ends_and_says_why",
+                "the_broker_s_list_is_the_trace_of_its_work",
+                "a_broker_not_told_its_bus_ends_and_says_why",
+                "every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte",
+                "a_connection_judged_unidentified_or_late_is_refused_and_said",
+            ],
+        ),
+        (
+            "transcripts-68b6de8f606e4e13",
+            &[
+                "the_files_kept_are_the_transcripts_named",
+                "every_client_s_transcript_is_written_back_byte_for_byte",
+            ],
+        ),
+        (
+            "doctests-ed4f2d8689ce9d68",
+            &["each_compile_fail_block_fails_the_job_once_its_type_is_send"],
+        ),
+    ];
+
+    /// The program whose test ran the stand-ins' doc tests.
+    const DOCTESTS: &str =
+        "/w/debug/build/atomos-ci/ed4f2d8689ce9d68/out/doctests-ed4f2d8689ce9d68";
+
+    /// The start of `program` of `package`'s target `target`, as the runner
+    /// records it.
+    fn recorded(program: &str, package: &str, target: &str) -> (String, Recorded) {
+        (
+            program.to_owned(),
+            Recorded {
+                program: program.to_owned(),
+                arguments: Vec::new(),
+                directory: "/w".to_owned(),
+                environment: BTreeMap::from([("CARGO_PKG_NAME".to_owned(), package.to_owned())]),
+                built: BTreeMap::new(),
+                target: Target::of(target),
+            },
+        )
+    }
+
+    /// Verifies: REQ-CI-606, REQ-CI-653, REQ-CI-603. Technique: scenario
+    /// over a kept log (archreview-r76 R76-7) -- a build directory's
+    /// program's failure, its name padded, beside a test's children's
+    /// failures -- judged with each program's listing as it lists its
+    /// tests, then with one that names nothing of the failure, as the
+    /// padded name once met it. Oracle: the log's frames as libtest writes
+    /// them -- one test of atomos-bus failed in its program's own run; the
+    /// stand-ins failed in runs a test of atomos-ci started -- and 0259
+    /// section 9: the one failure is judged, run again and broken, or named
+    /// unrepeated, never passed over.
+    #[test]
+    fn a_kept_log_s_one_failure_is_judged_and_its_children_s_are_not() {
+        let read = super::log::read(KEPT);
+        let failure = "a_connection_judged_unidentified_or_late_is_refused_and_said";
+        let starts = BTreeMap::from([
+            recorded(BUS, "atomos-bus", "test/program"),
+            recorded(DOCTESTS, "atomos-ci", "test/doctests"),
+        ]);
+        // Each program lists the tests its own run says it ran: its own
+        // tests, as the kept log's own lines name them.
+        let own = |start: &Recorded| {
+            KEPT_OWN
+                .iter()
+                .find(|(program, _)| start.program.ends_with(program))
+                .map(|(_, names)| names.iter().map(|name| (*name).to_owned()).collect())
+        };
+        let judged_listing = |listed: &dyn Fn(&Recorded) -> Option<BTreeSet<String>>| {
+            judge(
+                &Said::of(&read, &read),
+                &judging(Path::new("/nowhere"), "2026-12-27"),
+                &[],
+                &starts,
+                &Asking {
+                    repeated: &|_, _| failing(REPETITIONS - 1, "-: -"),
+                    listed,
+                    evidence: &|_, _, _| None,
+                },
+            )
+        };
+        let verdict = judged_listing(&own);
+        // Every test of the four programs' own runs, and none of the
+        // stand-ins'.
+        assert_eq!(
+            verdict
+                .tests
+                .iter()
+                .map(|test| (
+                    test.file.rsplit('/').next().unwrap_or_default(),
+                    test.test.as_deref().unwrap_or_default()
+                ))
+                .collect::<BTreeSet<_>>(),
+            KEPT_OWN
+                .iter()
+                .flat_map(|(program, names)| names.iter().map(move |name| (*program, *name)))
+                .collect::<BTreeSet<_>>()
+        );
+        assert_eq!(
+            verdict.failed(),
+            [super::program::Failed {
+                krate: Some("atomos-bus".to_owned()),
+                program: "program".to_owned(),
+                test: Some(failure.to_owned()),
+                unrepeated: None,
+            }]
+        );
+        let judged = verdict
+            .tests
+            .iter()
+            .find(|test| test.test.as_deref() == Some(failure))
+            .expect("the failure");
+        assert_eq!(
+            (
+                judged.class,
+                judged.runs,
+                judged.failures,
+                judged.file.as_str()
+            ),
+            (Some(Class::Broken), REPETITIONS, REPETITIONS, BUS)
+        );
+        // A listing that names nothing of it -- the padded name its log
+        // once gave it: it stands, named with why it was not run again.
+        let unlisted = judged_listing(&|start: &Recorded| {
+            own(start).map(|names| names.into_iter().filter(|name| name != failure).collect())
+        });
+        assert_eq!(
+            unlisted.failed(),
+            [super::program::Failed {
+                krate: Some("atomos-bus".to_owned()),
+                program: "program".to_owned(),
+                test: Some(failure.to_owned()),
+                unrepeated: Some(Unrepeatable::Unlisted),
+            }]
+        );
+    }
+
+    /// The name of the test `index` draws: the program's own `own_<n>` for
+    /// the first six, a child's own `child_<n>` beyond.
+    fn drawn(index: usize) -> String {
+        if index < 6 {
+            format!("own_{index}")
+        } else {
+            format!("child_{}", index - 6)
+        }
+    }
+
+    /// The lines of a run libtest writes of `tests`, each by the name it
+    /// draws and failed or not, `heading` writing a failure's heading.
+    fn run_of(tests: &[(String, bool)], heading: &dyn Fn(&str) -> String) -> Vec<String> {
+        let mut lines = vec![String::new(), format!("running {} tests", tests.len())];
+        for (name, failed) in tests {
+            lines.push(format!(
+                "test {name} ... {}",
+                if *failed { "FAILED" } else { "ok" }
+            ));
+        }
+        let failed: Vec<&String> = tests
+            .iter()
+            .filter(|(_, failed)| *failed)
+            .map(|(name, _)| name)
+            .collect();
+        if !failed.is_empty() {
+            lines.extend([String::new(), "failures:".to_owned(), String::new()]);
+            for name in &failed {
+                lines.extend([
+                    heading(name),
+                    format!("thread '{name}' (2) panicked at src/{name}.rs:1:1:"),
+                    "it failed".to_owned(),
+                    String::new(),
+                ]);
+            }
+            lines.push("failures:".to_owned());
+            lines.extend(failed.iter().map(|name| format!("    {name}")));
+            lines.push(String::new());
+        }
+        lines.push(format!(
+            "test result: {}. {} passed; {} failed",
+            if failed.is_empty() { "ok" } else { "FAILED" },
+            tests.len() - failed.len(),
+            failed.len()
+        ));
+        lines
+    }
+
+    /// How [`framed`] writes a program's log.
+    #[derive(Debug, Clone, Copy)]
+    struct Framing {
+        /// Its failures' headings as libtest-mimic writes them.
+        mimic: bool,
+        /// A child's run in its first failure's printed output.
+        nested: bool,
+        /// The last child's run cut short, its `test result:` never said,
+        /// and the first test of its own failing.
+        cut: bool,
+    }
+
+    /// A program's log as libtest writes it: its own run of `own` -- each
+    /// test failed or not, its name padded by so many spaces and written
+    /// with the mode of a `should_panic` test or not -- and the runs of
+    /// `children` its tests started, their lines and its own results
+    /// interleaved as `order` draws, written as `framing` says; and the
+    /// names its own run failed.
+    fn framed(
+        own: &[(bool, usize, bool)],
+        children: &[Vec<(usize, bool)>],
+        order: &[usize],
+        framing: Framing,
+    ) -> (String, BTreeSet<String>) {
+        let Framing { mimic, nested, cut } = framing;
+        let cut = cut && !children.is_empty();
+        let libtest = |name: &str| format!("---- {name} stdout ----");
+        let failed: Vec<String> = own
+            .iter()
+            .enumerate()
+            .filter(|(index, (failed, _, _))| *failed || (cut && *index == 0))
+            .map(|(index, _)| drawn(index))
+            .collect();
+        let mut sources: Vec<std::collections::VecDeque<String>> = vec![
+            own.iter()
+                .enumerate()
+                .map(|(index, (failed, pad, panics))| {
+                    // libtest pads the name, then says the mode after it.
+                    format!(
+                        "test {}{}{} ... {}",
+                        drawn(index),
+                        " ".repeat(*pad),
+                        if *panics { " - should panic" } else { "" },
+                        if *failed || (cut && index == 0) {
+                            "FAILED"
+                        } else {
+                            "ok"
+                        }
+                    )
+                })
+                .collect(),
+        ];
+        for child in children {
+            let tests: Vec<(String, bool)> = child
+                .iter()
+                .map(|(index, failed)| (drawn(*index), *failed))
+                .collect();
+            sources.push(run_of(&tests, &libtest).into());
+        }
+        if cut && let Some(last) = sources.last_mut() {
+            last.pop_back();
+        }
+        let mut lines = vec![
+            "     Running /w/deps/t-01".to_owned(),
+            String::new(),
+            format!("running {} tests", own.len()),
+        ];
+        // Each line from a source with lines left, as the next draw picks
+        // it; the draws spent, from the first such source.
+        let mut draws = order.iter();
+        loop {
+            let open: Vec<usize> = (0..sources.len())
+                .filter(|at| !sources[*at].is_empty())
+                .collect();
+            let Some(&first) = open.first() else {
+                break;
+            };
+            let at = draws.next().map_or(first, |draw| open[draw % open.len()]);
+            lines.extend(sources[at].pop_front());
+        }
+        if failed.is_empty() {
+            lines.push("test result: ok.".to_owned());
+        } else {
+            lines.extend([String::new(), "failures:".to_owned(), String::new()]);
+            for (index, name) in failed.iter().enumerate() {
+                lines.push(if mimic {
+                    format!("---- {name} ----")
+                } else {
+                    libtest(name)
+                });
+                if nested && index == 0 {
+                    lines.extend(run_of(&[(name.clone(), true)], &libtest));
+                }
+                lines.extend([
+                    format!("thread '{name}' (1) panicked at src/own.rs:1:1:"),
+                    "the program's own".to_owned(),
+                    String::new(),
+                ]);
+            }
+            lines.push("failures:".to_owned());
+            lines.extend(failed.iter().map(|name| format!("    {name}")));
+            lines.push(String::new());
+            lines.push("test result: FAILED.".to_owned());
+            lines.push(
+                "error: test failed: /w/deps/t-01 of atomos-a ended with status 101".to_owned(),
+            );
+        }
+        (lines.join("\n") + "\n", failed.into_iter().collect())
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-606, REQ-CI-653. Technique: property over
+        /// generated interleavings of libtest's frames -- a program's own
+        /// run, its names padded and with libtest's mode, the runs of its
+        /// tests' children said between its results and overlapping, their
+        /// tests named as its own are, a child's run in a failed test's
+        /// printed output, libtest's and libtest-mimic's headings, a
+        /// child's run cut short. Oracle: libtest's frame grammar as
+        /// verdict/log.rs states it -- the tests the verdict names failed
+        /// are exactly those the program's own run failed, none inside
+        /// another test's frame and none dropped; where a child's run was
+        /// left open, every one its run listed last, beside them only a
+        /// child's failure a run's end that could be the program's listed
+        /// (the coordinator's ruling: name both, never choose), and the
+        /// program's failure stands unnamed beside them.
+        #[test]
+        fn the_verdict_names_exactly_the_failures_of_the_program_s_own_run(
+            own in proptest::collection::vec(
+                (proptest::bool::ANY, 0..4usize, proptest::bool::ANY),
+                1..6,
+            ),
+            children in proptest::collection::vec(
+                proptest::collection::vec((0..9usize, proptest::bool::ANY), 1..4),
+                0..3,
+            ),
+            order in proptest::collection::vec(0..8usize, 0..40),
+            mimic in proptest::bool::ANY,
+            nested in proptest::bool::ANY,
+            cut in proptest::bool::ANY,
+        ) {
+            let (text, failed) =
+                framed(&own, &children, &order, Framing { mimic, nested, cut });
+            let cut = cut && !children.is_empty();
+            let read = super::log::read(&text);
+            let verdict = judge(
+                &Said::of(&read, &read),
+                &judging(Path::new("/nowhere"), "2026-12-27"),
+                &[],
+                &BTreeMap::new(),
+                &Asking {
+                    repeated: &|_, _| Vec::new(),
+                    listed: &|_| None,
+                    evidence: &|_, _, _| None,
+                },
+            );
+            let named: Vec<Option<String>> =
+                verdict.failed().into_iter().map(|failed| failed.test).collect();
+            let unnamed = named.iter().filter(|named| named.is_none()).count();
+            let names: BTreeSet<String> = named.iter().flatten().cloned().collect();
+            // Each failure named once.
+            proptest::prop_assert_eq!(names.len(), named.len() - unnamed, "{}", text);
+            if cut {
+                // A child's run left open: every failure of the program's
+                // own is named by the list its run ended with; a run's end
+                // of a child's that could as well be the program's last is
+                // read too, never one chosen, so a name beside them is a
+                // child's failure; and the program's failure stands unnamed
+                // beside them.
+                let children_failed: BTreeSet<String> = children
+                    .iter()
+                    .flatten()
+                    .filter(|(_, failed)| *failed)
+                    .map(|(index, _)| drawn(*index))
+                    .collect();
+                proptest::prop_assert!(failed.is_subset(&names), "{}", text);
+                proptest::prop_assert!(
+                    names.is_subset(&failed.union(&children_failed).cloned().collect()),
+                    "{}",
+                    text
+                );
+                proptest::prop_assert_eq!(unnamed, 1, "{}", text);
+            } else {
+                // None but the program's own, and none dropped.
+                proptest::prop_assert_eq!(names, failed, "{}", text);
+                proptest::prop_assert_eq!(unnamed, 0, "{}", text);
+            }
+        }
     }
 }
