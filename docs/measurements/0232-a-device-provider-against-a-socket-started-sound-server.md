@@ -22,6 +22,31 @@ handed that list without a connection, until every follower has stopped;
 only a start after that connects anew. That gap is open in M22.300, its
 proposed carrier 02-mediarecipes' move to PipeWire's own provider.
 
+**Amended 2026-12-27** (block sessionunits; D-20261223-0822): the
+person's manager holds no `pipewire-pulse.socket` any more; the PulseAudio
+server is `pipewire-pulse@<uid>.service`, a unit of the system's manager
+started with the person's first login. The answer's premise -- the socket
+listens before any app's provider starts -- is kept by order instead:
+the session's unit, whose compositor starts every app, wants the person's
+PulseAudio server and starts after the server's start. The server says
+no readiness (upstream's unit is `Type=simple`, and PipeWire 1.4.2 sent
+no `READY=1` as `Type=notify`), so the order is of its start alone. A
+provider started with no socket is still refused within 16 ms, so the one
+start rests on the margin between the socket's bind and the session's
+first clients, **measured on the booted desktop** (below, "The margin
+after the socket unit"): in four boots the socket is bound 142 to
+249 ms after the server is executed, the compositor is executed 21 to
+89 ms *before* that bind -- the order holds the compositor to the
+server's execution, not to its socket -- and the compositor's first
+client, a part of the shell, starts 604 to 682 ms after the bind, its
+first app 1034 to 1133 ms after it: some forty times the provider's
+16 ms, and between two and a half and four and a half times the
+server's own time to its socket. A margin on this hardware,
+not a guarantee: a machine on which the PulseAudio server takes longer
+to its socket than the compositor to its first client loses it, which
+only a readiness the server says (or a socket held before it, as the
+person's manager held one) would close.
+
 ---
 
 ## Input and hardware
@@ -215,3 +240,44 @@ MEASURE   34.441 ms B listed=false found=[] unavailable=Some(NoSoundServer)
   follows the end -- removing its devices on the connection's end and
   listing them again when the server is back -- is required of whatever
   replaces it; cases C to F are the test it has to pass.
+
+## The margin after the socket unit (2026-12-27)
+
+**Hardware:** the media stack's QEMU test machine (`its_hardware`: two
+processors, an Intel HD Audio card, a `bochs-drm` screen), booted on
+build VMs; systemd 257, PipeWire 1.4.2; the desktop image of the block
+sessionunits as staged on develop b39b29f31df6.
+
+**Command:**
+
+```
+~/tcc/atomos-coordination/vm-qemu.sh <worktree> -- -p atomos-cli --features qemu \
+    --test qemu -- --exact \
+    desktop_session::a_desktop_session_plays_and_records_sound_through_its_card --nocapture
+```
+
+Its step `her_pulse_server_listens_before_her_session_s_first_client`
+(`crates/atomos-cli/tests/acceptance/media.rs`), the first after her
+session is on the seat, reads as root: the PulseAudio server's
+`ExecMainStartTimestamp` on both clocks and the session's unit's (the
+compositor's), from the system's manager over the bus; the time the
+server's socket `/run/user/<uid>/pulse/native` was last modified, which
+`bind` sets as it makes the socket, put on the monotonic clock by the
+server's two stamps, which holds where the wall clock was not stepped
+between the server's start and the bind: the step reads PID 1's lines
+that the time was changed, and refuses a run with one between them; and each process of the person's with its start (the
+22nd field of its `stat`, in clock ticks since the boot, 1/100 s) and its
+control group. The compositor's clients are the shell's parts, units of
+the system's in her session slice, and her apps, in her own manager's
+`app.slice`. The step holds the bind before the first of them on every
+run of the test.
+
+| Run | Server's start to its socket | Socket to the compositor's start | Socket to the shell's first part | Socket to the first app |
+|---|---|---|---|---|
+| QEMU 12 | 248.7 ms | -89.0 ms | 682 ms | 1052 ms |
+| QEMU 13 | 244.2 ms | -36.3 ms | 652.8 ms | 1132.8 ms |
+| QEMU 14 | 141.6 ms | -21.1 ms | 603.8 ms | 1033.8 ms |
+| QEMU 15 | 217.5 ms | -26.4 ms | 663.9 ms | 1123.9 ms |
+
+A process's start is read to 10 ms, the socket's time to the coarse
+clock `tmpfs` stamps with, a few milliseconds.
