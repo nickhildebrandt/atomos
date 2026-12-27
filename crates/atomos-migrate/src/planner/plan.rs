@@ -69,6 +69,17 @@ pub enum Subject {
     Application(String),
 }
 
+impl Subject {
+    /// The unit, where the subject is one.
+    #[must_use]
+    pub fn unit(&self) -> Option<Unit> {
+        match self {
+            Self::Unit(unit) => Some(*unit),
+            Self::Fleet | Self::Group(_) | Self::Application(_) => None,
+        }
+    }
+}
+
 /// What an instance does.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Act {
@@ -229,6 +240,9 @@ pub struct Membership {
     pub members: Vec<Unit>,
     /// Its budget (§2.6), where the plan derives one.
     pub budget: Option<u32>,
+    /// Whether the administrators accepted its outage (Q-607): its budget
+    /// is then its whole membership.
+    pub accepted: bool,
 }
 
 /// The plan.
@@ -271,6 +285,16 @@ impl Plan {
         &self.groups
     }
 
+    /// The groups whose outage the administrators accepted.
+    #[must_use]
+    pub fn accepted(&self) -> BTreeSet<Group> {
+        self.groups
+            .iter()
+            .filter(|membership| membership.accepted)
+            .map(|membership| membership.group)
+            .collect()
+    }
+
     /// Whether it runs by itself or waits for the administrators.
     #[must_use]
     pub fn approval(&self) -> &Approval {
@@ -310,11 +334,19 @@ impl Plan {
     /// shorter\t<cohort>\t<version>...         the shorter path, where shown
     /// shorter-exclusive\t<cohort>\t<stop>\t<group>...  and its exclusive groups
     /// group\t<group>\t<budget>|-\t<unit>...    each group, its members
+    /// accepted\t<group>                       each group whose outage is accepted
     /// instances\t<n>
     /// <stage>\t<subject>\t<act>\t<impact>\t<reversibility>
     /// edges\t<m>
     /// <later>\t<earlier>\t<reason>
     /// ```
+    ///
+    /// A group's budget holds every pass of the plan but those of its
+    /// `exclusive` lines: a pass that stops the group whole is its own
+    /// outage, which the plan states and its signature covers, and the
+    /// group's budget does not hold that pass back; every other group of
+    /// its members' still does. An `accepted` group's budget is its whole
+    /// membership in every pass.
     #[must_use]
     pub fn canonical(&self) -> String {
         let mut lines = vec!["atomos-migration-plan".to_owned()];
@@ -355,6 +387,12 @@ impl Plan {
                 std::iter::once(budget).chain(membership.members.iter().map(ToString::to_string)),
             ));
         }
+        lines.extend(
+            self.groups
+                .iter()
+                .filter(|membership| membership.accepted)
+                .map(|membership| format!("accepted\t{}", membership.group)),
+        );
         lines.push(format!("instances\t{}", self.instances.len()));
         lines.extend(self.instances.iter().map(ToString::to_string));
         lines.push(format!("edges\t{}", self.edges.len()));
@@ -589,7 +627,13 @@ impl<'o> Layout<'o> {
 
     /// The group `group` of `members`, its budget `budget` where one is
     /// derived: what the plan moves, whether or not it lays any of it.
-    pub(crate) fn group(&mut self, group: Group, members: &[Unit], budget: Option<u32>) {
+    pub(crate) fn group(
+        &mut self,
+        group: Group,
+        members: &[Unit],
+        budget: Option<u32>,
+        accepted: bool,
+    ) {
         let mut members = members.to_vec();
         members.sort();
         members.dedup();
@@ -597,6 +641,7 @@ impl<'o> Layout<'o> {
             group,
             members,
             budget,
+            accepted,
         });
     }
 
@@ -681,7 +726,7 @@ impl<'o> Layout<'o> {
                 let (opening, closing) = self.group_pass(&GroupPass {
                     stage: stage.clone(),
                     group: group.group,
-                    kind: group.kind,
+                    kind: group.need.kind(),
                     primary: group.primary,
                     hops: &hops,
                     members: &group.members,

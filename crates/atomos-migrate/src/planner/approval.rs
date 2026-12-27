@@ -123,6 +123,13 @@ pub(crate) fn decide(observed: &Observed, target: &Target<'_>, instances: &[Inst
             });
         }
     }
+    // An outage the administrators accepted is theirs to sign (Q-480).
+    breaking.extend(
+        target
+            .accepted
+            .iter()
+            .map(|&group| Breaking::Outage(Subject::Group(group))),
+    );
     for instance in instances {
         if instance.impact == Some(ImpactClass::Outage) {
             breaking.insert(Breaking::Outage(instance.subject.clone()));
