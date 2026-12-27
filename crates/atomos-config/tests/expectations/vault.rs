@@ -67,21 +67,22 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         // The entry it refers to is in the vault the image carries, asked by
         // its name, which the file keeps in the clear -- and, the machine one
         // of a project, nothing else.
-        assert_eq!(vault[6].origin.field, "networks.pppoe.password");
+        assert_eq!(vault[6].origin.field(), "networks.pppoe.password");
         let Check::CommandSucceeds { argv } = &vault[6].check else {
             panic!("{:?}", vault[6].check);
         };
         assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
         for expectation in &vault[..5] {
             assert_eq!(
-                expectation.origin.field, "vault.unlock",
+                expectation.origin.field(),
+                "vault.unlock",
                 "{}",
                 expectation.id
             );
         }
         // NetworkManager took the keyring, which the keyring says once it did;
         // pointing at the secret it is there for.
-        assert_eq!(vault[5].origin.field, "networks.pppoe.password");
+        assert_eq!(vault[5].origin.field(), "networks.pppoe.password");
         assert_eq!(vault[5].level, Level::Three);
         let Check::CommandOutputContains { needle, .. } = &vault[5].check else {
             panic!("{:?}", vault[5].check);
@@ -182,7 +183,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
             .iter()
             .find(|expectation| expectation.id == "vault:sealed/tpm")
             .expect("claimed");
-        assert_eq!(sealed.origin.field, "vault.unlock");
+        assert_eq!(sealed.origin.field(), "vault.unlock");
         assert_eq!(sealed.level, Level::Three, "what the running machine keeps");
         let Check::CommandSucceeds { argv } = &sealed.check else {
             panic!("{:?}", sealed.check);
@@ -208,7 +209,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         .find(|expectation| expectation.id == "networks:secret_from_vault/wan")
         .expect("the PPPoE password's claim");
     assert_eq!(claim.level, Level::Three, "what the running keyring did");
-    assert_eq!(claim.origin.field, "networks.pppoe.password");
+    assert_eq!(claim.origin.field(), "networks.pppoe.password");
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("{:?}", claim.check);
     };
