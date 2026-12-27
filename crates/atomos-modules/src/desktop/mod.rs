@@ -191,9 +191,11 @@
 
 mod fonts;
 mod scans;
+mod search;
 
 use std::num::NonZeroU8;
 
+use atomos_composition::Need;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
@@ -210,23 +212,23 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Exception, GLIBC_TUNABLES, Kind, Limits, Network, Output, PersonBus,
-    PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY,
-    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen,
-    Session, Slice, User, WAYLAND_DISPLAY,
+    Capability, Device, GLIBC_TUNABLES, Kind, Network, Output, PersonBus, PersonsOwn,
+    ProgramManifest, RUNTIME_DIRECTORY, Recovery, Restart, Root, SCHEMA_DIRECTORY, SESSION_BUS,
+    SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SOFTWARE_RASTERISER, Screen, Session, Slice,
+    User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
-use crate::systemd::{
-    self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
-};
+use crate::systemd::{self, Framing, Listening, Service, Stage, Starts};
 use crate::systemfile::{self, SystemFile};
 use fonts::font_order;
 use scans::{scans_laid, scans_step};
+use search::search_laid;
 
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
+pub use search::{search_bus_file, search_entry, search_feed, search_unit};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("desktop");
@@ -444,13 +446,36 @@ pub const PACKAGES: &[&str] = &[
     "dbus-user-session",
 ];
 
-/// The packages the alarm service needs: the libraries it links -- GLib,
-/// GObject and GIO in one, `GStreamer` and its base libraries, whose two
-/// types its start registers (`atomos_gstreamer`) -- the plugins that play the bell's
-/// Ogg Vorbis to the session's sound (`oggdemux`, `vorbisdec`,
-/// `audioconvert` in the base set, `autoaudiosink`'s sinks in the good
-/// one), and the session's bus, which a person's service manager starts and
-/// the service owns its name on.
+/// What the alarm service uses: the libraries it links -- GLib, GObject
+/// and GIO, `GStreamer` and the two of its base libraries whose types its
+/// start registers (`atomos_gstreamer`) -- and the elements that play the bell's Ogg Vorbis
+/// to the session's sound (`oggdemux`, `vorbisdec`, `audioconvert`,
+/// `autoaudiosink`; verified only, as the media module ships every codec's
+/// plugins). What meets each is the composition's (`atomos_engine::needs`),
+/// never named here. GLib's and `GStreamer`'s go with the port of the alarm
+/// service off GLib (the owner, 2026-12-26: atomos's own UI library).
+#[must_use]
+pub fn alarms_needs() -> Vec<Need> {
+    let libraries = [
+        "libglib-2.0.so.0",
+        "libgobject-2.0.so.0",
+        "libgio-2.0.so.0",
+        "libgstreamer-1.0.so.0",
+        "libgstvideo-1.0.so.0",
+        "libgstpbutils-1.0.so.0",
+    ]
+    .map(Need::soname);
+    let elements = ["oggdemux", "vorbisdec", "audioconvert", "autoaudiosink"].map(Need::element);
+    libraries.into_iter().chain(elements).collect()
+}
+
+/// Debian's packages that meet [`alarms_needs`] in an image laid from
+/// Debian's packages -- GLib, GObject and GIO in one, `GStreamer` and its
+/// base libraries, the base and the good set of its plugins -- and the session's bus, which a
+/// person's service manager starts and the service owns its name on: the
+/// desktop's own, a root of its intent ([`PACKAGES`] names it too). The one
+/// place they are named for the alarm service; they go with the image laid
+/// from Debian's packages (decision 0300; roadmap M24.21, M24.29).
 pub const ALARMS_PACKAGES: [&str; 6] = [
     "libglib2.0-0t64",
     "libgstreamer1.0-0",
@@ -858,7 +883,8 @@ fn alarms_step(person: &str, declared: Location) -> Step {
                     "Install the Clocks' alarm service and the broker that wakes the machine \
                      for it",
                     crate::limits::INSTALLS,
-                ),
+                )
+                .using(alarms_needs()),
                 ALARMS_PACKAGES.iter().copied(),
             ),
             Step::writes,
@@ -1527,155 +1553,6 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
             alarms_entry()?,
             "the name and icon of the alarm service's notifications, and its live items in the \
              shell (desktop)",
-        ),
-    ] {
-        systemfile::install(
-            build.image,
-            &SystemFile {
-                path: path.to_owned(),
-                contents,
-                because: because.to_owned(),
-            },
-        )?;
-    }
-    Ok(())
-}
-
-/// The feed of a person's home's changes (decision 0205 point 6): an
-/// instance for each connection to its socket, which every person may
-/// connect to -- it judges the caller by `SO_PEERCRED` itself -- and none
-/// more than [`FEEDS_PER_PERSON`] times at once; an account of its own,
-/// [`SEARCH_FEED_NAME`], whose one capability is `CAP_SYS_ADMIN`, ambient,
-/// which alone may mark a whole file system, and which it gives up once the
-/// mark is made; no socket of its own at all, its connection handed to it;
-/// under the baseline, with the calls of fanotify and every home there to
-/// be opened, none written ([`Exception::ChangeFeed`]); and, as it opens
-/// them with `openat2(2)` (its row of the table of programs,
-/// [`ProgramManifest::opens_beneath`]), `RestrictSUIDSGID=` left out of its
-/// walls, harmless as it writes nowhere -- no directory of its own, no
-/// writable path -- which the unit writer holds. One thread.
-#[must_use]
-pub fn search_feed() -> Service {
-    let program = ProgramManifest {
-        capabilities: vec![Capability::Administer],
-        limits: Limits {
-            memory: Some(FEED_MEMORY.to_owned()),
-            tasks: Some(1),
-            ..Limits::default()
-        },
-        // An instance started again would hold the connection mid-feed,
-        // reading frames' asks as Varlink: ended, its peer sees the end at
-        // once and asks again with a connection of its own.
-        restart: Restart::Never,
-        // An account of its own rather than a user of the moment: systemd
-        // lays `RestrictSUIDSGID=` on every unit of a user of the moment
-        // (`DynamicUser=` implies it), which its walls leave out for the
-        // openat2(2) it opens the homes with.
-        user: User::Fixed(SEARCH_FEED_NAME.to_owned()),
-        ..ProgramManifest::new(
-            SEARCH_FEED_NAME,
-            "Feed a person's search service the changes of their home",
-        )
-        .program(&atomos_programs::SEARCH_FEED, &[])
-        .reaching(Network::None)
-        .excepted(Exception::ChangeFeed)
-    };
-    Service {
-        accepting: Some(Accepting {
-            at: Address::Shared {
-                path: SEARCH_FEED_SOCKET.to_owned(),
-                per_account: FEEDS_PER_PERSON,
-            },
-            connections: FEEDS,
-            // It speaks Varlink over the connection itself, and says its
-            // lines on its standard error.
-            answers: Answers::InTheJournal,
-            together: None,
-        }),
-        ..Service::declared(program)
-    }
-}
-
-/// The search service's unit, of the person's service manager: a D-Bus
-/// service of the session's infrastructure, started with the graphical
-/// session or by its name, as `atomos-search serve`, opening local sockets
-/// alone.
-#[must_use]
-pub fn search_unit() -> Unit {
-    Unit::Infrastructure {
-        name: SEARCH_UNIT_NAME.to_owned(),
-        description: "The person's search of their files' names".to_owned(),
-        bus_name: SEARCH_BUS_NAME.word().to_owned(),
-        program: &atomos_programs::SEARCH,
-        arguments: vec!["serve".to_owned()],
-        local_sockets_only: true,
-        unswapped: false,
-        because: vec![
-            "The session's infrastructure: the person's index of names, and the".to_owned(),
-            "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
-        ],
-    }
-}
-
-/// The session bus's file that starts the search service for its name: by
-/// systemd, never by the bus itself.
-#[must_use]
-pub fn search_bus_file() -> String {
-    format!(
-        "[D-BUS Service]\n\
-         Name={SEARCH_BUS_NAME}\n\
-         Exec=/bin/false\n\
-         SystemdService={SEARCH_UNIT_NAME}.service\n"
-    )
-}
-
-/// Files's application identifier, its icon's name: the search service's
-/// entry heads its results by Files's name and icon, as GNOME's does. Files
-/// has one in the table of programs, or the build fails here.
-const FILES_IDENTIFIER: &str = match atomos_programs::FILES.identifier {
-    Some(identifier) => identifier.word(),
-    None => panic!("Files has an application identifier in the table of programs"),
-};
-
-/// The search service's desktop entry: hidden from every list, there so
-/// that the shell knows it for the provider of the overview's file results
-/// it is (`Implements=`, decision 0262 point 1), headed as GNOME heads them,
-/// by Files' name and icon.
-#[must_use]
-pub fn search_entry() -> String {
-    let search = atomos_programs::SEARCH.path;
-    format!(
-        "[Desktop Entry]\n\
-         Type=Application\n\
-         Name=Files\n\
-         Icon={FILES_IDENTIFIER}\n\
-         Exec={search} serve\n\
-         NoDisplay=true\n\
-         Implements=org.gnome.Shell.SearchProvider2;\n"
-    )
-}
-
-/// The search's units and files laid into the image: the feed's, units of
-/// the system's, and the search service's, a unit of `person`'s service
-/// manager.
-fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SEARCH_FEED),
-    )?;
-    systemd::install(build.image, ID, &search_feed())?;
-    person::install(build.image, person, &search_unit())?;
-    for (path, contents, because) in [
-        (
-            SEARCH_BUS_FILE,
-            search_bus_file(),
-            "the search service started for its name on the session bus (desktop)",
-        ),
-        (
-            SEARCH_ENTRY,
-            search_entry(),
-            "the search service, the desktop shell's provider of the overview's file results \
-             (desktop)",
         ),
     ] {
         systemfile::install(

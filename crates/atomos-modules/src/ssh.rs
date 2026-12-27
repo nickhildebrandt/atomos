@@ -204,16 +204,19 @@ const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 /// each, which a TPM does in well under a second.
 const SEALING_LIMIT: &str = "1min";
 
-/// What the server step installs: the server, and where the machine's
-/// vault keeps no host key what systemd seals it to the TPM with.
-fn packages(config: &Config) -> Vec<&'static str> {
-    let sealed = config
-        .device_vault_pool()
-        .is_none()
-        .then_some(systemd::TPM_STACK);
-    std::iter::once(PACKAGE)
-        .chain(sealed.into_iter().flatten().copied())
-        .collect()
+/// The server step: it installs the server, and, where the machine's vault
+/// keeps no host key, reaches the TPM systemd seals it to
+/// ([`systemd::using_the_tpm`]).
+fn server_step(config: &Config) -> Step {
+    let step = apt::installing(
+        Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
+        [PACKAGE],
+    );
+    if config.device_vault_pool().is_none() {
+        systemd::using_the_tpm(step)
+    } else {
+        step
+    }
 }
 
 /// What a step says of where its host key comes from, by whether the
@@ -295,15 +298,9 @@ impl Legacy for Ssh {
         // else in does not install the server again (Q-106). A third where
         // the project has an SSH host authority: the trust in it.
         let mut steps = vec![
-            systemd::Failed::carried(
-                apt::installing(
-                    Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
-                    packages(config),
-                ),
-                config,
-            )
-            .with("host_key", host_key(config))
-            .declared("ssh.users", Some(at(&ssh.users))),
+            systemd::Failed::carried(server_step(config), config)
+                .with("host_key", host_key(config))
+                .declared("ssh.users", Some(at(&ssh.users))),
             Step::new(
                 ID,
                 format!("Allow SSH login: {}", allowed.join(", ")),
