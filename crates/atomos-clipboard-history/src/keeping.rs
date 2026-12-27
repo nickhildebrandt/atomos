@@ -466,6 +466,21 @@ mod tests {
         }
     }
 
+    /// Requirement: D-20261224-1413-13 -- what is read is what the copy
+    /// offered. Technique: equivalence classes, a type told of an offer
+    /// never announced. Oracle: ext-data-control-v1.xml (an offer's types
+    /// follow its `data_offer`): the type belongs to no offer.
+    #[test]
+    fn a_type_told_of_an_offer_never_announced_belongs_to_none() {
+        let mut keeping = Kept::default();
+        keeping.announced(3);
+        keeping.typed(&3, "image/png".to_owned());
+        keeping.typed(&9, "text/plain".to_owned());
+        assert_eq!(keeping.selected(Some(3)), [Action::Release(3)]);
+        assert_eq!(keeping.selected(Some(9)), [Action::Release(9)]);
+        assert_eq!(keeping.read_from(), None);
+    }
+
     #[test]
     fn a_new_selection_or_none_ends_the_reading_before_it() {
         let (mut keeping, _) = told(1, &["text/plain"]);
