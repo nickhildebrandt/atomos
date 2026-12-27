@@ -1,0 +1,41 @@
+# Pango's layout of the strings `csb`, in language `csb`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 9 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 30:9687 100:9132 103:7600 113:12901 162:8861 165:9312 206:10078 223:14719 244:7690 272:8561 273:7014 280:8561 287:7930 288:7930 299:7930 319:8516 324:3695 341:3695 345:7479 349:4175 357:4926 358:13307 360:8516 361:8516 370:8516 371:8516 374:8516 385:8516 406:8576 409:5662 417:6969 430:5422 438:8381 467:11760 483:6969 486:6969 1060:3845 1085:7509 1109:3304
+M 0 20:1109 3a:1060 43:30 4b:100 4c:103 4d:113 50:162 52:165 57:223 5f:1085 61:244 62:272 63:273 64:280 65:287 68:319 69:324 6a:341 6b:345 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 77:467 7a:483 d9:206 e9:288 eb:299 f2:385 f3:371 f4:374 142:357 144:361 17c:486
+S Launchpad Contributions:\n  Mark Kwidzińsczi
+L 0 24 0 0 171251 18023 14764
+R 0 24 0 0 0 ........................
+L 25 19 0 18023 120619 18023 32787
+R 25 19 0 0 0 ..................
+P 360 0:171251 25:120619
+P 960 0:171251 25:120619
+S Menedżera archiwów
+L 0 20 0 0 142006 18023 14764
+R 0 20 0 0 0 ..................
+S Pòłożenié
+L 0 13 0 0 65859 18023 14764
+R 0 13 0 0 0 .........
+S Rëmôj
+L 0 7 0 0 42760 18023 14764
+R 0 7 0 0 0 .....
+S W_szëtczé lopczi
+L 0 18 0 0 113680 18023 14764
+R 0 18 0 0 0 ................
+S _Lopczi:
+L 0 8 0 0 53724 18023 14764
+R 0 8 0 0 0 ........
+S _Wëbróné lopczi
+L 0 18 0 0 111592 18023 14764
+R 0 18 0 0 0 ...............
+S Ù_sôdzë
+L 0 10 0 0 56532 18023 14764
+R 0 10 0 0 0 .......
+S Ùsôdzanié ë zmianë archiwów
+L 0 33 0 0 199486 18023 14764
+R 0 33 0 0 0 ...........................

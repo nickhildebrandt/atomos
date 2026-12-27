@@ -1,0 +1,2024 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `id`:
+# 2019 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	"%s" Tidak Merespon
+360,960	"%s" berhasil dibuat
+360,780	"%s" dihapus
+360,890	"%s" dipindahkan ke tong sampah
+360,890	"%s" tak dibintangi
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360,1024	%a %e %b_%R
+360	%a %e %b_%R:%S
+360	%a %e %b_%l:%M %p
+360	%a %e %b_%l:%M:%S %p
+360	%a %k:%M
+360	%a %k:%M:%S
+360,800	%a %k∶%M
+360	%d
+360,980	%d %%
+360,800	%d %b %Y
+360,800	%d %b %k∶%M
+360,890	%d berkas dipindahkan ke tong sampah
+360,890	%d berkas tak dibintangi
+360,780	%d bulan yang lalu
+360,800	%d dpi
+360,800	%d dpi (default)
+360,800	%d dpi (draft)
+360,800	%d dpi (resolusi tinggi)
+360,780	%d hari yang lalu
+360,980	%d latar belakang dihapus
+360,780	%d minggu yang lalu
+360,780	%d tahun yang lalu
+360	%d-bit
+360	%e %B %Y
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360	%e %b,_%l:%M %p
+360	%e %b_%l:%M:%S %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Penyunting Teks
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (baru)
+360,1050	%s / %s
+360,870	%s hari
+360,870	%s jam
+360,870	%s jam di belakang
+360,870	%s jam ke depan
+360,870	%s menit
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Ditunda sampai %s
+360	%u dari %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 j
+360,870	1 m
+360,870	1 menit
+360,870	10 menit
+360,800	10d
+360,870	15 m
+360,870	15 menit
+360	16-bit
+360,870	2 m
+360,870	20 menit
+360,870	3 m
+360,870	30 m
+360,870	30 menit
+360	32-bit
+360,800	3d
+360,870	45 m
+360,800	4x6
+360,870	5 m
+360,870	5 menit
+360	64-bit
+360	8-bit
+360,720	<b>Gagal untuk memulai</b> — %s
+360,720	<b>Hanya Baca</b> — Perintah keluar
+360,720	<b>Hanya Baca</b> — Perintah keluar dengan kode %i
+360	=
+360,980	AM / _PM
+360,960	ARSIP
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	Abad
+360	Acre
+360	Ada dokumen yang belum disimpan
+360	Administrator
+360	Akar Kuadrat
+360	Akar Kuadrat (√)
+360	Akar Kuadrat [Ctrl+R]
+360	Akar ke-N
+360	Akar ke-nol dari sebuah angka tidak didefinisikan
+360,870	Akhir minggu
+360,800	Akhiri %s?
+360,800	Akhiri Pros_es
+360,800	Akhiri Proses %d yang Dipilih?
+360,1024	Aksesibilitas
+360,890	Aksi
+360	Aktifkan Cuplikan
+360,800	Aktifkan Penyegaran Halu_s
+360	Aktifkan penggunaan cuplikan yang terdaftar di GtkSourceView dari dalam penyunting.
+360,800	Aktifkan perekaman audio
+360	Aktivitas
+360,980	Akun Anda
+360,870	Ala_rm
+360,870	Alarm
+360,870	Alarm %s terlewatkan
+360,870	Alarm Baru
+360,870	Alarm disetel %s dari sekarang
+360,870	Alarm terlewatkan
+360,800	Ambil Gambar
+360,800	Ambil Gambar atau Mulai Merekam
+360,800	Ambil gambar dan video
+360,800	Ambil gambar dan video di komputer, tablet, atau ponsel Anda.
+360	Anda dapat memilih untuk menunggu sebentar untuk melanjutkan atau memaksa aplikasi keluar
+360,960	Anda harus menentukan nama arsip.
+360,720	Anda menempelkan perintah yang dijalankan sebagai administrator
+360,870	Anda telah memiliki suatu alarm untuk waktu ini
+360,890	Anda tidak berhak untuk mengubah nama "%s".
+360,890	Anda tidak dapat memindahkan folder ke dalam folder itu sendiri.
+360,960	Anda tidak dapat menambahkan arsip ke dalam dirinya sendiri.
+360,890	Anda tidak dapat menyalin folder ke dalam folder itu sendiri.
+360,960	Anda tidak memiliki hak akses untuk membuat arsip di dalam folder ini
+360,960	Anda tidak memiliki hak akses.
+360,890	Anda yakin untuk membuka semua berkas?
+360,1050	Andika Triwidada <andika@gmail.com>, 2013, 2014, 2016, 2024, 2026.\nKukuh Syafaat <kukuhsyafaat@gnome.org>, 2019-2023.
+360	Andika Triwidada <andika@gmail.com>, 2021, 2024-2026.\nRofiquzzaki <babisayabundar@gmail.com>, 2021.\nKukuh Syafaat <kukuhsyafaat@gnome.org>, 2021-2024.
+360,780	Andika Triwidada, 2014-2016, 2024.\nKukuh Syafaat, 2017, 2019, 2020.
+360,800	Angkatan
+360,800	Apabila TRUE, monitor-sistem akan beroperasi dalam "mode Solaris", dimana penggunaan CPU tugas yang dibagi dengan cacah total CPU. Selain itu, akan bekerja dalam "mode Irix".
+360,800	Apabila TRUE, monitor-sistem menampilkan diagram CPU sebagai diagram wilayah yang bertumpuk, bukan diagram garis.
+360,800	Apabila TRUE, monitor-sistem menampilkan grafik CPU, Memori, Jaringan dan Diska sebagai grafik yang dihaluskan, sebaliknya grafik garis.
+360,890	Apabila bernilai true, berkas pada jendela baru akan diurut terbalik. Yaitu, apabila diurutkan berdasar nama, ketimbang diurutkan dari "a" sampai "z", berkas-berkas itu diurutkan dari "z" ke "a"; apabila diurutkan berdasar ukuran berkas, bukan diurut dari naik tapi turun.
+360,800	Apakah akan memutar suara rana saat mengambil gambar
+360,800	Apakah akan menampilkan pedoman komposisi saat menggunakan kamera
+360,800	Apakah akan mengambil gambar atau video
+360,800	Apakah akan menyimpan gambar sebagai png atau jpeg
+360,800	Apakah akan merekam audio saat merekam video
+360	Apakah fonta monospace sistem baku harus digunakan.
+360	Apakah garis margin harus ditampilkan di sebelah kanan penyunting.
+360,800	Apakah informasi tentang semua sistem berkas harus ditampilkan
+360,1050	Apakah jendela dimaksimalkan atau tidak.
+360,870	Apakah jendela dimaksimalkan.
+360,890	Apakah jendela navigasi ditampilkan dalam ukuran maksimal secara bawaan.
+360,890	Apakah jendela navigasi mesti dimaksimalkan
+360,960	Apakah menampilkan bilah sisi.
+360,800	Apakah menampilkan informasi tentang semua sistem berkas (termasuk yang berjenis "autofs" dan "procfs"). Sangat berguna untuk melihat semua sistem berkas yang dikaitkan.
+360,960	Apakah mengurutkan arah naik atau turun.
+360	Apakah nomor baris harus ditampilkan di sebelah setiap baris.
+360	Apakah penyunting harus menyisipkan beberapa karakter spasi alih-alih tab.
+360	Apakah teks harus dilipat.
+360,870	Api Unggun
+360,720	Aplikasi
+360,870	Aplikasi jam yang sederhana dan elegan. Ini termasuk jam dunia, alarm, stopwatch, dan pewaktu.
+360,1050	Aplikasi kecil yang memungkinkan Anda memantau kondisi cuaca saat ini untuk kota Anda, atau dimanapun di dunia.
+360,960	Aras kompresi yang dipakai ketika menambahkan berkas ke suatu arsip. Nilai yang mungkin: sangat cepat, cepat, normal, maksimum.
+360	Argumen Kompleks
+360	Argumen tidak didefinisikan untuk nol
+360	Arief Mulya Utama, 2003.\nAndika Triwidada, 2012, 2013, 2021, 2023-2026.\nKukuh Syafaat, 2022-2024.
+360,960	Arsip
+360,960	Arsip Baru
+360,960	Arsip _Baru
+360,960	Arsip tak ditemukan
+360,960	Atas
+360	Atmosfer Standar
+360	Atmosfer Standar,Atmosfer standar,atmosfer standar,Atm,atm
+360	Atomik & Nuklir
+360,800	Atu_r Ulang Halaman
+360,870	Atur Pewaktu
+360,800	Atur Ulang Halaman
+360,870	Atur alarm untuk membangunkan Anda
+360,720	Atur bagaimana notifikasi ditampilkan/dibunyikan
+360,720	Atur direktori kerja
+360,720	Atur judul jendela awal
+360,870	Atur pewaktu untuk memasak masakan Anda dengan benar
+360,870	Atur ulang
+360,780	Audio;Aplikasi;Rekam;
+360	Autentikasi
+360,960	B_uat
+360,890,960,980	Ba_ntuan
+360,800	Baca Diska
+360	Backspace
+360,960	Bagaimana mengurutkan berkas
+360	Bagi (÷)
+360	Bagi [/]
+360,980	Balans
+360,800	Balikkan
+360,800	Balikkan halaman ganjil secara terbalik
+360,800	Balikkan halaman genap secara terbalik
+360,800	Bantuan
+360	Banyaknya spasi yang direpresentasikan oleh sebuah tab.
+360	Bar
+360	Bar Atas
+360	Bar,bar
+360,720	Bari_s Gulir Balik
+360	Baris
+360,800	Baris Perintah
+360	Baru saja
+360	Basis Bilangan
+360,960	Bata_l
+360,800,890,980,1024	Batal
+360,980	Batalkan pencarian
+360,980	Baterai
+360,800	Bebas
+360,800	Beberapa Hala_man Dari Flatbed
+360,720	Beberapa perintah masih berjalan, menutup jendela ini akan membunuh mereka dan dapat menyebabkan hasil yang tak terduga
+360,720	Beberapa perintah masih berjalan, menutup tab ini akan membunuh mereka dan dapat menyebabkan hasil yang tak terduga
+360,870	Beep-Beep
+360,870	Bel Gelas
+360,870	Bel Perlintasan
+360,870	Bel Sekolah
+360,720	Bel Terminal
+360	Belum ada nilai untuk disimpan
+360	Beralih Unit Konversi
+360	Beralih ke Biner
+360	Beralih ke Desimal
+360	Beralih ke Heksadesimal
+360	Beralih ke Oktal
+360,800	Beralih ke Proses
+360,800	Beralih ke Sistem Berkas
+360,800	Beralih ke Sumber Daya
+360,720	Beralih ke Tab 10
+360,720	Beralih ke Tab 1–9
+360	Berbagai jenis ruang untuk menggambar di penyunting.
+360,960	Berhasil mengekstrak arsip
+360,800	Berhen_ti
+360,800,870	Berhenti
+360,780,800	Berhenti Merekam
+360,800	Beri Peringatan Sebelum Menghentikan atau Mematikan _Paksa Proses
+360,800	Berjalan
+360,800	Berk_as Terbuka
+360,960	Berka_s yang dipilih
+360,890,960	Berkas
+360,890	Berkas Baru-baru Ini
+360	Berkas Koso_ng Baru
+360	Berkas Telah Berubah pada Disk
+360,800	Berkas Terbuka
+360,890	Berkas dengan "." di awal nama mereka tersembunyi
+360,960	Berkas dengan nama "%s" sudah ada.\n\n%s
+360,800	Berkas dengan nama "%s" sudah ada. Apakah Anda ingin menimpanya?
+360,960	Berkas dengan nama "%s" sudah ada. Timpa?
+360,960	Berkas lain dengan nama sama sudah ada di "%s".
+360,960	Berkas sudah ada di dalam "%s". Menimpanya akan mengganti semua isinya.
+360	Berkas telah diubah oleh program lain.
+360,890	Berkas tidak boleh bernama "." atau ".."
+360,890	Berkas yang Dibintangi
+360	Berkas: %s
+360,870	Berkicau
+360,870	Berkilau
+360,800	Bersih Kongsi
+360,800	Bersih Privat
+360	Bersihkan Entri
+360	Bersihkan Riwayat
+360	Bersihkan Tampilan
+360,870	Besok
+360	Biaya
+360	Bila difungsikan maka Penyunting Teks akan mencoba menemukan pengaturan berkas dari modeline, editorconfig, atau baku per bahasa.
+360	Bila difungsikan, baris saat ini akan disorot.
+360	Bila difungsikan, suatu peta ringkasan dari berkas akan ditampilkan di sisi penyunting.
+360,890	Bilah Lokasi Dengan Beranda
+360,890	Bilah Lokasi Dengan Lokasi Akar
+360	Bilangan Avogadro
+360	Bilangan Euler
+360	Biner
+360,980	Bisu
+360	Bit
+360	Bita
+360	Bitwise AND
+360	Bitwise AND hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise Eksklusif OR
+360	Bitwise NAND
+360	Bitwise NAND hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise NOR
+360	Bitwise NOR hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise NOT
+360	Bitwise NOT hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise OR
+360	Bitwise OR hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise XNOR hanya didefinisikan untuk bilangan bulat non-negatif
+360	Bitwise XOR hanya didefinisikan untuk bilangan bulat non-negatif
+360,980	Bluetooth
+360,980	Bluetooth Dimatikan
+360,980	Bluetooth Tidak Ditemukan
+360	British Thermal Unit
+360	Brs
+360	Brs %u, Kol %u
+360,980	Buang Latar
+360	Buang Perubahan ke "%s"?
+360,890	Buat Folder
+360,960	Buat _Folder
+360,960	Buat arsip baru
+360,800	Buat salinan digital dari foto dan dokumen Anda
+360,960	Buat ulang folder-folder yang tersimpan di dalam arsip
+360,980	Build Sistem Operasi
+360,890,960	Buka
+360	Buka Dokumen
+360	Buka Dokumen Baru
+360,890	Buka Folder Pribadi
+360	Buka Jendela Baru
+360,960	Buka Lokasi But_ir
+360,800,870	Buka Menu
+360,890	Buka Menu Konteks
+360,800	Buka Preferensi
+360,890	Buka Sem_ua
+360,890	Buka Tab
+360,800	Buka Tautan
+360,890	Buka Tong Sampah
+360,960	Buka arsip
+360,960	Buka arsip atau buat arsip baru.
+360,890	Buka di Jendela Baru
+360,720	Buka di Konsol
+360	Buka di Pengelola Berkas
+360,890	Buka di Tab Baru
+360,890	Buka di _Jendela Baru
+360,890	Buka di _Tab baru
+360,780	Buka menu
+360	Buka properti dokumen
+360	Buka sebagai _Administrator
+360,960	Buka, ubah, dan buat berkas arsip terkompresi
+360	Bulan
+360,780	Bulan lalu
+360	Bulan sebelumnya
+360	Bulan selanjutnya
+360	Bunga Berjangka
+360,980	Bunyikan
+360,870	Burung
+360,890	Butir tidak dapat diganti namanya.
+360,890	Butir tidak dapat dikeluarkan dari tempat sampah
+360,890	Butir-butir yang dihapus secara permanen tidak dapat dipulihkan
+360,800	CPU
+360,800	CPU%d
+360	Cable
+360	Cacah Periode
+360	Cacah _Desimal
+360,720,800,890,960,980	Cari
+360	Cari & Ganti
+360,780	Cari 10s Maju
+360,780	Cari 10s Mundur
+360,780	Cari Maju
+360,780	Cari Mundur
+360	Cari dalam dokumen
+360	Cari dan ganti dalam dokumen
+360,890	Cari di Folder Saat Ini
+360,720	Cari di Terminal
+360	Cari dokumen
+360,870,1050	Cari kota
+360,1050	Cari kota atau negara
+360,980	Cari pengaturan
+360	Cari pengkodean
+360,800	Cari proses dan pengguna
+360,980	Cari string
+360,720	Cari teks
+360	Cari/Ganti
+360	Ceiling
+360	Ceiling (⌈⌉)
+360	Ceiling [Ctrl+[]]
+360	Ceiling hanya didefinisikan untuk bilangan riil
+360	Celsius
+360	Cetak informasi versi dan keluar
+360,870	Cobalah pencarian lain
+360,720	Cocok Berikutnya
+360,720	Cocok Sebelumnya
+360	Cosinus
+360	Cosinus Hiperbola
+360,720	Ctrl-click untuk membuka:\n%s
+360	Ctrm
+360,1050	Cuaca
+360,1050	Cuaca;Prakiraan;Ramalan;
+360	Cup Metrik
+360,870	D_unia
+360,870	Daftar jam dunia untuk ditampilkan.
+360,720	Daftar proses
+360	Dasar
+360	Dash
+360,980	Daya
+360,980	Daya;Tidur;Suspensi;Hibernasi;Baterai;Kecerahan;Redup;Kosong;Monitor;DPMS;Menganggur;Energi;
+360	Ddb
+360	Dekade
+360	Depa
+360	Depresiasi Garis Lurus
+360	Depresiasi Penurunan Ganda
+360	Derajat
+360	Derajat (Desimal)
+360	Derajat (D°M′S″)
+360	Derajat (°)
+360	Derajat, Menit, Detik
+360,870	Dering Alarm
+360	Desimal
+360,800	Detail lengkap
+360,980	Detail perangkat keras dan versi perangkat lunak
+360,870	Detik
+360,890	Dibatalkan
+360,890	Dibintangi
+360,870	Digitone
+360,800	Dikirim
+360,980	Dimatikan
+360,800	Dimulai
+360,1050	Dimutakhirkan %d bulan yang lalu.
+360,1050	Dimutakhirkan %d hari yang lalu.
+360,1050	Dimutakhirkan %d jam yang lalu.
+360,1050	Dimutakhirkan %d menit yang lalu.
+360,1050	Dimutakhirkan %d minggu yang lalu.
+360,1050	Dimutakhirkan sekarang.
+360,800	Dipakai
+360	Diperlukan Autentikasi
+360,800	Direktori
+360	Direktori Simpan Terakhir
+360,800	Direktori tempat menyimpan berkas. Akan disimpan ke direktori dokumen jika belum diset.
+360	Direktori terakhir yang digunakan dalam dialog simpan atau simpan-sebagai.
+360,870	Dirgita, 2012, 2013.\nAndika Triwidada, 2012-2014, 2023-2026.\nBonaventura Aditya Perdana, 2012.\nKukuh Syafaat, 2017, 2019-2024.
+360,800	Disalin ke papan klip
+360,800	Diska
+360,800	Diterima
+360,870	Ditunda sampai %s
+360,890,960	Diubah
+360	Dokumen
+360	Dokumen Baru
+360	Dokumen Dipulihkan
+360,800	Dokumen Disimpan
+360,800	Dokumen Hasil Pindai
+360	Dokumen baru
+360	Dokumen yang Baru Digunakan
+360	Dokumen yang belum disimpan telah dipulihkan.
+360	Dokumen yang terbuka memuat perubahan yang belum disimpan. Perubahan yang tidak disimpan akan hilang selamanya.
+360	Draf
+360	Draf: %s
+360,870	Dua menit
+360,870	Durasi Dering
+360,870	Durasi Tunda
+360,800	Durasi hitungan mundur pengambilan foto, dalam hitungan detik
+360,720	Efek _Visual
+360	Eksponen [^ atau **]
+360	Eksponensial Basis-10
+360	Eksponensial Basis-2
+360	Eksponensial Natural
+360	Eksponensiasi Modular
+360,780	Ekspor
+360,780	Ekspor Rekaman
+360	Ekspresi Re_guler
+360	Ekspresi salah
+360,960	Ekstensi
+360,960	Ekstrak
+360,960	Ekstrak Berkas
+360,960	Ekstrak berkas dari arsip
+360,960	Ekstraksi tidak dilakukan
+360	Elektromagnetisme
+360	Elektron Volt
+360,870	Empat puluh lima menit
+360,720	Emulator Terminal
+360,720	Emulator terminal sederhana yang mudah digunakan untuk destop GNOME.
+360	Energi
+360	Entri Papan Tik
+360	Erg
+360,800	Eskpor
+360	Exabit
+360	Exabita
+360	Exbibit
+360	Exbibita
+360,800	FD
+360,780	FLAC
+360,960	FOLDER
+360,980	Fade
+360	Fahrenheit
+360	Faktor Persekutuan Terbesar
+360	Faktor persekutuan terbesar hanya didefinisikan untuk bilangan bulat
+360	Faktorial [!]
+360	Faktorial dari bilangan kompleks tidak didukung
+360	Faktorial hanya didefinisikan untuk bilangan riil
+360	Faktorial tidak terdefinisi untuk bilangan bulat negatif
+360	Faktorisasi
+360,800	Fitur grafik sumber daya menampilkan ikhtisar apa yang sedang terjadi pada komputer Anda, antaranya penggunaan jaringan, memori, serta prosesor.
+360	Floor
+360	Floor (⌊⌋)
+360	Floor [Alt+[]]
+360	Floor hanya didefinisikan untuk bilangan riil
+360,960	Fokuskan lokasi
+360,960	Folder
+360,960	Folder "%s" yang dituju tidak ada.\n\nBuat sekarang?
+360,890	Folder Baru
+360,890	Folder Kosong
+360,960	Folder bawaan yang digunakan untuk perintah "--add" dan "--extract"
+360,890	Folder dengan "." di awal nama mereka tersembunyi
+360,960	Folder dengan nama "%s" sudah ada.\n\n%s
+360,890	Folder tidak boleh bernama "." atau ".."
+360,890	Folder tujuan berada di dalam folder asal.
+360,960	Folders
+360,720	Fonta
+360	Fonta Ubahan
+360	Format Hasil
+360	Format angka
+360,780	Format audio yang didukung:
+360,800	Format berkas yang digunakan untuk menyimpan berkas gambar
+360	Format bilangan untuk ditampilkan
+360,800	Format gambar
+360,780	Format yang Disukai
+360,800	Foto dari {date}
+360	Frekuensi
+360	Fungsi "%s" belum didefinisikan
+360	Fungsi "%s" kurang argumen
+360	Fungsi "%s" menerima %d argumen
+360	Fungsi "%s" menerima 1 argumen
+360	Fungsi "%s" menerima 1 atau 2 argumen
+360	Fungsi "%s" menerima setidaknya 2 argumen
+360	Fungsi Tambahan
+360	Fungsi yang Ditetapkan
+360,870	Fungsikan Alarm
+360	Fv
+360	G_anti Semua
+360,720	G_ulir Balik Tak Terbatas
+360,800	Ga_mbar Grafik Sebagai Grafik Halus
+360	Gagal meluncurkan "%s"
+360,800	Gagal memindai
+360,800	Gagal menyimpan berkas
+360	Gagal menyimpan dokumen
+360,1024	Galat autentikasi
+360,890	Galat ketika memindahkan.
+360,800	Galat saat berhubungan dengan pemindai
+360,890	Galat saat membuat direktori "%s".
+360,890	Galat sewaktu membuat direktori di %s.
+360,890	Galat sewaktu memindahkan berkas ke %s.
+360,890	Galat sewaktu memindahkan berkas ke tempat sampah.
+360,890	Galat sewaktu menghapus.
+360,890	Galat sewaktu menyalin berkas ke %s.
+360,890	Galat sewaktu menyalin.
+360	Galat: cacah perioda mesti positif
+360,800	Galeri
+360	Galon Amerika
+360	Galon Inggris
+360	Gambar Spasi
+360,800	Gambar _Diagram CPU Sebagai Diagram Wilayah Bertumpuk
+360,890	Gambar yang ukurannya lebih besar dari ini (dalam megabyte) tidak akan dibuat miniaturnya. Tujuannya adalah untuk menghindari membuat miniatur gambar yang terlalu besar yang mungkin memakan waktu lama untuk dimuat atau menggunakan banyak memori.
+360	Gambaran
+360	Ganti
+360,800	Ganti Kamera
+360,960	Ganti Semu_a
+360,780	Ganti nama
+360,980	Gaya
+360	Gaya Indentasi
+360	Gibibit
+360	Gibibita
+360	Gigabit
+360	Gigabita
+360	Gigahertz
+360,870	Gitar
+360	Gpm
+360	Gradian
+360	Gram
+360	Gravitasi
+360,800	Grup Kontrol
+360	Grup [)]
+360,870	Gugatan Kelompok
+360,720	Gunakan _Sistem Bawaan
+360,960	Gunakanlah nama yang lain.
+360,870	H_apus Baru
+360	Halaman %N dari %Q
+360	Hanya Cocok Seluruh _Kata
+360,780,870,960	Hapus
+360,890	Hapus "%s" Secara Permanen?
+360,800	Hapus Halaman
+360,800	Hapus Halaman yang Dipilih
+360,890	Hapus Permanen %'d Butir yang Dipilih?
+360,780	Hapus Rekaman
+360	Hapus Riwayat Berkas?
+360	Hapus [Escape]
+360	Hapus baris ini
+360	Hapus dari kursor ke akhir kata
+360	Hapus dari kursor ke akhir paragraf
+360	Hapus dari kursor ke awal kata
+360	Hapus dari kursor ke awal paragraf
+360	Hari
+360,800	Hari ini %k∶%M
+360,870	Hari kerja
+360,960	Hasil Pemeriksaan
+360,870	Hasil pencarian akan muncul di sini
+360	Hasilnya terlalu panjang untuk ditampilkan dalam format tetap. Coba format hasil lainnya
+360	Heksadesimal
+360	Hektar
+360	Hektopascal
+360	Hektopascal,hektopascal,hPa
+360,870	Hening
+360,800	Hentikan
+360,800	Hentikan Pemindaian yang Sedang Berlangsung
+360,800	Hentikan Sementara %s?
+360,800	Hentikan Sementara Proses %d yang Dipilih?
+360	Hertz
+360	Hitung Hasil
+360,800	Hitung mundur
+360,800	Hitung mundur pewaktu
+360,870	Hitung mundur pewaktu selesai
+360,800	Hubungkan perangkat kamera
+360,800	ID
+360,800	ID Proses
+360,800	ID Terakhir Kamera yang Dipakai
+360	Identitas
+360	Impedansi Ruang Hampa
+360	Inci
+360	Inci Air Raksa
+360	Inci Air Raksa,inci air raksa,inHg
+360	Indentasi
+360	Indentasi Otom_atis
+360	Indentasi Otomatis
+360	Indentasi baris baru menyalin dari indentasi baris sebelumnya secara otomatis.
+360,980	Informasi Perangkat Lunak
+360,890	Ini akan membuka %d jendela yang terpisah.
+360,890	Ini akan membuka %d tab dan jendela terpisah.
+360,890	Ini akan membuka %d tab yang terpisah.
+360,800	Inode
+360,800	Interval untuk memindai beberapa halaman
+360	Invers tangen tidak didefinisikan untuk nilai i dan -i
+360	Inverse (⁻¹)
+360	Inverse [Ctrl+I]
+360	Inverse cosinus hiperbola tidak didefinisikan untuk nilai kurang dari satu
+360	Inverse cosinus tidak didefinisikan untuk nilai di luar [-1, 1]
+360	Inverse sinus tidak didefinisikan untuk nilai di luar [-1, 1]
+360	Inverse tangen hiperbola tidak didefinisikan untuk nilai di luar [-1, 1]
+360,800	Isi
+360	Istilah Keuangan
+360,800	Izinkan penggunaan kamera di Pengaturan
+360,870	J
+360,800	JPEG (terkompresi)
+360,720	JUDUL
+360,890	Jadi Lagi
+360,890	Jadi Lagi Membuat Folde_r
+360	Jadi Lagi jalankan perintah sebelumnya
+360,890	Jadi _Lagi
+360,720	Jalankan argumen untuk opsi ini di dalam terminal
+360	Jalankan instance baru Penyunting Teks (menyiratkan --ignore-session)
+360,870	Jam
+360,870	Jam Dunia
+360,870	Jam dunia yang telah disetel
+360,870	Jam untuk waktu dunia, alarm, stopwatch dan pewaktu
+360,980	Jam;Zona Waktu;Lokasi;
+360	Jangan Ganggu
+360	Jangan pulihkan sesi saat awal mula
+360,960	Jangan timpa berkas yang lebih baru
+360,800,980	Jaringan
+360,980	Jaringan;IP;LAN;Proksi;WAN;Broadband;Modem;Bluetooth;vpn;DNS;
+360,980	Jaringan;Nirkabel;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;
+360,800	Je_da dalam Detik
+360,720	Je_ndela Baru
+360,780,870	Jeda
+360,780	Jeda Merekam
+360,800	Jeda Pem_utakhiran dalam Detik
+360,870	Jeda Semua
+360,800	Jeda pembaharuan untuk daftar perangkat dalam milidetik
+360,800	Jeda pembaharuan untuk grafik dalam milidetik
+360,800	Jeda pembaharuan untuk proses yang ditampilkan dalam milidetik
+360,720	Jendela
+360,890	Jendela & Tab
+360,720,890	Jendela Baru
+360,1024	Jendela Log Masuk
+360	Jendela baru
+360,870,1050	Jendela dimaksimalkan
+360,800,960	Jenis
+360,960	Jenis arsip ini tidak dapat diubah
+360,960	Jenis arsip tidak didukung.
+360,960	Jenis pengurutan
+360,960	Jenis tampilan
+360	Jenis usulan penyelesaian yang akan ditampilkan dalam daftar pelengkapan otomatis.
+360,800	Jika Anda tidak menyimpan, perubahan akan hilang secara permanen.
+360	Joule
+360	Joule,J,joule
+360,870	Jumat
+360	Jumlah
+360,960	Jumlah Berkas
+360	Jumlah Kuadrat
+360	Jumlah digit yang ditampilkan setelah titik numerik
+360	Jumlah spasi untuk indentasi atau -1 untuk menggunakan lebar-tab.
+360,800	Jumlah waktu titik data dalam grafik sumber daya
+360	Jungkitkan kenampakan karet penyisipan
+360	Jungkitkan pelipatan teks
+360	Jungkitkan penimpaan
+360,870	K
+360	KJ,kilojoule
+360,980	Kabel
+360,980	Kabel tercabut
+360	Kaki
+360	Kaki Persegi
+360	Kaki per Detik
+360	Kaki-Pon
+360	Kali (*)
+360	Kali [*]
+360	Kalkulator
+360	Kalkulator adalah suatu aplikasi yang memecahkan persamaan matematis. Walaupun awalnya nampak seperti kalkulator sederhana dengan hanya operasi aritmetik dasar, Anda dapat berpindah ke mode Tingkat Lanjut, Keuangan, atau Pemrograman untuk menemukan set kapabilitas yang mengejutkan.
+360	Kalkulator tingkat lanjut mendukung banyak operasi, termasuk: logaritma, faktorial, fungsi trigonometrik dan hiperbolik, pembagian modulus, bilangan kompleks, penjangkitan bilangan acak, dan faktorisasi bilangan prima.
+360	Kalori
+360,870	Kamar Tidur
+360,800	Kamera
+360,870	Kamis
+360,780	Kanal Audio
+360,800	Kanal Tunggu
+360,780	Kanal yang tersedia
+360	Karakter
+360	Karakter Tidak Valid Terdeteksi
+360	Karakter, Tanpa Spasi
+360,980	Kartu;Mikrofon;Volume;Fade;Balans;Bluetooth;Headset;Audio;Keluaran;Masukan;
+360	Kata
+360	Kata Kunci Bawaan
+360,1024	Kata Sandi
+360,890	Ke Folder Beranda
+360,890	Ke Tab Sebelumnya
+360,890	Ke Tab Selanjutnya
+360,870	Keadaan panel
+360	Kecepatan
+360	Kecepatan Cahaya
+360	Kecerahan
+360,800	Kelakuan
+360	Kelebihan data. Cobalah ukuran huruf yang lebih besar
+360	Kelipatan Persekutuan Terkecil
+360	Kelipatan persekutuan terkecil hanya didefinisikan untuk bilangan bulat
+360	Kelompokkan Di_git
+360	Kelompokkan angka
+360,720,780,800,870,890,960,980,1050	Keluar
+360	Keluar Aplikasi
+360	Keluar dari Layar Penuh
+360,720	Keluar dari Layar _Penuh
+360,980	Keluaran
+360	Keluaran Suara
+360	Keluar…
+360	Kelvin
+360,780,870	Kemarin
+360,800	Kemarin %k∶%M
+360,890,960	Kembali
+360,980	Kembali ke panel sebelumnya
+360	Kembali ke sesi sebelumnya saat Penyunting Teks dimulai
+360,980	Kendalikan bagaimana Anda menyambung ke Internet
+360,980	Kendalikan bagaimana Anda menyambung ke jaringan Wi-Fi
+360	Kesalahan overflow
+360	Kesalahan underflow
+360,800	Ketergantungan
+360	Ketik untuk mencari
+360,890	Ketika folder dikunjungi, penampil ini digunakan. Nilai yang mungkin adalah "list-view", dan "icon-view".
+360	Keuangan
+360	Kibibit
+360	Kibibita
+360,800	Kill gagal padan %i: %s
+360	Kilobit
+360	Kilobita
+360	Kilogram
+360	Kilohertz
+360	Kilojoule
+360	Kilokalori
+360	Kilometer
+360	Kilometer Persegi
+360	Kilometer per Jam
+360	Kilopascal
+360	Kilopascal,kilopascal,kPa
+360	Kilowatt-Jam
+360,980	Kin_erja
+360,800	Kirim Sinyal Jeda
+360,800	Kirim Sinyal Kill
+360,800	Kirim Sinyal Lanjutkan
+360,800	Kirim Sinyal untuk Menghentikan Proses
+360	Knot
+360,800	Kode Terdeteksi
+360	Kode Titik Unicode
+360	Kol
+360,800	Kolom Informasi
+360,800	Kolom pengurutan tilikan disk
+360	Kombinasi
+360	Kombinasi hanya didefinisikan untuk bilangan bulat tak negatif
+360	Kombinasi tidak terdefinisi jika n kurang dari r
+360,800	Kombinasikan sisi-sisi
+360,800	Kombinasikan sisi-sisi (balik)
+360	Kompleks
+360	Komplemen Dua
+360	Komplemen dua hanya didefinisikan untuk bilangan bulat bukan negatif
+360	Komponen Fraksional
+360	Komponen Imajiner
+360	Komponen Integer
+360	Komponen Real
+360,800	Kompresi
+360,980	Kon_figurasi
+360,980	Koneksi gagal
+360,800	Koneksi jaringan IPv4
+360,800	Koneksi jaringan IPv6
+360	Konjugasi Kompleks
+360,720	Konsol
+360	Konstanta
+360	Konstanta Boltzmann
+360	Konstanta Gas Molar
+360	Konstanta Gravitasi
+360	Konstanta Planck
+360	Konstanta Stefan-Boltzmann
+360	Konstanta Struktur Halus
+360,800	Konteks Keamanan
+360,1024	Kontras Tinggi
+360	Konversi
+360	Konversi ke
+360	Konversi tak dikenal
+360	Kosinus Hiperbola Inverse
+360	Kosinus Inverse
+360,890	Kosongkan Tong Sampah?
+360,890	Kosongkan _Tempat Sampah
+360,1050	Kota yang ditata untuk ditampilkan cuacanya
+360,800	Kotor Kongsi
+360,800	Kotor Privat
+360,960	Kriteria apa yang mesti dipakai untuk mengatur berkas. Nilai yang mungkin: nama, ukuran, jenis, waktu, path.
+360	Kuadrat (²)
+360	Kuadrat [Ctrl+2]
+360,800	Kualitas
+360,800	Kukuh Syafaat <kukuhsyafaat@gnome.org>, 2017-2023.\nAndika Triwidada <atriwidada@gnome.org>, 2017, 2020, 2024-2026.\nSucipto <sucipto@pm.me>, 2020.\nHerpiko Dwi Aguno <herpiko@gmail.com>, 2026\n\nLaunchpad Contributions:\n  Abdul Munif Hanafi https://launchpad.net/~nafica-coroz\n  Andika Triwidada https://launchpad.net/~andika\n  Arief Setiadi Wibowo https://launchpad.net/~q-thrynx\n  Budi Prasetyo https://launchpad.net/~bprast1\n  La Ode Adam Saputra https://launchpad.net/~laode-saputra\n  Launchpad Translations Administrators https://launchpad.net/~rosetta\n  Putu Wiramaswara Widya https://launchpad.net/~wiramaswara\n  Rahman Yusri Aftian https://launchpad.net/~aftian\n  Trisno Pamuji https://launchpad.net/~tri.snowman\n  Viktor Aditya https://launchpad.net/~victoraditya91\n  Waluyo Adi Siswanto https://launchpad.net/~was-wlk\n  idham khaidir https://launchpad.net/~kenzoabeta\n  jemmy surya https://launchpad.net/~jemmy
+360,720	Kukuh Syafaat, 2020-2024.\nAndika Triwidada, 2024, 2025.\nHerpiko Dwi Aguno, 2026.
+360,800	Kurang Izin Kamera
+360	Kurang [-]
+360,720	Kurang argumen untuk --command
+360	Kurang digit setelah koma desimal
+360	Kurang digit setelah tanda minus
+360	Kurang simbol detik (″)
+360	Kurang simbol menit (')
+360,870	La_njutkan
+360,870	Lakukan Pencarian
+360	Lakukan perhitungan aritmetik, ilmiah, atau keuangan
+360,870	Langkah Hati-hati
+360,800	Lanjut_kan
+360,780	Lanjutkan Merekam
+360,980	Latar Belakang
+360,980	Latar Belakang; Layar;Destop; Gaya; Terang;Gelap; Penampilan;
+360,980	Latar belakang dihapus
+360,980	Layar
+360,720	Layar Penuh
+360,720	Layar _Penuh
+360,800	Le_gal
+360	Lebar Indentasi
+360	Lebar Tab
+360,960	Lebar bawaan dari kolom nama dalam daftar berkas.
+360,1050	Lebar jendela utama.
+360,800	Lebar kertas dalam persepuluhan milimeter
+360,800	Lebar kertas dalam persepuluhan mm (atau 0 untuk deteksi kertas otomatis).
+360,960	Lebar kolom nama
+360,800	Letak MV
+360,960	Lihat isi arsip sebagai daftar berkas
+360,960	Lihat konten arsip sebagai struktur folder
+360,960	Lihat properti arsip
+360,870	Lima belas menit
+360,870	Lima menit
+360	Lipat Baris
+360	Liter
+360,980	Log Masuk;Nama;Sidik Jari;Avatar;Logo;Muka;Kata Sandi;Orangtua;Restriksi;Penggunaan;Anak;
+360	Logaritma
+360	Logaritma Biner
+360	Logaritma Natural
+360	Logaritma Umum
+360	Logaritma dengan basis 0 atau 1 tidak terdefinisi
+360	Logaritma nol tidak didefinisikan
+360,960,980	Lokasi
+360,890	Lokasi "%s" tidak didukung.
+360,890	Lokasi ini sepertinya bukanlah folder.
+360	Luas
+360,870	M
+360	MJ,megajoule
+360,780	MP3
+360,800	MV Akhir
+360,800	MV Awal
+360,980	M_emudar
+360,1024	Maaf, tidak berhasil. Silakan coba lagi.
+360,890	Maaf, tidak dapat mengubah nama "%s" menjadi "%s": %s
+360	Mac OS Klasik (CR)
+360,870	Mainan
+360,720	Mainkan _Suara
+360,890,960	Maju
+360,1050	Malam
+360,960	Manajer Arsip
+360	Margin Keuntungan Bruto
+360	Marjin
+360	Masa
+360	Masa Hidup
+360	Masa Pembayaran
+360	Massa
+360	Massa Elektron
+360	Massa Proton
+360,980	Masukan
+360	Masukan Suara
+360	Masukan standar diminta beberapa kali. Mengabaikan permintaan.
+360	Masukkan Angka Subskrip
+360	Masukkan Angka Superskrip
+360	Masukkan Angka dalam Format Ilmiah
+360,890	Masukkan Lokasi
+360	Masukkan Tanda Minus Superskrip
+360,870	Matahari terbenam
+360,870	Matahari terbit
+360	Matematika
+360,1024	Matikan
+360	Matikan…
+360	Mebibit
+360	Mebibita
+360	Median
+360	Megabit
+360	Megabita
+360	Megahertz
+360	Megajoule
+360,870	Melacak waktu
+360,870	Melamun
+360	Melihat dan menyunting berkas teks
+360,800	Melihat proses yang sedang berjalan serta memantau keadaan sistem
+360,800	Memaksa menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem
+360,870	Memantul
+360,800	Membaca
+360,890	Membalik urutan pada jendela baru
+360,890	Membuang "%s"
+360,890	Membuang %'d berkas
+360,960	Membuat "%s"
+360,960	Membuat dan memodifikasi arsip
+360	Membuat dokumen baru (Ctrl+N), atau membuka dokumen yang sudah ada (Ctrl+O)
+360,960	Membuat folder yang dituju tanpa konfirmasi
+360	Membuka berkas yang disediakan di jendela baru
+360,870	Memesona
+360,780	Memetakan tipe media ke nama pratata enkoder audio.
+360,780	Memetakan tipe media ke nama pratata enkoder audio. Bila tidak ada pemetaan yang ditata, pengaturan enkoder baku akan dipakai.
+360,890	Memindah %'d berkas ke “%s”
+360,890	Memindahkan “%s” ke “%s”
+360,800	Memindai
+360,800	Memori
+360,800	Memori Bersama
+360,800	Memori Bertetap
+360,800	Memori Dapat Ditulis
+360,800	Memori Virtual
+360,800	Memori dan Swap
+360,720	Memperbesar Teks
+360,720	Memperkecil Teks
+360,960	Memperoleh daftar berkas
+360,960	Memuat "%s"
+360,890	Memuat…
+360,960	Menambahkan berkas dengan menanyakan nama arsip, kemudian keluar dari program
+360,960	Menambahkan berkas ke dalam arsip, kemudian keluar dari program
+360,960	Menambahkan berkas pada "%s"
+360,800	Menampilkan dan mengelola sumber daya sistem
+360,720,780,800,870,1050	Menampilkan informasi versi dan keluar
+360,800	Menampilkan trafik jaringan dalam bit
+360,960	Menampilkan versi
+360,890	Menampilkan versi program.
+360,800	Mencari Pemindai…
+360,890	Mencari…
+360	Menentukan nol setelah koma untuk ditampilkan atau tidak pada nilai hasil perhitungan.
+360,800	Menentukan proses mana yang ditampilkan.
+360,800	Mengakhiri proses dapat menyebabkan kehilangan data, crash, dan kegagalan sistem
+360,890	Mengakses dan mengelola berkas
+360,800	Mengaktifkan/menonaktifkan penyegaran mulus
+360,720	Mengatur Ulang Ukuran
+360,960	Mengekstrak arsip dengan menanyakan folder yang dituju, kemudian keluar dari program
+360,960	Mengekstrak arsip pada folder tertentu, kemudian keluar dari program
+360,960	Mengekstrak berkas dari "%s"
+360,960	Mengekstrak isi arsip pada folder arsip tersebut, kemudian keluar dari program
+360,960	Menggunakan sistem notifikasi untuk pemberitahuan selesainya operasi
+360,890	Menghapus "%s"
+360,890	Menghapus %'d berkas
+360,960	Menghapus berkas atau folder dari arsip
+360,960	Menghapus berkas dari "%s"
+360,800	Menghentikan proses dapat mengakibatkan kehilangan data, crash, dan kegagalan sistem
+360	Menghitung banyaknya pembayaran periodik dari suatu pinjaman, di mana pembayaran dilakukan di akhir setiap periode pembayaran.
+360	Menghitung cacah perioda kompon yang diperlukan untuk meningkatkan investasi dari nilai kini ke nilai masa depan, dengan bunga tetap per perioda kompon.
+360	Menghitung cacah perioda pembayaran yang diperlukan selama term dari suatu anuitas biasa, untuk mengakumulasi suatu nilai di masa mendatang, pada suatu tingkat bunga periodik.
+360	Menghitung depresiasi garis lurus dari suatu aset untuk satu periode. Metode penyusutan garis lurus membagi biaya penyusutan sama besar sepanjang masa hidup dari suatu aset. Masa hidup adalah banyaknya periode, biasanya dalam tahun, di mana aset disusutkan.
+360	Menghitung harga jual ulang suatu produk, berdasarkan pada biaya produk dan marjin keuntungan kotor yang diinginkan.
+360	Menghitung jatah depresiasi atas suatu aset bagi perioda waktu yang dinyatakan, memakai metoda keseimbangan menurun ganda.
+360	Menghitung jatah depresiasi dari suatu aset untuk periode waktu yang dinyatakan, memakai metode Sum-of-the-Years-Digit. Metode penyusutan ini mempercepat laju penyusutan, sehingga lebih banyak pengeluaran penyusutan yang terjadi di periode-periode awal daripada di akhir. Masa hidup adalah banyaknya periode, biasanya dalam tahun, sepanjang masa itu aset disusutkan.
+360	Menghitung nilai kini dari suatu investasi berdasar pada sejumlah pembayaran yang sama yang diberi potongan pada suatu suku bunga periodik atas sejumlah periode pembayaran dalam jangka waktu.
+360	Menghitung nilai masa depan dari suatu investasi yang didasarkan atas sejumlah pembayaran yang sama besar dengan bunga periodik selama cacah perioda pembayaran dalam masanya.
+360	Menghitung suku bunga periodik yang diperlukan untuk meningkatkan suatu investasi ke suatu nilai di masa depan, sepanjang sejumlah periode kompon.
+360	Mengindikasikan apakah angka dikelompokkan dalam bilangan besar.
+360,980	Mengisi
+360,980	Mengosongkan
+360,890	Mengosongkan Tempat Sampah
+360,980	Mengubah aras suara, masukan, keluaran, dan suara peringatan
+360,960	Mengubah nama berkas dalam "%s"
+360,960	Menguji "%s"
+360,870	Menit
+360,1024	Menu Matikan
+360,720,800,870,890,960,980,1050	Menu Utama
+360,800	Menulis
+360,890	Menyalin %'d berkas ke “%s”
+360,890	Menyalin “%s” ke “%s”
+360,980	Menyambung
+360,960	Menyimpan "%s"
+360	Menyunting
+360,780	Merekam
+360,780	Merekam %d
+360	Meter
+360	Meter Kubik
+360	Meter Persegi
+360	Meter per Detik
+360	Mikrodetik
+360	Mikrofon
+360	Mikrogram
+360	Mikroliter
+360	Mikrometer
+360	Mil
+360	Mil Laut
+360	Mil Persegi
+360	Mil per Jam
+360	Milidetik
+360	Miligram
+360	Mililiter
+360	Milimeter
+360	Milimeter Air Raksa
+360	Milimeter Air Raksa,milimeter air raksa,mmHg
+360	Milimeter Persegi
+360,870	Minggu
+360	Minggu %V
+360,780	Minggu lalu
+360,870	Misteri
+360,960	Moda Daftar
+360,980	Mode Daya
+360,800	Mode Gambar
+360,800	Mode Pemindaian Kode QR
+360	Mode Pemrograman
+360,980	Mode Penghemat Daya diaktifkan oleh "%s"
+360,800	Mode Rekam
+360	Mode Subskrip [Alt]
+360	Mode Superskrip [Ctrl]
+360	Mode keuangan mendukung beberapa komputasi, termasuk tingkat bunga periodik, present dan future value, depresiasi double declining dan straight line, dan banyak lagi.
+360,980	Mode kinerja diaktifkan oleh "%s"
+360,980	Mode kinerja dinonaktifkan sementara karena suhu pengoperasian yang tinggi
+360,980	Mode kinerja dinonaktifkan untuk sementara
+360,800	Mode menangkap
+360	Mode pemrograman mendukung kalkulasi memakai basis yang umum (biner, oktal, desimal, dan heksadesimal), operasi bit, komplemen dua, konversi kode karakter ke karakter, dan lebih banyak lagi.
+360,800	Modifikasi Dokumen
+360,800	Modus Solaris untuk persentase CPU
+360,800	Mohammad Anwari, 2010\nverayin, 2011\n, 2012\nelementary Indonesia, 2012\n, 2012\nMalsasa, 2012\nMohamad Hasan Al Banna, 2013\nRahman Yusri Aftian, 2012, 2013\nAndika Triwidada, 2011, 2014, 2017, 2019-2021, 2023, 2025, 2026.\nKukuh Syafaat, 2017-2023.
+360,980	Mohammad DAMT <mdamt@bisnisweb.com>, 2003, 2004, 2005.\nAhmad Riza H Nst <rizahnst@gnome.org>, 2006.\nDirgita <dirgitadevina@yahoo.co.id>, 2010, 2012, 2014.\nAndika Triwidada <andika@gmail.com>, 2009-2017, 2021, 2023-2026.\nKukuh Syafaat <kukuhsyafaat@gnome.org>, 2017-2023.\nSofyan Sugianto <ssugianto@gnome.org>, 2020\nEga Natha <ega8642@gmail.com>, 2026
+360,800	Mohammad DAMT, 2005\nAhmad Riza H Nst, 2006\nDirgita, 2011, 2012, 2013\nAndika Triwidada, 2011-2013, 2017, 2024-2026.\nKukuh Syafaat, 2017-2021, 2023, 2024.
+360,800	Mohon periksa apakah pemindai Anda terhubung dan dalam keadaan menyala
+360,800	Monitor Sistem
+360,800	Monitor Sistem adalah aplikasi pemantau serta pengelola kinerja sistem dengan tampilan yang atraktif serta mudah dipakai.
+360,780	Mono
+360	Muatan Elementer
+360,870	Mul_ai
+360,870	Mulai
+360,870	Mulai Cepat
+360,800	Mulai Dokumen baru
+360,800	Mulai Merekam
+360,1024	Mulai Ulang
+360	Mulai dengan persamaan yang diberikan
+360,1024	Mulai ulang
+360	Mulai ulang…
+360,890	Mundur
+360,720	NAMA-DIREKTORI
+360,890	Naik
+360	Naikkan angka di kursor
+360,800,870,890,960	Nama
+360,890	Nama "%s" sudah dipakai pada lokasi ini. Harap gunakan nama lain.
+360,960	Nama "%s" tak valid karena mengandung paling tidak satu dari karakter berikut: %s, silakan ketik nama lain.
+360,890	Nama "%s" terlalu panjang. Harap gunakan nama lain.
+360,890	Nama "%s" tidak sah. Harap gunakan nama yang lain.
+360,800	Nama Berkas
+360,890	Nama Berkas Baru
+360,980	Nama Sistem Operasi
+360,890	Nama _Folder
+360,960	Nama baru kosong, silakan ketikkan suatu nama.
+360,960	Nama baru sama dengan yang lama, silakan ketik nama lain.
+360,890	Nama berkas terlalu panjang
+360,890	Nama berkas tidak boleh mengandung "/"
+360,890	Nama folder terlalu panjang
+360,890	Nama folder tidak boleh mengandung "/"
+360	Nama fungsi
+360	Nama fungsi hanya boleh berisi angka, huruf, dan garis bawah
+360	Nama fungsi tidak boleh diawali dengan angka
+360,1024	Nama pengguna
+360	Nama variabel
+360	Nama variabel hanya boleh berisi angka, huruf, dan garis bawah
+360	Nama variabel tidak boleh diawali dengan angka
+360	Nanodetik
+360	Nanometer
+360,890	Navigasi
+360	Nibble
+360,800	Nihil
+360	Nilai Absolut
+360	Nilai Maksimum
+360	Nilai Mendatang
+360	Nilai Minimum
+360	Nilai Mutlak [||]
+360	Nilai Sekarang
+360	Nilai akurasi
+360,800	Nilai kualitas yang akan dipakai untuk kompresi JPEG
+360,800	Nilai kualitas yang akan dipakai untuk kompresi JPEG.
+360	Nilai maksimum hanya didefinisikan untuk bilangan riil
+360	Nilai minimum hanya didefinisikan untuk bilangan riil
+360	Nol _Di Ekor
+360	Nol pangkat nol tak didefinisikan
+360,800	Normal
+360,980	Nyalakan dan matikan Bluetooth dan sambungkan perangkat Anda
+360,800	Objek
+360,890	Oh, tidak! Sesuatu telah terjadi.
+360	Oktal
+360	Ons
+360,960	Operasi tidak dapat dilakukan
+360	Opsi Pencarian
+360,800	Opsi Pindai
+360,890	Opsi Tilikan
+360,780	Opus
+360	Otom_atis
+360,800	Otomatis
+360,800	PDF (dokumen multi-halaman)
+360,720	PERINTAH
+360,800	PNG (lossless)
+360	P_engkodean
+360,1050	Pagi
+360,960	Pakai "semua-berkas" untuk menilik semua berkas di dalam arsip dalam suatu daftar tunggal, pakai "sebagai-folder" untuk menavigasi arsip sebagai suatu folder.
+360	Pakai Fonta Sistem
+360,780	Pakai tombol <b>Rekam</b> untuk membuat rekaman suara
+360,800	Paksa Berhenti %s?
+360,800	Paksa Berhenti Proses %d yang Dipilih?
+360,980	Panel
+360,870	Panel jam saat ini.
+360,980	Panel yang hendak ditampilkan
+360,800	Pangkas Halaman yang Dipilih
+360	Panjang
+360,800	Panjang kertas dalam persepuluh mm
+360,800	Panjang kertas dalam sepersepuluh mm (atau 0 jika kertas dideteksi otomatis)
+360,980	Papan Ketik
+360	Parsecs
+360	Pascal
+360	Pascal,pascal,Pa
+360,720	Pastikan Anda tahu apa yang dilakukan perintah:\n%s
+360,960	Path tampilan
+360	Pebibit
+360	Pebibita
+360	Pecahkan persamaan yang diberikan
+360,800	Pedoman _Komposisi
+360	Peka Huruf Besar Ke_cil
+360	Pelengkapan yang diaktifkan
+360	Pelipatan Teks
+360,800	Pemantauan;Sistem;Proses;CPU;Memori;Jaringan;Riwayat;Pemakaian;Kinerja;Tugas;Manajer;Aktivitas;
+360	Pembagian Modulus
+360	Pembagian modulus hanya didefinisikan untuk bilangan riil
+360	Pembagian oleh nol tidak didefinisikan<
+360	Pembayaran Berkala
+360	Pembulatan
+360	Pemfaktoran [Ctrl+F]
+360,800	Pemindai Dokumen
+360	Pemrograman
+360,890	Penampil folder utama
+360,980	Penampilan
+360,980	Peng_hemat Daya
+360,980	Pengaturan
+360,980	Pengaturan adalah antarmuka utama untuk mengkonfigurasi sistem Anda.
+360,980	Pengaturan zona waktu dan jam
+360,800	Pengelolaan Dokumen
+360,980	Pengenal panel Pengaturan terakhir akan dibuka
+360,980	Pengg_una
+360,800,980	Pengguna
+360,800	Penggunaan
+360,800	Penggunaan CPU _Dibagi Cacah CPU
+360,980	Penggunaan daya dan kinerja standar
+360,980	Penggunaan daya dan kinerja tinggi
+360,980	Penggunaan daya dan kinerja yang dikurangi
+360	Penghapusan
+360,980	Penghemat daya diaktifkan karena baterai lemah. Mode sebelumnya akan dipulihkan ketika baterai terisi cukup.
+360	Pengikatan tombol
+360	Pengikatan tombol untuk digunakan dalam Penyunting Teks.
+360	Pengkodean UTF-16
+360	Pengkodean UTF-8
+360	Pengubah Invers [Shift]
+360,800	Pengumpan dokumen kosong
+360	Penyimpanan Dijital
+360	Penyunting Teks
+360	Penyusutan Jumlah Angka Tahun (Sum-of-the-Years’-Digits Depreciation)
+360,1050	Per _Jam
+360,980	Perangkat
+360,980	Perangkat Keluaran
+360,980	Perangkat Masukan
+360,980	Perangkat _Keluaran
+360,980	Perangkat _Masukan
+360,800	Perangkat untuk memindai
+360,800	Peranti
+360	Perbandingan (Delta Kronecker)
+360,870	Perbedaan
+360	Perbesar
+360	Percepatan Bumi
+360,780	Perekam Suara
+360,780	Perekam Suara secara otomatis menangani proses penyimpanan sehingga Anda tak perlu khawatir secara tak sengaja membuang rekaman sebelumnya.
+360,800	Perekaman Video
+360	Pergerakan
+360	Pergi
+360,870	Pergi Ke Bagian Alarm
+360,870	Pergi Ke Bagian Dunia
+360,870	Pergi Ke Bagian Pewaktu
+360,870	Pergi Ke Bagian Sebelumnya
+360,870	Pergi Ke Bagian Selanjutnya
+360,870	Pergi Ke Bagian Stopwatch
+360	Pergi ke Baris
+360	Pergi ke baris
+360,960	Periksa In_tegritas
+360,720	Perilaku
+360	Periode
+360	Perkecil
+360	Perlu nilai integer untuk difaktorkan
+360	Permeabilitas Ruang Hampa
+360	Permitivitas Ruang Hampa
+360	Permutasi
+360	Permutasi hanya didefinisikan untuk bilangan bulat tak negatif
+360	Permutasi tidak terdefinisi bila n kurang dari r
+360	Perpangkatan nol tidak didefinisikan untuk eksponen negatif
+360	Persamaan
+360	Persamaan Berikutnya
+360	Persamaan Sebelumnya
+360	Persentase [%]
+360,960	Pertahan_kan struktur direktori
+360	Pertukaran endian hanya mungkin pada bilangan bulat
+360	Perubahan Draf Dipulihkan
+360	Perubahan yang belum disimpan ke dokumen telah dipulihkan.
+360	Perubahan yang tidak disimpan akan hilang permanen.
+360,890	Pesan galat tak tertangani: %s
+360,800	Peta Memori
+360,800	Peta _Memori
+360	Petabit
+360	Petabita
+360,870	Pewak_tu
+360,870	Pewaktu
+360,870	Pewaktu Baru
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,890	Pi_ndah ke Jendela Baru
+360,890	Pilih
+360,980	Pilih Gambar
+360,800	Pilih Kamera
+360,890	Pilih Semu_a
+360,890	Pilih Semua
+360,980	Pilih Speaker
+360,800	Pilih Warna untuk "%s"
+360,720	Pilih _Semua
+360	Pilih baris ini
+360	Pilih nomor argumen
+360,960	Pilih semua
+360,960	Pilih tak satupun
+360	Pilihan
+360	Pindah ke akhir dokumen
+360	Pindah ke akhir paragraf berikutnya
+360	Pindah ke awal dokumen
+360	Pindah ke awal paragraf sebelumnya
+360	Pindah ke tab berikutnya
+360	Pindah ke tab sebelumnya
+360,800	Pindahkan Halaman Ke Kanan
+360,800	Pindahkan Halaman Ke Kiri
+360,720,890	Pindahkan Tab ke Kanan
+360,720,890	Pindahkan Tab ke Kiri
+360	Pindahkan dokumen ke jendela baru
+360,890	Pindahkan ke Tempat _Sampah
+360,890	Pindahkan ke Tong Sampah
+360	Pindahkan naik baris saat ini atau yang dipilih
+360	Pindahkan turun baris saat ini atau yang dipilih
+360,800	Pindai Beberapa Halaman
+360,800	Pindai Satu Halaman
+360,800	Pindai Semua Halaman Dari Pengumpan Dokumen
+360,800	Pindai Terus Menerus Dari Pemindai Flatbed
+360,870	Ping Ping
+360	Pint Amerika
+360	Pint Inggris
+360,890	Pintasan
+360,720,780,800,890,960	Pintasan Papan Ti_k
+360,720,800,870,1050	Pintasan Papan Tik
+360,980	Pintasan Papan _Ketik
+360,780,960,980	Pintasan papan tik
+360,980	Pintasan;Ruang Kerja;Jendela;Ubah Ukuran;Zum;Kontras;Masukan;Sumber;Kunci;Volume;Tombol Pintas;Compose;Karakter;
+360	Pmt
+360,890	Po_tong
+360	Poin Penerbitan Destop
+360,800	Poin _Data Grafik
+360	Pokok
+360	Pon
+360	Pon per Inci Persegi
+360	Pon per Inci Persegi,pon per inci persegi,psi
+360	Posisi Batas Kanan
+360	Posisi _Batas
+360	Posisi dalam karakter dimana batas kanan mesti ditampilkan.
+360,890	Potong
+360	Potong teks yang dipilih ke papan klip
+360,800	Preferensi
+360,980	Preferensi;Pengaturan;
+360	Presisi internal
+360	Presisi internal yang dipakai dengan pustaka MPFR
+360,800	Prioritas
+360,800,960	Properti
+360	Properti Dokumen
+360,800	Proses
+360,800	Proses Ak_tif
+360,800	Proses Sa_ya
+360,890	Pulihkan Da_ri Tempat Sampah
+360,890	Pulihkan Tab Tertutup
+360	Pulihkan sesi
+360	Pulihkan tab yang sebelumnya ditutup
+360,800	Puta_r dan Potong
+360,780	Putar
+360,780	Putar / Jeda / Lanjutkan
+360,800	Putar Halaman ke Kanan (Searah Jarum Jam)
+360,800	Putar Halaman ke Kiri (Berlawanan Arah Jarum Jam)
+360,800	Putar ke Kanan (searah jarum jam)
+360,800	Putar ke Kiri (berlawanan arah jarum jam)
+360,800	Putar suara rana
+360,870	Putaran %i
+360,980	Putaran terdeteksi: mode kinerja untuk sementara tidak tersedia. Pindahkan perangkat ke permukaan yang stabil untuk memulihkan.
+360	Pv
+360	Quart Amerika
+360,870	R
+360,870	Rabu
+360	Radian
+360,1050	Ramalan Cuaca Per Hari
+360,1050	Ramalan Cuaca Per Jam
+360	Ramban untuk membuka dokumen
+360	Rankine
+360	Rasio Emas
+360,960	Rasio Kompresi
+360	Rata-rata
+360,780	Rekam
+360,780	Rekam suara melalui mikrofon dan putar ulang
+360,800	Rekaman dari tanggal {date}
+360,800	Rendah
+360	Reset Zum
+360,800	Resolus_i Gambar
+360,800	Resolusi _Teks
+360,800	Resolusi dalam dots-per-inch yang digunakan dalam pemindaian gambar.
+360,800	Resolusi dalam dots-per-inch yang digunakan dalam pemindaian teks.
+360,800	Resolusi untuk pemindaian gambar
+360,800	Resolusi untuk pemindaian teks
+360,870	Riang
+360,800	Rincian
+360	Round
+360	Round [[]]
+360	Round hanya didefinisikan untuk bilangan riil
+360,890,960	Rumah
+360	Rupa-rupa
+360,870	S
+360,800	S_emua Proses
+360	Saat Penyunting Teks berjalan, pulihkan sesi sebelumnya.
+360,870	Sabtu
+360,720,890	Sali_n
+360,720,890	Salin
+360,890	Salin %zu
+360,720	Salin A_lamat Taut
+360	Salin dan Tempel
+360,800	Salin ke Papan Klip
+360	Salin semua ke papan klip
+360	Salin teks yang dipilih ke papan klip
+360	Salvage
+360,800	Sangat Rendah
+360,800	Sangat Tinggi
+360,870	Satu jam
+360	Satu jam yang lalu
+360,870	Satu menit
+360	Satuan Astronomi
+360	Satuan Massa Atom
+360	Satuan Sudut: %s
+360	Satuan tak dikenal "%s"
+360	Sedang menghitung
+360,800	Sega_rkan
+360,800,960,1050	Segarkan
+360,800	Segarkan Daftar Perangkat
+360,890	Segarkan Tilikan
+360,980	Seim_bang
+360,1050	Sekarang
+360	Sekitar %u tahun yang lalu
+360	Sekitar setahun lalu
+360,1050	Selamat datang di Cuaca!
+360,870	Selasa
+360,960	Semu_a berkas
+360,800	Semua Halaman Dari _Feeder
+360	Semua Karakter
+360,960	Semua arsip
+360,960	Semua berkas
+360,890	Semua butir dalam Tong Sampah akan dihapus secara permanen
+360,870	Senin
+360,870	Sensasi Geli
+360	Sentimeter
+360	Sentimeter Persegi
+360	Senyapkan
+360	Shift Ke Kanan Tanpa Tanda [>>>]
+360	Shift Ke Kanan [>>]
+360	Shift Ke Kiri [<<]
+360	Shift hanya dimungkinkan pada bilangan bulat
+360,1050	Siang
+360,800	Siap Memindai
+360	Signum
+360	Simp_an Sebagai
+360,780,960	Simpan
+360,800	Simpan Dokumen Pindaian
+360	Simpan Perubahan ke "%s"?
+360	Simpan Perubahan?
+360,800	Simpan Sebagai
+360,800	Simpan berkas ke direktori
+360,960	Simpan dengan nama lain
+360,800	Simpan dokumen saat ini?
+360,800	Simpan dokumen sebelum keluar?
+360	Simpan nilai ke variabel yang ada atau baru
+360,800	Simpan tab yang sekarang ditampilkan
+360	Simpangan Baku Populasi
+360	Simpangan Baku Sampel
+360,800	Singgahan %s
+360	Sinus
+360	Sinus Hiperbola
+360	Sinus Hiperbola Inverse
+360	Sinus Inverse
+360,800	Sisi halaman yang dipindai
+360,800	Sisi halaman yang dipindai.
+360	Sisipkan Kode Karakter
+360	Sisipkan emoji ke dalam dokumen
+360,980	Sistem
+360,800	Sistem Berkas
+360,890	Sistem Operasi
+360	Sln
+360,870	Sonar
+360,1050	Sore
+360	Sorot Tanda Kurung yang Berpasangan
+360	Sorot baris kini
+360	Sorot tanda kurung dan kurung kurawal yang berpasangan.
+360	Spasi
+360	Spasi Per _Inden
+360	Spasi Per _Tab
+360	Statistik
+360,800	Status
+360,980	Status tak diketahui
+360,780	Stereo
+360	Stone
+360,870	Stopwatch
+360,980	Suara
+360,870	Suara Alarm
+360,800	Suatu ID yang mewakili kamera yang terakhir dipakai
+360,890	Suatu berkas dengan nama itu telah ada
+360,890	Suatu folder dengan nama itu sudah ada
+360	Suatu fonta ubahan untuk dipakai dalam penyunting.
+360,980	Subwoofer
+360	Sudut
+360	Suku Bunga
+360	Suku Bunga Berkala
+360,800	Sumbe_r Daya
+360,800	Sumber Daya
+360,980	Sumber Masukan
+360	Sunting
+360,870	Sunting Alarm
+360	Sunting berkas teks
+360	Suspensi
+360,800	Susunan kolom proses yang ditampilkan
+360,800	Susunan urut kolom proses yang ditampilkan
+360,800	Swap
+360	Syd
+360,870	T_ambah
+360,980	T_ambah Gambar…
+360,870	T_ambah Jam Dunia
+360	T_eknik
+360,960	T_utup
+360,890	T_utup Tab Lainnya
+360,980	Ta_k Jadi
+360,720	Tab
+360,720	Tab %i
+360,720,890	Tab Baru
+360,720	Tab Berikutnya
+360,720	Tab Sebelumnya
+360	Tahun
+360	Tahun Cahaya
+360,780	Tahun lalu
+360	Tak Ada Hasil yang Ditemukan
+360	Tak Bisa Membuka Berkas
+360,720	Tak Bisa Membuka Tautan
+360,890	Tak Dapat Menampilkan "%s"
+360,890	Tak Jadi
+360,890	Tak Jadi Memb_uang ke Tempat Sampah
+360,890	Tak Jadi Memb_uat Folder
+360,890	Tak Jadi Meng_ubah Nama
+360	Tak Jadi dan Jadi Lagi
+360	Tak Jadi jalankan perintah sebelumnya
+360,890	Tak _Jadi
+360,890	Tak ada "%s" pada lokasi ini. Mungkin baru saja dipindah atau dihapus?
+360,890	Tak ada aplikasi yang terpasang untuk berkas "%s"
+360,890	Tak bisa mengakses "%s"
+360,960	Tak dapat membuat arsip
+360,960	Tak dapat membuat folder yang dituju: %s.
+360,960	Tak dapat membuka "%s"
+360,800	Tak dapat memulai pemindaian
+360,960	Tak dapat menambahkan berkas ke dalam arsip
+360,890	Tak dapat menangani jenis lokasi ini.
+360,890	Tak dapat menempel berkas Tong Sampah
+360,890	Tak dapat menempel berkas ke dalam Terkini
+360,890	Tak dapat menempel berkas ke dalam yang Dibintangi
+360,890	Tak dapat menemukan "%s". Periksa ejaannya, lalu coba kembali.
+360,890	Tak dapat menentukan lokasi "%s" berasal\u{20}
+360,800	Tak dapat mengkodekan halaman %i
+360,960	Tak dapat menguah nama folder
+360,960	Tak dapat mengubah nama berkas
+360,960	Tak dapat menyimpan arsip "%s"
+360,800	Tak dapat terhubung ke pemindai
+360,980	Tak dikelola
+360,780	Tak jadi
+360,1024	Tak masuk daftar?
+360,890	Tak memiliki hak untuk mengakses folder yang dituju.
+360,890	Tak menemukan berkas yang dipinta. Periksalah ejaannya dan coba lagi.
+360,980	Tak tersedia
+360,960	Tambah
+360,870	Tambah A_larm
+360,960	Tambah Berkas
+360,870	Tambah Jam Dunia
+360,780	Tambah Rekaman
+360	Tambah [+]
+360,870	Tambah alarm
+360,960	Tambah berkas ke arsip
+360	Tambahkan fungsi
+360	Tampi_lkan Nomor Baris
+360,800	Tampilan
+360,890	Tampilan Isi
+360,890	Tampilan Kisi
+360,890	Tampilan Tabel
+360,720,780,800,870,890,1050	Tampilkan Bantuan
+360	Tampilkan Batas Kanan
+360,890	Tampilkan Berkas _Tersembunyi
+360,890	Tampilkan Bilah Sisi
+360,800	Tampilkan Memori dalam Skala Logaritmik
+360,800	Tampilkan Memori dan Swap dalam IEC
+360,800	Tampilkan Memori di IEC
+360	Tampilkan Nomor Baris
+360	Tampilkan Peta Ringkasan
+360	Tampilkan Peta _Ringkasan
+360,800	Tampilkan Pintasan
+360,720,780,800,870,890,960,980,1050	Tampilkan Preferensi
+360,800	Tampilkan Semu_a Sistem Berkas
+360,890	Tampilkan Semua Ta_b
+360,720,890	Tampilkan Semua Tab
+360,960	Tampilkan Semua _Berkas
+360	Tampilkan _Batas Kanan
+360,800	Tampilkan _Ketergantungan
+360,720	Tampilkan _Semua Tab
+360,800	Tampilkan _Total Jaringan dalam Bit
+360,960,980	Tampilkan bantuan
+360,980	Tampilkan daftar nama panel yang mungkin dan keluar
+360,800	Tampilkan diagram CPU sebagai diagram wilayah yang bertumpuk
+360,800	Tampilkan dialog peringatan saat menghentikan proses
+360,800	Tampilkan grafik CPU, Memori, Jaringan, dan Diska sebagai grafik halus menggunakan kurva Bezier
+360,800	Tampilkan ketergantungan proses dalam bentuk pohon
+360,960	Tampilkan kolom jenis di jendela utama.
+360,960	Tampilkan kolom path di jendela utama.
+360,960	Tampilkan kolom ukuran di jendela utama.
+360,960	Tampilkan kolom waktu di jendela utama.
+360,1050	Tampilkan kondisi dan ramalan cuaca
+360,800	Tampilkan memori dalam skala logaritmik
+360,800	Tampilkan memori dan swap dalam IEC
+360,800	Tampilkan memori di IEC
+360	Tampilkan nol di akhir
+360,980	Tampilkan nomor versi
+360,720	Tampilkan pada B_erkas
+360,800	Tampilkan pedoman komposisi
+360	Tampilkan pintasan papan tik
+360	Tampilkan preferensi
+360,960	Tampilkan sebagai F_older
+360,800	Tampilkan tab Proses
+360,800	Tampilkan tab Sistem Berkas
+360,800	Tampilkan tab Sumber Daya
+360,960	Tampilkan tampilan hierarki folder di panel samping
+360,800	Tampilkan total jaringan dalam bit
+360,800	Tampilkan versi rilis
+360,870	Tampilkan waktu di berbagai kota di seluruh dunia
+360,890	Tampilkan/Sembunyikan Berkas Tersembunyi
+360,890	Tampilkan/Sembunyikan Bilah Sisi
+360,800	Tampilkan/Sembunyikan Pedoman Komposisi
+360,980	Tancapkan sebuah dongle untuk memakai Bluetooth
+360,800	Tanda
+360	Tangen
+360	Tangen Hiperbola
+360	Tangen Hiperbola Inverse
+360	Tangen iInverse
+360	Tangen tidak didefinisikan untuk sudut kelipatan π (180°) dari π∕2 (90°)
+360,980	Tanggal & Waktu
+360,980	Tanggal &amp; Waktu
+360,980	Tanggal &amp; Waktu Otomatis
+360,980	Tanggal &amp; _Waktu
+360	Tau
+360	Tebibit
+360	Tebibita
+360	Tekanan
+360,1024	Teks Besar
+360	Teks Biasa
+360,720,890	Tem_pel
+360,1050	Tempat
+360,890	Tempat Sampah
+360,890	Tempat Sampah Kosong
+360,720,890	Tempel
+360	Tempel teks dari papan klip
+360	Temperatur
+360	Temukan Pengaturan Berkas
+360	Temukan Pengaturan _Dokumen
+360	Temukan dokumen berdasarkan nama
+360,980	Tent_ang
+360,890	Tent_ang Berkas
+360,1050	Tent_ang Cuaca
+360,870	Tent_ang Jam
+360,800	Tent_ang Kamera
+360,720	Tent_ang Konsol
+360,800	Tent_ang Pemantau Sistem
+360,800	Tent_ang Pemindai Dokumen
+360,980	Tent_ang Pengaturan
+360	Tent_ang Penyunting Teks
+360,980	Tentang
+360	Terabit
+360	Terabita
+360	Terahertz
+360,960	Terakhir Diubah
+360,890	Terakhir _Diubah
+360	Terapkan pengaturan menggunakan baris mode, konfigurasi penyunting, atau bawaan yang masuk akal
+360,1050	Terasa seperti %.0f°
+360	Terdapat kesalahan konversi pengkodean, sehingga karakter fallback digunakan.
+360,980	Terisi penuh
+360,960	Terjadi galat sewaktu mengekstrak berkas.
+360,960	Terjadi galat sewaktu menghapus berkas dari arsip.
+360,960	Terjadi galat sewaktu menguji arsip.
+360,960	Terjadi galat.
+360,890	Terkini
+360,720	Terminal
+360	Termodinamika
+360,980	Tersambung
+360,800	Tersedia
+360,870	Tiap hari
+360,960	Tidak Ada Arsip yang Dibuka
+360,890	Tidak Ada Berkas Terkini
+360,890	Tidak Ada Berkas yang Dibintangi
+360	Tidak Ada Dokumen Baru-baru Ini
+360,720	Tidak Ada Fonta yang Diatur
+360,890	Tidak Ada Hasil
+360,800	Tidak Ada Kamera yang Ditemukan
+360,800	Tidak Ada Pemindai yang Terdeteksi
+360,980	Tidak Ada Perangkat Keluaran
+360,980	Tidak Ada Perangkat Masukan
+360,980	Tidak Ada Suara Diputar
+360,800	Tidak Bisa Meng-kill Proses
+360,720	Tidak Dapat Membuka Folder
+360,720	Tidak Dapat Menempelkan Teks
+360,870	Tidak Ditemukan Hasil
+360	Tidak Jadi
+360,980	Tidak Mengisi
+360	Tidak ada hasil
+360	Tidak ada riwayat "jadi lagi"
+360	Tidak ada riwayat "tak jadi"
+360,800	Tidak dapat dipotong
+360,800	Tidak dapat memutar streaming kamera
+360,800	Tidak dapat mengambil gambar
+360,890	Tidak dapat mengganti nama "%s" karena suatu proses menggunakannya. Jika terbuka di aplikasi lain, tutup sebelum mengganti namanya.
+360	Tidak dapat menggunakan nama fungsi atau operator bawaan
+360	Tidak dapat menggunakan nama fungsi atau operator yang telah ditentukan
+360	Tidak dapat menggunakan nama variabel atau konstanta bawaan
+360	Tidak dapat menggunakan nama variabel atau konstanta yang telah ditentukan
+360,720	Tidak dapat menggunakan parameter --command dan positional
+360,800	Tidak dapat merekam video
+360,960	Tidak ga_nti apapun
+360,800	Tidur
+360,870	Tiga menit
+360,870	Tiga puluh menit
+360,890,960	Tilik
+360,960	Tilik bilah sisi
+360,980	Tilik informasi tentang sistem Anda
+360,980	Tilik status baterai Anda dan ubah pengaturan penghematan daya
+360,1050	Tilikan dunia
+360,960	Timpa berkas "%s"?
+360,800	Tindakan Lainnya
+360	Tindakan ini tidak dapat dibatalkan
+360,800	Tinggi
+360	Tinggi Garis
+360	Tinggi garis yang akan digunakan untuk fonta yang dipilih.
+360,1050	Tinggi jendela utama.
+360,980	Tingkat Baterai
+360,980	Tingkat Volume
+360,960	Tingkat kompresi
+360,960	Tipe
+360	Tipe Dokumen
+360	Tipe Dokumen Lain
+360	Tipe _Dokumen
+360,800	Tipe dokumen yang akan dipindai
+360,980	Tombol Pintas
+360	Ton
+360,800	Total
+360,800	Total Baca Diska
+360,800	Total Dibaca
+360,800	Total Dikirim
+360,800	Total Diterima
+360,800	Total Ditulis
+360,800	Total Tulis Diska
+360	Trigonometri
+360	Troy Ons
+360	Troy ons,ozt
+360	Tukar Endianness
+360,800	Tulis Diska
+360	Tundaan Simpan Otomatis
+360	Tundaan dalam detik sebelum menyimpan otomatis suatu draf.
+360,800	Tundaan dalam mili detik antar halaman
+360	Tunggu
+360	Turunkan angka di kursor
+360,720,780,800,870,980,1050	Tutup Jendela
+360,890	Tutup Jendela atau Tab
+360,720	Tutup Jendela?
+360	Tutup Paksa
+360	Tutup Pencarian
+360,720,780,800,870,890,960,980,1050	Tutup Tab
+360,720	Tutup Tab?
+360	Tutup dokumen
+360,960	Tutup jendela
+360	U
+360	Ubah Basis
+360,890	Ubah Na_ma
+360,890,960	Ubah Nama
+360,890	Ubah Nama Berkas
+360,890	Ubah Nama Folder
+360	Ubah P_engkodean
+360	Ubah Pengkodean
+360	Ubah Tanda
+360	Ubah Tipe Dokumen
+360	Ubah Ukuran Word
+360,890	Ubah _Nama
+360,980	Ubah gambar latar belakang Anda atau warna antarmuka
+360,960	Ubah nama berkas atau folder di arsip
+360,980	Ubah pintasan papan tik dan atur preferensi pengetikan, tata letak papan tik, dan sumber masukan
+360,980	Uji Speaker
+360,870	Ukur waktu berlalu dengan suatu stopwatch yang akurat
+360,890,960	Ukuran
+360,800	Ukuran MV
+360,960	Ukuran Terkompresi
+360,960	Ukuran Tidak Terkompresi
+360,890	Ukuran gambar maksimal untuk dibuatkan ikon miniaturnya
+360,800	Ukuran minimum
+360,960	Ukuran tampilan
+360,870	Ulangi
+360,720,780,800,870,890,960,980,1050	Umum
+360	Unit Imajiner
+360	Unit Rak
+360	Unix/Linux (LF)
+360,980	Unknown
+360,1050	Untuk memulai, pilih lokasi.
+360,890	Urutan bawaan
+360,800	Urutan kolom diska yang ditampilkan
+360,800	Urutan kolom proses yang ditampilkan
+360,800	Urutan tilikan disk
+360,890	Urutkan
+360	Urutkan ulang sebelum tab sebelumnya
+360	Urutkan ulang setelah tab berikutnya
+360	Variabel dan Konstanta
+360	Variabel tak dikenal "%s"
+360	Variabel yang Ditetapkan
+360	Variansi Populasi
+360	Variansi Sampel
+360,980	Vol_ume Keluaran
+360,980	Volume
+360,980	Volume Masuka_n
+360,780	Vorbis
+360,870	Waktu
+360,800	Waktu CPU
+360,870	Waktu habis!
+360,960	Waktu tampilan
+360,800	Warna CPU
+360,800	Warna baku grafik memory
+360,800	Warna pembacaan diska grafik bawaan
+360,800	Warna penulisan diska grafik bawaan
+360,800	Warna utama grafik jaringan (diterima)
+360,800	Warna utama grafik jaringan (keluar)
+360,800	Warna utama grafik swap
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Yard
+360	Yobibit
+360	Yobibita
+360,890	Yohanes Nugroho <yohanes@opensource.or.id>, 2003.\nMohammad DAMT <mdamt@bisnisweb.com>, 2004, 2005.\nAhmad Riza H Nst <rizahnst@gnome.org>, 2006.\nHuda Toriq <hudatoriq@gmail.com>, 2007.\nAndika Triwidada <andika@gmail.com>, 2009-2016, 2023-2026.\nDirgita <dirgitadevina@yahoo.co.id>, 2010-2014.\nAde Malsasa Akbar <teknoloid@gmail.com>, 2015.\nKukuh Syafaat <kukuhsyafaat@gnome.org>, 2017-2023.\n\nKontribusi Launchpad:\n  Andika Triwidada https://launchpad.net/~andika\n  Andy Apdhani https://launchpad.net/~imtheface\n  Huda Toriq https://launchpad.net/~hudas-mail\n  Mohammad DAMT https://launchpad.net/~mdamt\n  Nur Kholis Majid https://launchpad.net/~kholis\n  Rahman Yusri Aftian https://launchpad.net/~aftian\n  Wisnu Manupraba https://launchpad.net/~inoex135
+360	Yottabit
+360	Yottabita
+360,960	Yuhanes Tjandra, 2004.\nMohammad DAMT, 2004.\nAhmad Riza H Nst, 2006.\nDirgita, 2010, 2011.\nAndika Triwidada, 2011-2013, 2022, 2024.\nKukuh Syafaat, 2017-2023.
+360,980	Z_ona Waktu
+360	Zebibit
+360	Zebibita
+360	Zettabit
+360	Zettabita
+360,800	Zombi
+360,870	Zona waktu saat ini
+360	Zum
+360	[BERKAS…]
+360,890	[URI…]
+360,960	[hanya bisa dibaca]
+360,980	_24 jam
+360,890	_A-Z
+360,800	_Akhiri
+360,980	_Baku
+360,980	_Balans
+360,800,870	_Bantuan
+360,720,800,870,890	_Batal
+360,870	_Berhenti
+360,960	_Berkas:
+360,870	_Bersihkan
+360	_Bersihkan Riwayat
+360	_Bersihkan Semua
+360,800	_Bidang Pindai
+360	_Buang
+360,800	_Buang Perubahan
+360	_Buang Perubahan dan Muat Ulang
+360	_Buang Semua
+360,890	_Buat
+360,890,960	_Buka
+360,960	_Buka Arsip
+360,960	_Buka Dengan
+360,720	_Buka Tautan
+360	_Cari/Ganti
+360	_Cetak
+360,780	_Ekspor
+360,960	_Ekstrak
+360,890	_Folder Baru
+360,720	_Fonta Ubahan
+360,980	_Format Waktu
+360,800	_Gambar
+360	_Ganti
+360,980	_Gelap
+360,890,960	_Hapus
+360,890	_Hapus Permanen
+360	_Hapus Riwayat
+360,1050	_Harian
+360	_Hitung
+360	_Ilmiah
+360,890	_Jadi Lagi Membuat ke Tempat Sampah
+360,890	_Jadi Lagi Memindahkan
+360,890	_Jadi Lagi Memindahkan %d butir
+360,890	_Jadi Lagi Menggandakan
+360,890	_Jadi Lagi Menggandakan %d butir
+360,890	_Jadi Lagi Mengubah Nama
+360,890	_Jadi Lagi Menyalin
+360,890	_Jadi Lagi Menyalin %d butir
+360,960	_Jangan timpa berkas yang lebih baru
+360,800,870	_Jeda
+360,890	_Jendela Baru
+360	_Karakter
+360,800	_Kecepatan Jaringan dalam Bita
+360,800	_Keluar tanpa menyimpan
+360,980	_Konfigurasi
+360,890	_Kosongkan Tong Sampah
+360,870	_Lap
+360,800	_Letter
+360,960	_Lewati
+360	_Line Feed
+360	_Lipat Baris Secara Otomatis (Alt+W)
+360	_Masukkan
+360,980	_Nama
+360,960	_Nama berkas baru:
+360,960	_Nama folder baru:
+360,800	_Nihil
+360,800	_Paksa Berhenti
+360,890	_Pertama Diubah
+360,800	_Pindai
+360,720,800,890	_Preferensi
+360,800,960	_Properti
+360,800	_Proses
+360	_Pulihkan Sesi
+360,800	_Rekam Suara
+360	_Salin
+360,800	_Satu Halaman
+360,870	_Selesai
+360,800	_Simpan
+360,960	_Simpan Sebagai
+360,800	_Sistem Berkas
+360	_Sorot Baris Kini
+360,870	_Stopwatch
+360,800	_Suara Rana
+360,980	_Sub Woofer
+360,890	_Tab Baru
+360,890	_Tak Jadi Memindahkan
+360,890	_Tak Jadi Memindahkan %d butir
+360,890	_Tak Jadi Menggandakan
+360,890	_Tak Jadi Menggandakan %d butir
+360,890	_Tak Jadi Menyalin
+360,890	_Tak Jadi Menyalin %d butir
+360,960	_Tampilkan Berkas
+360,800	_Teks
+360	_Tentang Kalkulator
+360	_Tetap
+360,800,960	_Timpa
+360,890	_Tipe
+360,870	_Tombol Pintas
+360,720,800,890	_Tutup
+360,960	_Ubah Nama
+360,800	_Ubahan
+360,980	_Uji
+360,890	_Ukuran
+360,800	_Ukuran Halaman
+360	_Ulangi
+360,890	_Z-A
+360	abad
+360	acre
+360,960	arsip gzip (.tar.gz, .tgz)
+360,960	arsip xz (.tar.xz)
+360,960	arsip zip (.zip)
+360	au
+360,980	berbagi;bluetooth;obex;bersama;
+360,800	berkas
+360	bit,b
+360	btu,BTU
+360	bulan
+360	byte,bita,B
+360	cable,cb
+360	cm²
+360	cup,cups,cp
+360	dalam
+360	dekade
+360	derajat
+360	derajatC,˚C,C,c,Celsius,celsius
+360	derajatF,˚F,F,f,Fahrenheit,fahrenheit
+360	derajatR,˚R,˚Ra,r,R,Rankine,rankine
+360	detik,s,d
+360,870	di
+360	elektronvolt,ev
+360	ergs,erg
+360	exabit,Eb
+360	exabita,exabyte,EB
+360	exbibit,Eib
+360	exbibita,EiB
+360	fathom,ftm
+360	fps,kaki per detik,feetps
+360	ft²
+360	galon,gal
+360,800	gambar;foto;kamera;kamera web;webcam;snapshot;
+360	gibibit,Gib
+360	gibibita,GiB
+360	gigabit,Gb
+360	gigabita,gigabyte,GB
+360	gigahertz,GHz
+360	gradian,grad
+360	gram,gr,g
+360	hari
+360	hektar,hektare,ha
+360	hertz,Hz
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	inci,in
+360	jam
+360,800	jenis tak dikenal
+360	k,K,Kelvin,kelvin
+360	kaki,ft
+360	kaki-pound,kaki-pound,ft-lb,ft-lbs
+360	kalkulasi;aritmetik;ilmiah;keuangan;
+360	kalori,cal
+360	ke
+360	kibibit,Kib
+360	kibibita,KiB
+360	kilobit,kb,Kb
+360	kilobita,kilobyte,kB,KB
+360	kilogram,kg
+360	kilohertz,kHz
+360	kilokalori,kkal
+360	kilometer per jam,kmpj,kmj,kpj
+360	kilometer,km
+360	km²
+360	kt,kn,nd,knot
+360	kwh,kWh,kilowatt-jam,kilowattjam
+360	liter,L
+360	mebibit,Mib
+360	mebibita,MiB
+360	megabit,Mb
+360	megabita,megabyte,MB
+360	megahertz,MHz
+360	menit
+360	meter per detik,mpd
+360	meter,m
+360	mikrodetik,us,μs
+360	mikrogram,μg,ug
+360	mikrometer,um
+360	mil,mi
+360	milidetik,ms,md
+360	miligram,mg
+360	mililiter,mL,cm³
+360	milimeter,mm
+360	milph,mil per jam,mi/jam,miph,mph
+360	minggu
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanodetik,ns
+360	nanometer,nm
+360	nibble
+360	nmi
+360	ons,oz
+360	parsec,pc
+360	pebibit,Pib
+360	pebibita,PiB
+360,980	perangkat;sistem;informasi;nama host;memori;prosesor;versi;baku;aplikasi;disukai;cd;dvd;usb;audio;video;cakram;lepas pasang;media;autorun;winver;
+360,980	perangkat;sistem;informasi;rincian;nama host;memori;prosesor;versi;perangkat lunak;operasi;os;so;model;bahasa;wilayah;negara;format;angka;unit;satuan;jam;zona waktu;tanggal;lokasi;jarak jauh;desktop;rdp;vnc;ssh;
+360,720	perintah;prompt;cmd;baris perintah;jalankan;shell;terminal;kgx;kings cross;
+360	petabit,Pb
+360	petabita,petabyte,PB
+360	pint,pt
+360,800	pipa
+360	poin,pt,pts
+360	pon,lb,lbs
+360	quart,qt
+360	radian,rad
+360	sentimeter,cm
+360,800	soket lokal
+360	stone,st
+360	tahun
+360	tahun-cahaya,ly
+360,800	tak tersedia
+360	tebibit,Tib
+360	tebibita,TiB
+360	terabit,Tb
+360	terabita,terabyte,TB
+360	terahertz,THz
+360,870	time;pewaktu;alarm;jam dunia;stopwatch;zona waktu;jam;waktu;
+360	ton
+360	tulis;notepad;
+360	x
+360	yard,yd
+360	yobibit,Yib
+360	yobibita,YiB
+360	yottabit,Yb
+360	yottabita,yottabyte,YB
+360	zebibit,Zib
+360	zebibita,ZiB
+360	zettabit,Zb
+360	zettabita,zettabyte,ZB
+360,960	zip;tar;ekstrak;bongkar;

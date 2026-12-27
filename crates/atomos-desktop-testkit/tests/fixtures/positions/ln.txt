@@ -1,0 +1,111 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ln`:
+# 106 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	%d bikofunguama na maninisa ekabuana.
+360,890	%d ekofunguama na lininisa mosusu.
+360,890	%d ekofunguama na lipipi ekabuani.
+360,890	%d ekofunguama na mapipi bikabuana.
+360,890	Ba Fisyé
+360,890	Ba fisyé %'d ezo límuísáma
+360,890	Ba litomba ya bobongolisi
+360,890	Bolimbisi,ekoki te kobalusa nkombo “%s” na “%s”: %s
+360,890	Bolimuisi na ekundé
+360,890	Boluki
+360,890	Boluki...
+360,890	Bonene ya suka ya bilili ya mike
+360,890	Bongola molongo ya maponi na maninisa ya nsika
+360,890	Bonɛ́nɛ
+360,890	Botieyi ya ba fisyé %'d na ekúndé
+360,890	Botieyi ya fisyé %'d na ekúndé
+360,890	Botómbisi...
+360,890	Bwákisa
+360,890	Dosyé eza pamba
+360,890	Dosyé ya etindamelo ezali na nkati ya dosyé ya ebandeli.
+360,890	Dosyé ya nsika
+360,890	Ebómámí
+360,890	Ekundé
+360,890	Esíká
+360,890	Eyano epesami te
+360,890	Ezala na botamboli kati ya lininisa ekoki kozala kongangolama
+360,890	Ezala na botamboli kati ya lininisa ekoki kozala kongangolama na ndenge ya bozangi.
+360,890	Fisyé %'d ezo límuísáma
+360,890	Fungola na lininisa ya sika
+360,890	Fungola na lipipi ya sika
+360,890	Koboma
+360,890	Kobongisa ya _suka
+360,890	Komonisa dosyé na ntango ya bozangi
+360,890	Koyíngela mpe kobɔngisa ya kásá
+360,890	Kozanga boyebi ya esika ya ebandeli ya  “%s”\u{20}
+360,890	Kozanga makoki ya kosalela esika oyo
+360,890	Kozongisa eloko ya ekundé ekoki kosalema te
+360,890	Lakisa versió ya programi.
+360,890	Li_pipi ya sika
+360,890	Libungi na ko salisa:%s
+360,890	Libungi na ntángo ya bolekisi ba fisyé na ekúndé.
+360,890	Libungi na ntángo ya bolekisi.
+360,890	Libungi na ntángo ya kopi.
+360,890	Libungi ntángo ya kolímuísá
+360,890	Lininisa _mosusu
+360,890	Lininísa ya sika
+360,890	Makoki te ya kokuta fisyé oyo osengi.Tala soki okomi sembo mpe meka lisusu.
+360,890	Me_ma na ekundé
+360,890	Molongo mwa boponi na bozangi
+360,890	Monisa ba fisyé ebombami
+360,890	Monisa eloko ya kati
+360,890	Monisa liste
+360,890	Mpona _Nyonso
+360,890	Nkombo oyo ekoki te kobalusama.
+360,890	Nkombo “%s” ekoki kopesama te. Luka nkombo mosusu.
+360,890	Nkombo “%s” eleki molayi.Mpesa nkombo mosusu.
+360,890	Nkombo “%s” ezali na nkati ya esika ozali.Mpesa nkombo mosusu.
+360,890	Okoki komema dosyé na nkati na yango moko te.
+360,890	Okoki kosala kopi ya dosyé na nkati na yango moko te.
+360,890	Okokí tɛ̂ koyíngela na “%s”
+360,890	Oohhh! eloko ya mabe ezalaki.
+360,890	Oza ya kondima mpo kofungola ba fisyé oyo nyonso?
+360,890	Ozali te na ndingisa esengami mpo na kobongola nkombo “%s”.
+360,890	Tika ekundé _Mpamba
+360,890	Yambo
+360,890	_Bamba
+360,890	_Boma
+360,890	_Bonene
+360,890	_Bozongisi ya ekundé
+360,890	_Bwakisa Kenda
+360,890	_Bwakisa biloko %d oyo eza diplike
+360,890	_Bwakisa bokeli dosyé
+360,890	_Bwakisa bopesi nkombo mosusu
+360,890	_Bwakisa diplikata
+360,890	_Bwakisa ekundé
+360,890	_Bwakisa eloko %d oyo eza diplike
+360,890	_Bwakisa kopi
+360,890	_Bwakisa kopi ya biloko %d
+360,890	_Bwakisa kopi ya eloko %d
+360,890	_Bwákisa kendisa eloko oyo %d\u{20}
+360,890	_Bwákisa mema biloko oyo %d\u{20}
+360,890	_Fungola
+360,890	_Kata
+360,890	_Kopi
+360,890	_Likútelo ya ekomelo
+360,890	_Limwisa
+360,890	_Lisungi
+360,890	_Lolenge
+360,890	_Nkómbó mosúsu
+360,890	_Zongela bokeli dosyé
+360,890	_Zongela bopesi nkombo mosusu
+360,890	_Zongela diplikata
+360,890	_Zongela ekundé
+360,890	_Zongela eloko %d oyo eza diplike
+360,890	_Zongela kopi
+360,890	_Zongela kopi ya biloko %d
+360,890	_Zongela kopi ya eloko %d
+360,890	_Zoongela Biloko %d oyo eza diplike
+360,890	_Zóngela Kende
+360,890	_Zóngela Mema biloko oyo %d\u{20}
+360,890	_Zóngela Mema eloko oyo %d
+360,890	dosíye;moyángeli;motálitali;disiki;fisyé ya sistɛ́mɛ;
+360,890	ebóngolámí
+360,890	nkómbó
+360,890	“%s” ekoki te kofanda na esika.
+360,890	“%s” ezali te na esika ozali.Ntango mosusu ememami esika mosusu tobalimuisi?
