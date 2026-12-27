@@ -400,6 +400,12 @@ and written one disk at a time. What the image carries of atomos's own is
 taken as a build takes it: the programs, the manual and the desktop from
 the one directory `--programs` names, beside the `atomos` program unless
 you name another ([What a build delivers](what-a-build-delivers.md#programs-of-atomoss-own)).
+Where that build opens the project's vault -- a machine whose vault opens
+at boot, a key the vault lacks made in it, or its SSH host certificate
+issued -- your administrator key's passphrase is typed, or read from the
+file `--passphrase-file` names, `-` for standard input, and whether it can
+be had is said before any disk is prepared; an installation from
+`--image` builds nothing and asks for none.
 
 - **Every disk of every pool** is written, each marked as its pool's member
   by its number, its order among the pool's disks in the settings. The

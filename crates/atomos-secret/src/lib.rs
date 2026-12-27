@@ -374,8 +374,8 @@ pub fn whole(reader: &mut impl std::io::Read, longest: usize) -> Result<Bytes, s
 /// and reads ahead into it; this reader has none, so that every byte it
 /// gives goes straight into the room it is handed and none is read before
 /// it is asked for. The one way a program of atomos's own reads a secret
-/// from its standard input (`atomos vault set`, the login helper's
-/// `verify`).
+/// from its standard input (`atomos vault set`, a secret named `-` to the
+/// command line, `atomos_tui::Secret`, and the login helper's `verify`).
 ///
 /// # Errors
 ///

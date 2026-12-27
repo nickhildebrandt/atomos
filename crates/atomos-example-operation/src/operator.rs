@@ -35,7 +35,10 @@ pub struct Said {
 
 /// How the operator asks the `atomos` of the project it operates, in the
 /// project's directory, as its administrator -- who confirms every question
-/// (`--yes`) and types the passphrase of their key wherever it is asked.
+/// (`--yes`) and, to each command that opens their key
+/// ([`opens_the_key`]), names the passphrase as its standard input by
+/// `--passphrase-file -` and writes it there once: a secret is never typed
+/// on a script's standard input unasked (CLI-026).
 pub trait Atomos {
     /// Why `atomos` could not be asked: not started, or not waited for.
     type Fault: std::error::Error + 'static;
@@ -54,6 +57,14 @@ pub trait Atomos {
     ///
     /// Where it could not be started or waited for.
     fn probed(&mut self, words: &[&str]) -> Result<Said, Self::Fault>;
+}
+
+/// Whether `atomos` with `words` opens the administrator's key: every
+/// command the operator asks but `validate`, which reads the project and
+/// signs nothing.
+#[must_use]
+pub fn opens_the_key(words: &[&str]) -> bool {
+    words.first() != Some(&"validate")
 }
 
 /// One answer the operator made.
@@ -412,7 +423,9 @@ mod tests {
     use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
 
-    use super::{Answer, Atomos, PROBE, Said, Unoperated, entry_asked, operated, refusals};
+    use super::{
+        Answer, Atomos, PROBE, Said, Unoperated, entry_asked, opens_the_key, operated, refusals,
+    };
     use crate::{Change, Operation, Probe, Write};
 
     /// A stand-in `atomos`: `validate` says each round's refusals in turn,
@@ -821,5 +834,22 @@ mod tests {
         assert!(socket.answers(refusals(DRAWN)[0]));
         assert_eq!(entry_asked("the vault holds no entry called \"cut"), None);
         assert_eq!(entry_asked(CHOICE), None);
+    }
+
+    #[test]
+    fn every_command_the_operator_asks_but_validate_opens_the_key() {
+        // Technique: equivalence partitioning of the commands the operator
+        // asks -- `validate`, which reads the project and signs nothing, and
+        // the administrator's admission, a vault entry and a build, which
+        // open the key. Oracle: CLI-026 -- the passphrase is named to each
+        // command that opens the key, and to no other.
+        assert!(!opens_the_key(&["validate", "gw.atomos.yaml"]));
+        for words in [
+            &["admin", "init", ".", "bench"][..],
+            &["vault", "set", "uplink", "--generate"],
+            &["build", "desk.atomos.yaml", "--cache", PROBE],
+        ] {
+            assert!(opens_the_key(words), "{words:?}");
+        }
     }
 }
