@@ -16,7 +16,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::unit_file;
-use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
+use atomos_program_manifest::{AddressFamily, BASELINE, Capability, Variable};
 
 use super::escaping::command_line;
 use super::sayable::{is_condition, not_by_its_path, sayable_value};
@@ -635,9 +635,9 @@ pub struct Changed<'a> {
     /// or a socket that answers with it.
     pub credentials: &'a [(&'a str, &'a str)],
     /// What its processes find in their environment beside what systemd sets
-    /// for them: a variable's name, and its value -- one word, never a
-    /// secret, which a credential is for.
-    pub environment: &'a [(&'a str, &'a str)],
+    /// for them: a [`Variable`], and its value -- one word, never a secret,
+    /// which a credential is for.
+    pub environment: &'a [(Variable, &'a str)],
     /// The groups its processes are in beside their account's own, by name:
     /// a socket another daemon opens to its group alone, which this one
     /// speaks to -- Kea's names to Unbound's control socket.
@@ -768,16 +768,16 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
             ));
         }
     }
-    if let Some((name, value)) = changed.environment.iter().find(|(name, value)| {
-        !variable_name(name)
-            || value.is_empty()
+    // A variable's name is one systemd sets by its type (`Variable`).
+    if let Some((name, value)) = changed.environment.iter().find(|(_, value)| {
+        value.is_empty()
             || value
                 .chars()
                 .any(|c| c.is_whitespace() || c.is_control() || "\"'\\$%".contains(c))
     }) {
         return Some(format!(
-            "the environment's {name:?}={value:?} cannot be written: a name of letters, digits \
-             and underscores, and a value of one word without quotes, a backslash, `$` or `%`"
+            "the environment's {name}={value:?} cannot be written: a value of one word without \
+             quotes, a backslash, `$` or `%`"
         ));
     }
     if let Some(group) = changed.groups.iter().find(|group| !group_name(group)) {
@@ -797,14 +797,6 @@ pub(super) fn group_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
-}
-
-/// Whether `name` is a variable's name a unit's `Environment=` can set.
-fn variable_name(name: &str) -> bool {
-    name.chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// What a `LoadCredential=` line cannot say, of the credentials given: a

@@ -41,5 +41,6 @@ users	Create user account: lena
 users	Authorize SSH keys for lena: 1 key
 hardening	Harden kernel settings, and enable IP forwarding
 layers	Place the base and the workload in slices of their own
+openssl	Hold every program's TLS to the cryptography standard
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring
