@@ -178,7 +178,8 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
 
 /// A line of the breaking run's about one claim, anywhere on a line of a
 /// console: the word after `TESTD broken `, the claim's id, its origin and
-/// why -- without the `took=` that ends it, how long the claim took.
+/// why, escaped there as a field is and so every line of it on the one --
+/// without the `took=` that ends it, how long the claim took.
 fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
     const BROKEN: &str = "TESTD broken ";
     let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
@@ -194,7 +195,7 @@ fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
         word,
         id,
         origin.trim_end().trim_end_matches(']'),
-        why.to_owned(),
+        atomos_test_world::unescape(why),
     ))
 }
 
@@ -308,7 +309,8 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration)
         Broken::None(why) => ("none", why.as_str()),
     };
     format!(
-        "TESTD broken {word} {id} [{origin}]\t{why}\ttook={}",
+        "TESTD broken {word} {id} [{origin}]\t{}\ttook={}",
+        atomos_test_world::escape(why),
         took.as_millis()
     )
 }
@@ -753,6 +755,9 @@ mod tests {
         for came in [
             Broken::Failed(String::new()),
             Broken::Failed("nothing in /etc/hostname matched \"gw\"".to_owned()),
+            // A command's why, every line of it on the one: the script, a
+            // tab, what it said, a backslash and a carriage return.
+            Broken::Failed("timeout 180 sh -c node=$0\nroot=$1\texited 1: a\\b\r".to_owned()),
             Broken::Held("it held while it was broken".to_owned()),
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
@@ -763,6 +768,7 @@ mod tests {
                 &came,
                 Duration::from_millis(4021),
             );
+            assert!(!line.contains(['\n', '\r']), "{line}");
             assert_eq!(
                 broken(&line),
                 Some(BrokenClaim {
