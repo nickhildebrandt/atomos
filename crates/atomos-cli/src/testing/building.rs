@@ -1645,10 +1645,12 @@ pub(super) mod tests {
 
         use crate::program::Where;
 
+        let (project, named, cache, keys, programs, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
+            PathBuf::from("/release"),
             PathBuf::from("/project/elsewhere"),
         );
         let building = Where {
@@ -1670,6 +1672,8 @@ pub(super) mod tests {
         // atomos's programs where the test takes them from: the prober's
         // configuration asks for the init and the time service alone.
         assert_eq!(
+            (prober.programs, prober.cache_size),
+            (crate::shipped::Directory::named(&programs), Some(7))
         );
         assert_eq!(prober.settings, None);
     }
