@@ -2583,7 +2583,7 @@ mod answers {
             answering.join().expect("it answered"),
             "ask backup:pulled/files\n"
         );
-        assert_eq!(answer, "TESTD ok backup:pulled/files [machines.site:3]");
+        assert_eq!(answer, "TESTD ok backup:pulled/files [machines.site:3]\n");
     }
 
     /// Requirement: as above -- `break <id>` and `mend <id>` told on the
@@ -2625,7 +2625,7 @@ mod answers {
         );
         assert_eq!(
             (broke.as_str(), mended.as_str()),
-            ("TESTD broke a:b", "TESTD mended a:b")
+            ("TESTD broke a:b\n", "TESTD mended a:b\n")
         );
     }
 }
