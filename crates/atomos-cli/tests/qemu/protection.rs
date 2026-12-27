@@ -16,7 +16,7 @@ use atomos_testkit::qemu::workspace;
 
 use crate::{
     LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_told,
-    changed_in_its_project, with_its_vault,
+    atomos_typed, changed_in_its_project, with_its_vault,
 };
 
 #[test]
@@ -197,8 +197,8 @@ fn cell_claims(tested: &Path) -> BTreeSet<String> {
         .expect("a machine's file");
     let said = atomos_typed(
         &[
-            "doc".as_ref(),
             "protection".as_ref(),
+            "show".as_ref(),
             "-p".as_ref(),
             project.as_os_str(),
             "-m".as_ref(),
