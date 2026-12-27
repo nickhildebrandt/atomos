@@ -246,6 +246,17 @@ impl Registry {
             .map(String::as_str)
     }
 
+    /// The names `peer` owns or waits for, in order: what the policy's
+    /// `send_destination` and `receive_sender` match a connection by
+    /// (dbus-daemon(1)).
+    pub fn held(&self, peer: PeerId) -> impl Iterator<Item = &str> {
+        self.held
+            .get(&peer)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+    }
+
     /// How many names `peer` owns or waits for: what its budget of names
     /// holds.
     #[must_use]
