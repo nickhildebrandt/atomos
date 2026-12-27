@@ -437,20 +437,27 @@ fn because_of_the_absent_member(start: &Start) {
         disks.contains("grep -c '^[[:space:]]*/dev/')\" -ge 2 exited with exit status: 1"),
         "storage:disks/{POOL} failed otherwise than by its count of disks: {disks}"
     );
+    // Each failed by its own run, as systemd's job model says it -- never
+    // by systemd's start limit, which the daemon's asks again while the
+    // machine settled once met (roadmap M19.47).
+    let ran_and_failed = |service: &str| {
+        format!(
+            "{service} did not end well: its job ended failed, its result exit-code, its main \
+             process's status 1"
+        )
+    };
     let errors = failed(&format!("storage:device_errors/{POOL}"));
     assert!(
-        errors.contains(&format!(
-            "systemctl start 'atomos-device-errors-{POOL}.service' exited"
-        )),
+        errors.contains(&ran_and_failed(&format!(
+            "atomos-device-errors-{POOL}.service"
+        ))),
         "storage:device_errors/{POOL} failed otherwise than by its check: {errors}"
     );
     // The trim, as OpenZFS refuses it: the whole pool, for the member it
     // lists by its GUID and cannot write.
     let trims = failed(&format!("storage:trims/{POOL}"));
     assert!(
-        trims.contains(&format!(
-            "systemctl start 'atomos-trim-{POOL}.service' exited"
-        )),
+        trims.contains(&ran_and_failed(&format!("atomos-trim-{POOL}.service"))),
         "storage:trims/{POOL} failed otherwise than by its trim: {trims}"
     );
     let refused = start.read(
@@ -505,14 +512,10 @@ fn because_of_the_absent_member(start: &Start) {
 /// OpenZFS names): the counts are evidence, which atomos never clears by
 /// itself (the coordinator, 2026-12-22, on M19.46). Where it counted none,
 /// nothing is cleared. Either way the health check then passes with
-/// OpenZFS's word for it. What `zpool status -x` printed then.
-///
-/// Where errors were counted the check's unit is cleared of its failures as
-/// well (`systemctl reset-failed`): the daemon, asking the claim of it while
-/// they were, started it more often in ten seconds than systemd starts a
-/// unit (`StartLimitBurst=`), which refuses the next start until the ten
-/// seconds are past (the scenario's sixth run). A workaround, reported, that
-/// roadmap M19.47 ends: the daemon spacing its asks by the unit's limit.
+/// OpenZFS's word for it -- started by the operator at once, as the daemon
+/// started it once in its round however often it asked the claim again
+/// (roadmap M19.47), far from systemd's start limit. What `zpool status -x`
+/// printed then.
 fn healed(start: &Start) -> String {
     let resilvered = start.read(
         "the member back, resilvered: the events, the pool, its health",
@@ -577,7 +580,7 @@ fn healed(start: &Start) -> String {
             "the daemon did not find the health check red:\n{}",
             tail(&start.said)
         );
-        format!("zpool clear {POOL}; systemctl reset-failed atomos-device-errors-{POOL}.service; ")
+        format!("zpool clear {POOL}; ")
     } else {
         // None counted: healthy as it came back, and nothing cleared.
         assert_eq!(health, [healthy.as_str()], "{resilvered}");

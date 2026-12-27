@@ -44,9 +44,18 @@ pub const TPM_GROUP: &str = "tss";
 /// which `systemd-creds` starts again a bounded number of times -- 30 in
 /// systemd 257 (`RETRY_UNSEAL_MAX`). A booted machine showed it: PCR 15
 /// measured in the middle of an opening, which then took 3 seconds and six
-/// sessions. Ordered after them, the opening on the emulated TPM still
-/// starts its session again three or four times, with no measurement
-/// systemd records -- a cause not yet found, well inside the 30.
+/// sessions. Ordered after them, what still fails a session is the
+/// kernel's IMA: with Secure Boot on, its architecture policy measures
+/// every module loaded into PCR 10 (`measure func=MODULE_CHECK`), which
+/// no log of the machine's names, and udev loads modules while the opening
+/// runs. The TPM's own commands show it: on the sealed test's second boot
+/// four sessions failed, each with PCR 10 alone extended while it was open
+/// (2026-12-27). Accepted as the final form (roadmap M4.238): the TPM's
+/// `TPM_RC_PCR_CHANGED` says "read again", which `systemd-creds` does by
+/// design, and nothing is lost by it; ordering the opening after udev, or
+/// loading the modules before the switch to the root, would pay start
+/// time on every boot for it. The test is exact: every failed session
+/// carries that code alone and the same unseal's success follows it.
 pub const EARLY_TPM_UNITS: [&str; 4] = [
     "systemd-tpm2-setup-early.service",
     "systemd-tpm2-setup.service",

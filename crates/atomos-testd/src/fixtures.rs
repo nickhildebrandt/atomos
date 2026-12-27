@@ -320,9 +320,14 @@ fn walked(root: File, to: &str) -> Result<(Way, String), String> {
 static MACHINE: std::sync::LazyLock<Placing> = std::sync::LazyLock::new(Placing::on_the_machine);
 
 /// `claim` asked on the machine as [`crate::answer::about`] asks it, with
-/// its test's files in place ([`Placing::about`]).
+/// its test's files in place ([`Placing::about`]): an asking of its own.
 pub(crate) fn ask(claim: &Claim) -> Answer {
     MACHINE.about(claim, crate::answer::about)
+}
+
+/// [`ask`], within `asking` ([`crate::answer::asked`]).
+pub(crate) fn asked(claim: &Claim, asking: &crate::answer::Asking) -> Answer {
+    MACHINE.about(claim, |claim| crate::answer::asked(claim, asking))
 }
 
 /// The directory `name` in `parent`, opened, never through a link -- made

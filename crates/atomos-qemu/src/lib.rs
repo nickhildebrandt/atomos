@@ -2,7 +2,8 @@
 
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
 //! and its firmware, the [`machine`] described once and told to QEMU, the
-//! [`variables`] its firmware starts with, the [`tpm`] every machine has,
+//! [`variables`] its firmware starts with, the [`tpm`] every machine has and
+//! the [`tpm_commands`] it was given,
 //! the [`monitor`] it is asked over, QMP, the [`directory`] it is
 //! started in, which its sockets are named in, and the [`verdict`] its
 //! kernel says of Secure Boot, held to what its variables say.
@@ -27,6 +28,7 @@ pub mod directory;
 pub mod machine;
 pub mod monitor;
 pub mod tpm;
+pub mod tpm_commands;
 pub mod variables;
 pub mod verdict;
 

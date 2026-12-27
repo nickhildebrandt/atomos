@@ -3,13 +3,74 @@
 //! The `AppArmor` profile a build's programs are put under where atomos runs
 //! under its own, and Ubuntu's switch that restricts user namespaces: why a
 //! security module refuses the sandbox is the probe's cause table
-//! (`probe.rs`).
+//! (`probe.rs`). Each reads the kernel's files by [`present`] and
+//! [`label`]: only a file that is not there -- and, for the label, the
+//! kernel's own answer where `AppArmor` is not active -- means absent;
+//! every other failure is an error of its own, said whole, never a default
+//! in its place.
 
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_syscall_process::Errno;
 
 use super::Error;
+
+/// What the kernel's file at `path` holds, or none where the kernel has no
+/// such file (`ENOENT`): a switch of a kernel built without it, a security
+/// module's directory of one it was built without. Any other failure is
+/// the error, never taken for an absent file.
+///
+/// # Errors
+///
+/// What reading the file failed with, but `ENOENT`.
+pub(super) fn present(path: &Path) -> Result<Option<String>, std::io::Error> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// This thread's `AppArmor` label as `current` (its `attr/apparmor/current`)
+/// says it, or none where the kernel runs no `AppArmor`: the file absent, a
+/// kernel built without it, or the kernel's `EINVAL` for it, its answer
+/// where `AppArmor` is built in but not among the security modules it runs
+/// (`security_getprocattr`, no module to answer). Any other failure is the
+/// error: a label that cannot be read is never taken for `unconfined`.
+///
+/// # Errors
+///
+/// What reading the label failed with, but those two answers.
+pub(super) fn label(current: &Path) -> Result<Option<String>, std::io::Error> {
+    without_apparmor(present(current))
+}
+
+/// A label's read, `read`, with the kernel's `EINVAL` taken for no
+/// `AppArmor` ([`label`]).
+fn without_apparmor(
+    read: Result<Option<String>, std::io::Error>,
+) -> Result<Option<String>, std::io::Error> {
+    match read {
+        Err(error) if Errno::from_io_error(&error) == Some(Errno::INVAL) => Ok(None),
+        read => read,
+    }
+}
+
+/// What a refusal for a label that could not be read adds: what the person
+/// can do about it (§6, "every refusal says what can be done").
+const UNREAD: &str = ", and the sandbox starts nothing it cannot judge: atomos reads it \
+     from /proc as the kernel mounts it, which has to be readable to the user running atomos -- \
+     no hidepid=, no security module refusing it";
+
+/// What a label that could not be read from `current` decides.
+fn unread_label(current: &Path, decides: &str) -> String {
+    format!(
+        "atomos's AppArmor label could not be read from {}, and {decides} is decided by \
+         it{UNREAD}",
+        current.display()
+    )
+}
 
 /// Ubuntu's switch (on by default from 23.10): an unconfined
 /// program may make a user namespace, but `AppArmor` takes every capability in
@@ -38,11 +99,25 @@ const SANDBOX: &str = "atomos//sandbox";
 /// `AppArmor` lets a process under it move only into what confines it as much
 /// again. Every child it forks inherits the request. Elsewhere nothing is
 /// asked: unconfined, or under a profile of somebody else's, the programs
-/// are what this thread is. Under `atomos` itself, the profile shipped
-/// before the sandbox had one of its own, the build is refused, saying how
-/// to install the current one, as it is where the request cannot be made.
+/// are what this thread is, and where the kernel runs no `AppArmor`
+/// ([`label`]). Under `atomos` itself, the profile shipped before the
+/// sandbox had one of its own, the build is refused, saying how to install
+/// the current one, as it is where the request cannot be made. A label
+/// that cannot be read refuses the build: whether to stack is decided by
+/// it.
 pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
-    let label = std::fs::read_to_string(current).unwrap_or_default();
+    let read = label(current).map_err(|error| Error::SetUp {
+        step: super::Step::Confined,
+        errno: error.raw_os_error(),
+        why: format!(
+            "{}: {}",
+            unread_label(current, "whether the programs it runs are stacked"),
+            said(&error)
+        ),
+    })?;
+    let Some(label) = read else {
+        return Ok(());
+    };
     let profile = profile_of(&label);
     let older = |why: String, errno: Option<i32>| Error::SetUp {
         step: super::Step::Confined,
@@ -74,10 +149,20 @@ pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Er
 /// the arguments they choose; and what this program starts under that
 /// profile before the sandbox stacks [`SANDBOXED`] on it holds the user
 /// namespace. So nothing but the inside runs under it: the command line asks
-/// first, before it reads its arguments (REQ-SEC-11).
+/// first, before it reads its arguments (REQ-SEC-11). A label that cannot be
+/// read is refused too, for anything but the inside: it may be the
+/// sandbox's.
 pub(super) fn only_the_inside(current: &Path, inside: bool) -> Result<(), Error> {
-    let label = std::fs::read_to_string(current).unwrap_or_default();
-    if inside || profile_of(&label) != SANDBOX {
+    if inside {
+        return Ok(());
+    }
+    let read = label(current).map_err(|error| {
+        super::unavailable(
+            unread_label(current, "what it may run under its profile"),
+            &error,
+        )
+    })?;
+    if read.is_none_or(|label| profile_of(&label) != SANDBOX) {
         return Ok(());
     }
     Err(Error::Unavailable {
@@ -107,7 +192,7 @@ fn trimmed(label: &str) -> &str {
 mod tests {
     use atomos_error::said;
 
-    use super::{confine_the_programs, only_the_inside};
+    use super::{confine_the_programs, label, only_the_inside, without_apparmor};
 
     #[test]
     fn under_the_sandbox_s_profile_atomos_runs_nothing_but_the_inside() {
@@ -142,6 +227,20 @@ mod tests {
         }
         // No label to read -- no AppArmor -- is no refusal.
         only_the_inside(&temporary.path().join("none"), false).expect("no AppArmor");
+        // A label that cannot be read may be the sandbox's: refused, said
+        // with where and why; the inside itself is not asked.
+        let unreadable = temporary.path().join("unreadable");
+        std::fs::create_dir(&unreadable).expect("a directory where the label is");
+        let said = said(&only_the_inside(&unreadable, false).expect_err("refused"));
+        assert!(
+            said.contains(&format!(
+                "atomos's AppArmor label could not be read from {}",
+                unreadable.display()
+            )),
+            "{said}"
+        );
+        assert!(said.contains("Is a directory"), "{said}");
+        only_the_inside(&unreadable, true).expect("the inside");
         // And as this process asks it, unconfined where the tests run.
         super::super::only_the_inside_under_its_profile(false).expect("not under the profile");
     }
@@ -172,6 +271,37 @@ mod tests {
         }
         // No label to read is no confinement.
         confine_the_programs(&dir.join("none"), &exec).expect("unconfined");
+        // A label that cannot be read refuses the build at the step that
+        // confines the programs, said with where and why, and nothing is
+        // asked: it may be the sandbox's, whose programs would then run
+        // under it unstacked.
+        let _ = std::fs::remove_file(&exec);
+        let unreadable = dir.join("unreadable");
+        std::fs::create_dir(&unreadable).expect("a directory where the label is");
+        let refused = confine_the_programs(&unreadable, &exec).expect_err("refused");
+        let super::Error::SetUp {
+            step: super::super::Step::Confined,
+            errno,
+            ..
+        } = &refused
+        else {
+            panic!("refused at the step that confines the programs: {refused:?}");
+        };
+        assert_eq!(
+            *errno,
+            Some(atomos_syscall_process::Errno::ISDIR.raw_os_error())
+        );
+        let said = said(&refused);
+        assert!(
+            said.contains(&format!(
+                "the sandbox could not be set up: atomos's AppArmor label could not be read \
+                 from {}",
+                unreadable.display()
+            )),
+            "{said}"
+        );
+        assert!(said.contains("Is a directory"), "{said}");
+        assert!(!exec.exists());
         // A profile that cannot be changed to refuses the build, with the way.
         std::fs::write(&current, "atomos//sandbox (enforce)\n").expect("a label");
         let said = confine_the_programs(&current, &dir.join("no/such/exec"))
@@ -188,6 +318,52 @@ mod tests {
         assert!(said.contains("not under \"atomos//sandbox\""), "{said}");
         assert!(said.contains("apparmor_parser -r"), "{said}");
         assert!(!exec.exists());
+    }
+
+    /// Verifies: REQ-SEC-11. Technique: partition (the read's answers).
+    /// Oracle: specification -- the kernel's own answers for no `AppArmor`,
+    /// `ENOENT` where it is not built in and `EINVAL` where it is not active
+    /// (`security_getprocattr`'s default), and a label otherwise. A security
+    /// invariant (class S): a label not read is never taken for
+    /// `unconfined`, since what the sandbox runs and stacks is decided by it.
+    #[test]
+    fn only_the_kernel_s_answers_for_no_apparmor_are_taken_for_none() {
+        use std::io::{Error, ErrorKind};
+
+        use atomos_syscall_process::Errno;
+
+        let errno = |errno: Errno| Error::from_raw_os_error(errno.raw_os_error());
+        let read = |text: &str| Ok(Some(text.to_owned()));
+        assert_eq!(
+            without_apparmor(read("unconfined\n")).expect("a label"),
+            Some("unconfined\n".to_owned())
+        );
+        assert_eq!(without_apparmor(Ok(None)).expect("absent"), None);
+        assert_eq!(
+            without_apparmor(Err(errno(Errno::INVAL))).expect("not active"),
+            None
+        );
+        for refused in [Errno::ACCESS, Errno::PERM, Errno::IO, Errno::NOMEM] {
+            let error = without_apparmor(Err(errno(refused))).expect_err("an error");
+            assert_eq!(error.raw_os_error(), Some(refused.raw_os_error()));
+        }
+        // And as the file answers: absent, a label, and a directory where
+        // it is, which no kernel answers for no AppArmor.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-label-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        assert_eq!(label(&temporary.path().join("none")).expect("absent"), None);
+        let current = temporary.path().join("current");
+        std::fs::write(&current, "atomos (enforce)\n").expect("a label");
+        assert_eq!(
+            label(&current).expect("read").as_deref(),
+            Some("atomos (enforce)\n")
+        );
+        assert_eq!(
+            label(temporary.path()).expect_err("a directory").kind(),
+            ErrorKind::IsADirectory
+        );
     }
 
     #[test]

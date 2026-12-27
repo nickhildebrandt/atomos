@@ -137,4 +137,24 @@ messages! {
                  otherwise add the place by its name.",
         finding: None,
     };
+
+    /// A forecast has no time zone to place its hours and days in: it is
+    /// not shown.
+    WEATHER_FORECAST_UNPLACED = Message {
+        id: 0x6310_f267_2f4b_4e9b_934d_cdd2_e72d_a897,
+        name: "weather-forecast-unplaced",
+        subject: "The Weather shows no forecast where it has no time zone",
+        explanation: "The Weather places a forecast's hours and days in the \
+                      time zone of its place, or, for the current location \
+                      with no city near, in the machine's own. The entry names \
+                      the place, and why it has none: the place's zone is not \
+                      in the system's tz database, or the machine's zone could \
+                      not be read. No other zone stands in, as the hours would \
+                      be wrong; the forecast is not shown.",
+        remedy: "A place's zone missing from the tz database is a defect of \
+                 the machine's: update it, or install the tzdata package \
+                 again. Where the machine's zone could not be read, see what \
+                 /etc/localtime points at.",
+        finding: None,
+    };
 }

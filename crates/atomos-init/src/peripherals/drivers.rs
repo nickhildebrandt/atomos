@@ -31,7 +31,7 @@
 //! blocklist's to leave out).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_kernel_modules::aliases::Aliases;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies};
@@ -113,6 +113,24 @@ pub struct Families {
     families: BTreeMap<Name, Family>,
 }
 
+/// Why the kernel's tables in a directory are not read ([`Families::read`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A table the kernel has could not be read; only a table it does not
+    /// have (`ENOENT`) is read as empty.
+    #[error("the kernel's table {path} could not be read")]
+    Unread {
+        /// The table's file.
+        path: PathBuf,
+        /// What reading it failed with.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A table is of no form its reader knows.
+    #[error(transparent)]
+    Unformed(#[from] Unformed),
+}
+
 /// Why the kernel's tables are not read: one of them is of no form its
 /// reader knows.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -162,20 +180,28 @@ impl Families {
     }
 
     /// The tables of the kernel's modules in `directory`, each by its
-    /// file's name; a file the kernel does not have is an empty table, so
-    /// that no module of it matches ([`Families::of`]).
+    /// file's name; a file the kernel does not have (`ENOENT`) is an empty
+    /// table, so that no module of it matches ([`Families::of`]).
     ///
     /// # Errors
     ///
-    /// [`Unformed`], where a table is not of its file's form.
-    pub fn read(directory: &Path) -> Result<Self, Unformed> {
-        let read = |name: &str| std::fs::read_to_string(directory.join(name)).unwrap_or_default();
-        Self::of(
-            &read(aliases::FILE),
-            &read(BUILTIN_ALIASES),
-            &read(dependencies::FILE),
-            &read(builtin::FILE),
-        )
+    /// [`Error::Unread`] where a table the kernel has could not be read,
+    /// and [`Error::Unformed`] where a table is not of its file's form.
+    pub fn read(directory: &Path) -> Result<Self, Error> {
+        let read = |name: &str| {
+            let path = directory.join(name);
+            match std::fs::read_to_string(&path) {
+                Ok(text) => Ok(text),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+                Err(source) => Err(Error::Unread { path, source }),
+            }
+        };
+        Ok(Self::of(
+            &read(aliases::FILE)?,
+            &read(BUILTIN_ALIASES)?,
+            &read(dependencies::FILE)?,
+            &read(builtin::FILE)?,
+        )?)
     }
 
     /// How many drivers of each family match `modalias`, each module once.
@@ -220,7 +246,7 @@ fn family(path: &str) -> Family {
 
 #[cfg(test)]
 mod tests {
-    use super::{Families, Family, Matched, Unformed};
+    use super::{Error, Families, Family, Matched, Unformed};
 
     /// Debian 6.12's lines for the drivers the tests match, word for word.
     const ALIAS: &str = "\
@@ -358,6 +384,52 @@ kernel/drivers/net/mii.ko.xz:
             families.matched("usb:v046DpC31Cd6400dc00dsc00dp00ic03isc01ip01in00"),
             Matched::default()
         );
+    }
+
+    /// Verifies: REQ-PERIPHERAL-3. Technique: partition (each table absent,
+    /// unreadable, malformed). Oracle: specification -- only a table the
+    /// kernel does not have is empty; one that cannot be read is said by its
+    /// path and its cause, one of another form by its reader.
+    #[test]
+    fn a_table_that_cannot_be_read_is_said_never_read_as_empty() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-tables-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let families = Families::read(directory.path()).expect("no tables: none matches");
+        assert_eq!(
+            families.matched("usb:v046DpC31Cd6400dc00dsc00dp00ic03isc01ip01in00"),
+            Matched::default()
+        );
+        for table in [
+            "modules.alias",
+            "modules.builtin.alias",
+            "modules.dep",
+            "modules.builtin",
+        ] {
+            let path = directory.path().join(table);
+            std::fs::create_dir(&path).expect("a directory where the table is");
+            let error = Families::read(directory.path()).expect_err("unread");
+            let said = atomos_error::said(&error);
+            assert!(
+                matches!(&error, Error::Unread { path: unread, source }
+                    if *unread == path && source.kind() == std::io::ErrorKind::IsADirectory),
+                "{said}"
+            );
+            assert!(
+                said.starts_with(&format!(
+                    "the kernel's table {} could not be read: ",
+                    path.display()
+                )),
+                "{said}"
+            );
+            std::fs::remove_dir(&path).expect("removed");
+        }
+        std::fs::write(directory.path().join("modules.builtin"), "usbcore\n").expect("a table");
+        assert!(matches!(
+            Families::read(directory.path()),
+            Err(Error::Unformed(Unformed::Builtin(_)))
+        ));
     }
 
     /// Verifies: REQ-PERIPHERAL-3. Technique: error guessing. Oracle: specification.

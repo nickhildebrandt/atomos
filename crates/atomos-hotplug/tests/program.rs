@@ -18,10 +18,10 @@ use atomos_hotplug::program::{self, Announcements, Places, SIGNALS_LOST};
 use atomos_hotplug::service::{USB_NAME, USB_STATE};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::hotplug::{
-    LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE, MODULE_TABLES_UNFORMED,
+    LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE, MODULE_TABLES_UNREAD,
     PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE, SLEEP_DELAY_REFUSED,
-    USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_RUNTIME_DIRECTORY_UNUSABLE,
-    USB_SERVICE_WORDS_REFUSED, USB_STATE_SEEN,
+    USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_KERNEL_RELEASE_UNREAD,
+    USB_RUNTIME_DIRECTORY_UNUSABLE, USB_SERVICE_WORDS_REFUSED, USB_STATE_SEEN,
 };
 use atomos_journal::{Journal, Priority, Recorded, Recording};
 use atomos_testkit::timeout::Timeout;
@@ -621,34 +621,57 @@ fn a_run_without_its_runtime_directory_ends_and_says_why() {
     assert_eq!(journal.entries[0].priority, Priority::Error);
 }
 
-/// Verifies: REQ-PERIPHERAL-3, REQ-PERIPHERAL-11. Technique: fault-injection. Oracle: specification.
-/// Fault injection -- a kernel table of another form; the run says so as a warning and goes on
-/// with tables that match nothing, so that no driver counts as one of a family (decision 0310).
+/// Verifies: REQ-PERIPHERAL-3, REQ-PERIPHERAL-11. Technique: fault-injection (a table of
+/// another form, a table that cannot be read). Oracle: specification.
+/// The run says either as a warning, with the table's own cause, and goes on with tables that
+/// match nothing, so that no driver counts as one of a family (decision 0310).
 #[test]
-fn kernel_tables_of_another_form_are_said_and_match_nothing() {
-    let machine = Machine::new();
-    std::fs::create_dir_all(machine.modules()).expect("the modules' directory");
-    std::fs::write(machine.modules().join("modules.alias"), "usbhid\n").expect("a table");
-    std::fs::write(machine.runtime(), "").expect("a file in its place");
-    let (_wake, told) = UnixStream::pair().expect("a pair");
-    let mut journal = Recording::default();
-    program::serve(
-        &places(&machine),
-        None,
-        &Told(told),
-        &mut || {},
-        &mut journal,
-    );
-    assert_eq!(
-        journal.said(),
-        [
-            MODULE_TABLES_UNFORMED.name,
-            USB_RUNTIME_DIRECTORY_UNUSABLE.name
-        ],
-        "{journal:?}"
-    );
-    assert_eq!(journal.entries[0].priority, Priority::Warning);
-    assert_eq!(journal.entries[1].priority, Priority::Error);
+fn kernel_tables_of_another_form_or_unread_are_said_and_match_nothing() {
+    for (table, laid, cause) in [
+        ("modules.alias", true, "line 1 of modules.alias is not"),
+        ("modules.dep", false, "could not be read: Is a directory"),
+    ] {
+        let machine = Machine::new();
+        std::fs::create_dir_all(machine.modules()).expect("the modules' directory");
+        let path = machine.modules().join(table);
+        if laid {
+            std::fs::write(&path, "usbhid\n").expect("a table");
+        } else {
+            // The machine's own table taken away, a directory in its place.
+            if path.exists() {
+                std::fs::remove_file(&path).expect("the table taken away");
+            }
+            std::fs::create_dir(&path).expect("a directory where the table is");
+        }
+        std::fs::write(machine.runtime(), "").expect("a file in its place");
+        let (_wake, told) = UnixStream::pair().expect("a pair");
+        let mut journal = Recording::default();
+        program::serve(
+            &places(&machine),
+            None,
+            &Told(told),
+            &mut || {},
+            &mut journal,
+        );
+        assert_eq!(
+            journal.said(),
+            [
+                MODULE_TABLES_UNREAD.name,
+                USB_RUNTIME_DIRECTORY_UNUSABLE.name
+            ],
+            "{journal:?}"
+        );
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
+        assert_eq!(journal.entries[1].priority, Priority::Error);
+        let first = &journal.entries[0].text;
+        assert!(
+            first.starts_with("the kernel's tables of its modules in ")
+                && first.contains("are not read, so no driver counts as one of a family")
+                && first.contains(table)
+                && first.contains(cause),
+            "{journal:?}"
+        );
+    }
 }
 
 /// A journal a test reads from another thread: each entry sent as it is
@@ -802,6 +825,61 @@ fn started_to_open_opens_every_gate_below_the_root() {
     assert_eq!(journal.said(), [USB_GATES_OPENED.name], "{journal:?}");
 }
 
+/// Verifies: REQ-PERIPHERAL-19. Technique: partition (the release absent, unreadable, empty).
+/// Oracle: specification -- the running kernel's release names its modules' directory, and a
+/// release not known is said with its file and cause, the program ending with 1 and listening to
+/// nothing, never looking for the tables in the directory of all releases.
+#[test]
+fn started_to_serve_without_the_kernel_s_release_says_why_and_ends() {
+    let machine = Machine::new();
+    let root = rooted(&machine);
+    let release = root.join("proc/sys/kernel/osrelease");
+    let unread = format!(
+        "the running kernel's release could not be read from {}: ",
+        release.display()
+    );
+    let empty = format!(
+        "the running kernel's release in {} is empty",
+        release.display()
+    );
+    std::fs::remove_file(&release).expect("no release");
+    for (lay, cause) in [
+        (None, unread.as_str()),
+        (Some(None), unread.as_str()),
+        (Some(Some("\n")), empty.as_str()),
+    ] {
+        match lay {
+            None => {}
+            Some(None) => std::fs::create_dir(&release).expect("a directory where it is"),
+            Some(Some(text)) => {
+                std::fs::remove_dir(&release).expect("the directory gone");
+                std::fs::write(&release, text).expect("an empty release");
+            }
+        }
+        let (_wake, told) = UnixStream::pair().expect("a pair");
+        let mut journal = Recording::default();
+        assert_eq!(
+            program::started(&["serve"], &root, || Ok(Told(told)), None, &mut journal),
+            1
+        );
+        assert_eq!(
+            journal.said(),
+            [USB_KERNEL_RELEASE_UNREAD.name],
+            "{journal:?}"
+        );
+        assert_eq!(journal.entries[0].priority, Priority::Error);
+        let said = &journal.entries[0].text;
+        assert!(
+            said.starts_with(&format!(
+                "the kernel's modules and their tables cannot be found, so no driver is loaded \
+                 for a device plugged in -- the release is the running kernel's own word, which \
+                 nothing here can mend, a defect of the machine's to report: {cause}"
+            )),
+            "{said}"
+        );
+    }
+}
+
 /// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
 /// The program started as `serve` on a machine's root: announcements that
 /// cannot be listened to end it with 1, said; listened to, it decides what
@@ -853,10 +931,7 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
     socket.set_nonblocking(true).expect("not waited for");
     let length = socket.recv(&mut told).expect("told");
     assert_eq!(&told[..length], b"READY=1");
-    assert!(
-        journal.of(&MODULE_TABLES_UNFORMED).is_empty(),
-        "{journal:?}"
-    );
+    assert!(journal.of(&MODULE_TABLES_UNREAD).is_empty(), "{journal:?}");
     // The announcements ended: said, and the run with them.
     assert_eq!(
         journal.said().last(),
