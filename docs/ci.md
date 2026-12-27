@@ -553,27 +553,47 @@ The judging is a program, as every job is: the driver's own,
 run reads of it -- whether the stage's log found something, and the tests
 in quarantine it said -- and what a reader of a red run reads of it -- the
 tests whose failure fails the job, `failed`, each by its `crate`, `program`
-and `test` (none for a program that failed naming no test): every failure
-its program lists but one judged quarantined, and nothing more of the test
+and `test` (none for a program that failed naming no test, or with its run
+unfinished) and `unrepeated`, why it was not run again where it could not
+be, as a keyword -- `check`, `property`, `unrecorded`, `unlisted`,
+`beyond`, `spent` -- or null: every failure of its program's own run but
+one judged quarantined, and nothing more of the test
 -- beside the job's log (`<job>.verdict.json`),
 held to what is left of the job's deadline and ended with its group, what
 its repetitions spend of the processor counted as the job's; a judging
 that fails, or writes no verdict that reads, fails its job.
 Every test that failed -- the first eight of a job -- is run again, alone,
 four times more, within a quarter of the job's deadline from its program's
-end (`JUDGING_SHARE`: a test the share does not reach stays `unrepeated`,
-one it ends among keeps the runs it had), each repetition's time recorded
+end (`JUDGING_SHARE`: one it ends among keeps the runs it had), each
+repetition's time recorded
 (`repeated_for`), under the start cargo gave its program, which
 `ci/legacy.sh` keeps in the run's `programs/` -- its own name exactly,
 ignored or not, in libtest's own format; a repetition passes only where
-libtest says the test passed, and a property's failure, its input's, is
-not run again. A failure its program's own `--list` does not name is the
-output of a child the test ran -- a cargo, a driver -- printed beside it,
-no test of that program: it is passed over, neither recorded nor counted.
+libtest says the test passed.
+Which failures are the program's own the log's frames say, as libtest
+writes them, never its program's `--list`: a run that opens with `running
+<n> test(s)` inside the program's own, until its `test result:`, is a
+child's the test started -- a cargo, a driver -- and so is what a failed
+test printed after its heading among the run's failures (`---- <name>
+stdout ----`, libtest-mimic's `---- <name> ----`); neither is read as a
+test of the program. A name is read bare, without libtest's padding and its
+` - should panic`, ` - compile fail` and ` - compile`. The runner's own
+lines close every frame; a program whose run is still open at its
+failure's line -- a child's run left open, or its own cut short -- names
+the failures its own run listed last (`failures:` and the names under it,
+before its `test result:`; where more than one run's end after the last
+test said could be its own, every one of them) and stands `unnamed`
+beside them. The listing
+says only whether a failure can be run again by its name: one that
+cannot -- a check libtest does not name (`check`), a property's failure,
+whose input a run by its name draws anew (`property`), its program's start
+not kept (`unrecorded`), its name not in the listing (`unlisted`), beyond
+the first eight (`beyond`), the share spent first (`spent`) -- is
+`unrepeated`, with that reason, and fails its job as a broken test does.
 The repetitions classify and turn nothing green: failing every time it is
 `broken`, sometimes
-`flaky`, and a program that failed without naming a test is `unnamed`, a
-class of its own. A flaky test `ci/quarantine.tsv` holds in force -- its
+`flaky`, and a program that failed without naming a test, or with its run
+unfinished, is `unnamed`, a class of its own. A flaky test `ci/quarantine.tsv` holds in force -- its
 row naming it by the lists' one identity,
 `<crate>/<lib|bin|test>/<target>/<full name>`, the program's target as the
 runner recorded it from cargo's artifact messages -- every
