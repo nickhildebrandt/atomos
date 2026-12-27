@@ -269,6 +269,7 @@ This area holds atomos's cryptography: the standard as data (the policy of `atom
 | REQ-CRYPTO-258 | `atomos-https` shall go around a declared proxy only for a host a `no_proxy` entry names -- a name with every name under it, an address, either with a port, or a network in CIDR form --, sparing neither `localhost` nor a loopback address that no entry names. | derived from REQ-BUILD-486, REQ-NET-611; `crates/atomos-https/src/proxy.rs` | in force | security.confidentiality | major | test: partition, syntax |
 | REQ-CRYPTO-259 | If a request to a plain-HTTP address through a forward proxy is no `GET` or `HEAD` or has no request line, then `atomos-https` shall refuse it unsent. | derived from REQ-PRINT-88, REQ-NET-611; `crates/atomos-https/src/tcp.rs` | in force | security.confidentiality | major | test: partition, syntax |
 | REQ-CRYPTO-260 | `atomos-https` shall support no Kerberos or Negotiate proxy. | M5.63, amended 2026-12-20; Q-633 | in force | security.confidentiality | critical | test: decision-table, fault-injection; inspection: no credential in any log line, by review |
+| REQ-CRYPTO-265 | The password derivation shall compute the lanes of an Argon2id derivation at once, a thread of OpenSSL's pool each, every one joined before it returns, and shall give the key RFC 9106 gives for the passphrase, the salt and the cost, the key its lanes give computed one after another; if the OpenSSL linked has no thread pool, then it shall refuse before any work and say so. | Roadmap M4.245; [measurement 0462](../measurements/0462-argon2id-s-lanes-on-threads.md) | in force | performance.time-behaviour | critical | test: partition, boundary, property, metamorphic, scenario |
 
 ## The object seal
 
@@ -286,3 +287,14 @@ object's beginning: a reader takes it as the object only once a read
 answers the object's end (`Ok(0)`), and discards all of it on any error.
 An opener that cannot be made is this machine's error, said as such, never
 a refusal of the object.
+
+## The key from a passphrase
+
+A passphrase becomes a key by Argon2id (RFC 9106), the one password
+derivation atomos has, `atomos_cryptography::password` (decision 0001;
+the vault's own requirements on its cost are REQ-VAULT-22 to
+REQ-VAULT-28). Its lanes are independent of each other within a slice
+(RFC 9106 section 3.2), so threads change when the key is ready, never
+which key it is (REQ-CRYPTO-265). What REQ-CRYPTO-265 guards is the key a
+passphrase gives, so its integrity level is critical (decision 0259,
+section 6).
