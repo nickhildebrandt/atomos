@@ -296,6 +296,46 @@ pub(crate) fn with_exif_chunk(png: &[u8], exif: &[u8]) -> Vec<u8> {
     changed
 }
 
+/// An XMP packet (ISO 16684-1) of one description holding the orientation
+/// `turned` and nothing else: `tiff:Orientation`, the form XMP Part 2's
+/// TIFF namespace gives EXIF's tag, as a program that keeps XMP alone
+/// writes it.
+pub(crate) fn xmp(turned: u16) -> Vec<u8> {
+    format!(
+        "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\
+         <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\
+         <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description rdf:about=\"\" xmlns:tiff=\"http://ns.adobe.com/tiff/1.0/\">\
+         <tiff:Orientation>{turned}</tiff:Orientation>\
+         </rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>"
+    )
+    .into_bytes()
+}
+
+/// `jpeg` with the XMP `packet` in an APP1 segment under XMP's namespace
+/// (XMP Part 3, 1.1.3), after its start.
+pub(crate) fn with_xmp(jpeg: &[u8], packet: &[u8]) -> Vec<u8> {
+    let mut changed = jpeg[..2].to_vec();
+    segment(
+        &mut changed,
+        0xe1,
+        &[b"http://ns.adobe.com/xap/1.0/\0".as_slice(), packet].concat(),
+    );
+    changed.extend_from_slice(&jpeg[2..]);
+    changed
+}
+
+/// `png` with the XMP `packet` in an uncompressed `iTXt` chunk keyed
+/// `XML:com.adobe.xmp` (XMP Part 3, 1.1.5), after its header.
+pub(crate) fn with_xmp_chunk(png: &[u8], packet: &[u8]) -> Vec<u8> {
+    let mut changed = png[..33].to_vec();
+    // The keyword, uncompressed, no language and no translated keyword.
+    let data = [b"XML:com.adobe.xmp\0\0\0\0\0".as_slice(), packet].concat();
+    chunk(&mut changed, *b"iTXt", &data);
+    changed.extend_from_slice(&png[33..]);
+    changed
+}
+
 /// `jpeg` with the size its frame declares changed to `width` by `height`.
 pub(crate) fn declaring(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
     let mut changed = jpeg.to_vec();

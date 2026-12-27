@@ -49,7 +49,7 @@ PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-do
 JPEG	atomos-picture-loader	reads	zune-jpeg	decode_picture_jpeg	tests: atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
-a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
+a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata,read_metadata_jpeg,read_metadata_png,read_metadata_tiff,read_xmp,read_iptc,write_metadata	decision 0315: one metadata engine, the one reader and writer of a file's metadata, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
 XML	atomos-xml	reads	quick-xml	read_xml	foreign: wayland-scanner	decision 0248 item 8: one XML reader
 Xcursor	atomos-compositor	reads	xcursor	read_cursor	decision 0116: the Adwaita cursor read by the xcursor crate

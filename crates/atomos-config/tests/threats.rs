@@ -902,6 +902,21 @@ fn reached_by_nobody(host: &str) -> bool {
             // fetched (decision 0348).
             "s3.amazonaws.com",
             "acs.amazonaws.com",
+            // The XMP namespaces the picture metadata engine reads and
+            // writes -- Adobe's, Dublin Core's, CIPA's EXIF, IPTC's, the
+            // Metadata Working Group's, PLUS's, Google's, Microsoft's and
+            // DJI's, `http://ns.adobe.com/xap/1.0/` and their like: names a
+            // packet's properties are compared by as text, never fetched
+            // (decision 0315).
+            "ns.adobe.com",
+            "purl.org",
+            "cipa.jp",
+            "iptc.org",
+            "www.metadataworkinggroup.com",
+            "ns.useplus.org",
+            "ns.google.com",
+            "ns.microsoft.com",
+            "www.dji.com",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
