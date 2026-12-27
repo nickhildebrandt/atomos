@@ -49,6 +49,10 @@ build:
       archive: libbz2_rs.a
       soname: libbz2.so.1.0
       verified_in: [libbz2-rs-sys-cdylib/README.md:80-91, libbz2-rs-sys-cdylib/Cargo.toml:12-16]
+profile:
+  # Tuning row (M24.55): cargo's release profile, the workspace's; no
+  # measurement is named for it (basebuildplan section 5.2).
+  kept: "the workspace's release profile; no measurement is named for it"
 check:
   none: "the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18)"
 outputs:

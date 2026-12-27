@@ -1,0 +1,13 @@
+-- File:function summary
+--------------------------------------------------------------------------------
+  Ir________________________  file:function
+
+< -3,050,056 (93.4%,  93.4%)  /srv/work/blocks/buildtuning-lab/src/pcre2/src/pcre2_match.c:
+  -3,000,001 (91.9%)            pcre2_match_8
+     -50,055  (1.5%)            match
+
+<   -200,000  (6.1%,  99.5%)  /usr/include/x86_64-linux-gnu/bits/string_fortified.h:pcre2_match_8
+
+<    -16,258  (0.5%, 100.0%)  ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms
+
+--------------------------------------------------------------------------------

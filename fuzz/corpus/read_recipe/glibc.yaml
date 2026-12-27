@@ -120,6 +120,13 @@ build:
         verified_in: [sysdeps/unix/sysv/linux/x86_64/64/configure:4-8, configure.ac:1959]
         reason: {row: M24.5}
 profile:
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace; glibc
+  # cannot be built without optimisation (configure.ac:1459).
+  release:
+    flags: [-O2]
+    verified_in: ["configure:3653,3659", configure.ac:1459]
+  # Its tuning row (M24.55) is its departure below.
   # Built with zeroed automatic variables, elf/tst-tunables fails, in three
   # runs of three (measurement 0355; basebuildplan section 5.2, row 1).
   departures:

@@ -775,6 +775,13 @@ build:
       - disable: USB_G_SERIAL
         verified_in: [drivers/usb/gadget/legacy/Kconfig:291]
         reason: {decision: D-20261222-2254}
+profile:
+  # Tuning row (M24.55): the kernel is built by its own Makefile and
+  # configuration, which no setting of the profile reaches: Kbuild's -O2
+  # (CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE, the configuration's line 254),
+  # no LTO (line 899), the line's level by KCFLAGS. No measurement has
+  # been made for it; its ThinLTO is M24.55's, on a measurement.
+  kept: "its own configuration's optimisation, Kbuild's -O2 without LTO, taken as it is; no measurement has been made for this recipe"
 check:
   none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); the kernel's claims are held on a booted machine (roadmap M24.16)"
 outputs:
