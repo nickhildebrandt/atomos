@@ -110,7 +110,7 @@ impl Prober {
         prober.found();
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
-        prober.routed()?;
+        prober.routed(&run)?;
         prober.listening(claims)?;
         prober.narrowed = narrowed(claims);
         Ok(prober)
@@ -280,6 +280,9 @@ impl Prober {
     /// carries something, and a machine asks the world for a name or the
     /// time within seconds of being on it.
     ///
+    /// What the lease said absent already -- a network the machine handed
+    /// the prober no address on ([`Prober::leased_by`]) -- stays so.
+    ///
     /// [`arrival`]: super::arrival
     fn taken(&mut self) {
         let (sides, targets) = (&self.sides, &self.targets);
@@ -299,15 +302,23 @@ impl Prober {
             &atomos_monotonic::Monotonic,
             ARRIVING,
         );
-        self.absent = absent;
+        self.absent.extend(absent);
     }
 
-    /// From every namespace, every other network through the machine.
-    fn routed(&self) -> Result<(), String> {
+    /// From every namespace the prober stands on an address in, every other
+    /// network through the machine, each route set by `runner`. From a wire
+    /// it holds no address on -- the machine handed it none there, which
+    /// every claim asked from there says ([`Prober::leased_by`]) -- none:
+    /// no route of the namespace reaches the machine there, and the kernel
+    /// refuses a gateway none reaches ("Nexthop has invalid gateway").
+    fn routed(&self, runner: super::dhcp::Runner<'_>) -> Result<(), String> {
         for side in &self.sides {
             let Some(via) = self.targets.get(&side.network.name) else {
                 continue;
             };
+            if !self.own.contains_key(&side.network.name) {
+                continue;
+            }
             for other in &self.sides {
                 // Two ways out are joined by the internet, not by the
                 // machine on one of them ([`Self::internet`]).
@@ -319,7 +330,7 @@ impl Prober {
                 if let Some(subnet) = other.subnet() {
                     // Replaced rather than added: a lease may have put a
                     // route there already.
-                    run(&[
+                    runner(&[
                         "ip",
                         "-n",
                         &side.namespace,
@@ -433,6 +444,12 @@ pub(super) fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::net::Ipv4Addr;
+    use std::time::Duration;
+
+    use atomos_monotonic::Moved;
+
     use crate::claim::Claim;
 
     #[test]
@@ -482,10 +499,11 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_there_on_every_network_at_once_is_said_absent_on_none() {
+    fn a_machine_there_on_every_network_at_once_is_said_absent_only_where_it_handed_nothing() {
         // Where another machine runs each network, the prober waits for
-        // nothing of its own: the machine is there on each at once, and what
-        // was said absent before is said no longer.
+        // nothing of its own: the machine is there on each at once -- but
+        // where it handed the prober no address, which the lease said
+        // already, it stays absent.
         use super::super::layout::{networks, plan, provided};
         use super::super::tests::{ROUTER, standing};
         use super::super::{Stand, Wire};
@@ -511,9 +529,340 @@ mod tests {
         );
         prober
             .absent
-            .insert("private".to_owned(), "not there before".to_owned());
+            .insert("private".to_owned(), "handed nothing".to_owned());
         prober.taken();
+        assert_eq!(
+            prober.absent.into_iter().collect::<Vec<_>>(),
+            [("private".to_owned(), "handed nothing".to_owned())]
+        );
+    }
+
+    /// The router's uplink, which the prober serves at 198.18.0.1 and hands
+    /// the machine 198.18.0.10 on, and its private network, which the
+    /// machine runs at 192.168.10.1 and the prober takes a lease on.
+    fn served_and_leased() -> super::Prober {
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::{ROUTER, standing};
+        use super::super::{Stand, Wire};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let mut sides = plan(
+            &networks(ROUTER).expect("read"),
+            &[wire("uplink"), wire("private")],
+            &provided("").expect("read"),
+        )
+        .expect("planned");
+        sides[0].stand = Stand::Server {
+            own: Ipv4Addr::new(198, 18, 0, 1),
+            target: Ipv4Addr::new(198, 18, 0, 10),
+            prefix: 24,
+        };
+        assert_eq!(sides[1].stand, Stand::Client);
+        let mut prober = standing(sides);
+        prober
+            .own
+            .insert("uplink".to_owned(), Ipv4Addr::new(198, 18, 0, 1));
+        prober
+            .targets
+            .insert("uplink".to_owned(), Ipv4Addr::new(198, 18, 0, 10));
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        prober
+    }
+
+    /// What busybox's DHCP client says when no server answered it.
+    const UNANSWERED: &str = "udhcpc: started, v1.37.0\nudhcpc: broadcasting discover\n\
+                              udhcpc: broadcasting discover\nudhcpc: no lease, failing\n";
+
+    /// The kernel of the prober's namespaces, as routes are set in them: a
+    /// route from `probe1` refused as the kernel refuses a gateway no route
+    /// of the namespace reaches, where its wire holds no address
+    /// (`fib_check_nh_v4_gw`); every other taken, and written down.
+    fn kernel(
+        addressed: bool,
+        routes: &RefCell<Vec<String>>,
+    ) -> impl Fn(&[&str]) -> Result<String, String> {
+        move |argv: &[&str]| {
+            let line = argv.join(" ");
+            if line.starts_with("ip -n probe1 route") && !addressed {
+                return Err(format!("{line}: Error: Nexthop has invalid gateway."));
+            }
+            routes.borrow_mut().push(line);
+            Ok(String::new())
+        }
+    }
+
+    /// `prober` asking for a lease on private that no server answers,
+    /// each exchange `taking` on `clock`: the exchanges asked.
+    fn unanswered(prober: &mut super::Prober, clock: &Moved, taking: Duration) -> Vec<String> {
+        let exchanges = RefCell::new(Vec::new());
+        let unanswered = |argv: &[&str]| {
+            exchanges.borrow_mut().push(argv.join(" "));
+            clock.advance(taking);
+            Err(UNANSWERED.to_owned())
+        };
+        let shown = |argv: &[&str]| {
+            assert_eq!(argv.join(" "), "ip -n probe1 -br address show dev wire");
+            Ok("wire@if3         UP             \n".to_owned())
+        };
+        prober
+            .leased_by(("probe1", "private"), (&unanswered, &shown), clock)
+            .expect("a lease not handed is no error of the prober's");
+        exchanges.into_inner()
+    }
+
+    /// Why private is absent where its server answered `exchanges` of them.
+    fn handed_none(exchanges: u32) -> String {
+        format!(
+            "the machine handed the prober no address on private within 180s: {exchanges} \
+             exchanges of DHCP brought none, the last saying \"udhcpc: no lease, failing\"; \
+             the prober's card there, wire in probe1, stood as \"wire@if3 UP\""
+        )
+    }
+
+    #[test]
+    fn a_lease_never_handed_says_the_network_absent_with_the_time_the_exchanges_and_the_card() {
+        // The machine's DHCP server on private answers no exchange (the
+        // threat feeds' gateway, 2026-12-25: its Kea of voice never held its
+        // port). The prober asks until the time the machine has to arrive is
+        // over -- an exchange ending 4 s short of it is followed by one more
+        // -- and then says the network absent: with the time, the
+        // exchanges, what the client said last and what the card stood as.
+        let mut prober = served_and_leased();
+        let exchanges = unanswered(&mut prober, &Moved::new(), Duration::from_secs(16));
+        assert_eq!(exchanges.len(), 12, "11 x 16 s = 176 s, then one more");
+        assert!(
+            exchanges.iter().all(|exchange| exchange.starts_with(
+                "ip netns exec probe1 busybox udhcpc -i wire -n -q -f -a450 -A 10 -t 5 -T 3 -s"
+            )),
+            "{exchanges:?}"
+        );
+        assert_eq!(
+            prober.absent.get("private"),
+            Some(&handed_none(12)),
+            "{:?}",
+            prober.absent
+        );
+        assert!(prober.leased.is_empty() && !prober.own.contains_key("private"));
+    }
+
+    #[test]
+    fn a_lease_never_handed_says_one_exchange_and_nothing_said_as_such() {
+        // One exchange that took the whole time, and a client that said
+        // nothing: said in the singular, and as nothing.
+        let mut prober = served_and_leased();
+        let clock = Moved::new();
+        let silent = |_: &[&str]| {
+            clock.advance(super::ARRIVING);
+            Err(" \n".to_owned())
+        };
+        let shown = |_: &[&str]| Ok("wire@if3 UP".to_owned());
+        prober
+            .leased_by(("probe1", "private"), (&silent, &shown), &clock)
+            .expect("no lease");
+        assert_eq!(
+            prober.absent.get("private").map(String::as_str),
+            Some(
+                "the machine handed the prober no address on private within 180s: 1 exchange of \
+                 DHCP brought none, the last saying nothing; the prober's card there, wire in \
+                 probe1, stood as \"wire@if3 UP\""
+            )
+        );
+    }
+
+    #[test]
+    fn no_route_leaves_a_wire_the_prober_holds_no_address_on() {
+        // No route is set from private, whose wire holds no address, where
+        // the kernel would refuse the machine as a gateway; from the uplink
+        // the prober stands on, private is routed through the machine.
+        let mut prober = served_and_leased();
+        unanswered(&mut prober, &Moved::new(), Duration::from_secs(15));
+        let routes = RefCell::new(Vec::new());
+        prober
+            .routed(&kernel(false, &routes))
+            .expect("no route from a wire without an address");
+        assert_eq!(
+            routes.into_inner(),
+            ["ip -n probe0 route replace 192.168.10.0/24 via 198.18.0.10"]
+        );
+    }
+
+    #[test]
+    fn nothing_is_asked_from_or_of_a_network_the_machine_handed_no_address_on() {
+        // Every claim asked from private, or of the machine there, answers
+        // with why; what is asked from the uplink of the machine there is
+        // asked. A crossing from or to private is never asked: one that
+        // cannot get through would hold "nothing crosses" of nothing.
+        let mut prober = served_and_leased();
+        unanswered(&mut prober, &Moved::new(), Duration::from_secs(15));
+        let why = handed_none(12);
+        for (from, on) in [
+            ("private", "private"),
+            ("private", "uplink"),
+            ("uplink", "private"),
+        ] {
+            assert_eq!(
+                prober.approach(from, on).map(|(_, address)| address),
+                Err(why.clone()),
+                "{from} -> {on}"
+            );
+        }
+        assert_eq!(
+            prober
+                .approach("uplink", "uplink")
+                .map(|(_, address)| address),
+            Ok(Ipv4Addr::new(198, 18, 0, 10))
+        );
+        for (from, to) in [("private", "uplink"), ("uplink", "private")] {
+            for should in [true, false] {
+                assert_eq!(
+                    prober.crossing(from, to, super::super::CROSSING, should),
+                    crate::answer::Answer::Failed(format!("not asked: {why}")),
+                    "{from} -> {to}, should cross: {should}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn whether_a_client_is_handed_an_address_is_not_asked_where_the_machine_handed_none() {
+        // A client asking for an address on private, where the machine
+        // handed the prober none: neither that one is handed nor that none
+        // is is asked -- that nothing is handed would hold of a machine
+        // that is not there.
+        let mut prober = served_and_leased();
+        unanswered(&mut prober, &Moved::new(), Duration::from_secs(15));
+        let why = handed_none(12);
+        for should in [true, false] {
+            assert_eq!(
+                prober.handed("private", "192.168.10.100-192.168.10.200", should),
+                crate::answer::Answer::Failed(format!("not asked: {why}")),
+                "should be handed: {should}"
+            );
+        }
+    }
+
+    #[test]
+    fn nothing_is_asked_from_a_network_the_machine_was_not_there_on() {
+        // The machine never took the address the prober serves on the
+        // uplink (absent by arrival, not by a lease): nothing is asked
+        // from there either, neither of the machine there nor through it.
+        let mut prober = served_and_leased();
+        prober
+            .targets
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 1));
+        prober
+            .own
+            .insert("private".to_owned(), Ipv4Addr::new(192, 168, 10, 100));
+        let why = "the machine was not there at 198.18.0.10 on uplink within 180s of the prober \
+                   standing there";
+        prober.absent.insert("uplink".to_owned(), why.to_owned());
+        assert_eq!(
+            prober
+                .approach("uplink", "private")
+                .map(|(_, address)| address),
+            Err(why.to_owned())
+        );
+        assert_eq!(
+            prober
+                .approach("private", "private")
+                .map(|(_, address)| address),
+            Ok(Ipv4Addr::new(192, 168, 10, 1))
+        );
+    }
+
+    #[test]
+    fn a_lease_handed_late_is_stood_on_and_routed_from() {
+        // The machine boots slowly: its server answers the third exchange.
+        // The prober holds the address it was handed, defends it, and
+        // routes the uplink through the machine from it.
+        let mut prober = served_and_leased();
+        let clock = Moved::new();
+        let tried = RefCell::new(0_u32);
+        let late = |_: &[&str]| {
+            clock.advance(Duration::from_secs(15));
+            *tried.borrow_mut() += 1;
+            if *tried.borrow() < 3 {
+                Err(UNANSWERED.to_owned())
+            } else {
+                Ok("server 192.168.10.1\ndomain private.example.org\n".to_owned())
+            }
+        };
+        let holding = |argv: &[&str]| {
+            let line = argv.join(" ");
+            Ok(if line.ends_with("addr show dev wire") {
+                "2: wire    inet 192.168.10.100/24 brd 192.168.10.255 scope global wire".to_owned()
+            } else {
+                "link/ether 7e:21:90:60:47:ad".to_owned()
+            })
+        };
+        prober
+            .leased_by(("probe1", "private"), (&late, &holding), &clock)
+            .expect("leased");
+        assert_eq!(*tried.borrow(), 3);
         assert!(prober.absent.is_empty(), "{:?}", prober.absent);
+        assert_eq!(
+            prober.own.get("private"),
+            Some(&Ipv4Addr::new(192, 168, 10, 100))
+        );
+        assert_eq!(
+            prober.leased.get("private").map(|lease| lease.server),
+            Some(Some(Ipv4Addr::new(192, 168, 10, 1)))
+        );
+
+        let routes = RefCell::new(Vec::new());
+        prober.routed(&kernel(true, &routes)).expect("routed");
+        assert_eq!(
+            routes.into_inner(),
+            [
+                "ip -n probe0 route replace 192.168.10.0/24 via 198.18.0.10",
+                "ip -n probe1 route replace 198.18.0.0/24 via 192.168.10.1",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_lease_whose_address_the_card_does_not_hold_is_absent_with_the_card_s_state() {
+        // Handed, but the client's script put nothing on the card: no
+        // address to stand on, said with what the card shows -- or why it
+        // could not be shown.
+        for (shown, state) in [
+            (Ok("wire@if3 DOWN"), "wire@if3 DOWN"),
+            (
+                Err("ip -n probe1 -br address show dev wire: Cannot find device \"wire\""),
+                "unknown (ip -n probe1 -br address show dev wire: Cannot find device \"wire\")",
+            ),
+        ] {
+            let mut prober = served_and_leased();
+            let clock = Moved::new();
+            let handed = |_: &[&str]| Ok("server 192.168.10.1\n".to_owned());
+            let runner = |argv: &[&str]| {
+                if argv.contains(&"-br") {
+                    shown.map(str::to_owned).map_err(str::to_owned)
+                } else {
+                    Ok(String::new())
+                }
+            };
+            prober
+                .leased_by(("probe1", "private"), (&handed, &runner), &clock)
+                .expect("leased");
+            assert_eq!(
+                prober.absent.get("private").map(String::as_str),
+                Some(
+                    format!(
+                        "the machine handed the prober an address on private, and its card \
+                         there, wire in probe1, holds none: it stood as \"{state}\""
+                    )
+                    .as_str()
+                )
+            );
+            assert!(!prober.own.contains_key("private"));
+        }
     }
 
     #[test]
