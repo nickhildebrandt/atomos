@@ -4480,8 +4480,13 @@ rule 28 a journal priority written as the digits `<N>` at the
 start of a string, an `eprint!` of the keyring, `atomos-dyndns` or the
 login daemon outside its `say` (rule 27), bytes written as hexadecimal by
 hand -- a format of one byte as two digits and nothing else, a table of the
-sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
-28); C-LINTS-1 (§5d rule 23) fails an `allow` or an `expect` without its reason -- an
+sixteen --, the kernel's mount table named outside `atomos-mounts`, and the
+kernel's randomness drawn by hashing with a `RandomState` made for it (`RandomState::new()` or
+`::default()` with a method called on it at once) -- decision 0074's two
+sources, `atomos_syscall_process::random` for what is not secret and
+`atomos_cryptography::random` for what is, are the one way -- a reader of
+the kernel's randomness is the typed `random::Source` -- and a state kept as
+a table's keys passes (rule 28); C-LINTS-1 (§5d rule 23) fails an `allow` or an `expect` without its reason -- an
 `expect` and one a `cfg_attr` applies too, which Clippy's lint does not hold
 -- and §3's `allow(unsafe_code)` without its comment; C-FORM-5 (§5d rule 26) fails
 `#[non_exhaustive]`, `#[macro_use]` and an `unreachable!` without its

@@ -790,7 +790,7 @@ impl Prober {
             Some(flood) => self.flood_withstood(
                 (network, flood),
                 (&run, &std::thread::sleep),
-                std::path::Path::new("/dev/urandom"),
+                atomos_syscall_process::random::Source,
             ),
             None => Answer::Failed(format!("not asked: {manner:?} is no manner of flood")),
         }
