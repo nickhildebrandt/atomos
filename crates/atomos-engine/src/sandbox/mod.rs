@@ -112,7 +112,7 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use atomos_error::said;
 use atomos_modulekit::room::Room;
@@ -424,36 +424,36 @@ struct Streams {
 /// `start` started: the one place the sandbox starts a program -- this
 /// binary again as each part of a run and as the warden, `newuidmap` and
 /// `newgidmap`, and the programs a build runs inside -- every part of how
-/// said by its caller ([`Start`]).
+/// said by its caller ([`Start`]), its command made by atomos's one runner
+/// (`atomos_syscall_process::supervision`).
 #[expect(
     clippy::disallowed_methods,
     reason = "the sandbox's one start of a program, each laid out whole by a Start in a confinement the sandbox lays itself (§3); no test's"
 )]
 fn started(start: Start<'_>) -> Result<std::process::Child, std::io::Error> {
-    let mut command = Command::new(start.program);
+    use atomos_syscall_process::supervision::{Environment as Laid, Program};
+    let program = match start.environment {
+        Environment::Only(variables) => Program::new(start.program, Laid::Only(variables)),
+        Environment::This { without, with } => with.into_iter().fold(
+            without.into_iter().fold(
+                Program::new(start.program, Laid::Machine),
+                Program::env_remove,
+            ),
+            |program, (name, value)| program.env(name, value),
+        ),
+    };
+    let program = match start.directory {
+        Directory::TheStarters => program,
+        Directory::At(directory) => program.current_dir(directory),
+    };
+    // The runner's command, laid whole here: the sandbox's parts are kept
+    // and ended by the sandbox itself, never run to an end by the runner.
+    let mut command = program.args(start.arguments).command();
     command
         .arg0(start.name)
-        .args(start.arguments)
         .stdin(start.streams.input)
         .stdout(start.streams.output)
         .stderr(start.streams.errors);
-    match start.environment {
-        Environment::Only(variables) => {
-            command.env_clear().envs(variables);
-        }
-        Environment::This { without, with } => {
-            for variable in without {
-                command.env_remove(variable);
-            }
-            command.envs(with);
-        }
-    }
-    match start.directory {
-        Directory::TheStarters => {}
-        Directory::At(directory) => {
-            command.current_dir(directory);
-        }
-    }
     match start.group {
         Group::TheStarters => {}
         Group::ItsOwn => {

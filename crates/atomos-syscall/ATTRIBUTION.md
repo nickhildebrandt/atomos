@@ -556,7 +556,6 @@ rustix's items that have another name here, each pair a line of `## Files`. Item
 - `rustix:src/backend/libc/conv.rs` `ret_c_int` -> `src/raw/mod.rs` `checked` -- private on both sides
 - `rustix:src/backend/libc/conv.rs` `ret_usize` -> `src/raw/mod.rs` `counted` -- private on both sides
 - `rustix:src/backend/libc/conv.rs` `ret_owned_fd` -> `src/raw/mod.rs` `owned` -- private on both sides; safe, as `owned` checks the number itself
-- `rustix:src/backend/libc/event/syscalls.rs` `poll` -> `src/raw/event.rs` `ppoll`
 - `rustix:src/backend/libc/event/syscalls.rs` `epoll_create` -> `src/raw/event.rs` `epoll_create1`
 - `rustix:src/backend/libc/event/syscalls.rs` `epoll_add` -> `src/raw/event.rs` `epoll_ctl` -- with `EPOLL_CTL_ADD`; one call for the three operations
 - `rustix:src/backend/libc/event/syscalls.rs` `epoll_mod` -> `src/raw/event.rs` `epoll_ctl` -- with `EPOLL_CTL_MOD`

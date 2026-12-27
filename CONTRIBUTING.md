@@ -931,8 +931,12 @@ a build runs on the operator's.
 
 **Enforcement:** a way to start a program is refused at compile time by its
 resolved path, never looked for in the source's text (decision 0259 §14):
-Clippy's `disallowed-methods` refuses `std::process::Command::new`, the C
-library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
+Clippy's `disallowed-methods` refuses `std::process::Command::new` --
+granted to atomos's one runner (`atomos_syscall_process::supervision`,
+decision 0200's amendment of 2026-12-26, roadmap M0.294), through whose
+`Program::new`, refused in turn, every place that may start a program starts
+it, the CI driver's `atomos_ci::process` among them (§15.15)
+-- the C library's `system`, `popen`, `exec` family, `fexecve`, `posix_spawn`,
 `posix_spawnp`, `fork`, `vfork`, `forkpty` and `clone`, and `atomos-syscall`'s `execv` and
 `pidfd_spawn`, however a `use` brings them in -- under another name, in a
 group, by a glob, through `extern crate` -- or a macro writes them, or a
@@ -2152,7 +2156,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its limits, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`, and `openat(2)`'s flags for a file to be judged by its descriptor before it is read, through no link at its name and without waiting; the one runner of a child program, which bounds, drains and ends it with its group, and the one wrapper of `poll(2)`, its wait held to its timeout through signals, and of `pidfd_open(2)`, beneath atomos-syscall's; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
 | `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
@@ -15690,8 +15694,8 @@ and the fifth narrowed to dpkg when apt left:
    its TPM emulator with what manufactures it, one file --
    `crates/atomos-cli/src/testing/qemu/mod.rs`, which starts `QEMU`, `SWTPM` and
    `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
-   holds it: each `Command::new` the file's lifts name is called with one of
-   the three constants -- whose
+   holds it: each start of the runner's (`Program::new`) the file's lifts
+   name is called with one of the three constants -- whose
    paths, what QEMU is told of a machine and what `swtpm` and
    `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
    (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
@@ -15849,9 +15853,12 @@ and the fifth narrowed to dpkg when apt left:
     process group of its own, its standard input closed, in a fixed
     environment (`LC_ALL=C.UTF-8`, `TZ=UTC`, the caller's locale and what
     `cargo run` set removed, mask `022`), its output to its job's log, to a
-    deadline after which its group is sent TERM and then KILL. Only that
-    module starts one: it is the one file of the CI's crates that
-    `ci/owners.tsv` grants to lift Clippy's refusal of
+    deadline after which its group is sent TERM and then KILL -- by atomos's
+    one runner (`atomos_syscall_process::supervision`, decision 0200's
+    amendment of 2026-12-26), whose policy for the CI that module names.
+    Only that module starts one: it is the one file of the CI's crates that
+    `ci/owners.tsv` grants to lift Clippy's refusal of the runner's
+    `Program::new` -- the runner's module alone makes a command, by
     `std::process::Command::new`, which with the C library's starters and
     `atomos-syscall`'s is refused in every crate of the workspace by its
     resolved path -- a renamed import, a glob, a macro's expansion, an

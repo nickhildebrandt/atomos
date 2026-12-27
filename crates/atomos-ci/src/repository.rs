@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_conformance::{Tree, pathspec};
+use atomos_syscall_process::supervision;
 
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// How long Git may take to answer.
 const WITHIN: Duration = Duration::from_secs(300);
@@ -21,7 +22,7 @@ const WITHIN: Duration = Duration::from_secs(300);
 pub enum Error {
     /// Git could not be started, or ran too long.
     #[error("Git could not be asked")]
-    Asked(#[from] process::Error),
+    Asked(#[from] supervision::Error),
     /// Git refused.
     #[error("{asked} failed: {said}")]
     Refused {
@@ -105,7 +106,7 @@ pub(crate) fn said(
     directory: &Path,
     arguments: &[&str],
     git: Git<'_>,
-) -> Result<(process::Said, String), Error> {
+) -> Result<(supervision::Said, String), Error> {
     let program = git_of(directory, arguments, git);
     let said = program.output(WITHIN)?;
     Ok((said, program.said()))
@@ -1490,10 +1491,16 @@ mod tests {
             super::root(root).expect("a root")
         );
         // Alone, the caller's variables are not handed on -- as a hook's
-        // GIT_DIR or GIT_INDEX_FILE would be -- and the index given is set.
+        // GIT_DIR or GIT_INDEX_FILE would be -- and the index given is set,
+        // in the caller's index's place rather than removed beside it.
+        let without = format!("{:?}", super::git_of(root, &["status"], Git::Alone(None)));
+        assert!(
+            without.contains(r#"removed: ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]"#),
+            "{without}"
+        );
         let alone = format!("{:?}", super::git_of(root, &["status"], alone));
         assert!(
-            alone.contains(r#"removed: ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]"#),
+            alone.contains(r#"removed: ["GIT_DIR", "GIT_WORK_TREE"]"#),
             "{alone}"
         );
         assert!(

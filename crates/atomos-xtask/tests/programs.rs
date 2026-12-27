@@ -606,9 +606,9 @@ fn a_program_deaf_to_its_end_is_killed_with_its_group_a_grace_later() {
     );
     let took = began.elapsed();
     assert_eq!(run.steps[0].0[0], "hung", "{}", run.steps[0].1);
-    // Its deadline, then the grace (atomos_ci::process::GRACE) it ignored:
+    // Its deadline, then the grace (atomos_syscall_process::supervision::GRACE) it ignored:
     // never sooner, and not half a minute later.
-    let killed = Duration::from_secs(u64::from(PAST)) + atomos_ci::process::GRACE;
+    let killed = Duration::from_secs(u64::from(PAST)) + atomos_syscall_process::supervision::GRACE;
     assert!(
         took >= killed && took < killed + Timeout::Answer.duration(),
         "the run took {took:?}"
