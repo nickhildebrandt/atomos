@@ -290,7 +290,8 @@ An image whose vault opens at boot, by its hypervisor or by a person at its
 console, is tested with a copy of its vault. The test opens the vault the
 image was built with -- the one beside the configuration, or the one
 `--vault` names for an image -- with its passphrase, asked for once, or
-read from standard input under `--yes`. It seals the copy again under a
+read from the file `--vault-passphrase-file` names, `-` for standard
+input. It seals the copy again under a
 passphrase of the run's own. The master key stays the same, so the copy
 holds the same entries and the same key the device vault is
 wrapped with, under another wrapping.

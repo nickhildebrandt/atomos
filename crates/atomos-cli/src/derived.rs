@@ -665,7 +665,7 @@ fn made(
     if lacking.is_empty() {
         return Ok(Vec::new());
     }
-    crate::vault::asked_for_opening(project, asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let entries = lacking
         .iter()
         .map(|key| key.entry.as_str())
@@ -705,6 +705,61 @@ pub(crate) fn by_the_build(
         for_the_build(config),
         (route, asking),
     )
+}
+
+/// What building the machines `places` are opens -- given the keys
+/// directory `keys` where the command is told one -- worked out before a
+/// command's first step so that it says then whether the passphrase can be
+/// had ([`crate::vault::Asking::before_opening`], REQ-VAULT-241): the
+/// administrator's key, where the project's vault is there and a machine's
+/// vault opens at boot -- its image carries a vault of its own, made from
+/// the project's -- or a key a machine needs is one the vault lacks, made
+/// in it, or its SSH host certificate is issued
+/// ([`crate::ssh_hosts::opens_the_key`]). An image built already opens
+/// nothing, and nor does a project with no vault.
+///
+/// # Errors
+///
+/// A machine of the project that does not read, and what [`missing`] and
+/// [`crate::ssh_hosts::opens_the_key`] refuse.
+pub(crate) fn opening(
+    places: &[Place],
+    keys: Option<&Path>,
+) -> Result<Vec<crate::vault::Opening>, Error> {
+    let Some(project) = places.iter().find_map(|place| match place {
+        Place::Machine { project, .. } => Some(project),
+        Place::File(_) => None,
+    }) else {
+        return Ok(Vec::new());
+    };
+    let vault = crate::vault::beside(project);
+    if !vault.is_file() {
+        return Ok(Vec::new());
+    }
+    let shared = crate::material::beside(project);
+    let given: Vec<&Path> = keys.into_iter().chain([shared.as_path()]).collect();
+    let mut machines = crate::reading::every_machine(project)?;
+    let mut opens = false;
+    let mut wanted: Vec<Key> = Vec::new();
+    for (name, config) in &mut machines {
+        let Some(place) = places
+            .iter()
+            .find(|place| matches!(place, Place::Machine { name: named, .. } if named.as_str() == name.as_str()))
+        else {
+            continue;
+        };
+        let kept_in = keys.map_or_else(|| place.keys(), Path::to_owned);
+        opens = opens
+            || config.vault.is_some()
+            || crate::ssh_hosts::opens_the_key(config, &given, &kept_in)?;
+        wanted.extend(for_the_build(config));
+    }
+    let lacking = !missing(&vault, &shared, wanted)?.is_empty();
+    Ok(if opens || lacking {
+        vec![crate::vault::Opening::AdministratorKey]
+    } else {
+        Vec::new()
+    })
 }
 
 /// What a command that builds several machines of one project makes before
@@ -976,7 +1031,7 @@ mod tests {
         let image = crate::reading::Place::File("gw.img".into());
         super::for_the_project(
             &[image],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect("nothing to make");
@@ -1489,7 +1544,7 @@ mod tests {
                 name: "gw-a".to_owned(),
                 file,
             }],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect_err("refused");

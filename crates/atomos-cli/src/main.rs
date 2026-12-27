@@ -29,6 +29,9 @@ fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
     atomos_cli::program::refused_unread(first.as_deref()).unwrap_or_else(|| {
         let cli = parsed();
-        atomos_cli::program::run(&cli, &Output::new(cli.verbose))
+        // The display's indicator thread is started with the terminal's
+        // signals blocked, so that a secret's prompt waiting on them is the
+        // one that takes them (atomos-tui's "The terminal put back").
+        atomos_cli::program::started(&cli, atomos_tui::apart(|| Output::new(cli.verbose)))
     })
 }

@@ -1921,6 +1921,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-error",
  "atomos-json",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "serde",
