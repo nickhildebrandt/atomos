@@ -212,13 +212,13 @@ pub(crate) mod messages {
     /// [`crate::appearance`]; the panel joins [`super::ALL`] with its
     /// page's view, on the desktop's own interface library (decision
     /// 0340's table: a page is listed once it is built).
-    pub const APPEARANCE: Message = Message::new("Appearance");
+    pub(crate) const APPEARANCE: Message = Message::new("Appearance");
     /// Appearance's description: upstream's, whose "UI colors" are light
     /// and dark here.
-    pub const APPEARANCE_COMMENT: Message =
+    pub(crate) const APPEARANCE_COMMENT: Message =
         Message::new("Change your background image or the UI colors");
     /// Appearance's keywords.
-    pub const APPEARANCE_KEYWORDS: Message =
+    pub(crate) const APPEARANCE_KEYWORDS: Message =
         Message::new("Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;");
 }
 
