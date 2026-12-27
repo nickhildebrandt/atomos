@@ -91,8 +91,9 @@ atomos-intake = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
-# The kernel's socket diagnostics asked over netlink: each request framed
-# and its answer read by the one netlink layer, `inet_diag`'s messages
+# The kernel asked over netlink by a socket of the harness's own: each
+# request framed and its answer read by the one netlink layer -- the route
+# family's, the generic families' and their controller's, `inet_diag`'s
 # written and read there too (decision 0312 §4).
 atomos-netlink = { workspace = true }
 # A QEMU test's phases written by the one writer of a timeline, in the one
@@ -166,9 +167,11 @@ hex = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
-# The two requests that make a network of a test's own -- the loopback up,
-# an address on it -- in the kernel's route netlink messages, by the crates
-# the atomos Network Manager writes its own with (decision 0121).
+# The requests of the harness's own netlink socket (`netlink`): the two that
+# make a network of a test's own -- the loopback up, an address on it --
+# a card's, and the acknowledgement asked of each, in the kernel's route
+# netlink messages, by the crates the atomos Network Manager writes its own
+# with (decision 0121).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
 # The strategy a property test draws a float in a range by, an integer
@@ -239,9 +242,10 @@ atomos-modules = { workspace = true }
 # A guest's mount table read by the one parser the test daemon reads it
 # with, for the control groups' own options (rule R22.51).
 atomos-mounts = { workspace = true }
-# The Network Manager's generic netlink, by which a guest of Debian's kernel
-# reads its simulated radios over nl80211, as the service reads them, to hold
-# them to iw (decision 0360).
+# The Network Manager's reconciler, which a guest of Debian's kernel runs
+# over its simulated radios by the service's own families, to hold the
+# regulatory domain and the radios' soft blocks it writes to iw and sysfs
+# (decision 0360, roadmap M21.3).
 atomos-network-manager = { workspace = true }
 # The country a guest's intended state names, for the regulatory domain the
 # reconciler writes there (REQ-NET-666).
