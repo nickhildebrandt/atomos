@@ -159,6 +159,11 @@ pub enum Fitting {
     Laid,
     /// The files the operator's tests place (roadmap M3.151).
     Fixtures,
+    /// The record of what each file the image copies was copied from --
+    /// each source's SHA-256 and the mode it gives, never its bytes -- which
+    /// the daemon holds the copies' claims to (roadmap M3.227): laid where
+    /// the test was handed the project the image was built from.
+    Sources,
     /// In a coverage run, a drop-in over each service of the machine's own
     /// it measures: a state directory of the test's, and the variable that
     /// has the service's runtime write what of its code ran there, which
@@ -182,7 +187,7 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Breaking,
         Self::SelinuxFirst,
         Self::Console,
@@ -203,6 +208,7 @@ impl Fitting {
         Self::Road,
         Self::Laid,
         Self::Fixtures,
+        Self::Sources,
         Self::Measured,
         Self::CommandLine,
         Self::Policy,
@@ -233,6 +239,7 @@ impl Fitting {
             Self::Road => "roadmap M22.709",
             Self::Laid => "roadmap M4.69",
             Self::Fixtures => "roadmap M3.151",
+            Self::Sources => "roadmap M3.227",
             Self::Measured => "decision 0277",
         }
     }
@@ -262,6 +269,7 @@ impl Fitting {
             | Self::Road
             | Self::Laid
             | Self::Fixtures
+            | Self::Sources
             | Self::Measured
             | Self::CommandLine
             | Self::Policy => None,
@@ -294,6 +302,7 @@ impl Fitting {
             | Self::Road
             | Self::Laid
             | Self::Fixtures
+            | Self::Sources
             | Self::Measured
             | Self::CommandLine => &[],
         }
@@ -335,13 +344,20 @@ pub enum ExclusiveModule {
 /// The test fitting: what a test image is made with beyond the image it is
 /// made from -- each field a [`Fitting`] or the value one is laid with.
 /// Shown for debugging without what it lays: the vault's copy and the
-/// operator's files are secrets wherever they are printed.
+/// operator's files are secrets wherever they are printed. The record of
+/// the copies' sources is shown by its size alone as well -- its digests
+/// tell nothing the image does not, but a debugging print is no place to
+/// judge which of an operator's names may be shown.
 #[derive(Clone)]
 pub struct TestFitting<'a> {
     /// The assertion daemon's program ([`Fitting::Daemon`]).
     pub daemon: &'a [u8],
     /// The files the operator's tests place ([`Fitting::Fixtures`]).
     pub fixtures: Vec<Fixture<'a>>,
+    /// The record of what each file the image copies was copied from
+    /// ([`Fitting::Sources`], [`atomos_test_world::sources`]): none for an
+    /// image tested without its project.
+    pub sources: Option<&'a str>,
     /// Whether the daemon breaks what it asked ([`Fitting::Breaking`]).
     pub breaking: bool,
     /// The exclusive security module the kernel starts: the image's own,
@@ -406,6 +422,10 @@ impl std::fmt::Debug for TestFitting<'_> {
             .debug_struct("TestFitting")
             .field("daemon", &format_args!("{} bytes", self.daemon.len()))
             .field("fixtures", &self.fixtures)
+            .field(
+                "sources",
+                &self.sources.map(|record| format!("{} bytes", record.len())),
+            )
             .field("breaking", &self.breaking)
             .field("exclusive_module", &self.exclusive_module)
             .field("short_periods", &self.short_periods)
@@ -436,6 +456,7 @@ impl<'a> TestFitting<'a> {
         Self {
             daemon,
             fixtures: Vec::new(),
+            sources: None,
             breaking: false,
             exclusive_module: ExclusiveModule::AsShipped,
             short_periods: false,
@@ -906,9 +927,10 @@ mod tests {
             Fitting::Road => 17,
             Fitting::Laid => 18,
             Fitting::Fixtures => 19,
-            Fitting::Measured => 20,
-            Fitting::CommandLine => 21,
-            Fitting::Policy => 22,
+            Fitting::Sources => 20,
+            Fitting::Measured => 21,
+            Fitting::CommandLine => 22,
+            Fitting::Policy => 23,
         }
     }
 
@@ -1015,6 +1037,7 @@ mod tests {
         }];
         let fitting = TestFitting {
             fixtures,
+            sources: Some("file\t/etc/motd\t\t4f1c\t644\n"),
             vault: Some("atomos vault\nthe run's passphrase\n"),
             ..TestFitting::alone(b"a daemon")
         };
@@ -1022,9 +1045,10 @@ mod tests {
         assert_eq!(
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
-             mode: 600, content: 25 bytes }], breaking: false, exclusive_module: AsShipped, \
-             short_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
-             setup: false, provisioning: None, road: Nobody, updates_said: false, laid: [], \
+             mode: 600, content: 25 bytes }], sources: Some(\"25 bytes\"), breaking: false, \
+             exclusive_module: AsShipped, short_periods: false, vault: Some(\"the test's copy\"), \
+             signers: None, aired: [], setup: false, provisioning: None, road: Nobody, updates_said: false, \
+             laid: [], \
              measured: [] }"
         );
         let entries = [
