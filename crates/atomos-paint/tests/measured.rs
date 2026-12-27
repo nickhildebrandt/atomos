@@ -211,6 +211,10 @@ fn status(name: &str) -> u64 {
 /// to see the threads share the main arena.
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0362 is taken again, alone, in a release build"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_address_space_each_thread_of_the_pool_adds() {
     let page = page();
     let pages: Vec<(&DisplayList, Request)> = (0..8)
@@ -257,6 +261,10 @@ fn the_address_space_each_thread_of_the_pool_adds() {
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the page's centre in pixels at 600 dpi, far within i32"
+)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn a_tile_s_time_and_least_bytes_at_three_resolutions() {
     let page = page();
