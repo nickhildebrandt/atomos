@@ -8,7 +8,8 @@
 //! epoll instance, each source's events handed to the callback it was
 //! inserted with (decision 0149). The compositor, its Wayland frontend
 //! atomos-wayland, atomos-notifications, atomos-reflect and atomos-reactor
-//! each wait on one.
+//! each wait on one, and the socket services do as they move onto
+//! atomos-serving.
 //!
 //! It is calloop adopted: its design -- an [`EventLoop`] of sources, each an
 //! [`EventSource`] with a callback, composed sources telling their parts
@@ -19,6 +20,9 @@
 //! slack (measurement 0137); and `signalfd(2)`; and `eventfd(2)` for a
 //! wakeup. There is no `unsafe` here, no thread and no logging.
 //!
+//! A program runs its loop to its end by [`EventLoop::run`], which a
+//! [`Stop`] a callback holds ends; [`EventLoop::dispatch`] is one wait of it.
+//!
 //! A source's failure is its own error type ([`EventSource::Error`]), the
 //! cause of the [`Error::Source`] that [`EventLoop::dispatch`] returns; and
 //! a dispatch that fails ends the loop: every later one is refused
@@ -27,9 +31,10 @@
 //!
 //! Six sources are here:
 //!
-//! - [`Generic`]: a descriptor waited for until it has something to read,
-//!   or until it hangs up alone, level-triggered, and paused by leaving
-//!   the epoll set;
+//! - [`Generic`]: a descriptor waited for until it is ready for its
+//!   [`Interest`] -- something to read, room to write, both, or its hang-up
+//!   alone --, level-triggered, told its [`Readiness`], and paused by
+//!   leaving the epoll set;
 //! - [`DuplexSource`]: a connected socket waited for until it has
 //!   something to read, and for room to write while its holder's end,
 //!   [`Duplex`], asks -- changed at once, as a write the kernel had no
@@ -81,10 +86,10 @@ mod token;
 pub use channel::{Channel, Received, Refused, Sender, channel};
 pub use duplex::{Duplex, DuplexSource};
 pub use error::Error;
-pub use event_loop::{EventLoop, LoopHandle};
+pub use event_loop::{EventLoop, LoopHandle, Stop};
 pub use generic::Generic;
 pub use ping::{Ping, PingSource, make_ping};
-pub use poll::Poll;
+pub use poll::{Interest, Poll, Readiness};
 pub use signals::Signals;
 pub use source::{EventSource, PostAction};
 pub use timer::{TimeoutAction, Timer};

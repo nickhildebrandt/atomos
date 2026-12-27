@@ -15,7 +15,7 @@ use std::sync::Arc;
 use atomos_syscall::event::{EventfdFlags, eventfd};
 
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, Generic, Poll, PostAction};
+use crate::{Error, EventSource, Generic, Poll, PostAction, Readiness};
 
 /// What the last [`Ping`] adds to the counter as it is dropped: its lowest
 /// bit, which no ping sets.
@@ -89,12 +89,17 @@ impl EventSource for PingSource {
     /// The counter's read, which fails only where the kernel refuses it.
     type Error = io::Error;
 
-    fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
+    fn process_events<C>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: C,
+    ) -> Result<PostAction, io::Error>
     where
         C: FnMut(()),
     {
         let counter = Arc::clone(self.counter.get_ref());
-        self.counter.process_events(token, |()| {
+        self.counter.process_events(readiness, token, |_| {
             let mut count = [0; 8];
             counter.as_ref().read_exact(&mut count)?;
             let count = u64::from_ne_bytes(count);
@@ -128,7 +133,7 @@ mod tests {
 
     use super::make_ping;
     use crate::token::Token;
-    use crate::{EventSource as _, Poll, PostAction, TokenFactory};
+    use crate::{EventSource as _, Poll, PostAction, Readiness, TokenFactory};
 
     /// The tokens of the registration of place `slot`.
     fn tokens(slot: u32) -> TokenFactory {
@@ -139,7 +144,7 @@ mod tests {
     fn ready(poll: &mut Poll) -> Vec<Token> {
         let mut ready = Vec::new();
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
-        ready
+        ready.into_iter().map(|(token, _)| token).collect()
     }
 
     #[test]
@@ -159,9 +164,9 @@ mod tests {
         assert_eq!(ready(&mut poll), [Token::first(2, 0)]);
         // Another's token is not its own: the ping waits on.
         let mut woken = 0;
-        let others = source.process_events(Token::first(1, 0), |()| woken += 1);
+        let others = source.process_events(Readiness::EMPTY, Token::first(1, 0), |()| woken += 1);
         assert_eq!(others.ok(), Some(PostAction::Continue));
-        let ours = source.process_events(Token::first(2, 0), |()| woken += 1);
+        let ours = source.process_events(Readiness::EMPTY, Token::first(2, 0), |()| woken += 1);
         assert_eq!((ours.ok(), woken), (Some(PostAction::Continue), 1));
         source.unregister(&mut poll).expect("unregistered");
         ping.ping();

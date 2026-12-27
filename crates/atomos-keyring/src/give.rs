@@ -73,11 +73,11 @@ pub const ROOT: u32 = 0;
 /// `PATIENCE`, which no signal ends sooner.
 ///
 /// A connection that could not be accepted is waited out and said as
-/// [`atomos_journal::accepting`] has it.
+/// [`atomos_serving::accepting`] has it.
 pub fn serve(listener: &UnixListener, giver: &Giver) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
@@ -105,7 +105,7 @@ fn serve_from<S>(
     answer: impl FnMut(S),
     pause: impl FnMut(std::time::Duration),
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
+    atomos_serving::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
         crate::say(priority, line);
     });
 }

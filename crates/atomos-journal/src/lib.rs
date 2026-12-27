@@ -21,12 +21,10 @@
 //! [`Recording`], the one journal that keeps what it is told, or hears it
 //! from another thread as it is said through a [`Sending`].
 //! `atomos-init` alone writes the kernel's log, before journald runs. The
-//! crate depends on nothing of this project but atomos-error, whose `said` a
-//! serving loop's failure is said by; besides the entries it writes only
-//! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
+//! crate depends on nothing of this project but atomos-error; besides the
+//! entries it writes only what a service tells systemd: [`notify`], of the
+//! same `sd-daemon(3)`.
 //!
-//! A serving loop's failures to accept are said the same way in every
-//! program that serves a socket, and waited out the same way: [`accepting`].
 //! An instance started for one connection (`Accept=yes`) ends the same way
 //! in every program: with success for what its peer caused, failed only
 //! for a fault of its own ([`per_connection`]).
@@ -44,7 +42,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accepting;
 pub mod ending;
 pub mod entry;
 pub mod file;
