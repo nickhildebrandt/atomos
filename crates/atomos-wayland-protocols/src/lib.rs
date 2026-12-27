@@ -14,11 +14,12 @@
 //! generate --check`).
 //!
 //! Each protocol is a module of the name its pin gives it -- `wayland`,
-//! `xdg_shell`, `ext_idle_notify`, `desktop_shell` and `atomos_motion` for
-//! atomos's own `atomos_desktop_shell_v1` and `atomos_motion_v1`, whose XML
-//! is written in `protocols/` and names no upstream release, the input
-//! method's, and the protocols the compositor serves beyond them:
-//! `viewporter`, `presentation_time`, `fractional_scale`, `xdg_activation`,
+//! `xdg_shell`, `ext_idle_notify`, `desktop_shell`, `atomos_motion` and
+//! `atomos_keys` for atomos's own `atomos_desktop_shell_v1`,
+//! `atomos_motion_v1` and `atomos_keys_v1`, whose XML is written in
+//! `protocols/` and names no upstream release, the input method's, and the
+//! protocols the compositor serves beyond them: `viewporter`,
+//! `presentation_time`, `fractional_scale`, `xdg_activation`,
 //! `ext_session_lock`, `security_context`, `primary_selection` -- the
 //! selection a middle click pastes -- `ext_data_control`, the clipboard
 //! history's view of both selections, `atomos_clipboard_history` for
