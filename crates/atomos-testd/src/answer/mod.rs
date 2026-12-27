@@ -574,7 +574,9 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("machine-id-kept", []) => id_kept(),
 
-        _ => return None,
+        // What the machine copies, held to what it was copied from, which
+        // the test hands it (roadmap M3.227).
+        _ => return crate::sources::about(kind, fields),
     })
 }
 
@@ -967,19 +969,12 @@ fn of_the_run(kind: &str) -> Option<Answer> {
     })
 }
 
-/// What only the machine that built the image can say: where a file came
-/// from, and what the build produced.
+/// What only the machine that built the image can say: what the build
+/// produced.
 fn beside_the_build(kind: &str) -> Option<Answer> {
-    Some(match kind {
-        "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
-            "what the file was copied from is on the machine that built the image, which this \
-             is not",
-        ),
-        "artefact" => Answer::Elsewhere(
-            "what the build produced is beside the build, and a running machine cannot see it",
-        ),
-        _ => return None,
-    })
+    (kind == "artefact").then_some(Answer::Elsewhere(
+        "what the build produced is beside the build, and a running machine cannot see it",
+    ))
 }
 
 /// A file that is not there, which is a failure and not an error: the claim

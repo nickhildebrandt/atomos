@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, and the record of what each copied file was copied from: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -24,6 +24,10 @@ atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# A copy's source's SHA-256 in the record of the copies' sources
+# (`sources`), written and read as lower-case hexadecimal by the
+# workspace's one codec (decision 0053), as an answer's digest and the
+# audit record's hexadecimal fields are.
 atomos-hexadecimal = { workspace = true }
 thiserror = { workspace = true }
 
