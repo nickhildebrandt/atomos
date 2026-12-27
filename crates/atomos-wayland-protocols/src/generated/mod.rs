@@ -60,8 +60,20 @@ pub mod atomos_clipboard_history;
 /// The protocol `pointer_gestures_unstable_v1`.
 pub mod pointer_gestures;
 
+/// The protocol `single_pixel_buffer_v1`.
+pub mod single_pixel_buffer;
+
+/// The protocol `alpha_modifier_v1`.
+pub mod alpha_modifier;
+
+/// The protocol `atomos_motion_v1`.
+pub mod atomos_motion;
+
+/// The protocol `atomos_keys_v1`.
+pub mod atomos_keys;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
-pub static ERRORS: [(&str, u32, &str); 89] = [
+pub static ERRORS: [(&str, u32, &str); 100] = [
     ("wl_display", 0, "invalid_object"),
     ("wl_display", 1, "invalid_method"),
     ("wl_display", 2, "no_memory"),
@@ -122,6 +134,7 @@ pub static ERRORS: [(&str, u32, &str); 89] = [
     ("atomos_desktop_shell_v1", 0, "invalid_value"),
     ("atomos_desktop_shell_v1", 1, "unpermitted"),
     ("atomos_desktop_shell_v1", 2, "role"),
+    ("zwp_text_input_v3", 0, "invalid_action"),
     ("zwp_input_method_v2", 0, "role"),
     ("zwp_virtual_keyboard_v1", 0, "no_keymap"),
     ("zwp_virtual_keyboard_manager_v1", 0, "unauthorized"),
@@ -151,6 +164,16 @@ pub static ERRORS: [(&str, u32, &str); 89] = [
     ("ext_data_control_device_v1", 1, "used_source"),
     ("ext_data_control_source_v1", 1, "invalid_offer"),
     ("atomos_clipboard_history_v1", 0, "used_source"),
+    ("wp_alpha_modifier_v1", 0, "already_constructed"),
+    ("wp_alpha_modifier_surface_v1", 0, "no_surface"),
+    ("atomos_motion_manager_v1", 0, "not_subsurface"),
+    ("atomos_motion_manager_v1", 1, "motion_exists"),
+    ("atomos_motion_manager_v1", 2, "invalid_motion"),
+    ("atomos_motion_manager_v1", 3, "invalid_offset"),
+    ("atomos_motion_manager_v1", 4, "invalid_time"),
+    ("atomos_motion_manager_v1", 5, "too_many_repeating"),
+    ("atomos_motion_manager_v1", 6, "too_many_motions"),
+    ("atomos_keys_v1", 0, "keyboard_taken"),
 ];
 
 /// The name the XML gives the error `code` of `interface`: `role` for `xdg_wm_base`'s 0; none where the interface defines no such error.
