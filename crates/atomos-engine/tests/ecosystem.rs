@@ -415,9 +415,10 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
     let files = registry();
     let served = Registry::of(files.clone());
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        // The blob store's own folder read-only, the folder a download
+        // arrives in as it was, which it must write to be fetched at all; a
+        // fresh store holds no folder of a key's.
+        let read_only = atomos_testkit::read_only::ReadOnly::of([blobs]).expect("read-only");
         let log = atomos_testkit::heard::listen();
         let supplied = ecosystem::npm(
             &cache,
@@ -426,8 +427,8 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
             &Admitted::registry_alone(),
             &into,
         );
-        std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-            .expect("its own again, to be removed");
+        // Its own again, to be removed.
+        drop(read_only);
         supplied.expect("not kept is no failure");
         let heard = log.heard();
         assert!(
