@@ -1005,9 +1005,9 @@ impl Stop {
 pub(crate) fn started_jobs(journal: &str) -> Vec<StartJob> {
     journal
         .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
         .filter_map(|entry| {
-            let field = |name: &str| entry.get(name).and_then(serde_json::Value::as_str);
+            let field = |name: &str| entry.get(name).and_then(atomos_json::Value::as_str);
             (field("MESSAGE_ID")? == UNIT_STARTED
                 && field("JOB_TYPE")? == "start"
                 && field("JOB_RESULT")? == "done")
