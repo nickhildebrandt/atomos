@@ -6014,6 +6014,33 @@ a flag, and the flag would eventually be set. Where a service genuinely cannot
 run under the baseline, that is a documented decision in the shared module — one
 place, reviewed once, visible to everyone — not an argument each caller passes.
 
+### What a module's work uses is a typed need
+
+A module states what its work uses as **typed needs** on interfaces
+(decision 0264; roadmap M15.65): a library by its soname, a feature of
+a program's `.note.dlopen` (`feature:systemd:tpm`, owned by the upstream
+project the providing recipe declares, never a recipe's name), a role a
+plugin plays (`slot:egl:vendor`), a GStreamer element (verified only), a
+gettext text domain, a name on the system bus, a path —
+`atomos_composition::Need`, made by its constructors alone, declared once
+beside the code that uses it (`systemd::tpm_stack`,
+`desktop::alarms_needs`) and given to its step with `Step::using`. **Which
+component meets a need is the composition's**, read from what the
+providers declare (the recipes' outputs, `atomos_engine::needs`; their
+registries and notes, `atomos_engine::edges`), never written in the
+module. A package a module names is a root of its intent ("the desktop
+runs PipeWire"), never a dependency of something else. A check that holds
+a need — decision 0065's barrier holds `systemd::tpm_stack` — asks the
+step's needs, never a list of packages. Until the modules are on the
+recipes (roadmap M24.21), nothing resolves a need to Debian's packages:
+those that meet a need in an image laid from Debian's are named once,
+beside the needs they meet, and given to the step with them by one
+function — `systemd::using_the_tpm` gives `systemd::tpm_stack` and
+`systemd::TPM_STACK` together, and the barrier refuses a step that has
+the needs without the packages, so a step that reaches the TPM takes that
+function, never `Step::using` alone; `desktop::ALARMS_PACKAGES` stands
+beside `desktop::alarms_needs`.
+
 ### Worked shape
 
 ```rust

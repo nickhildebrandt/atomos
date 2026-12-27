@@ -719,7 +719,8 @@ mod tests {
             .collect::<Vec<_>>()
             .concat();
         let text = format!(
-            "name: gnt\nversion: 1.0.0\ntag: 1.0.0\nreleased: 2026-12-17T23:40:56Z\nlicence:\n  \
+            "name: gnt\nproject: gnt\nversion: 1.0.0\ntag: 1.0.0\n\
+             released: 2026-12-17T23:40:56Z\nlicence:\n  \
              expression: BSD-3-Clause\n  verified_in: [LICENSE:1]\nsource:\n  url: \
              https://example.org/gnt-1.0.0.tar.xz\n  sha256: {}\n  size: 1\n  unsigned:\n    \
              reason: \"a test's\"\n    announced: https://example.org/\nwatch:\n  chromium: \
