@@ -800,15 +800,20 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         "grant-device" => exited(verb, devices::grant(&rest)),
-        // The machine's resolver told over its control socket by atomos's
-        // own client: a breaker's zone of a network's view set and taken
-        // away, and what the claim that nothing leaves in the clear asks of
-        // it (`dns:nothing_in_the_clear`, decision 0313).
         // The credentials systemd handed the unit it runs in, read by their
         // names and never said: what `updates:quorum_uncredentialed` starts
         // in a unit made as the units that ask a cluster's etcd are.
         credentials::VERB => credentials::read_credentials(&rest),
-        "view-local-zone" | "view-local-zone-remove" | "flush-infra" | "list-auth-zones" => exited(
+        // The machine's resolver told over its control socket by atomos's
+        // own client: a breaker's zone of a network's view set, given a
+        // name's address and taken away, and what the claim that nothing
+        // leaves in the clear asks of it (`dns:nothing_in_the_clear`,
+        // decision 0313).
+        "view-local-zone"
+        | "view-local-data"
+        | "view-local-zone-remove"
+        | "flush-infra"
+        | "list-auth-zones" => exited(
             verb,
             resolver::verb(
                 verb,
@@ -2033,6 +2038,7 @@ pub(crate) mod tests {
             &["weighed"],
             &["grant-device"],
             &["view-local-zone"],
+            &["view-local-data"],
             &["view-local-zone-remove"],
             &["flush-infra"],
             &["read-credentials"],

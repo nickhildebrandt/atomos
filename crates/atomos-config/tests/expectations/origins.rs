@@ -499,7 +499,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:657:28",
+        "updates.reachable_from:658:28",
     ),
     (
         "ingress",
