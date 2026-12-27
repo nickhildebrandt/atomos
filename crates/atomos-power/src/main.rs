@@ -18,6 +18,12 @@ use atomos_journal::notify::Systemd;
 use atomos_power::program::{Kernel, Pace, Places, say, serve};
 
 fn main() -> ExitCode {
+    // Its last line, that systemd asked it to stop, comes right before it
+    // ends: journald learns a datagram's unit from its sender's /proc,
+    // which an ended process no longer has, and a stream's as it is opened
+    // (decision 0256, roadmap M0.206), so the line goes by the stream that
+    // its unit hands the journal (`StandardError=journal`).
+    let _ = atomos_journal::keep_the_stream();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
