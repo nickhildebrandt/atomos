@@ -1016,7 +1016,7 @@ mod tests {
         BOUNDS, Bounds, Judged, RECORD, Sanitizer, Setting, Unit, fresh, judged, logged, options,
         run, run_name, said,
     };
-    use crate::continuous::tables::sanitizers::{self as finds, Code, Find};
+    use crate::continuous::tables::sanitizers::{self as finds, Code};
     use crate::process::Program;
     use crate::run::Outcome;
 
