@@ -190,14 +190,14 @@ pub const CLUSTER_DATASET: &str = "atomos-k3s";
 /// disk is full and the cluster with it.
 pub const CLUSTER_RESERVATION: u64 = 1 << 30;
 
-/// The workload's slice, [`crate::layers::WORKLOAD`] -- where k3s and every
+/// The workload's slice, [`atomos_init_interface::layers::WORKLOAD`] -- where k3s and every
 /// pod it starts run, below the base (decision 0152; Q-623) -- as the
 /// kubelet names a root of its control groups:
 /// with systemd's driver, `/workload` is the slice `workload.slice`, and the
 /// pods' slice below it `workload-kubepods.slice`.
 pub const PODS_ROOT: &str = "/workload";
 
-/// The pods' slice under [`crate::layers::WORKLOAD`], as the kubelet makes it from
+/// The pods' slice under [`atomos_init_interface::layers::WORKLOAD`], as the kubelet makes it from
 /// [`PODS_ROOT`].
 pub const PODS_SLICE: &str = "workload.slice/workload-kubepods.slice";
 

@@ -1550,6 +1550,11 @@ connection table's arithmetic a leaf of its own, `atomos-connection-table`,
 which its sizing unit runs and the ruleset's loader shares, and the drop-ins
 of a version on trial a systemd generator of its own,
 `atomos-trial-generator`, which runs before any unit with nothing else in it;
+and, on 2026-12-27 (decision 0152 as amended that day), the layers' memory
+a systemd generator of its own, `atomos-layers-generator`, which lays it by
+decision 0152's one arithmetic in `atomos-init-interface`, the one the
+build, the kubelet's reservation and the claims' constants reckon by as
+well, so that none of them links PID 1 or the generator for it;
 [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
@@ -1668,12 +1673,13 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
-| `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory |
+| `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065) and the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it; and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory, which the layers' generator lays |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
 | `atomos-installer` | The installer's core, behind every front end -- atomos install, atomos installer write and atomos Setup's install program: the one installation, every hold before anything is written -- the settings, the disks found by their serials and held to them, the machine's hardware -- what an image declares its installation is held to and lays out, the disks laid out by the one layout, written by the one writer, read back, and the firmware's boot entries |
 | `atomos-setup` | atomos Setup's install program, in every image (roadmap M8.29): the image the machine started -- its UKI and the system atomos-init verified -- installed onto the disks the settings on its ESP name, by the installer's core library, asking nobody |
+| `atomos-layers-generator` | The systemd generator that lays the base's floor of memory and the workload's bounds of memory and of tasks over the two slices at every start, worked out of the machine's memory by decision 0152's one arithmetic, which the build, the kubelet's reservation and the claims' constants share |
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): pushed by an administrator's command over mutual TLS (decision 0098), and written by a process with the slot's two partitions and the ESP alone, which trusts nothing it is handed |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts-interface` | What the forecast service and the Weather speak (decision 0206): de.ts13.atomos.Forecasts's description, its calls, its forecast and its refusals written and read, and the form of MET Norway's symbols |
@@ -1969,7 +1975,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-time-record` are of this kind, named before the rule was.
 - `atomos-init`, `atomos-init-interface`, `atomos-pools`,
   `atomos-connection-table`,
-  `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
+  `atomos-trial-generator`, `atomos-layers-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
@@ -1984,16 +1990,17 @@ inherited from the workspace, each by the crate it is:
   system and must stay small and independently auditable.
 - `atomos-init-interface` depends on nothing of this project: what PID 1
   shares with the programs after it -- where it hands systemd the image's
-  signed PCR policy, the form of a credential sealed to the TPM it holds the
-  ESP's to, and decision 0152's arithmetic of the layers' bounds -- held
-  once, so that `atomos-tpm`, `atomos-device-signer`, `atomos-node`,
-  `atomos-config` and `atomos-modules` link nothing of PID 1's library for
-  it (§5d rule 4). It writes nothing, reading only an image's tree for what
-  its slices keep, and links no cryptography library, as PID 1 links it: its
-  reader of a credential's base64 is its own, held by its tests to
-  `atomos_cryptography::base64` (Q-205, decision 0074). What PID 1 does with
-  them -- the copies it hands on, the verdicts it leaves, the drop-ins it
-  lays -- stays `atomos-init`'s.
+  signed PCR policy and the form of a credential sealed to the TPM it holds
+  the ESP's to -- and decision 0152's arithmetic of the layers' bounds,
+  which `atomos-layers-generator` lays, held once, so that `atomos-tpm`,
+  `atomos-device-signer`, `atomos-node`, `atomos-config`, `atomos-modules`
+  and the generator link nothing of PID 1's library or of the generator's
+  for it (§5d rule 4). It writes nothing, reading only an image's tree for
+  what its slices keep, and links no cryptography library, as PID 1 links
+  it: its reader of a credential's base64 is its own, held by its tests to
+  `atomos_cryptography::base64` (Q-205, decision 0074). What PID 1 does
+  with them -- the copies it hands on, the verdicts it leaves -- stays
+  `atomos-init`'s, and the drop-ins the generator lays the generator's.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, on `atomos-hardware`, whose one definition of
   what carries a disk it holds a member to (decision 0099) and whose share
@@ -2013,6 +2020,16 @@ inherited from the workspace, each by the crate it is:
   one reader of a boot's state on trial, and whose reading of which unit
   stops the machine, PID 1 reads the same boot by. systemd runs it before
   any unit.
+- `atomos-layers-generator` depends on `atomos-init-interface`, whose
+  decision 0152's one arithmetic, slices' names and reader of what the
+  other slices keep it lays the bounds by, as `atomos-config`,
+  `atomos-node` and `atomos-modules` reckon by them; on `atomos-syscall`,
+  whose `sysinfo(2)` counts the memory as the ARC's most and the
+  connection table are sized by, with `atomos-syscall-process` for the
+  kernel's answer where it does not; and on `atomos-journal`, whose one
+  writer of the kernel's log it says what it laid in; nothing of PID 1's
+  library. No other crate links it (§5d rule 4). systemd runs it before any
+  unit.
 - `atomos-image` depends on `atomos-init`, whose code reads and writes an
   ESP in place -- FAT32, its long names, the disk it goes through: PID 1
   repairs the ESP it booted from with it before it mounts the volume, and
@@ -2363,8 +2380,9 @@ inherited from the workspace, each by the crate it is:
   files it reads the journal with, on `atomos-version`, on `atomos-vault`,
   whose reader of the project's vault reads the cluster's entry, and on
   `atomos-init-interface`, whose arithmetic of the layers' bounds (decision
-  0152), the one PID 1 lays them by, the kubelet's reservation of a cluster
-  member is worked out by. It
+  0152), the one the machine's generator lays them by, the kubelet's
+  reservation of a cluster member is worked out by; never on PID 1's crate
+  nor the generator's. It
   runs on the target, as the unit of the `telemetry` module asks it
   (roadmap M7.5) and as k3s's units ask it on a member of a cluster
   (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
