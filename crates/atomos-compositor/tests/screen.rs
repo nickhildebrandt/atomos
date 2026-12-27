@@ -34,15 +34,17 @@ use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
-use atomos_journal::Priority;
+use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_DAMAGE_CHECK,
-    COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FRAME_DROPPED, COMPOSITOR_INPUT_DEVICE_ADDED,
+    COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_DIAGNOSIS, COMPOSITOR_FRAME_ATTRIBUTION,
+    COMPOSITOR_FRAME_DROPPED, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_INPUT_DEVICE_ADDED,
     COMPOSITOR_KIOSK_FIRST_FRAME, COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED,
     COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_LEFT_UNSAID,
     COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use atomos_journal::{Priority, Said};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
 use atomos_wayland::quota;
@@ -837,23 +839,25 @@ fn a_frame_shown_after_the_blank_it_was_aimed_at_is_counted_late() {
     );
 }
 
-/// Whether `line`, said at debug priority, holds frame records: the
-/// debug detail says the diagnosis of clients' ends and of each frame
-/// beside them, lines that open no JSON object.
-fn a_record(line: &str) -> bool {
-    line.starts_with('{')
+/// Whether `message` is the one the debug detail's frame records are said
+/// as: the diagnosis of clients' ends and of each frame beside them is
+/// said as messages of its own.
+fn a_record(message: &Message) -> bool {
+    message.name == COMPOSITOR_FRAME_RECORDS.name
 }
 
 /// What the session says as its debug detail is switched on: the
 /// attribution of frames, which comes with it, and the records.
-fn detail_switched_on() -> [(Priority, String); 2] {
+fn detail_switched_on() -> [Said; 2] {
     [
         (
             Priority::Notice,
+            &COMPOSITOR_FRAME_ATTRIBUTION,
             "the attribution of frames to whom they are for is on".to_owned(),
         ),
         (
             Priority::Notice,
+            &COMPOSITOR_DIAGNOSIS,
             "each frame's record and each client's end are said at debug priority".to_owned(),
         ),
     ]
@@ -861,22 +865,23 @@ fn detail_switched_on() -> [(Priority, String); 2] {
 
 /// What the session says as its debug detail is switched off: the
 /// attribution of frames, which goes with it, and the records.
-fn detail_switched_off() -> [(Priority, String); 2] {
+fn detail_switched_off() -> [Said; 2] {
     [
         (
             Priority::Notice,
+            &COMPOSITOR_FRAME_ATTRIBUTION,
             "the attribution of frames to whom they are for is off".to_owned(),
         ),
         (
             Priority::Notice,
+            &COMPOSITOR_DIAGNOSIS,
             "each frame's record and each client's end are no longer said".to_owned(),
         ),
     ]
 }
 
-/// The frame records the session said at debug priority since it was
-/// last asked, read by the fluidity harness's own reader (FL-15): one
-/// list a line said.
+/// The frame records the session said since it was last asked, read by
+/// the fluidity harness's own reader (FL-15): one list a line said.
 fn records_said<S: Screen>(
     world: &mut World<S>,
 ) -> Vec<Vec<atomos_compositor_interface::frame_record::Record>> {
@@ -884,8 +889,8 @@ fn records_said<S: Screen>(
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, line)| *priority == Priority::Debug && a_record(line))
-        .map(|(_, line)| {
+        .filter(|(priority, message, _)| *priority == Priority::Debug && a_record(message))
+        .map(|(_, _, line)| {
             atomos_compositor_interface::frame_record::read(&line).expect("FL-15's records")
         })
         .collect()
@@ -893,12 +898,12 @@ fn records_said<S: Screen>(
 
 /// What the session said since it was last asked, but the diagnosis its
 /// debug detail says beside the frame records.
-fn said_but_the_diagnosis<S: Screen>(world: &mut World<S>) -> Vec<(Priority, String)> {
+fn said_but_the_diagnosis<S: Screen>(world: &mut World<S>) -> Vec<Said> {
     world
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, line)| *priority != Priority::Debug || a_record(line))
+        .filter(|(priority, message, _)| *priority != Priority::Debug || a_record(message))
         .collect()
 }
 

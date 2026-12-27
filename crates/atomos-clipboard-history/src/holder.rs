@@ -26,6 +26,9 @@ use std::io::{ErrorKind, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 
 use atomos_journal::Priority;
+use atomos_journal::message::clipboard_history::{
+    CLIPBOARD_HISTORY_COPY_GIVEN, CLIPBOARD_HISTORY_COPY_NOT_KEPT, CLIPBOARD_HISTORY_PASTE_REFUSED,
+};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_wayland_protocols::WireString;
@@ -342,7 +345,11 @@ impl State {
                     }
                     self.history.keep(&offer, &source);
                     offer.destroy();
-                    atomos_journal::say(Priority::Info, &given(bytes.expose_secret().len()));
+                    atomos_journal::say(
+                        Priority::Info,
+                        &CLIPBOARD_HISTORY_COPY_GIVEN,
+                        given(bytes.expose_secret().len()),
+                    );
                     self.keeping.given(source, bytes);
                 }
                 Action::Forget(source) => source.destroy(),
@@ -399,7 +406,11 @@ impl State {
             None => Ok(()),
             Some(Ok(actions)) => self.act(actions, &handle),
             Some(Err((action, why))) => {
-                atomos_journal::say(Priority::Info, &unkept(why));
+                atomos_journal::say(
+                    Priority::Info,
+                    &CLIPBOARD_HISTORY_COPY_NOT_KEPT,
+                    unkept(why),
+                );
                 self.act(vec![action], &handle)
             }
         }
@@ -427,7 +438,7 @@ impl State {
                 bytes,
                 at: 0,
             }),
-            _ => atomos_journal::say(Priority::Warning, REFUSED),
+            _ => atomos_journal::say(Priority::Warning, &CLIPBOARD_HISTORY_PASTE_REFUSED, REFUSED),
         }
     }
 

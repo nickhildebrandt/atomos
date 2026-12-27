@@ -256,7 +256,7 @@ pub fn serve(
                         &GREETER_POWER_MENU_NOT_OFFERED,
                         format_args!(
                             "the power menu offers nothing: the system bus cannot be reached: {}",
-                            atomos_error::said(error.as_ref())
+                            atomos_error::said(&error)
                         ),
                     );
                 }

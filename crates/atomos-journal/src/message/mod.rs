@@ -32,6 +32,7 @@ pub mod archive_manager;
 pub mod bus;
 pub mod calculator;
 pub mod camera;
+pub mod clipboard_history;
 pub mod clocks;
 pub mod clocks_alarms;
 pub mod compositor;
@@ -135,6 +136,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-camera",
         messages: camera::MESSAGES,
+    },
+    Program {
+        name: "atomos-clipboard-history",
+        messages: clipboard_history::MESSAGES,
     },
     Program {
         name: "atomos-clocks",
