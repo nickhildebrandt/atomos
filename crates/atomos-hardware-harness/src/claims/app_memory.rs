@@ -252,7 +252,7 @@ pub fn kit() -> Vec<App> {
         .filter_map(|program| {
             Some(App {
                 name: program.name.to_owned(),
-                unit: atomos_peer::unit::app_unit(program.identifier?),
+                unit: atomos_app_id::app_unit(program.identifier?),
                 program: program.path.to_owned(),
             })
         })
