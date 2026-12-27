@@ -285,10 +285,7 @@ impl Browser {
         self.set_root_label(root_label);
         self.set_root_icon_name(root_icon);
         self.set_location(location);
-        self.set_address(match &place {
-            Location::Folder(folder) => folder.to_string_lossy().into_owned(),
-            other => atomos_files_model::location::uri(other),
-        });
+        self.set_address(atomos_files_model::location::typed(&place));
         self.set_title(title);
         let (back, forward) = {
             let navigation = imp.navigation.borrow();

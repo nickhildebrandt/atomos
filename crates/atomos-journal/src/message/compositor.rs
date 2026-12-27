@@ -1635,8 +1635,10 @@ messages! {
         explanation: "The compositor disconnected the client the entry names, \
                       for the reason it says: the compositor failed in serving \
                       it, its requests kept the compositor longer than a \
-                      client may, or it held more objects than a client may. \
-                      Its windows are gone; every other client goes on.",
+                      client may, it held more objects than a client may, or \
+                      it sent a request its protocol forbids and was ended \
+                      with the protocol's error. Its windows are gone; every \
+                      other client goes on.",
         remedy: "Start the program again. Where it comes again, report the \
                  entry against the program, or against atomos where the \
                  compositor failed.",
