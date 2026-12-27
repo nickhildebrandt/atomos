@@ -562,6 +562,12 @@ fn in_the_sandbox(
         waits,
     } = sandboxed;
     let instance = template.replace("@.", &format!("@{instance}."));
+    // A plain `systemctl start`, not `service-manager run`
+    // ([`crate::expectations::fresh_run`]): the instance is the claim's
+    // own, named for it alone, which no timer, socket or other claim
+    // starts -- no run begun before its drop-in can be under way or queued
+    // for a start to join -- and the start keeps its own bound, stopped
+    // where it ran out (exit 124), which the step's deadline would not.
     // The drop-in written as a breaker's is, on the claim's own instance,
     // under a name of its own -- named as the breaker's on the template, it
     // would be read in its place, and the breaker never: started by hand

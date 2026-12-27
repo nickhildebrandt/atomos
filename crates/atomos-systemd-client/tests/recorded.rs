@@ -2,8 +2,8 @@
 
 //! Each call of the client held to the call sd-bus makes for the same
 //! method, and each answer systemd gave it read into its type, from
-//! `fixtures/recorded/messages` (systemd 257.13, recorded with `busctl capture`; its
-//! header says how).
+//! `fixtures/recorded/messages` and `fixtures/recorded/activation` (systemd
+//! 257.13, recorded with `busctl capture`; each one's header says how).
 //!
 //! Requirement: the client speaks `org.freedesktop.systemd1` as systemd
 //! itself does (the brief's marshalling golden). Technique: golden of a
@@ -21,13 +21,21 @@ use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_systemd_client::manager::{self, JobRemoved, Mode, Placed};
 use atomos_systemd_client::service::MainEnded;
-use atomos_systemd_client::unit::{self, ActiveState, Listed, LoadState, Unit, UnitPath};
+use atomos_systemd_client::unit::{
+    self, Activation, ActiveState, Listed, LoadState, Unit, UnitPath,
+};
 use atomos_systemd_client::{Call, Error};
 
 /// The recorded messages of `kind` -- `call`, `answer` or `signal` -- by
 /// their name, in the order recorded.
 fn messages(kind: &str) -> Vec<(String, Message)> {
-    include_str!("fixtures/recorded/messages")
+    messages_of(include_str!("fixtures/recorded/messages"), kind)
+}
+
+/// The messages of `kind` that `recording` holds, by their name, in the
+/// order recorded.
+fn messages_of(recording: &str, kind: &str) -> Vec<(String, Message)> {
+    recording
         .lines()
         .filter(|line| !line.starts_with('#'))
         .filter_map(|line| {
@@ -48,8 +56,14 @@ fn messages(kind: &str) -> Vec<(String, Message)> {
 
 /// The recorded calls: by method, its call and its answer.
 fn recorded() -> BTreeMap<String, (Message, Message)> {
-    let mut answers: BTreeMap<String, Message> = messages("answer").into_iter().collect();
-    messages("call")
+    calls_of(include_str!("fixtures/recorded/messages"))
+}
+
+/// The calls `recording` holds: by method, its call and its answer.
+fn calls_of(recording: &str) -> BTreeMap<String, (Message, Message)> {
+    let mut answers: BTreeMap<String, Message> =
+        messages_of(recording, "answer").into_iter().collect();
+    messages_of(recording, "call")
         .into_iter()
         .map(|(name, call)| {
             let answer = answers.remove(&name).expect("its answer");
@@ -396,6 +410,134 @@ fn a_transient_unit_s_start_its_job_s_end_and_its_main_process_s_end_are_read() 
     );
 }
 
+/// The recording of a unit's course of runs.
+const ACTIVATION: &str = include_str!("fixtures/recorded/activation");
+
+/// The manager that recording was made of, by its unique name.
+const ACTIVATION_MANAGER: &str = ":1.1";
+
+/// The unit of the recording's own.
+const GOLDEN_RUN: &str = "atomos-golden-run.service";
+
+#[test]
+fn a_unit_s_course_of_runs_is_sd_bus_s_call_and_its_changes_are_read() {
+    // A unit loaded by its name, and its course read by GetAll of its unit
+    // interface -- after its run, whose unit nothing held, so that systemd
+    // collected it and loaded it again: inactive, no job, no run yet.
+    let recorded = calls_of(ACTIVATION);
+    held(
+        &recorded,
+        "load_unit",
+        manager::load_unit(GOLDEN_RUN).expect("a call"),
+        |answer| assert_eq!(answer.expect("its object"), UnitPath::of(GOLDEN_RUN)),
+    );
+    held(
+        &recorded,
+        "unit_activation",
+        unit::activation(&UnitPath::of(GOLDEN_RUN)).expect("a call"),
+        |answer| {
+            assert_eq!(
+                answer.expect("its course"),
+                Activation {
+                    active_state: ActiveState::Inactive,
+                    sub_state: "dead".to_owned(),
+                    job: None,
+                    invocation: Vec::new(),
+                }
+            );
+        },
+    );
+    // An answer of another method -- LoadUnit's, an object, and
+    // Subscribe's, which holds nothing -- is not read as a course.
+    let subscribed = &self::recorded()["subscribe"].1;
+    for other in [&recorded["load_unit"].1, subscribed] {
+        let (_, reading) = unit::activation(&UnitPath::of(GOLDEN_RUN))
+            .expect("a call")
+            .into_parts();
+        assert!(matches!(
+            reading.read(other),
+            Err(Error::Unexpected { method: "GetAll" })
+        ));
+    }
+    // And GetAll's answer, a course, or Subscribe's is no object of a unit
+    // loaded.
+    for other in [&recorded["unit_activation"].1, subscribed] {
+        let (_, reading) = manager::load_unit(GOLDEN_RUN).expect("a call").into_parts();
+        assert!(matches!(
+            reading.read(other),
+            Err(Error::Unexpected { method: "LoadUnit" })
+        ));
+    }
+    // Its run, as each change of its unit interface said it: begun with
+    // its start job queued, running, its job ended, ended -- one
+    // invocation throughout. A change of its service interface is none of
+    // them.
+    let run = hex::decode("bc830e739fc44716940f8a4f75b55470").expect("hexadecimal");
+    let path = UnitPath::of(GOLDEN_RUN);
+    let course: Vec<Activation> = messages_of(ACTIVATION, "signal")
+        .iter()
+        .filter_map(|(_, signal)| Activation::changed(signal, ACTIVATION_MANAGER, &path))
+        .collect();
+    let said = |active, sub: &str, job| Activation {
+        active_state: active,
+        sub_state: sub.to_owned(),
+        job,
+        invocation: run.clone(),
+    };
+    assert_eq!(
+        course,
+        [
+            said(ActiveState::Activating, "start", Some(135)),
+            said(ActiveState::Active, "running", Some(135)),
+            said(ActiveState::Active, "running", None),
+            said(ActiveState::Inactive, "dead", None),
+        ]
+    );
+    // The job's end comes between, before the change that says the job
+    // gone: the order the step that names a run reads it in.
+    let order: Vec<&str> = messages_of(ACTIVATION, "signal")
+        .iter()
+        .filter_map(|(_, signal)| {
+            if JobRemoved::read(signal, ACTIVATION_MANAGER).is_some() {
+                Some("removed")
+            } else {
+                Activation::changed(signal, ACTIVATION_MANAGER, &path).map(|_| "changed")
+            }
+        })
+        .collect();
+    assert_eq!(
+        order,
+        ["changed", "changed", "removed", "changed", "changed"]
+    );
+    // Heard from another sender, or of another unit, none is the unit's.
+    let other = UnitPath::of("init.scope");
+    assert!(messages_of(ACTIVATION, "signal").iter().all(|(_, signal)| {
+        Activation::changed(signal, ":1.2", &path).is_none()
+            && Activation::changed(signal, ACTIVATION_MANAGER, &other).is_none()
+    }));
+    // The unit's own change with its body cut short -- its interface, and
+    // no properties -- says nothing.
+    let short = Message::signal(
+        path.as_ref(),
+        atomos_dbus::specified::PROPERTIES,
+        "PropertiesChanged",
+    )
+    .and_then(|signal| signal.with_sender(ACTIVATION_MANAGER))
+    .and_then(|signal| signal.with_body(vec!["org.freedesktop.systemd1.Unit".into()]))
+    .expect("a signal");
+    assert_eq!(Activation::changed(&short, ACTIVATION_MANAGER, &path), None);
+    // The rule that asks the bus for them names the unit's object and its
+    // unit interface alone.
+    assert_eq!(
+        unit::changes(&path).expect("a rule").to_string(),
+        format!(
+            "type='signal',sender='org.freedesktop.systemd1',\
+             interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',\
+             path='{path}',arg0='org.freedesktop.systemd1.Unit'"
+        )
+    );
+}
+
 #[test]
 fn every_method_recorded_is_one_the_client_makes() {
     // The control of the test above: no recording is left unheld, and
@@ -438,6 +580,29 @@ fn every_method_recorded_is_one_the_client_makes() {
             "service_changed_3",
             "service_changed_4",
             "service_changed_5",
+        ]
+    );
+    // And the recording of a unit's course: its two calls, and its run's
+    // signals, each read above.
+    assert_eq!(
+        calls_of(ACTIVATION).into_keys().collect::<Vec<_>>(),
+        ["load_unit", "unit_activation"]
+    );
+    assert_eq!(
+        messages_of(ACTIVATION, "signal")
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>(),
+        [
+            "changed_1",
+            "changed_2",
+            "changed_3",
+            "changed_4",
+            "job_removed",
+            "changed_5",
+            "changed_6",
+            "changed_7",
+            "changed_8",
         ]
     );
     // The values the recordings hold are not this client's own: sd-bus
