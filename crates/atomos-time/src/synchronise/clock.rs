@@ -334,7 +334,7 @@ mod tests {
                     (&opening, &sealing),
                     NtpDuration::from_seconds(0.040),
                 );
-                synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+                synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
                 synchroniser.status()
             });
         assert!(status.synchronised, "{status:?}");
@@ -597,7 +597,7 @@ mod tests {
             let slewing = synchroniser.system_timer.is_some();
             // The slew's end is waited for, and comes.
             synchroniser.system_timer = Some(Instant::now());
-            synchroniser.waited(LAST_RETRY, &mut journal);
+            synchroniser.waited(LAST_RETRY, None, &mut journal);
             synchroniser.timers(&mut journal);
             (slewing, synchroniser.system_timer.is_none())
         });

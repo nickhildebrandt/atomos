@@ -342,7 +342,16 @@ for VMware and Hyper-V too:
   synchronising process runs as its own account from its start;
 - the synchronising unit may read the PTP clocks (`DeviceAllow=char-ptp
   r`), on a virtual machine alone; a real machine's has a `/dev` of its
-  own (`PrivateDevices=yes`).
+  own (`PrivateDevices=yes`);
+- the synchronising process waits for the clock by events alone (decision
+  0207, amended 2026-12-27): it starts after the driver's unit has ended,
+  so the kernel's list of PTP clocks says at its first look whether KVM's
+  is there. Where it is not, the process says so at once -- "the
+  hypervisor's clock is not there" -- and watches and reads nothing
+  again (a driver loaded by hand later is read once the service starts
+  again); where the kernel holds it and udev has not named it yet, the
+  process says it awaits it, udev's naming it in `/dev` wakes the
+  process, and the servers are asked and judged meanwhile as ever.
 
 The step says it: its input `hypervisor` is `kvm` for the `vm` target, so
 a virtual machine's step is not a real machine's.
