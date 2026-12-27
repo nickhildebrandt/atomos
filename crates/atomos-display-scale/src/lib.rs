@@ -11,8 +11,11 @@
 //! state in `atomos-wayland`, which tells it to every client --
 //! `wp_fractional_scale_v1` as it is, `wl_output.scale` and
 //! `wl_surface.preferred_buffer_scale` as its ceiling --; and the
-//! compositor draws the scene at it. So no part of the desktop holds a
-//! scale of another kind, and none rounds it differently.
+//! compositor draws the scene at it; an application's user interface
+//! snaps its scene's edges, glyph places and radii by it
+//! ([`Scale::physical_in_parts`], `atomos-scene`, decision 0393). So no
+//! part of the desktop holds a scale of another kind, and none rounds it
+//! differently.
 //!
 //! It depends on nothing, and is Apache-2.0 (CONTRIBUTING §11), so that
 //! the GPL `atomos-monitor` and compositor and the Apache `atomos-wayland`
@@ -90,6 +93,27 @@ impl Scale {
             -((-product + 60) / 120)
         };
         i32::try_from(rounded.clamp(i128::from(i32::MIN), i128::from(i32::MAX))).unwrap_or_default()
+    }
+
+    /// A logical coordinate or length, whole or fractional, in `parts`ths
+    /// of a pixel at this scale, the nearest, a half away from zero as
+    /// [`Scale::physical`] rounds: with `parts` 1 an edge on its pixel -- a
+    /// whole `logical` on [`Scale::physical`]'s --, with 4 a glyph's place
+    /// across at a quarter pixel, with 64 a corner's radius, as the user
+    /// interface's scene holds them (decision 0393). The whole product is
+    /// taken before the one division by 120, so a half is exactly a half
+    /// for every `parts` up to 2^20. None where `logical` is no finite
+    /// number, `parts` is 0 or the result lies beyond `i32`.
+    #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number within the range of i32, checked before it is cast"
+    )]
+    pub fn physical_in_parts(self, logical: f32, parts: u32) -> Option<i32> {
+        let product = f64::from(logical) * f64::from(self.0) * f64::from(parts);
+        let rounded = (product / 120.0).round();
+        let within = rounded >= f64::from(i32::MIN) && rounded <= f64::from(i32::MAX);
+        (parts > 0 && within).then_some(rounded as i32)
     }
 
     /// The logical length of `pixels` shown at this scale, rounded to the
@@ -206,6 +230,59 @@ mod tests {
 
     /// Verifies: REQ-DISPLAY-12. Technique: partition, boundary. Oracle: specification.
     #[test]
+    fn a_fractional_coordinate_is_rounded_to_the_nearest_part_of_a_pixel() {
+        // 1.25: 2 is 2.5 pixels, up; -2 is -2.5, down; 0.4 is half a pixel.
+        let quarter = in_120ths(150);
+        let edges: Vec<Option<i32>> = [2.0, -2.0, 0.4, -0.4, 0.39, 1.0]
+            .into_iter()
+            .map(|logical| quarter.physical_in_parts(logical, 1))
+            .collect();
+        assert_eq!(
+            edges,
+            [Some(3), Some(-3), Some(1), Some(-1), Some(0), Some(1)]
+        );
+        // Quarter pixels: 10.375 is 41.5 quarters, away from zero.
+        assert_eq!(Scale::ONE.physical_in_parts(10.375, 4), Some(42));
+        assert_eq!(Scale::ONE.physical_in_parts(-10.375, 4), Some(-42));
+        assert_eq!(Scale::ONE.physical_in_parts(10.3, 4), Some(41));
+        // Sixty-fourths: 6 at 1.75 are 10.5 pixels.
+        assert_eq!(in_120ths(210).physical_in_parts(6.0, 64), Some(672));
+        // No part, no number, or past i32: none.
+        assert_eq!(Scale::ONE.physical_in_parts(1.0, 0), None);
+        assert_eq!(Scale::ONE.physical_in_parts(f32::NAN, 1), None);
+        assert_eq!(Scale::ONE.physical_in_parts(f32::INFINITY, 1), None);
+        assert_eq!(Scale::ONE.physical_in_parts(f32::NEG_INFINITY, 1), None);
+        assert_eq!(
+            Scale::ONE.physical_in_parts(2_147_483_520.0, 1),
+            Some(2_147_483_520)
+        );
+        assert_eq!(Scale::ONE.physical_in_parts(2_147_483_648.0, 1), None);
+        assert_eq!(
+            Scale::ONE.physical_in_parts(-2_147_483_648.0, 1),
+            Some(i32::MIN)
+        );
+        assert_eq!(in_120ths(240).physical_in_parts(-2_147_483_648.0, 1), None);
+    }
+
+    /// Verifies: REQ-DISPLAY-12. Technique: differential, exhaustive. Oracle: reference.
+    #[test]
+    fn a_whole_coordinate_in_whole_pixels_is_the_physical_pixel() {
+        // Every scale, over two cycles of 120 each side of nought: every
+        // tie each scale has.
+        for value in 120..=480 {
+            let scale = in_120ths(value);
+            for logical in -240_i16..=240 {
+                assert_eq!(
+                    scale.physical_in_parts(f32::from(logical), 1),
+                    Some(scale.physical(logical.into())),
+                    "{logical} at {value}/120"
+                );
+            }
+        }
+    }
+
+    /// Verifies: REQ-DISPLAY-12. Technique: partition, boundary. Oracle: specification.
+    #[test]
     fn a_mode_s_logical_length_is_exact_where_the_scale_divides_it() {
         let lengths = |scale: Scale, (width, height): (i32, i32)| {
             (scale.logical_length(width), scale.logical_length(height))
@@ -241,6 +318,26 @@ mod tests {
             prop_assert!((physical * 120 - exact).abs() <= 60);
             let back = (physical * 120 * 2 + i64::from(value)).div_euclid(2 * i64::from(value));
             prop_assert_eq!(back, i64::from(logical));
+        }
+
+        /// Verifies: REQ-DISPLAY-12. Technique: differential, property. Oracle: reference.
+        #[test]
+        fn any_whole_coordinate_in_parts_is_the_physical_pixel_in_parts(
+            value in 120_u32..=480,
+            logical in -4_194_304_i32..=4_194_304,
+            parts in proptest::sample::select(vec![1_i32, 2, 4, 64]),
+        ) {
+            // A whole coordinate in parts of a pixel at a scale is that
+            // coordinate times the parts in whole pixels at it: so
+            // `physical`, in exact integers, is the oracle. Below 2^22
+            // times 64 at a scale of 4 the pixels stay below 2^30.
+            let scale = in_120ths(value);
+            #[expect(clippy::cast_precision_loss, reason = "a whole number no larger than 2^22, exact in a float")]
+            let exactly = logical as f32;
+            prop_assert_eq!(
+                scale.physical_in_parts(exactly, parts.unsigned_abs()),
+                Some(scale.physical(logical * parts))
+            );
         }
 
         /// Verifies: REQ-DISPLAY-12. Technique: property. Oracle: invariant.
