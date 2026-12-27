@@ -85,7 +85,7 @@ pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     ADMISSION_EXPOSURE, ADMISSION_UNIT, AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE,
-    BLUETOOTH_EXPOSURE, CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
+    BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
     DHCP_EXPOSURE, DISK_SELF_TEST_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
@@ -566,6 +566,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {

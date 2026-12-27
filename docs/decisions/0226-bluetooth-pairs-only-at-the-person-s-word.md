@@ -1,10 +1,23 @@
 # 0226 -- Bluetooth pairs only at the person's word: BlueZ confined, Secure Connections first, and `atomos-bluetooth`
 
-**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M22.20, its
-first slice) · **Paragraphs:** §5, §7, §12, §12a, §12e · Q-594,
+**Date:** 2026-12-21 · **Status:** superseded by
+[0406](0406-bluetooth-leaves-atomos-1-0.md) (the owner, 2026-12-27,
+D-20261227-1045, replacing D-20261222-1240): Bluetooth leaves atomos 1.0
+whole; amended before by 0319; accepted (roadmap M22.20, its first slice)
+· **Paragraphs:** §5, §7, §12, §12a, §12e · Q-594,
 `peripheral-security.md` P6 and Q5, desktop-quality DQ-21 and ME-14 ·
 [decision 0150](0150-atomos-dbus.md) · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md) ·
+**Superseded by:** [0406](0406-bluetooth-leaves-atomos-1-0.md)
+
+> **Superseded 2026-12-27** by
+> [decision 0406](0406-bluetooth-leaves-atomos-1-0.md): the owner, in
+> chat at about 10:55, D-20261227-1045 -- "Bluetooth in itself is always a
+> problem for security and I do not really need it. So we leave Bluetooth
+> out completely for 1.0." Nothing of this record is built any more; the
+> kernel's Bluetooth modules are blocked on every image. Its Secure
+> Connections ruling, D-20261222-1240, is replaced with it. What follows is
+> the record as it stood.
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)

@@ -61,6 +61,9 @@ impl AddressFamily {
     /// `AF_PPPOX`: a PPP session over another network's frames -- PPPoE's,
     /// whose protocol, `PX_PROTO_OE`, is the family's own, nought.
     pub const PPPOX: Self = Self::of(libc::AF_PPPOX);
+    /// `AF_BLUETOOTH`: Bluetooth's sockets, which no atomos machine has
+    /// (decision 0406) -- named so that the kernel can be asked it has none.
+    pub const BLUETOOTH: Self = Self::of(libc::AF_BLUETOOTH);
     /// `AF_VSOCK`: a connection between a virtual machine and its host
     /// (vsock(7)), each end named by its machine's context ID and a port.
     pub const VSOCK: Self = Self::of(libc::AF_VSOCK);
@@ -74,8 +77,11 @@ impl AddressFamily {
         Self(family.cast_unsigned() as u16)
     }
 
-    /// The family the kernel wrote.
-    pub(crate) const fn from_raw(family: u16) -> Self {
+    /// The family of its number, as `sa_family_t` holds it: one the kernel
+    /// wrote, or one a caller asks the kernel whether it has at all -- a
+    /// claim that the kernel has no Bluetooth family (decision 0406).
+    #[must_use]
+    pub const fn from_raw(family: u16) -> Self {
         Self(family)
     }
 
@@ -200,7 +206,8 @@ impl Waiting {
 ///
 /// # Errors
 ///
-/// What the kernel answered: `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
+/// What the kernel answered: [`Errno::AFNOSUPPORT`] for a family it has
+/// not, [`Errno::PERM`] for a raw socket
 /// without `CAP_NET_RAW`.
 pub fn socket(
     family: AddressFamily,
