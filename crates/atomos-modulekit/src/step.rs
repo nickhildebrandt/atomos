@@ -9,7 +9,7 @@
 //! each one caches on its own, so changing one file re-runs one step rather
 //! than everything the module does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use atomos_config::error::Location;
@@ -123,6 +123,15 @@ pub struct Step {
     /// epoch.
     pub installs: Vec<String>,
 
+    /// What the step's work uses, as typed needs on interfaces (decision
+    /// 0264; roadmap M15.65): a feature of systemd's, a library by its
+    /// soname, a role a plugin plays -- never the name of what provides it,
+    /// which the composition says from the providers' own declarations
+    /// (`atomos_engine::needs`). Not part of the key, as [`Step::installs`]
+    /// is not: a need is in its module's code, and the code is in the
+    /// epoch.
+    pub uses: BTreeSet<atomos_composition::Need>,
+
     /// The files this step downloads from a publisher that signs nothing
     /// ([`crate::download`]): each as its module wants it, and the file the
     /// engine pinned for it. Not part of the key itself: each is an input,
@@ -155,6 +164,7 @@ impl Step {
             writes: None,
             room: None,
             installs: Vec::new(),
+            uses: BTreeSet::new(),
             downloads: Vec::new(),
             answered: Vec::new(),
         }
@@ -219,6 +229,13 @@ impl Step {
     #[must_use]
     pub fn installs<Name: Into<String>>(mut self, names: impl IntoIterator<Item = Name>) -> Self {
         self.installs.extend(names.into_iter().map(Into::into));
+        self
+    }
+
+    /// Say that this step's work uses each of `needs` ([`Step::uses`]).
+    #[must_use]
+    pub fn using(mut self, needs: impl IntoIterator<Item = atomos_composition::Need>) -> Self {
+        self.uses.extend(needs);
         self
     }
 
