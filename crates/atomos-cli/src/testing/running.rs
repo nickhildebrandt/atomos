@@ -403,7 +403,7 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     let said = boot.booted(&at, true, |image, prober, _| {
         broken_by(
             output,
-            (display, first),
+            (display, first, boot.keys.left_out.unwrap_or_default()),
             (boot.carried, boot.unbroken),
             &at,
             (image, prober),

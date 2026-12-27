@@ -2052,7 +2052,8 @@ pub(super) mod tests {
 
     /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor`
     /// fails). Technique: partition -- an image that makes the claim and
-    /// was refused something late, and one that does not make it.
+    /// was refused something late, one that does not make it, a run that
+    /// left it out by its own list, and a round that did not answer it.
     /// Oracle: testd's own line protocol (docs/boot/testd.md, "Asked on its
     /// line"): asked once more at the end, its answer is the run's last
     /// line for the claim, which is the claim's answer.
@@ -2100,8 +2101,9 @@ pub(super) mod tests {
         running.asked = Some((socket, None));
         let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
         let carried = super::super::tests::wired("", claims, Vec::new());
-        let told =
-            super::super::booting::refusals(&mut running, &carried).expect("answered at the end");
+        let kept = "";
+        let told = super::super::booting::refusals(&mut running, (&carried, kept))
+            .expect("answered at the end");
         assert_eq!(
             daemon.join().expect("the daemon"),
             "ask hardening:apparmor/nothing_denied\n"
@@ -2111,11 +2113,35 @@ pub(super) mod tests {
                 && told.ends_with('\n'),
             "{told}"
         );
-        // An image that makes no such claim is not asked it.
-        let carried = super::super::tests::wired("", "", Vec::new());
+        // An image that makes no such claim is not asked it, nor one the run
+        // left it out of by its own list (Q-187).
+        let unmade = super::super::tests::wired("", "", Vec::new());
         assert_eq!(
-            super::super::booting::refusals(&mut running, &carried).expect("not asked"),
+            super::super::booting::refusals(&mut running, (&unmade, kept)).expect("not asked"),
             ""
+        );
+        let left = "system:hostname/live\nhardening:apparmor/nothing_denied\n";
+        assert_eq!(
+            super::super::booting::refusals(&mut running, (&carried, left)).expect("not asked"),
+            ""
+        );
+        // An image that makes it, in a run that did not leave it out, whose
+        // round did not answer it: a red of its own, never silence.
+        let unanswered = at.join("unanswered.log");
+        std::fs::write(
+            &unanswered,
+            "[    0.000000] Secure boot enabled\nTESTD ok system:hostname/live [hostname:4]\n",
+        )
+        .expect("its round");
+        let mut silent = running_on_a_stand_in(at, unanswered);
+        let why =
+            super::super::booting::refusals(&mut silent, (&carried, kept)).expect_err("unanswered");
+        assert!(
+            atomos_error::said(why.as_ref()).contains(
+                "the image makes the claim and the run did not leave it out, yet its round did \
+                 not answer it"
+            ),
+            "{why:#}"
         );
     }
 

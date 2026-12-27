@@ -26,6 +26,7 @@ use super::network_state::prober_answers;
 use super::qemu::Running;
 use super::record::Listening;
 use super::report::Given;
+use super::running::lines_of;
 use super::telling::{
     Asking, Counting, answer_told, answered_by_the_machines, answers_of, asked_once, last_said,
     operators_step,
@@ -1055,7 +1056,7 @@ pub(super) fn asked_by_both(
     let answers = measuring::answered(&route, measuring, told, measured);
     // Last: what AppArmor refused at any time of the run, the prober's
     // traffic, every disturbance and every service's stop included.
-    let image_said = image_said + &refusals(&mut running, carried)?;
+    let image_said = image_said + &refusals(&mut running, (carried, &lines_of(left.keys())))?;
     Ok((image_said, prober_said, disturbed, answers))
 }
 
@@ -1074,20 +1075,38 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
 /// traffic, which a refusal may come of after the claim was first asked
 /// (STD-SEC-38: a VM test with any refusal fails). Its line, for the
 /// answers, whose last line for a claim is its answer; nothing where the
-/// image does not make the claim.
+/// image of `carried` does not make the claim, or the run's own list left
+/// it out, which asks it at no time (Q-187): `left`, the ids both machines
+/// are handed as `atomos.left-out`, a line each.
 ///
 /// # Errors
 ///
-/// The image's line to its daemon cannot be written, or it does not answer
+/// The image makes the claim, the run did not leave it out, and its round
+/// of this boot did not answer it: what `AppArmor` refused is unknown. Or
+/// the image's line to its daemon cannot be written, or it does not answer
 /// within an answer's patience.
-pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String, Error> {
+pub(super) fn refusals(
+    running: &mut Running,
+    (carried, left): (&Carried, &str),
+) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
-    if !carried
+    let made = carried
         .claims
         .lines()
-        .any(|line| line.split('\t').next() == Some(id))
-    {
+        .any(|line| line.split('\t').next() == Some(id));
+    if !made || left.lines().any(|line| line == id) {
         return Ok(String::new());
+    }
+    let answered = running
+        .said()?
+        .lines()
+        .filter_map(|line| answer_told(line, Speaker::Machine))
+        .any(|told| told.id == id);
+    if !answered {
+        bail!(
+            "{id}: the image makes the claim and the run did not leave it out, yet its round \
+             did not answer it -- what AppArmor refused in this boot is unknown"
+        );
     }
     let line = running.told(&format!("ask {id}"), ANSWERING, |line| {
         answer_told(line, Speaker::Machine).is_some_and(|told| told.id == id)
