@@ -55,6 +55,9 @@ enable unbound.service
 # The units the nss module runs:
 enable systemd-userdbd.socket
 
+# The units the setup module runs:
+enable atomos-setup.service
+
 # The units the ssh module runs:
 enable ssh.service
 enable sshd-keygen.service
@@ -80,7 +83,6 @@ enable zfs-zed.service
 enable zfs.target
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

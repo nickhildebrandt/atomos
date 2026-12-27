@@ -219,8 +219,10 @@ enable NetworkManager.service
 # The units the nss module runs:
 enable systemd-userdbd.socket
 
+# The units the setup module runs:
+enable atomos-setup.service
+
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

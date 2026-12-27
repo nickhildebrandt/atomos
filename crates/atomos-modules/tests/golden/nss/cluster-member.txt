@@ -49,6 +49,9 @@ enable NetworkManager.service
 # The units the nss module runs:
 enable systemd-userdbd.socket
 
+# The units the setup module runs:
+enable atomos-setup.service
+
 # The units the storage module runs:
 enable atomos-device-errors-data.timer
 enable atomos-pool-create-data.service
@@ -68,7 +71,6 @@ enable zfs-zed.service
 enable zfs.target
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

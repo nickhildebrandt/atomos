@@ -2695,7 +2695,7 @@ pub(crate) mod tests {
             super::Asking {
                 journalctl: &failing,
                 systemctl: "/nonexistent-atomos/systemctl",
-                passwd: "/nonexistent-atomos/passwd",
+                user_database: Path::new(UNASKED),
             },
             "hardware-seen.service",
             "s=0",

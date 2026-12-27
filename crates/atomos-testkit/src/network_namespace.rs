@@ -965,7 +965,10 @@ mod tests {
                 .expect("heard");
             assert_eq!(
                 (&heard[..length], from),
-                (&b"seen"[..], device.local_addr().expect("its address"))
+                (
+                    &b"seen"[..],
+                    std::net::SocketAddr::from((Ipv4Addr::new(127, 0, 0, 3), 5353))
+                )
             );
         });
     }

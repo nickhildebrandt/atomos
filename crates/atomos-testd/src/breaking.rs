@@ -2061,7 +2061,7 @@ mod tests {
             [held("all"), held("eth0.10"), held("lo")],
             ["0\n", "0\n", "1\n"]
         );
-        undo.apply().expect("mended");
+        undo.apply(held::MACHINE).expect("mended");
         assert_eq!(held("lo"), "0\n");
         // Held to another: given the value itself.
         let undo = set_otherwise(
@@ -2072,7 +2072,7 @@ mod tests {
         )
         .expect("broken");
         assert_eq!(held("eth0.10"), "1\n");
-        undo.apply().expect("mended");
+        undo.apply(held::MACHINE).expect("mended");
         assert_eq!(held("eth0.10"), "0\n");
         // IPv4's forwarding of every interface: put back, and after it what
         // its change derives -- here the redirects the kernel turns on as
@@ -2091,7 +2091,7 @@ mod tests {
             "1\n",
         )
         .expect("written");
-        undo.apply().expect("mended");
+        undo.apply(held::MACHINE).expect("mended");
         assert_eq!(
             [
                 setting("net/ipv4/ip_forward"),
