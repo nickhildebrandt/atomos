@@ -33,7 +33,7 @@
 //! client chooses.
 
 use atomos_openssl::secret_service as primitives;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 
 use crate::{derive, random};
 
@@ -164,19 +164,21 @@ impl TransferKey {
     ///
     /// [`Undecrypted`], whatever kept it so: an IV that is not 16 bytes, a
     /// length that is no whole number of blocks, a padding that is none.
-    pub fn decrypt(&self, iv: &[u8], sealed: &[u8]) -> Result<SecretBox<Vec<u8>>, Undecrypted> {
+    pub fn decrypt(&self, iv: &[u8], sealed: &[u8]) -> Result<Buffer, Undecrypted> {
         let sealed = Ciphertext::try_from((iv, sealed))?;
         let blocks = sealed.blocks.as_flattened();
-        // Opened into the box it is kept in, room made first, so that no
-        // grown vector leaves a copy behind.
-        let mut plain = SecretBox::new(Box::new(Vec::with_capacity(blocks.len() + IV)));
-        primitives::decrypt(
+        // Opened straight into the secret memory it is kept in, room made
+        // first for the blocks and one more.
+        let mut plain = Buffer::new();
+        plain.resize(blocks.len() + IV);
+        let length = primitives::decrypt(
             self.key.expose_secret(),
             sealed.iv,
             blocks,
             plain.expose_secret_mut(),
         )
         .map_err(|_| Undecrypted)?;
+        plain.truncate(length);
         Ok(plain)
     }
 }
