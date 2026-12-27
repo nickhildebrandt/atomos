@@ -295,6 +295,14 @@ pub enum Error {
         /// The name.
         name: String,
     },
+    /// A file of a group does not say what the kernel always says in it.
+    #[error("{} does not say {what}", path.display())]
+    Unsaid {
+        /// The file.
+        path: PathBuf,
+        /// What it does not say.
+        what: &'static str,
+    },
     /// A test's group did not empty once its processes were killed.
     #[error(
         "{} still held processes {within:?} after they were killed",
@@ -467,6 +475,95 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// How many processes of `group` and the groups below it the kernel's
+/// out-of-memory killer killed (`memory.events`' `oom_kill`, counted up
+/// the hierarchy): where the run's bound is reached, the kernel kills in
+/// the run's own groups, and a machine killed so ends without a word.
+///
+/// # Errors
+///
+/// [`Error::Read`] where the group's `memory.events` cannot be read, and
+/// [`Error::Unsaid`] where it holds no count of `oom_kill`.
+pub fn killed_for_memory(group: &Path) -> Result<u64, Error> {
+    let path = group.join("memory.events");
+    read(&path)?
+        .lines()
+        .find_map(|line| line.strip_prefix("oom_kill ")?.parse().ok())
+        .ok_or(Error::Unsaid {
+            path,
+            what: "oom_kill, a count",
+        })
+}
+
+/// What `group` and the groups below it hold that the kernel cannot give
+/// back at once, in bytes: `memory.current` less the page cache of files
+/// (`memory.stat`'s `file`), its tmpfs and shared memory (`shmem`) counted
+/// with what is held, as no reclaim frees them without swap. The one
+/// measure of what a group holds: the room a bounded group has left is its
+/// bound less this (`crate::admission::room`), and a test's peak is the
+/// most its two groups held so (`crate::admission`).
+///
+/// # Errors
+///
+/// [`Error::Read`] where `memory.current` or `memory.stat` cannot be read,
+/// and [`Error::Unsaid`] where one does not say its count.
+pub fn held(group: &Path) -> Result<u64, Error> {
+    let current_path = group.join("memory.current");
+    let current = read(&current_path)?
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| Error::Unsaid {
+            path: current_path.clone(),
+            what: "a count of bytes",
+        })?;
+    let stat_path = group.join("memory.stat");
+    let stat = read(&stat_path)?;
+    let field = |name: &'static str| {
+        stat.lines()
+            .find_map(|line| {
+                line.strip_prefix(name)?
+                    .strip_prefix(' ')?
+                    .parse::<u64>()
+                    .ok()
+            })
+            .ok_or_else(|| Error::Unsaid {
+                path: stat_path.clone(),
+                what: name,
+            })
+    };
+    let reclaimable = field("file")?.saturating_sub(field("shmem")?);
+    Ok(current.saturating_sub(reclaimable))
+}
+
+/// Every process of `group` and of the groups below it, as their
+/// `cgroup.procs` list them: a process whose parent ended stays in its
+/// group, where a walk of its parents' children loses it.
+///
+/// # Errors
+///
+/// [`Error::Read`] where a group's `cgroup.procs` or the group itself
+/// cannot be read, and [`Error::Unparsed`] where a line names no process.
+pub fn processes(group: &Path) -> Result<Vec<u32>, Error> {
+    let mut found = Vec::new();
+    let mut groups = vec![group.to_path_buf()];
+    while let Some(group) = groups.pop() {
+        let entries = std::fs::read_dir(&group).map_err(|source| Error::Read {
+            path: group.clone(),
+            source,
+        })?;
+        for line in read(&group.join("cgroup.procs"))?.lines() {
+            found.push(pid(line)?);
+        }
+        groups.extend(
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| entry.path()),
+        );
+    }
+    Ok(found)
 }
 
 /// `cargo xtask control-groups <lay|exec> ...`: the stage's shell's step
@@ -901,6 +998,110 @@ mod tests {
         std::fs::remove_file(groups[0].join("cgroup.events")).expect("removed");
         let error = end(&scope, test, Duration::ZERO).expect_err("unread");
         assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
+    }
+
+    /// Verifies: REQ-CI-641. Technique: equivalence classes of a group's
+    /// `memory.events` (kills counted, none, no count, unread). Oracle:
+    /// specification (the kernel's cgroup v2 documentation): the
+    /// `oom_kill` count, and a file without one named.
+    #[test]
+    fn a_group_s_kills_for_want_of_memory_are_its_events_oom_kill() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let group = at.path();
+        let events = group.join("memory.events");
+        std::fs::write(
+            &events,
+            "low 0\nhigh 0\nmax 9\noom 2\noom_kill 2\noom_group_kill 0\n",
+        )
+        .expect("written");
+        assert_eq!(super::killed_for_memory(group).expect("read"), 2);
+        std::fs::write(&events, "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\n").expect("written");
+        assert_eq!(super::killed_for_memory(group).expect("read"), 0);
+        std::fs::write(&events, "low 0\noom_group_kill 3\n").expect("written");
+        assert_eq!(
+            super::killed_for_memory(group).map_err(|error| said(&error)),
+            Err(format!(
+                "{} does not say oom_kill, a count",
+                events.display()
+            ))
+        );
+        std::fs::remove_file(&events).expect("removed");
+        let error = super::killed_for_memory(group).expect_err("unread");
+        assert!(matches!(error, Error::Read { .. }), "{}", said(&error));
+    }
+
+    /// Verifies: REQ-CI-641. Technique: decision table (the page cache
+    /// given back, shared memory not; a group that holds less than its
+    /// cache says; each file missing or saying nothing). Oracle:
+    /// specification (the kernel's cgroup v2 documentation): what a group
+    /// holds is `memory.current` less `file` with `shmem` added back.
+    #[test]
+    fn what_a_group_holds_is_its_current_less_the_page_cache_shared_memory_kept() {
+        const GIB: u64 = 1 << 30;
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let group = at.path();
+        // 40 GiB held, 30 of it page cache, 2 of that shared memory: 12.
+        std::fs::write(group.join("memory.current"), format!("{}\n", 40 * GIB)).expect("written");
+        std::fs::write(
+            group.join("memory.stat"),
+            format!("anon 1\nfile {}\nkernel 2\nshmem {}\n", 30 * GIB, 2 * GIB),
+        )
+        .expect("written");
+        assert_eq!(super::held(group).expect("read"), 12 * GIB);
+        std::fs::write(group.join("memory.current"), "5\n").expect("written");
+        assert_eq!(super::held(group).expect("read"), 0, "never below nought");
+        std::fs::write(group.join("memory.stat"), "anon 1\nfile 2\n").expect("written");
+        assert_eq!(
+            super::held(group).map_err(|error| said(&error)),
+            Err(format!(
+                "{} does not say shmem",
+                group.join("memory.stat").display()
+            ))
+        );
+        std::fs::write(group.join("memory.current"), "max\n").expect("written");
+        assert_eq!(
+            super::held(group).map_err(|error| said(&error)),
+            Err(format!(
+                "{} does not say a count of bytes",
+                group.join("memory.current").display()
+            ))
+        );
+        std::fs::remove_file(group.join("memory.current")).expect("removed");
+        assert!(matches!(super::held(group), Err(Error::Read { .. })));
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (a group's own
+    /// processes, those of a group below it, a group with none, a line
+    /// that names none). Oracle: specification: every process of the group
+    /// and of those below it, as `cgroup.procs` lists them.
+    #[test]
+    fn a_group_s_processes_are_its_own_and_those_of_the_groups_below_it() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let group = at.path().join("test");
+        let below = group.join("machine.scope");
+        std::fs::create_dir_all(below.join("empty")).expect("made");
+        std::fs::write(group.join("cgroup.procs"), "41\n").expect("written");
+        std::fs::write(below.join("cgroup.procs"), "52\n53\n").expect("written");
+        std::fs::write(below.join("empty/cgroup.procs"), "").expect("written");
+        let mut found = super::processes(&group).expect("read");
+        found.sort_unstable();
+        assert_eq!(found, vec![41, 52, 53]);
+        std::fs::write(below.join("cgroup.procs"), "fifty\n").expect("written");
+        assert!(matches!(
+            super::processes(&group),
+            Err(Error::Unparsed { word }) if word == "fifty"
+        ));
+        let gone = at.path().join("gone");
+        assert!(matches!(
+            super::processes(&gone),
+            Err(Error::Read { path, .. }) if path == gone
+        ));
+        let bare = at.path().join("bare");
+        std::fs::create_dir(&bare).expect("made");
+        assert!(matches!(
+            super::processes(&bare),
+            Err(Error::Read { path, .. }) if path == bare.join("cgroup.procs")
+        ));
     }
 
     #[test]
