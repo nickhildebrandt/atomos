@@ -26,9 +26,9 @@
 //! It depends on none of the build's crates -- not the configuration's
 //! schema, not the engine -- only on the leaves it needs: the YAML reader the
 //! configuration is read with, the network plan's entities its networks
-//! become, the cryptography a profile's uuid is derived by, and the error's
-//! saying. Whoever may read the settings may not inherit half the build
-//! through them.
+//! become, the cryptography a profile's uuid is derived by, DNS's one rule
+//! of the names it binds, and the error's saying. Whoever may read the
+//! settings may not inherit half the build through them.
 //!
 //! ## What is in it, and what can never be
 //!
