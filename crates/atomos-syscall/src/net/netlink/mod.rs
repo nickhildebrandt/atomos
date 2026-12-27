@@ -199,6 +199,10 @@ pub(crate) mod tests {
         /// namespace, and its one datagram of answer -- a link's whole
         /// description among them, its statistics and each family's settings
         /// -- read whole; `None` where either call was refused.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "its tests ask the kernel's route family over netlink (ci/raw-datagram-senders.tsv)"
+        )]
         fn answered(message: &[u8]) -> Option<Vec<u8>> {
             let socket = crate::net::netlink::socket(
                 crate::net::netlink::ROUTE,
@@ -416,6 +420,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests ask the kernel's route family over netlink (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_route_socket_is_asked_for_its_links_and_peeked_at_before_it_is_read() {
         let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
         assert!(

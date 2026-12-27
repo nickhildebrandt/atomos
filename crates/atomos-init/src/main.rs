@@ -411,6 +411,7 @@ fn report(problem: &Failure, rescue: bool, trial: bool) {
 /// time, which on 6.12's serial console can be after the shell has already
 /// spoken; and no journal will ever read these.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

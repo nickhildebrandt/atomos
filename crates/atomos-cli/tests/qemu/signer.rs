@@ -151,6 +151,10 @@ fn the_anchor_key_is_refused_once_the_moment_has_ended() {
 /// test's callers none; and every other unit given it is one decision
 /// 0065's amendment names role-less -- here SSH's sealing units.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_tpm_s_device_is_given_to_the_signer_through_its_role() {
     let said = console();
     let listed = &said[said
@@ -200,6 +204,10 @@ fn signer_line(said: &str, start: &str) -> String {
 /// The machine of the sealed configuration without a pool built, its test
 /// image given the signer and its callers, started once on a TPM of its
 /// own, its console read until the test daemon's summary.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn booted_with_the_signer() -> String {
     let at = workspace();
     // The libraries the signer is linked against installed, as the step of

@@ -1175,6 +1175,10 @@ fn the_scan_service_is_where_the_configuration_claims_it() {
 /// `--threshold`, which fails a unit over it.
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
     use atomos_config::expectations::SCAN_EXPOSURE;
     use atomos_config::schema::desktop::SCAND_UNIT;
@@ -1581,6 +1585,10 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
     // Technique: an independent oracle -- systemd's own scoring of the unit
     // as the build writes it. Oracle: the ceiling the booted machine is
@@ -1597,6 +1605,10 @@ fn systemd_analyze_scores_the_realtime_grant_s_unit_under_its_ceiling() {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
     // Technique: an independent oracle -- systemd's own scoring of the unit
     // as the build writes it for a person of the desktop. Oracle: the
@@ -1697,6 +1709,10 @@ fn scored_under(unit: &str, program: &str, ceiling: u32) -> String {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_drawing_unit_under_its_ceiling() {
     // Technique: an independent oracle -- systemd's own scoring of the unit
     // as the build writes it. Oracle: the ceiling the booted machine is

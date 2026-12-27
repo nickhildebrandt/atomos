@@ -45,6 +45,7 @@ const USAGE: &str = "horizon: <host> <port> <name> <roots> <seconds> [--at <inst
 /// does, its end is printed, in seconds since the Unix epoch; where it
 /// does not, why, on standard error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
