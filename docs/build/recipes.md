@@ -50,13 +50,76 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` | -- |
 | makefile (a Makefile configured by its variables) | -- | -- | -- | `x=v`, on every make line |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- | -- |
-| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` | -- |
+| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` for a module (`m`) or a number, `CONFIG_X="v"` for every other value, as Kconfig writes a string | -- |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
 -- is set by a switch of a sixth kind, `clear: x`, which takes no value:
 meson and CMake spell it `-Dx=`, the record holds the empty string (shown
-`''`), and every other kind refuses it, since a value is never empty.
+`''`); the kernel spells it `CONFIG_X=""` (the module signing key's, which
+the kernel's documented reproducible signing leaves empty); every other
+kind refuses it, since a value is never empty.
+
+**A kernel starts from a configuration the line carries.** A
+distribution's kernel is configured for the hardware people plug in --
+thousands of drivers as modules -- which no list of switches written by
+hand covers (Q-064). So a `kernel` build names one such configuration,
+`configuration: {file, sha256, from}`, taken once as data into
+`crates/atomos-recipe/data/configurations/` and pinned by its SHA-256;
+`from` says which distribution's package it was taken from. Unlike the
+recipes, keys and tag objects it is not compiled into atomos: it is
+another project's file under its own licence (the crate's
+`ATTRIBUTION.md`), read from the line's data when the kernel is built
+(`atomos_recipe::line::configuration`), which refuses a file that is not
+there or has another digest than the recipe pins. Its
+switches are what atomos changes of it: the plan writes the configuration
+first and every switch after it, which Kconfig reads last and so takes
+(`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
+symbol"), then the kernel's own `make olddefconfig` fills in what neither
+names at the release's default, and the result is held to every switch. A
+switch the hold refuses is mended where Kconfig says why: a symbol
+`select`ed by another stays set until that one is off too (io_uring by
+ublk, the iSCSI transport by the adapters that offload it: the first
+evidence build of the kernel recipe, 2026-12-26). A kernel symbol is
+turned on by `enable` and off by `disable`; a `set` to `y` or `n` is
+refused, so each has one spelling. The kernel writes its build's moment,
+user and host into its version, from Kbuild's own variables and not from
+`SOURCE_DATE_EPOCH` (`Documentation/kbuild/reproducible-builds.rst`): the
+plan sets `KBUILD_BUILD_TIMESTAMP` to the release's moment and
+`KBUILD_BUILD_USER` and `KBUILD_BUILD_HOST` to `atomos`, as OpenZFS's
+module is built. Two builds at one path are then identical, every module
+and `vmlinuz`; built in two directories every file differed, so the
+build's one `/source` is part of what reproduces it (2026-12-26, build VM).
+
+**A kernel trusts the module certificate its key was given.** The
+kernel's own reproducible signing (`Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`)
+builds the signing key's certificate into the trusted keys, makes no key
+in the build (`MODULE_SIG_KEY` empty) and signs nothing there
+(`MODULE_SIG_ALL` off). So the kernel recipe sets `SYSTEM_TRUSTED_KEYS`
+to `certs/atomos-release-modules.pem`, where the plan lays the
+certificate first (`plan::MODULE_CERTIFICATE`), and the certificate is a
+part of the recipe's key, `module certificate`: who issued it and its
+SHA-256 (`key::ModuleCertificate`). It is the release's own, issued by
+its signer before the build (roadmap M24.11), whose key signs the modules
+once the one build passed its tests (roadmap M24.14); a kernel given none
+is not keyed, and a test's certificate says it is a test's -- trusted by
+no product kernel. Lockdown forced to integrity refuses every module
+without a signature the kernel trusts, so a certificate added after the
+build would be a second build (D-20261224-0010).
+
+**The tests' modules come from the same tree.** vkms, the gadget
+framework with its UVC function and dummy_hcd are built as modules of the
+one configuration (roadmap M24.16, the coordinator's ruling of
+2026-12-23). The recipe names their directories below the module tree
+(`build.kernel.test_modules`); after `modules_install` the plan moves
+them to `/usr/lib/kernel-test-modules/<version>` and makes the tree's
+indexes again without them, by `depmod` as the kernel's own
+`scripts/depmod.sh` runs it, so that `modules.dep`, `modules.alias` and
+the rest name no module an image does not hold. That place, and the
+build's `modules.order`, which depmod reads but does not write and which
+still names them, are left out of what an image lays (`outputs.left_out`):
+the owner's blocklist B7 of the device role holds on every machine. They
+are signed with a key no product kernel trusts (M24.14).
 
 Autotools also takes `with: x` and `without: x` (`--with-x[=v]`,
 `--without-x`); configure's feature and package options are written in
@@ -325,7 +388,9 @@ build, never by the host or an image:
 
 - the kernel's requirements of the engine (`deliver.rs`'s `REQUIRED` and
   `BUILT_IN`) move onto the kernel recipe's effective `.config`, from the
-  image's `/boot/config` (01-kernelline);
+  image's `/boot/config`, with the step that makes the images boot the
+  line's kernel: the recipe and its effective record are there (M24.13),
+  the images still boot Debian's until the modules are signed (M24.14);
 - the program manifest's compiler refuses a unit directive whose systemd
   feature the build lacks, reading systemd's effective options
   (01-programmanifest, from the systemd recipe's record, M24.78);
@@ -387,8 +452,9 @@ recipes to it:
   later and no split or reduced debug information
   (`lib/Kconfig.debug:398-405@v7.3.10`). An unquoted string value
   (`CONFIG_LSM=landlock,lockdown`) is invalid to Kconfig, which takes the
-  default instead, silently; a kernel recipe's string switch needs its
-  quotes, which a `Word` cannot hold yet (01-kernelline's).
+  default instead, silently (`scripts/kconfig/confdata.c:336-340`): a
+  kernel recipe's `set` therefore writes every value but a module and a
+  number in quotes, as Kconfig writes a string.
 
 ## How a release is held to its project's word
 
@@ -527,9 +593,14 @@ flag of its own.
   first on every compile line, `-C target-cpu=x86-64-v3` for Rust. A setting that chooses a processor
   (`-march`, `-mtune`, `-mcpu`, `target-cpu`) or its features (any `-m`
   machine option, `target-feature`) does not parse in a recipe.
-  The kernel takes no level: Linux 7.3 has no Kconfig symbol for one, and
-  its own Makefile compiles with `-march=x86-64 -mtune=generic`
-  (`arch/x86/Makefile:172@v7.3.10`).
+  The kernel takes the level by Kbuild's own variable for a builder's C
+  flags, `KCFLAGS=-march=x86-64-v3`: its Makefile appends `KCFLAGS` after
+  the architecture's flags (`Makefile:1234@v7.3.10`, after
+  `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`), so the later
+  `-march` is the one the compiler takes, while the architecture's
+  `-mno-sse`, `-mno-avx` and the rest stand (the coordinator, 2026-12-24,
+  on basebuildplan section 9 question 5). Linux 7.3 has no Kconfig symbol
+  for a level.
 - **Position independence** is the toolchain's default, not a flag:
   Clang links position-independent on Linux by its own default since its
   release 15, and M24.5's GCC is configured `--enable-default-pie`, as

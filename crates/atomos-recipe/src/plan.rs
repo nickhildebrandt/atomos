@@ -35,12 +35,13 @@
 //! The compile line is the line's: the processor's level (`-march=` for C,
 //! `-C target-cpu=` for Rust), then the build profile with the recipe's
 //! departures and constraints applied ([`super::profile::BuildProfile::applied`]).
-//! The kernel takes neither: it is built by its own configuration, its
-//! hardening a matter of its Kconfig switches, and Linux 7.3 compiles
-//! x86-64 for the psABI's first level whatever is asked
-//! (`arch/x86/Makefile:172@v7.3.10`, `-march=x86-64 -mtune=generic`; its
-//! `arch/x86/Kconfig.cpu` has no symbol for a level) -- an upstream
-//! constraint, not a choice of the line.
+//! The kernel takes no profile: it is built by its own configuration, its
+//! hardening a matter of its Kconfig switches. It takes the line's level
+//! by Kbuild's own variable for it, `KCFLAGS=-march=<level>`, which its
+//! Makefile appends after the architecture's flags (`Makefile:1234@v7.3.10`,
+//! after `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`), so the
+//! level is the one the compiler takes and the architecture's `-mno-sse`
+//! and `-mno-avx` stand (decision 0301; the coordinator, 2026-12-24).
 
 use std::fmt::{self, Write as _};
 
@@ -51,8 +52,8 @@ use super::options;
 use super::outputs::{Kind, Outputs};
 use super::profile::{Language, Phase};
 use super::system::{
-    Autotools, Build, Check, DirectoryVariable, Makefile, ReleasePath, SetApart, Switch, Targets,
-    Toggle,
+    Autotools, Build, Check, Configuration, DirectoryVariable, Kernel, Makefile, ReleasePath,
+    SetApart, Switch, Targets, Toggle,
 };
 use super::value::Word;
 use super::{Line, Recipe};
@@ -78,6 +79,18 @@ pub const EFFECTIVE: &str = "/effective";
 /// (`ARCH=x86_64`, `Makefile:417-418@v7.3.10`): x86-64 alone, no 32-bit
 /// (the owner, 2026-12-23 02:29).
 pub const ARCHITECTURE: &str = "x86_64";
+
+/// Where a kernel's build finds the certificate it trusts its modules by,
+/// in its source tree: what the recipe's `SYSTEM_TRUSTED_KEYS` names, and
+/// where the plan lays the certificate its key was given
+/// ([`super::key::ModuleCertificate`]).
+pub const MODULE_CERTIFICATE: &str = "certs/atomos-release-modules.pem";
+
+/// Where a kernel's modules only the tests load are kept apart, below the
+/// layout's library directory's parent and by the kernel's version:
+/// `/usr/lib/kernel-test-modules/<version>/kernel/...`, a tree no image
+/// lays (the recipe's `outputs.left_out`; roadmap M24.16).
+pub const TEST_MODULES: &str = "kernel-test-modules";
 
 /// Where every plan keeps its effective switches: what its build system's
 /// record holds of the values the build took, read, an entry a line
@@ -257,8 +270,28 @@ pub enum Step {
         /// The file.
         path: String,
     },
-    /// A file written with these lines: the kernel's configuration, or a
-    /// build's own file of make variables.
+    /// The certificate a kernel's build trusts its modules by, laid at
+    /// `path`: the one its key was given
+    /// ([`super::key::ModuleCertificate`]).
+    Certificate {
+        /// The file.
+        path: String,
+    },
+    /// The kernel's configuration: the configuration the line carries
+    /// laid as it is, then the switches after it, which Kconfig reads last
+    /// and so takes ([`super::system::Kernel`]).
+    Configure {
+        /// The file.
+        path: String,
+        /// The configuration it starts from, by its file in the line's
+        /// configurations and its SHA-256 -- in the plan, so that a
+        /// recipe's key changes with every byte of it.
+        configuration: Configuration,
+        /// The switches, as Kconfig spells each.
+        lines: Vec<String>,
+    },
+    /// A file written with these lines: a build's own file of make
+    /// variables, a check's list of the tests it sets apart, a probe.
     Write {
         /// The file.
         path: String,
@@ -349,6 +382,25 @@ impl fmt::Display for Step {
                     formatter,
                     "create {path}, empty, where the release has none"
                 )
+            }
+            Self::Certificate { path } => {
+                write!(
+                    formatter,
+                    "lay the module certificate the key was given as {path}"
+                )
+            }
+            Self::Configure {
+                path,
+                configuration,
+                lines,
+            } => {
+                let Configuration { file, sha256, .. } = configuration;
+                let carried = format!("the line's configuration {file} (sha256 {sha256})");
+                write!(formatter, "write {path}: {carried}, then:")?;
+                for line in lines {
+                    write!(formatter, "\n    {line}")?;
+                }
+                Ok(())
             }
             Self::Write { path, lines } => {
                 write!(formatter, "write {path}:")?;
@@ -621,7 +673,36 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             environment.extend(cargo_environment(&applied, line));
             cargo_steps(&given, cargo)
         }
-        Build::Kernel(_) => kernel(&given),
+        Build::Kernel(own) => {
+            // The line's processor level for every C file of the kernel,
+            // by Kbuild's own variable, which it appends after the
+            // architecture's flags (`Makefile:1234@v7.3.10`, after
+            // `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`):
+            // the later `-march` is the one the compiler takes, and the
+            // architecture's `-mno-sse`, `-mno-avx` and the rest stand
+            // (decision 0301; the coordinator, 2026-12-24, on basebuildplan
+            // section 9 question 5).
+            environment.push((
+                "KCFLAGS".to_owned(),
+                format!("-march={}", line.baseline.word()),
+            ));
+            // What the kernel writes of its build into `uname -v` and
+            // `/proc/version` and dates its built-in initramfs by, which
+            // Kbuild takes from these and not from `SOURCE_DATE_EPOCH`
+            // (`init/Makefile:33@v7.3.10`, `usr/Makefile:67`;
+            // `Documentation/kbuild/reproducible-builds.rst`): the
+            // release's moment and the builder atomos, as OpenZFS's module
+            // is built (`atomos_modules::zfs`).
+            environment.extend(
+                [
+                    ("KBUILD_BUILD_TIMESTAMP", recipe.released.to_string()),
+                    ("KBUILD_BUILD_USER", "atomos".to_owned()),
+                    ("KBUILD_BUILD_HOST", "atomos".to_owned()),
+                ]
+                .map(|(name, value)| (name.to_owned(), value)),
+            );
+            kernel(&given, own)
+        }
         Build::Headers(_) => headers(&given),
     });
     // Only what goes into the destination is the recipe's outputs: a pass
@@ -1309,26 +1390,81 @@ fn linked(given: &Given<'_>, library: &super::system::Library, directory: String
     Step::Run { directory, command }
 }
 
-/// The kernel's configuration written from its switches, filled in by its
-/// own defaults, held to its switches, built, and its modules
-/// installed.
-fn kernel(given: &Given<'_>) -> Vec<Step> {
+/// The kernel's configuration -- the one the line carries, then its
+/// switches -- filled in by its own defaults, held to its switches, built
+/// for the line's architecture, its modules installed under the layout's
+/// prefix with their debug information stripped (`INSTALL_MOD_STRIP=1`,
+/// `--strip-debug`: `scripts/Makefile.modinst:76-85@v7.3.10`; the BTF the
+/// kernel's BPF reads is a section of its own, which stays), and its image
+/// installed beside them, where systemd's kernel-install finds a kernel
+/// (`/usr/lib/modules/<version>/vmlinuz`).
+fn kernel(given: &Given<'_>, own: &Kernel) -> Vec<Step> {
     let compiler = given.recipe.compiler.kernel();
+    let architecture = format!("ARCH={ARCHITECTURE}");
+    let make = |targets: &[&str]| {
+        let mut command = vec!["make", architecture.as_str(), compiler];
+        command.extend(targets);
+        run(SOURCE, &command)
+    };
     let mut steps = vec![
-        Step::Write {
+        Step::Certificate {
+            path: format!("{SOURCE}/{MODULE_CERTIFICATE}"),
+        },
+        Step::Configure {
             path: given.record_path(),
+            configuration: own.configuration().clone(),
             lines: given
                 .switches
                 .iter()
                 .map(|switch| (*switch).to_owned())
                 .collect(),
         },
-        run(SOURCE, &["make", compiler, "olddefconfig"]),
+        make(&["olddefconfig"]),
     ];
     steps.extend(given.hold());
-    steps.push(run(SOURCE, &["make", compiler]));
-    let path = format!("INSTALL_MOD_PATH={DESTINATION}");
-    steps.push(run(SOURCE, &["make", compiler, "modules_install", &path]));
+    steps.push(make(&[]));
+    let modules = format!("{DESTINATION}{}", given.prefix());
+    let path = format!("INSTALL_MOD_PATH={modules}");
+    steps.push(make(&["modules_install", &path, "INSTALL_MOD_STRIP=1"]));
+    steps.extend(tests_apart(own, &modules, given.recipe.version.as_str()));
+    steps.push(Step::Install {
+        from: format!("{SOURCE}/arch/x86/boot/bzImage"),
+        to: format!("{modules}/lib/modules/{}/vmlinuz", given.recipe.version),
+        mode: "0644".to_owned(),
+    });
+    steps
+}
+
+/// The modules only the tests load moved out of the tree `modules_install`
+/// laid under `modules` for `version`, to [`TEST_MODULES`] beside it, and
+/// the tree's indexes made again without them -- by `depmod` as the
+/// kernel's own `scripts/depmod.sh@v7.3.10` runs it after an install -- so
+/// that what an image lays names no module it does not hold. None for a
+/// kernel whose modules the tests all share with the images.
+fn tests_apart(own: &Kernel, modules: &str, version: &str) -> Vec<Step> {
+    if own.test_modules().is_empty() {
+        return Vec::new();
+    }
+    let tree = format!("{modules}/lib/modules/{version}");
+    let apart = format!("{modules}/lib/{TEST_MODULES}/{version}/kernel");
+    let mut parents = vec!["mkdir".to_owned(), "-p".to_owned()];
+    parents.extend(own.test_modules().iter().map(|path| {
+        let path = path.to_string();
+        path.rsplit_once('/')
+            .map_or_else(|| apart.clone(), |(parent, _)| format!("{apart}/{parent}"))
+    }));
+    let parents: Vec<&str> = parents.iter().map(String::as_str).collect();
+    let mut steps = vec![run(&tree, &parents)];
+    for path in own.test_modules() {
+        steps.push(run(
+            &tree,
+            &["mv", &format!("kernel/{path}"), &format!("{apart}/{path}")],
+        ));
+    }
+    steps.push(run(
+        SOURCE,
+        &["depmod", "-ae", "-F", "System.map", "-b", modules, version],
+    ));
     steps
 }
 

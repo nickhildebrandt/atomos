@@ -41,14 +41,14 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
             ["-Da=ON", "-Da=OFF", "", "", "-Da=v", "-Da="],
         ),
         (
-            "kernel: {}\n",
+            KERNEL,
             [
                 "CONFIG_a=y",
                 "# CONFIG_a is not set",
                 "",
                 "",
-                "CONFIG_a=v",
-                "",
+                "CONFIG_a=\"v\"",
+                "CONFIG_a=\"\"",
             ],
         ),
         ("cargo:\n  directory: x\n", ["a", "", "", "", "", ""]),
@@ -711,7 +711,7 @@ fn a_feature_is_enabled_with_a_value_by_configure_alone() {
     for kind in [
         "meson:\n",
         "cmake:\n",
-        "kernel:\n",
+        KERNEL,
         "cargo:\n  directory: x\n",
         "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    verified_in: \
          [a:1]\n  install:\n    targets: [install_sw]\n    verified_in: [a:2]\n",
@@ -929,6 +929,10 @@ const DIRECTORIES: &str = "  directories:\n    - variable: PREFIX\n      directo
 
 /// A cargo build, without its switches.
 const CARGO: &str = "cargo:\n  directory: x\n";
+
+/// The kernel's kind of build, without its switches: the configuration it
+/// starts from.
+const KERNEL: &str = "kernel:\n  configuration:\n    file: a.config\n    sha256: 0000000000000000000000000000000000000000000000000000000000000000\n    from: a\n";
 
 /// OpenSSL's kind of build, without its switches.
 const MAKE: &str = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
@@ -1198,7 +1202,7 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("meson:\n", "enable: sub:opt", 3),
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
-        ("kernel:\n", "enable: A/B", 3),
+        (KERNEL, "enable: A/B", 7),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1230,7 +1234,7 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "a make switch's feature is a letter, digit or _",
         ),
         (
-            "kernel:\n",
+            KERNEL,
             "enable: A-B",
             "a kernel switch's symbol is letters, digits and _",
         ),
@@ -1267,7 +1271,7 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
         (MAKE, "enable: ssl3-method"),
         (CARGO, "enable: c-allocator"),
-        ("kernel:\n", "enable: DEBUG_INFO_BTF"),
+        (KERNEL, "enable: DEBUG_INFO_BTF"),
     ] {
         switch(kind, written).expect(written);
     }
@@ -1409,5 +1413,85 @@ fn a_recorded_value_of_a_definition_its_switch_does_not_make_is_refused() {
         ("without: ftp", "      inverse_define: CURL_DISABLE_FTP\n"),
     ] {
         held(toggle, symbol).expect(toggle);
+    }
+}
+
+/// Requirement: a kernel names the directories of its module tree whose
+/// modules only the tests load, each a path within the tree -- since the
+/// plan moves them from there -- and none by default (the review of
+/// kernelline, finding 2; roadmap M24.16). Technique: equivalence
+/// partitioning (absent, plain paths, a path leaving the tree, an
+/// absolute one). Oracle: the paths `modules_install` lays below
+/// `kernel/` (`scripts/Makefile.modinst@v7.3.10`), which never leave it.
+#[test]
+fn a_kernel_s_test_modules_are_paths_within_its_module_tree() {
+    let Build::Kernel(none) = build(KERNEL).expect("a kernel build") else {
+        panic!("a kernel build");
+    };
+    assert_eq!(none.test_modules(), &[] as &[super::ReleasePath]);
+    let named = build(&format!(
+        "{KERNEL}  test_modules:\n    - drivers/gpu/drm/vkms\n    - drivers/usb/gadget\n"
+    ))
+    .expect("a kernel with its tests' modules");
+    let Build::Kernel(named) = named else {
+        panic!("a kernel build");
+    };
+    let paths: Vec<String> = named
+        .test_modules()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(paths, ["drivers/gpu/drm/vkms", "drivers/usb/gadget"]);
+    for path in ["../vmlinuz", "/lib/modules", "drivers//usb"] {
+        let refused =
+            build(&format!("{KERNEL}  test_modules:\n    - \"{path}\"\n")).expect_err(path);
+        assert!(
+            atomos_error::said(&refused).contains("a build's directory or file is one within"),
+            "{path}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a kernel switch's value reaches `.config` as Kconfig reads
+/// it -- a module and a number as they stand, every other value a string
+/// in double quotes, a double quote and a backslash in it escaped -- since
+/// Kconfig takes no string out of quotes (brief kernelline: the LSM order;
+/// the module signing key's empty string). Technique: equivalence
+/// partitioning by Kconfig's types, and the boundaries between them (a
+/// sign, a hexadecimal prefix without digits, a digit not of its radix);
+/// `y` and `n` refused, an enable's and a disable's.
+/// Oracle: `scripts/kconfig/confdata.c:336-352@v7.3.10`, the reader of a
+/// `.config` line.
+#[test]
+fn a_kernel_value_is_written_as_kconfig_reads_its_type() {
+    for (value, written) in [
+        ("m", "m"),
+        ("437", "437"),
+        ("-1", "-1"),
+        ("0x1000", "0x1000"),
+        ("0XfF", "0XfF"),
+        ("landlock,lockdown", "\"landlock,lockdown\""),
+        ("0x", "\"0x\""),
+        ("0xg", "\"0xg\""),
+        ("-", "\"-\""),
+        ("12a", "\"12a\""),
+        ("a\"b\\c", "\"a\\\"b\\\\c\""),
+    ] {
+        assert_eq!(super::kconfig_value(value), written, "{value}");
+    }
+    // On and off are an enable and a disable, never a set: Kconfig reads
+    // neither as a string, and a bool takes no other value.
+    let kernel = build(KERNEL).expect("a kernel build");
+    for value in ["y", "n"] {
+        let refused = kernel
+            .spelled(&Toggle::Set(word("a"), word(value)))
+            .expect_err(value);
+        assert!(
+            atomos_error::said(&refused)
+                .contains("a kernel symbol is turned on by an enable and off by a disable"),
+            "{value}: {}",
+            atomos_error::said(&refused)
+        );
     }
 }

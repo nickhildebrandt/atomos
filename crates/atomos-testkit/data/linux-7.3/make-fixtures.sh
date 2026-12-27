@@ -13,8 +13,12 @@
 #
 # The tarball is checked against the stable maintainer's signature, the key
 # named by its fingerprint. The seeds are upstream's defconfig, not atomos's
-# own kernel configuration (roadmap M24.13); rerun this with that once it is
-# written.
+# own kernel configuration (roadmap M24.13, the recipe linux of
+# atomos-recipe), which builds dm-verity, squashfs and efivarfs in where
+# these fixtures hold them as modules: they are made again from that
+# recipe's output, with the tests that read them, when the images and the
+# test kit's guests move onto it (`INITRD=No`; roadmap M24.13's remainder,
+# named in M15.71's Left too).
 #
 # Run from this directory on a build machine: it needs curl, gpg, xz, zstd,
 # objcopy, depmod (kmod) and the kernel's build tools (gcc, make, flex,

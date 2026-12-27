@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 
 use atomos_recipe::input::{Undeclared, Use};
-use atomos_recipe::key::{Change, Compilers, Digests, Environment, Given, Keyed, Unkeyed};
+use atomos_recipe::key::{
+    Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Unkeyed,
+};
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::{Recipe, read};
@@ -42,6 +44,7 @@ struct World {
     environment: Environment,
     compilers: Compilers,
     inputs: BTreeMap<String, Digests>,
+    module_certificate: Option<ModuleCertificate>,
 }
 
 impl World {
@@ -63,6 +66,11 @@ impl World {
                 ("zlib-rs".to_owned(), digests([7; 32], [8; 32])),
                 ("expat".to_owned(), digests([9; 32], [10; 32])),
             ]),
+            // A test's certificate, trusted by no product kernel.
+            module_certificate: Some(ModuleCertificate {
+                issued: Issued::Test,
+                sha256: [11; 32],
+            }),
         }
     }
 
@@ -75,6 +83,7 @@ impl World {
                 environment: &self.environment,
                 compilers: &self.compilers,
                 inputs: &self.inputs,
+                module_certificate: self.module_certificate.as_ref(),
             },
         )
     }
@@ -711,4 +720,60 @@ fn a_changed_key_names_each_part_that_changed_with_both_digests() {
             part("input expat", &earlier)
         )]
     );
+}
+
+/// Requirement: a kernel is built trusting the certificate its modules are
+/// signed for, built into its trusted keys as the kernel's reproducible
+/// signing has it -- so a kernel's key holds who issued that certificate
+/// and its SHA-256, a kernel given none is not keyed, and no other recipe
+/// reads it (the review of kernelline, finding 1, and the coordinator's
+/// ruling on it: the release's ephemeral module certificate an input of
+/// the recipe, roadmap M24.11 and M24.14; refused without it, a test's
+/// certificate said as such). Technique: metamorphic -- the certificate
+/// taken away, its digest changed, its issuer changed, each alone; the
+/// same for a recipe of another kind. Oracle:
+/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`.
+#[test]
+fn a_kernel_s_key_holds_the_module_certificate_and_none_is_refused() {
+    let linux = line::recipes()
+        .expect("the line's recipes")
+        .into_iter()
+        .find(|recipe| recipe.name.as_str() == "linux")
+        .expect("the line's kernel");
+    let world = World {
+        inputs: BTreeMap::new(),
+        ..World::new()
+    };
+    let key = |world: &World, recipe: &Recipe| digests(&world.keyed(recipe).expect("keyed")).0;
+    let kernel = world
+        .keyed(&linux)
+        .expect("keyed with a test's certificate");
+    assert!(
+        kernel
+            .key()
+            .parts()
+            .iter()
+            .any(|part| part.name == "module certificate")
+    );
+    let without = World {
+        module_certificate: None,
+        ..world.clone()
+    };
+    let refused = without.keyed(&linux).expect_err("no certificate");
+    assert!(
+        matches!(&refused, Unkeyed::Uncertified { recipe } if recipe == "linux"),
+        "{refused:?}"
+    );
+    assert!(atomos_error::said(&refused).contains("roadmap M24.11"));
+    let with = |issued, sha256| World {
+        module_certificate: Some(ModuleCertificate { issued, sha256 }),
+        ..world.clone()
+    };
+    let base = key(&world, &linux);
+    assert_ne!(key(&with(Issued::Test, [12; 32]), &linux), base);
+    assert_ne!(key(&with(Issued::Release, [11; 32]), &linux), base);
+    // No other recipe reads it.
+    let xz = xz_with("").expect("the line's xz");
+    assert_eq!(key(&without, &xz), key(&world, &xz));
+    assert_eq!(key(&with(Issued::Release, [12; 32]), &xz), key(&world, &xz));
 }
