@@ -55,17 +55,12 @@ pub(crate) const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 /// stands as the world (Q-144).
 pub(crate) const WORLD_CARD: &str = "52:54:00:00:01:04";
 
-/// What the router does not make true when its daemon asks, and why: what
-/// needs the machine on the other end of its bond, which boots after it. A
-/// line here is a thing not there yet, not a thing broken: a failure off the
-/// list is a regression, and a line that matches nothing fails as well
-/// ([`every_claim_it_makes_about_itself`]).
-pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "networks:aggregated/private",
-    "the router's daemon asks before the client on the other end of the bond has booted, so \
-        no partner has answered yet; the client, booted after it, claims the same of its bond \
-        and proves the two agreed",
-)];
+/// What the router's daemon says once its round waits for its line
+/// (docs/boot/testd.md, "Asked on its line"): handed `atomos.deferred`
+/// ([`atomos_testkit::qemu::deferred`]), the router of a test with the
+/// client on its bond is asked once the client stands, which agrees on the
+/// bond with it.
+pub(crate) const DEFERRING: &str = "TESTD deferred until asked";
 
 /// The router's project copied into `router_at` with its vault made, as an
 /// operator makes it, and the settings that bind the router's networks to
