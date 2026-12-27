@@ -11,6 +11,9 @@ mod common;
 // the package.
 #[path = "ssh/packaging.rs"]
 mod packaging;
+/// What `sshd` itself reads a build's files with.
+#[path = "ssh/reader.rs"]
+mod reader;
 
 use std::sync::Mutex;
 
@@ -23,6 +26,7 @@ use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use common::files::text;
+use reader::{Reader, included_from};
 
 /// A sandbox that leaves behind what `openssh-server` leaves behind.
 ///
@@ -742,14 +746,15 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         .run(
             // What the plan gives the step of a machine whose vault keeps
             // no host key: the server, and the stack its key is sealed with.
-            &atomos_modules::systemd::Failed::Said
-                .carry(Step::new(
-                    atomos_modules::ssh::ID,
-                    "install the ssh server",
-                    atomos_modulekit::limit::Limit::minutes(1),
-                ))
-                .installs(["openssh-server"])
-                .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
+            &atomos_modules::systemd::using_the_tpm(
+                atomos_modules::systemd::Failed::Said
+                    .carry(Step::new(
+                        atomos_modules::ssh::ID,
+                        "install the ssh server",
+                        atomos_modulekit::limit::Limit::minutes(1),
+                    ))
+                    .installs(["openssh-server"]),
+            ),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
@@ -767,6 +772,52 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
         "Include /etc/ssh/sshd_config.d/*.conf\n",
         "and nobody let in by the step that installs it: the package's own file"
     );
+}
+
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
+/// The server's step uses the TPM Software Stack, with what meets it in an
+/// image laid from Debian's packages, where the machine's vault keeps no
+/// host key and systemd seals it to the TPM; and uses nothing, installing
+/// the server alone, where the vault keeps it (the partitions: the key
+/// sealed to the TPM, the key kept in the vault).
+#[test]
+fn the_server_s_step_needs_the_tpm_stack_only_where_the_key_is_sealed_to_the_tpm() {
+    use std::collections::BTreeSet;
+
+    use atomos_modules::systemd::{TPM_STACK, tpm_stack};
+
+    let server = |source: &str| -> atomos_modulekit::step::Step {
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&common::on(PROJECT, source), &registry, &Auxiliary::new())
+            .expect("a plan");
+        let installing: Vec<_> = plan::steps_of(&plan, atomos_modules::ssh::ID)
+            .into_iter()
+            .filter(|planned| {
+                planned
+                    .step
+                    .installs
+                    .iter()
+                    .any(|name| name == "openssh-server")
+            })
+            .map(|planned| planned.step.clone())
+            .collect();
+        let [step] = installing.as_slice() else {
+            panic!("one step installs the server: {installing:?}");
+        };
+        step.clone()
+    };
+    let sealed = server(GRANTED);
+    assert_eq!(
+        sealed.uses,
+        tpm_stack().into_iter().collect::<BTreeSet<_>>()
+    );
+    let installs: BTreeSet<&str> = sealed.installs.iter().map(String::as_str).collect();
+    let mut expected: BTreeSet<&str> = TPM_STACK.iter().copied().collect();
+    expected.insert("openssh-server");
+    assert_eq!(installs, expected);
+    let kept = server(&keeping());
+    assert_eq!(kept.uses, BTreeSet::new());
+    assert_eq!(kept.installs, ["openssh-server"]);
 }
 
 // --- the host key (Q-128) ------------------------------------------------
@@ -1626,72 +1677,6 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 }
 
 // --- what sshd itself says (§7) ------------------------------------------
-
-/// The configuration this build writes, `configuration`, its include of
-/// OpenSSH's own directory moved into `directory`: never the directory of
-/// the machine the test runs on, whose files are not the image's.
-fn included_from(configuration: &str, directory: &std::path::Path) -> String {
-    configuration.replace(
-        "Include /etc/ssh/sshd_config.d/*.conf",
-        &format!("Include {}/sshd_config.d/*.conf", directory.display()),
-    )
-}
-
-/// What `sshd` reads the files of this build with: a directory of the
-/// test's own, and a host key made in it for the occasion, which `sshd`
-/// wants to start from.
-struct Reader {
-    directory: tempfile::TempDir,
-    key: std::path::PathBuf,
-}
-
-impl Reader {
-    fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-sshd-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let key = directory.path().join("host_key");
-        let made = atomos_testkit::run::pinned("ssh-keygen")
-            .args(["-q", "-t", "ed25519", "-N", "", "-f"])
-            .arg(&key)
-            .output()
-            .expect("unshare runs");
-        assert!(made.status.success(), "a host key for the occasion");
-        Self { directory, key }
-    }
-
-    /// `sshd`, given `arguments`, reading `configuration`, its include
-    /// moved into the test's directory.
-    fn read(&self, configuration: &str, arguments: &[&str]) -> std::process::Output {
-        let file = self.directory.path().join("sshd_config");
-        std::fs::write(&file, included_from(configuration, self.directory.path()))
-            .expect("written");
-        atomos_testkit::run::pinned("/usr/sbin/sshd")
-            .args(arguments)
-            .arg("-f")
-            .arg(&file)
-            .arg("-h")
-            .arg(&self.key)
-            .output()
-            .expect("unshare runs")
-    }
-
-    /// `sshd -T`'s reading for a connection by `user`, lowercase: what it
-    /// would do for that account.
-    fn read_for(&self, configuration: &str, user: &str) -> String {
-        let effective = self.read(
-            configuration,
-            &[
-                "-T",
-                "-C",
-                &format!("user={user},host=client,addr=192.168.10.20"),
-            ],
-        );
-        assert!(effective.status.success(), "{effective:?}");
-        String::from_utf8_lossy(&effective.stdout).to_lowercase()
-    }
-}
 
 /// Verifies: STD-SEC-57, REQ-SEC-253, REQ-LOGIN-97. Technique: differential.
 /// Oracle: reference.

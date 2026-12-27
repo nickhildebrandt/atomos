@@ -9,6 +9,7 @@
 # makes the headers of the protocols' enumerations that the release
 # installs (meson.build:187-217), so Wayland is an input it runs.
 name: wayland-protocols
+project: wayland-protocols
 version: "1.50"
 tag: "1.50"
 released: 2026-10-29T16:01:32Z

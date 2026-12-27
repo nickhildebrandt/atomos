@@ -40,6 +40,7 @@
 # 2026-01-13T22:02:08Z (1768341728, -0500): the release's own date; the
 # listing below is where the tarball is published.
 name: opus
+project: opus
 version: 1.6.1
 tag: v1.6.1
 released: 2026-01-13T22:02:08Z
