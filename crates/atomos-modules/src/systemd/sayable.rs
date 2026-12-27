@@ -137,6 +137,31 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
              so it has no way to say a control character"
         ));
     }
+    unsayable_credentials(service)
+}
+
+/// What of a service's credentials a unit cannot say, if anything: a
+/// default of a credential loaded from nothing, which stands in for no
+/// source; and a credential `LoadCredential=` cannot load
+/// ([`unloadable`]).
+fn unsayable_credentials(service: &Service) -> Option<String> {
+    if let Some((name, _)) = service
+        .program
+        .credential_defaults
+        .iter()
+        .find(|(name, _)| {
+            !service
+                .program
+                .credentials
+                .iter()
+                .any(|(loaded, _)| loaded == name)
+        })
+    {
+        return Some(format!(
+            "the credential {name:?} has a default and is loaded from nothing: a default stands \
+             in for a source that does not read"
+        ));
+    }
     unloadable(
         service
             .program
