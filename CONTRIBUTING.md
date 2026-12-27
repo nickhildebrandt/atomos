@@ -2015,6 +2015,7 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
+| `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), and the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
 | `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
@@ -2137,7 +2138,7 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-lexical-path` | A path made lexically normal, its `.` and `..` resolved by its words alone and never through the file system, one answer for each case, for the CI's driver, its rules and the command line tool alike |
-| `atomos-layer-memory` | The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike |
+| `atomos-layer-memory` | The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike; what an image's slices beside the base and the workload keep of the memory, read from its drop-ins, and where the layers' memory is laid |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with |
@@ -2376,7 +2377,8 @@ inherited from the workspace, each by the crate it is:
   not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
-- `atomos-init`, `atomos-pools`, `atomos-pools-model`, `atomos-connection-table`,
+- `atomos-init`, `atomos-init-interface`, `atomos-pools`, `atomos-pools-model`,
+  `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
@@ -2391,6 +2393,17 @@ inherited from the workspace, each by the crate it is:
   `atomos-instance-listener` depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
+- `atomos-init-interface` depends on nothing of this project: what PID 1
+  shares with the programs after it -- where it hands systemd the image's
+  signed PCR policy and the form of a credential sealed to the TPM it holds
+  the ESP's to -- held once, so that `atomos-tpm` and
+  `atomos-device-signer` link nothing of PID 1's library for it (§5d rule
+  4). It reads and writes no file, and links no cryptography library, as
+  PID 1 links it: its reader of a credential's base64 is its
+  own, held by its tests to
+  `atomos_cryptography::base64` (Q-205, decision 0074). What PID 1 does with
+  them -- the copies it hands on, the verdicts it leaves -- stays
+  `atomos-init`'s.
 - `atomos-pools-model` depends on `atomos-init`, whose reader of a partition
   table it reads every disk's with, on `atomos-hardware`, whose one
   definition of what carries a disk it holds a member to (decision 0099)
@@ -2459,8 +2472,12 @@ inherited from the workspace, each by the crate it is:
   memory of the layers on a machine of a given size (decision 0152): PID 1
   lays it over the slices at every start, the requirements reckon the least
   memory and tasks of an image by it, and the claims work it out again on
-  the machine from its constants. A leaf on nothing, so that PID 1 links
-  it as the build does; the rule is written there once, never in either.
+  the machine from its constants. What the rule is worked out from is
+  there too: what an image's slices beside the base and the workload keep
+  of the memory, read from its drop-ins by the one reader PID 1, the node
+  agent and the unit module share, and where the layers' memory is laid. A
+  leaf of this project's crates, so that PID 1 links it as the build does;
+  the rule is written there once, never in either.
 - `atomos-attestation` depends on `atomos-image` -- the one extend of a
   PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
   databases' signature lists -- and on `atomos-cryptography`, and on
@@ -3000,10 +3017,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-accounts`, whose published range of a person's ids its own
   account of a session's processes counts by, on `atomos-vault`, whose
   reader of the project's vault reads the cluster's entry, on
-  `atomos-init`'s library, whose reader of what the image's other slices
-  keep of the memory PID 1 reads them by, on `atomos-layer-memory`, whose
-  arithmetic of the layers' bounds (decision 0152) the kubelet's
-  reservation of a cluster member is worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
+  `atomos-layer-memory`, whose arithmetic of the layers' bounds (decision
+  0152) and whose reader of what the image's other slices keep of the
+  memory, which PID 1 reads them by, the kubelet's reservation of a cluster
+  member is worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
   `netlink-packet-route`, by which the observer of the networks kept apart
   reads the kernel's neighbour table (decision 0312, roadmap M5.74). It
   runs on the target, as the units of the `telemetry` and `networks`
@@ -3079,8 +3096,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-tpm` depends on `atomos-cryptography`, whose module `tpm` --
   behind the feature of that name -- is the one binding of the TPM
   Software Stack (decision 0074 as amended 2026-12-23), and on
-  `atomos-init`, whose `sealed_key` names the PCRs the moment binds; and,
-  for the vault's seal (decision 0258 as amended 2026-12-23), on
+  `atomos-init-interface`, whose `sealed_key` names the PCRs the moment
+  binds, as PID 1 holds a sealed secret to them; and, for the vault's seal
+  (decision 0258 as amended 2026-12-23), on
   `atomos-error` for a refusal said with its causes and `atomos-secret`
   for the secret it opens, wiped. It does no cryptography itself and hands
   no type of the binding's on. `atomos-keyring` depends on it, to open the
@@ -3106,8 +3124,9 @@ inherited from the workspace, each by the crate it is:
   as the signer reads them and a caller asks it by the same records,
   neither depending on the signer's program (§5d rule 4).
   `atomos-device-signer` depends on it, on `atomos-tpm`, on `atomos-peer`,
-  by which it judges a caller (decision 0216), on `atomos-init`, which
-  says where PID 1 hands on the image's PCR policy, and on
+  by which it judges a caller (decision 0216), on `atomos-init-interface`,
+  which says where PID 1 hands on the image's PCR policy and the PCR it is
+  for, and on
   `atomos-journal`, `atomos-error`, `atomos-version`, `atomos-syscall` and
   `atomos-cryptography`. It runs on the target as the one unit given the
   TPM through a role (roadmap M4.69), in an image whose modules ask it.
@@ -3881,7 +3900,8 @@ inherited from the workspace, each by the crate it is:
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
   nothing of this project and which no other crate may depend on (decision
   0261). Every crate but
-  `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
+  `atomos-init` and `atomos-init-interface`, which PID 1 links, may reach
+  it in its build -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is its
   `tls::audit`, behind its feature `audit`, which `atomos-testd` alone

@@ -262,7 +262,7 @@ fn an_operator_s_service_stands_above_the_base() {
 #[test]
 fn the_drop_ins_atomos_init_lays_are_where_the_claims_and_the_module_say() {
     use atomos_config::layers as claimed;
-    use atomos_init::layers as laid;
+    use atomos_layer_memory as laid;
     assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
     assert_eq!(
@@ -292,7 +292,7 @@ fn the_drop_ins_atomos_init_lays_are_where_the_claims_and_the_module_say() {
     for text in [laid::BASE_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT] {
         let written = built.text(&format!("/{text}"));
         assert!(written.contains("[Slice]\n"), "{text}: {written}");
-        let filled = laid::filled(&memory, &written).expect("filled in");
+        let filled = atomos_init::layers::filled(&memory, &written).expect("filled in");
         assert!(
             filled.lines().all(|line| !line.ends_with('=')),
             "{text}: {filled}"
@@ -358,10 +358,10 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     ]);
     let mut kept = Vec::new();
     for root in [&none, &seat, &odd] {
-        let units = root.path().join(atomos_init::layers::UNITS);
+        let units = root.path().join(atomos_layer_memory::UNITS);
         let root = root.path();
         kept.push((
-            atomos_init::layers::kept(root).expect("what the slices keep"),
+            atomos_layer_memory::kept(root).expect("what the slices keep"),
             units,
         ));
     }
@@ -409,7 +409,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
 
 /// Requirement: decision 0152 as amended 2026-12-26 (the review of that
 /// day, finding 3) -- the slices whose size kept the build refuses
-/// (`atomos_config::layers::kept_beside`) are the slices whose size kept
+/// (`atomos_layer_memory::kept_beside`) are the slices whose size kept
 /// atomos-init refuses at every start, so no built image reaches that
 /// refusal. Technique: equivalence partitioning of unit names, a size kept
 /// over each. Oracle: atomos-init's one reader of the image's drop-ins.
@@ -428,8 +428,8 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
         "session-.scope",
     ] {
         let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);
-        let refused = atomos_init::layers::kept(image.path()).is_err();
-        assert_eq!(refused, atomos_config::layers::kept_beside(unit), "{unit}");
+        let refused = atomos_layer_memory::kept(image.path()).is_err();
+        assert_eq!(refused, atomos_layer_memory::kept_beside(unit), "{unit}");
     }
 }
 
@@ -438,7 +438,7 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
 fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     for (path, text) in drop_ins {
-        let path = root.path().join(atomos_init::layers::UNITS).join(path);
+        let path = root.path().join(atomos_layer_memory::UNITS).join(path);
         std::fs::create_dir_all(path.parent().expect("its slice's"))
             .and_then(|()| std::fs::write(&path, text))
             .expect("written");
@@ -472,10 +472,10 @@ fn read_by_systemd(total: u64) -> Shown {
         atomos_init::layers::filled(&memory, &built.text(&format!("/{text}"))).expect("filled in")
     };
     for (slice, laid) in [
-        ("base.slice", laid(atomos_init::layers::BASE_MEMORY_TEXT)),
+        ("base.slice", laid(atomos_layer_memory::BASE_MEMORY_TEXT)),
         (
             "workload.slice",
-            laid(atomos_init::layers::WORKLOAD_MEMORY_TEXT),
+            laid(atomos_layer_memory::WORKLOAD_MEMORY_TEXT),
         ),
     ] {
         std::fs::write(

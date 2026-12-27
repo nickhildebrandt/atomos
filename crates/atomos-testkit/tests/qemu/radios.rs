@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! nl80211 as a kernel says it, read by the Network Manager and held to
-//! `iw`, nl80211's own client (decision 0360, REQ-NETLINK-24): what only a
-//! machine whose kernel has cfg80211 can show -- a build machine's cloud
-//! kernel has none. A guest of Debian's kernel loads the simulated radios
-//! (`mac80211_hwsim`, two of them) with what they need, reads the wiphys,
-//! their interfaces and the world's regulatory domain over generic netlink
-//! as the Network Manager reads them, asks `iw` -- the pinned one (decision
-//! 0077: `ci/oracles/packages`) -- the same, and says on its console what
-//! agreed, or the first thing that did not.
+//! nl80211 as a kernel says it, read as the Network Manager reads it and
+//! held to `iw`, nl80211's own client (decision 0360, REQ-NETLINK-24): what
+//! only a machine whose kernel has cfg80211 can show -- a build machine's
+//! cloud kernel has none. A guest of Debian's kernel loads the simulated
+//! radios (`mac80211_hwsim`, two of them) with what they need, reads the
+//! wiphys, their interfaces and the world's regulatory domain over generic
+//! netlink by the one reader of nl80211 the Network Manager reads them by
+//! (`atomos_netlink::nl80211`), on a socket of the test kit's own
+//! (`atomos_testkit::netlink`, decision 0312), asks `iw` -- the pinned one
+//! (decision 0077: `ci/oracles/packages`) -- the same, and says on its
+//! console what agreed, or the first thing that did not.
 //!
 //! The guest's first process is this very test, run again there with the
 //! libraries it needs, `iw` beside it with the environment's: the kernel
@@ -22,14 +24,16 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_netlink::generic::{Family as _, Generic};
 use atomos_netlink::nl80211::{
     self, Combination, ExtendedFeature, Interface, InterfaceType, Nl80211, Wiphy,
 };
-use atomos_network_manager::netlink::generic::Generic;
 use atomos_qemu::machine;
 use atomos_syscall::mount::{MountFlags, mount};
+use atomos_syscall::net::netlink::GENERIC;
 use atomos_syscall::system::{ModuleFlags, RebootCommand, finit_module, reboot};
 use atomos_testkit::elf::with_their_libraries;
+use atomos_testkit::netlink::Netlink;
 use atomos_testkit::oracle::ENVIRONMENT;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::run::command;
@@ -234,34 +238,40 @@ pub(super) fn radios_loaded() -> Result<(), String> {
 fn found_in_the_guest() -> Result<String, String> {
     radios_loaded()?;
 
-    let mut generic =
-        Generic::new().map_err(|error| format!("generic netlink: {}", said(&error)))?;
-    let parts = generic
-        .dump::<Nl80211>(
-            &nl80211::wiphys().map_err(|error| said(&error))?,
-            "the wiphys",
-        )
+    let mut kernel =
+        Netlink::new(GENERIC).map_err(|error| format!("generic netlink: {}", said(&error)))?;
+    let number = kernel
+        .family(Nl80211::NAME)
+        .map_err(|error| format!("nl80211's number: {}", said(&error)))?;
+    let parts: Vec<Generic<Nl80211>> = kernel
+        .dumped(&nl80211::wiphys().map_err(|error| said(&error))?.to(number))
         .map_err(|error| format!("the wiphys: {}", said(&error)))?;
-    let wiphys = nl80211::merged(parts.into_iter().filter_map(|message| match message {
+    let wiphys = nl80211::merged(parts.into_iter().filter_map(|part| match part.message {
         Nl80211::Wiphy(wiphy) => Some(wiphy),
         _ => None,
     }));
-    let interfaces: Vec<Interface> = generic
-        .dump::<Nl80211>(
-            &nl80211::interfaces().map_err(|error| said(&error))?,
-            "the interfaces",
+    let listed: Vec<Generic<Nl80211>> = kernel
+        .dumped(
+            &nl80211::interfaces()
+                .map_err(|error| said(&error))?
+                .to(number),
         )
-        .map_err(|error| format!("the interfaces: {}", said(&error)))?
+        .map_err(|error| format!("the interfaces: {}", said(&error)))?;
+    let interfaces: Vec<Interface> = listed
         .into_iter()
-        .filter_map(|message| match message {
+        .filter_map(|part| match part.message {
             Nl80211::Interface(interface) => Some(interface),
             _ => None,
         })
         .collect();
-    let regulatory = generic
-        .ask::<Nl80211>(
-            &nl80211::regulatory_domain().map_err(|error| said(&error))?,
-            "the regulatory domain",
+    let mut regulatory = Vec::new();
+    kernel
+        .asked(
+            nl80211::regulatory_domain()
+                .map_err(|error| said(&error))?
+                .to(number),
+            0,
+            |answer: Generic<Nl80211>| regulatory.push(answer.message),
         )
         .map_err(|error| format!("the regulatory domain: {}", said(&error)))?;
 

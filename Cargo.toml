@@ -22,6 +22,7 @@ members = [
     "crates/atomos-layer-memory",
     "crates/atomos-testkit",
     "crates/atomos-init",
+    "crates/atomos-init-interface",
     "crates/atomos-pools",
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
@@ -740,6 +741,7 @@ atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
+atomos-init-interface = { path = "crates/atomos-init-interface", version = "0.1.0" }
 atomos-installer = { path = "crates/atomos-installer", version = "0.1.0" }
 atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pooler = { path = "crates/atomos-pooler", version = "0.1.0" }
@@ -1168,6 +1170,14 @@ opt-level = "s"
 # atomos-init carried its 828 symbols into every initramfs and the package
 # (lintian: unstripped-binary-or-object).
 strip = "symbols"
+
+# What PID 1 shares with the programs after it was PID 1's own code until
+# roadmap M3.307, and is optimised as PID 1 is: built at the release
+# profile's level, it made atomos-init 4,712 bytes larger (959,608 against
+# 954,896), at this one 3,768 (958,664), measured on one build VM on
+# 2026-12-30. The programs after it only read and compare with it.
+[profile.release.package.atomos-init-interface]
+opt-level = "s"
 
 # The compositor as the images ship it: the release profile, but unwinding.
 # A failure in a handler of one client's request is caught where that

@@ -87,7 +87,6 @@ use atomos_dns::message::{
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
 use atomos_netlink::route::ROUTE_ANNOUNCEMENTS;
-use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
@@ -95,12 +94,13 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
+use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteType};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
+use crate::netlink::Netlink;
 use crate::timeout::Timeout;
 
 /// The port a resolver is asked on (RFC 1035, 4.2).
@@ -244,8 +244,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
         .map(|resolver| resolver.address())
         .chain(own.iter().copied())
     {
-        kernel
-            .addressed(address, on_the_loopback(loopback, address))
+        addressed(&mut kernel, address, on_the_loopback(loopback, address))
             .map_err(failed(format!("{address} on the loopback")))?;
     }
     let mut listening = Vec::with_capacity(resolvers.len());
@@ -283,7 +282,7 @@ fn administering() -> Result<(), Error> {
 /// its user and group mapped to themselves, and the loopback brought up:
 /// the kernel of the namespace, asked over route netlink, and the
 /// loopback's index.
-fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
+fn loopback_up() -> Result<(Netlink, u32), Error> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
@@ -307,13 +306,17 @@ fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
 ///
 /// [`Error`] where the kernel cannot be asked, has no loopback, or refuses
 /// to bring it up.
-fn loopback() -> Result<(Rtnetlink, u32), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed("a route netlink socket"))?;
+fn loopback() -> Result<(Netlink, u32), Error> {
+    let mut kernel = Netlink::new(netlink::ROUTE).map_err(failed("a route netlink socket"))?;
     let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
         .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
         .map_err(failed("the loopback's index"))?;
     kernel
-        .asked(RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)
+        .asked(
+            RouteNetlinkMessage::SetLink(up(loopback)),
+            0,
+            drop::<RouteNetlinkMessage>,
+        )
         .map_err(failed("the loopback up"))?;
     Ok((kernel, loopback))
 }
@@ -491,96 +494,50 @@ fn on_the_loopback(index: u32, address: IpAddr) -> AddressMessage {
     message
 }
 
-/// The kernel of the calling thread's network namespace, asked over route
-/// netlink (rtnetlink(7)), each request framed and its answer read by the
-/// one netlink layer (decision 0312): the requests of this module and of
-/// [`crate::card`].
-pub(crate) struct Rtnetlink {
-    socket: OwnedFd,
-    requests: Requests,
-}
-
-impl Rtnetlink {
-    /// A route netlink socket of the calling thread's network namespace.
-    pub(crate) fn new() -> Result<Self, std::io::Error> {
-        let socket = netlink::socket(netlink::ROUTE, Waiting::Blocks)?;
-        Ok(Self {
-            socket,
-            requests: Requests::default(),
-        })
-    }
-
-    /// `message` asked of the kernel with `flags` and `NLM_F_ACK`, each
-    /// message of its answer handed to `each`, and its acknowledgement
-    /// waited for. The kernel answers a request within the `sendto` that
-    /// sends it (`netlink_unicast` runs its handler in the sender's
-    /// context), so no receive waits for more than the kernel queued.
-    pub(crate) fn asked(
-        &mut self,
-        message: RouteNetlinkMessage,
-        flags: u16,
-        mut each: impl FnMut(RouteNetlinkMessage),
-    ) -> Result<(), std::io::Error> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
-        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
-        // The acknowledgement, or the error that stands for it; anything
-        // of no request of this socket's is passed over.
-        let mut answer = request.answer();
-        let mut heard = vec![0; 16 * 1024];
-        loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?;
-            if acknowledged(&mut answer, &heard[..size], &mut each)? {
-                return Ok(());
-            }
-        }
-    }
-
-    /// `message`, which puts `address` on a link, asked of the kernel, and
-    /// waited for until the kernel delivers here what is sent to `address`:
-    /// until it announces the address's local route, at most
-    /// [`Timeout::Answer`] (`TimedOut` past it).
-    ///
-    /// **Why a request is not enough.** An address of IPv4 has its local
-    /// route made within the request. One of IPv6 -- without duplicate
-    /// detection too -- has it made only by the kernel's worker of address
-    /// configuration (`addrconf_dad_work`), one worker for every network
-    /// namespace of the machine, which takes the routing lock, after the
-    /// request was answered. Until then the address is there, and a socket
-    /// binds it, but a datagram sent to it is routed as one to forward
-    /// and dropped. On a loaded machine the worker runs late: a test whose
-    /// first datagram of IPv6 went to such an address lost it in 185 of 384
-    /// runs beside 64 busy processors, and 2 of 200 alone (open-reds row
-    /// 47, atomos-intrusion-detection's tests/kernel.rs).
-    ///
-    /// **How.** The kernel's announcements of routes are joined before the
-    /// request, so that the local route's is never missed, and read until
-    /// it comes ([`heard_until`]): never polled, never slept.
-    pub(crate) fn addressed(
-        &mut self,
-        address: IpAddr,
-        message: AddressMessage,
-    ) -> Result<(), std::io::Error> {
-        let announced = announcements(ROUTE_ANNOUNCEMENTS)?;
-        self.asked(
-            RouteNetlinkMessage::NewAddress(message),
-            NLM_F_CREATE | NLM_F_EXCL,
-            drop,
-        )?;
-        let routed = heard_until(
-            &announced,
-            Timeout::Answer.duration(),
-            |datagram| {
-                let mut local = false;
-                atomos_netlink::announced(datagram, |announcement| {
-                    local |= local_route_of(&announcement, address);
-                })?;
-                Ok(local.then_some(()))
-            },
-            std::convert::identity,
-        )?;
-        routed.ok_or(ErrorKind::TimedOut.into())
-    }
+/// `message`, which puts `address` on a link, asked of `kernel`, and
+/// waited for until the kernel delivers here what is sent to `address`:
+/// until it announces the address's local route, at most
+/// [`Timeout::Answer`] (`TimedOut` past it).
+///
+/// **Why a request is not enough.** An address of IPv4 has its local
+/// route made within the request. One of IPv6 -- without duplicate
+/// detection too -- has it made only by the kernel's worker of address
+/// configuration (`addrconf_dad_work`), one worker for every network
+/// namespace of the machine, which takes the routing lock, after the
+/// request was answered. Until then the address is there, and a socket
+/// binds it, but a datagram sent to it is routed as one to forward
+/// and dropped. On a loaded machine the worker runs late: a test whose
+/// first datagram of IPv6 went to such an address lost it in 185 of 384
+/// runs beside 64 busy processors, and 2 of 200 alone (open-reds row
+/// 47, atomos-intrusion-detection's tests/kernel.rs).
+///
+/// **How.** The kernel's announcements of routes are joined before the
+/// request, so that the local route's is never missed, and read until
+/// it comes ([`heard_until`]): never polled, never slept.
+pub(crate) fn addressed(
+    kernel: &mut Netlink,
+    address: IpAddr,
+    message: AddressMessage,
+) -> Result<(), std::io::Error> {
+    let announced = announcements(ROUTE_ANNOUNCEMENTS)?;
+    kernel.asked(
+        RouteNetlinkMessage::NewAddress(message),
+        NLM_F_CREATE | NLM_F_EXCL,
+        drop::<RouteNetlinkMessage>,
+    )?;
+    let routed = heard_until(
+        &announced,
+        Timeout::Answer.duration(),
+        |datagram| {
+            let mut local = false;
+            atomos_netlink::announced(datagram, |announcement| {
+                local |= local_route_of(&announcement, address);
+            })?;
+            Ok(local.then_some(()))
+        },
+        std::convert::identity,
+    )?;
+    routed.ok_or(ErrorKind::TimedOut.into())
 }
 
 /// The longest datagram of the kernel's announcements read: one message of
@@ -695,31 +652,6 @@ fn local_route_of(announced: &RouteNetlinkMessage, address: IpAddr) -> bool {
         })
 }
 
-/// Whether `heard` ends `answer` with the kernel's acknowledgement, each
-/// message of the answer before it handed to `each`: `false` where it says
-/// nothing of its end, which is waited on past.
-///
-/// # Errors
-///
-/// The kernel's refusal, an answer that cannot be read, or the end of a
-/// dump, which no request of this socket's asks for.
-fn acknowledged(
-    answer: &mut Answer,
-    heard: &[u8],
-    each: impl FnMut(RouteNetlinkMessage),
-) -> Result<bool, std::io::Error> {
-    match answer
-        .read::<RouteNetlinkMessage>(heard, each)
-        .map_err(std::io::Error::from)?
-    {
-        Heard::Acknowledged => Ok(true),
-        Heard::Continues => Ok(false),
-        Heard::Dumped => Err(std::io::Error::other(
-            "the end of a dump, where an acknowledgement was asked for",
-        )),
-    }
-}
-
 /// Each connection `listener` takes, served as `resolver` serves one, for
 /// as long as the process lives.
 #[expect(
@@ -830,19 +762,15 @@ mod tests {
         RCODE_REFUSED, TYPE_A, TYPE_NS,
     };
     use atomos_dns::name::Name;
-    use atomos_netlink::Requests;
     use atomos_syscall_process::Errno;
-    use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NLM_F_ACK, NetlinkHeader, NetlinkMessage, NetlinkPayload,
-    };
     use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags};
-    use netlink_packet_route::link::{LinkFlags, LinkMessage};
+    use netlink_packet_route::link::LinkFlags;
     use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage, RouteType};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
     use super::{
-        Error, ROOT_SERVERS, Received, Resolver, Rtnetlink, acknowledged, answer, entered,
-        local_route_of, on_the_loopback, received, taken, up,
+        Error, ROOT_SERVERS, Received, Resolver, answer, entered, local_route_of, on_the_loopback,
+        received, taken, up,
     };
     use crate::timeout::Timeout;
 
@@ -928,79 +856,6 @@ mod tests {
     }
 
     #[test]
-    fn a_full_socket_asks_again_and_only_another_error_ends_the_wait() {
-        // Oracle: netlink(7) -- ENOBUFS, the socket's buffer overrun and
-        // announcements dropped, is a change; EAGAIN, nothing yet.
-        assert_eq!(
-            received(Err(Errno::NOBUFS)).expect("a full socket ends no wait"),
-            Received::Datagram(0)
-        );
-        assert_eq!(
-            received(Err(Errno::AGAIN)).expect("nothing yet ends no wait"),
-            Received::Nothing
-        );
-        assert_eq!(
-            received(Ok((12, 40))).expect("a datagram"),
-            Received::Datagram(12)
-        );
-        assert_eq!(
-            received(Err(Errno::BADF)).map_err(|error| Errno::from_io_error(&error)),
-            Err(Some(Errno::BADF))
-        );
-    }
-
-    #[test]
-    fn only_the_announcement_of_an_address_s_local_route_says_it_is_delivered_here() {
-        let route = |kind: RouteType, destination: RouteAddress| {
-            let mut message = RouteMessage::default();
-            message.header.kind = kind;
-            message.attributes.push(RouteAttribute::Table(255));
-            message
-                .attributes
-                .push(RouteAttribute::Destination(destination));
-            message
-        };
-        let four = Ipv4Addr::new(192, 0, 2, 1);
-        let six = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
-        for (address, destination) in [
-            (IpAddr::V4(four), RouteAddress::Inet(four)),
-            (IpAddr::V6(six), RouteAddress::Inet6(six)),
-        ] {
-            let local = route(RouteType::Local, destination.clone());
-            assert!(local_route_of(
-                &RouteNetlinkMessage::NewRoute(local.clone()),
-                address
-            ));
-            // The prefix's route, of which a datagram to the address is
-            // forwarded until the local one is made.
-            assert!(!local_route_of(
-                &RouteNetlinkMessage::NewRoute(route(RouteType::Unicast, destination)),
-                address
-            ));
-            // The local route taken away, and another address's.
-            assert!(!local_route_of(
-                &RouteNetlinkMessage::DelRoute(local.clone()),
-                address
-            ));
-            let other = route(
-                RouteType::Local,
-                RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 9)),
-            );
-            assert!(!local_route_of(
-                &RouteNetlinkMessage::NewRoute(other),
-                address
-            ));
-        }
-        assert!(!local_route_of(
-            &RouteNetlinkMessage::NewRoute(route(
-                RouteType::Local,
-                RouteAddress::Inet6(Ipv6Addr::LOCALHOST)
-            )),
-            IpAddr::V6(six)
-        ));
-    }
-
-    #[test]
     fn the_loopback_is_brought_up_and_each_address_put_on_it_alone() {
         let raised = up(1);
         assert_eq!(raised.header.index, 1);
@@ -1027,100 +882,6 @@ mod tests {
             (AddressFamily::Inet6, 128)
         );
         assert_eq!(message.header.flags, AddressHeaderFlags::Nodad);
-    }
-
-    /// What the kernel answers request `sequence` with: `payload`.
-    fn answered(sequence: u32, payload: NetlinkPayload<RouteNetlinkMessage>) -> Vec<u8> {
-        let mut header = NetlinkHeader::default();
-        header.sequence_number = sequence;
-        let mut packet = NetlinkMessage::<RouteNetlinkMessage>::new(header, payload);
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
-        bytes
-    }
-
-    /// The kernel's error message with `code`, nought for an
-    /// acknowledgement.
-    fn error(code: i32) -> NetlinkPayload<RouteNetlinkMessage> {
-        let mut error = ErrorMessage::default();
-        error.code = std::num::NonZeroI32::new(code);
-        NetlinkPayload::Error(error)
-    }
-
-    #[test]
-    fn the_kernel_s_acknowledgement_of_the_request_is_its_yes_and_anything_else_a_no() {
-        let mut requests = Requests::default();
-        let first = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        let second = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        assert!(
-            acknowledged(
-                &mut second.answer(),
-                &answered(second.sequence(), error(0)),
-                drop
-            )
-            .expect("read")
-        );
-        let refused = acknowledged(
-            &mut second.answer(),
-            &answered(second.sequence(), error(-17)),
-            drop,
-        )
-        .expect_err("refused");
-        assert_eq!(
-            refused.raw_os_error(),
-            Some(17),
-            "EEXIST, the address there"
-        );
-        assert!(
-            !acknowledged(
-                &mut second.answer(),
-                &answered(first.sequence(), error(0)),
-                drop
-            )
-            .expect("passed over"),
-            "another request's answer says nothing of this one's"
-        );
-        let undecodable =
-            acknowledged(&mut second.answer(), &[1, 2, 3], drop).expect_err("no message");
-        assert_eq!(
-            atomos_error::said(&undecodable),
-            "the kernel's answer cannot be read as netlink messages of its family"
-        );
-        let dumped = acknowledged(
-            &mut second.answer(),
-            &answered(
-                second.sequence(),
-                NetlinkPayload::Done(DoneMessage::default()),
-            ),
-            drop,
-        )
-        .expect_err("a dump's end");
-        assert_eq!(
-            dumped.to_string(),
-            "the end of a dump, where an acknowledgement was asked for"
-        );
-    }
-
-    #[test]
-    fn what_the_kernel_answers_before_its_acknowledgement_is_waited_past() {
-        // A request the kernel answers with a message of its own and then,
-        // as NLM_F_ACK asks, its acknowledgement: the loopback's link, asked
-        // of the namespace the test runs in, where the loopback is always
-        // the first interface (rtnetlink(7)).
-        let mut kernel = Rtnetlink::new().expect("a route netlink socket");
-        let loopback = || {
-            let mut asked = LinkMessage::default();
-            asked.header.index = 1;
-            RouteNetlinkMessage::GetLink(asked)
-        };
-        kernel
-            .asked(loopback(), 0, drop)
-            .expect("acknowledged after the link");
-        // Nothing of the first answer is left for the next request's.
-        kernel
-            .asked(loopback(), 0, drop)
-            .expect("acknowledged again");
     }
 
     #[test]
@@ -1237,5 +998,78 @@ mod tests {
             said.contains("test result: FAILED. 0 passed; 1 failed;"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn a_full_socket_asks_again_and_only_another_error_ends_the_wait() {
+        // Oracle: netlink(7) -- ENOBUFS, the socket's buffer overrun and
+        // announcements dropped, is a change; EAGAIN, nothing yet.
+        assert_eq!(
+            received(Err(Errno::NOBUFS)).expect("a full socket ends no wait"),
+            Received::Datagram(0)
+        );
+        assert_eq!(
+            received(Err(Errno::AGAIN)).expect("nothing yet ends no wait"),
+            Received::Nothing
+        );
+        assert_eq!(
+            received(Ok((12, 40))).expect("a datagram"),
+            Received::Datagram(12)
+        );
+        assert_eq!(
+            received(Err(Errno::BADF)).map_err(|error| Errno::from_io_error(&error)),
+            Err(Some(Errno::BADF))
+        );
+    }
+
+    #[test]
+    fn only_the_announcement_of_an_address_s_local_route_says_it_is_delivered_here() {
+        let route = |kind: RouteType, destination: RouteAddress| {
+            let mut message = RouteMessage::default();
+            message.header.kind = kind;
+            message.attributes.push(RouteAttribute::Table(255));
+            message
+                .attributes
+                .push(RouteAttribute::Destination(destination));
+            message
+        };
+        let four = Ipv4Addr::new(192, 0, 2, 1);
+        let six = Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1);
+        for (address, destination) in [
+            (IpAddr::V4(four), RouteAddress::Inet(four)),
+            (IpAddr::V6(six), RouteAddress::Inet6(six)),
+        ] {
+            let local = route(RouteType::Local, destination.clone());
+            assert!(local_route_of(
+                &RouteNetlinkMessage::NewRoute(local.clone()),
+                address
+            ));
+            // The prefix's route, of which a datagram to the address is
+            // forwarded until the local one is made.
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::NewRoute(route(RouteType::Unicast, destination)),
+                address
+            ));
+            // The local route taken away, and another address's.
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::DelRoute(local.clone()),
+                address
+            ));
+            let other = route(
+                RouteType::Local,
+                RouteAddress::Inet(Ipv4Addr::new(192, 0, 2, 9)),
+            );
+            assert!(!local_route_of(
+                &RouteNetlinkMessage::NewRoute(other),
+                address
+            ));
+        }
+        assert!(!local_route_of(
+            &RouteNetlinkMessage::NewRoute(route(
+                RouteType::Local,
+                RouteAddress::Inet6(Ipv6Addr::LOCALHOST)
+            )),
+            IpAddr::V6(six)
+        ));
     }
 }

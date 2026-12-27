@@ -236,8 +236,8 @@ pub const MEMBERS_FILE: &str = "EFI/ATOMOS/MEMBERS.ID";
 /// on the ESP of every disk atomos lays out with a system in its slot -- an
 /// installation, never a medium, whose atomos Setup makes no key -- in the
 /// eight-and-three name atomos's FAT writer writes, where the running
-/// machine reads `atomos_init::sealed_key::HOST_KEY`'s mark in whichever
-/// case. The first start that finds it and no sealed key makes and seals a
+/// machine reads `atomos_init_interface::sealed_key::HOST_KEY`'s mark in
+/// whichever case. The first start that finds it and no sealed key makes and seals a
 /// key, and takes it away once the key is put; a start that finds neither
 /// makes none, as a key made then would be another identity than the one
 /// the machine had (roadmap M4.276). A disk laid out anew -- installing
