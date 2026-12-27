@@ -1715,7 +1715,7 @@ pub(crate) fn app_identifiers() -> Vec<&'static str> {
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
         .filter_map(|app| app.identifier)
-        .map(|identifier| identifier.word())
+        .map(atomos_namespace::ReverseDomainName::word)
         .collect()
 }
 
