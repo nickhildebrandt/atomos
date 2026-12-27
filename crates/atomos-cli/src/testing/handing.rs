@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow, bail};
-use atomos_config::schema::secret_floor::{DYNDNS_KEY, SAE_PASSPHRASE, TSIG_SECRET};
+use atomos_config::schema::secret_floor::{SAE_PASSPHRASE, SecretField, TSIG_SECRET};
 use atomos_config::schema::vault::Unlock;
 use atomos_secret::SecretBox;
 
@@ -67,7 +67,7 @@ fn provided(
         )
     })?;
     if keeper.protocol == atomos_config::schema::dyndns::Protocol::Rfc2136 {
-        let place = format!("{DYNDNS_KEY} of {display}");
+        let place = format!("{} of {display}", SecretField::DyndnsKey);
         if let Some(why) = TSIG_SECRET.refused(&keeper.entry, &place, secret.expose_secret()) {
             return Err(why.into());
         }
@@ -165,8 +165,9 @@ pub(super) fn aired(
                     radio.network, radio.entry
                 )
             })?;
-            // Held to its floor as the build holds it.
-            let place = format!("the WLAN {}'s passphrase", radio.network);
+            // Held to its floor as the build holds it, and said of the place
+            // the configuration refers to it at.
+            let place = radio.place.to_string();
             let text = SAE_PASSPHRASE.text(&radio.entry, &place, secret.expose_secret())?;
             Ok(SecretBox::new(Box::from(text)))
         })
@@ -931,6 +932,7 @@ mod tests {
                 network: "wlan".to_owned(),
                 ssid: "atomos".to_owned(),
                 entry: "wlan-passphrase".to_owned(),
+                place: "networks.wifi.passphrase:6:19".parse().expect("an origin"),
             },
             port: "52:54:00:00:00:03".to_owned(),
             wire: "52:54:00:00:00:04".to_owned(),
@@ -1686,8 +1688,12 @@ mod tests {
     fn a_wlan_s_passphrase_is_read_from_the_test_s_vault_and_held_to_sae_s_floor() {
         // The access point the test stands for lets the machine in with the
         // passphrase its vault holds -- held to SAE's floor as the build
-        // holds it; with no copy of the vault, refused naming the network.
+        // holds it, partitioned at the floor: eleven characters refused at
+        // the place the world's `radio` line carries -- the project's file,
+        // field, line and column -- and never with the passphrase; twelve
+        // handed. With no copy of the vault, refused naming the network.
         use atomos_config::expectations::wire::Radio;
+        let place = "atomos.project.yaml: networks.wifi.passphrase:10:19";
         let mut carried = super::super::tests::wired("", "", Vec::new());
         assert!(super::aired(&carried, None).expect("no radio").is_empty());
         carried.radios = vec![super::plan::Aerial {
@@ -1695,6 +1701,7 @@ mod tests {
                 network: "wlan".to_owned(),
                 ssid: "atomos".to_owned(),
                 entry: "wlan-passphrase".to_owned(),
+                place: place.parse().expect("an origin"),
             },
             port: "52:54:00:00:00:03".to_owned(),
             wire: "52:54:00:00:00:04".to_owned(),
@@ -1711,24 +1718,28 @@ mod tests {
                 .starts_with("the passphrase of the WLAN wlan, \"wlan-passphrase\" in the vault"),
             "{missing}"
         );
-        let short = shadow_holding(&[("wlan-passphrase", b"too short")]);
+        let short = shadow_holding(&[("wlan-passphrase", b"elevenchars")]);
         let below = super::aired(&carried, Some(&short)).expect_err("below the floor");
         let below = atomos_error::said(below.as_ref());
         assert!(
-            below.starts_with(
-                "the vault's entry \"wlan-passphrase\", which the WLAN wlan's passphrase refers \
-                 to, is shorter than"
-            ),
+            below.starts_with(&format!(
+                "the vault's entry \"wlan-passphrase\", which {place} refers to, is shorter than"
+            )),
             "{below}"
         );
-        let held = shadow_holding(&[("wlan-passphrase", b"a passphrase long enough")]);
+        // Neither the secret nor its length, which narrows a guess.
+        assert!(
+            !below.contains("elevenchars") && !below.contains("11"),
+            "{below}"
+        );
+        let held = shadow_holding(&[("wlan-passphrase", b"twelve chars")]);
         let aired = super::aired(&carried, Some(&held)).expect("held");
         assert_eq!(
             aired
                 .iter()
                 .map(atomos_secret::SecretBox::expose_secret)
                 .collect::<Vec<_>>(),
-            ["a passphrase long enough"]
+            ["twelve chars"]
         );
     }
 
