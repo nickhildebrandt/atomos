@@ -737,6 +737,7 @@ mod tests {
             network: "shop".to_owned(),
             ssid: "Shop Floor".to_owned(),
             entry: "shop-wifi".to_owned(),
+            place: "networks.wifi.passphrase:6:19".parse().expect("an origin"),
         };
         let aired = radios(
             std::slice::from_ref(&shop),

@@ -57,9 +57,9 @@ pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carri
 /// A file that is not there, is no regular file -- a directory, or a link,
 /// which no source is followed through -- or holds more than
 /// [`LONGEST_BODY`] bytes: said with the claim and the file, before
-/// anything is booted.
+/// anything is booted. A page's origin that is no origin
+/// ([`atomos_config::expectations::Unsaid`]), which names no file.
 fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, anyhow::Error> {
-    let in_project = format!("{}: ", atomos_config::project::FILE);
     let mut filled = String::with_capacity(claims.len());
     for line in claims.split_inclusive('\n') {
         let (text, end) = line
@@ -74,7 +74,14 @@ fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, an
             && fields[content_at] == "-";
         if asks {
             let from = atomos_test_world::unescape(&fields[from_at]);
-            let beside = if fields[2].starts_with(&in_project) {
+            // Where its origin, read as every origin is, says the test is
+            // written: an origin that is none names no file to read beside.
+            let origin = atomos_test_world::unescape(&fields[2]);
+            let beside = if origin
+                .parse::<atomos_config::expectations::Origin>()
+                .map_err(|why| anyhow!("the claim {} is said at {origin:?}, {why}", fields[0]))?
+                .in_project()
+            {
                 project
             } else {
                 machine
@@ -144,22 +151,22 @@ mod tests {
         std::fs::create_dir_all(project.join("tests")).expect("a directory");
         std::fs::write(machines.join("tests/a.json"), b"machine\xff").expect("written");
         std::fs::write(project.join("tests/a.json"), b"project").expect("written");
-        let untouched = "system:hostname\t2\thostname:4\tfile-contains\t/etc/hostname\tgw\n\
-                         tests:get\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
-                         tests:put\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
+        let untouched = "system:hostname\t2\thostname:4:11\tfile-contains\t/etc/hostname\tgw\n\
+                         tests:get\t3\ttests.http:9:7\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n\
+                         tests:put\t3\ttests.http:9:7\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
                          application/json\ta.json\tYQ==\n";
         // A test named as a tunnel network is, on a machine whose vault is
         // sealed: about work not built yet, its page inside.
         let unbuilt = |page: String| page.replacen("\thttp\t", "\tunbuilt\tsealed\thttp\t", 1);
         let claims = format!(
             "{untouched}{}{}{}",
-            page("own", "tests.http:12", "tests/a.json"),
+            page("own", "tests.http:12:7", "tests/a.json"),
             page(
                 "projects",
-                "atomos.project.yaml: tests.http:40",
+                "atomos.project.yaml: tests.http:40:7",
                 "tests/a.json"
             ),
-            unbuilt(page("vpn", "tests.http:20", "tests/a.json"))
+            unbuilt(page("vpn", "tests.http:20:7", "tests/a.json"))
         );
         let written = filled(
             &claims,
@@ -175,17 +182,40 @@ mod tests {
             written,
             format!(
                 "{untouched}{}{}{}",
-                page("own", "tests.http:12", "tests/a.json")
+                page("own", "tests.http:12:7", "tests/a.json")
                     .replace("\t-\n", &format!("\t{own}\n")),
                 page(
                     "projects",
-                    "atomos.project.yaml: tests.http:40",
+                    "atomos.project.yaml: tests.http:40:7",
                     "tests/a.json"
                 )
                 .replace("\t-\n", &format!("\t{projects}\n")),
-                unbuilt(page("vpn", "tests.http:20", "tests/a.json"))
+                unbuilt(page("vpn", "tests.http:20:7", "tests/a.json"))
                     .replace("\t-\n", &format!("\t{own}\n"))
             )
+        );
+        // A page said at no origin -- a line without its column -- names no
+        // file to read beside: refused naming the claim, never read from the
+        // machine's directory instead.
+        let refused = filled(
+            &page(
+                "projects",
+                "atomos.project.yaml: tests.http:40",
+                "tests/a.json",
+            ),
+            (
+                &machines.join("router.atomos.yaml"),
+                &project.join("atomos.project.yaml"),
+            ),
+        )
+        .expect_err("no origin");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with(
+                "the claim tests:projects is said at \"atomos.project.yaml: tests.http:40\", not \
+                 an origin"
+            ),
+            "{refused}"
         );
     }
 
@@ -208,7 +238,7 @@ mod tests {
             .set_len(1 << 40)
             .expect("a sparse tebibyte");
         let file = at.join("gw.atomos.yaml");
-        let asked = |from: &str| filled(&page("put", "tests.http:9", from), (&file, &file));
+        let asked = |from: &str| filled(&page("put", "tests.http:9:7", from), (&file, &file));
         assert!(asked("longest").is_ok());
         for (from, said) in [
             (

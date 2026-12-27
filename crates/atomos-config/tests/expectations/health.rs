@@ -140,7 +140,7 @@ fn every_machine_claims_its_crash_records_are_written_read_and_journalled() {
                 .find(|claim| claim.id == id)
                 .unwrap_or_else(|| panic!("no claim {id} in {source:?}"));
             assert_eq!(claim.level, level, "{id}");
-            assert_eq!(claim.origin.field, "health", "{id}");
+            assert_eq!(claim.origin.field(), "health", "{id}");
         }
     }
     // The store is the one the kernel command line names.

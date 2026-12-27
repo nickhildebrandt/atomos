@@ -56,13 +56,13 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
         ),
         id: format!("hardening:confined/{ENGINE_UNIT}@.service"),
         level: Level::Three,
-        origin: Origin::declared("networks.name", first.name.defined.line()),
+        origin: Origin::placed("networks.name", &first.name),
         // An instance as each connection's is, read from the template.
         check: super::hardening::under_its_ceiling(&format!("{ENGINE_UNIT}@0.service")),
     }];
     for network in networks {
         let link = network.name.value.as_str();
-        let origin = Origin::declared("networks.name", network.name.defined.line());
+        let origin = Origin::placed("networks.name", &network.name);
         out.push(Expectation {
             // No engine to connect to: each that serves stopped with the
             // socket, and the reconciler's next start refused until the

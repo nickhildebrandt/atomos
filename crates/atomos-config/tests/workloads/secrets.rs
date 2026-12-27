@@ -495,7 +495,7 @@ fn every_entry_a_workload_names_is_named_once_where_it_is_written() {
         .map(|named| {
             (
                 named.entry.clone(),
-                named.field,
+                named.field.path(),
                 named.at.line,
                 named.generated,
             )

@@ -25,7 +25,13 @@ fn claim(check: Check) -> Expectation {
         breaker: Breaker::OfItsKind,
         id: "area:facet".to_owned(),
         level: Level::Two,
-        origin: Origin::declared("hostname", 17),
+        origin: Origin::at(
+            "hostname",
+            crate::error::Location {
+                line: 17,
+                column: 11,
+            },
+        ),
         check,
     }
 }
@@ -120,7 +126,7 @@ fn the_new_lines_are_written_as_the_specification_says() {
         }),
     ]
     .map(|check| write(&[claim(check)]));
-    let head = "area:facet\t2\thostname:17\t";
+    let head = "area:facet\t2\thostname:17:11\t";
     assert_eq!(
         lines,
         [
@@ -303,7 +309,7 @@ fn a_path_claim_says_which_kind_of_thing_it_asks_for() {
         })]);
         assert_eq!(
             written,
-            format!("area:facet\t2\thostname:17\tpath-is\t/srv/site\t{word}\n")
+            format!("area:facet\t2\thostname:17:11\tpath-is\t/srv/site\t{word}\n")
         );
     }
 }
@@ -330,7 +336,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     })]);
     assert_eq!(
         written,
-        "area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+        "area:facet\t2\thostname:17:11\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
     );
     // A refusal the same way: the words it is refused with, then the
     // vector.
@@ -340,7 +346,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     })]);
     assert_eq!(
         written,
-        "area:facet\t2\thostname:17\tcommand-refused\tAccess denied\tbusctl\tcall\n"
+        "area:facet\t2\thostname:17:11\tcommand-refused\tAccess denied\tbusctl\tcall\n"
     );
 }
 
@@ -578,9 +584,14 @@ fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
     )
     .expect("parses");
     let world = super::world(&config);
-    // Escaped as every field is: the backslash twice.
+    // Escaped as every field is: the backslash twice. Its place the
+    // project file's, where the machine takes the WLAN from: line 10, the
+    // column the reference starts at.
     assert!(
-        world.starts_with("radio\tshop\tCafe\\\\Guest\twifi\n"),
+        world.starts_with(
+            "radio\tshop\tCafe\\\\Guest\twifi\tatomos.project.yaml: \
+             networks.wifi.passphrase:10:19\n"
+        ),
         "{world}"
     );
     assert_eq!(
@@ -589,9 +600,26 @@ fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
             network: "shop".to_owned(),
             ssid: "Cafe\\Guest".to_owned(),
             entry: "wifi".to_owned(),
+            place: Origin::in_the_project(
+                "networks.wifi.passphrase",
+                Some(crate::error::Location {
+                    line: 10,
+                    column: 19
+                })
+            ),
         }])
     );
-    assert!(super::world_read("radio\tshop\tShop").is_err());
+    assert!(super::world_read("radio\tshop\tShop\twifi").is_err());
+    // A place that is no origin -- a line without its column -- is refused
+    // at its line, never handed on as a refusal's text.
+    assert_eq!(
+        super::world_read("radio\tshop\tShop\twifi\thostname:4\n").map(|read| read.radios),
+        Err(super::Error::Unplaced {
+            line: 1,
+            said: "hostname:4".to_owned(),
+            why: crate::expectations::Unsaid,
+        })
+    );
 }
 
 #[test]
