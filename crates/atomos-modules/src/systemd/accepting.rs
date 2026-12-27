@@ -503,18 +503,8 @@ mod tests {
             },
             ..at_a_path()
         };
-        let shared = |path: &str, per_account: u32, connections: u32| Accepting {
-            at: Address::Shared {
-                path: path.to_owned(),
-                per_account,
-            },
-            connections,
-            answers: Answers::InTheJournal,
-            together: None,
-        };
         for (refused, named) in [
             (port(80, 1, 0), "no connection at all"),
-            (shared("/run/a/b", 1, 0), "no connection at all"),
             (port(0, 1, 1), "port 0"),
             (port(80, 0, 4), "0 connections from one address, of 4"),
             (port(80, 5, 4), "5 connections from one address, of 4"),
@@ -555,6 +545,44 @@ mod tests {
             (path("/run/a", ""), "\"\" is not an account's name"),
             (path("/run/a", "Thing"), "\"Thing\" is not"),
             (path("/run/a", "a_b"), "\"a_b\" is not"),
+        ] {
+            let said = refused.unsayable().expect("refused");
+            assert!(said.contains(named), "{named}: {said}");
+        }
+        for sayable in [
+            port(80, 4, 4),
+            port(u16::MAX, 1, 1),
+            on(&["fifteen-letters", "a", "a_b-c", "lan-wg"]),
+            path("/run/a", "atomos-2"),
+            at_a_port(),
+            at_a_path(),
+        ] {
+            assert_eq!(sayable.unsayable(), None, "{sayable:?}");
+        }
+    }
+
+    /// Requirement: a socket every account may connect to says what it was
+    /// given or nothing at all (section 12). Technique: equivalence
+    /// partitioning, with boundary values at nought, at the limit per
+    /// account equal to the whole and one past it, and a path that climbs
+    /// out of `/run`. Oracle: systemd.socket(5) -- `MaxConnections=` and
+    /// `MaxConnectionsPerSource=` are positive, the second no more than the
+    /// first, counted per user for a local socket; `ListenStream=` takes a
+    /// path as it stands, and a unit file reads `%` and `\` as specifiers
+    /// and escapes.
+    #[test]
+    fn a_shared_socket_a_unit_cannot_say_as_it_was_given_is_named_and_one_it_can_is_not() {
+        let shared = |path: &str, per_account: u32, connections: u32| Accepting {
+            at: Address::Shared {
+                path: path.to_owned(),
+                per_account,
+            },
+            connections,
+            answers: Answers::InTheJournal,
+            together: None,
+        };
+        for (refused, named) in [
+            (shared("/run/a/b", 1, 0), "no connection at all"),
             (
                 shared("/run/a", 0, 4),
                 "0 connections from one account, of 4",
@@ -576,14 +604,8 @@ mod tests {
             assert!(said.contains(named), "{named}: {said}");
         }
         for sayable in [
-            port(80, 4, 4),
-            port(u16::MAX, 1, 1),
-            on(&["fifteen-letters", "a", "a_b-c", "lan-wg"]),
-            path("/run/a", "atomos-2"),
             shared("/run/a/b", 4, 4),
             shared("/run/a", 1, 1),
-            at_a_port(),
-            at_a_path(),
             at_a_shared_path(),
         ] {
             assert_eq!(sayable.unsayable(), None, "{sayable:?}");
@@ -670,6 +692,33 @@ mod tests {
         );
     }
 
+    /// Each of `sockets` in `rootfs` -- the socket, and where it is started:
+    /// a `.wants` link or its device's `Upholds=` drop-in -- held to accept
+    /// connections and to be started there; the places of both.
+    fn started(rootfs: &Rootfs, sockets: &[(&str, String)]) -> Vec<Place> {
+        const DIRECTORY: &str = "/etc/systemd/system";
+        let mut places = Vec::new();
+        for (socket, started) in sockets {
+            let text = body(rootfs, &format!("{DIRECTORY}/{socket}"));
+            assert!(text.contains("\nAccept=yes\n"), "{text}");
+            let started_at = format!("{DIRECTORY}/{started}");
+            if started.starts_with("sockets.target.wants/") {
+                assert_eq!(
+                    rootfs.entry(&started_at).map(|entry| entry.content.clone()),
+                    Some(Content::Symlink(format!("../{socket}")))
+                );
+            } else {
+                assert_eq!(
+                    body(rootfs, &started_at),
+                    format!("[Unit]\nUpholds={socket}\n")
+                );
+            }
+            places.push(Place::path(format!("{DIRECTORY}/{socket}")));
+            places.push(Place::path(started_at));
+        }
+        places
+    }
+
     /// Requirement: a service that accepts connections is a template, an
     /// instance per connection, beside its sockets -- at a path one
     /// `sockets.target` wants, at a port one on each interface named,
@@ -754,24 +803,7 @@ mod tests {
             };
             assert!(unit.contains(&format!("\nSlice={runs_in}\n")), "{unit}");
             places.extend(together.map(|_| Place::path(slice.clone())));
-            for (socket, started) in &sockets {
-                let text = body(&rootfs, &format!("{DIRECTORY}/{socket}"));
-                assert!(text.contains("\nAccept=yes\n"), "{text}");
-                let started_at = format!("{DIRECTORY}/{started}");
-                if started.starts_with("sockets.target.wants/") {
-                    assert_eq!(
-                        rootfs.entry(&started_at).map(|entry| entry.content.clone()),
-                        Some(Content::Symlink(format!("../{socket}")))
-                    );
-                } else {
-                    assert_eq!(
-                        body(&rootfs, &started_at),
-                        format!("[Unit]\nUpholds={socket}\n")
-                    );
-                }
-                places.push(Place::path(format!("{DIRECTORY}/{socket}")));
-                places.push(Place::path(started_at));
-            }
+            places.extend(started(&rootfs, &sockets));
             assert_eq!(
                 body(
                     &rootfs,
