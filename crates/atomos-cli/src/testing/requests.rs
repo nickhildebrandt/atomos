@@ -26,7 +26,7 @@ const CONTENT: usize = 9;
 /// The kind of a claim's line, after its id, level and origin -- or, where
 /// it is about work not built yet, of the claim inside it, after `unbuilt`
 /// and why (docs/boot/testd.md): where in `fields` it is.
-fn kind_at(fields: &[String]) -> usize {
+pub(super) fn kind_at(fields: &[String]) -> usize {
     let mut at = 3;
     while fields.get(at).is_some_and(|kind| kind == "unbuilt") {
         at += 2;
@@ -36,14 +36,17 @@ fn kind_at(fields: &[String]) -> usize {
 
 /// What the image `uki` carries, as a test of the configuration it was
 /// built from has it: its claims' requests filled in ([`filled`]) from
-/// `places`, the machine's file and its project's.
+/// `places`, the machine's file and its project's, and the record of what
+/// its copies were copied from, read beside the machine's
+/// ([`super::sources::recorded`], roadmap M3.227).
 ///
 /// # Errors
 ///
-/// As [`super::carried`] and [`filled`].
+/// As [`super::carried`], [`filled`] and [`super::sources::recorded`].
 pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried, anyhow::Error> {
     let mut carried = super::carried(uki)?;
     carried.claims = filled(&carried.claims, places)?;
+    carried.sources = super::sources::recorded(&carried.claims, places.0)?;
     Ok(carried)
 }
 
