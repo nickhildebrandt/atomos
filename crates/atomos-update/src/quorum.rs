@@ -566,9 +566,7 @@ mod tests {
         _: &Context,
         within: Duration,
     ) -> Result<crate::floor::Clock, crate::clock::Error> {
-        panic!(
-            "the time service asked of the clock, {within:?}, where no step of the quorum needs it"
-        )
+        panic!("the time service asked, {within:?}, where no step of the quorum needs the clock")
     }
 
     /// A machine in a test's directory, with the units' runtime
