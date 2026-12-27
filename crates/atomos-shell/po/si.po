@@ -300,6 +300,8 @@ msgid "Unmute"
 msgstr "නිහඬ නොකරන්න"
 
 msgid "Keep awake turned on in the quick settings"
+msgstr ""
+
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "Not allowed on this computer"
 msgstr ""
