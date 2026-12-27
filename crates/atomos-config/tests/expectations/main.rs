@@ -25,6 +25,7 @@ mod health;
 mod ingress;
 mod kiosk;
 mod layers;
+mod manuals;
 mod media;
 mod mounts;
 mod networks;

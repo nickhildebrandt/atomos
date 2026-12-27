@@ -200,3 +200,17 @@ generators and the switch goes: one mechanism, systemd's own documented one
 `hardening:ssh_declared_only` asks its effect, that no socket of `sshd`'s
 exists but the `ssh` block's. Generators are no units: the image's preset,
 which refuses a mask of its own, decides units alone.
+
+## Note of 2026-12-26: networkd is not in the image
+
+The owner decided on 2026-12-26 that what atomos does itself or runs
+nowhere may leave the image, each proven by a check (D-20261226-1707).
+networkd and its generator were shipped in Debian's package and started by
+no image (above); dpkg now leaves out their programs and units with the rest
+of networkd (`atomos_modules::apt`, roadmap M4.228). So the two units that
+would take `network.*` are not on the machine to import it: their drop-ins
+and their claims `hardening:credentials_refused/<unit>` go, and the claims
+`hardening:importer_not_shipped/<unit>` ask systemd that it knows neither
+(`LoadState=not-found`), broken by a unit of the name added where systemd
+reads units first. Every other import stays closed as above. The block is
+unusedfiles.

@@ -526,8 +526,9 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
    name. **Each package's `copyright` stays**, beside the licences of
    everything else. With dpkg go `/var/lib/dpkg`, `/etc/dpkg`, its two logs
    (links to nothing, which the package module makes), deb-systemd-helper's
-   record and `/usr/share/bug` and `/usr/share/lintian`, which only
-   reportbug and lintian read; with apt `/var/lib/apt`, `/etc/apt`,
+   record and `/usr/share/lintian`, which only lintian reads (reportbug's
+   `/usr/share/bug` dpkg never unpacks, [apt](../modules/apt.md#what-dpkg-leaves-out));
+   with apt `/var/lib/apt`, `/etc/apt`,
    `/var/cache/apt` and `/var/log/apt`; with debconf `/var/cache/debconf`;
    with ucf `/var/lib/ucf`.
 5. **What only a script or a trigger could set right is refused**, naming
