@@ -571,7 +571,7 @@ const OBSERVER_RECOVERY: atomos_program_manifest::Recovery = atomos_program_mani
 };
 
 /// The unit of `atomos-node observe-isolation` (research network-isolation
-/// §6.1, roadmap M5.74), written from its manifest ([`observer_manifest`]).
+/// §6.1, roadmap M5.74), written from its manifest (`observer_manifest`).
 #[must_use]
 pub fn observer() -> systemd::Service {
     systemd::Service::declared(observer_manifest()).wanted_by("multi-user.target")
