@@ -22,6 +22,9 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_greeter_model::conversation::{ALLOWED_FAILURES, Finish};
 use atomos_journal::Priority;
+use atomos_journal::message::login::{
+    LOGIN_AUTHENTICATED, LOGIN_GUESS_FAILED, LOGIN_PASSWORD_COMPROMISED, LOGIN_SESSION_STARTED,
+};
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
 use atomos_testkit::timeout::Timeout;
@@ -105,20 +108,22 @@ fn wrong_passwords_are_counted_and_said() {
     alice_asked(&rig);
     // Each wrong guess is said by the daemon to the process's journal, as
     // `pam_deny` ends the stack.
-    let failed = "atomos-login: the greeter asked to authenticate alice: failed (PAM_AUTH_ERR)";
+    let failed = "the greeter asked to authenticate alice: failed (PAM_AUTH_ERR)";
     for _ in 1..ALLOWED_FAILURES {
         rig.answer("wrong");
         // Judged, the line is emptied; asked again, the failure is said.
         until("asked again", || rig.warned() && rig.is_open());
-        let guess = journal::awaited(Sought::Field("MESSAGE", failed));
+        let guess = journal::awaited(Sought::Message(&LOGIN_GUESS_FAILED));
         assert_eq!(guess.priority(), Priority::Notice);
+        assert_eq!(guess.message(), failed);
     }
     rig.answer("wrong");
     until("the third failure is read", || {
         rig.warned() && !rig.is_open()
     });
-    let last = journal::awaited(Sought::Field("MESSAGE", failed));
+    let last = journal::awaited(Sought::Message(&LOGIN_GUESS_FAILED));
     assert_eq!(last.priority(), Priority::Notice);
+    assert_eq!(last.message(), failed);
     assert_eq!(
         rig.message(),
         "Sorry, that didn\u{2019}t work. Please try again."
@@ -167,25 +172,24 @@ fn a_compromised_password_is_said_before_the_session() {
     assert!(rig.warned());
     // The daemon says the authentication, and the password's warning, to
     // the process's journal.
-    let authenticated = journal::awaited(Sought::Field(
-        "MESSAGE",
-        "atomos-login: the greeter asked to authenticate alice: authenticated",
-    ));
+    let authenticated = journal::awaited(Sought::Message(&LOGIN_AUTHENTICATED));
     assert_eq!(authenticated.priority(), Priority::Notice);
-    let compromised = journal::awaited(Sought::Field(
-        "MESSAGE",
-        "atomos-login: the password of alice is on the list of compromised passwords: \
-         it is to be changed",
-    ));
+    assert_eq!(
+        authenticated.message(),
+        "the greeter asked to authenticate alice: authenticated"
+    );
+    let compromised = journal::awaited(Sought::Message(&LOGIN_PASSWORD_COMPROMISED));
     assert_eq!(compromised.priority(), Priority::Warning);
+    assert_eq!(
+        compromised.message(),
+        "the password of alice is on the list of compromised passwords: it is to be changed"
+    );
     assert_eq!(daemon.sessions(), Vec::<String>::new(), "read first");
     rig.until_finished(Finish::Started);
     assert_eq!(daemon.sessions(), ["alice"]);
-    let started = journal::awaited(Sought::Field(
-        "MESSAGE",
-        "atomos-login: the session of alice is started",
-    ));
+    let started = journal::awaited(Sought::Message(&LOGIN_SESSION_STARTED));
     assert_eq!(started.priority(), Priority::Notice);
+    assert_eq!(started.message(), "the session of alice is started");
 }
 
 fn going_back_spends_no_guess() {

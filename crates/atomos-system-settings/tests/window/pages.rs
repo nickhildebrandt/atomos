@@ -287,7 +287,7 @@ fn silent() {
     );
     let unfollowed = journal::awaited(Sought::Field(
         "MESSAGE",
-        "a setting's service could not be followed: the service could not be asked: \
+        "the service of the page power could not be followed: the service could not be asked: \
          the service did not answer within 200ms",
     ));
     assert_eq!(unfollowed.priority(), Priority::Notice);
@@ -409,7 +409,7 @@ fn denied() {
     }));
     let unfollowed = journal::awaited(Sought::Field(
         "MESSAGE",
-        "a setting's service could not be followed: the service could not be asked: \
+        "the service of the page network could not be followed: the service could not be asked: \
          the service answered org.varlink.service.PermissionDenied",
     ));
     assert_eq!(unfollowed.priority(), Priority::Notice);
@@ -833,7 +833,7 @@ fn unreachable() {
             .any(|text| text == "The service that owns this setting does not answer.")
     );
     let unfollowed = journal::awaited(Sought::Failure(
-        "a setting's service could not be followed: the service could not be asked: \
+        "the service of the page power could not be followed: the service could not be asked: \
          the service's socket failed",
     ));
     assert_eq!(unfollowed.priority(), Priority::Notice);

@@ -24,6 +24,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 
 use super::{
     alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
@@ -730,7 +731,7 @@ fn manual() {
     window.present();
     application.activate_action("help", None);
     toasted(&window, "manual");
-    let failure = journal::awaited(Sought::Failure("help"));
+    let failure = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
     assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }

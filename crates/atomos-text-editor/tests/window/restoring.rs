@@ -30,6 +30,9 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::{
+    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN, TEXT_EDITOR_SESSION_NOT_READ,
+};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
@@ -356,7 +359,9 @@ fn unwritten_at_quit() {
     let error = Priority::Error.level().to_string();
     let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
     assert!(
-        unwritten.message().starts_with("writing the session: "),
+        unwritten
+            .message()
+            .starts_with("the session could not be written as the program quit: "),
         "{}",
         unwritten.message()
     );
@@ -1759,7 +1764,7 @@ fn full_draft_list() {
     document.insert_at_cursor("unlisted");
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
-    let unlisted = journal::awaited(Sought::Failure("listing a draft"));
+    let unlisted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
     assert_eq!(unlisted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
@@ -1776,6 +1781,8 @@ fn full_draft_list() {
     assert_eq!(windows.list().len(), 1, "the page closed unlisted");
     assert!(written.exists());
     session_ended(&windows);
+    // The first session said its unlisted draft each time it stashed it.
+    journal::passed_over();
     let refused = scratch.path().join("refused");
     let drafts = refused.join(model::DRAFTS_DIRECTORY);
     for _ in 0..=model::MOST_DRAFTS {
@@ -1786,12 +1793,17 @@ fn full_draft_list() {
     windows.activate();
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
-    let unread = journal::awaited(Sought::Failure("reading the session"));
+    let unread = journal::awaited(Sought::Message(&TEXT_EDITOR_SESSION_NOT_READ));
     assert_eq!(unread.priority(), Priority::Warning);
-    let unoffered = journal::awaited(Sought::Failure(
-        "offering the drafts of a refused session, 1 not listed",
-    ));
+    let unoffered = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
     assert_eq!(unoffered.priority(), Priority::Warning);
+    assert!(
+        unoffered
+            .message()
+            .starts_with("1 drafts of a refused session are not offered: "),
+        "{}",
+        unoffered.message()
+    );
     assert_eq!(
         std::fs::read_dir(&drafts)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2553,7 +2565,7 @@ fn unsaved_at_quit() {
     until("the banner", || {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
-    let undrafted = journal::awaited(Sought::Failure("writing a draft"));
+    let undrafted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_WRITTEN));
     assert_eq!(undrafted.priority(), Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
