@@ -625,8 +625,8 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again,
-        said, said_again, spent, timed, within,
+        Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again, said,
+        said_again, spent, timed, within,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::history::Row;
