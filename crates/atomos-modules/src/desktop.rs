@@ -2066,6 +2066,7 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_SESSION_DESKTOP", "atomos"),
+        ("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072"),
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
