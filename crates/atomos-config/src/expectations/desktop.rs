@@ -55,6 +55,14 @@
 //! The apps a machine claims are the ones it carries, so that the desktop
 //! alone claims the Settings alone and an application chosen claims it.
 //!
+//! **The session's compositor is watched** (archreview-r73 R73-22): its
+//! unit has systemd's watchdog of
+//! [`COMPOSITOR_WATCHDOG`](crate::schema::desktop::COMPOSITOR_WATCHDOG), as the kiosk's
+//! compositor has, so that a compositor whose loop stands still -- stopped
+//! by a signal, or caught in a turn -- is ended by systemd rather than
+//! leaving the person's screen frozen for good, and the unit's own restart
+//! policy acts on it.
+//!
 //! A machine without a desktop session is claimed to have neither by having
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
@@ -216,6 +224,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .filter_map(move |(app, origin)| app_runs(&person.value, app, origin.clone()))
     }));
     out.push(session_runs(origin()));
+    out.push(watched(origin()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -353,4 +362,10 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
             needle: "LoadState=not-found".to_owned(),
         },
     }
+}
+
+/// That the session's compositor is watched
+/// ([`super::compositor_watched`]).
+fn watched(origin: Origin) -> Expectation {
+    super::compositor_watched(&format!("{SESSION}.service"), "desktop:watched", origin)
 }

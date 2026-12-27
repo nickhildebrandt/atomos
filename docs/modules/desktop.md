@@ -788,6 +788,20 @@ descriptor arrives closed: at a limit of 256 descriptors, an innocent
 client's surfaces are never made. Counting them against the same bound is
 planned (roadmap M22.5).
 
+**A hung compositor is found.** The session's unit has systemd's watchdog
+(`WatchdogSec=10s`, `atomos_config::schema::desktop::COMPOSITOR_WATCHDOG`,
+the kiosk's compositor's too: one program, one loop). The compositor's loop
+tells systemd it is alive (`WATCHDOG=1`) every half of that time, from the
+loop itself, so that a loop that stands still -- the process stopped by a
+signal, or caught in a turn -- falls silent: systemd says `Watchdog timeout`
+in the journal, ends the compositor (`SIGABRT`), and the unit's `Restart=`
+acts as on any other end, the lock kept as below. The watchdog watches
+the session while it serves, from `READY=1` until the compositor says it
+stops (`STOPPING=1`); its start and its end are bounded by their own
+timeouts. The desktop's QEMU test stops the compositor (`SIGSTOP`) and
+reads systemd's timeout, the end it gives the compositor, and the restart
+scheduled.
+
 **A crash is never a way past the lock.** The session's unit is started
 again whenever its compositor ends, so the compositor keeps whether its
 session is locked in the unit's file descriptor store
@@ -979,6 +993,7 @@ journal keep every line the kernel and systemd say.
 | `desktop:power/answers` | L3 | `varlinkctl call /run/atomos-power/de.ts13.atomos.Power de.ts13.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on (decision 0202, roadmap M12.50), wherever the Desktop root takes a program that needs it: the Settings' and the settings daemon's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 | `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
+| `desktop:watched` | L3 | `systemctl show --property=WatchdogUSec atomos-desktop.service` says `WatchdogUSec=10s` | The session's compositor is watched as the kiosk's is: its loop tells systemd it is alive every five seconds, and one silent for ten -- stopped by a signal, or caught in a turn -- is ended by systemd, whose `Restart=` of the unit decides what follows. The breaker lays a drop-in with `WatchdogSec=0`, reloads and restarts the unit -- systemd fixes a run's watchdog time as it starts --, and its mend restarts it again without the drop-in |
 
 | `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=17 atomos-scand.service` | The scan service's unit is held under its ceiling, within SC-18's 2.0, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |
 | `hardening:listening/atomos-scand.socket` | L3 | `systemctl show --property=ActiveState` of the socket says `ActiveState=active` -- listening, or running while the service it started serves | The service an app connects to is there to be started: what is claimed of a service its socket starts, in place of its running. The breaker stops the socket |

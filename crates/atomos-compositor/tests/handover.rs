@@ -18,7 +18,7 @@ use std::time::Instant;
 use atomos_compositor::desktop::handover::{PASSAGE_US, Pace, REVEAL_DEADLINE_US};
 use atomos_compositor::desktop::{BAR_AWAITED_US, Desktop};
 use atomos_compositor::firmware_logo::{Image, Logo};
-use atomos_compositor::headless::Headless;
+use atomos_compositor::headless::{Headless, NAME as HEADLESS};
 use atomos_compositor::paint::View;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
@@ -458,7 +458,12 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
         world.pump();
         world.session.give_up_screen();
         let said = world.session.take_said();
-        if said.iter().any(|(_, line)| line.contains("handover frame")) {
+        // Asked of the device once the handover frame alone is shown: until
+        // then, each give-up says why it was not asked.
+        if said
+            .iter()
+            .any(|(_, line)| line.starts_with("cannot leave ") || line.starts_with(LEFT))
+        {
             break said;
         }
         assert!(
@@ -467,16 +472,50 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
         );
         world.rest();
     };
-    assert!(
-        said.iter().any(|(priority, line)| *priority == Priority::Warning
-            && line == "cannot leave the handover frame on the screen: the screen is another session's now"),
+    assert_eq!(
+        given_up(&said),
+        [(
+            Priority::Warning,
+            "cannot leave the handover frame on the screen: the screen is another session's now"
+                .to_owned()
+        )],
         "{said:?}"
     );
-    assert!(
-        !said
-            .iter()
-            .any(|(_, line)| line == "the handover frame is left on the screen for its next holder"),
-        "{said:?}"
+}
+
+/// Verifies: M22.634. Technique: partition, the one reason of three the
+/// other tests here leave unreached. Oracle: specification, decision 0294
+/// (only the frame shown with no flip pending may be left) and
+/// D-20261223-0423-2 (detect and warn). The give-up says why it left
+/// nothing where a head takes no frame now -- a flip pending, or the screen
+/// away or off -- though the handover frame alone is shown: an ordinary
+/// case, said at info.
+#[test]
+fn a_head_that_takes_no_frame_keeps_the_handover_frame_from_staying_and_says_so() {
+    let (mut world, frames, busy) = taken_on(Some(logo()), None);
+    turn_until(
+        &mut world,
+        |_| !frames.borrow().is_empty(),
+        "the first frame",
+    );
+    // Covered from its first frame: once that frame is shown, the handover
+    // frame alone is on the screen, and it is left there.
+    turn_until(
+        &mut world,
+        |session| {
+            session.give_up_screen();
+            given_up(&session.take_said()) == [(Priority::Info, LEFT.to_owned())]
+        },
+        "the handover frame alone shown",
+    );
+    // The screen takes no frame now: nothing is asked of it, and why is said.
+    busy.set(true);
+    world.session.give_up_screen();
+    assert_eq!(
+        given_up(&world.session.take_said()),
+        [kept(&format!(
+            "{HEADLESS} takes no frame now: a flip is pending, or the screen is away or off"
+        ))]
     );
 }
 
@@ -637,9 +676,11 @@ fn a_screen_never_handed_over_is_given_up_at_once() {
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(world.now_us()));
     assert!(world.session.desktop().is_concealed(), "nothing to conceal");
-    // Its content is on the screen: nothing is left there.
+    // Never handed over, it holds no handover frame to leave: its give-up
+    // is the screen's end alone, with no word of a frame.
     world.session.give_up_screen();
-    assert_eq!(left_on_the_screen(&mut world), 0);
+    let said = given_up(&world.session.take_said());
+    assert!(said.is_empty(), "{said:?}");
 }
 
 #[test]
@@ -675,9 +716,13 @@ fn a_session_back_in_front_shows_its_content_at_once_and_away_it_stops_at_once()
     in_front(&mut world, &stand_in, false);
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(world.now_us()));
-    // The screen is another holder's: nothing of this one is left on it.
+    // The screen is another holder's: nothing of this one is left on it,
+    // and that is said.
     world.session.give_up_screen();
-    assert_eq!(left_on_the_screen(&mut world), 0);
+    assert_eq!(
+        given_up(&world.session.take_said()),
+        [kept("the session is not in front of its seat")]
+    );
 }
 
 #[test]
@@ -924,9 +969,15 @@ fn a_screen_that_cannot_show_the_concealing_is_given_up_at_the_stop_bound() {
     assert!(said_unconcealed(&mut world), "the bound's end said");
     assert_eq!(frames.borrow().len(), drawn, "nothing drawn meanwhile");
     assert!(!world.session.desktop().is_concealed());
-    // The content is on the screen still: nothing is left there.
+    // The content is on the screen still: nothing is left there, and that
+    // is said.
     world.session.give_up_screen();
-    assert_eq!(left_on_the_screen(&mut world), 0);
+    assert_eq!(
+        given_up(&world.session.take_said()),
+        [kept(&format!(
+            "the frame last shown on {HEADLESS} is not the handover frame alone"
+        ))]
+    );
 }
 
 /// Whether the session said, as a warning, that the stop's bound gave the
@@ -945,6 +996,9 @@ fn said_unconcealed<S: Screen>(world: &mut World<S>) -> bool {
         .any(|(priority, line)| *priority == Priority::Warning && *line == wanted)
 }
 
+/// What the session says once it left the handover frame on the screen.
+const LEFT: &str = "the handover frame is left on the screen for its next holder";
+
 /// How often the session said it left the handover frame on the screen
 /// since the last lines were taken.
 fn left_on_the_screen<S: Screen>(world: &mut World<S>) -> usize {
@@ -952,8 +1006,30 @@ fn left_on_the_screen<S: Screen>(world: &mut World<S>) -> usize {
         .session
         .take_said()
         .iter()
-        .filter(|(_, line)| line == "the handover frame is left on the screen for its next holder")
+        .filter(|(_, line)| line == LEFT)
         .count()
+}
+
+/// What of `said` is the give-up's word on the handover frame: that it was
+/// left, that the device refused it, or why it was not asked.
+fn given_up(said: &[(Priority, String)]) -> Vec<(Priority, String)> {
+    said.iter()
+        .filter(|(_, line)| {
+            line == LEFT
+                || line.starts_with("cannot leave the handover frame on the screen")
+                || line.starts_with("the handover frame is not left on the screen")
+        })
+        .cloned()
+        .collect()
+}
+
+/// The give-up's word that the handover frame was not asked to stay on the
+/// screen, `why`: an ordinary end, said at info.
+fn kept(why: &str) -> (Priority, String) {
+    (
+        Priority::Info,
+        format!("the handover frame is not left on the screen: {why}"),
+    )
 }
 
 /// A Windows bitmap of 2x2 pixels, 24 bits each, rows from the bottom:
