@@ -130,7 +130,7 @@ pub const BUILT_IN_DENSITY: f64 = 135.0;
 pub const DESK_DENSITY: f64 = 110.0;
 
 /// The smallest logical area a scale may leave, Mutter's
-/// `MINIMUM_LOGICAL_AREA`: a desktop's shell and windows need at least
+/// `MINIMUM_LOGICAL_AREA`: a desktop shell and windows need at least
 /// this much room.
 pub const MINIMUM_LOGICAL_AREA: u32 = 800 * 480;
 

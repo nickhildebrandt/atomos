@@ -15,7 +15,7 @@
 //! `progress-visible`. It says no `count`: a dock draws a count as a badge
 //! of unread things, which running work is not.
 //!
-//! What the dock believes is the dock's to check: the atomos shell accepts
+//! What the dock believes is the dock's to check: the desktop shell accepts
 //! an app's entry only from the app the bus broker identifies as its
 //! sender, by the unit the kernel says the sender runs in (Q-629), so that
 //! no other process can draw progress under another app's icon. The kit's

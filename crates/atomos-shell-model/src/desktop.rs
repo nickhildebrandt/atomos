@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The client's side of `atomos_shell_v1`, the private protocol between the
+//! The client's side of `atomos_desktop_shell_v1`, the private protocol between the
 //! compositor and the shell's components
-//! (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`): the
+//! (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`): the
 //! events of a group held as pending, and applied together at `done`, as
 //! the protocol asks. What a component draws is derived from the applied [`Desktop`]
 //! alone: the running applications, the focused one, the windows of a

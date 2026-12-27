@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib"
+description = "The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the desktop shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,

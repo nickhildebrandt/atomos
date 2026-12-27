@@ -3,9 +3,9 @@ type: explanation
 area: desktop
 ---
 
-# The shell
+# The desktop shell
 
-The shell is what surrounds the apps: the bar along the top of the
+The desktop shell is what surrounds the apps: the bar along the top of the
 screen, the activities overview, the dock and the window switcher. It is
 GNOME Shell's layout, rewritten in Rust on GTK 4, with one part left out:
 the grid of all apps. The dock holds every app instead.
@@ -122,11 +122,11 @@ shown leaves it, and the choice moves to the next.
 
 ## What the apps add
 
-Apps can add to the shell, each in one place made for it:
+Apps can add to the desktop shell, each in one place made for it:
 
 - **Live items** in the top bar, right of the clock: a timer of the Clocks
   that runs, a stopwatch, an alarm that rings, and the next alarm with the
-  time it rings at. Each shows its icon and its time, which the shell
+  time it rings at. Each shows its icon and its time, which the desktop shell
   counts itself; a click opens its buttons -- pause,
   resume, reset, stop, snooze -- which the app carries out, so that a timer
   paused in the top bar is paused in the Clocks too.
@@ -161,18 +161,18 @@ each one made, renamed or removed as it happens:
   home is looked through again. Removing the file costs nothing but that
   first look.
 
-Only the apps installed with the system can add to the shell: an app
+Only the apps installed with the system can add to the desktop shell: an app
 installed in your home cannot place anything in the top bar or among the
-results. The shell asks no app that is not running for its live items --
+results. The desktop shell asks no app that is not running for its live items --
 an app with something running stays running -- and nothing is asked over
 and over: an app says when its items change.
 
 ```text
-  the Clocks, Weather, Files ...           the shell
+  the Clocks, Weather, Files ...           the desktop shell
   (each declares what it adds        --->  top bar: live items
    in its desktop entry)              <--- date menu: asks as it opens
                                       <--- overview: asks as you type
-  a button pressed in the shell       ---> the app carries it out
+  a button the desktop shell shows    ---> the app carries it out
 ```
 
 ## Notifications
@@ -184,7 +184,7 @@ GTK's own, which `GNotification` uses. The daemon keeps the list, the
 count of unread notifications and the **Do Not Disturb** switch, and
 writes them to disk within a second of a change -- at most once a second,
 so that an app sending without pause cannot wear the disk -- and before it
-stops. A restart of the shell or a log-out loses none of them; a crash of
+stops. A restart of the desktop shell or a log-out loses none of them; a crash of
 the daemon itself loses at most the last second.
 
 What the daemon keeps is bounded, so that a misbehaving app cannot fill
@@ -192,13 +192,13 @@ the screen or the disk: a title of 512 bytes, a body of 4096, three
 buttons, 32 notifications for each app and 256 in all, the oldest going
 first. A notification's text may be bold, italic or underlined, as the
 specification allows; any other markup an app sends is removed before the
-shell sees it. An app can replace or withdraw only its own notifications,
-and only the shell may read the list or act on it. Notifications kept from
+desktop shell sees it. An app can replace or withdraw only its own notifications,
+and only the desktop shell may read the list or act on it. Notifications kept from
 an earlier session belong to no app any more: you dismiss them.
 
 ## How the parts fit together
 
-Each part of the shell is a process of its own, so that one that fails
+Each part of the desktop shell is a process of its own, so that one that fails
 does not take the others, or your apps, with it:
 
 ```text
@@ -225,7 +225,7 @@ grants each its part by the service the process runs in -- something only
 the system can set up, not you or an app -- so no app can open that
 private connection, and the windows' pictures never leave the compositor:
 the overview's scaled-down windows are drawn by the compositor itself,
-with the shell's titles and dock drawn over them.
+with the desktop shell's titles and dock drawn over them.
 
 A part that ends by itself -- a crash, or its connection to the compositor
 lost -- is started again after a tenth of a second, then after longer
@@ -252,20 +252,20 @@ driver crash while it is asked, your session does not start, and the
 screen shows the text consoles, never a picture that does not answer. The
 journal of `atomos-drawing.service` says what it found, and why.
 
-The shell draws with the fonts the image brings and reads nothing of
+The desktop shell draws with the fonts the image brings and reads nothing of
 your home but your settings: no font cache of yours. Fonts you install in
-your home are not used by the shell; your apps use them. The image
+your home are not used by the desktop shell; your apps use them. The image
 carries the caches of its fonts, icons, types and libraries, built for it
-as it ships, so neither a part of the shell nor an app reads them all
+as it ships, so neither a part of the desktop shell nor an app reads them all
 again as it starts.
 
-The shell starts no app itself. A click in the dock or Enter in the
+The desktop shell starts no app itself. A click in the dock or Enter in the
 search asks the app, on the session bus, to come up -- D-Bus activation,
 as the Desktop Entry Specification describes it -- and where the app does
 not run yet, the bus starts it as a service of its own, confined like
-every app. Files opens a file in its app the same way. So the shell
+every app. Files opens a file in its app the same way. So the desktop shell
 passes nothing of its own to an app, and an app that crashes takes
-nothing of the shell with it. An app that cannot be reached this way --
+nothing of the desktop shell with it. An app that cannot be reached this way --
 its desktop entry does not say `DBusActivatable=true` -- is shown neither
 in the dock nor in the search.
 
@@ -278,7 +278,7 @@ in the dock nor in the search.
 
 ## What is still to come
 
-This is the shell's first part. Still to come:
+This is the desktop shell's first part. Still to come:
 
 - the notifications' banners and their list in the date menu;
 - Super+M for the date menu;

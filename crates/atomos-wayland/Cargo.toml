@@ -58,7 +58,7 @@ wayland-server = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The client sides of xdg-shell, atomos_shell_v1, text-input-v3, the input
+# The client sides of xdg-shell, atomos_desktop_shell_v1, text-input-v3, the input
 # method, the virtual keyboard and the protocols the compositor serves
 # beyond them, for the tests' clients.
 atomos-wayland-protocols = { features = ["client"], workspace = true }

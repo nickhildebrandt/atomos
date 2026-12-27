@@ -36,8 +36,8 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::linux_dmabuf::interfaces::INTERFACES,
     ),
     (
-        "atomos_shell",
-        &protocols::atomos_shell::interfaces::INTERFACES,
+        "desktop_shell",
+        &protocols::desktop_shell::interfaces::INTERFACES,
     ),
     ("text_input", &protocols::text_input::interfaces::INTERFACES),
     (

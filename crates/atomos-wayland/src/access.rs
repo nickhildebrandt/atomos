@@ -67,7 +67,7 @@ pub enum Privilege {
     /// `zwp_virtual_keyboard_manager_v1`: typing keys as the seat's
     /// keyboard.
     VirtualKeyboard,
-    /// `atomos_shell_v1`: being told every window's application, title and
+    /// `atomos_desktop_shell_v1`: being told every window's application, title and
     /// workspace, the focus, the overview and the switcher, and asking for
     /// windows to be raised, closed and moved (`crate::shell`).
     Shell,

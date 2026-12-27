@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Compiles the shell's schema (data/de.ts13.atomos.Shell.gschema.xml)
+# Compiles the shell's schema (data/de.ts13.atomos.DesktopShell.gschema.xml)
 # into gschemas.compiled beside this script, the file GLib reads from
 # GSETTINGS_SCHEMA_DIR in the window tests (§5d rule 32). The oracle test
 # compiles it again and holds the committed file to the result.

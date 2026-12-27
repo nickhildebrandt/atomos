@@ -13,7 +13,7 @@
 //!   is neither.
 //! - **Do Not Disturb** is the notification daemon's
 //!   (`de.ts13.atomos.Notifications1`), which answers the owner of
-//!   `de.ts13.atomos.Shell` alone: the top bar owns the name -- the
+//!   `de.ts13.atomos.DesktopShell` alone: the top bar owns the name -- the
 //!   component that shows the notifications' list once it is ported -- and
 //!   asks the daemon's `State` as it gets it and as the daemon comes, then
 //!   follows its `StateChanged`; the toggle asks `SetDoNotDisturb`.
@@ -73,7 +73,7 @@ pub const NOTIFICATIONS_PATH: &str = "/de/ts13/atomos/Notifications1";
 
 /// The name the shell owns, whose owner alone the notification daemon
 /// answers.
-pub const SHELL: &str = "de.ts13.atomos.Shell";
+pub const SHELL: &str = "de.ts13.atomos.DesktopShell";
 
 /// logind's name, its manager's object and interface.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -137,7 +137,7 @@ pub fn own_shell_name(bus: &gio::DBusConnection) {
             Ok(Some((1 | 4,))) => {}
             Ok(reply) => journal::say(
                 Priority::Warning,
-                &format!("{SHELL} is another's, the shell waits for it ({reply:?})"),
+                &format!("{SHELL} is another's, the desktop shell waits for it ({reply:?})"),
             ),
             Err(error) => journal::failed(
                 Priority::Warning,

@@ -58,7 +58,7 @@ pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Notifications1");
 
 /// The name the shell's UI owns on the bus: its owner alone is answered on
 /// [`INTERFACE`] and hears its signals.
-pub const SHELL: &str = atomos_namespace::reverse_domain!("Shell");
+pub const SHELL: &str = atomos_namespace::reverse_domain!("DesktopShell");
 
 /// The shell's interface's object.
 pub const PATH: &str = "/de/ts13/atomos/Notifications1";

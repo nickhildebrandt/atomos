@@ -14,7 +14,7 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
 use atomos_wayland::access::{self, Access, ClientAccess, Privilege, SandboxIdentity};
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::role::ShellRole;
@@ -38,7 +38,7 @@ const SERVED: [(Privilege, &str); 5] = [
         Privilege::VirtualKeyboard,
         "zwp_virtual_keyboard_manager_v1",
     ),
-    (Privilege::Shell, "atomos_shell_v1"),
+    (Privilege::Shell, "atomos_desktop_shell_v1"),
 ];
 
 /// Every access a client can have; `None` is a client inserted without a
@@ -149,10 +149,13 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
                         .registry
                         .bind::<WpSecurityContextManagerV1, (), Heard>(*name, 1, &queue, ());
                 }
-                "atomos_shell_v1" => {
-                    let _ = world
-                        .registry
-                        .bind::<AtomosShellV1, (), Heard>(*name, 1, &queue, ());
+                "atomos_desktop_shell_v1" => {
+                    let _ = world.registry.bind::<AtomosDesktopShellV1, (), Heard>(
+                        *name,
+                        1,
+                        &queue,
+                        (),
+                    );
                 }
                 "zwp_input_method_manager_v2" => {
                     let _ = world.registry.bind::<ZwpInputMethodManagerV2, (), Heard>(
@@ -186,7 +189,7 @@ const fn global_of(privilege: Privilege) -> &'static str {
         Privilege::SecurityContext => "wp_security_context_manager_v1",
         Privilege::InputMethod => "zwp_input_method_manager_v2",
         Privilege::VirtualKeyboard => "zwp_virtual_keyboard_manager_v1",
-        Privilege::Shell => "atomos_shell_v1",
+        Privilege::Shell => "atomos_desktop_shell_v1",
     }
 }
 

@@ -13,7 +13,7 @@ GNOME's do: the same windows, the same controls, the same keys. What
 changed is underneath: each app is written in a memory-safe language, and
 bugs and weaknesses of the original are fixed.
 
-[The shell](shell.md) explains the bar, the activities overview, the dock,
+[The desktop shell](shell.md) explains the bar, the activities overview, the dock,
 the window switcher and notifications. This part has a page for each app:
 
 | App | What it does |
@@ -41,7 +41,7 @@ There is no dock or app overview yet either. Every app starts with the
 session, each in a window of its own, and an app you close opens again
 two seconds later, so that every app is always within reach. Alt+Tab
 switches between the apps, the Super key shows every window side by side,
-and Escape or Super again leaves that view; [the shell](shell.md)
+and Escape or Super again leaves that view; [the desktop shell](shell.md)
 describes both.
 
 ## Camera, microphone, location and the screen

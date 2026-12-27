@@ -5,7 +5,7 @@ unread count and Do Not Disturb, in a process without GTK, on disk within a
 second of a change. Ported from gnome-shell main (commit 9f080c59),
 `js/ui/notificationDaemon.js` (717 lines), and so licensed
 GPL-3.0-or-later (CONTRIBUTING §11, the crate's `ATTRIBUTION.md`). The
-banners and the list that show what it holds are the shell's
+banners and the list that show what it holds are the desktop shell's
 (`atomos-shell`), and are not part of this crate.
 
 ## Map
@@ -17,9 +17,9 @@ banners and the list that show what it holds are the shell's
 | `GtkNotificationDaemonAppSource.activateAction` / `open` | `service.rs`, `announced`: `org.freedesktop.Application.ActivateAction` and `Activate`, sent without a reply asked |
 | `MessageTray.Source`'s list, its count, `NotificationClosedReason` | `store.rs` |
 | the body's markup, which St parses as Pango markup | `markup.rs`: reduced to `b`, `i`, `u`, the specification's set, before it is kept |
-| GNOME keeps nothing across a restart of the shell; `org.gnome.desktop.notifications` holds the switches | `record.rs`: the store on disk, written whole and renamed |
-| -- | `de.ts13.atomos.Notifications1`, the shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.Shell` alone |
-| upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, `shell_rule` and `follow_shell`: the shell's connection is the owner of `de.ts13.atomos.Shell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
+| GNOME keeps nothing across a restart of gnome-shell; `org.gnome.desktop.notifications` holds the switches | `record.rs`: the store on disk, written whole and renamed |
+| -- | `de.ts13.atomos.Notifications1`, the desktop shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.DesktopShell` alone |
+| upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, `shell_rule` and `follow_shell`: the desktop shell's connection is the owner of `de.ts13.atomos.DesktopShell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
 | -- | `pacing.rs`: when the record is written, at most once a second |
 
 ## The interfaces, exactly
@@ -55,7 +55,7 @@ banners and the list that show what it holds are the shell's
   signals, while the app itself, under a new name, could not. So no app
   replaces or closes a restored notification, and no
   `NotificationClosed` or `ActionInvoked` goes for it; the person
-  dismisses it through the shell, and a GLib notification's action still
+  dismisses it through the desktop shell, and a GLib notification's action still
   activates its application by the application's own name.
 - **`org.gtk.Notifications`**, as GLib's `GNotification` sends it: `title`,
   `body`, `icon` (a serialized `GIcon`: `themed` takes its first name,
@@ -73,31 +73,31 @@ banners and the list that show what it holds are the shell's
   so that no sender can make the next start refuse the record, Do Not
   Disturb with it.
 
-## The shell's interface, and who may use it
+## The desktop shell's interface, and who may use it
 
 `de.ts13.atomos.Notifications1` gives whoever calls it every app's bodies --
 one-time codes among them -- and the power to invoke another app's action,
 dismiss its notifications and turn Do Not Disturb. So it answers one
 connection alone: the one that owns the well-known name
-`de.ts13.atomos.Shell` on the session bus now. The daemon asks the bus who
+`de.ts13.atomos.DesktopShell` on the session bus now. The daemon asks the bus who
 owns it (`GetNameOwner`) as it starts, after adding a match rule for the
-bus's `NameOwnerChanged` with `arg0='de.ts13.atomos.Shell'`, and follows
+bus's `NameOwnerChanged` with `arg0='de.ts13.atomos.DesktopShell'`, and follows
 each change; a signal of that name from any sender but the bus is not the
 bus's word, and changes nothing. A call of the interface -- any of its
 methods, `List` and `State` as much as `Invoke` -- from another connection,
 or while nobody owns the name, is refused with
 `org.freedesktop.DBus.Error.AccessDenied`, "... is answered to the owner of
-de.ts13.atomos.Shell alone", and neither changes nor discloses anything.
+de.ts13.atomos.DesktopShell alone", and neither changes nor discloses anything.
 Its signals, `Added` with a notification's whole content among them, are
 sent with that owner as their destination, so the bus delivers them to it
 alone and a peer's match rule does not see them; while nobody owns the
 name, none is sent.
 
-The shell will own `de.ts13.atomos.Shell` when its notification list
+The desktop shell will own `de.ts13.atomos.DesktopShell` when its notification list
 lands. Until then nobody does, and the interface answers nobody. On
 today's session bus, where every process is the same user's, any of them
-could take the name before the shell does: the check holds against a
-process that comes after the shell, not against one that races it. That
+could take the name before the desktop shell does: the check holds against a
+process that comes after the desktop shell, not against one that races it. That
 hole closes for confined apps when atomos's bus broker refuses them the
 names under `de.ts13.atomos` (Q-629 b), as roadmap M22.12 records; a
 process of the person's own that is not confined is the person's, as it is
@@ -164,7 +164,7 @@ byte now writes five at the most.
 - `pacing.rs`: 5 tests and a property test (writes a second apart, no
   change waiting longer; a failed write tried again; a turn bounded).
 - `tests/service.rs`: 15 tests, each interface's methods and signals,
-  every refusal, the shell's interface refused to every other connection,
+  every refusal, the desktop shell's interface refused to every other connection,
   its signals to its owner alone, its owner followed by the bus's word
   alone, a GLib notification replaced and removed by its own sender alone
   and by its names past their bound, and a restored notification
@@ -173,7 +173,7 @@ byte now writes five at the most.
   (Debian's `dbus-daemon` until 2026-12-22): serving,
   keeping across a restart, a burst written whole without a stop,
   `SIGTERM` right after a burst losing nothing, a flood of calls stopped a
-  turn or two in with what it handled written, the shell's name owner
+  turn or two in with what it handled written, the desktop shell's name owner
   alone answered and signalled -- a bystander's match rule sees nothing --
   and its change of hands followed, a record it cannot read, one it cannot
   write said once and written when the disk is back, and tried once more
@@ -186,11 +186,11 @@ byte now writes five at the most.
 
 - **F** A notification replaces or closes only its own sender's, through
   either interface.
-- **F** The shell's interface answers and signals the shell's connection
+- **F** The desktop shell's interface answers and signals the desktop shell's connection
   alone (upstream has no such interface: its tray is in its own process).
-- **F** The list, the count and Do Not Disturb survive a restart of the
+- **F** The list, the count and Do Not Disturb survive a restart of the desktop
   shell and of the session (upstream: only the switches do).
-- **F** Markup is reduced before it is kept, so the shell never parses an
+- **F** Markup is reduced before it is kept, so the desktop shell never parses an
   app's markup beyond three tags.
 - **D** `image-data` and `sound-file` are not served: the image would be
   decoded in the sandbox (R18.2), which does not exist yet, and the sound
@@ -202,8 +202,8 @@ byte now writes five at the most.
 
 - The broker (Q-629 b): a sender's bus name is taken as the app's identity
   until the broker verifies it, and refuses confined apps the names under
-  `de.ts13.atomos`, `de.ts13.atomos.Shell` among them.
+  `de.ts13.atomos`, `de.ts13.atomos.DesktopShell` among them.
 - A machine with a desktop session: D-Bus activation of the daemon
   (`org.freedesktop.Notifications.service`) and its place in the bundle.
-- The shell's banner and list (R21.2's second point), Settings' per-app
+- The desktop shell's banner and list (R21.2's second point), Settings' per-app
   switches and the lock screen's count.

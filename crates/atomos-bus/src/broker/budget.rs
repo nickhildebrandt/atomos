@@ -138,7 +138,7 @@ impl Limits {
     }
 
     /// The budgets of a session bus, one user's own: more match rules than
-    /// a system bus's, for a desktop's shell and its programs, which the
+    /// a system bus's, for a desktop shell and its programs, which the
     /// launcher chooses for a session bus.
     #[must_use]
     pub const fn session() -> Self {

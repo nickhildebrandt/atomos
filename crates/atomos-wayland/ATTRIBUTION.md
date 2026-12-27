@@ -216,7 +216,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
-- own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_shell_v1`
+- own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_desktop_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
 - own -> `src/text_input.rs`
 - own -> `src/viewporter.rs`

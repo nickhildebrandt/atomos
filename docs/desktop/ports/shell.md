@@ -1,7 +1,7 @@
-# Porting specification: the shell's top bar, overview, switcher and close dialog
+# Porting specification: the desktop shell's top bar, overview, switcher and close dialog
 
-`atomos-shell` and `atomos-shell-model`, the first slice of the atomos
-Desktop's shell (roadmap M22.12, M22.13): the top bar with the Activities
+`atomos-shell` and `atomos-shell-model`, the first slice of the desktop
+shell (roadmap M22.12, M22.13): the top bar with the Activities
 button, the workspace dots, the clock and its date menu; the activities
 overview with its search, workspace strip, window captions and dock; and
 the Alt+Tab window switcher; and the close dialog over an app that does
@@ -15,22 +15,22 @@ notification list is a later slice.
 ## 1. Architecture map
 
 gnome-shell is one process inside Mutter, drawing with St and Clutter. The
-atomos Desktop's compositor is its own program; the shell is one program,
+atomos Desktop's compositor is its own program; the desktop shell is one program,
 `atomos-shell <role>`, run once per role, each a process of its own
 (R22.38), each with one undecorated GTK 4 toplevel under the application
-identifier `de.ts13.atomos.Shell` (`NON_UNIQUE`). Each role is a system
+identifier `de.ts13.atomos.DesktopShell` (`NON_UNIQUE`). Each role is a system
 unit of the person's session, `atomos-shell-<role>.service`, run as the
 person in `user-<uid>-session.slice` and started by the system's service
 manager once the compositor serves -- never by the compositor
 (D-20261222-2030, D-20261223-0720-3, D-20261223-0822). It connects twice
 to the socket `WAYLAND_DISPLAY` names: for GTK, and for the private
-protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`),
+protocol (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`),
 whose global the compositor offers only to a connection whose process
 runs in that unit, in that slice (`atomos-compositor`'s `shell::grant`, by
 `atomos-peer`); the private protocol tells the
 desktop -- windows, focus, workspaces, slots, the overview's and the
 switcher's state, the window the close dialog is shown over -- and carries
-the shell's requests back.
+the desktop shell's requests back.
 
 | Upstream | Here |
 |---|---|
@@ -43,8 +43,8 @@ the shell's requests back.
 | `js/ui/windowPreview.js` | the captions: the app's icon and the title under each slot the compositor tells, overlapping by 0.7 of the icon as upstream |
 | `js/ui/search.js`, the app provider | `State::search`: `g_desktop_app_info_search`, eight results, started as the dock's apps are |
 | `js/ui/remoteSearch.js`, `search.js` `ListSearchResults` | `providers`: the image's entries that declare a provider by `Implements=` (decision 0262), asked over GDBus; `atomos-shell-model::provided`: every answer read within its bounds or refused whole; `provided`: the ViewModel of the live items, the date menu's entries and the search's sections, `provided_item`, `search_section` |
-| (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.Shell.DateMenu1`), each zone's time drawn by the shell |
-| (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.Shell.LiveItems1`), each a menu of its app's buttons |
+| (none: upstream's world clocks and weather are fixed sections of the date menu, read from the Clocks' and Weather's settings) | `provided`'s date entries, asked as the date menu opens (`de.ts13.atomos.DesktopShell.DateMenu1`), each zone's time drawn by the desktop shell |
+| (none: gnome-shell shows no app's running timer) | `provided`'s live items in the top bar (`de.ts13.atomos.DesktopShell.LiveItems1`), each a menu of its app's buttons |
 | `Shell.App.launch` (`js/misc/util.js`, GIO's `g_app_info_launch`) | `launch` over `atomos-activation` (decision 0239), the desktop's one launcher, which Files opens files by too: D-Bus activation, nothing forked and no unit made (section 3a) |
 | `js/ui/workspaceThumbnail.js` `ThumbnailsBox._updateShouldShow` (lines 703-707, `NUM_WORKSPACES_THRESHOLD` at line 16) | `atomos-shell-model::workspaces::strip_shown`: the strip shows for more than two workspaces, as upstream's with dynamic workspaces; hidden, it is told to the compositor as an area of no size, which draws no strip |
 | `js/ui/dash.js`, `appFavorites.js` | `atomos-shell-model::dock`: favourites, then every app by name (the atomos Desktop has no app grid), then running windows without an entry; the Unity launcher API's progress, count and urgency (`launcher`, `launcher_entry`) |
@@ -79,7 +79,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   before GTK opens anything and closed on `exec`; the compositor grants it
   the part's role by the unit of the process that connected
   (`shell::grant`), and the first round trip's answer says which role it
-  was given. The shell starts no process, so no app can inherit it
+  was given. The desktop shell starts no process, so no app can inherit it
   (section 3a).
 
 ## 3. Windows
@@ -89,7 +89,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   arrows, the six-week grid, the week numbers where
   `org.gnome.desktop.calendar show-weekdate` says so.
 - The top bar's live items, right of the clock: each the icon and the
-  time its app's provider tells -- a count down or up drawn by the shell
+  time its app's provider tells -- a count down or up drawn by the desktop shell
   from an instant on the boot clock, woken once a second only while one
   runs, or the time of day of a moment, the next alarm's -- the kit's
   round swatch of the label colour the person gave what it shows, where
@@ -97,7 +97,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
   app's buttons (pause, resume, reset, stop, snooze), each an application
   action the app runs.
 - The date menu's entries under the month: each provider's world clocks
-  and weather, asked as the menu opens; a zone's time drawn by the shell in
+  and weather, asked as the menu opens; a zone's time drawn by the desktop shell in
   the person's 12- or 24-hour format.
 - The overview: the search entry, the workspace strip, the middle area
   (the compositor's windows with their captions, or the results while
@@ -127,7 +127,7 @@ properties; the templates bind to them with `<binding>` and `<lookup>`
 
 ## 3a. Starting an app
 
-The shell never forks an app and makes no unit for one: an app is
+The desktop shell never forks an app and makes no unit for one: an app is
 launched by D-Bus activation (decision 0238; the Desktop Entry
 Specification, "D-Bus Activation"), by the desktop's one launcher,
 `atomos-activation` (decision 0239), which Files opens a file in its app
@@ -135,13 +135,13 @@ by too.
 A launch is `org.freedesktop.Application.Activate(platform_data)` on the
 session bus, at the app's well-known name -- its desktop file ID without
 `.desktop` -- and the object path made of it (`.` a `/`, `-` a `_`),
-called asynchronously on the connection the shell keeps once it reached
+called asynchronously on the connection the desktop shell keeps once it reached
 the bus. gnome-shell's `g_app_info_launch` activates an entry that says
 `DBusActivatable=true` the same way.
 
 - **Which apps**: only an entry that says `DBusActivatable=true` and whose
   ID is a well-known name is offered, in the dock and in the search, and
-  started; any other is listed by GIO and shown by the shell nowhere
+  started; any other is listed by GIO and shown by the desktop shell nowhere
   (M22.134 makes every atomos app activatable).
 - **The platform data**: the activation token the launch context gives,
   under `activation-token` (GTK 4) and `desktop-startup-id` (GTK 3), as
@@ -149,9 +149,9 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
   else.
 - **Where the app does not run**, the bus starts it through the service
   its D-Bus service file names (`SystemdService=`): the app's own installed
-  and confined user unit, in `app.slice`. Nothing of the shell's -- its
+  and confined user unit, in `app.slice`. Nothing of the desktop shell's -- its
   environment, its private socket variables least of all -- reaches the
-  app; the app is no process of the shell's.
+  app; the app is no process of the desktop shell's.
 - **The outcome**: an app that came up leaves the overview; an entry that
   is gone or not activatable, a bus not reached yet, or an app that could
   not be started or refused is said to the journal (R13.2), the
@@ -164,7 +164,7 @@ the bus. gnome-shell's `g_app_info_launch` activates an entry that says
   item 4).
 - **One way**: the Console's host-spawn service is the one caller of the
   service manager's `StartTransientUnit` (R22.35); the contract stage
-  refuses the method named anywhere else, the shell's launch module among
+  refuses the method named anywhere else, the desktop shell's launch module among
   the files its breakers hold.
 
 ## 3b. The quick settings
@@ -191,7 +191,7 @@ so, gnome-shell's order.
   (`de.ts13.atomos.SettingsDaemon.Power`, decision 0215; `GetAll` as its
   name gains an owner, then its `PropertiesChanged`); Do Not Disturb from
   the notification daemon, which answers the owner of
-  `de.ts13.atomos.Shell` alone -- the top bar asks the bus for that name
+  `de.ts13.atomos.DesktopShell` alone -- the top bar asks the bus for that name
   once (`RequestName`, queued, never replacing and never replaceable), and
   asks the daemon's `State` as the daemon comes and as the bus hands it
   the name (`NameAcquired`); Suspend from logind (`Suspend(true)`,
@@ -199,7 +199,7 @@ so, gnome-shell's order.
   (`org.gnome.SessionManager`'s `Reboot`, `Shutdown`, `Logout(0)`,
   `CanReboot`, `CanShutdown` answering gnome-session's
   `ActionAvailability`), as gnome-shell main asks them.
-  The shell ends the session no other way. Every call is made with
+  The desktop shell ends the session no other way. Every call is made with
   `NO_AUTO_START`: the menu starts no owner.
 - **What is shown is what the owners said.** A slider dragged writes
   `Brightness` and shows the value at once; while writes run, the daemon's
@@ -264,8 +264,8 @@ so, gnome-shell's order.
 
 ## 4. Settings read
 
-- The shell's own schema, `de.ts13.atomos.Shell`
-  (`data/de.ts13.atomos.Shell.gschema.xml`, installed into
+- The desktop shell's own schema, `de.ts13.atomos.DesktopShell`
+  (`data/de.ts13.atomos.DesktopShell.gschema.xml`, installed into
   `/usr/share/glib-2.0/schemas/` and compiled there): `favorite-apps`,
   gnome-shell's key, its default GNOME's own list. gnome-shell's
   `org.gnome.shell` is installed only with GNOME Shell, which no atomos
@@ -280,7 +280,7 @@ so, gnome-shell's order.
   Without them the clock shows GNOME's default format and the calendar no
   week numbers.
 
-The shell writes none.
+The desktop shell writes none.
 
 ## 5. Command line
 
@@ -328,12 +328,12 @@ never given up); at a session's end its unit is stopped first.
   no bus, each component's way), and the quick settings against fakes of
   their owners on the test's bus -- the settings daemon served from its
   own introspection, a notification daemon answering the owner of
-  `de.ts13.atomos.Shell` alone, logind and the testkit's session manager,
+  `de.ts13.atomos.DesktopShell` alone, logind and the testkit's session manager,
   served or serving the inhibitions alone, leaving and coming back (the
   owners' state shown, a desktop without battery or backlight, the
   brightness dragged, stepped and told, a drag not pulled back by the
   daemon's echoes, the slider keeping its focus as it moves, Do Not
-  Disturb asked, refused, told, told in another shape and the shell's name
+  Disturb asked, refused, told, told in another shape and the desktop shell's name
   lost and handed back, each owner's actions and their absence, the
   session's end offered on an answered call alone, the keyboard alone --
   the Tab chain, an arrow key, the power menu opened and Suspend run by
@@ -353,7 +353,7 @@ The catalogues are gnome-shell's and gnome-desktop's own, taken from Debian
 13's compiled catalogues (`gnome-shell-common` 48.7,
 `libgnome-desktop-4-2t64` 44.1), merged into the domain `atomos-shell`
 with its template: 91 languages, of which 45 translate every message
-(`LINGUAS`). Of the shell's own messages, "Workspace %d" and the close
+(`LINGUAS`). Of the desktop shell's own messages, "Workspace %d" and the close
 dialog's four -- its title, its description, Force Quit and Wait -- are
 gnome-shell's too, and translated where gnome-shell's catalogue has them;
 the accessible
@@ -371,7 +371,7 @@ names of the providers' lists -- "Live Items", "World Clocks and Weather",
   Entry Specification's own key, and the image's data directories alone
   are read (decision 0262). Settings' and the Calculator's providers are
   later slices (M22.52).
-- The world clocks and weather read from the apps' settings by the shell
+- The world clocks and weather read from the apps' settings by the desktop shell
   (upstream's `WorldClocksSection`, `WeatherSection`): the apps tell their
   entries themselves (decision 0262).
 - The notification list in the date menu, the media controls (MPRIS,
@@ -401,7 +401,7 @@ names of the providers' lists -- "Live Items", "World Clocks and Weather",
 Legend: **F** = fixed without asking (a bug), **D** = a change a person
 sees, which needs a product decision.
 
-1. **F** A component of the shell crashing takes no other with it, and
+1. **F** A component of the desktop shell crashing takes no other with it, and
    its unit starts it again (R22.38; the coordinator's ruling of 2026-12-23 22:15); upstream's shell
    crashing took the session.
 2. **F** The clock is woken by the kernel on the minute, and at once when
@@ -409,9 +409,9 @@ sees, which needs a product decision.
    (R21.1).
 3. **F** The apps are read after the first frame, and again whenever one
    is installed or removed (R12.4).
-4. **F** No app is forked by the shell: each is launched by D-Bus
+4. **F** No app is forked by the desktop shell: each is launched by D-Bus
    activation and runs in its own installed and confined unit, and
-   inherits nothing of the shell's (section 3a).
+   inherits nothing of the desktop shell's (section 3a).
 5. **D** The dock shows every app (the owner's decision of 2026-12-20).
 6. **D** The Unity launcher API's progress, count and urgency on the dock,
    which gnome-shell does not read and dash-to-dock does. An entry is its
@@ -453,7 +453,7 @@ sees, which needs a product decision.
 - R12.4: nothing blocks the main loop -- no roundtrip on the socket, the
   zone read on a worker thread.
 - R16.2: the date menu is made when first opened.
-- §23 (interaction patterns): the kit's conformance call is made; the
+- §23 (interaction patterns): the kit's conformance call is made; the desktop
   shell's departures -- no primary menu, no app keys -- are asserted with
   their reasons (`tests/window/conformance.rs`).
 - Known gap: the reference picture of the date menu is drawn in a window
@@ -463,18 +463,18 @@ sees, which needs a product decision.
 
 ## 11. Interaction review
 
-The shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
+The desktop shell against the rulebook's §23 and gnome-shell main (`9f080c59`),
 2026-12-21 (R23.14).
 
-| Pattern | The shell | Upstream main | State |
+| Pattern | The desktop shell | Upstream main | State |
 |---|---|---|---|
-| Header (R23.1) | none: the top bar is the shell's own surface | the same | kept |
+| Header (R23.1) | none: the top bar is the desktop shell's own surface | the same | kept |
 | Primary menu (R23.2) | none; the clock's date menu and the quick settings, the system menu among them | the same | kept |
-| Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and the shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
+| Keys (R23.9) | Escape and Enter in the search; Super and Alt+Tab are the compositor's to bind, and tell the desktop shell over the protocol | Super, Alt+Tab, and Super+V and Super+M (`toggle-message-tray`) in Mutter's and gnome-shell's bindings | departure, for one key: Super+M opens the date menu in a later slice; Super+V, upstream's other binding for it, opens the clipboard history (Q-648, roadmap M22.161) |
 | Widths (R23.7) | the windows are the compositor's to size: the top bar spans the output, the overview fills it | the same | kept |
 | Search (R23.4) | the overview's entry, focused when it opens | the same | kept |
 | Long work (R23.5) | none | none | kept |
-| Dialogs (R23.8) | the close dialog: a window of a component of its own, over another program's window, so no `AdwAlertDialog`, which needs a parent window in the same program; its content is upstream's `MessageDialogContent`, Wait the default | `CloseDialog`, a `ModalDialog` in the shell's own stage, Force Quit the default | departure: Wait the default (section 9, item 7) |
+| Dialogs (R23.8) | the close dialog: a window of a component of its own, over another program's window, so no `AdwAlertDialog`, which needs a parent window in the same program; its content is upstream's `MessageDialogContent`, Wait the default | `CloseDialog`, a `ModalDialog` in gnome-shell's own stage, Force Quit the default | departure: Wait the default (section 9, item 7) |
 | Preferences (R23.10) | none: the desktop's settings | none | kept |
-| Help (R23.11) | none yet: the manual's page on the shell is a later step | Help in the system menu | departure, a later slice |
-| About (R23.12) | none: the shell is no app | none | kept |
+| Help (R23.11) | none yet: the manual's page on the desktop shell is a later step | Help in the system menu | departure, a later slice |
+| About (R23.12) | none: the desktop shell is no app | none | kept |

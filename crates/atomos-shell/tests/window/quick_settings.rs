@@ -3,7 +3,7 @@
 //! The quick settings, as a person and a screen reader meet them, against
 //! fakes of their owners on the test's bus: the settings daemon (served
 //! from its own introspection, decision 0215), the notification daemon
-//! (which, as the real one, answers the owner of `de.ts13.atomos.Shell`
+//! (which, as the real one, answers the owner of `de.ts13.atomos.DesktopShell`
 //! alone), logind, and the session manager -- the testkit's, the one fake
 //! of `org.gnome.SessionManager` --, the test's bus standing in for the
 //! system bus too. Each fake records what it was asked.
@@ -301,7 +301,7 @@ const NOTIFICATIONS_XML: &str = r#"<node>
 </node>"#;
 
 /// A fake notification daemon with Do Not Disturb `on`, which answers the
-/// owner of `de.ts13.atomos.Shell` alone, as the real one, and refuses every
+/// owner of `de.ts13.atomos.DesktopShell` alone, as the real one, and refuses every
 /// asking while `refusing` holds.
 pub(crate) fn notification_daemon(on: bool) -> (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>) {
     let state = Rc::new(RefCell::new(on));
@@ -824,7 +824,7 @@ fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
 fn do_not_disturb_is_the_notification_daemon_s() {
     // Technique: state transition (asked, answered, refused, told, gone).
     // Oracle: de.ts13.atomos.Notifications1 -- State and SetDoNotDisturb
-    // answered to the owner of de.ts13.atomos.Shell alone, StateChanged
+    // answered to the owner of de.ts13.atomos.DesktopShell alone, StateChanged
     // sent to it --, doNotDisturb.js's indicator while it is on.
     let owners = laptop();
     let (state, _) = state();
@@ -882,7 +882,7 @@ fn do_not_disturb_follows_the_shell_s_name() {
     // Technique: state transition (the name lost, handed back; a word of
     // another shape; another connection queued, a closed one refused).
     // Oracle: de.ts13.atomos.Notifications1 -- answering the owner of
-    // de.ts13.atomos.Shell alone, its state a `(bu)` --, the bus's
+    // de.ts13.atomos.DesktopShell alone, its state a `(bu)` --, the bus's
     // RequestName and ReleaseName.
     let owners = laptop();
     let (state, _) = state();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos_shell_v1` over the wire, the clients served as the compositor
+//! `atomos_desktop_shell_v1` over the wire, the clients served as the compositor
 //! serves them (`atomos_wayland::clients`): the global seen by the shell's
 //! own connections alone, the whole state told to a component bound late in
 //! pieces as it reads and closed by one `done`, what changed told once as
@@ -19,7 +19,9 @@ use atomos_wayland::shell::{
     TITLE_BYTES, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
 };
 use atomos_wayland_protocols::WireString;
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::{
+    self, AtomosDesktopShellV1,
+};
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
@@ -143,36 +145,36 @@ impl Dispatch<WlRegistry, ()> for Heard {
     }
 }
 
-impl Dispatch<AtomosShellV1, ()> for Heard {
+impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
     fn event(
         state: &mut Self,
-        _shell: &AtomosShellV1,
-        event: atomos_shell_v1::Event,
+        _shell: &AtomosDesktopShellV1,
+        event: atomos_desktop_shell_v1::Event,
         _data: &(),
         _connection: &Connection,
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(match event {
-            atomos_shell_v1::Event::Window {
+            atomos_desktop_shell_v1::Event::Window {
                 window,
                 app_id,
                 title,
                 workspace,
             } => format!("window {window} {app_id:?} {title:?} {workspace}"),
-            atomos_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
-            atomos_shell_v1::Event::Focus { window } => format!("focus {window}"),
-            atomos_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
-            atomos_shell_v1::Event::Workspaces { count, active } => {
+            atomos_desktop_shell_v1::Event::WindowClosed { window } => format!("closed {window}"),
+            atomos_desktop_shell_v1::Event::Focus { window } => format!("focus {window}"),
+            atomos_desktop_shell_v1::Event::Overview { shown } => format!("overview {shown}"),
+            atomos_desktop_shell_v1::Event::Workspaces { count, active } => {
                 format!("workspaces {count} {active}")
             }
-            atomos_shell_v1::Event::Slot {
+            atomos_desktop_shell_v1::Event::Slot {
                 window,
                 x,
                 y,
                 width,
                 height,
             } => format!("slot {window} {x},{y} {width}x{height}"),
-            atomos_shell_v1::Event::Switcher { windows, chosen } => {
+            atomos_desktop_shell_v1::Event::Switcher { windows, chosen } => {
                 let windows: Vec<u32> = windows
                     .as_chunks::<4>()
                     .0
@@ -181,8 +183,10 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
                     .collect();
                 format!("switcher {windows:?} {chosen}")
             }
-            atomos_shell_v1::Event::CloseDialog { window } => format!("close dialog {window}"),
-            atomos_shell_v1::Event::Done => "done".to_owned(),
+            atomos_desktop_shell_v1::Event::CloseDialog { window } => {
+                format!("close dialog {window}")
+            }
+            atomos_desktop_shell_v1::Event::Done => "done".to_owned(),
         });
     }
 }
@@ -255,16 +259,19 @@ impl World {
 
     /// The global bound by `peer`, as the registry named it to it, or as
     /// the one name the display has where it named none.
-    fn bind(&mut self, peer: &mut Peer) -> AtomosShellV1 {
+    fn bind(&mut self, peer: &mut Peer) -> AtomosDesktopShellV1 {
         let name = peer
             .heard
             .globals
             .iter()
-            .find(|(_, interface)| interface == AtomosShellV1::interface().name)
+            .find(|(_, interface)| interface == AtomosDesktopShellV1::interface().name)
             .map_or(1, |(name, _)| *name);
-        let shell =
-            peer.registry
-                .bind::<AtomosShellV1, (), Heard>(name, 1, &peer.queue.handle(), ());
+        let shell = peer.registry.bind::<AtomosDesktopShellV1, (), Heard>(
+            name,
+            1,
+            &peer.queue.handle(),
+            (),
+        );
         self.pump(peer);
         shell
     }
@@ -413,7 +420,7 @@ fn the_global_is_the_shell_s_alone() {
         peer.heard
             .globals
             .iter()
-            .any(|(_, interface)| interface == "atomos_shell_v1")
+            .any(|(_, interface)| interface == "atomos_desktop_shell_v1")
     };
     assert!(named(&component));
     assert!(!named(&stranger));
@@ -472,7 +479,7 @@ fn a_component_bound_late_is_told_everything_in_one_group() {
 fn what_changed_between_two_turns_is_told_once_as_it_is_now_in_one_group() {
     // State transitions of each kind of the state, several in one turn,
     // the same value again, and a change and its undoing; the oracle is
-    // the protocol's (atomos-shell-v1.xml): a group holds the newest state
+    // the protocol's (atomos-desktop-shell-v1.xml): a group holds the newest state
     // of each thing that changed, once, and is closed by done.
     let mut world = World::new();
     let mut first = world.peer(component());
@@ -1013,7 +1020,10 @@ fn every_request_is_handed_on_with_its_values_checked() {
 
 /// The message `request` ended a fresh component of the top bar with, the
 /// workspaces two, by the error `code`.
-fn refused_as(code: atomos_shell_v1::Error, request: impl FnOnce(&AtomosShellV1)) -> String {
+fn refused_as(
+    code: atomos_desktop_shell_v1::Error,
+    request: impl FnOnce(&AtomosDesktopShellV1),
+) -> String {
     let mut world = World::new();
     world.server.shell.workspaces(2, 0);
     let mut component = world.peer(component());
@@ -1027,15 +1037,15 @@ fn refused_as(code: atomos_shell_v1::Error, request: impl FnOnce(&AtomosShellV1)
         .expect("the component was ended");
     assert_eq!(
         (error.object_interface.as_str(), error.code),
-        ("atomos_shell_v1", code as u32)
+        ("atomos_desktop_shell_v1", code as u32)
     );
     error.message
 }
 
 /// The message `request` ended a fresh component with, a value out of its
 /// range.
-fn refused(request: impl FnOnce(&AtomosShellV1)) -> String {
-    refused_as(atomos_shell_v1::Error::InvalidValue, request)
+fn refused(request: impl FnOnce(&AtomosDesktopShellV1)) -> String {
+    refused_as(atomos_desktop_shell_v1::Error::InvalidValue, request)
 }
 
 #[test]
@@ -1052,12 +1062,12 @@ fn a_choice_in_the_close_dialog_is_handed_on_from_its_component_alone() {
     assert!(dialog.connection.protocol_error().is_none());
     // Any other component asking either is ended, and nothing is handed on.
     assert_eq!(
-        refused_as(atomos_shell_v1::Error::Unpermitted, |shell| shell
+        refused_as(atomos_desktop_shell_v1::Error::Unpermitted, |shell| shell
             .wait_for_window(3)),
         "wait_for_window is the close dialog's to ask, not the panel's"
     );
     assert_eq!(
-        refused_as(atomos_shell_v1::Error::Unpermitted, |shell| shell
+        refused_as(atomos_desktop_shell_v1::Error::Unpermitted, |shell| shell
             .force_quit_window(3)),
         "force_quit_window is the close dialog's to ask, not the panel's"
     );

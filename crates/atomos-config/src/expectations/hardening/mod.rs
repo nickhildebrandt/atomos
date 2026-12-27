@@ -1195,9 +1195,9 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
-        unit: "atomos-shell-*.service",
-        reason: "the desktop module's parts of the shell, one unit each in a person's session \
-             (D-20261222-2030): under the baseline, never measured",
+        unit: atomos_programs::SHELL_UNITS,
+        reason: "the desktop module's parts of the desktop shell, one unit each in a person's \
+             session (D-20261222-2030): under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",

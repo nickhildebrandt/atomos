@@ -423,7 +423,7 @@ Waiting, each its own block:
    failure (DQ-18). **Interim** (the coordinator, 2026-12-24; Q-652
    withdrawn): the compositor's start of the greeter (`--greeter PROGRAM`,
    `Greeter::start`, `Session::start_greeter`, the compositor's one start
-   of a program, `shell::greeter`'s own since the shell's supervisor ended
+   of a program, `shell::greeter`'s own since the desktop shell's supervisor ended
    -- archreview R66-2, 2026-12-25), the hand-over at descriptor 3 by session
    leadership and "no listener at all" are replaced by 01-greeterunit: the
    greeter a unit of the system manager, its role granted by its unit's

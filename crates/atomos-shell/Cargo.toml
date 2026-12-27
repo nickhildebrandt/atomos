@@ -6,18 +6,21 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own"
+description = "The desktop shell of the atomos Desktop: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own"
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs. A service of the Desktop's session: each of its parts a
 # system unit in the person's session slice (crates/atomos-modules,
-# desktop.rs).
+# desktop.rs). Its name from the repository's move says the desktop shell,
+# so that "the atomos Shell" names the adopted fish alone (D-20261223-0426;
+# roadmap M22.262): its program and its units take that name with it.
 data = ["schema", "catalogue"]
 desktop = true
 domain = "desktop/session/shell"
-identifier = "de.ts13.atomos.Shell"
+identifier = "de.ts13.atomos.DesktopShell"
+renamed = "atomos-desktop-shell"
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -73,7 +76,7 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # What --version says, as every program does (decision 0068).
 atomos-version = { workspace = true }
-# atomos_shell_v1's client side, generated from its XML and checked in
+# atomos_desktop_shell_v1's client side, generated from its XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["client"], workspace = true }
 gio = { workspace = true }
@@ -89,7 +92,7 @@ gtk = { workspace = true }
 # takes.
 jiff = { workspace = true }
 thiserror = { workspace = true }
-# A Wayland client on the pure-Rust backend: atomos_shell_v1 on the
+# A Wayland client on the pure-Rust backend: atomos_desktop_shell_v1 on the
 # compositor's private socket (decision 0112).
 wayland-client = { workspace = true }
 

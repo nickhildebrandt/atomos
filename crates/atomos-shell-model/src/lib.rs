@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The atomos Desktop shell's engine, without a screen: what gnome-shell's
+//! The desktop shell's engine, without a screen: what gnome-shell's
 //! top bar, activities overview, dock and window switcher decide, ported
 //! from gnome-shell (main at 9f080c59, and 48.7 as Debian ships it) and,
 //! for the clock's formats, gnome-desktop's `GnomeWallClock`.
 //!
 //! gnome-shell read the desktop from Mutter's objects in its own process;
-//! the atomos Desktop's shell is three processes, each a unit of the
+//! the desktop shell is three processes, each a unit of the
 //! person's session --
 //! the top bar, the overview and the window switcher -- each told the
-//! desktop over the compositor's private protocol, `atomos_shell_v1`. The
+//! desktop over the compositor's private protocol, `atomos_desktop_shell_v1`. The
 //! modules:
 //!
 //! - [`desktop`] is the protocol's state on the client's side, applied a

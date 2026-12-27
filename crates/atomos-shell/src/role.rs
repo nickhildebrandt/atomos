@@ -41,7 +41,8 @@ pub const ROLES: [Role; 4] = [
 /// A role the command line named that is none of this program's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{given:?} is no role of the shell: it is one of panel, overview, switcher or close-dialog"
+    "{given:?} is no role of the desktop shell: it is one of panel, overview, switcher or \
+     close-dialog"
 )]
 pub struct Unknown {
     /// What was given.

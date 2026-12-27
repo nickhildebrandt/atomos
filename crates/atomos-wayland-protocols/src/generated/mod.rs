@@ -18,8 +18,8 @@ pub mod ext_idle_notify;
 /// The protocol `linux_dmabuf_v1`.
 pub mod linux_dmabuf;
 
-/// The protocol `atomos_shell_v1`.
-pub mod atomos_shell;
+/// The protocol `atomos_desktop_shell_v1`.
+pub mod desktop_shell;
 
 /// The protocol `text_input_unstable_v3`.
 pub mod text_input;

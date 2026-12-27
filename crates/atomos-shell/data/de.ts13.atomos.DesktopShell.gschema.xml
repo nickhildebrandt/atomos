@@ -5,7 +5,7 @@
      GNOME's own list: the dock's favourites must not depend on GNOME Shell
      being installed. -->
 <schemalist>
-  <schema id="de.ts13.atomos.Shell" path="/de/ts13/atomos/Shell/">
+  <schema id="de.ts13.atomos.DesktopShell" path="/de/ts13/atomos/DesktopShell/">
     <key name="favorite-apps" type="as">
       <default>[
         'org.gnome.Epiphany.desktop',

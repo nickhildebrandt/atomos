@@ -425,7 +425,7 @@ WantedBy=atomos-desktop.service
 # Written by atomos: the atomos-shell-close-dialog service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The atomos Desktop's shell, its close-dialog
+Description=The desktop shell, its close-dialog
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
 After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
@@ -487,7 +487,7 @@ DevicePolicy=closed
 # Written by atomos: the atomos-shell-overview service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The atomos Desktop's shell, its overview
+Description=The desktop shell, its overview
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
 After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
@@ -549,7 +549,7 @@ DevicePolicy=closed
 # Written by atomos: the atomos-shell-panel service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The atomos Desktop's shell, its panel
+Description=The desktop shell, its panel
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
 After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
@@ -611,7 +611,7 @@ DevicePolicy=closed
 # Written by atomos: the atomos-shell-switcher service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The atomos Desktop's shell, its switcher
+Description=The desktop shell, its switcher
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
 After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
@@ -756,7 +756,7 @@ After=atomos-consoles.service
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
 # Written by atomos: what everything in user-36398-session.slice holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
-# ada's session slice, the shell's parts': held as their account, within
+# ada's session slice, the desktop shell's parts': held as their account, within
 # it, rather than to an account's own share, which reaches it by the
 # prefix of its name (Q-229, measurement 0193).
 [Slice]
@@ -1076,7 +1076,7 @@ Type=dbus
 BusName=de.ts13.atomos.Search
 ExecStart=/usr/lib/atomos/atomos-search serve
 # The session's infrastructure: the person's index of names, and the
-# shell's provider of file names (decision 0205, roadmap M22.48).
+# desktop shell's provider of file names (decision 0205, roadmap M22.48).
 Slice=session.slice
 Restart=on-failure
 NoNewPrivileges=yes
@@ -1129,9 +1129,9 @@ Icon=de.ts13.atomos.Clocks
 Exec=/usr/lib/atomos/atomos-clocks-alarms
 NoDisplay=true
 X-GNOME-UsesNotifications=true
-Implements=de.ts13.atomos.Shell.LiveItems1;
+Implements=de.ts13.atomos.DesktopShell.LiveItems1;
 == /usr/share/applications/de.ts13.atomos.Search.desktop  file, 0644, 0:0
-# Written by atomos: the search service, the shell's provider of the overview's file results (desktop).
+# Written by atomos: the search service, the desktop shell's provider of the overview's file results (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
 [Desktop Entry]
 Type=Application

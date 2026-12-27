@@ -7,7 +7,7 @@
 //! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
 //! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
 //! variable is not set). The shell's interface answers the connection that
-//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
+//! owns `de.ts13.atomos.DesktopShell` alone: the daemon asks the bus who does at
 //! its start and follows the bus's word of each change after.
 //!
 //! A change is written within a second of it and at most once a second

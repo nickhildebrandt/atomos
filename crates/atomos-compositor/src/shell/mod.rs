@@ -2,7 +2,7 @@
 
 //! The shell: its components, each a process of its own in a system unit
 //! of its own, and what they are told and ask over atomos's private
-//! protocol, `atomos_shell_v1` (`atomos_wayland::shell`), once the
+//! protocol, `atomos_desktop_shell_v1` (`atomos_wayland::shell`), once the
 //! compositor granted each its role by its unit ([`grant`]).
 //!
 //! gnome-shell is one process with Mutter; here the top bar, the overview

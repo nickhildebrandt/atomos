@@ -311,7 +311,7 @@ impl Desktop {
                     self.said.push((
                         ended.priority(Priority::Warning),
                         format!(
-                            "the shell's {} did not answer a ping within {bound_ms} ms: {}",
+                            "the desktop shell's {} did not answer a ping within {bound_ms} ms: {}",
                             role.word(),
                             ended.said()
                         ),

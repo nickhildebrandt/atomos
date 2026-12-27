@@ -451,7 +451,7 @@ fn an_ended_connection() {
 /// than showing a desktop it is never told (D-20261222-2030,
 /// D-20261222-2030). Technique: state transition, the registry's
 /// first answer completed without the global. Oracle: the access table,
-/// which shows a public client no `atomos_shell_v1`.
+/// which shows a public client no `atomos_desktop_shell_v1`.
 fn a_connection_granted_no_role_ends_the_component() {
     let mut world = World::new();
     let lost = Rc::new(RefCell::new(None));
@@ -471,8 +471,8 @@ fn a_connection_granted_no_role_ends_the_component() {
     assert_eq!(
         lost.borrow().as_deref(),
         Some(
-            "the compositor granted this process no role of the shell's: it grants one to a \
-             component's own unit alone"
+            "the compositor granted this process no role of the desktop shell's: it grants one \
+             to a component's own unit alone"
         )
     );
     assert_eq!(world.server.bound, 0);
@@ -557,8 +557,8 @@ fn a_group_out_of_bounds() {
     // Another interface is passed over; the shell's first global is bound,
     // its second is not.
     let mut said = global(1, "wl_output");
-    said.extend(global(2, "atomos_shell_v1"));
-    said.extend(global(3, "atomos_shell_v1"));
+    said.extend(global(2, "atomos_desktop_shell_v1"));
+    said.extend(global(3, "atomos_desktop_shell_v1"));
     compositor
         .write_all(&said)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -599,7 +599,7 @@ fn a_message_in_parts() {
     )
     .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     assert_eq!(read_message(&mut compositor), (1, 1));
-    let said = global(2, "atomos_shell_v1");
+    let said = global(2, "atomos_desktop_shell_v1");
     let (first, rest) = said.split_at(6);
     compositor
         .write_all(first)
@@ -670,7 +670,7 @@ fn a_started_component_speaks() {
 /// where the compositor there grants it no role -- its unit starts it again
 /// after its waits, as after every end of its connection (D-20261222-2030).
 /// Technique: the binary end to end on the headless display, a compositor
-/// that serves no `atomos_shell_v1` to anybody. Oracle: the exit status,
+/// that serves no `atomos_desktop_shell_v1` to anybody. Oracle: the exit status,
 /// and the line of the role not granted.
 fn a_component_process_on_a_display_that_grants_no_role_ends() {
     let mut said =
@@ -684,7 +684,7 @@ fn a_component_process_on_a_display_that_grants_no_role_ends() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(status, ChildStatus::Exited(1), "{text}");
     assert!(
-        text.contains("the compositor granted this process no role of the shell's"),
+        text.contains("the compositor granted this process no role of the desktop shell's"),
         "{text}"
     );
 }

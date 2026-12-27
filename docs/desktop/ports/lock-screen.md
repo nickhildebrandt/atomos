@@ -36,7 +36,7 @@ what each part may know and do:
 | The password's check | `atomos-login`, the login daemon (M22.16) | PAM, the lockout; answers only the leader of the person's desktop session -- the compositor, judged by its pidfd -- which connects and hands the connected socket to the lock screen it starts, as it hands its Wayland socket (SE-17); a lock screen that connects itself is closed unanswered |
 
 The lock screen knows nothing of the desktop: its role is to see the
-session lock alone, not the shell's private protocol (the shell's access
+session lock alone, not the desktop shell's private protocol (the desktop shell's access
 rules, M22.5), so a lock screen that is compromised learns no window
 title.
 
@@ -97,7 +97,7 @@ serves on the daemon's own connection alone (M22.71).
 - **A crash.** A crash of the lock screen leaves the lock (F6); a crash
   of the compositor ends the session unless it restarts into the locked
   state (R22.39), which is what gnome-shell's `lockIfWasLocked` does
-  after a crash of the shell.
+  after a crash of gnome-shell.
 - **No password.** A person whose PAM stack asks nothing (upstream's
   password mode `NONE`, which gnome-shell shields without locking) is
   authenticated by the daemon's first answer: the first key unlocks.
@@ -111,15 +111,15 @@ serves on the daemon's own connection alone (M22.71).
 |---|---|---|---|
 | F1 | fix | the sleep inhibitor goes when the shield's fade ends in the scene (`_setActive`, after `_lockScreenShown`), not when a frame without the session is on the screen, so a machine may sleep, and wake, showing the session (CVE-2016-1000002's class); `LockedHint` is set at once in `lock()` (`_setLocked`), before any frame of the lock is drawn: a false "locked" | both wait for the page flip of a frame drawn since the lock engaged on every lit output, or for nothing when no output is lit (SE-20, SE-22) |
 | F2 | fix | logind's `Unlock` unlocks the screen (`screenShield.js:149`); logind lets every process of the session's person call `UnlockSession` without polkit, so any of them unlocks without the password | said and refused; only the lock screen unlocks, after the daemon's yes (R22.36) |
-| F3 | fix | the lock is raised by the shell's JavaScript, whose garbage collector pauses for up to 200 ms; a sleep waits for it; 48.7 does not lock at all when an app holds a grab ("Unable to lock", dropped in `main`) | the compositor engages the lock itself; a sleep waits for one frame, not for a program to start (R22.48: 200 ms) |
+| F3 | fix | the lock is raised by gnome-shell's JavaScript, whose garbage collector pauses for up to 200 ms; a sleep waits for it; 48.7 does not lock at all when an app holds a grab ("Unable to lock", dropped in `main`) | the compositor engages the lock itself; a sleep waits for one frame, not for a program to start (R22.48: 200 ms) |
 | F4 | fix | the entry keeps its text across some turns of the conversation | emptied on every turn: a failure, a second question, a turn to the clock, an unlock (SE-24) |
 | F5 | fix | a verdict that arrives after a cancel is taken | let go: each reply belongs to the conversation it was asked in |
-| F6 | fix | a crash of the shell is a crash of the session | a crash of the lock screen leaves the session locked on the solid colour; it is started again with the shell's backoff (R22.38), and after its budget the next key or click starts it afresh (SE-21) |
-| F7 | fix | `lock()` empties the clipboard and the primary selection by setting each to the empty text, so that nothing is pasted into the entry and shown by its peek; the empty text is a source of the shell's own | both selections are emptied in the step that engages the lock, unset rather than set to an empty text (a paste finds nothing instead of an empty string, and the compositor serves no source of its own), their sources told `cancelled` and their earlier offers inert; while locked every request that sets a selection is cancelled, and the lock screen is never offered one whatever the seat holds; after the unlock there is none until the person copies again ([decision 0303](../../decisions/0303-the-selections-are-emptied-when-the-session-locks.md), the owner, 2026-12-22, superseding 0231; built after M22.5's selections) |
+| F6 | fix | a crash of gnome-shell is a crash of the session | a crash of the lock screen leaves the session locked on the solid colour; it is started again with the desktop shell's backoff (R22.38), and after its budget the next key or click starts it afresh (SE-21) |
+| F7 | fix | `lock()` empties the clipboard and the primary selection by setting each to the empty text, so that nothing is pasted into the entry and shown by its peek; the empty text is a source of gnome-shell's own | both selections are emptied in the step that engages the lock, unset rather than set to an empty text (a paste finds nothing instead of an empty string, and the compositor serves no source of its own), their sources told `cancelled` and their earlier offers inert; while locked every request that sets a selection is cancelled, and the lock screen is never offered one whatever the seat holds; after the unlock there is none until the person copies again ([decision 0303](../../decisions/0303-the-selections-are-emptied-when-the-session-locks.md), the owner, 2026-12-22, superseding 0231; built after M22.5's selections) |
 | F8 | fix | an unlock while the machine goes to sleep is taken (48.7); `main` cancels the conversation on `PrepareForSleep(true)`, but a yes already on its way still unlocks, and an unlock as the sleep begins draws the session with no inhibitor | the unlock waits for a held inhibitor; one refused as the sleep runs, or an unlock after `PrepareForSleep(true)`, keeps the lock and starts the lock screen again (`screen_lock`, `Cause::Asleep`) |
 | D1 | decided | notifications with their titles (`details-in-lock-screen`) | app and count alone (Q-616, DQ-15); shown once the notification daemon is on `develop` (roadmap M22.11, after its integration M22.109) |
 | D2 | left | the "Log in as another user" button | not shown: one person per machine until the greeter's switch (M22.17) |
-| D3 | left | the blurred, dimmed wallpaper | the desktop's background colour, dimmed as upstream dims (0.65), until the shell draws a wallpaper |
+| D3 | left | the blurred, dimmed wallpaper | the desktop's background colour, dimmed as upstream dims (0.65), until the desktop shell draws a wallpaper |
 | D4 | left | MPRIS media controls on the lock screen (`main`) | not shown |
 | D5 | left | "Swipe up to unlock" and the swipe | a tap turns to the prompt; the swipe follows with the touch gestures |
 | D6 | decided | the settings `lock-enabled` (`org.gnome.desktop.screensaver`) and `disable-lock-screen` (`org.gnome.desktop.lockdown`) switch the lock off | the lock before sleep is always on, best by default; kiosk mode (M22.15) has no lock (the coordinator, 2026-12-21). **Amended 2026-12-24** ([decision 0340](../../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md), the owner): on a machine with a desktop session no lock is ever off -- before sleep, on the lid, Super+L, logind's `Lock` and after the person's absence -- and only the idle lock's delay is chosen, one to fifteen minutes (the bound the block proposes); no part of atomos reads, writes or defaults these two keys (rulebook R22.61, a lint) |
@@ -169,23 +169,23 @@ itself:
 | `org.gnome.desktop.notifications show-in-lock-screen` | notifications on the lock screen | D1 |
 
 There is no command line: the compositor starts the lock screen as
-`/usr/lib/atomos/atomos-shell lock`, the shell's program with its role
+`/usr/lib/atomos/atomos-shell lock`, the desktop shell's program with its role
 as the one argument (Q-641), and nobody else may.
 
 ## 7. Translations
 
-The lock screen's messages are in the shell's domain, `atomos-shell`,
+The lock screen's messages are in the desktop shell's domain, `atomos-shell`,
 taken from gnome-shell's catalogues and, for the failure, from GDM's:
 
 | Message | Taken from |
 |---|---|
 | "Click or press a key to unlock", "Unlock Window", "Cancel", "Password", "Authentication error", the date `%A %B %-d` | `gnome-shell.mo` |
 | "Sorry, password authentication didn't work. Please try again." | `gdm.mo` |
-| "Too many failed attempts. Try again in %d minute(s)." | atomos's own (the login daemon's lockout, M6.27): untranslated, to be listed in the shell's `untranslated.tsv` with M22.109 |
+| "Too many failed attempts. Try again in %d minute(s)." | atomos's own (the login daemon's lockout, M6.27): untranslated, to be listed in the desktop shell's `untranslated.tsv` with M22.109 |
 
 Of gnome-shell's 91 languages, 53 have all seven taken messages, 38
 part of them (measured 2026-12-21 from Debian 13's catalogues with
-`msgunfmt`); the shell's translation test is to list the gaps. Nothing is
+`msgunfmt`); the desktop shell's translation test is to list the gaps. Nothing is
 dropped with what the port leaves out: the switch-user, MPRIS, swipe and
 parental-controls messages are simply not taken.
 

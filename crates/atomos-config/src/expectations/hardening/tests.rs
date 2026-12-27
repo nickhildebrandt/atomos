@@ -350,3 +350,30 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
         );
     }
 }
+
+/// Requirement: each part of the desktop shell, a unit of its own named for
+/// the program and the part, is held by a debt row of [`UNHELD`] under
+/// whatever name the program has (roadmap M22.262: the repository's move
+/// renames it, and its units with it), and the row holds no unit of
+/// another program. Technique: every part's unit, made from the program's
+/// name as the image's unit builder makes it, and units beside them.
+/// Oracle: the parts' list (`atomos_programs::SHELL_PARTS`) and `sh`'s
+/// `case` patterns, `*` any text.
+#[test]
+fn every_part_of_the_desktop_shell_is_held_by_its_debt_row() {
+    let shell = atomos_programs::SHELL.name;
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = format!("{shell}-{part}.service");
+        assert!(
+            UNHELD.iter().any(|row| pattern_matches(row.unit, &unit)),
+            "{unit} is held by no debt row"
+        );
+    }
+    let row = UNHELD
+        .iter()
+        .find(|row| row.unit == atomos_programs::SHELL_UNITS)
+        .unwrap_or_else(|| panic!("no debt row of the desktop shell's parts"));
+    for other in ["atomos-session-manager.service", "atomos-desktop.service"] {
+        assert!(!pattern_matches(row.unit, other), "{other}");
+    }
+}

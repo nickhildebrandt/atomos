@@ -21,7 +21,7 @@ use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
 
@@ -63,12 +63,12 @@ fn application_titled(world: &mut World, title: &str) -> Window {
 }
 
 /// The close dialog's component, with a keyboard and its
-/// `atomos_shell_v1`, its window not shown yet.
-fn close_dialog_bound(world: &mut World) -> (Guest, atomos_shell_v1::AtomosShellV1) {
+/// `atomos_desktop_shell_v1`, its window not shown yet.
+fn close_dialog_bound(world: &mut World) -> (Guest, atomos_desktop_shell_v1::AtomosDesktopShellV1) {
     let mut guest = world.shell(ShellRole::CloseDialog);
     let shell = world.as_guest(&mut guest, |world| {
         let _seat = world.seat();
-        world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1)
+        world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1)
     });
     (guest, shell)
 }
@@ -85,8 +85,10 @@ fn dialog_shown(world: &mut World, dialog: &mut Guest) -> Window {
 }
 
 /// The close dialog's component, its window shown at once, and its
-/// `atomos_shell_v1`.
-fn close_dialog(world: &mut World) -> (Guest, Window, atomos_shell_v1::AtomosShellV1) {
+/// `atomos_desktop_shell_v1`.
+fn close_dialog(
+    world: &mut World,
+) -> (Guest, Window, atomos_desktop_shell_v1::AtomosDesktopShellV1) {
     let (mut guest, shell) = close_dialog_bound(world);
     let window = dialog_shown(world, &mut guest);
     (guest, window, shell)
@@ -282,7 +284,8 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
 fn another_component_ends_nothing(world: &mut World, number: u32) {
     let mut panel = world.shell(ShellRole::Panel);
     world.as_guest(&mut panel, |world| {
-        let shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         shell.force_quit_window(number);
         world.until(|told| told.ended, "the panel ended");
     });
@@ -332,7 +335,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     if held_still() {
         return;
     }
-    // State transitions of the close dialog's choices (atomos-shell-v1.xml:
+    // State transitions of the close dialog's choices (atomos-desktop-shell-v1.xml:
     // wait_for_window, force_quit_window): Wait hides the dialog and asks
     // again; Force Quit sends SIGKILL through the pidfd the kernel named
     // at the connection, and closes the connection. A number not the
@@ -464,7 +467,7 @@ fn parts_said(world: &mut World) -> Vec<(Priority, String)> {
         .session
         .take_said()
         .into_iter()
-        .filter(|(_, line)| line.starts_with("the shell's "))
+        .filter(|(_, line)| line.starts_with("the desktop shell's "))
         .collect()
 }
 
@@ -506,8 +509,8 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
-            "the shell's overview did not answer a ping within 5000 ms: SIGKILL sent through \
-             the pidfd of its process, and its connection closed"
+            "the desktop shell's overview did not answer a ping within 5000 ms: SIGKILL sent \
+             through the pidfd of its process, and its connection closed"
                 .to_owned()
         )]
     );
@@ -539,8 +542,8 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
-            "the shell's panel did not answer a ping within 5000 ms: its connection closed; \
-             its process had ended already"
+            "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
+             closed; its process had ended already"
                 .to_owned()
         )]
     );
@@ -565,8 +568,8 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
-            "the shell's panel did not answer a ping within 5000 ms: its connection closed; \
-             no process was named for it, so none is signalled"
+            "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
+             closed; no process was named for it, so none is signalled"
                 .to_owned()
         )]
     );
@@ -578,7 +581,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
 /// A component of the shell in `role`, connected with `process`, hidden
 /// until it is told to show -- as the shell's GTK components are, a hidden
 /// GTK window holding no toplevel -- and answering no ping: it bound its
-/// seat, `atomos_shell_v1` and `xdg_wm_base`, and shows no window.
+/// seat, `atomos_desktop_shell_v1` and `xdg_wm_base`, and shows no window.
 fn hidden_component(world: &mut World, role: ShellRole, process: Option<Arc<OwnedFd>>) -> Guest {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
@@ -588,7 +591,8 @@ fn hidden_component(world: &mut World, role: ShellRole, process: Option<Arc<Owne
     let mut component = world.guest_on(near);
     world.as_guest(&mut component, |world| {
         let _seat = world.seat();
-        let _shell = world.bind::<atomos_shell_v1::AtomosShellV1>("atomos_shell_v1", 1);
+        let _shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         let _wm_base = world.bind::<xdg_wm_base::XdgWmBase>("xdg_wm_base", 6);
         world.pump();
     });
@@ -634,8 +638,8 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
         parts_said(&mut world),
         [(
             Priority::Warning,
-            "the shell's overview did not answer a ping within 5000 ms: SIGKILL sent through \
-             the pidfd of its process, and its connection closed"
+            "the desktop shell's overview did not answer a ping within 5000 ms: SIGKILL sent \
+             through the pidfd of its process, and its connection closed"
                 .to_owned()
         )]
     );
@@ -659,7 +663,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
         parts_said(&mut world),
         [(
             Priority::Warning,
-            "the shell's close-dialog did not answer a ping within 5000 ms: SIGKILL sent \
+            "the desktop shell's close-dialog did not answer a ping within 5000 ms: SIGKILL sent \
              through the pidfd of its process, and its connection closed"
                 .to_owned()
         )]

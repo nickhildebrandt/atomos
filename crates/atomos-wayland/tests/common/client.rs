@@ -305,7 +305,7 @@ wayland_client::delegate_noop!(Heard: WlRegion);
 wayland_client::delegate_noop!(Heard: WlShmPool);
 wayland_client::delegate_noop!(Heard: XdgPositioner);
 wayland_client::delegate_noop!(Heard: ignore WlTouch);
-wayland_client::delegate_noop!(Heard: ignore atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::AtomosShellV1);
+wayland_client::delegate_noop!(Heard: ignore atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1);
 
 impl Dispatch<WlSurface, ()> for Heard {
     fn event(

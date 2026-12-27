@@ -184,7 +184,7 @@ pub(crate) fn a_first_start_builds_no_font_cache(port: u16, key: &Path) {
 pub(crate) fn the_parts_read_the_image_s_caches(port: u16, root: &Path) {
     let mut every = BTreeSet::new();
     for part in atomos_programs::SHELL_PARTS {
-        let unit = format!("atomos-shell-{part}.service");
+        let unit = format!("{}-{part}.service", atomos_programs::SHELL.name);
         let mapped = as_root(
             port,
             root,
@@ -227,7 +227,7 @@ pub(crate) fn the_parts_read_the_image_s_caches(port: u16, root: &Path) {
 /// directory whose cache it does not find valid and cannot write.
 pub(crate) fn the_parts_draw_with_the_image_s_font_cache_alone(port: u16, root: &Path) {
     for part in atomos_programs::SHELL_PARTS {
-        let unit = format!("atomos-shell-{part}.service");
+        let unit = format!("{}-{part}.service", atomos_programs::SHELL.name);
         let binds = as_root(
             port,
             root,
@@ -311,7 +311,10 @@ pub(crate) fn the_starts_measured(port: u16, (key, root): (&Path, &Path)) {
         said.push_str(&as_root(
             port,
             root,
-            &starts("systemctl", &format!("atomos-shell-{part}.service")),
+            &starts(
+                "systemctl",
+                &format!("{}-{part}.service", atomos_programs::SHELL.name),
+            ),
         ));
     }
     for app in MEASURED_APPS {

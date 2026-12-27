@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos_shell_v1`: atomos's private protocol between the compositor and
+//! `atomos_desktop_shell_v1`: atomos's private protocol between the compositor and
 //! the components of its shell, `atomos-wayland-protocols`'
-//! `protocols/atomos-shell-v1.xml`, whose code is generated and checked in
+//! `protocols/atomos-desktop-shell-v1.xml`, whose code is generated and checked in
 //! with every protocol's (roadmap M22.74).
 //!
 //! The protocol's one global is a privileged one,
@@ -47,7 +47,9 @@ mod outbox;
 use std::collections::{BTreeMap, HashMap};
 
 use atomos_wayland_protocols::WireString;
-use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
+    self, AtomosDesktopShellV1,
+};
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
@@ -55,7 +57,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use crate::access::{Privilege, permits, role_of};
 use outbox::{Changed, Outbox, State};
 
-/// The version of `atomos_shell_v1` served.
+/// The version of `atomos_desktop_shell_v1` served.
 pub const SHELL_VERSION: u32 = 1;
 
 /// The most windows the state tells of: a window past it is not told to
@@ -219,11 +221,11 @@ pub struct Switching {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Untold {
     /// The state tells of [`TOLD_WINDOWS`] already.
-    #[error("the shell is told of {TOLD_WINDOWS} windows already")]
+    #[error("the desktop shell is told of {TOLD_WINDOWS} windows already")]
     Desktop,
     /// The state tells of [`TOLD_WINDOWS_PER_CLIENT`] of its client's
     /// windows already.
-    #[error("the shell is told of {TOLD_WINDOWS_PER_CLIENT} windows of its client already")]
+    #[error("the desktop shell is told of {TOLD_WINDOWS_PER_CLIENT} windows of its client already")]
     Client,
 }
 
@@ -249,7 +251,7 @@ pub struct ShellState {
 /// be told.
 #[derive(Debug)]
 struct Component {
-    instance: AtomosShellV1,
+    instance: AtomosDesktopShellV1,
     client: ClientId,
     outbox: Outbox,
 }
@@ -261,10 +263,10 @@ impl ShellState {
     #[must_use]
     pub fn new<D>(display: &DisplayHandle) -> Self
     where
-        D: GlobalDispatch<AtomosShellV1, ShellGlobal> + 'static,
+        D: GlobalDispatch<AtomosDesktopShellV1, ShellGlobal> + 'static,
     {
-        let global =
-            display.create_global::<D, AtomosShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal);
+        let global = display
+            .create_global::<D, AtomosDesktopShellV1, ShellGlobal>(SHELL_VERSION, ShellGlobal);
         Self {
             global,
             components: Vec::new(),
@@ -524,13 +526,13 @@ impl ShellState {
 /// Sends `event` to `instance`: every event goes this one way. An
 /// instance whose client is gone takes none; it is forgotten when its
 /// destruction is dispatched.
-fn say(instance: &AtomosShellV1, event: atomos_shell_v1::Event) {
+fn say(instance: &AtomosDesktopShellV1, event: atomos_desktop_shell_v1::Event) {
     let _gone = instance.send_event(event);
 }
 
 /// The `window` event of the window numbered `window`.
-fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event {
-    atomos_shell_v1::Event::Window {
+fn window_event(window: u32, shown: &Window) -> atomos_desktop_shell_v1::Event {
+    atomos_desktop_shell_v1::Event::Window {
         window,
         app_id: shown.app_id.clone(),
         title: shown.title.clone(),
@@ -539,8 +541,8 @@ fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event {
 }
 
 /// The `slot` event of the window numbered `window`.
-const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event {
-    atomos_shell_v1::Event::Slot {
+const fn slot_event(window: u32, area: Area) -> atomos_desktop_shell_v1::Event {
+    atomos_desktop_shell_v1::Event::Slot {
         window,
         x: area.x,
         y: area.y,
@@ -550,10 +552,10 @@ const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event {
 }
 
 /// The `switcher` event of `switching`.
-fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event {
+fn switcher_event(switching: &Switching) -> atomos_desktop_shell_v1::Event {
     let told = &switching.windows[..switching.windows.len().min(SWITCHER_ENTRIES)];
     let last = u32::try_from(told.len().saturating_sub(1)).unwrap_or(u32::MAX);
-    atomos_shell_v1::Event::Switcher {
+    atomos_desktop_shell_v1::Event::Switcher {
         windows: entries(told),
         chosen: switching.chosen.min(last),
     }
@@ -568,10 +570,10 @@ fn entries(windows: &[u32]) -> Vec<u8> {
         .collect()
 }
 
-impl<D> GlobalDispatch<AtomosShellV1, ShellGlobal, D> for ShellState
+impl<D> GlobalDispatch<AtomosDesktopShellV1, ShellGlobal, D> for ShellState
 where
-    D: GlobalDispatch<AtomosShellV1, ShellGlobal>
-        + Dispatch<AtomosShellV1, ()>
+    D: GlobalDispatch<AtomosDesktopShellV1, ShellGlobal>
+        + Dispatch<AtomosDesktopShellV1, ()>
         + ShellHandler
         + 'static,
 {
@@ -579,7 +581,7 @@ where
         state: &mut D,
         _handle: &DisplayHandle,
         client: &Client,
-        resource: New<AtomosShellV1>,
+        resource: New<AtomosDesktopShellV1>,
         _global: &ShellGlobal,
         data_init: &mut DataInit<'_, D>,
     ) {
@@ -599,15 +601,15 @@ where
     }
 }
 
-impl<D> Dispatch<AtomosShellV1, (), D> for ShellState
+impl<D> Dispatch<AtomosDesktopShellV1, (), D> for ShellState
 where
-    D: Dispatch<AtomosShellV1, ()> + ShellHandler + 'static,
+    D: Dispatch<AtomosDesktopShellV1, ()> + ShellHandler + 'static,
 {
     fn request(
         state: &mut D,
         client: &Client,
-        instance: &AtomosShellV1,
-        request: atomos_shell_v1::Request,
+        instance: &AtomosDesktopShellV1,
+        request: atomos_desktop_shell_v1::Request,
         _data: &(),
         _handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
@@ -615,9 +617,9 @@ where
         if let Err(refused) = handle(state, role_of(client), request) {
             let code = match refused {
                 Refused::Shown(_) | Refused::NegativeArea { .. } => {
-                    atomos_shell_v1::Error::InvalidValue
+                    atomos_desktop_shell_v1::Error::InvalidValue
                 }
-                Refused::Unpermitted { .. } => atomos_shell_v1::Error::Unpermitted,
+                Refused::Unpermitted { .. } => atomos_desktop_shell_v1::Error::Unpermitted,
             };
             instance.post_error(code, refused.to_string());
         }
@@ -626,7 +628,7 @@ where
     fn destroyed(
         state: &mut D,
         _client: wayland_server::backend::ClientId,
-        instance: &AtomosShellV1,
+        instance: &AtomosDesktopShellV1,
         _data: &(),
     ) {
         state
@@ -669,23 +671,27 @@ enum Refused {
 fn handle<D: ShellHandler>(
     state: &mut D,
     role: Option<ShellRole>,
-    request: atomos_shell_v1::Request,
+    request: atomos_desktop_shell_v1::Request,
 ) -> Result<(), Refused> {
     match request {
-        atomos_shell_v1::Request::SetOverview { shown } => match shown {
+        atomos_desktop_shell_v1::Request::SetOverview { shown } => match shown {
             0 | 1 => state.set_overview(shown == 1),
             _ => return Err(Refused::Shown(shown)),
         },
-        atomos_shell_v1::Request::ActivateApplication { app_id } => {
+        atomos_desktop_shell_v1::Request::ActivateApplication { app_id } => {
             state.activate_application(app_id.as_str());
         }
-        atomos_shell_v1::Request::ActivateWindow { window } => state.activate_window(window),
-        atomos_shell_v1::Request::CloseWindow { window } => state.close_window(window),
-        atomos_shell_v1::Request::SwitchWorkspace { index } => state.switch_workspace(index),
-        atomos_shell_v1::Request::MoveWindowToWorkspace { window, index } => {
+        atomos_desktop_shell_v1::Request::ActivateWindow { window } => {
+            state.activate_window(window);
+        }
+        atomos_desktop_shell_v1::Request::CloseWindow { window } => state.close_window(window),
+        atomos_desktop_shell_v1::Request::SwitchWorkspace { index } => {
+            state.switch_workspace(index);
+        }
+        atomos_desktop_shell_v1::Request::MoveWindowToWorkspace { window, index } => {
             state.move_window_to_workspace(window, index);
         }
-        atomos_shell_v1::Request::SetOverviewAreas {
+        atomos_desktop_shell_v1::Request::SetOverviewAreas {
             windows_x,
             windows_y,
             windows_width,
@@ -699,22 +705,22 @@ fn handle<D: ShellHandler>(
             let strip = Area::read(strip_x, strip_y, strip_width, strip_height)?;
             state.set_overview_areas(windows, strip);
         }
-        atomos_shell_v1::Request::ClickSwitcherApplication { window } => {
+        atomos_desktop_shell_v1::Request::ClickSwitcherApplication { window } => {
             state.click_switcher_application(window);
         }
-        atomos_shell_v1::Request::ClickSwitcherWindow { window } => {
+        atomos_desktop_shell_v1::Request::ClickSwitcherWindow { window } => {
             state.click_switcher_window(window);
         }
-        atomos_shell_v1::Request::WaitForWindow { window } => {
+        atomos_desktop_shell_v1::Request::WaitForWindow { window } => {
             closing_dialog(role, "wait_for_window")?;
             state.wait_for_window(window);
         }
-        atomos_shell_v1::Request::ForceQuitWindow { window } => {
+        atomos_desktop_shell_v1::Request::ForceQuitWindow { window } => {
             closing_dialog(role, "force_quit_window")?;
             state.force_quit_window(window);
         }
         // The destructor: forgotten when it is destroyed.
-        atomos_shell_v1::Request::Destroy => {}
+        atomos_desktop_shell_v1::Request::Destroy => {}
     }
     Ok(())
 }
@@ -731,15 +737,15 @@ fn closing_dialog(role: Option<ShellRole>, request: &'static str) -> Result<(), 
     }
 }
 
-/// Delegates `atomos_shell_v1`'s dispatch on `$ty` to [`ShellState`].
+/// Delegates `atomos_desktop_shell_v1`'s dispatch on `$ty` to [`ShellState`].
 #[macro_export]
 macro_rules! delegate_shell {
     ($ty: ty) => {
         ::wayland_server::delegate_global_dispatch!($ty: [
-            ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: $crate::shell::ShellGlobal
+            ::atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::AtomosDesktopShellV1: $crate::shell::ShellGlobal
         ] => $crate::shell::ShellState);
         ::wayland_server::delegate_dispatch!($ty: [
-            ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: ()
+            ::atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::AtomosDesktopShellV1: ()
         ] => $crate::shell::ShellState);
     };
 }
