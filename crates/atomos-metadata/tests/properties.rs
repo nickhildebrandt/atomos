@@ -6,8 +6,9 @@
 //! written back whole within a JPEG's `APP1` segment; and no bytes make a
 //! reader or a writer panic.
 
-use atomos_metadata::exif::{self, Directory, Entry, Kind};
-use atomos_metadata::{Location, Orientation, Privacy, Record};
+use atomos_metadata::Orientation;
+use atomos_metadata::allowed::exif::{self, Directory, Entry, Kind};
+use atomos_metadata::allowed::{Location, Privacy, Record};
 use proptest::prelude::*;
 
 proptest! {
@@ -56,16 +57,16 @@ proptest! {
     #[test]
     fn a_record_read_is_written_back_whole(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
         for input in [&b"II*\0"[..], b"MM\0*"].map(|prefix| [prefix, &bytes].concat()) {
-            let Ok(record) = atomos_metadata::read(&input) else {
+            let Ok(record) = atomos_metadata::allowed::read(&input) else {
                 continue;
             };
             let public: Vec<&Entry> = record
                 .entries
                 .iter()
-                .filter(|entry| atomos_metadata::privacy(entry.directory, entry.tag) == Some(Privacy::Public))
+                .filter(|entry| atomos_metadata::allowed::privacy(entry.directory, entry.tag) == Some(Privacy::Public))
                 .collect();
             let removed = record.exif(Location::Removed, 1).expect("a record read is written");
-            prop_assert!(removed.len() <= atomos_metadata::jpeg::LARGEST_BLOCK);
+            prop_assert!(removed.len() <= atomos_metadata::allowed::jpeg::LARGEST_BLOCK);
             let again = exif::read(&removed).expect("a block the writer wrote");
             prop_assert_eq!(again.entries.iter().collect::<Vec<_>>(), public);
             prop_assert_eq!(again.orientation, Some(1));
@@ -77,12 +78,12 @@ proptest! {
 
     #[test]
     fn no_bytes_make_a_reader_panic(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
-        let _ = atomos_metadata::read(&bytes);
+        let _ = atomos_metadata::allowed::read(&bytes);
         let _ = exif::read(&bytes);
-        let _ = atomos_metadata::jpeg::with_exif(&bytes, b"II*\0");
-        let _ = atomos_metadata::png::with_exif(&bytes, b"II*\0");
+        let _ = atomos_metadata::allowed::jpeg::with_exif(&bytes, b"II*\0");
+        let _ = atomos_metadata::allowed::png::with_exif(&bytes, b"II*\0");
         for prefix in [&b"II*\0"[..], b"MM\0*", &[0xff, 0xd8, 0xff, 0xe1]] {
-            let _ = atomos_metadata::read(&[prefix, &bytes].concat());
+            let _ = atomos_metadata::allowed::read(&[prefix, &bytes].concat());
         }
     }
 }
