@@ -133,6 +133,9 @@ fn project_file(machines: &[Machine]) -> String {
          description: A synthetic project, its size measured\n\
          domain: synthetic.example.com\n\
          sites:\n  - name: site\n    timezone: UTC\n    people: 4\n\
+         organisation: Synthetic Example\n\
+         title: A synthetic heavy user's machines, their size measured\n\
+         language: en\n\
          networks:\n  - name: lan\n    internet: outbound\n\
          proprietary: true\n\
          time:\n  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]\n\
