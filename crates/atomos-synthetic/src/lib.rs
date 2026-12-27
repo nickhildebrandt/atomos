@@ -173,7 +173,7 @@ fn machine_file(machine: &Machine, shipped: usize) -> String {
     let revision = if commanded { " ${revision}" } else { "" };
     let _ = write!(
         text,
-        "description: \"The {} {}{revision}\"\nnetworks:\n  - network: lan\n    socket: pci-0000:00:03.0\n",
+        "description: \"The {} {}{revision}\"\nnetworks:\n  - network: lan\n    socket: pci-0000:00:03.0\n    tagged: false\n",
         machine.kind, machine.name
     );
     text.push_str(kind_keys(machine.kind));
@@ -357,7 +357,7 @@ mod tests {
     fn the_tree_at_scale_one_is_the_golden_one() {
         assert_eq!(
             format!("{:016x}", fingerprint(&project(1))),
-            "9e5cbad39f2be65a"
+            "d6e1668892d2d736"
         );
     }
 
