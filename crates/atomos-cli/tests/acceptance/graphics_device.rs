@@ -410,6 +410,111 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
     field("comm ")
 }
 
+/// Verifies: REQ-IMAGE-353. Technique: decision-table. Oracle: reference.
+///
+/// The reference is udev itself, which reads the rule (`udevadm verify`)
+/// and runs it for a device's event (`udevadm test`), and the kernel's
+/// `power/control` of the machine's card after the boot.
+///
+/// The rule that lets an NVIDIA card no driver takes sleep (decision 0407)
+/// is, as the booted image holds it, the hardening module's byte for byte;
+/// udev reads it without a fault; and the machine's own card -- QEMU's
+/// standard VGA, vendor `0x1234`, as every graphics card but NVIDIA's -- is
+/// left as the kernel has it: udev's run of its event writes no
+/// `power/control`, and the kernel's default `on` stands. This proves that
+/// udev reads the rule and that it leaves every other card alone, nothing
+/// more: that the rule suspends an NVIDIA card is the hardware harness's
+/// `undriven-graphics`, as QEMU makes no PCI function of NVIDIA's.
+///
+/// Beside it, from what the machine `said` of its claims: the rule's file
+/// as written and nouveau not shipped, each claimed and held, and the
+/// graphics cards its hardware unit records where the machine takes
+/// updates.
+pub(crate) fn the_undriven_graphics_rule_reads_in_udev(
+    said: &atomos_testkit::qemu::Transcript,
+    port: u16,
+    root: &Path,
+) {
+    use atomos_config::expectations::{UNDRIVEN_GRAPHICS_RULES, undriven_graphics_rules};
+    let reported = super::booted::reported(said);
+    for claim in [
+        "hardening:graphics_device/nvidia_left_to_sleep",
+        "hardening:not_shipped/nvidia",
+        "updates:hardware_graphics",
+    ] {
+        let lines: Vec<&&str> = reported
+            .iter()
+            .filter(|line| line.split_whitespace().nth(2) == Some(claim))
+            .collect();
+        println!("{claim}: {lines:?}");
+        assert!(
+            lines.iter().all(|line| line.starts_with("TESTD ok ")),
+            "{claim} did not hold: {lines:?}"
+        );
+        assert!(
+            !lines.is_empty() || claim.starts_with("updates:"),
+            "{claim} was not claimed:\n{}",
+            tail(said)
+        );
+    }
+    let (read, held) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("cat {UNDRIVEN_GRAPHICS_RULES}"),
+    );
+    assert!(read, "{UNDRIVEN_GRAPHICS_RULES} was not read: {held}");
+    assert_eq!(
+        held,
+        undriven_graphics_rules(),
+        "{UNDRIVEN_GRAPHICS_RULES} as the image holds it"
+    );
+    let (verified, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!("udevadm verify --resolve-names=never {UNDRIVEN_GRAPHICS_RULES} 2>&1"),
+    );
+    println!("udevadm verify of the undriven graphics rule:\n{said}");
+    assert!(verified, "udev does not read the rule as written:\n{said}");
+    // The machine's one card: the PCI function of the display class.
+    let (found, card) = logged_in_as(
+        "root",
+        port,
+        root,
+        "for function in /sys/bus/pci/devices/*; do \
+         case \"$(cat \"$function/class\")\" in 0x03*) echo \"$function\";; esac; done",
+    );
+    let card = card.trim();
+    assert!(
+        found && card.lines().count() == 1,
+        "the machine's graphics cards: {card}"
+    );
+    let (tested, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "cat {card}/vendor; udevadm test --action=add {card} 2>&1; echo status=$?; \
+             cat {card}/power/control"
+        ),
+    );
+    println!("udevadm test of the machine's card {card}:\n{said}");
+    assert!(tested, "{said}");
+    assert!(
+        said.starts_with("0x1234\n") && said.contains("\nstatus=0\n"),
+        "{said}"
+    );
+    assert!(
+        !said
+            .lines()
+            .map(str::to_ascii_lowercase)
+            .any(|line| line.contains("power/control") && line.contains("writing")),
+        "udev wrote the power/control of a card that is not NVIDIA's:\n{said}"
+    );
+    assert!(said.trim_end().ends_with("\non"), "{said}");
+}
+
 /// The five rules of decision 0293 on the desktop machine, tried by `ada`
 /// -- the person in front, whose processes Debian's rules would grant the
 /// card -- from a login of hers, and read by root (`root` its key).
