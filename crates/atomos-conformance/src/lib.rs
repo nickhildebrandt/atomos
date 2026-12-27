@@ -96,6 +96,7 @@ mod inventory;
 mod journal_content;
 mod journal_readers;
 mod journal_stops;
+mod judges;
 mod kernel_files;
 mod language;
 mod legacy;
@@ -790,6 +791,7 @@ pub const RULES: &[Rule] = &[
     settings::RULE,
     module_contract::RULE,
     provision::RULE,
+    judges::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
     durations::RULE,
@@ -1344,6 +1346,7 @@ mod tests {
         "R1.8",
         "C-MODULES-1",
         "C-SHIPPING-1",
+        "C-CLAIMS-1",
         "C-TEST-44",
         "C-CODE-44",
         "C-TEST-35",

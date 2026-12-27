@@ -205,7 +205,8 @@ pub fn lacking(kept: &std::collections::BTreeSet<String>) -> Vec<(&'static str, 
 /// every field of the fitting ([`TestFitting`]'s own listing of them,
 /// destructured whole): another daemon, a stand-in for atomos Setup
 /// (decision 0258 as amended 2026-12-23) or the way its vault opens,
-/// another run's certificates (roadmap M8.51), a switch, a file laid -- each
+/// another run's certificates (roadmap M8.51), another record of what its
+/// copies were copied from (roadmap M3.227), a switch, a file laid -- each
 /// another image, under another name (CONTRIBUTING §13: a key held to every
 /// input of what is kept). None where the image is the run's own and never
 /// kept: a file a test places, the vault's copy or a WLAN's passphrase -- a
@@ -241,6 +242,7 @@ mod tests {
         exclusive_module: ExclusiveModule,
         short_certificate_periods: bool,
         signers: Option<String>,
+        sources: Option<String>,
         setup: Option<(Vec<u8>, Unlock)>,
         provisioning: Option<(Vec<u8>, u64)>,
         road: Observer,
@@ -256,6 +258,7 @@ mod tests {
                 exclusive_module: self.exclusive_module,
                 short_certificate_periods: self.short_certificate_periods,
                 signers: self.signers.as_deref(),
+                sources: self.sources.as_deref(),
                 setup: self
                     .setup
                     .as_ref()
@@ -307,8 +310,8 @@ mod tests {
             .boxed()
     }
 
-    /// The image, the daemon, the switches, whom the compositor tells and
-    /// the signers of a [`Made`].
+    /// The image, the daemon, the switches, whom the compositor tells, the
+    /// signers and the record of the copies' sources of a [`Made`].
     fn switched() -> Vec<Input<Made>> {
         vec![
             Input::new(
@@ -347,6 +350,11 @@ mod tests {
                 "the signers",
                 proptest::option::of("[a-z]{0,4}"),
                 |made: &mut Made, signers| made.signers = signers,
+            ),
+            Input::new(
+                "the record of the copies' sources",
+                proptest::option::of("[a-z]{0,4}"),
+                |made: &mut Made, sources| made.sources = sources,
             ),
         ]
     }
@@ -455,6 +463,7 @@ mod tests {
                 exclusive_module: ExclusiveModule::AsShipped,
                 short_certificate_periods: false,
                 signers: None,
+                sources: None,
                 setup: Some((Vec::new(), Unlock::Tpm)),
                 provisioning: Some((Vec::new(), 0)),
                 road: Observer::Nobody,
