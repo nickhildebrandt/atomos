@@ -15,7 +15,7 @@
 //! [`Setting::unmeasured`] -- one thread is the sum of what libtest's
 //! threads did side by side, so a bound learnt under one row holds no
 //! other. Past its bound its group is asked to end, and ended a
-//! [`crate::process::GRACE`] later.
+//! [`atomos_syscall_process::supervision::GRACE`] later.
 //!
 //! Where the job runs in a run, each program starts too only once the
 //! run's jobserver has handed it the cores the machine's history measured
@@ -31,7 +31,7 @@
 //!
 //! The runner waits for events, never for a while: a thread of its own
 //! waits for any program's end (`waitid(2)`, `WNOWAIT`, which leaves the
-//! program to be reaped by its [`crate::process::Started`], so that its
+//! program to be reaped by its [`atomos_syscall_process::supervision::Started`], so that its
 //! group's ID is no other's until then) and tells the runner, which
 //! otherwise wakes for the next edge of a starved window, a program's
 //! bound, or the next sample of the processors' pressure stall information
@@ -45,12 +45,13 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_syscall_process::process::{WaitId, WaitIdOptions, noted_signal, waitid};
+use atomos_syscall_process::supervision::{Exit, RELAYED, Started};
 
 use super::bound::{Bound, Listed};
 use super::conditions::{self, Condition, Draw, OWN_PORTS, ROWS, STARVED_QUOTA, UNSTARVED};
 use super::enter::{Conditions, NOT_ENTERED, UNENTERED};
 use super::groups::{self, Starving};
-use crate::process::{Exit, Program, RELAYED, Started};
+use crate::process::Program;
 use crate::programs::pool;
 use crate::programs::schedule::{Pending, settled};
 
@@ -258,7 +259,7 @@ pub enum Error {
     },
     /// A program could not be started.
     #[error(transparent)]
-    Start(#[from] crate::process::Error),
+    Start(#[from] atomos_syscall_process::supervision::Error),
     /// A program could not be waited for.
     #[error("a test program could not be waited for")]
     Wait(#[source] std::io::Error),

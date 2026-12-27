@@ -188,9 +188,25 @@ pub fn kill_every_process(signal: Signal) -> Result<(), Errno> {
     raw::process::kill(-1, signal.0)
 }
 
+/// `pidfd_open(2)`: a descriptor of a process, which names it for as long
+/// as it is open, whatever reuses its ID, and turns readable once it has
+/// ended -- reaped or not; `flags` are the call's `PIDFD_*` bits: the one
+/// wrapper of the call, the runner's ([`crate::supervision`]) and beneath
+/// atomos-syscall's `process::pidfd_open`, its typed front.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::SRCH`] for no such process,
+/// [`Errno::INVAL`] for a flag it does not know.
+pub fn pidfd_open(pid: Pid, flags: u32) -> Result<std::os::fd::OwnedFd, Errno> {
+    raw::process::pidfd_open(pid.0.get(), flags)
+}
+
 /// `signals` noted rather than ending the process (`sigaction(2)`): each
 /// caught by a handler that keeps its number for [`noted_signal`], the
-/// calls it interrupts restarted. A program started after starts with every
+/// calls it interrupts restarted, and that makes a descriptor readable,
+/// once, so that the runner's wait for a program ([`crate::supervision`])
+/// hears it as an event. A program started after starts with every
 /// signal's default: the kernel resets a caught signal across `execve(2)`
 /// -- where a blocked one stays blocked, which the standard library passes
 /// on to every child it starts, and which no child that waits for `SIGTERM`
@@ -199,11 +215,54 @@ pub fn kill_every_process(signal: Signal) -> Result<(), Errno> {
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::INVAL`] for a number that is no
-/// signal, or one no handler can catch; the signals before it are noted.
+/// signal, or one no handler can catch, the signals before it noted; and
+/// what it answered the pipe the handler tells of a signal on -- then none
+/// is noted, so that no wait for a program misses a signal it would end
+/// on ([`Errno::MFILE`] where the process has no descriptor left).
 pub fn note_signals(signals: &[Signal]) -> Result<(), Errno> {
+    noted_pipe_laid()?;
     signals
         .iter()
         .try_for_each(|signal| raw::process::note_signal(signal.0))
+}
+
+/// The descriptor that turns readable once [`note_signals`]' handler has
+/// taken a signal, and stays so for the rest of the process's life: the
+/// reading end of a pipe the handler writes one byte to on the first, made
+/// as the first signals are noted, so that a wait for a program's end that
+/// polls it beside the program's ([`crate::supervision`]) ends on a noted
+/// signal whichever thread the kernel handed it to. `None` before any
+/// signal is noted: none can be taken then.
+#[must_use]
+pub(crate) fn noted_signals() -> Option<std::os::fd::BorrowedFd<'static>> {
+    use std::os::fd::AsFd as _;
+    NOTED_PIPE.get().map(|(reading, _)| reading.as_fd())
+}
+
+/// The pipe [`noted_signals`] reads, made once as signals are first noted:
+/// its reading and its writing end, kept for the rest of the process's
+/// life.
+static NOTED_PIPE: std::sync::OnceLock<(std::io::PipeReader, std::io::PipeWriter)> =
+    std::sync::OnceLock::new();
+
+/// The pipe of [`noted_signals`], made and handed to the handler where it
+/// is not yet: once, whoever notes signals first.
+///
+/// # Errors
+///
+/// What the kernel answered the pipe with, where it could not be made.
+fn noted_pipe_laid() -> Result<(), Errno> {
+    use std::os::fd::AsFd as _;
+    if NOTED_PIPE.get().is_none() {
+        let made = std::io::pipe()
+            .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::MFILE))?;
+        // Another thread's pipe, laid first, is kept, and this one closed.
+        let _ = NOTED_PIPE.set(made);
+    }
+    if let Some((_, writing)) = NOTED_PIPE.get() {
+        raw::process::tell_noted_to(writing.as_fd());
+    }
+    Ok(())
 }
 
 /// The signal [`note_signals`]' handler last took, if one has been.
