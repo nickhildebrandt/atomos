@@ -934,6 +934,27 @@ pub(super) fn standing_on_its_wires(mut running: Running) -> Result<Running, Err
     Ok(running)
 }
 
+/// `prober_said`, and after it the count of the image's connection table
+/// around each of `floods`, in `step` of `route` where the run floods
+/// ([`floods_counted`]).
+fn flooded_and_counted(
+    route: &atomos_output::Route,
+    step: Option<usize>,
+    (image, prober): (&mut Running, Option<&mut Running>),
+    floods: &[String],
+    prober_said: String,
+) -> Result<String, Error> {
+    match (step, prober) {
+        (Some(step), Some(prober)) => {
+            let counted = route.run(step, || {
+                floods_counted((image, prober), floods, &prober_said)
+            })?;
+            Ok(prober_said + &counted)
+        }
+        _ => Ok(prober_said),
+    }
+}
+
 /// Each flood of `floods` the prober held, as it said in `prober_said`,
 /// asked again between two counts of the image's table
 /// ([`super::flooding::counted`]): the prober's lines from then on.
@@ -1055,15 +1076,13 @@ pub(super) fn asked_by_both(
     // from here on, a flood's count, a disturbance's round, holds no pull's
     // answer.
     pulling::served(&route, serving, &running)?;
-    let prober_said = match (flooding, prober_running.as_mut()) {
-        (Some(step), Some(prober)) => {
-            let counted = route.run(step, || {
-                floods_counted((&mut running, prober), &floods, &prober_said)
-            })?;
-            prober_said + &counted
-        }
-        _ => prober_said,
-    };
+    let prober_said = flooded_and_counted(
+        &route,
+        flooding,
+        (&mut running, prober_running.as_mut()),
+        &floods,
+        prober_said,
+    )?;
     let disturbed = if disturbs(disturbing, (&image_said, &prober_said)) {
         disturbing::disturbed(
             output,
