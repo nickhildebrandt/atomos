@@ -1056,7 +1056,7 @@ mod tests {
             vec![
                 claim(
                     "dns:forwards",
-                    "dns.upstream:12",
+                    "dns.upstream:12:14",
                     Broken::None(
                         "no breaker for a command-succeeds claim: its module says how to break \
                          it, or why it cannot"
@@ -1072,7 +1072,7 @@ mod tests {
                 ),
                 claim(
                     "system:hostname/live",
-                    "hostname:4",
+                    "hostname:4:11",
                     Broken::Failed(
                         "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
                             .to_owned()
