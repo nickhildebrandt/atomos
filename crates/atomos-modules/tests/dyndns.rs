@@ -163,7 +163,12 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
         // Once the provider's name can be asked, found in a booted machine
         // whose first update failed for a resolver that was not up yet;
         // never after the network, which the boot would wait for with it.
-        "After=nss-lookup.target atomos-keyring.service".to_owned(),
+        "After=nss-lookup.target".to_owned(),
+        // Given the vault's secret: the vault opened waited for, and never
+        // started without it (Q-499).
+        "Requires=atomos-vault-opened.service".to_owned(),
+        "After=atomos-vault-opened.service".to_owned(),
+        "ConditionPathExists=/run/atomos-keyring/give".to_owned(),
         "ProtectSystem=strict".to_owned(),
     ] {
         assert!(
