@@ -103,6 +103,9 @@ toml = { workspace = true }
 # The digest a test's file stands for in the watch's survey: the
 # workspace's one FNV-1a (roadmap M0.296).
 atomos-crc = { workspace = true }
+# fanotify(7), which tells the sweep's test of arming who opened and read
+# its fingerprint while it was armed (measurement 0413).
+atomos-syscall = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
