@@ -748,7 +748,8 @@ X-AtomosStartedBecause=the session's apps ask for its name as they start up
 Description=The desktop shell, its close-dialog
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -810,7 +811,8 @@ DevicePolicy=closed
 Description=The desktop shell, its overview
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -872,7 +874,8 @@ DevicePolicy=closed
 Description=The desktop shell, its panel
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -934,7 +937,8 @@ DevicePolicy=closed
 Description=The desktop shell, its switcher
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -1135,6 +1139,9 @@ enable atomos-setup.service
 # The units the sleep module runs:
 enable atomos-power.service
 enable atomos-power.socket
+
+# The units the storage module runs:
+enable atomos-session-places-ada.service
 
 # The units the systemd-unit module runs:
 # remote-fs.target starts because what waits for the network's file systems waits for it, at every start
