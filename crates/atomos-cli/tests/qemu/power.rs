@@ -20,6 +20,57 @@ fn get_state() -> String {
     format!("varlinkctl call {SOCKET} de.ts13.atomos.Power.GetState '{{}}'")
 }
 
+/// What systemd 257 says of a `PrivatePIDs=` unit's program its manager
+/// took over before the executor that forked it had ended: no child of its
+/// own, so that a stop then waits for nothing and its exit is never
+/// recorded (service.c at v257.13; mended by systemd 698ac172aa, from
+/// v258).
+const NOT_OUR_CHILD: &str = "which is not our child";
+
+/// The first systemd that waits for such a program's exit (698ac172aa).
+const WAITS_FOR_ITS_CHILD: u32 = 258;
+
+/// How a run's clean exit at its stop is judged, by the systemd that runs
+/// it, `major`, and whether it said it supervises the run's program as no
+/// child of its own, `alien`.
+#[derive(Debug, PartialEq, Eq)]
+enum ExitJudged {
+    /// systemd supervised the program: its exit, code and status, judged.
+    Judged,
+    /// systemd before 258 lost its child: the exit is not recorded, and
+    /// not judged -- said, never silently (roadmap M24.78).
+    NotJudged,
+}
+
+/// How the clean exit of a run is judged ([`ExitJudged`]).
+///
+/// # Panics
+///
+/// Where a systemd that waits for its child (258 and later) says it lost
+/// one: the race this exception stands for is gone, so the exception is.
+fn exit_judged(major: u32, alien: bool) -> ExitJudged {
+    match (alien, major >= WAITS_FOR_ITS_CHILD) {
+        (false, _) => ExitJudged::Judged,
+        (true, false) => ExitJudged::NotJudged,
+        (true, true) => panic!(
+            "systemd {major} supervises atomos-power as no child of its own, though it waits \
+             for its child from {WAITS_FOR_ITS_CHILD} on: the exception for systemd 257 \
+             (M24.78) is to go"
+        ),
+    }
+}
+
+/// The major version of the systemd `systemctl --version` names, as its
+/// first line says it: `systemd 257 (257.13-1~deb13u1)`.
+fn systemd_major(said: &str) -> u32 {
+    said.lines()
+        .next()
+        .and_then(|line| line.strip_prefix("systemd "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|major| major.parse().ok())
+        .unwrap_or_else(|| panic!("no systemd version in: {said}"))
+}
+
 /// The value of `property` in what `systemctl show -p` printed.
 fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
     shown
@@ -33,12 +84,19 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     // Decision 0202, roadmap M12.50, D-20261223-0720-2: booted with every
     // claim held -- `desktop:power/answers` and the unit's
     // `hardening:confined/` and `hardening:running/` among them --, the
-    // socket listens and the service runs since boot, as root in a PID
-    // namespace of its own; ada, at no privilege, is answered on the
-    // socket. Then the breaker of a stop: systemd's SIGTERM ends the service
-    // at once, said, with status 0 -- not by SIGKILL after its patience --
-    // while the socket keeps listening, and ada's next call starts it again
-    // and is answered, a new run of the unit.
+    // socket listens and the service runs, as root in a PID namespace of
+    // its own: the run judged is named by its invocation, whichever start
+    // began it -- the attack round's `layers:lower_layers_serve` kills the
+    // workload and starts the service again, so it need not be the boot's.
+    // ada, at no privilege, is answered on the socket. Then the breaker of
+    // a stop of that run: it ends the service, said, while the socket keeps
+    // listening, and ada's next call starts it again and is answered, a new
+    // run of the unit. That systemd's SIGTERM ended it at once with status
+    // 0 -- not by SIGKILL after its patience -- is judged where systemd
+    // supervised its program; systemd 257 can take it over as no child of
+    // its own, and then kills it at the stop and records no exit: that part
+    // is said as not judged, never silently (roadmap M24.78), and fails the
+    // test on a systemd that waits for its child.
     let at = workspace();
     let seated = a_seated_desktop(&at);
     let shown = |unit: &str| {
@@ -57,10 +115,23 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
         format!("{SOCKET} (Stream)")
     );
     let service = shown("atomos-power.service");
-    println!("READ power: the service at boot\n{service}");
+    println!("READ power: the service as the test finds it\n{service}");
     assert_eq!(shown_property(&service, "SubState"), "running", "{service}");
     assert_eq!(shown_property(&service, "NRestarts"), "0", "{service}");
     let first = shown_property(&service, "InvocationID").to_owned();
+    let run = |invocation: &str| {
+        seated.as_root(&format!(
+            "journalctl -b -q --no-pager -o cat -u atomos-power.service \
+             --invocation={invocation}"
+        ))
+    };
+    let begun = run(&first);
+    println!("READ power: run {first} before the stop\n{begun}");
+    let version = seated.as_root("systemctl --version");
+    let judged = exit_judged(
+        systemd_major(&version),
+        begun.lines().any(|line| line.contains(NOT_OUR_CHILD)),
+    );
     let namespace = seated.as_root(
         "pid=$(systemctl show atomos-power.service -p MainPID --value); \
          readlink /proc/$pid/ns/pid /proc/1/ns/pid; awk '/^NSpid/' /proc/$pid/status",
@@ -82,25 +153,40 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
 
     seated.as_root("systemctl stop atomos-power.service");
     let stopped = shown("atomos-power.service");
-    println!("READ power: the service stopped\n{stopped}");
+    println!("READ power: run {first} stopped\n{stopped}");
+    // The stop judged is the run named above, no later one.
+    assert_eq!(shown_property(&stopped, "InvocationID"), first, "{stopped}");
     assert_eq!(
         shown_property(&stopped, "ActiveState"),
         "inactive",
         "{stopped}"
     );
-    // Exited of itself (CLD_EXITED, 1) with 0: SIGTERM read and handled.
-    assert_eq!(shown_property(&stopped, "ExecMainCode"), "1", "{stopped}");
-    assert_eq!(shown_property(&stopped, "ExecMainStatus"), "0", "{stopped}");
-    let journal = seated.as_root(&format!(
-        "journalctl -b -q --no-pager -o cat -u atomos-power.service --invocation={first}"
-    ));
-    println!("READ power: the first run's journal\n{journal}");
-    assert!(
-        journal
-            .lines()
-            .any(|line| line == "atomos-power: systemd asked it to stop"),
-        "{journal}"
-    );
+    let journal = run(&first);
+    println!("READ power: run {first}'s journal\n{journal}");
+    match judged {
+        ExitJudged::Judged => {
+            // Exited of itself (CLD_EXITED, 1) with 0: SIGTERM read and
+            // handled.
+            assert_eq!(shown_property(&stopped, "ExecMainCode"), "1", "{stopped}");
+            assert_eq!(shown_property(&stopped, "ExecMainStatus"), "0", "{stopped}");
+            assert!(
+                journal
+                    .lines()
+                    .any(|line| line == "atomos-power: systemd asked it to stop"),
+                "{journal}"
+            );
+            assert!(
+                !journal
+                    .lines()
+                    .any(|line| line.contains("with signal SIGKILL")),
+                "run {first} was killed, not stopped:\n{journal}"
+            );
+        }
+        ExitJudged::NotJudged => println!(
+            "NOT JUDGED power: run {first}'s clean exit at its stop -- systemd before \
+             {WAITS_FOR_ITS_CHILD} loses its child (M24.78)"
+        ),
+    }
     let socket = shown("atomos-power.socket");
     assert_eq!(shown_property(&socket, "SubState"), "listening", "{socket}");
 
@@ -112,4 +198,23 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     assert_eq!(shown_property(&started, "SubState"), "running", "{started}");
     assert_ne!(shown_property(&started, "InvocationID"), first, "{started}");
     nothing_failed_to_start(&plain(&seated.machine.said()));
+}
+
+/// Requirement: the coordinator's ruling of 2026-12-26 on the power red --
+/// the clean exit judged where systemd supervised the program, said as not
+/// judged where systemd 257 lost its child, and the exception failing once
+/// a systemd that waits for its child loses one. Technique: decision table,
+/// a breaker for each branch. Oracle: the ruling.
+#[test]
+fn the_clean_exit_is_judged_where_systemd_supervised_the_program() {
+    assert_eq!(exit_judged(257, false), ExitJudged::Judged);
+    assert_eq!(exit_judged(258, false), ExitJudged::Judged);
+    assert_eq!(exit_judged(257, true), ExitJudged::NotJudged);
+    let lost = std::panic::catch_unwind(|| exit_judged(258, true));
+    assert!(lost.is_err(), "a systemd that waits for its child lost one");
+    assert_eq!(
+        systemd_major("systemd 257 (257.13-1~deb13u1)\n+PAM +AUDIT"),
+        257
+    );
+    assert_eq!(systemd_major("systemd 258 (258.3)"), 258);
 }
