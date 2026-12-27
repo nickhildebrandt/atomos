@@ -101,10 +101,10 @@ C-EXPECTATIONS-3	the reproducibility stage holds the bytes; that the set is embe
 C-EXPECTATIONS-4	judgement of design; no oracle
 C-EXPECTATIONS-5	judgement of design; no oracle
 C-EXPECTATIONS-6	whether every disagreement is found is beyond a reading of the source
-C-TRACE-1	until M0.131 (the traceability check)
+C-TRACE-1	in part: the traceability check holds every test's trace and its ids; that its technique and oracle fit the requirement's risk is review's
 C-SPEC-4	until M0.129 (the rulebook records each rule's source, status, quality and level)
 C-SPEC-5	the order of writing within a block is beyond a reading of the tree
-C-TRACE-3	until M0.131 (a technique a row demands that no test uses)
+C-TRACE-3	in part: the traceability check holds each technique a requirement's row demands; which kinds a requirement needs is its author's and review's
 C-TRACE-4	until M0.131
 C-TRACE-5	which implementation follows an established format is beyond a reading of the source
 C-TRACE-6	until M0.131 for the name; an oracle's independence is review's (rule 16)

@@ -130,6 +130,7 @@ mod temporary_code;
 mod test_code;
 mod testing;
 pub mod trace;
+mod traceability;
 mod transient;
 mod unsafety;
 mod version_option;
@@ -557,7 +558,8 @@ pub enum Set {
     /// that ends read by the identifier it says its lines under,
     /// every literal duration of a test a pause or its subject listed, the
     /// accuracy statement, every property test's failing cases kept beside
-    /// it, and a format of ours naming itself with no number.
+    /// it, a format of ours naming itself with no number, and every test
+    /// traced and every requirement verified by its techniques.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -791,6 +793,8 @@ pub const RULES: &[Rule] = &[
     blessing::RULE,
     registry::contract::RULE,
     trace::RULE,
+    traceability::TESTS,
+    traceability::REQUIREMENTS,
 ];
 
 // Every rule's id, of both lists, in decision 0279's grammar, and none an
@@ -1099,6 +1103,8 @@ mod tests {
         "C-GOLDEN-1",
         "C-RULES-2",
         "C-TRACE-2",
+        "C-TRACE-1",
+        "C-TRACE-3",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

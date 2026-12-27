@@ -57,33 +57,31 @@ pub(crate) fn policy_key() -> &'static atomos_engine::pcr_policy::PolicyKey {
     })
 }
 
-/// A test of a target: its name, and its body, handed its directory.
-pub(crate) type Named = (&'static str, fn(&Path));
+/// A test's body, handed its directory.
+pub(crate) type Body = fn(&Path);
 
-/// Each of `tests`, a name and its body, as a test of atomos's one test
-/// harness (`atomos-test-harness`, roadmap M3.224), so that the target reads
-/// libtest's words -- a filter, `--exact`, `--list` -- as every target does:
-/// run in a [`directory`] of its own named for it, or in a `work` directory
-/// within that one where `in_work` (what is kept beside the work then goes
-/// with the test), its log heard and said where it failed.
-pub(crate) fn trials(tests: &'static [Named], in_work: bool) -> Vec<Trial> {
-    tests
-        .iter()
-        .map(|&(name, test)| {
-            Trial::test(name, move || {
-                let temporary = directory(name);
-                let work = if in_work {
-                    temporary.path().join("work")
-                } else {
-                    temporary.path().to_owned()
-                };
-                std::fs::create_dir_all(&work).expect("the test's directory");
-                let log = atomos_testkit::heard::listen();
-                std::panic::catch_unwind(|| test(&work))
-                    .map_err(|_panicked| Failed::from(format!("its log:\n{log}")))
-            })
-        })
-        .collect()
+/// The test `name` of a target, its body `test` handed its directory, as a
+/// test of atomos's one test harness (`atomos-test-harness`, roadmap
+/// M3.224), so that the target reads libtest's words -- a filter,
+/// `--exact`, `--list` -- as every target does: run in a [`directory`] of
+/// its own named for it, or in a `work` directory within that one where
+/// `in_work` (what is kept beside the work then goes with the test), its log
+/// heard and said where it failed. A target's table of its tests, each a
+/// name and its body, hands each to it by name, so that the traceability
+/// check reads every name from the table.
+pub(crate) fn trial(name: &'static str, test: Body, in_work: bool) -> Trial {
+    Trial::test(name, move || {
+        let temporary = directory(name);
+        let work = if in_work {
+            temporary.path().join("work")
+        } else {
+            temporary.path().to_owned()
+        };
+        std::fs::create_dir_all(&work).expect("the test's directory");
+        let log = atomos_testkit::heard::listen();
+        std::panic::catch_unwind(|| test(&work))
+            .map_err(|_panicked| Failed::from(format!("its log:\n{log}")))
+    })
 }
 
 /// A directory of the test's own, under the target's directory for tests and

@@ -57,7 +57,7 @@ pub mod legacy;
 pub mod page;
 pub mod tables;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{CHANGE_RULES, RULES, Tree};
 
@@ -101,6 +101,54 @@ pub fn named(text: &str) -> Vec<String> {
     .filter(|word| of_a_book(word) && well_formed(word))
     .map(str::to_owned)
     .collect()
+}
+
+/// What a book of the registry defines an id as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Defined {
+    /// A requirement of the specification in force, met or not yet.
+    InForce,
+    /// A requirement of the specification that is superseded.
+    Superseded,
+    /// A rule a book defines ([`books::defined`]).
+    Rule,
+}
+
+/// The ids the registry's books define in a tree, as the registry reads
+/// them: the specification's requirements, through its one reader
+/// ([`crate::specification::requirements`]), and every other book's rules
+/// through the books' one reader ([`books::defined`]).
+pub(crate) struct Books {
+    /// Each requirement's id, and whether it is in force: the first row of
+    /// its id.
+    requirements: BTreeMap<String, bool>,
+    /// The rules the other books define.
+    rules: BTreeSet<String>,
+}
+
+impl Books {
+    /// The books of `tree`.
+    pub(crate) fn of(tree: &Tree) -> Self {
+        let mut requirements = BTreeMap::new();
+        for requirement in crate::specification::requirements(tree) {
+            requirements
+                .entry(requirement.id)
+                .or_insert(requirement.in_force);
+        }
+        Books {
+            requirements,
+            rules: books::defined(tree).ids.into_keys().collect(),
+        }
+    }
+
+    /// What the books define `id` as; none where no book defines it.
+    pub(crate) fn defines(&self, id: &str) -> Option<Defined> {
+        match self.requirements.get(id) {
+            Some(true) => Some(Defined::InForce),
+            Some(false) => Some(Defined::Superseded),
+            None => self.rules.contains(id).then_some(Defined::Rule),
+        }
+    }
 }
 
 /// What every rule of this crate names that names nothing: its own id,

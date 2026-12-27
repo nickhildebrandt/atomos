@@ -125,27 +125,29 @@ fn main() -> ExitCode {
 /// The tests, each failing with why where the namespaces were not
 /// `entered`.
 fn trials(entered: &Result<(), String>) -> Vec<Trial> {
-    [
-        (
+    vec![
+        trial(
             "a_home_s_dataset_is_granted_marked_walked_and_followed_and_the_service_sheds_its_capabilities",
-            a_home_s_dataset_is_granted_marked_walked_and_followed as fn(),
+            a_home_s_dataset_is_granted_marked_walked_and_followed,
+            entered,
         ),
-        (
+        trial(
             "a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound",
             a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound,
+            entered,
         ),
     ]
-    .into_iter()
-    .map(|(name, test)| {
-        let entered = entered.clone();
-        Trial::test(name, move || {
-            entered
-                .map_err(|why| Failed::from(format!("no namespaces of the test's own: {why}")))?;
-            on_a_thread(test);
-            Ok(())
-        })
+}
+
+/// The test `name`, its body `test` run [`on_a_thread`], failing with why
+/// where the namespaces were not `entered`.
+fn trial(name: &'static str, test: fn(), entered: &Result<(), String>) -> Trial {
+    let entered = entered.clone();
+    Trial::test(name, move || {
+        entered.map_err(|why| Failed::from(format!("no namespaces of the test's own: {why}")))?;
+        on_a_thread(test);
+        Ok(())
     })
-    .collect()
 }
 
 /// `test` run on a thread of its own, its panic the caller's: what it

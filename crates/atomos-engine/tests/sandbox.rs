@@ -132,7 +132,7 @@ const SHELL: &str = "/usr/bin/busybox";
 const ROOM: Room = Room::mebibytes(64, 4096);
 
 /// Every test, by what it shows.
-const TESTS: &[common::Named] = &[
+const TESTS: &[(&str, common::Body)] = &[
     (
         "credentials a program sets are the ones it and its children read back",
         credentials_read_back,
@@ -523,7 +523,12 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, true))
+    atomos_test_harness::main(Threads::Main, |_| {
+        TESTS
+            .iter()
+            .map(|&(name, test)| common::trial(name, test, true))
+            .collect()
+    })
 }
 
 /// An image with a shell in it, a file somebody else owns, and nothing else.

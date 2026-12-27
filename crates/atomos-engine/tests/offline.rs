@@ -68,7 +68,7 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        because: a test's machine, whose pool keeps nothing\n";
 
 /// Every test, by what it shows.
-const TESTS: &[common::Named] = &[
+const TESTS: &[(&str, common::Body)] = &[
     (
         "a build installs from the archive in the sandbox and says what it did",
         installs_and_says,
@@ -182,7 +182,12 @@ fn main() -> ExitCode {
         return common::sandbox_inside(&arguments);
     }
 
-    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
+    atomos_test_harness::main(Threads::Main, |_| {
+        TESTS
+            .iter()
+            .map(|&(name, test)| common::trial(name, test, false))
+            .collect()
+    })
 }
 
 /// Whoever watches a build, keeping each stage's beginning and end.

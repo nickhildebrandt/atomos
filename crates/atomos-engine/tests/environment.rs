@@ -46,7 +46,7 @@ const SENTINEL: &str = "__sandbox";
 const NAMES: [&str; 1] = [GREETING.name];
 
 /// Every test, by what it shows.
-const TESTS: &[common::Named] = &[
+const TESTS: &[(&str, common::Body)] = &[
     (
         "the same environment twice is the same root byte for byte, and from the store the \
          second time in the same store",
@@ -96,7 +96,12 @@ fn main() -> ExitCode {
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
-    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
+    atomos_test_harness::main(Threads::Main, |_| {
+        TESTS
+            .iter()
+            .map(|&(name, test)| common::trial(name, test, false))
+            .collect()
+    })
 }
 
 /// How a test changes what the archive answers: a release file's bytes, or

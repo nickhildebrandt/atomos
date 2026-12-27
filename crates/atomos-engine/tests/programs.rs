@@ -80,7 +80,7 @@ const COMMIT: &str = "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf";
 const COMMIT_DATE: &str = "2026-11-27";
 
 /// Every test, by what it shows.
-const TESTS: &[common::Named] = &[
+const TESTS: &[(&str, common::Body)] = &[
     (
         "the compile runs in a namespace of its own, is given the processor's flags and the \
          archive's date, and is given the same again from the lock list",
@@ -104,7 +104,12 @@ fn main() -> ExitCode {
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
-    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
+    atomos_test_harness::main(Threads::Main, |_| {
+        TESTS
+            .iter()
+            .map(|&(name, test)| common::trial(name, test, false))
+            .collect()
+    })
 }
 
 /// Whoever watches the stages, writing down each as it begins and ends.

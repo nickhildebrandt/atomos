@@ -248,6 +248,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::documents::TECHNOLOGY_LOOKED,
     crate::budgets::BASE,
     crate::registry::contract::GROWTH,
+    crate::traceability::LISTS,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.

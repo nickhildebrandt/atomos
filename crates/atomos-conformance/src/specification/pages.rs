@@ -237,9 +237,8 @@ fn superseded(rest: &str, index: &Index<'_>) -> Option<String> {
 /// Why `verified` is no verification, or nothing where it is one.
 fn verified(verified: &str, vocabulary: &Vocabulary) -> Option<String> {
     for clause in verified.split("; ") {
-        if let Some(techniques) = clause.strip_prefix("test: ") {
+        if let Some(techniques) = super::tested(clause) {
             let unknown: Vec<&str> = techniques
-                .split(", ")
                 .filter(|technique| !vocabulary.techniques.contains(*technique))
                 .collect();
             if !unknown.is_empty() {

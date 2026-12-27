@@ -780,6 +780,18 @@ pub struct Requirement {
     pub carrier: Option<String>,
     /// Its Source cell, as written: its row's, or its rule's record's.
     pub source: String,
+    /// The techniques its Verified by cell's `test:` clauses demand of its
+    /// tests, as written: none where only inspection or analysis verifies
+    /// it.
+    pub techniques: Vec<String>,
+}
+
+/// The techniques of `clause`, a clause of a Verified by cell, where it is
+/// a `test:` one: its list, separated by `, `.
+pub(crate) fn tested(clause: &str) -> Option<impl Iterator<Item = &str>> {
+    clause
+        .strip_prefix("test: ")
+        .map(|techniques| techniques.split(", "))
 }
 
 impl Requirement {
@@ -819,7 +831,7 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                         cell(0),
                         path,
                         row.line,
-                        [cell(2), cell(3), cell(4), cell(5)],
+                        [cell(2), cell(3), cell(4), cell(5), cell(6)],
                     ));
                 }
             }
@@ -837,7 +849,7 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                 rule.id,
                 rulebook::BOOK,
                 rule.line,
-                [cell(0), cell(1), cell(2), cell(3)],
+                [cell(0), cell(1), cell(2), cell(3), cell(4)],
             ));
         }
     }
@@ -846,8 +858,13 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
 
 impl Requirement {
     /// The requirement `id` defined at `path`'s `line`, of the cells
-    /// `[source, status, quality, level]`.
-    fn new(id: &str, path: &str, line: usize, [source, status, quality, level]: [&str; 4]) -> Self {
+    /// `[source, status, quality, level, verified by]`.
+    fn new(
+        id: &str,
+        path: &str,
+        line: usize,
+        [source, status, quality, level, verified]: [&str; 5],
+    ) -> Self {
         Self {
             id: id.to_owned(),
             path: path.to_owned(),
@@ -859,6 +876,12 @@ impl Requirement {
                 || status.starts_with(pages::UNTIL),
             carrier: status.strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
             source: source.to_owned(),
+            techniques: verified
+                .split("; ")
+                .filter_map(tested)
+                .flatten()
+                .map(ToOwned::to_owned)
+                .collect(),
         }
     }
 }

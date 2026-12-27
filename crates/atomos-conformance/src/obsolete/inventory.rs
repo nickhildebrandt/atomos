@@ -453,34 +453,16 @@ fn in_tokens(tokens: proc_macro2::TokenStream) -> Vec<(String, String)> {
 }
 
 /// The ids a test's `documentation` says it verifies: its `Verifies:`
-/// line's, bare and separated by `, `, the list ending at the first
-/// character that continues no id (decision 0259 §2).
+/// lines', as the trace reads them ([`crate::trace::ids`]), each line
+/// trimmed (decision 0259 §2).
 #[must_use]
 pub fn verified(documentation: &str) -> Vec<String> {
-    let mut ids = Vec::new();
-    for line in documentation.lines() {
-        let Some(mut rest) = line.trim().strip_prefix("Verifies:") else {
-            continue;
-        };
-        loop {
-            rest = rest.trim_start();
-            let end = rest
-                .find(|character: char| {
-                    !(character.is_ascii_alphanumeric() || character == '-' || character == '.')
-                })
-                .unwrap_or(rest.len());
-            let id = rest[..end].trim_end_matches('.');
-            if id.is_empty() {
-                break;
-            }
-            ids.push(id.to_owned());
-            match rest[id.len()..].strip_prefix(',') {
-                Some(after) => rest = after,
-                None => break,
-            }
-        }
-    }
-    ids
+    documentation
+        .lines()
+        .filter_map(|line| crate::trace::ids(line.trim()))
+        .flatten()
+        .map(str::to_owned)
+        .collect()
 }
 
 #[cfg(test)]
@@ -763,14 +745,18 @@ mod tests {
     /// Verifies: REQ-CI-616. Technique: equivalence partitioning over a
     /// trace line's forms. Oracle: specification -- 0259 §2's grammar.
     #[test]
-    fn a_trace_line_s_ids_end_at_the_first_character_that_continues_none() {
+    fn a_trace_line_s_ids_end_with_its_first_sentence() {
         assert_eq!(
             verified("A test.\n\nVerifies: REQ-CI-24. Technique: x, y. Oracle: z."),
             ["REQ-CI-24"]
         );
         assert_eq!(
-            verified(" Verifies: R22.35, STD-SEC-32, SC-2 Technique: x"),
+            verified(" Verifies: R22.35, STD-SEC-32, SC-2. Technique: x"),
             ["R22.35", "STD-SEC-32", "SC-2"]
+        );
+        assert_eq!(
+            verified("Verifies: R22.35\nVerifies: SC-2."),
+            ["R22.35", "SC-2"]
         );
         assert_eq!(verified("Verifies:  . Technique"), Vec::<String>::new());
         assert_eq!(verified("verifies nothing"), Vec::<String>::new());
