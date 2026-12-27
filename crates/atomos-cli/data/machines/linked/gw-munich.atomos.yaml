@@ -3,18 +3,20 @@
 # second link, which is dialled.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 networks:
   - network: lan-muc
     role: provider
-    socket: "52:54:00:00:40:01"
+    socket: '52:54:00:00:40:01'
     tagged: false
   - network: uplink-muc
     role: consumer
     address: 203.0.113.30/24
-    gateway: 203.0.113.1
-    socket: "52:54:00:00:40:02"
+    socket: '52:54:00:00:40:02'
     tagged: false
+    gateway: 203.0.113.1
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -27,6 +29,5 @@ acknowledge:
   - warning: state-in-memory
     digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
     because: a test machine, started for its claims and thrown away with all it handed out
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan-muc] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan-muc]

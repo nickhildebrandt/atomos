@@ -3,14 +3,20 @@
 # machine takes from it without naming it, as it is the one provider there.
 
 description: The studio's router
-
-acknowledge:
-  - warning: unbuilt-tpm-staging
-    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
-    because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
+target: installation  # installed on the machine's own disks; vm for a virtual machine
 
 keyboard: de
 locale: de_DE.UTF-8
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
+# A person's account, in no group: only the project's administrators who
+# hold `full` on this machine act as root here, through run0 and under
+# their own names; there is no sudo, and atomos's authority behind run0 is
+# not built yet.
+users:
+  - name: lena
+    shell: /bin/bash  # the login shell of the person
+    service: false
 
 networks:
   - network: staff
@@ -29,16 +35,6 @@ networks:
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-
-# What it keeps -- the leases it handed out, the threat feeds' zones --
-# outlives a reboot on a pool of two disks, each in a dataset of its own
-# that atomos makes. Without one both are in memory, which
-# the build refuses until it is acknowledged. Encrypted, as every pool the
-# site's hub pulls is.
-pools:
-  - name: state
-    disks: 2
-    encrypted: true
 
 # Who reaches whom through the router. A machine says which of its ports
 # answer on `servers`; this says who outside it may reach them: the desks
@@ -59,15 +55,6 @@ firewall:
       to: servers
       ports: [tcp/22, tcp/80]
 
-# A person's account, in no group: only the project's administrators who
-# hold `full` on this machine act as root here, through run0 and under
-# their own names; there is no sudo, and atomos's authority behind run0 is
-# not built yet.
-users:
-  - name: lena
-    shell: /bin/bash  # the login shell of the person
-    service: false
-
 ssh:
   reachable_from: [staff]
   users:
@@ -87,5 +74,18 @@ dyndns:
 # this machine's TPM.
 vault:
   unlock: tpm
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-file_cache: 50%  # of the memory left once what the machine runs has its share
+
+# What it keeps -- the leases it handed out, the threat feeds' zones --
+# outlives a reboot on a pool of two disks, each in a dataset of its own
+# that atomos makes. Without one both are in memory, which
+# the build refuses until it is acknowledged. Encrypted, as every pool the
+# site's hub pulls is.
+pools:
+  - name: state
+    disks: 2
+    encrypted: true
+
+acknowledge:
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested

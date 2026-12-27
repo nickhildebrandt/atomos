@@ -589,7 +589,12 @@ impl Fixture {
                     );
                     return fields;
                 }
-                assert!(number(&fields[6]), "{line}");
+                // A failed stage one of whose jobs never started has no
+                // processor time to say.
+                assert!(
+                    number(&fields[6]) || (fields[4] == "failed" && fields[6] == "-"),
+                    "{line}"
+                );
                 assert_eq!(fields[8..], ["-", "-"], "{line}");
                 assert!(
                     fields[7] == "-"
@@ -644,23 +649,25 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-cryptography.log",
         "contract-suites.log",
         "contract-obsolete.log",
+        "contract-canonical.log",
     ] {
         assert!(run.join(file).is_file(), "{file}");
     }
-    // Eight jobs, each started and ended: clippy's four -- the compositor's
+    // Nine jobs, each started and ended: clippy's four -- the compositor's
     // protocol code held to no reachable panic, the sanitizers' targets'
     // check, the products' refusals, the script's -- and the contract
-    // stage's four -- the script's, the cryptography audit, the test
-    // targets' suites and the tests on their way out -- between the run's
-    // opening and its closing, and the status it exited with last. The
-    // fixture's list is empty: no line says a test left out.
+    // stage's five -- the script's, the cryptography audit, the test
+    // targets' suites, the tests on their way out and the configuration's
+    // canonical form -- between the run's opening and its closing, and the
+    // status it exited with last. The fixture's list is empty: no line says
+    // a test left out.
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 19, "{events}");
+    assert_eq!(events.lines().count(), 21, "{events}");
     let lines: Vec<&str> = events.lines().collect();
     assert!(
         lines[0].starts_with(r#"{"event":"opened","#)
-            && lines[17].starts_with(r#"{"event":"closed","#)
-            && lines[18] == r#"{"event":"exited","status":0}"#,
+            && lines[19].starts_with(r#"{"event":"closed","#)
+            && lines[20] == r#"{"event":"exited","status":0}"#,
         "{events}"
     );
     assert!(!events.contains(r#""event":"left out""#), "{events}");
@@ -2300,6 +2307,9 @@ fn a_job_ended_by_a_signal_the_driver_did_not_send_fails_the_run() {
             )),
             "{signal}: {errors}"
         );
+        // The stage is kept as failed. Its job of the canonical form waits
+        // for the build directory the script's job holds and never started,
+        // so the stage's processor time is unsaid.
         assert!(
             fixture
                 .kept()

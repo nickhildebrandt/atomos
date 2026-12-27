@@ -5,6 +5,10 @@
 # is derived.
 name: backed-up
 
+organisation: Example Bench
+title: The test bench of the fixture backup
+language: en
+
 sites:
   - name: lab
     timezone: UTC
@@ -15,19 +19,15 @@ networks:
     range: 10.9.0.0/24
     internet: none
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: keeper
     instances: one
   - name: files
     instances: one
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: keeper  # where the atomos Management Plane runs, whole
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
-
-organisation: Example Bench
-title: The test bench of the fixture backup
-language: en

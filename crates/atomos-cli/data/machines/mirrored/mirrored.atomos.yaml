@@ -7,6 +7,10 @@
 # virtual machine alone.
 
 target: installation
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 networks:
   - network: lan
@@ -19,21 +23,15 @@ ssh:
     - user: root
       keys: [generate]
 
+vault:
+  unlock: passphrase
+
 pools:
   - name: data
     disks: 2
     datasets:
       - name: srv
         path: /srv
-
-vault:
-  unlock: passphrase
-
-# Versions an administrator pushes reach it from the network it is
-# administered on: nobody's network here is the project's own, so none
-# is derived (decision 0098).
-updates:
-  reachable_from: [lan]
 
 acknowledge:
   - warning: root-over-ssh
@@ -45,7 +43,9 @@ acknowledge:
   - warning: brake-evidence-without-end
     digest: 8cba5e62be9cf7ffafa0d68c741ea7d27b81920d97481edfc60e811d5a66d8ad
     because: the test's machine reaches no time server, and its ESP is thrown away with the test
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
-file_cache: 50%  # of the memory left once what the machine runs has its share
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lan]

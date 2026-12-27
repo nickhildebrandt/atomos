@@ -7,22 +7,22 @@
 # what its test changes between two builds.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
-acknowledge:
-  - warning: conflict-displacement
-    subject: path:/etc/motd
-    digest: 5456a00814eecda5b0df93687d8b277a9833721925ce6fd165b45c68612565cf
-    because: the machine greets with its own words, the file its build copies
+users:
+  - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
 
 files:
   - from: ./motd
     to: /etc/motd
     replaces_atomos: true  # the machine's own greeting, the file its build copies
 
-users:
-  - name: ada
-    shell: /bin/bash  # the login shell of the person
-    service: false
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+acknowledge:
+  - warning: conflict-displacement
+    subject: path:/etc/motd
+    digest: 5456a00814eecda5b0df93687d8b277a9833721925ce6fd165b45c68612565cf
+    because: the machine greets with its own words, the file its build copies

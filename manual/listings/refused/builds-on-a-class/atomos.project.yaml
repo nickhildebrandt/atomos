@@ -21,12 +21,6 @@ sites:
     timezone: UTC
     people: 1
 
-# How long each class of data is kept (decision 0160): the journal,
-# incidents and the audit are security evidence. Yours to set: a works
-# council may agree another period. The sources are in the manual.
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 # Whom a desktop's applications have the machine's position looked up
 # with, as a person grants it: beacondb, free and keyless, or google,
 # with the project's key. A project with a desktop chooses.
@@ -48,6 +42,12 @@ machines:
     instances: one
   - name: desks
     instances: many
+
+# How long each class of data is kept (decision 0160): the journal,
+# incidents and the audit are security evidence. Yours to set: a works
+# council may agree another period. The sources are in the manual.
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 # The machine the project's atomos Management Plane runs on: written, it
 # makes the project a managed one.
