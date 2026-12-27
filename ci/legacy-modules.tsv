@@ -36,6 +36,7 @@ media	until: 2027-02-28	row: M3.215	plans legacy steps; converted to declared re
 memory	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
 networks	until: 2027-02-28	row: M3.213	plans legacy steps; converted to declared resources by its wave-3 block
 nss	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+openssl	until: 2027-02-28	row: M3.218	granted: Q-716	plans legacy steps: the machine's one OpenSSL policy (M4.25), laid by the legacy trait it was written on; converted to declared resources before the trait goes
 packages	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
 reflect	until: 2027-02-28	row: M3.297	plans legacy steps; converted to declared resources by its wave-3 block
 services	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block

@@ -27,11 +27,10 @@ use atomos_program_manifest::{
     Succeeding, User,
 };
 
-use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Stage, Starts, Together};
-
-/// The variable the velocity brake's clock is handed the boot's identifier
-/// in ([`ProgramManifest::boot_in`]).
-const BOOT: &str = "ATOMOS_BOOT";
+use crate::signer::BOOT;
+use crate::systemd::{
+    Accepting, Address, Answers, Deadline, Service, Stage, Starts, TPM_TOOLS_DEVICE, Together,
+};
 
 /// The memory one instance of the receiver may take, in mebibytes: the
 /// program, OpenSSL and a piece of a file in flight are a few megabytes; a
@@ -337,10 +336,9 @@ fn brake_clock() -> Service {
         directory,
     );
     // The clock's reader is `tpm2_readclock` until `atomos-tpm` reads it.
-    program
-        .environment
-        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
-    program.boot_in = Some(BOOT.to_owned());
+    let (name, value) = TPM_TOOLS_DEVICE;
+    program.environment.insert(name, value.to_owned());
+    program.boot_in = Some(BOOT);
     program.commands = vec![shell(&sense), Command::of(&[PROGRAM, "brake", "anchor"])];
     program.limits.time = Some("3min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);

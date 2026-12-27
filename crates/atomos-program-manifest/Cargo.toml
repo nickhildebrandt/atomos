@@ -18,6 +18,9 @@ kind = "own"
 # The one table of atomos's own programs: a manifest names one of them by
 # its entry, which alone says where it lies -- a leaf, which links nothing.
 atomos-programs = { workspace = true }
+# Why a name is no variable a unit's processes are started with
+# (`Unsettable`), as every library crate types its errors (decision 0007).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
