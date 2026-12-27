@@ -5,7 +5,7 @@
 //! records, read into events or refused where they stop being events --
 //! never a panic, never a handle longer than a handle is, and never a
 //! name with a NUL in it; and the processes cleared as the feed's relay
-//! clears them, which changes nothing the index reads.
+//! clears them, which changes nothing of an event but its process.
 //!
 //! Checksums: none.
 
@@ -14,7 +14,16 @@ fn exercise(data: &[u8]) {
     use atomos_syscall::fs::{FileHandle, fanotify};
     let mut cleared = data.to_vec();
     if fanotify::without_pids(&mut cleared).is_ok() {
-        assert_eq!(fanotify::read(&cleared), fanotify::read(data));
+        let unsaid = fanotify::read(data).map(|events| {
+            events
+                .into_iter()
+                .map(|event| fanotify::Event {
+                    process: None,
+                    ..event
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(fanotify::read(&cleared), unsaid);
     }
     if let Ok(events) = fanotify::read(data) {
         for event in events {
