@@ -10,7 +10,8 @@ use atomos_config::error::Error;
 use atomos_config::expectations::{Check, Expectation, Level};
 
 use common::claims::{claim, claims_on};
-use common::projects::{alone, on};
+use common::places::written;
+use common::projects::{alone, on, project_of};
 
 /// A project that keeps its security evidence for `days`.
 fn evidence(days: &str) -> String {
@@ -150,7 +151,17 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
     // Ninety days, as the project writes them: a choice, of its line there.
     let keep = claim(&claims, "journal:keep");
     assert_eq!(kept_for(keep), kept_for_days(90));
-    assert_eq!((keep.origin.line, keep.origin.in_project), (Some(2), true));
+    assert_eq!(
+        (keep.origin.place(), keep.origin.in_project()),
+        (
+            Some(written(
+                &project_of(&evidence("90d")),
+                "security_evidence:",
+                "90d"
+            )),
+            true
+        )
+    );
 }
 
 #[test]
@@ -186,7 +197,7 @@ fn a_machine_with_a_pool_keeps_it_there_in_its_own_dataset() {
         "{kept:?}"
     );
     assert_eq!(needle(kept), "System Journal (/var/log/journal/");
-    assert_eq!(kept.origin.field, "pools.name");
+    assert_eq!(kept.origin.field(), "pools.name");
     // The pool's dataset, whole, and nothing on it that runs.
     let Check::CommandSucceeds { argv } = &claim(&claims, "journal:dataset").check else {
         panic!("journal:dataset");
@@ -210,8 +221,19 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
     let keep = claim(&claims, "journal:keep");
     assert_eq!(kept_for(keep), kept_for_days(30));
     assert_eq!(keep.level, Level::Three);
-    assert_eq!(keep.origin.field, "retention.security_evidence");
-    assert_eq!((keep.origin.line, keep.origin.in_project), (Some(2), true));
+    assert_eq!(keep.origin.field(), "retention.security_evidence");
+    // At its value, never its key's or the block's.
+    assert_eq!(
+        (keep.origin.place(), keep.origin.in_project()),
+        (
+            Some(written(
+                &project_of(&evidence("30d")),
+                "security_evidence:",
+                "30d"
+            )),
+            true
+        )
+    );
     // How much it keeps is no field: nothing claimed of a size.
     assert!(!claims.iter().any(|claim| claim.id == "journal:size"));
 }
@@ -469,7 +491,7 @@ fn each_person_reads_their_own_entries_and_an_administrator_all_where_the_pool_k
     let claims = journal_claims(WITH_A_POOL);
     let whom = claim(&claims, "journal:read_by_whom");
     assert_eq!(whom.level, Level::Three);
-    assert_eq!(whom.origin.field, "pools.name");
+    assert_eq!(whom.origin.field(), "pools.name");
     let Check::CommandSucceeds { argv } = &whom.check else {
         panic!("{:?}", whom.check);
     };
