@@ -105,4 +105,18 @@ messages! {
                  see the helper's own entries.",
         finding: None,
     };
+
+    /// The kernel drew no random numbers for a solve.
+    CALCULATOR_RANDOM_NOT_DRAWN = Message {
+        id: 0xb57a_0e8b_1b31_4891_9c05_7ff0_638d_57a5,
+        name: "calculator-random-not-drawn",
+        subject: "A solve could not draw its random numbers",
+        explanation: "A solve whose equation may ask for random numbers draws their stream from \
+                      the kernel when it starts. The kernel answered none, so nothing of the \
+                      equation was evaluated: the Calculator shows that the calculation failed \
+                      and keeps the equation. The entry says what the kernel answered.",
+        remedy: "Solve again. Where it lasts, the machine's randomness fails: report it with the \
+                 entry.",
+        finding: None,
+    };
 }
