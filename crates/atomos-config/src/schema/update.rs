@@ -134,6 +134,59 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 /// reason lasts the boot it was left in and no longer.
 pub const RESTART: &str = "/run/atomos-update-restart";
 
+/// The unit that admits a restart of a server of a site's cluster into a
+/// version written (roadmap M5.244): each writer's `OnSuccess=` there, in
+/// place of [`REBOOT`], which it starts on its own success -- only while
+/// the other voters of the cluster's etcd keep the quorum without this
+/// one, the cluster's turn held, or where the administrator risked it --
+/// and started on the same condition of systemd's as [`REBOOT`], that a
+/// reason is in [`RESTART`].
+pub const ADMISSION: &str = "atomos-update-admission.service";
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started and the boot is marked good, gives the cluster's turn back where
+/// this server holds it and its member is back with the quorum whole
+/// (roadmap M5.244).
+pub const REJOIN: &str = "atomos-update-rejoin.service";
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started, puts the cluster's turn again under a lease of its own where
+/// this server holds it -- it restarted on it -- so that the turn outlasts
+/// its trial and its rejoin however long the start took (roadmap M5.244;
+/// decision 0148, amended 2026-12-26).
+pub const RENEWAL: &str = "atomos-update-renewal.service";
+
+/// Where [`ADMISSION`] says how it stands, its runtime directory's: what
+/// the machine's report says (`atomos_update::quorum::ADMISSION`).
+pub const ADMISSION_STANDING: &str = "/run/atomos-update-admission/standing";
+
+/// Where [`REJOIN`] says how it stands, as [`ADMISSION_STANDING`]
+/// (`atomos_update::quorum::REJOIN`).
+pub const REJOIN_STANDING: &str = "/run/atomos-update-rejoin/standing";
+
+/// k3s's client of its etcd, which [`ADMISSION`], [`RENEWAL`] and [`REJOIN`]
+/// are handed as their credentials -- each its name among them and the
+/// file systemd reads it from (`atomos_update::quorum::ETCD_FILES`): the
+/// cluster's authority every member's certificate is taken by, the
+/// client's certificate and its key, under k3s's data
+/// ([`crate::project::K3S_TLS`]). systemd reads them, as root, into each
+/// unit's own credentials, in memory: the units run as [`QUORUM_ACCOUNT`],
+/// and read no other file of k3s's.
+pub const ETCD_CREDENTIALS: [(&str, &str); 3] = [
+    (
+        "etcd-server-ca.crt",
+        "/var/lib/rancher/k3s/server/tls/etcd/server-ca.crt",
+    ),
+    (
+        "etcd-client.crt",
+        "/var/lib/rancher/k3s/server/tls/etcd/client.crt",
+    ),
+    (
+        "etcd-client.key",
+        "/var/lib/rancher/k3s/server/tls/etcd/client.key",
+    ),
+];
+
 /// The socket an administrator's `atomos publish` reaches the machine on
 /// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
 /// so many at a time and from one address at a time, and starts an
@@ -186,6 +239,14 @@ pub const RECEIVER_TABLE: &str = "/etc/atomos/credentials.d/updates";
 /// no password, no home, no shell, and no capability -- the one that may
 /// reach the push sockets and the report's, each its own.
 pub const RECEIVE_ACCOUNT: &str = "atomos-receive";
+
+/// The account a server of a site's cluster asks its etcd as, for
+/// [`ADMISSION`], [`RENEWAL`] and [`REJOIN`] (roadmap M5.244): a service
+/// account, no password, no home, no shell, no capability -- k3s's client
+/// of etcd handed to it by systemd, and how each stands kept in a runtime
+/// directory it owns past its run, for the report, which a user of the
+/// moment may not keep (§12b).
+pub const QUORUM_ACCOUNT: &str = "atomos-quorum";
 
 /// The slots, by where they lie on the disk: the writer's instances, and
 /// the names their partitions are linked by under

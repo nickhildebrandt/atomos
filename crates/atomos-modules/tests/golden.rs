@@ -462,12 +462,70 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
         atomos_config::schema::update::RESTART,
         format!("/{}", atomos_update::machine::RESTART)
     );
+    // Where a server of a cluster's admission and rejoin say how they
+    // stand, and the names k3s's client of etcd is handed them under: the
+    // program's own (roadmap M5.244).
+    assert_eq!(
+        atomos_config::schema::update::ADMISSION_STANDING,
+        format!("/{}", atomos_update::quorum::ADMISSION)
+    );
+    assert_eq!(
+        atomos_config::schema::update::REJOIN_STANDING,
+        format!("/{}", atomos_update::quorum::REJOIN)
+    );
+    assert_eq!(
+        atomos_config::schema::update::ETCD_CREDENTIALS.map(|(name, _)| name),
+        atomos_update::quorum::ETCD_FILES
+    );
     // The verified root it tells the running slot by, as atomos-init
     // names it.
     assert_eq!(
         atomos_update::machine::VERIFIED_ROOT,
         atomos_init::verity::NAME
     );
+}
+
+/// A server of a site's cluster that versions are pushed to.
+///
+/// Requirement: roadmap M5.244 -- its restart into a version written is
+/// admitted by its cluster's quorum, asked as an account of its own that
+/// keeps how it stands past its run (§12b). Technique: equivalence
+/// partitioning, a server of a cluster against a machine of none. Oracle:
+/// the program's own reader of its settings, and the account database.
+#[test]
+fn updates_asks_a_server_s_cluster_before_it_restarts_as_an_account_of_its_own() {
+    let mut member = common::cluster().swap_remove(1);
+    member.published = pushed_to().published;
+    member.updates =
+        atomos_config::project::image("node2.atomos.yaml", "updates: { reachable_from: [lab] }\n")
+            .expect("it reads")
+            .updates;
+    assert!(member.receives_pushes());
+    let built = built_assembled(member);
+    let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
+    assert_eq!(settings.cluster.as_deref(), Some("lab"));
+    let account = |built: &common::Built| {
+        built.text("/etc/passwd").lines().any(|line| {
+            line.starts_with(&format!(
+                "{}:",
+                atomos_config::schema::update::QUORUM_ACCOUNT
+            )) && line.ends_with(":/nonexistent:/usr/sbin/nologin")
+        })
+    };
+    assert!(account(&built), "{}", built.text("/etc/passwd"));
+    for unit in [
+        atomos_config::schema::update::ADMISSION,
+        atomos_config::schema::update::RENEWAL,
+        atomos_config::schema::update::REJOIN,
+    ] {
+        let text = built.text(&format!("/etc/systemd/system/{unit}"));
+        assert!(
+            text.lines().any(|line| line == "User=atomos-quorum"),
+            "{unit}:\n{text}"
+        );
+    }
+    // A machine of no cluster has neither the account nor the units.
+    assert!(!account(&built_assembled(pushed_to())));
 }
 
 #[test]

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the test daemon reads of a cluster's etcd (decision 0148, amended
+//! What a server reads of its cluster's etcd (decision 0148, amended
 //! 2026-12-26): its member list, as its JSON gateway answers `etcdctl
 //! member list`'s question -- each member's id and whether it is a
-//! learner, and the id of the member that answered -- and from its metrics
+//! learner, and the id of the member that answered -- from its metrics
 //! the other members its raft streams reach now
-//! (`etcd_network_active_peers`). The answers come from the member on the
+//! (`etcd_network_active_peers`), the lease it granted, and what a
+//! transaction it ran came to. The answers come from the member on the
 //! machine, over TLS taken by the cluster's authority; they are read
 //! all the same as anything that arrives is read: whatever they hold is
 //! read or refused, never a panic (§7, the fuzz target
-//! `read_etcd_members`).
+//! `read_etcd_answers`).
 
 use std::collections::BTreeSet;
 
@@ -27,7 +28,7 @@ pub const LONGEST_METRICS: u64 = 8 << 20;
 const ACTIVE_PEERS: &str = "etcd_network_active_peers";
 
 /// One member of the cluster's etcd, as etcd lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Member {
     /// Its id.
     pub id: u64,
@@ -37,7 +38,7 @@ pub struct Member {
 }
 
 /// The cluster's members, as the member that answered lists them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Members {
     /// The id of the member that answered.
     pub answering: u64,
@@ -54,8 +55,8 @@ fn number(value: Option<&serde_json::Value>) -> Option<u64> {
     }
 }
 
-/// Why an answer is no member list etcd's gateway writes.
-#[derive(Debug, thiserror::Error)]
+/// Why an answer is none etcd's gateway writes.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// It is no JSON: where it stops being JSON, and never what it holds,
     /// which serde's message may quote.
@@ -75,6 +76,23 @@ pub enum Error {
     /// A member it lists has no ID.
     #[error("a member without its ID")]
     WithoutId,
+    /// An answer without etcd's header: none of a member's.
+    #[error("no header")]
+    Unheaded,
+    /// A lease granted without its ID.
+    #[error("a lease without its ID")]
+    LeaseWithoutId,
+    /// A key's value that is no base64, as the gateway writes bytes.
+    #[error("a value that is no base64")]
+    Value,
+}
+
+/// The JSON `body` holds.
+fn json(body: &str) -> Result<serde_json::Value, Error> {
+    serde_json::from_str(body).map_err(|error| Error::NotJson {
+        line: error.line(),
+        column: error.column(),
+    })
 }
 
 /// The members `body` -- etcd's answer to `member list` -- holds, and which
@@ -83,11 +101,8 @@ pub enum Error {
 /// # Errors
 ///
 /// Where it is no such answer, saying what it lacks.
-pub fn read(body: &str) -> Result<Members, Error> {
-    let answer: serde_json::Value = serde_json::from_str(body).map_err(|error| Error::NotJson {
-        line: error.line(),
-        column: error.column(),
-    })?;
+pub fn members(body: &str) -> Result<Members, Error> {
+    let answer = json(body)?;
     let answering = number(answer.pointer("/header/member_id")).ok_or(Error::NoneAnswered)?;
     answer
         .get("members")
@@ -132,15 +147,74 @@ pub fn active(metrics: &str) -> BTreeSet<u64> {
         .collect()
 }
 
+/// The ID of the lease `body` -- etcd's answer to a grant
+/// (`LeaseGrantResponse`) -- says it granted.
+///
+/// # Errors
+///
+/// Where it is no such answer.
+pub fn lease(body: &str) -> Result<i64, Error> {
+    let answer = json(body)?;
+    answer.get("header").ok_or(Error::Unheaded)?;
+    number(answer.get("ID"))
+        .and_then(|id| i64::try_from(id).ok())
+        .ok_or(Error::LeaseWithoutId)
+}
+
+/// What a transaction etcd ran came to (`TxnResponse`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Transacted {
+    /// Whether its comparisons held, and its success's requests ran.
+    pub succeeded: bool,
+    /// The value of the key its failure's range read, where the key was
+    /// there: the comparisons' reason not to hold.
+    pub value: Option<Vec<u8>>,
+}
+
+/// What `body` -- etcd's answer to a transaction -- says it came to: its
+/// `succeeded`, left out where it is false, as the mapping leaves out a
+/// field at its default, and the value of the first key a range among its
+/// responses read.
+///
+/// # Errors
+///
+/// Where it is no such answer, or a value it holds is no base64.
+pub fn transacted(body: &str) -> Result<Transacted, Error> {
+    let answer = json(body)?;
+    answer.get("header").ok_or(Error::Unheaded)?;
+    let value = answer
+        .get("responses")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .find_map(|response| response.pointer("/response_range/kvs/0"))
+        .map(|kv| {
+            let text = kv.get("value").and_then(serde_json::Value::as_str);
+            // A value of nothing is left out, as a field at its default.
+            text.map_or_else(
+                || Ok(Vec::new()),
+                |text| atomos_cryptography::base64::decode(text).map_err(|_| Error::Value),
+            )
+        })
+        .transpose()?;
+    Ok(Transacted {
+        succeeded: answer
+            .get("succeeded")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        value,
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Error, Member, Members, active, read};
+    use super::{Error, Member, Members, Transacted, active, lease, members, transacted};
 
     /// etcd's answer to `member list` in the shape its JSON gateway writes
     /// it (the protobuf JSON mapping of `MemberListResponse`, which
     /// dev-guide/api_grpc_gateway describes): IDs, names and addresses of
     /// our own, a second member a learner, and one ID written as a number.
-    const LISTED: &str = include_str!("../../../fuzz/corpus/read_etcd_members/listed.json");
+    const LISTED: &str = include_str!("../../../fuzz/corpus/read_etcd_answers/listed.json");
 
     #[test]
     fn etcd_s_member_list_is_read_as_its_gateway_writes_it() {
@@ -150,7 +224,7 @@ mod tests {
         // answer. Oracle: the protobuf JSON mapping etcd's gateway writes
         // by.
         assert_eq!(
-            read(LISTED).expect("read"),
+            members(LISTED).expect("read"),
             Members {
                 answering: 10_276_657_743_932_975_437,
                 members: vec![
@@ -168,7 +242,7 @@ mod tests {
         // A learner not started yet, which has no client address, and a
         // field etcd may add, read past.
         assert_eq!(
-            read(
+            members(
                 r#"{"header":{"member_id":"1"},"members":[{"ID":"1","x":[]},{"ID":"2","isLearner":true}]}"#
             )
             .expect("read")
@@ -185,7 +259,7 @@ mod tests {
             ]
         );
         assert!(matches!(
-            read("{"),
+            members("{"),
             Err(Error::NotJson { line: 1, column: 1 })
         ));
         for (body, why) in [
@@ -201,7 +275,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                read(body)
+                members(body)
                     .map_err(|error| atomos_error::said(&error))
                     .expect_err(body),
                 why
@@ -209,7 +283,7 @@ mod tests {
         }
         // Not JSON, said by where, never by what it holds.
         assert_eq!(
-            atomos_error::said(&read("{\"secret").expect_err("no JSON")),
+            atomos_error::said(&members("{\"secret").expect_err("no JSON")),
             "not JSON at line 1, column 8"
         );
     }
@@ -221,7 +295,7 @@ mod tests {
         // guessing over what is no such line. Oracle: etcd's rafthttp,
         // which sets the gauge to one at a stream's activation and takes
         // it back at its failure -- and writes an id in hexadecimal.
-        let metrics = include_str!("../../../fuzz/corpus/read_etcd_members/metrics.txt");
+        let metrics = include_str!("../../../fuzz/corpus/read_etcd_answers/metrics.txt");
         assert_eq!(
             active(metrics),
             [0x1445_91e4_d196_a778].into_iter().collect()
@@ -240,5 +314,122 @@ mod tests {
             active("etcd_network_active_peers{Remote=\"2a\", Local=\"1\"} 2"),
             [42].into_iter().collect()
         );
+    }
+
+    #[test]
+    fn a_lease_granted_is_read_by_its_id() {
+        // Technique: specification-based, the gateway's JSON mapping of
+        // LeaseGrantResponse (64-bit numbers as strings); error guessing
+        // over what lacks the header or the ID, or holds one past i64,
+        // which etcd's lease IDs are. Oracle: etcd's rpc.proto.
+        assert_eq!(
+            lease(include_str!(
+                "../../../fuzz/corpus/read_etcd_answers/granted.json"
+            )),
+            Ok(7_587_869_473_925_548_037)
+        );
+        for (body, why) in [
+            (r#"{"ID":"1"}"#, "no header"),
+            (r#"{"header":{}}"#, "a lease without its ID"),
+            (
+                r#"{"header":{},"ID":"18446744073709551615"}"#,
+                "a lease without its ID",
+            ),
+            ("[", "not JSON at line 1, column 1"),
+        ] {
+            assert_eq!(
+                atomos_error::said(&lease(body).expect_err(body)),
+                why,
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_transaction_is_read_as_held_or_not_and_the_value_that_kept_it_from_holding() {
+        // Technique: specification-based, TxnResponse in the gateway's
+        // mapping -- `succeeded` left out where false, bytes in base64, a
+        // range's key-values under `response_range` -- and error guessing.
+        // Oracle: etcd's rpc.proto and the protobuf JSON mapping.
+        assert_eq!(
+            transacted(include_str!(
+                "../../../fuzz/corpus/read_etcd_answers/taken.json"
+            )),
+            Ok(Transacted {
+                succeeded: true,
+                value: None,
+            })
+        );
+        assert_eq!(
+            transacted(include_str!(
+                "../../../fuzz/corpus/read_etcd_answers/held.json"
+            )),
+            Ok(Transacted {
+                succeeded: false,
+                value: Some(b"144591e4d196a778".to_vec()),
+            })
+        );
+        // A key whose value is empty, its field left out; a range that
+        // found no key.
+        assert_eq!(
+            transacted(
+                r#"{"header":{},"responses":[{"response_range":{"kvs":[{"key":"YQ=="}]}}]}"#
+            ),
+            Ok(Transacted {
+                succeeded: false,
+                value: Some(Vec::new()),
+            })
+        );
+        assert_eq!(
+            transacted(r#"{"header":{},"responses":[{"response_range":{}}]}"#),
+            Ok(Transacted {
+                succeeded: false,
+                value: None,
+            })
+        );
+        for (body, why) in [
+            (r#"{"succeeded":true}"#, "no header"),
+            (
+                r#"{"header":{},"responses":[{"response_range":{"kvs":[{"value":"*"}]}}]}"#,
+                "a value that is no base64",
+            ),
+        ] {
+            assert_eq!(atomos_error::said(&transacted(body).expect_err(body)), why);
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        #[test]
+        fn any_answer_is_read_or_refused_and_an_id_written_is_read_back(
+            text in "\\PC{0,200}",
+            ids in proptest::collection::vec(proptest::num::u64::ANY, 1..8),
+            learner in proptest::bool::ANY,
+        ) {
+            // Technique: property-based -- any text is read or refused by
+            // each reader, never a panic (§7); and a member list written
+            // in the gateway's mapping is read back whole. Oracle: the
+            // list written.
+            let _ = members(&text);
+            let _ = active(&text);
+            let _ = lease(&text);
+            let _ = transacted(&text);
+            let listed: Vec<String> = ids
+                .iter()
+                .map(|id| format!(r#"{{"ID":"{id}","isLearner":{learner}}}"#))
+                .collect();
+            let body = format!(
+                r#"{{"header":{{"member_id":"{}"}},"members":[{}]}}"#,
+                ids[0],
+                listed.join(",")
+            );
+            proptest::prop_assert_eq!(
+                members(&body),
+                Ok(Members {
+                    answering: ids[0],
+                    members: ids.iter().map(|id| Member { id: *id, learner }).collect(),
+                })
+            );
+        }
     }
 }

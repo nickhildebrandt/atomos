@@ -1537,6 +1537,7 @@ can test.
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what every program of atomos asks over, each by its policy in the register of them all |
+| `atomos-etcd` | A cluster's etcd as a server of it asks its own member (decision 0148, roadmap M5.244): its members and the voters its raft streams reach, whether the other voters keep the quorum without this one, and the cluster's one turn to take a voter away, taken where only one can win -- read once, for the updater and the test daemon |
 | `atomos-http` | HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336) |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
@@ -1760,7 +1761,9 @@ inherited from the workspace, each by the crate it is:
   variables PID 1 reads the entry it started with, and whose one reader of
   a boot's state on trial PID 1 decides its start again by, on
   `atomos-ledger`, whose
-  protocol holds the brake's ledger to its anchor in the TPM, and on
+  protocol holds the brake's ledger to its anchor in the TPM, on
+  `atomos-etcd`, the one reader of a cluster's etcd, which a server of a
+  cluster's restart into a version is admitted by (roadmap M5.244), and on
   `atomos-journal`. It runs on the target, as the units of the `updates`
   module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
@@ -2441,6 +2444,19 @@ inherited from the workspace, each by the crate it is:
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,
   `atomos-node`, `atomos-forecasts` and `atomos-exchange-rates` on the
   machine built -- so it carries nothing either side could not.
+- `atomos-etcd` depends on `atomos-https`, whose one client it asks its
+  own member of etcd on the loopback with, under the register's policy
+  for it (`QUORUM`), showing k3s's client certificate and taking the
+  member by the cluster's authority alone, on `atomos-cryptography`,
+  whose base64 its keys and values are in and whose reader takes the
+  certificate, on `atomos-secret`, whose box holds the client's key, on
+  `atomos-error`, and of the libraries on `serde_json` and `thiserror`
+  alone. What it decides -- the quorum's count, the turn's steps -- is a
+  state machine over a trait of etcd's questions, so that a model of three
+  voters and two publishers runs it without a member (decision 0148,
+  amended 2026-12-26). The updater, on the target, and the test daemon,
+  in a test's guest, ask through it: one reader of etcd, which neither
+  program's library holds (§5d rule 4).
 - `atomos-http` depends on nothing of this project; of the libraries, on
   `thiserror` alone. It reads and writes HTTP/1.1's heads and does no input
   or output -- but for `receive`, which takes a head off any reader a byte
@@ -3745,7 +3761,7 @@ it.
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, archive-read, config, confinement,
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
-    cryptography, dns, dyndns, engine, escl, hardware, image, init,
+    cryptography, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may

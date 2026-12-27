@@ -10,7 +10,7 @@ use std::io::Read;
 
 use anyhow::{Context as _, Error};
 use atomos_update::manifest::Part;
-use atomos_update::push::{Files, Verdict};
+use atomos_update::push::{Files, OnQuorum, Verdict};
 
 use super::store::Store;
 
@@ -42,6 +42,8 @@ pub(crate) struct Kept<'a> {
     pub(crate) version: &'a str,
     /// Its manifest, as signed.
     pub(crate) signed: Vec<u8>,
+    /// The administrator's word on a cluster's quorum (roadmap M5.244).
+    pub(crate) on_quorum: OnQuorum,
 }
 
 impl Files for Kept<'_> {
@@ -64,6 +66,10 @@ impl Files for Kept<'_> {
         }
         .file();
         std::fs::read(self.store.root().join(file)).ok()
+    }
+
+    fn on_quorum(&self) -> OnQuorum {
+        self.on_quorum
     }
 }
 

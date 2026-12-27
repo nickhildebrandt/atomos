@@ -721,6 +721,116 @@ into `default`. Every request but the
 applier's is asked with `--dry-run=server`. Broken as the labels' policy
 is.
 
+*Amended 2026-12-26 (block publishquorum, roadmap M5.244, the
+coordinator's ruling):* **a server restarts into a version only while
+the other voters keep the quorum without it, and the machine itself
+decides** -- two administrators publishing from two shells do not know of
+each other, so nothing beside the cluster can. The test daemon's reader of
+etcd moved into a crate the image ships, `atomos-etcd`, the one reader for
+the daemon and the updater, which asks over the one HTTPS client under the
+policy its register holds for it (`atomos_https::policy::QUORUM`). On a server of a site's cluster the writer of
+a slot, once it wrote a version, asks the administrator's word on the
+quorum (the push protocol's `quorum` file) and leaves its reason to
+restart; its success starts `atomos-update-admission.service`, not the
+reboot. The admission asks its own member, one question at a time: where
+its etcd takes no connection for all of its wait -- k3s may be starting
+again -- its voter is down and it is admitted; where it is no voter or alone it takes none; else it takes
+**the cluster's turn**, then asks whether the others keep the quorum
+without it. Waiting is bounded by one start of k3s, four minutes, saying
+what it waits for in a standing the report carries; then it is admitted,
+and its success starts the reboot, or it gives the turn back and fails,
+saying the counts and what to do. Nothing is half done: the version stays
+written, never started, and the writer takes it again at the next push
+without writing it anew. **The trial's start again** into the version
+before -- a boot that did not complete, decided on the machine alone
+(decision 0067) -- is admitted the same way: the fallback's success
+starts the admission too, so that no restart of atomos's takes a second
+voter (the review of 2026-12-26 found a trial started out of, after its
+turn lapsed and another server was admitted, the one restart nothing
+asked). At every start of the server, once k3s started,
+`atomos-update-renewal.service` puts the turn again, compared on this
+member's own value, under a lease granted then, where this member holds
+it -- it restarted on it -- so that the turn outlasts its trial and its
+rejoin however long the start took. Once the boot is marked good --
+a version on trial may still be started out of, and holds the turn until
+it is not -- `atomos-update-rejoin.service` gives the turn back once this
+member is back and the quorum whole, and says which; a boot that does
+not complete gives nothing back. The rejoin has none of systemd's default
+dependencies, which would order `multi-user.target` after it and so after
+`boot-complete.target`, a cycle with the boot's check of failed units on
+every counted start. Each writer waits for a rejoin still running, so
+that the rejoin never gives back the turn a push's admission takes; the
+admission itself waits for nothing of the cluster's, as a boot that hangs
+is started out of through it. `atomos publish`
+reads both from the report: a restart held is its failure, with the same
+counts; and it pushes the next hop, or ends so that the next server may be
+published to, only once the machine says it is back with the quorum
+whole, within a quarter of an hour, or fails saying how it stood last.
+
+**The turn** is one key of the cluster's etcd, `/atomos/voters/turn`,
+taken by a transaction that puts it only where it is absent, its value
+the taker's member ID, and given back by one that deletes it only where it
+still holds that ID. etcd orders every transaction through raft, one
+order all members agree on (its API's linearizability): of two members
+that ask at the same moment, exactly one puts the key and the other is
+told whose it is -- never a wait by chance. Asking the standing alone
+could not decide it: two members that look at once each find the others
+reached. Taking the turn comes before judging the standing, so the
+standing read is one no other admission is changing. An admission counts
+this server's voter down -- a restart that takes nothing more -- only
+where its etcd took no connection at every look of its wait: a look that
+found it answering, and k3s restarting at the last, is no voter down.
+Its proof is the model in `crates/atomos-etcd/tests/turns.rs`: three
+voters, two publications, every interleaving of their questions, stops
+and starts, renewals and trials ending either way, breadth first,
+holding that at most one voter is ever away; and its two breakers -- the
+same model with a turn every taker wins, and with the trial's start again
+not admitted -- each of which finds two voters away. The turn lives
+under a lease of half an hour, so that a member that never comes back
+holds it no longer. The model lets it lapse at any step but these: while
+the admission that put it runs, between that admission and its machine's
+stop -- minutes -- and while its holder is stopped but not yet marked away
+by the others' streams, which etcd does within five seconds; no lease of
+any length could do without them, as a turn that lapses while its holder
+decides, or before the others see it gone, lets another decide the same. Everywhere else a lapse -- a start slower than the half hour, a
+renewal missed -- loses nothing: a member away is read as away, and its
+start out of a trial is itself admitted.
+
+**What reads k3s's client certificate, and why it may.** The admission,
+the renewal and the rejoin are handed k3s's client of etcd -- the cluster's
+authority, the client's certificate and its key, under
+`/var/lib/rancher/k3s/server/tls/etcd/` -- as credentials systemd reads,
+as PID 1, into each unit's own memory (`LoadCredential=`, empty where k3s
+has not made them yet). The units run as an account of their own,
+`atomos-quorum` -- it keeps how each stands past its run, for the report,
+which a user of the moment may not (CONTRIBUTING §12b) -- reach the
+loopback alone and read no other file of k3s's. It is the least that
+asks etcd as a member does: etcd's gateway on the loopback takes a client
+by that certificate alone, and the same files are what the test daemon
+already asks with. No new privilege is granted beyond this read.
+
+**The force.** `atomos publish --risk-quorum` hands the writer the
+word `risked`: the restart is admitted without waiting -- the turn taken
+at once where it is free, so that another server's admission still waits
+for this one -- and the option's
+help says what is lost -- while the server starts, the cluster may lose
+its quorum, no object of Kubernetes changes and no lease or election
+holds, and a second server away at once loses it for certain.
+
+**A later drain** (M16.9) takes the same turn: `atomos_etcd::turn`'s
+admission and rejoin are the steps any taking of a voter asks, a drain's
+among them. The test daemon still judges the standing alone and takes no
+turn: only the machine under test attacks (decision 0152), and a test
+that publishes beside an attack is not written.
+
+**What is still to come.** The end-to-end test the ruling asks for --
+three servers booted under QEMU, two published at once, the cluster
+answering throughout, with its breaker -- is not written: no test boots
+cluster members outside `atomos test`, whose network switch is its own,
+and the cluster's fixture has no administrators to publish. It is roadmap
+M5.249. Until it runs, what is proven is the model, the units' text, and
+each side's tests over stand-ins of etcd and of the machine.
+
 ### The hardware
 
 k3s's own figure for a server with embedded etcd is 2 GiB of memory and
