@@ -680,6 +680,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-tpm-model",
  "atomos-tsv",
  "atomos-tui",
  "atomos-update",
@@ -972,6 +973,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-tpm-model",
  "atomos-tsv",
  "atomos-vault",
  "atomos-yaml",
@@ -4507,6 +4509,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-vault",
  "atomos-version",
  "tempfile",
@@ -4763,12 +4766,21 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tpm-model",
  "atomos-vault",
  "hex",
  "proptest",
  "serde",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-tpm-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "hex",
 ]
 
 [[package]]
@@ -4846,6 +4858,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-time-record",
+ "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-update-interface",
  "atomos-varlink",
  "atomos-vault",

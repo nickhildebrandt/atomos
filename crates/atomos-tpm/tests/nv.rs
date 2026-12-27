@@ -1,0 +1,593 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's NV indices held to a software TPM (`swtpm`): each defined as
+//! atomos Setup defines it, used as its program uses it, and an index
+//! another program defined at its handle refused for what it is -- never
+//! read, counted, written or taken away (decision 0094; roadmap M18.4).
+//!
+//! Oracles, run in a group of their own by the mechanism stage: each needs
+//! `swtpm` and `tpm2-tools`, which give the TPM its storage parent, its
+//! owner's authorization and an index of another program's.
+
+use std::path::Path;
+
+use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
+use atomos_testkit::tpm::{
+    Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE,
+    TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
+};
+use atomos_tpm::Error;
+use atomos_tpm::nv::{self, Held};
+use atomos_tpm::parent::{self, StorageParent};
+use atomos_tpm::policy::policy_pcr;
+use atomos_tpm_model::{Counter, NvIndex, Record};
+
+/// A TPM of the test's own in `directory`, its storage parent kept as
+/// systemd keeps one and PCR 7 measured as a firmware measures it.
+fn machine(directory: &Path) -> Emulator {
+    let tpm = Emulator::started(directory);
+    tpm.with_parent("ecc256:aes128cfb", directory);
+    tpm.extend(7, b"secure boot, with the project's db");
+    tpm
+}
+
+/// The TPM of `emulator` opened as a program opens it, with its parent.
+fn opened(emulator: &Emulator) -> (Tpm, StorageParent) {
+    let mut tpm = Tpm::open(Device::Emulator {
+        port: emulator.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    (tpm, parent)
+}
+
+/// The TPM of `emulator` behind a stand-in that refuses what the test
+/// names, opened as a program opens it, with its parent.
+fn behind_a_stand_in(emulator: &Emulator) -> (Interposed, Tpm, StorageParent) {
+    let interposed = Interposed::before(emulator);
+    let mut tpm = Tpm::open(Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    (interposed, tpm, parent)
+}
+
+/// The command `answered` says the TPM refused -- not that it was busy,
+/// nor anything else -- and the TPM's words.
+fn refusal_of<T: std::fmt::Debug>(answered: Result<T, binding::Error>) -> (&'static str, String) {
+    match answered {
+        Err(binding::Error::Refused { command, answer }) => (command, answer),
+        other => panic!("no refusal: {other:?}"),
+    }
+}
+
+/// The proven record's write policy on this TPM: `TPM2_PolicyPCR` over
+/// PCR 7 as it is now.
+fn pcr7_policy(tpm: &mut Tpm) -> [u8; 32] {
+    let value = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    policy_pcr(&[0u8; 32], &[7], &[value])
+}
+
+/// The write policy `index` is defined with on `tpm`.
+fn policy_of(tpm: &mut Tpm, index: NvIndex) -> Vec<u8> {
+    if index.policed() {
+        pcr7_policy(tpm).to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Verifies: REQ-TPM-22. Technique: scenario. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    for index in NvIndex::ALL {
+        let policy = policy_of(&mut tpm, index);
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &policy).expect("read"),
+            Held::Absent,
+            "{index}"
+        );
+        nv::define(&mut tpm, &parent, index, &policy).expect("defined");
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &policy).expect("read"),
+            Held::Unwritten,
+            "{index}"
+        );
+        // Defined again: left as it is.
+        nv::define(&mut tpm, &parent, index, &policy).expect("left");
+        // What tpm2-tools reads of it is the public area atomos defines.
+        let public = emulator.asked("tpm2_nvreadpublic", &[&format!("{:#x}", index.handle())]);
+        let said = String::from_utf8_lossy(&public.stdout);
+        assert!(
+            said.contains(&format!("value: {:#x}", index.attributes())),
+            "{index}: {said}"
+        );
+        assert!(
+            said.to_ascii_lowercase()
+                .contains(&hex::encode(index.name(&policy, false))),
+            "{index}: {said}"
+        );
+    }
+    // The counters, counted: the first count above every count any counter
+    // of the TPM had, then one at a time.
+    for counter in [Counter::Minimum, Counter::LedgerAnchor] {
+        nv::increment(&mut tpm, &parent, counter).expect("counted");
+        let Held::Written(first) = nv::held(&mut tpm, &parent, counter.index(), &[]).expect("read")
+        else {
+            panic!("{counter:?} counted reads as written");
+        };
+        nv::increment(&mut tpm, &parent, counter).expect("counted again");
+        assert_eq!(
+            nv::held(&mut tpm, &parent, counter.index(), &[]).expect("read"),
+            Held::Written(first + 1),
+            "{counter:?}"
+        );
+    }
+    // The anchor's begin, by its own authorization.
+    nv::write(
+        &mut tpm,
+        &parent,
+        Record::AnchorBegun,
+        &[],
+        &NvWriter::Own,
+        41,
+    )
+    .expect("written");
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::AnchorBegun, &[]).expect("read"),
+        Held::Written(41)
+    );
+    // The proven record, by its policy over PCR 7 alone.
+    let policy = pcr7_policy(&mut tpm);
+    let pcr7 = [Step::Pcrs(vec![7])];
+    nv::write(
+        &mut tpm,
+        &parent,
+        Record::Proven,
+        &policy,
+        &NvWriter::Policy(&pcr7),
+        360,
+    )
+    .expect("written");
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(360)
+    );
+    // Its own authorization writes it not: TPMA_NV_AUTHWRITE is not set.
+    assert!(matches!(
+        nv::write(
+            &mut tpm,
+            &parent,
+            Record::Proven,
+            &policy,
+            &NvWriter::Own,
+            1
+        ),
+        Err(Error::Tpm(binding::Error::Refused {
+            command: "TPM2_NV_Write",
+            ..
+        }))
+    ));
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault-injection. Oracle: specification.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_index_another_program_defined_at_a_handle_of_atomos_s_is_refused_and_left() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    // Another program's ordinary index at the minimum's handle: of the
+    // counter's size, written by its owner, which may write it lower.
+    let handle = format!("{:#x}", NvIndex::Minimum.handle());
+    emulator.tool(
+        "tpm2_nvdefine",
+        &[
+            &handle,
+            "-C",
+            "o",
+            "-s",
+            "8",
+            "-a",
+            "ownerwrite|ownerread|authread|authwrite",
+        ],
+    );
+    let (mut tpm, parent) = opened(&emulator);
+    let foreign = |result: Result<(), Error>| {
+        assert!(
+            matches!(
+                result,
+                Err(Error::Foreign {
+                    index: NvIndex::Minimum,
+                    ..
+                })
+            ),
+            "{result:?}"
+        );
+    };
+    assert!(matches!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]),
+        Err(Error::Foreign {
+            index: NvIndex::Minimum,
+            ..
+        })
+    ));
+    foreign(nv::increment(&mut tpm, &parent, Counter::Minimum));
+    foreign(nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]));
+    // Left as it was: still there, of its own attributes.
+    let said = emulator.asked("tpm2_nvreadpublic", &[&handle]);
+    assert!(
+        String::from_utf8_lossy(&said.stdout).contains("ownerwrite"),
+        "{said:?}"
+    );
+    // The proven record under another policy -- defined while PCR 7 held
+    // another value -- is no record of this Secure Boot state: unbound,
+    // read as no record and left as it is, never Foreign's refusal.
+    let before = pcr7_policy(&mut tpm);
+    nv::define(&mut tpm, &parent, NvIndex::Proven, &before).expect("defined");
+    emulator.extend(7, b"another authority in db");
+    let now = pcr7_policy(&mut tpm);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &now).expect("read"),
+        Held::Unbound
+    );
+    // And the mechanism, asked of an index by a Name it does not have,
+    // refuses before the TPM is asked to act.
+    assert!(matches!(
+        tpm.nv_increment(
+            parent.handle(),
+            NvIndex::Minimum.handle(),
+            &NvIndex::Minimum.name(&[], false)
+        ),
+        Err(binding::Error::Renamed { handle, .. }) if handle == NvIndex::Minimum.handle()
+    ));
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault-injection. Oracle: specification.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_missing_index_is_said_and_never_defined_by_its_use() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    assert!(matches!(
+        nv::increment(&mut tpm, &parent, Counter::LedgerAnchor),
+        Err(Error::Missing(NvIndex::LedgerAnchor))
+    ));
+    assert!(matches!(
+        nv::write(
+            &mut tpm,
+            &parent,
+            Record::AnchorBegun,
+            &[],
+            &NvWriter::Own,
+            7
+        ),
+        Err(Error::Missing(NvIndex::AnchorBegun))
+    ));
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::LedgerAnchor, &[]).expect("read"),
+        Held::Absent,
+        "nothing defined it"
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault-injection. Oracle: specification.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_index_is_defined_only_by_the_owner_s_authorization() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    emulator.tool("tpm2_changeauth", &["-c", "o", "escrowed-by-setup"]);
+    let (mut tpm, parent) = opened(&emulator);
+    // Without it: refused by the TPM (TPM_RC_BAD_AUTH), nothing defined.
+    assert!(matches!(
+        nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]),
+        Err(Error::Tpm(binding::Error::Refused {
+            command: "TPM2_NV_DefineSpace",
+            ..
+        }))
+    ));
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Absent
+    );
+    // With it: defined, and counted by its own empty authorization.
+    tpm.owner(b"escrowed-by-setup").expect("given");
+    nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("defined");
+    nv::increment(&mut tpm, &parent, Counter::Minimum).expect("counted");
+    assert!(matches!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Written(count) if count >= 1
+    ));
+}
+
+/// Verifies: REQ-TPM-22. Technique: differential. Oracle: the TPM's own
+/// trial session through the same step.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_record_s_write_policy_worked_out_here_is_the_tpm_s_own() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    assert_eq!(
+        tpm.trial(
+            parent.handle(),
+            &[Trial::Pcrs {
+                pcrs: vec![7],
+                values: vec![pcr_7]
+            }]
+        )
+        .expect("a trial"),
+        nv::proven_policy(&pcr_7),
+        "PolicyPCR over PCR 7"
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: state-transition. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
+    let emulator = machine(directory.path());
+    emulator.tool("tpm2_changeauth", &["-c", "o", "escrowed-by-setup"]);
+    let (mut tpm, parent) = opened(&emulator);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    tpm.owner(b"escrowed-by-setup").expect("given");
+    // Setup's act, twice: the second leaves everything as the first did.
+    let first = nv::provision(&mut tpm, &parent, 360, &pcr_7).expect("provisioned");
+    assert!(first.minimum >= 360, "{first:?}");
+    assert_eq!(first.proven, 360);
+    let again = nv::provision(&mut tpm, &parent, 360, &pcr_7).expect("again");
+    assert_eq!(again, first);
+    let policy = nv::proven_policy(&pcr_7);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(360)
+    );
+    // The anchor and its begin's record defined, and left for the brake.
+    for index in [NvIndex::LedgerAnchor, NvIndex::AnchorBegun] {
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &[]).expect("read"),
+            Held::Unwritten,
+            "{index}"
+        );
+    }
+    // With PCR 7 atomos's, and without the owner's authorization: written.
+    tpm.owner(b"").expect("forgotten");
+    nv::write(
+        &mut tpm,
+        &parent,
+        Record::Proven,
+        &policy,
+        &NvWriter::Policy(&nv::proven_by_the_machine()),
+        361,
+    )
+    .expect("the machine writes it");
+    // Another authority in PCR 7, a boot atomos's Secure Boot did not make:
+    // the write refused by the TPM, and the index -- of atomos's
+    // shape under the policy of another PCR 7 -- read as unbound, nothing
+    // taken away, nothing undefined without the owner.
+    emulator.extend(7, b"another authority in db");
+    assert!(matches!(
+        nv::write(
+            &mut tpm,
+            &parent,
+            Record::Proven,
+            &policy,
+            &NvWriter::Policy(&nv::proven_by_the_machine()),
+            1,
+        ),
+        Err(Error::Tpm(binding::Error::PolicyRefused(_)))
+    ));
+    let now = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &nv::proven_policy(&now)).expect("read"),
+        Held::Unbound
+    );
+    assert!(
+        tpm.nv_undefine(
+            parent.handle(),
+            NvIndex::Proven.handle(),
+            &NvIndex::Proven.name(&policy, true)
+        )
+        .is_err(),
+        "no undefine without the owner's authorization"
+    );
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(361)
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: boundary -- a handle of no NV index, a
+/// write longer than any NV buffer, an authorization longer than a digest,
+/// a public area too short, too long or of an unknown hash, and a counter
+/// raised where none is defined. Oracle: specification: the
+/// binding refuses each for what it is before it asks the TPM, and a raise
+/// says the counter missing rather than defining it.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn what_no_tpm_takes_is_refused_before_it_is_asked() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-bounds").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    assert!(matches!(
+        tpm.nv_found(0x8100_0001),
+        Err(binding::Error::Unfit(_))
+    ));
+    let index = NvIndex::AnchorBegun;
+    assert!(matches!(
+        tpm.nv_write(
+            parent.handle(),
+            index.handle(),
+            &index.name(&[], false),
+            &[0; 4096],
+            &NvWriter::Own
+        ),
+        Err(binding::Error::Unfit(_))
+    ));
+    assert!(matches!(tpm.owner(&[0; 65]), Err(binding::Error::Unfit(_))));
+    // A public area that is none: too short, longer than it says, of a
+    // hash no TPM names.
+    let public = NvIndex::Minimum.public(&[], false).marshalled();
+    let mut longer = public.clone();
+    longer.push(0);
+    let mut unnamed = public.clone();
+    unnamed[4..6].copy_from_slice(&[0xff, 0xff]);
+    for bytes in [&public[..5], &longer[..], &unnamed[..]] {
+        assert!(matches!(
+            tpm.nv_define(parent.handle(), bytes),
+            Err(binding::Error::Unmarshalled(_))
+        ));
+    }
+    assert!(matches!(
+        nv::raised(&mut tpm, &parent, Counter::Minimum, 3),
+        Err(Error::Missing(NvIndex::Minimum))
+    ));
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Absent
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: partition -- each state an index is
+/// read in. Oracle: specification: only a written index has a count.
+#[test]
+fn only_a_written_index_has_a_count() {
+    assert_eq!(Held::Written(7).written(), Some(7));
+    for held in [Held::Absent, Held::Unwritten, Held::Unbound] {
+        assert_eq!(held.written(), None, "{held:?}");
+    }
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault injection -- each NV command
+/// refused: by the TPM itself, a read of an index never written
+/// (`TPM_RC_NV_UNINITIALIZED`) and a counter's increment of an ordinary
+/// index (`TPM_RC_ATTRIBUTES`); by a stand-in in failure mode
+/// (`TPM_RC_FAILURE`), the public area's read as the stack takes the
+/// index's handle, and as the index is then read. Oracle: specification
+/// (TPM 2.0 Part 3, `TPM2_NV_Read`, `TPM2_NV_Increment`,
+/// `TPM2_NV_ReadPublic`): each refusal is said by the command's name, and
+/// the TPM answers again as it did once it no longer refuses.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn each_nv_command_the_tpm_refuses_is_said_refused_by_its_name() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-refused").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let said = format!("{interposed:?}");
+    assert!(said.contains(&interposed.port().to_string()), "{said}");
+    let (minimum, begun) = (NvIndex::Minimum, NvIndex::AnchorBegun);
+    nv::define(&mut tpm, &parent, minimum, &[]).expect("defined");
+    nv::define(&mut tpm, &parent, begun, &[]).expect("defined");
+    let (command, answer) = refusal_of(tpm.nv_read(
+        parent.handle(),
+        minimum.handle(),
+        &minimum.name(&[], false),
+        8,
+    ));
+    assert_eq!(command, "TPM2_NV_Read");
+    assert!(answer.contains("used before being initialized"), "{answer}");
+    let (command, answer) =
+        refusal_of(tpm.nv_increment(parent.handle(), begun.handle(), &begun.name(&[], false)));
+    assert_eq!(command, "TPM2_NV_Increment");
+    assert!(answer.contains("inconsistent attributes"), "{answer}");
+    for refused in [1, 2] {
+        let _forgotten = interposed.asked(TPM_CC_NV_READ_PUBLIC);
+        let mut read = 0;
+        interposed.answering(move |code| {
+            read += usize::from(code == TPM_CC_NV_READ_PUBLIC);
+            (code == TPM_CC_NV_READ_PUBLIC && read == refused).then_some(TPM_RC_FAILURE)
+        });
+        let (command, answer) = refusal_of(tpm.nv_found(minimum.handle()));
+        assert_eq!(command, "TPM2_NV_ReadPublic", "read {refused} refused");
+        assert!(answer.contains("TPM failure"), "{answer}");
+        assert_eq!(interposed.asked(TPM_CC_NV_READ_PUBLIC), refused);
+    }
+    interposed.answering(|_| None);
+    let found = tpm
+        .nv_found(minimum.handle())
+        .expect("read")
+        .expect("found");
+    assert_eq!(found.name, minimum.name(&[], false));
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault injection -- a counter's
+/// increment answered `TPM_RC_NV_RATE`, which the TPM stack hands on at
+/// once, and `TPM_RC_RETRY` and `TPM_RC_TESTING` each time, more often
+/// than the stack sends a command again; then `TPM_RC_RETRY` twice, fewer.
+/// Oracle: specification (TPM 2.0 Part 2, `TPM_RC`, warnings; TCG ESAPI,
+/// a command sent again on `TPM_RC_RETRY` and `TPM_RC_TESTING`): a TPM that
+/// cannot count for now is said busy, never refused, and the count it
+/// takes in the end counted once.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_counter_the_tpm_cannot_count_for_now_is_said_busy() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-busy").expect("a directory");
+    let emulator = machine(directory.path());
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let minimum = NvIndex::Minimum;
+    nv::define(&mut tpm, &parent, minimum, &[]).expect("defined");
+    nv::increment(&mut tpm, &parent, Counter::Minimum).expect("counted");
+    let Held::Written(first) = nv::held(&mut tpm, &parent, minimum, &[]).expect("read") else {
+        panic!("the minimum counted")
+    };
+    for busy in [TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING] {
+        interposed.answering(move |code| (code == TPM_CC_NV_INCREMENT).then_some(busy));
+        let _forgotten = interposed.asked(TPM_CC_NV_INCREMENT);
+        match nv::increment(&mut tpm, &parent, Counter::Minimum) {
+            Err(Error::Tpm(binding::Error::Busy { command, answer })) => {
+                assert_eq!(command, "TPM2_NV_Increment");
+                assert_ne!(answer, "");
+            }
+            other => panic!("{busy:#x}: {other:?}"),
+        }
+        let sent = interposed.asked(TPM_CC_NV_INCREMENT);
+        if busy == TPM_RC_NV_RATE {
+            assert_eq!(sent, 1, "NV_RATE is handed on at once");
+        } else {
+            assert!(sent > 1, "{busy:#x} sent again: {sent}");
+        }
+    }
+    let mut refusals = 2_u8;
+    interposed.answering(move |code| {
+        let refused = code == TPM_CC_NV_INCREMENT && refusals > 0;
+        refusals -= u8::from(refused);
+        refused.then_some(TPM_RC_RETRY)
+    });
+    nv::increment(&mut tpm, &parent, Counter::Minimum).expect("counted the third time asked");
+    assert_eq!(interposed.asked(TPM_CC_NV_INCREMENT), 3);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, minimum, &[]).expect("read"),
+        Held::Written(first + 1)
+    );
+    // A write under the record's policy is busy as a counter is, not a
+    // policy that does not hold.
+    let policy = pcr7_policy(&mut tpm);
+    nv::define(&mut tpm, &parent, NvIndex::Proven, &policy).expect("defined");
+    interposed.answering(|code| (code == TPM_CC_NV_WRITE).then_some(TPM_RC_NV_RATE));
+    match nv::write(
+        &mut tpm,
+        &parent,
+        Record::Proven,
+        &policy,
+        &NvWriter::Policy(&nv::proven_by_the_machine()),
+        first,
+    ) {
+        Err(Error::Tpm(binding::Error::Busy { command, .. })) => {
+            assert_eq!(command, "TPM2_NV_Write");
+        }
+        other => panic!("a busy write: {other:?}"),
+    }
+    interposed.answering(|_| None);
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Unwritten
+    );
+}
