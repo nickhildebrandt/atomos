@@ -204,6 +204,27 @@ impl Scene {
     /// after it, ten quiet blanks and the stop.
     #[must_use]
     pub fn animation(frames: &[bool], slack_us: i64, late_us: i64) -> Self {
+        Self::laid_out(frames, slack_us, late_us, 0)
+    }
+
+    /// [`Scene::animation`] from an idle display, as the test laptop's
+    /// traces held most passages (roadmap M22.614): no blank is traced
+    /// before the first new frame's, the vertical blank interrupt not
+    /// running at rest.
+    #[must_use]
+    pub fn animation_from_idle(frames: &[bool], slack_us: i64, late_us: i64) -> Self {
+        let first = frames.iter().position(|shown| *shown).unwrap_or(0);
+        Self::laid_out(
+            frames,
+            slack_us,
+            late_us,
+            3 + u32::try_from(first).unwrap_or(u32::MAX),
+        )
+    }
+
+    /// The run [`Scene::animation`] lays out, its blanks traced from the
+    /// blank `traced_from` blanks after the first.
+    fn laid_out(frames: &[bool], slack_us: i64, late_us: i64, traced_from: u32) -> Self {
         let mut scene = Self::new();
         let count = u32::try_from(frames.len()).unwrap_or(u32::MAX);
         scene.mark(Self::blank_us(0) - 500, "frametrace start");
@@ -211,7 +232,7 @@ impl Scene {
             Self::blank_us(2) + TRIGGER_LATE_US,
             "frametrace trigger workspace-switch",
         );
-        for index in 0..count + 13 {
+        for index in traced_from..count + 13 {
             scene.blank(index, late_us);
         }
         for (index, shown) in (3..).zip(frames) {
