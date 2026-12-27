@@ -42,9 +42,9 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format, Handed,
-    Identity, JOURNAL_PORT, Port, Processor, QEMU, Reboot, Serial, Sound, Start, TESTD_PORT,
-    Written, self,
+    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format,
+    Handed, Identity, JOURNAL_PORT, Port, Processor, QEMU, Reboot, Serial, Sound, Start,
+    TESTD_PORT, Written,
 };
 use atomos_qemu::monitor;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
