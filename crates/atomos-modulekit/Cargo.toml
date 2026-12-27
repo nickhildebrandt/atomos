@@ -20,7 +20,8 @@ kind = "own"
 atomos-accounts = { workspace = true }
 # The resources a module declares, their provenance and the catalogue a
 # machine's declarations are kept in: the one vocabulary (decision 0275,
-# roadmap M3.136).
+# roadmap M3.136); and the typed needs a step's work states (decision 0264;
+# roadmap M15.65), on the composition's interfaces.
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # A migration's phase and the one rule that a contract completes an expand

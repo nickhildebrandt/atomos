@@ -2093,3 +2093,62 @@ fn the_realtime_grant_s_bus_policy_compiles_and_lets_its_account_alone_own_the_n
         assert!(decision.allows(), "{caller}: {decision}");
     }
 }
+
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
+/// The alarm service states what it uses as typed needs, and its step is
+/// the one of the desktop's that does (the desktop's steps: the alarm
+/// service's, every other): GLib, GObject, GIO and `GStreamer` by their
+/// sonames, the bell's four elements verified only.
+#[test]
+fn the_alarm_service_s_step_needs_its_libraries_and_its_bell_s_elements() {
+    use std::collections::BTreeSet;
+
+    use atomos_composition::Need;
+    use atomos_engine::plan::{self, Auxiliary};
+    use atomos_modules::desktop::{ID, alarms_needs};
+
+    let registry = atomos_modules::registry().expect("it registers");
+    let config = common::alone(&desktop(""));
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let needing: Vec<&atomos_modulekit::step::Step> = plan::steps_of(&plan, ID)
+        .into_iter()
+        .map(|planned| &planned.step)
+        .filter(|step| !step.uses.is_empty())
+        .collect();
+    let [alarms] = needing.as_slice() else {
+        panic!("one step of the desktop's needs: {needing:?}");
+    };
+    assert!(
+        alarms.summary.contains("alarm service"),
+        "{}",
+        alarms.summary
+    );
+    let expected: BTreeSet<String> = [
+        "interface:soname:libglib-2.0.so.0",
+        "interface:soname:libgobject-2.0.so.0",
+        "interface:soname:libgio-2.0.so.0",
+        "interface:soname:libgstreamer-1.0.so.0",
+        "interface:soname:libgstvideo-1.0.so.0",
+        "interface:soname:libgstpbutils-1.0.so.0",
+        "interface:slot:gst:element:oggdemux",
+        "interface:slot:gst:element:vorbisdec",
+        "interface:slot:gst:element:audioconvert",
+        "interface:slot:gst:element:autoaudiosink",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let texts = |needs: &mut dyn Iterator<Item = &Need>| -> BTreeSet<String> {
+        needs.map(Need::text).collect()
+    };
+    assert_eq!(texts(&mut alarms.uses.iter()), expected);
+    assert_eq!(texts(&mut alarms_needs().iter()), expected);
+    assert_eq!(
+        texts(&mut alarms.uses.iter().filter(|need| need.verified_only())),
+        expected
+            .iter()
+            .filter(|text| text.contains(":gst:element:"))
+            .cloned()
+            .collect()
+    );
+}
