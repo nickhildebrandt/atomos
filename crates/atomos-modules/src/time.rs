@@ -611,7 +611,7 @@ fn waiter() -> Service {
         Stage::MultiUser,
         "time-sync.target is reached once the clock is set, which the boot's timers wait for",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Unwaited;
     service.after = vec![SYNCHRONISER_UNIT.to_owned()];
     service.before = vec!["time-sync.target".to_owned()];
     service.wants = vec!["time-sync.target".to_owned()];
