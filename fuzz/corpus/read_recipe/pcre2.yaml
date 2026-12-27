@@ -53,6 +53,7 @@
 # to what find_package logged (CMakeFiles/CMakeConfigureLog.yaml) or to
 # the absence of <name>_FOUND.
 name: pcre2
+project: pcre2
 version: "10.50"
 tag: pcre2-10.50
 released: 2026-12-15T09:53:37Z
