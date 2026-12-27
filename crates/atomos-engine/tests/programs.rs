@@ -140,7 +140,7 @@ impl Progress for Told {
         self.0.lock().expect("held").push(format!("began {stage}"));
     }
     fn ended(&self, stage: usize, how: Ended) {
-        assert_eq!(how, Ended::Ran, "a stage of the programs' build runs");
+        assert_eq!(how, Ended::Done, "a stage of the programs' build runs");
         self.0.lock().expect("held").push(format!("ended {stage}"));
     }
 }

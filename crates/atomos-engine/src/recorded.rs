@@ -1026,14 +1026,15 @@ mod tests {
             steps: vec![crate::manifest::Step {
                 module: "packages",
                 summary: "Install packages: vim".to_owned(),
-                key,
+                key: key.clone(),
                 outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
-                cost: crate::accounting::Cost::default(),
+                cost: Some(crate::accounting::Cost::default()),
             }],
             // What the step took, which a build from the record does not
             // read: held only to be there.
             durations: vec![crate::manifest::Timing {
                 step: "Install packages: vim".to_owned(),
+                key: Some(key),
                 phase: "step",
                 module: Some("packages"),
                 outcome: "ran",
