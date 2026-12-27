@@ -41,17 +41,8 @@ msgstr "ᱱᱮᱴᱣᱟᱨᱠ"
 msgid "Control how you connect to the Internet"
 msgstr "ᱟᱢ ᱤᱱᱴᱟᱨᱱᱮᱴ ᱥᱟᱶ ᱪᱮᱫ ᱞᱮᱠᱟᱢ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ ᱚᱱᱟ ᱠᱚᱱᱴᱨᱚᱞ ᱢᱮ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱯᱨᱚᱠᱥᱤ; ᱣᱟ ᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱢᱚᱰᱮᱢ; ᱵᱞᱩᱴᱩᱛᱷ; ᱵᱤ ᱯᱤ ᱮᱱ; ᱰᱤ ᱮᱱ ᱮᱥ;"
-
-msgid "Bluetooth"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱪᱟᱹᱞᱩ ᱟᱨ ᱵᱚᱱᱫᱚ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱡᱚᱯᱲᱟᱣ ᱢᱮ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "ᱦᱟᱹᱴᱤᱧ;ᱦᱟᱹᱴᱤᱧ;ᱵᱞᱩᱴᱩᱛᱷ;ᱚᱵᱮᱠᱥ;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱯᱨᱚᱠᱥᱤ; ᱣᱟ ᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱢᱚᱰᱮᱢ; ᱵᱤ ᱯᱤ ᱮᱱ; ᱰᱤ ᱮᱱ ᱮᱥ;"
 
 msgid "Displays"
 msgstr "ᱩᱫᱩᱜ"
@@ -70,8 +61,8 @@ msgstr "ᱟᱚᱭᱟᱡ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ᱥᱟᱰᱮ ᱞᱮᱵᱮᱞ, ᱤᱱᱯᱩᱴ, ᱟᱩᱴᱯᱩᱴ ᱟᱨ ᱮᱞᱟᱨᱴ ᱥᱟᱰᱮ ᱵᱚᱫᱚᱞ ᱢᱮ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "ᱠᱟᱨᱰ; ᱢᱟᱭᱠᱨᱚᱯᱷᱚᱱ; ᱵᱷᱚᱞᱭᱩᱢ; ᱯᱷᱮᱰ; ᱵᱮᱞᱮᱱᱥ; ᱵᱞᱩᱴᱩᱛᱷ; ᱦᱮᱰᱥᱮᱴ; ᱚᱰᱤᱭᱳ; ᱟᱩᱴᱯᱩᱴ; ᱤᱱᱯᱩᱴ;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "ᱠᱟᱨᱰ; ᱢᱟᱭᱠᱨᱚᱯᱷᱚᱱ; ᱵᱷᱚᱞᱭᱩᱢ; ᱯᱷᱮᱰ; ᱵᱮᱞᱮᱱᱥ; ᱦᱮᱰᱥᱮᱴ; ᱚᱰᱤᱭᱳ; ᱟᱩᱴᱯᱩᱴ; ᱤᱱᱯᱩᱴ;"
 
 msgid "Power"
 msgstr "ᱫᱟᱲᱮ"
@@ -421,36 +412,6 @@ msgstr "_ᱧᱩᱛᱩᱢ"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "ᱥᱤᱥᱴᱚᱢ ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ ᱟᱨᱵᱟᱝ ᱜᱟᱶᱛᱟ ᱨᱮᱭᱟᱜ ᱪᱤᱱᱦᱟᱹᱯ ᱥᱮᱣᱟ ᱦᱚᱛᱮᱛᱮ ᱥᱮᱴ ᱟᱠᱟᱱᱟ"
-
-msgid "No Bluetooth Found"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱟᱝ ᱧᱟᱢ ᱟᱠᱟᱱᱟ"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱮᱵᱷᱟᱨ ᱞᱟᱹᱜᱤᱫ ᱰᱚᱝᱜᱚᱞ ᱯᱞᱟᱜᱽ ᱢᱮ"
-
-msgid "Bluetooth Turned Off"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱚᱱᱫᱚ ᱮᱱᱟ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ ᱡᱚᱯᱲᱟᱣ ᱞᱟᱹᱜᱤᱫ ᱪᱟᱹᱞᱩ ᱢᱮ"
-
-msgid "Devices"
-msgstr "ᱥᱟᱫᱷᱚᱱ ᱠᱚ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Searching for devices…"
-msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ ᱥᱮᱸᱫᱽᱨᱟ ᱦᱩᱭᱩᱜ ᱠᱟᱱᱟ…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "ᱵᱟᱝ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "ᱥᱮᱴᱟᱯ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

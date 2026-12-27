@@ -50,8 +50,8 @@ fn shell() -> Shell {
     Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
-/// Verifies: R21.6. Technique: partition (a name, a keyword's start shared
-/// by three pages, two terms, nothing, a narrower query). Oracle:
+/// Verifies: R21.6. Technique: partition (a name, a word three pages'
+/// descriptions hold, two terms, nothing, a narrower query). Oracle:
 /// specification (upstream's `cc-search-provider.c` over the panels'
 /// entries; `SearchProvider2`'s `GetSubsearchResultSet`).
 fn results() {
@@ -63,21 +63,21 @@ fn results() {
             .unwrap_or_else(|error| panic!("{terms:?}: {}", said(&error)))
     };
     assert_eq!(found(&["sound"]), ["sound"]);
-    assert_eq!(found(&["blue"]), ["network", "bluetooth", "sound"]);
+    assert_eq!(found(&["set"]), ["power", "keyboard", "datetime"]);
     assert_eq!(found(&["time", "zone"]), ["datetime"]);
     assert_eq!(found(&["wellbeing"]), Vec::<String>::new());
-    let wider = found(&["blu"]);
+    let wider = found(&["set"]);
     assert_eq!(
         shell
-            .narrowed(SCHEMA.word(), OBJECT, &wider, &["bluet"])
+            .narrowed(SCHEMA.word(), OBJECT, &wider, &["sett"])
             .unwrap_or_else(|error| panic!("{}", said(&error))),
-        ["network", "bluetooth", "sound"]
+        ["power", "datetime"]
     );
     assert_eq!(
         shell
-            .narrowed(SCHEMA.word(), OBJECT, &wider, &["bluetooth", "obex"])
+            .narrowed(SCHEMA.word(), OBJECT, &wider, &["settings", "clock"])
             .unwrap_or_else(|error| panic!("{}", said(&error))),
-        ["bluetooth"]
+        ["datetime"]
     );
 }
 

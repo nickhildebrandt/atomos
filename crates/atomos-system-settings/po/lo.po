@@ -40,17 +40,8 @@ msgstr "ເຄືອ​ຂ່າຍ"
 msgid "Control how you connect to the Internet"
 msgstr "ຄວບຄຸມວິທີທີ່ທ່ານເຊື່ອມຕໍ່ອິນເຕີເນັດ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "ເຄືອຂ່າຍ;IP;LAN;ພຣັອກຊີ;WAN;ອິນເຕີເນັດຄວາມໄວສູງ;ໂມເດັມ;ບລູທູດ;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "ບລູ​ທູ​ທ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ເປີດ ແລະ ປິດ​ບລູ​ທູ​ທ ແລະ ເຊື່ອມ​ຕໍ່​ອຸ​ປະ​ກອນ​ຂອງ​ທ່ານ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "ແບ່ງປັນ;ການແບ່ງປັນ;ບລູທູທ;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "ເຄືອຂ່າຍ;IP;LAN;ພຣັອກຊີ;WAN;ອິນເຕີເນັດຄວາມໄວສູງ;ໂມເດັມ;vpn;DNS;"
 
 msgid "Displays"
 msgstr "ຈໍ​ສະ​ແດງ​ຜົນ"
@@ -67,8 +58,8 @@ msgstr "ສຽງ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ປ່ຽນລະດັບສຽງ, ສຽງເຂົ້າ, ສຽງອອກ ແລະ ສຽງແຈ້ງເຕືອນ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "ກາດ;ໄມໂຄຣໂຟນ;ລະດັບສຽງ;ເຟດ;ສົມດຸນ;ບລູທູທ;ຊຸດຫູຟັງ;ສຽງ;ສຽງອອກ;ສຽງເຂົ້າ;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "ກາດ;ໄມໂຄຣໂຟນ;ລະດັບສຽງ;ເຟດ;ສົມດຸນ;ຊຸດຫູຟັງ;ສຽງ;ສຽງອອກ;ສຽງເຂົ້າ;"
 
 msgid "Power"
 msgstr "ພະລັງງານ"
@@ -409,32 +400,6 @@ msgid "_Name"
 msgstr "_ຊື່"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ບໍ່​ພົບ​ບລູ​ທູ​ທ"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ສຽບ​ດອງ​ເກິລ​ເພື່ອ​ໃຊ້​ງານ​ບລູ​ທູ​ທ"
-
-msgid "Bluetooth Turned Off"
-msgstr "ບລູ​ທູ​ທ​ປິດ​ຢູ່"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ອຸ​ປະ​ກອນ"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

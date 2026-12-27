@@ -41,17 +41,8 @@ msgstr "網路"
 msgid "Control how you connect to the Internet"
 msgstr "控制您如何連線至網際網絡"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;網路;區域網路;代理伺服器;寬頻;數據機;藍牙;區網;代理;藍牙;"
-
-msgid "Bluetooth"
-msgstr "藍牙"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "開啟或關閉藍牙與連接您的裝置"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;分享;共享;藍牙;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;網路;區域網路;代理伺服器;寬頻;數據機;區網;代理;"
 
 msgid "Displays"
 msgstr "顯示器"
@@ -70,8 +61,8 @@ msgstr "音效"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "更改電腦的音量、輸入與輸出裝置、鈴響音效"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;音效卡;麥克風;音量;淡入淡出;平衡;藍牙;耳機;耳麥;音訊;輸出;輸入;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;音效卡;麥克風;音量;淡入淡出;平衡;耳機;耳麥;音訊;輸出;輸入;"
 
 msgid "Power"
 msgstr "電源"
@@ -421,36 +412,6 @@ msgstr "名稱(_N)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "由系統組態或組織的身分識別服務設定"
-
-msgid "No Bluetooth Found"
-msgstr "找不到藍牙"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "接上藍牙配接器以使用藍牙"
-
-msgid "Bluetooth Turned Off"
-msgstr "藍牙已關閉"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "開啟以連接裝置"
-
-msgid "Devices"
-msgstr "裝置"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "正在搜尋裝置…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "已斷線"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "尚未設定"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
