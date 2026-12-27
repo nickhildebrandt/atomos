@@ -12,7 +12,7 @@
 //! `--seconds`, `capture gestures` with the `--seconds` it records: the
 //! claim's record is said to the journal and written to
 //! standard output as one JSON line, and the program ends with the
-//! record's status ([`crate::record::status`]), or 2 where the command
+//! record's status ([`atomos_test_record::exit_status`]), or 2 where the command
 //! line does not read. `--root` asks the machine whose files are under the
 //! directory -- a machine's tree mounted elsewhere, or one a test lays out
 //! -- in place of the one the program runs on. `cargo xtask hardware`
@@ -25,9 +25,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use atomos_test_record::Conclusion;
+
 use crate::capture::{self, Topic};
 use crate::journal;
-use crate::record::{self, Record};
 
 /// A wrong command line's status, as the fluidity harness has it.
 pub const WRONG: u8 = 2;
@@ -281,7 +282,7 @@ impl Claim {
     }
 
     /// The measures a trend of the claim is drawn by, the first the record
-    /// holds of them put first ([`crate::record::Record::led_by`]): its
+    /// holds of them put first ([`atomos_test_record::Conclusion::led_by`]): its
     /// bounded number -- the slowest resume, the 95th percentile, the
     /// hottest zone, the frames dropped -- never a count of what was done.
     #[must_use]
@@ -678,10 +679,10 @@ pub fn listed(output: &mut impl Write, errors: &mut impl Write) -> u8 {
 /// first, so that the machine keeps it whatever becomes of the program's
 /// output, then written to `output` as its JSON line. What could not be
 /// done is said to `errors`. The status the program ends with: the
-/// record's ([`record::status`]), or 74 (`EX_IOERR`) where the line could
+/// record's ([`atomos_test_record::exit_status`]), or 74 (`EX_IOERR`) where the line could
 /// not be written -- the record was measured and the asker never read it.
 pub fn answered(
-    record: &Record,
+    record: &Conclusion,
     output: &mut impl Write,
     journal_socket: &Path,
     errors: &mut impl Write,
@@ -696,7 +697,7 @@ pub fn answered(
         );
     }
     match writeln!(output, "{}", record.line()).and_then(|()| output.flush()) {
-        Ok(()) => record::status(&[record.verdict]),
+        Ok(()) => atomos_test_record::exit_status(&[record.verdict]),
         Err(error) => {
             let _ = writeln!(
                 errors,
@@ -712,10 +713,10 @@ pub fn answered(
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_test_record::{Conclusion, Verdict};
     use proptest::prelude::*;
 
     use super::{Asked, Claim, Error, Settings, answered, listed, read, scripted};
-    use crate::record::{Record, Verdict};
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
@@ -1040,8 +1041,8 @@ mod tests {
         );
     }
 
-    fn record(verdict: Verdict) -> Record {
-        Record {
+    fn record(verdict: Verdict) -> Conclusion {
+        Conclusion {
             claim: "camera".to_owned(),
             requirements: vec!["R22.22".to_owned()],
             verdict,
@@ -1169,6 +1170,22 @@ mod tests {
             String::from_utf8_lossy(&errors),
             "atomos-hardware-harness: the list was not written: failed to write whole buffer\n"
         );
+    }
+
+    #[test]
+    fn every_claim_of_the_lines_the_program_recorded_is_one_it_asks() {
+        // Requirement: decision 0263 -- the record names its claim by the
+        // word the program is asked it by. Technique: golden file. Oracle:
+        // the lines the program wrote on the test laptop -- but
+        // `undecided`'s, written by hand in the writer's form until the
+        // laptop's next run of a latency claim writes one (stage 3) --,
+        // which `atomos-test-record` holds the one type to byte for byte.
+        let recorded = include_str!("../data/records.jsonl");
+        assert_eq!(recorded.lines().count(), 6);
+        for line in recorded.lines() {
+            let read = Conclusion::read(line).expect("a conclusion");
+            assert!(read.claim.parse::<Claim>().is_ok(), "{}", read.claim);
+        }
     }
 
     /// A word of a line: a claim's own as often as any other.

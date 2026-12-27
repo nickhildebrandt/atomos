@@ -129,6 +129,10 @@ atomos-synthetic = { workspace = true }
 # (decisions 0059 and 0200); and the machine's memory, read by the one
 # parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The one record of a claim's verdict, which the hardware harness's line
+# is read as and the judging's classes of a red are words of: a leaf the
+# driver links without the product (decision 0263).
+atomos-test-record = { workspace = true }
 # A test daemon's transcript, read by its one definition: the bench's
 # readings. A leaf on nothing of this workspace, so that the driver still
 # builds while the product does not, and links no C library for it.
