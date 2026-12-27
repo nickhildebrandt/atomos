@@ -2574,7 +2574,15 @@ mod tests {
                     }],
                 })
             });
-            let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
+            let desktop = Desktop::new(
+                &display.handle(),
+                vec![output],
+                keymap,
+                crate::input::keyboard::Keyboard::new(&crate::input::layout::Layout::default())
+                    .expect("us")
+                    .typing(),
+                image,
+            );
             (display, desktop)
         }
 
