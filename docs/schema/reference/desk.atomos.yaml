@@ -7,7 +7,14 @@ networks:
     # That this network is the machine's way out, where it is on several a
     # provider routes out. Default: derived, and refused where it is.
     way_out: true
+    # A desk keeps nothing -- no pool -- so nobody installs it who could
+    # bind a network later: it names each wire's socket itself (Q-119), by
+    # the PCI slot, which every desk of the class has alike.
+    socket: pci-0000:00:1f.6
+    tagged: false
   - network: guests
+    socket: pci-0000:00:1f.6
+    tagged: true
   - network: shopfloor
     # A radio's socket carries no tag: `tagged` is left out.
     socket: pci-0000:02:00.0
