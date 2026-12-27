@@ -83,7 +83,6 @@ pub fn held(attachments: &[Attachment]) -> Vec<crate::protection::Held> {
     .map(|(unit, named)| Held {
         unit,
         named,
-        area: "ingress",
         layer: Layer::RateLimit,
         taken: Taken::Ingress,
     })

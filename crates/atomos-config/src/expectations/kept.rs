@@ -70,11 +70,26 @@ fn origin(config: &Config, held: &Held) -> Option<Origin> {
         })
 }
 
+/// The id of `held`'s claim `facet`, in the area of the module that runs
+/// the unit: `firewall` for the ruleset's unit, `ingress` for the XDP
+/// program's loader, the file system it is pinned in and each network's
+/// unit; `named` a mount's path without its first `/`. Each area written
+/// out, as the matrix's rule reads the ids the derivation makes
+/// (C-PROTECTION-1).
+#[must_use]
+pub fn id(held: &Held, facet: &str) -> String {
+    let named = held.named.trim_start_matches('/');
+    match held.taken {
+        Taken::Ruleset => format!("firewall:{facet}/{named}"),
+        Taken::Ingress => format!("ingress:{facet}/{named}"),
+    }
+}
+
 /// The claim that systemd refuses an administrator's stop of `held`.
 fn refused(held: &Held, origin: Origin) -> Expectation {
     Expectation {
         breaker: super::dropped_in(&held.unit, Section::Unit, "RefuseManualStop=no\n"),
-        id: held.claim("kept_on"),
+        id: id(held, "kept_on"),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
@@ -93,7 +108,7 @@ fn refused(held: &Held, origin: Origin) -> Expectation {
 fn isolated(held: &Held, origin: Origin) -> Expectation {
     Expectation {
         breaker: super::dropped_in(&held.unit, Section::Unit, "IgnoreOnIsolate=no\n"),
-        id: held.claim("kept_through_isolation"),
+        id: id(held, "kept_through_isolation"),
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {

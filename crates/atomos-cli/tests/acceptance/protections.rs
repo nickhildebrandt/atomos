@@ -281,7 +281,6 @@ mod tests {
         let mount = Held {
             unit: "run-atomos\\x2dingress-bpf.mount".to_owned(),
             named: "/run/atomos-ingress/bpf".to_owned(),
-            area: "ingress",
             layer: Layer::RateLimit,
             taken: Taken::Ingress,
         };

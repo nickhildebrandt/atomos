@@ -46,7 +46,6 @@ fn every_machine_keeps_its_firewall_on_and_where_the_program_is_attached_the_pro
             units.contains(&Held {
                 unit: RULESET.to_owned(),
                 named: RULESET.to_owned(),
-                area: "firewall",
                 layer: Layer::Firewall,
                 taken: Taken::Ruleset,
             }),
@@ -57,7 +56,8 @@ fn every_machine_keeps_its_firewall_on_and_where_the_program_is_attached_the_pro
             .iter()
             .filter(|held| held.taken == Taken::Ingress)
             .inspect(|held| {
-                assert_eq!((held.area, held.layer), ("ingress", Layer::RateLimit));
+                assert_eq!(held.layer, Layer::RateLimit);
+                assert!(held.claim("kept_on").starts_with("ingress:kept_on/"));
                 // A mount named by the path it mounts, which systemctl
                 // takes for it: no backslash in a claim's id.
                 let named = if held.unit == atomos_ingress_definition::layout::PINS_MOUNT {

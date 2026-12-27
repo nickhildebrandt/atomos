@@ -41,7 +41,7 @@
 //! [`held`] grows with each protective module: device admission and the
 //! audit have none yet (M4.x).
 //!
-//! [decision 0086]: ../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
+//! [decision 0086]: ../../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
 
 pub mod matrix;
 
@@ -62,10 +62,6 @@ pub struct Held {
     /// mounts, which `systemctl` takes for it too -- a mount's name escapes
     /// a `-` with a backslash, which no claim's id holds.
     pub named: String,
-    /// The module that runs it, whose claims' area it is: `firewall` for
-    /// the ruleset's unit, `ingress` for the XDP program's loader, the
-    /// file system it is pinned in and each network's unit.
-    pub area: &'static str,
     /// The layer of the matrix it holds.
     pub layer: Layer,
     /// What its stop takes away.
@@ -73,15 +69,13 @@ pub struct Held {
 }
 
 impl Held {
-    /// The id of its claim `facet`: `<area>:<facet>/<named>`, a mount's
-    /// path without its first `/` -- `ingress:kept_on/run/atomos-ingress/bpf`.
+    /// The id of its claim `facet`, as the claims' derivation writes it
+    /// ([`crate::expectations::kept::id`]): `<area>:<facet>/<named>`, a
+    /// mount's path without its first `/` --
+    /// `ingress:kept_on/run/atomos-ingress/bpf`.
     #[must_use]
     pub fn claim(&self, facet: &str) -> String {
-        format!(
-            "{}:{facet}/{}",
-            self.area,
-            self.named.trim_start_matches('/')
-        )
+        crate::expectations::kept::id(self, facet)
     }
 }
 
@@ -105,7 +99,6 @@ pub fn held(config: &Config) -> Vec<Held> {
     let mut out = vec![Held {
         unit: RULESET.to_owned(),
         named: RULESET.to_owned(),
-        area: "firewall",
         layer: Layer::Firewall,
         taken: Taken::Ruleset,
     }];
