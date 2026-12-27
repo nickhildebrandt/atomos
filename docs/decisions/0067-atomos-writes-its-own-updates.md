@@ -19,7 +19,9 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
 register);
 Q-410 (2026-12-13, the cryptography standard: the manifest signed by RFC
 10073's composite of ML-DSA-87 and ECDSA P-384, not OpenSSH's Ed25519;
-roadmap M4.41, M4.16; noted 2026-12-24)
+roadmap M4.41, M4.16; noted 2026-12-24);
+roadmap M9.84 (2026-12-27: one model of systemd-boot's order; the rename
+to `+1` taken out)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -265,6 +267,63 @@ roadmap M4.41, M4.16; noted 2026-12-24)
 > written and forgotten as it is read back, a few mebibytes at a time
 > ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md),
 > `atomos_update::settled`).
+
+> **Amended 2026-12-27** (roadmap M9.84): **one model of systemd-boot's
+> order, and the writer's rename taken out.** `atomos_image::boot_entries`
+> holds systemd-boot 257's rules -- the entries it makes of a UKI's
+> `.osrel` and profiles and of a `.conf`, `boot_entry_compare` step by
+> step, the stable insertion sort, and the titles its menu shows -- held to
+> the measured cases of `qemu::ranked`; `atomos_image::read`, `atomos test`
+> and `atomos-update`'s tests ask it. Where only the directory's order
+> decides between two entries ranked first, the two are taken only where
+> both files hold the same bytes, and refused otherwise, both named. **The
+> writer renames the running version no more**: its last step is the new
+> UKI put in place as `+3-0`, which systemd-boot starts first by its
+> `IMAGE_VERSION`, three times, and then the version before, which counts
+> no boots. `FALLBACK_TRIES`, `Count::fallback`, `Esp::ranked_below`,
+> `Esp::unranked` and `Newest::Unranked` are gone. A pass that finds the
+> new version in place and never started beside the version that runs
+> counting no boots -- the machine not started again since the write, or a
+> person who chose the version before at the menu once -- writes nothing
+> and starts the machine again into it, as after a write
+> (`Newest::Unstarted`, REQ-UPDATE-37): the update goes on as "The ranking
+> is the last step" below records, only the ranking taken out of it; a
+> choice at the menu is that start's alone, and one that is to hold is
+> `bootctl set-default`, which the writer honours as a pin. Beside a
+> running version counted, the pass writes nothing and starts nothing
+> (`Newest::Passed`, "written already"). The amendment of 2026-12-26 below
+> -- a version written and never started, its restart not admitted on a
+> server of a cluster, taken again (`Newest::Laid`) -- is this case now:
+> the restart not made leaves the version before counting no boots, and
+> the pass takes the version in place again only as the very image its
+> manifest is signed for, another image of the same version, built anew,
+> being `Newest::Passed` (REQ-UPDATE-236); `Newest::Laid` is gone, and
+> with it the refusal of a version under two names, which the start makes
+> one. Every state a power cut
+> leaves starts a version proven here or the new one on trial, shown cut by
+> cut (`boot_entries` tests, `atomos_init::esp::trial`'s table): before the
+> rename of the staged file the version that runs; both names, or the new
+> one, the new version on trial; its long name's pieces lost, the alias,
+> which systemd-boot starts counting none by the version its `.osrel` says
+> -- a start no trial counts, the exposure "The ranking is the last step"
+> names for every rename, the same with the writer's rename or without it.
+> What changes: the version before's start after the new one's three tries
+> is no trial either. Where it fails too -- a fault of the machine's own --
+> it is not started again, as no start was counted, and stays where it is;
+> the fallback its failed check starts (`OnFailure=`) says so at the
+> highest priority -- the version that runs, the versions out of tries,
+> and what a person can do -- and repairs nothing (REQ-UPDATE-241; detect
+> and warn, never self-repair). The fallback tells a check's start from
+> its timer's by `$TRIGGER_UNIT`, which systemd sets for the timer's and
+> keeps for the unit's later starts in the boot; `$MONITOR_UNIT`, which
+> would name the check, systemd leaves unset where several units name the
+> fallback in their `OnFailure=`, as every check does. So a check that
+> fails before the trial window ends is said, once for each such check --
+> one, where one check fails -- and one after it is not. The trial's
+> generator says nothing of it, as the boot is not counted. "Every version
+> out of tries is no trial" below holds for a listing where no version
+> counts none, as one `systemd-bless-boot
+> bad` leaves.
 
 ## Context
 
@@ -518,7 +577,9 @@ does not read; *since 2026-12-23* every UKI says its own version in its
 `.osrel`, and the rename below is redundant, above). So
 the version marked good, uncounted, was started again in place of the new
 one, every time. The writer renames the running version's UKI to
-`atomos_<version>+1.efi` once the new one is in place, its last step.
+`atomos_<version>+1.efi` once the new one is in place, its last step
+*(taken out 2026-12-27, M9.84, above: the new version's `IMAGE_VERSION`
+ranks it first)*.
 Among entries that count, the newest name is started first, and one with
 no tries left last. After a fallback, the version before's boot counts its
 one try, and `systemd-bless-boot` marks it good again once it completes;
@@ -526,7 +587,12 @@ a count with no boot on it (`+1`, no `-<done>`) is not on trial to the
 writer.
 
 **The ranking is the last step, and a cut one is finished** (the second
-review, 2026-12-14). A rename on FAT is two writes -- the new name's
+review, 2026-12-14) *(the ranking taken out 2026-12-27, M9.84, above:
+there is no ranking to finish, `Newest::Unranked` and `Esp::unranked` are
+gone, and the UKI put in place is the write's last step; a pass that finds
+it never started beside the running version counting none starts the
+machine again into it all the same (`Newest::Unstarted`); what is said here of FAT's
+renames and of the 8.3 alias holds for that one)*. A rename on FAT is two writes -- the new name's
 entries, then the old one's marked deleted -- which a disk with a
 volatile cache may keep in either order. Ranked before the new UKI was in
 place, a power cut between the two could leave `EFI/Linux/` with no UKI at
@@ -556,7 +622,10 @@ left open; systemd-boot's and `systemd-bless-boot`'s own renames carry the
 same exposure.
 
 *Amended 2026-12-26 (block publishquorum, roadmap M5.244):* **a version
-written, ranked and never started is taken again.** On a server of a
+written, ranked and never started is taken again** *(since 2026-12-27,
+M9.84, above: nothing is ranked, the version before counts no boots, and
+the version in place is taken again as `Newest::Unstarted`, only as the
+very image its manifest is signed for)*. On a server of a
 site's cluster the restart into a version written waits for the cluster's
 admission ([decision 0148](0148-k3s-the-cluster-of-a-site.md), amended
 2026-12-26), which may hold it: the version stays in place, ranked above
@@ -567,8 +636,11 @@ anew, nothing written again, judged as every push is before. Where its
 name is doubled, a rename cut short, it is still refused until a start
 repairs it.
 
-**Every version out of tries is no trial.** The version before ranked
-`+1` spends one boot, not three, where the fault is the machine's -- the
+**Every version out of tries is no trial.** *(Since 2026-12-27, M9.84,
+above, the version before counts no boots, and its start is no trial;
+where it fails a unit beside a version out of tries, the fallback says so
+at the highest priority and repairs nothing.)* The
+version before ranked `+1` spends one boot, not three, where the fault is the machine's -- the
 TPM silent, a link down -- and fails both versions. Where no version's
 UKI keeps a try, a start again would start the newest of those out of
 tries, this one or one no better, for ever. `LoaderBootCountPath` alone
