@@ -695,7 +695,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                     .chain(shell(
                         &below_the_base(),
                         &[
-                            crate::layers::WORKLOAD,
+                            atomos_init_interface::layers::WORKLOAD,
                             PODS_SLICE,
                             &KUBELET_PORT.to_string(),
                         ],
@@ -798,7 +798,11 @@ fn controllers(name: &str, origin: Origin) -> Expectation {
                 .chain(shell(
                     KUBELET_CONTROLLERS,
                     &[
-                        &[name, crate::layers::WORKLOAD, UNMANAGED_CONTROLLER][..],
+                        &[
+                            name,
+                            atomos_init_interface::layers::WORKLOAD,
+                            UNMANAGED_CONTROLLER,
+                        ][..],
                         &DELEGATED_CONTROLLERS[..],
                     ]
                     .concat(),

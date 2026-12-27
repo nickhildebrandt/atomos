@@ -257,8 +257,8 @@ fn a_share_no_memory_is_or_more_kept_than_held_is_refused() {
         // Decision 0152 as amended 2026-12-26 (the review of that day): what
         // a top-level slice beside the base and the workload keeps, the
         // workload's bound leaves room for as a share; a size there
-        // atomos-init refuses at every start, laying neither layer's bounds,
-        // so the build refuses to write it.
+        // the layers' generator refuses at every start, laying neither
+        // layer's bounds, so the build refuses to write it.
         (
             Bounded {
                 limit: None,
