@@ -30,7 +30,7 @@ pub const HOST: &str = "atomos-console-host.service";
 
 /// The Console's app ID: its desktop file ID without `.desktop` (decision
 /// 0239), by which its own unit is named -- by the one function every
-/// app's unit is named by, `atomos_peer::unit::app_unit`, which the host
+/// app's unit is named by, `atomos_app_id::app_unit`, which the host
 /// service hands [`console`] its name from.
 pub const CONSOLE_ID: &str = "de.ts13.atomos.Console";
 
