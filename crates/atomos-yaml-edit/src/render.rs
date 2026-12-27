@@ -74,13 +74,24 @@ pub(super) fn key_before_a_colon(key: &str, context: Context) -> Result<String, 
 /// The single value `scalar`, written in `context`: text of several lines
 /// in a block as a literal block, where it can be one.
 pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritable> {
-    if context == Context::Block
-        && let Scalar::Text(text) = scalar
-        && let Some((indicator, lines)) = literal(&unsubstituted(text))
-    {
-        return Ok(Form::Literal(indicator, lines));
+    match scalar {
+        Scalar::Text(text) => Ok(text_form(&unsubstituted(text), context)),
+        Scalar::Plain(_) => inline(scalar, context).map(Form::Inline),
     }
-    inline(scalar, context).map(Form::Inline)
+}
+
+/// `written`, the characters a file's scalar holds as the reader reads
+/// them -- a value's `${` already as the file writes it -- in its one
+/// form: a literal block where it has several lines, or ends in a line
+/// break, in a block; otherwise on its line, plain where that reads back as
+/// the same text, quoted where it would not (decision 0282, S-FORM-1).
+pub(super) fn text_form(written: &str, context: Context) -> Form {
+    if context == Context::Block
+        && let Some((indicator, lines)) = literal(written)
+    {
+        return Form::Literal(indicator, lines);
+    }
+    Form::Inline(inline_text(written, context))
 }
 
 /// The single value `scalar` on one line, in `context`.
@@ -94,7 +105,7 @@ pub(super) fn inline(scalar: &Scalar, context: Context) -> Result<String, Unwrit
 
 /// `text` on one line: plain where it reads back as the same text, quoted
 /// otherwise.
-fn inline_text(text: &str, context: Context) -> String {
+pub(super) fn inline_text(text: &str, context: Context) -> String {
     if plain(text, context) && reads_as_text(text) {
         return text.to_owned();
     }
@@ -110,7 +121,7 @@ fn inline_text(text: &str, context: Context) -> String {
 /// that is no space -- and no question mark first in a flow collection,
 /// which readers take for an explicit key there -- no `: ` or ` #`, and in
 /// a flow collection no indicator of one.
-fn plain(text: &str, context: Context) -> bool {
+pub(super) fn plain(text: &str, context: Context) -> bool {
     let mut characters = text.chars();
     let (Some(first), second) = (characters.next(), characters.next()) else {
         return false;
@@ -227,6 +238,7 @@ pub(super) fn entry(
         },
         Value::Mapping(entries) if entries.is_empty() => vec![format!("{head} {{}}")],
         Value::Sequence(items) if items.is_empty() => vec![format!("{head} []")],
+        Value::Sequence(items) if words(items) => vec![format!("{head} {}", flow(value)?)],
         Value::Mapping(entries) => {
             let mut written = vec![head];
             written.extend(mapping(entries, indent + style.step, style)?);
@@ -283,6 +295,7 @@ pub(super) fn item(value: &Value, dash: usize, style: Style) -> Result<Vec<Strin
         },
         Value::Mapping(entries) if entries.is_empty() => vec![format!("{pad}- {{}}")],
         Value::Sequence(items) if items.is_empty() => vec![format!("{pad}- []")],
+        Value::Sequence(items) if words(items) => vec![format!("{pad}- {}", flow(value)?)],
         Value::Mapping(entries) => after_dash(&pad, mapping(entries, content, style)?, content),
         Value::Sequence(items) => after_dash(&pad, sequence(items, content, style)?, content),
     })
@@ -293,6 +306,24 @@ pub(super) fn item(value: &Value, dash: usize, style: Style) -> Result<Vec<Strin
 fn after_dash(pad: &str, mut lines: Vec<String>, content: usize) -> Vec<String> {
     lines[0] = format!("{pad}- {}", &lines[0][content..]);
     lines
+}
+
+/// Whether `items` is a list of single words or names -- each a value with
+/// no white space in it that a flow list holds as it reads -- which the
+/// canonical form writes in flow style, `[a, b]` (decision 0282, S-FORM-1);
+/// every other list is written as a block.
+pub(super) fn words(items: &[Value]) -> bool {
+    !items.is_empty()
+        && items.iter().all(|item| match item {
+            Value::Scalar(Scalar::Text(text)) => word(text),
+            Value::Scalar(Scalar::Plain(text)) => word(text) && plain(text, Context::Flow),
+            Value::Mapping(_) | Value::Sequence(_) => false,
+        })
+}
+
+/// Whether `text` is a single word or name: something, and no white space.
+pub(super) fn word(text: &str) -> bool {
+    !text.is_empty() && !text.contains(char::is_whitespace)
 }
 
 /// `value` as a flow collection or a value inside one.

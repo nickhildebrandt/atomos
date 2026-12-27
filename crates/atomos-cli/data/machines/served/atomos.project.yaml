@@ -3,6 +3,10 @@
 
 name: served
 
+organisation: Example Bench
+title: The test bench of the fixture served
+language: en
+
 sites:
   - name: lab
     timezone: UTC  # the machines' clocks: the zone they stand in
@@ -12,14 +16,10 @@ networks:
   - name: lan
     internet: none
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: served
     instances: one
-plane: served  # where the atomos Management Plane runs, whole
 
-organisation: Example Bench
-title: The test bench of the fixture served
-language: en
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: served  # where the atomos Management Plane runs, whole

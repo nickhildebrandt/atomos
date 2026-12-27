@@ -6,22 +6,11 @@
 # it took.
 
 description: Gateway for the Berlin office
-
-acknowledge:
-  - warning: data-without-backup
-    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
-    because: the office has no machine that holds backups yet; /srv is mirrored on two disks
-  - warning: unbuilt-tpm-staging
-    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
-    because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
+target: installation  # installed on the machine's own disks; vm for a virtual machine
 
 keyboard: de
 locale: de_DE.UTF-8
-
-files:
-  - from: ./motd
-    to: /etc/motd
-    replaces_atomos: true  # the office's own greeting of an SSH login
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 # A person's account, in no group. Only the project's administrators who
 # hold `full` on this machine act as root here, through run0 and under their
@@ -32,6 +21,11 @@ users:
   - name: nick
     shell: /bin/bash  # the login shell of the person
     service: false
+
+files:
+  - from: ./motd
+    to: /etc/motd
+    replaces_atomos: true  # the office's own greeting of an SSH login
 
 # The project's networks it is on. It runs `private` and `admin` -- its
 # address on each is the range's first host, 192.168.10.1 and 192.168.11.1 --
@@ -78,6 +72,12 @@ ssh:
         # On a security key: it signs only when touched.
         - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
 
+# The vault keeps the PPPoE password and the SSH host key, and opens with a
+# key the installer seals to this machine's TPM. There is no default: how the
+# vault opens decides who can open the machine's secrets.
+vault:
+  unlock: tpm
+
 # No device paths and no serial numbers: the pool says what it needs, and the
 # installer decides which disks those are against the machine in front of it.
 pools:
@@ -87,10 +87,10 @@ pools:
       - name: srv
         path: /srv
 
-# The vault keeps the PPPoE password and the SSH host key, and opens with a
-# key the installer seals to this machine's TPM. There is no default: how the
-# vault opens decides who can open the machine's secrets.
-vault:
-  unlock: tpm
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-file_cache: 50%  # of the memory left once what the machine runs has its share
+acknowledge:
+  - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
+    because: the office has no machine that holds backups yet; /srv is mirrored on two disks
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested

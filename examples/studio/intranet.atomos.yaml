@@ -16,8 +16,10 @@
 
 description: The studio's intranet
 
-networks:
-  - network: servers
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 files:
   - from: ./intranet
@@ -27,29 +29,34 @@ files:
   - from: ./intranet.conf
     to: /etc/intranet/nginx.conf
 
-services:
-  - name: intranet
-    package: nginx
-    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
-    speaks: [http]
-    reachable_from: [servers]
-    reads: [/srv/intranet]
+networks:
+  - network: servers
+
+# The key it pulls with is kept in the vault, opened at boot by its
+# passphrase until the TPM is.
+vault:
+  unlock: passphrase
 
 pools:
   - name: backups
     disks: 2
     holds: [backups]
 
-# The key it pulls with is kept in the vault, opened at boot by its
-# passphrase until the TPM is.
-vault:
-  unlock: passphrase
+services:
+  - name: intranet
+    package: nginx
+    command:
+      - /usr/sbin/nginx
+      - -e
+      - stderr
+      - -c
+      - /etc/intranet/nginx.conf
+      - -g
+      - daemon off;
+    speaks: [http]
+    reachable_from: [servers]
+    reads: [/srv/intranet]
 acknowledge:
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
     because: a studio of four whose hub mirrors its disks; the copy at a second site follows once atomos builds it
-
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share

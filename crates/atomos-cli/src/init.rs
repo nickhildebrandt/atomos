@@ -79,7 +79,7 @@ pub(crate) fn init(
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let mail = crate::admin::mail_of(mail)?;
     crate::admin::recovery::free_both(writing)?;
-    let machine = directory.join(format!("{name}.atomos.yaml"));
+    let machine = directory.join(atomos_config::project::machine_file(&name));
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
         path: path.to_owned(),
@@ -305,7 +305,9 @@ fn held(names: impl IntoIterator<Item = String>, vault: &str) -> Vec<String> {
     let mut held: Vec<String> = names
         .into_iter()
         .filter(|name| {
-            name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE || name == vault
+            name.ends_with(atomos_config::project::MACHINE_SUFFIX)
+                || name == atomos_config::project::FILE
+                || name == vault
         })
         .collect();
     held.sort_unstable();
@@ -630,18 +632,6 @@ fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
          \x20   timezone: UTC\n\
          {people}\
          \n\
-         # How long each class of data is kept (decision 0160): the journal,\n\
-         # incidents and the audit are security evidence. Yours to set: a works\n\
-         # council may agree another period. The sources are in the manual.\n\
-         retention:\n\
-         \x20 security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)\n\
-         \n\
-         # Whom a desktop's applications have the machine's position looked up\n\
-         # with, as a person grants it: beacondb, free and keyless, or google,\n\
-         # with the project's key. A project with a desktop chooses.\n\
-         # location:\n\
-         #   lookup: beacondb\n\
-         \n\
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
          #   - name: uplink\n\
@@ -655,6 +645,18 @@ fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
          machines:\n\
          \x20 - name: {name}\n\
          \x20   instances: one\n\
+         \n\
+         # How long each class of data is kept (decision 0160): the journal,\n\
+         # incidents and the audit are security evidence. Yours to set: a works\n\
+         # council may agree another period. The sources are in the manual.\n\
+         retention:\n\
+         \x20 security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)\n\
+         \n\
+         # Whom a desktop's applications have the machine's position looked up\n\
+         # with, as a person grants it: beacondb, free and keyless, or google,\n\
+         # with the project's key. A project with a desktop chooses.\n\
+         # location:\n\
+         #   lookup: beacondb\n\
          \n\
          # The secrets the blocks name as vault:<entry> are in atomos.project.vault\n\
          # beside this file -- `atomos vault set <entry>` puts one in.\n"
@@ -696,6 +698,13 @@ fn image_file(name: &str) -> String {
          # provides anything never sleeps (derived).\n\
          sleep: allowed\n\
          \n\
+         # packages: [htop]\n\
+         \n\
+         # users:\n\
+         #   - name: ada\n\
+         #     shell: /bin/bash\n\
+         #     service: false\n\
+         \n\
          # The project's networks this machine is on, and what it is on each.\n\
          # networks:\n\
          #   - network: uplink\n\
@@ -705,20 +714,12 @@ fn image_file(name: &str) -> String {
          # dns:\n\
          #   upstream: [9.9.9.9, 149.112.112.112]\n\
          \n\
-         # users:\n\
-         #   - name: ada\n\
-         #     service: false\n\
-         #     shell: /bin/bash\n\
-         \n\
          # ssh:\n\
          #   reachable_from: [office]\n\
          #   users:\n\
          #     - user: ada\n\
          #       keys:\n\
          #         - ssh-ed25519 AAAA... ada@laptop\n\
-         \n\
-         # packages:\n\
-         #   - htop\n\
          \n\
          # How the machine opens the project's secrets it is given, at boot: by\n\
          # its TPM where nothing says otherwise.\n\
@@ -992,7 +993,7 @@ mod tests {
             let expected: Vec<String> = names
                 .into_iter()
                 .filter(|name| {
-                    name.ends_with(".atomos.yaml")
+                    name.ends_with(atomos_config::project::MACHINE_SUFFIX)
                         || name == "atomos.project.yaml"
                         || name == "atomos.project.vault"
                 })
@@ -1248,6 +1249,39 @@ mod tests {
             },
         )
         .expect("written")
+    }
+
+    /// Verifies: S-FORM-1. Technique: partition -- each file `atomos init`
+    /// writes, with and without the facts, a headcount and consent. Oracle:
+    /// the canonical form's writer: what `atomos init` writes is already in
+    /// the one canonical form, and `atomos tidy` changes nothing of it.
+    #[test]
+    fn what_init_writes_is_in_its_canonical_form() {
+        use atomos_config::schema::registry::File;
+        let unknown = Facts {
+            organisation: None,
+            title: None,
+            people: None,
+        };
+        let written = [
+            (File::Project, told(Some(12))),
+            (File::Project, told(None)),
+            (
+                File::Project,
+                project_file("office", &unknown).expect("written"),
+            ),
+            (File::Image, image_file("office")),
+        ];
+        for (file, text) in written {
+            let formed = atomos_config::canonical::written(file, &text)
+                .expect("init's file reads")
+                .into_text();
+            assert_eq!(
+                atomos_config::canonical::difference(&text, &formed),
+                None,
+                "{formed}"
+            );
+        }
     }
 
     #[test]

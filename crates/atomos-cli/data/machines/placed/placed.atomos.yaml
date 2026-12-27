@@ -8,19 +8,15 @@
 # finds the place free again.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 users:
   # The account a service runs as, and nobody logs in as: the readings'.
   - name: readings
     service: true
-
-pools:
-  - name: data
-    capacity: 1GiB
-    disks: 1
-    datasets:
-      - name: srv
-        path: /srv
 
 # A file the build copies below /var (roadmap M3.167; the review of block
 # conflictalgebra, finding 4): the root is one overlay over the image, and
@@ -30,10 +26,13 @@ files:
   - from: copied.txt
     to: /var/lib/placed/copied.txt
 
-acknowledge:
-  - warning: data-without-backup
-    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
-    because: the test's disk is thrown away with the test
+pools:
+  - name: data
+    disks: 1
+    datasets:
+      - name: srv
+        path: /srv
+    capacity: 1GiB
 
 # The operator's own tests (Q-186), asked once on the running machine in
 # the order written here.
@@ -46,19 +45,20 @@ tests:
     command:
       - /bin/sh
       - -c
-      - 'sha256sum --check --strict /srv/import/readings.sha256 && test $(stat -c %a:%U:%G /srv/import/readings.csv) = 640:readings:root && mkdir -p /srv/store && mv /srv/import/readings.csv /srv/store/readings.csv'
+      - sha256sum --check --strict /srv/import/readings.sha256 && test $(stat -c %a:%U:%G /srv/import/readings.csv) = 640:readings:root && mkdir -p /srv/store && mv /srv/import/readings.csv /srv/store/readings.csv
     files:
       - from: tests/readings.csv
         to: /srv/import/readings.csv
-        mode: "0640"
+        mode: '0640'
         owner: readings
       - from: tests/readings.sha256
         to: /srv/import/readings.sha256
   # And nothing of it after: the directory made for the files is gone with
   # them.
   - name: the-import-is-taken-away
-    command: [/usr/bin/test, "!", -e, /srv/import]
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
-file_cache: 50%  # of the memory left once what the machine runs has its share
+    command: [/usr/bin/test, '!', -e, /srv/import]
+
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the test's disk is thrown away with the test

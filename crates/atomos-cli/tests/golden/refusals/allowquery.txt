@@ -2,9 +2,9 @@ Validate ./gw01.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: kiosk.allow: a query or a fragment, which no entry can say
-  --> ./gw01.atomos.yaml:22:11
+  --> ./gw01.atomos.yaml:15:11
    |
-22 |   allow: [**************************************]
+15 |   allow: [**************************************]
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = expected: a scheme, a host -- `*.` before it for every name under it too -- a port if not the scheme's, and the start of a path: https://*.example.com/docs/
    = found:    https://example.com/, with a query (not shown)

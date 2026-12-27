@@ -424,10 +424,19 @@ fn a_machine_bound_on_its_sockets_is_in_the_document_as_its_image_carries_it() {
     copied(Path::new("data/machines/gateway"), &at);
     // The project admits no administrator here, which a push needs.
     let machine = at.join("gateway.atomos.yaml");
+    // Its `updates` block goes whole: its key and the lines indented under it.
+    let mut in_updates = false;
     let unpushed: String = std::fs::read_to_string(&machine)
         .expect("the machine")
         .lines()
-        .filter(|line| !line.starts_with("updates:"))
+        .filter(|line| {
+            if line.starts_with("updates:") {
+                in_updates = true;
+            } else if !line.starts_with(' ') {
+                in_updates = false;
+            }
+            !in_updates
+        })
         .flat_map(|line| [line, "\n"])
         .collect();
     std::fs::write(&machine, unpushed).expect("the machine written");

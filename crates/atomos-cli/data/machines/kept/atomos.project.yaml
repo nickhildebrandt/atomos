@@ -3,6 +3,10 @@
 
 name: kept
 
+organisation: Example Bench
+title: The test bench of the fixture kept
+language: en
+
 sites:
   - name: lab
     timezone: UTC
@@ -12,13 +16,9 @@ networks:
   - name: lan
     internet: none
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: kept
     instances: one
 
-organisation: Example Bench
-title: The test bench of the fixture kept
-language: en
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

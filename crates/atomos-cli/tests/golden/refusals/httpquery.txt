@@ -2,9 +2,9 @@ Validate ./gw01.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: tests.http: not a page a browser is asked for
-  --> ./gw01.atomos.yaml:21:11
+  --> ./gw01.atomos.yaml:14:11
    |
-21 |     http: **********************************************************
+14 |     http: **********************************************************
    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = expected: a URL: http:// or https://, a host, a port where it is not the scheme's, a path
    = found:    ftp://gw01.lan.office.example.com/health, with a query (not shown)

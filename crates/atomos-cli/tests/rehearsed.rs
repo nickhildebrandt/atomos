@@ -66,6 +66,14 @@ struct Rehearsal {
 /// Every rehearsal, one or more for each command that takes the flag.
 const REHEARSALS: &[Rehearsal] = &[
     Rehearsal {
+        command: "atomos tidy",
+        arguments: &["tidy", "-n"],
+        ready: Ready::Registered,
+        acting: None,
+        says: &["Tidy rehearsed"],
+        asks: false,
+    },
+    Rehearsal {
         command: "atomos device admit",
         arguments: &[
             "device",

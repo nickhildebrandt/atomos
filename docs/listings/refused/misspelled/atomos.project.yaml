@@ -4,20 +4,20 @@
 
 name: misspelled
 
-sites:
-  - name: office
-    timezone: UTC
-    people: 10
-
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: gw
-    instances: one
-
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first.
 organisation: Example Office
 title: A gateway whose file misspells a key
 language: en
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 10
+
+machines:
+  - name: gw
+    instances: one
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

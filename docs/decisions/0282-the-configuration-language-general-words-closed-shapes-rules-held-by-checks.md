@@ -8,7 +8,10 @@ section 9 are the owner's) · **Amends, once built:** the rulebook
 E1, G1, C1, D9; the glossary's rows for `socket`, `way_out`, `range`,
 `routes`, `target`), Q-270's `${name}` (made precise, roadmap M3.1),
 [decision 0017](0017-the-whole-template-language.md) (marked reversed for
-the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended, M3.292 (the layout) ·
+the YAML by Q-270) · **Amends:**
+[0101](0101-the-configuration-editor.md) (C1, built by M3.183 on
+2026-12-27: the style of a collection the editor writes anew) ·
+**Rows:** M3.176-M3.180, M3.183, M3.1 amended, M3.292 (the layout) ·
 **Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b · **Amended by:**
 [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
 (L5: a person's own language, region and keyboards decided; `timezones`
@@ -125,7 +128,7 @@ The new rules:
 | **T1-T5** | **Substitution, never templating** (section 4). | Q-270; the Helm, Salt and Ansible failures | The reader's types; fuzz and property tests (M3.1) |
 | **E1** | **A refusal is one of a fixed set of kinds**: unknown key (with the keys the block takes, nearest first), missing (`choice-not-written`, a required fact), refused value (with the forms the type takes), duplicate (naming the first), unresolved reference (naming the nearest names), contradiction (naming every line) -- each with its identifier of the catalogue, file, line, column, what was expected, what was found and the line to write. A finding held until acknowledged is decision 0154's own kind, never one of these. | Kubernetes' field errors, rustc's diagnostics, the owner's rule of 2026-09-20 | The reader's error types (STD-YAML-04, standardsgate); `near::nearest` for unknown keys (M3.179) |
 | **G1** | **A new block passes the language before it lands**: its words from the glossary or added with their source, its shapes from S1, its absence from the classes, its checks green. Held to it now: people's resources (0275), people's test steps and kinds (0277: `json`, `method`, `body`, `valid_for`, `journal`), sshcerts' host keys, passwordpolicy's `passwords`, a service's health endpoint, `physical_access` and `vault.pin` (Q-585), the continuity fields (0084), the retention classes (0160), M3.34's roles. | The owner: "uniform paradigms everywhere" | The checks; a design review item for meaning |
-| **C1** | **One canonical form**: keys in the schema's order, a list of single words or names in flow style, entries in block style, a scalar quoted only where Q-525 requires it, comments kept. `atomos format` writes it; the examples, fixtures and listings are held to it. | Every file reads alike; `terraform fmt`, `gofmt`, `cue fmt` | `atomos format --check` in the contract stage (M3.183) |
+| **C1** | **One canonical form**: keys in the schema's order, a list of single words or names in flow style, entries in block style, a scalar quoted only where Q-525 requires it, comments kept. `atomos tidy` writes it; the examples, fixtures and listings are held to it. | Every file reads alike; `terraform fmt`, `gofmt`, `cue fmt` | `atomos tidy --check` in the contract stage (M3.183) |
 | **D9** | **Stated once in the documentation too.** `rules.md` is the one rulebook; the table of fields, the reference's field tables and the JSON Schema are generated from the schema (M3.59); `docs/schema/README.md` teaches by example and links, restating no rule. | Four restatements already diverge | The generated files as golden files (M3.59) |
 
 A reserved word inside a value domain stays where it names a source or an
@@ -274,7 +277,7 @@ engine:
 2. **With M3.59** (standardsgate's language gate): the same checks read the
    registry's derive; the classes (M3.56), the generated tables and the
    JSON Schema follow.
-3. **C1 (M3.183):** `atomos format --check` over every example, fixture and
+3. **C1 (M3.183):** `atomos tidy --check` over every example, fixture and
    listing, in the contract stage.
 
 Every check runs on develop first. A violation it finds is fixed in its
@@ -311,7 +314,7 @@ reference.
 | M3.177 | Words, the network: `adapter(s)`, `default_route`, `subnet`, `forwarding`, `port: udp/...` | M3.176 |
 | M3.178 | Words, the machine and the project: `delivery`, `purpose`, `url`, `tls`, `serials`, `of`, `symlink`, `brake`'s entries | M3.177 |
 | M3.179 | The checks on one walk | M3.176-M3.178, M3.1, 0279's registry, projecttests' test words |
-| M3.183 | `atomos format` and the canonical form | M3.58, M3.59 |
+| M3.183 | `atomos tidy` and the canonical form | M3.58, M3.59 |
 | M3.180 | Choices at their owners' homes | F1 |
 
 ### 8. What a person meets

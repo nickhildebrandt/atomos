@@ -6,35 +6,35 @@
 
 target: vm
 
-networks:
-  - network: office
-    role: consumer
-    address: 192.168.43.11
-    gateway: 192.168.43.1
-    socket: "52:54:00:00:43:01"
-    tagged: false
-
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-pools:
-  - name: data
-    capacity: 8GiB
-    disks: 1
-    encrypted: true
-
-vault:
-  unlock: hypervisor
-
-updates:
-  reachable_from: [office]
-
-acknowledge:
-  - warning: data-without-backup
-    because: a test's cluster, whose disk is thrown away with the test
-    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
-
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: never  # a server of the cluster works through the night
 file_cache: 25%  # of the memory left once what the machine runs has its share
+
+networks:
+  - network: office
+    role: consumer
+    address: 192.168.43.11
+    socket: '52:54:00:00:43:01'
+    tagged: false
+    gateway: 192.168.43.1
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: hypervisor
+
+pools:
+  - name: data
+    disks: 1
+    encrypted: true
+    capacity: 8GiB
+
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: a test's cluster, whose disk is thrown away with the test
+
+updates:
+  reachable_from: [office]
