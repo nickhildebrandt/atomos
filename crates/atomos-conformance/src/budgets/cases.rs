@@ -21,10 +21,14 @@ const CODE: (&str, &str) = (
     "pub fn measured() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn fails() {}\n}\n",
 );
 
-/// The bench's scenarios: one, the lobby's cold build.
+/// The bench's scenarios: one, the lobby's cold build; and a quantity it
+/// awaits, which is no scenario yet and has no shift.
 const BENCH: (&str, &str) = (
     "crates/atomos-ci/src/bench/scenario.rs",
-    "const ALL: &[Scenario] = &[Scenario { name: \"lobby-cold\" }];\n",
+    concat!(
+        "const ALL: &[Scenario] = &[Scenario { name: \"lobby-cold\" }];\n",
+        "const AWAITED: [Awaited; 1] = [Awaited { name: \"databases\" }];\n",
+    ),
 );
 
 /// A table of the three rows.
