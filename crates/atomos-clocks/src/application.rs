@@ -25,7 +25,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_WINDOW_NOT_OPENED;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
-use crate::clock::Clock;
+use crate::clock::{Clock, Unstarted};
 use crate::keys;
 use crate::locale;
 use crate::messages::{self, DOMAIN};
@@ -179,7 +179,7 @@ fn shown(application: &adw::Application, page: &str) -> Option<Window> {
 pub fn opened(
     application: &adw::Application,
     settings: &gio::Settings,
-    clock: Result<Clock, atomos_system_clock::Error>,
+    clock: Result<Clock, Unstarted>,
 ) {
     match clock {
         Ok(clock) => {

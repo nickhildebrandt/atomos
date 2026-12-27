@@ -5540,7 +5540,13 @@ or `Result<…, &str>` in non-test library code against
 `ci/string-errors.tsv`, which only shrinks, §6 causes an error whose
 message prints what it returns as `source()`, and §5d rule 28 bytes
 written as hexadecimal by hand -- a format of one byte as two digits and nothing else, a table of the
-sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
+sixteen --, the kernel's mount table named outside `atomos-mounts`, and the
+kernel's randomness drawn by hashing with a `RandomState` made for it (`RandomState::new()` or
+`::default()` with a method called on it at once) -- decision 0074's two
+sources, `atomos_syscall_process::random` for what is not secret and
+`atomos_cryptography::random` for what is, are the one way -- a reader of
+the kernel's randomness is the typed `random::Source` -- and a state kept as
+a table's keys passes (rule
 28); C-HELPERS-2 (§5d rule 27) is a construction: an entry of no message,
 `Entry::unidentified`, is refused by Clippy everywhere but in the files of
 `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17), debts that
