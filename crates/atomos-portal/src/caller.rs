@@ -38,10 +38,11 @@
 
 use std::path::Path;
 
+use atomos_app_id::AppId;
 use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_peer::Refusal;
-use atomos_peer::unit::{self, AppId};
+use atomos_peer::unit;
 
 /// Why a caller could not be told.
 #[derive(Debug, thiserror::Error)]
@@ -174,8 +175,8 @@ fn identified(
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_app_id::AppId;
     use atomos_dbus::connection::Credentials;
-    use atomos_peer::unit::AppId;
 
     use super::{App, Caller, Error, identified};
 
