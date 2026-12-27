@@ -102,6 +102,10 @@ fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
     put(&workspace, "motd", "hello\n");
     put(&workspace, "site/index.html", "page");
     let chmod = |path: &str, mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test sets modes on the project files it wrote"
+        )]
         fs::set_permissions(
             workspace.path().join(path),
             fs::Permissions::from_mode(mode),
@@ -141,6 +145,10 @@ fn a_files_executable_bit_is_part_of_its_digest_alone_and_in_a_tree() {
     put(&workspace, "hook", "#!/bin/sh\n");
     put(&workspace, "site/hook", "#!/bin/sh\n");
     let chmod = |path: &str, mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test sets modes on the project files it wrote"
+        )]
         fs::set_permissions(
             workspace.path().join(path),
             fs::Permissions::from_mode(mode),

@@ -1147,6 +1147,10 @@ mod tests {
             ],
         );
         let run = lane.join("crates/atomos-delta/run.sh");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test makes the script it just wrote executable"
+        )]
         std::fs::set_permissions(&run, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .expect("made executable");
         std::os::unix::fs::symlink("src/lib.rs", lane.join("crates/atomos-delta/root.rs"))

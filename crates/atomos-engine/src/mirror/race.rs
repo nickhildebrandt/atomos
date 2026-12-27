@@ -1294,6 +1294,10 @@ mod tests {
         std::fs::create_dir_all(&steps).expect("its place");
         {
             use std::os::unix::fs::PermissionsExt as _;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the cache's place of steps it just made"
+            )]
             std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
             let log = atomos_testkit::heard::listen();
@@ -1343,6 +1347,10 @@ mod tests {
                 ))
             );
             said(&format!("{FRENCH}: not forgotten, raced again in a week: "));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens its own place of steps again"
+            )]
             std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
                 .expect("its own again, to be removed");
         }

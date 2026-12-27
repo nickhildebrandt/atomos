@@ -259,9 +259,17 @@ pub(crate) mod tests {
             Issuer::Itself(&key),
         )
         .expect("signed");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the kit gives the test's own key directory its keys mode"
+        )]
         std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
         let file = keys.join("secure-boot-db.key");
         std::fs::write(&file, key.pem().expect("PKCS #8").expose_secret()).expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the kit gives the key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("its own");
         std::fs::write(
             keys.join("secure-boot-db.crt"),

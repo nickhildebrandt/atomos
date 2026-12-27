@@ -317,9 +317,17 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
     let workspace = Workspace::new("unwritable");
     let store = workspace.store();
     let staging = workspace.path().join("staging");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own workspace to provoke a refusal"
+    )]
     fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let result = store.put(KEY, b"a layer");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own workspace again for cleanup"
+    )]
     fs::set_permissions(&staging, fs::Permissions::from_mode(0o755)).expect("open it again");
 
     let Err(Error::Unusable { path, .. }) = result else {
@@ -805,6 +813,10 @@ fn a_payload_is_read_and_sought_within_itself_alone() {
 
     // One this user may not open is a miss too.
     let entry = workspace.path().join(&KEY[..2]).join(&KEY[2..]);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the entry it wrote to provoke a miss"
+    )]
     fs::set_permissions(&entry, std::os::unix::fs::PermissionsExt::from_mode(0o000))
         .expect("closed");
     assert!(

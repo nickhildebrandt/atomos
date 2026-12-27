@@ -1044,6 +1044,10 @@ mod tests {
         );
         // A profile a sandbox left another user's: not to be written.
         let locked = run.join("atomos-2-42_0.profraw");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test locks a profile its fixture just wrote"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o444)).expect("locked");
         let failed = settle(&run).expect_err("not written");
         assert!(

@@ -14,7 +14,9 @@
 //! a book that numbers its rules (C-RULES-1), Cargo's configuration,
 //! `ci/pauses.tsv` (C-TEST-44), `ci/polls.tsv` (C-CODE-44) and
 //! `ci/test-durations.tsv` (C-TEST-35), read row by row, and the registry
-//! of generated files, held to the files it names (C-GENERATED-1), the
+//! of generated files, held to the files it names (C-GENERATED-1),
+//! `ci/repairs.tsv` and the book's table of the owner's acts, read as the
+//! grants of a change of persistent state are held to them (C-STATE-1), the
 //! owner table and the two files it generates (§7a rule 17), the test
 //! kinds' table, a module's page, read as CommonMark by the docs rules, the
 //! bench's scenarios and the table of budgets, as C-BUDGETS-1 reads them,
@@ -51,7 +53,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 47] = [
+const PATHS: [&str; 49] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -90,6 +92,8 @@ const PATHS: [&str; 47] = [
     "ci/pauses.tsv",
     "ci/polls.tsv",
     "ci/test-durations.tsv",
+    "ci/repairs.tsv",
+    "CONTRIBUTING.md",
     "ci/generated.tsv",
     "docs/README.md",
     "docs/fuzzed.md",

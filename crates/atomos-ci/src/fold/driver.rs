@@ -474,6 +474,10 @@ mod tests {
             ],
             "x.md",
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&arguments.ours, std::fs::Permissions::from_mode(0o444))
             .expect("read-only");
         let refused = drive(Merge::Rows, &arguments).expect_err("not written");

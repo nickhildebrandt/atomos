@@ -224,9 +224,17 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     // has to fail is writing an entry, and the cache has already made its
     // directories by the time a build starts.
     let steps = workspace.path().join("steps");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own cache folder to provoke a refusal"
+    )]
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let (image, report) = build_cached(&office_gateway("gw01"), &cache);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own cache folder again for cleanup"
+    )]
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o755)).expect("open it again");
 
     assert!(!report.ran.is_empty(), "the build still happened");

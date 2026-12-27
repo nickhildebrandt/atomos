@@ -731,6 +731,10 @@ fn replace_stopped() {
     for folder in [trash.info(), trash.files()] {
         std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes and opens the trash's folders it just made"
+    )]
     let mode = |path: &Path, bits: u32| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits))
             .unwrap_or_else(|error| panic!("{}", said(&error)));

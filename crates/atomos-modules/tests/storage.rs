@@ -345,6 +345,10 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     for place in [".config", ".config/dconf"] {
         assert_eq!(mode(place), (0o700, uid), "{place}");
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test changes a directory in its own temporary root"
+    )]
     std::fs::set_permissions(
         root.join("home/ada/.config/dconf"),
         std::fs::Permissions::from_mode(0o750),
@@ -1337,6 +1341,10 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
         std::fs::create_dir_all(root.join("home")).expect("made");
         if there {
             std::fs::create_dir(root.join("home/ada")).expect("made");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives the home it just made its person's mode"
+            )]
             std::fs::set_permissions(
                 root.join("home/ada"),
                 std::fs::Permissions::from_mode(0o755),
@@ -1382,7 +1390,7 @@ fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {
 #[test]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    reason = "made here: a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
 fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_the_audit_holds() {
     use atomos_config::schema::storage::{create_unit, import_unit, key_unit};

@@ -53,6 +53,10 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let at = temporary.path();
     let written = at.join("vpn.conf");
     std::fs::write(&written, &file).expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives a mode to the file it just wrote"
+    )]
     std::fs::set_permissions(
         &written,
         std::os::unix::fs::PermissionsExt::from_mode(0o600),

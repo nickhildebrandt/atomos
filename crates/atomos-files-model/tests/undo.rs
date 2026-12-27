@@ -109,6 +109,10 @@ fn remaining(stopped: &Stopped) -> Option<&Record> {
 
 /// Closes the folder `path` to new names and removals.
 fn closed(path: &Path) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a folder of the test's own scratch tree, closed to provoke"
+    )]
     sure(fs::set_permissions(path, fs::Permissions::from_mode(0o555)));
 }
 

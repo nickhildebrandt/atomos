@@ -1001,6 +1001,8 @@ pub(crate) mod tests {
         reach: Reach::Carried,
         profile: "release",
         undumpable: false,
+        acts: &[],
+        changes: &[],
     };
 
     #[test]

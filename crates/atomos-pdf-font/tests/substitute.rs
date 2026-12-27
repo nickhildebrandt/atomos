@@ -445,6 +445,10 @@ fn a_font_file_that_cannot_be_opened_is_counted_and_passed_over() {
         &font_file(&Design::new("Good", latin)),
     );
     let closed = write(fonts.path(), "closed.ttf", b"no font");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the font file this test wrote, closed to provoke"
+    )]
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
     let system = SystemFonts::read(fonts.path());
     assert_eq!((system.faces(), system.unreadable()), (1, 1));

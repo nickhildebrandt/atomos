@@ -311,8 +311,16 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     let place = store.place(&one.digest);
     let shard = place.parent().expect("a place in a directory");
     std::fs::create_dir_all(shard).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, closed to provoke"
+    )]
     std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o555)).expect("read-only");
     let filled = store.fill(&[&one], &scheduler());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, opened again"
+    )]
     std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o755)).expect("writable");
     assert!(matches!(
         &filled.failed[..],

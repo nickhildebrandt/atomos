@@ -183,6 +183,10 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     let shut = |mode: u32| {
         for entry in std::fs::read_dir(directory).expect("the cache's directories") {
             let path = entry.expect("an entry").path();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes and opens its own temporary cache"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
                 .expect("its mode");
         }

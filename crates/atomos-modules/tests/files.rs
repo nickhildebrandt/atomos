@@ -44,6 +44,10 @@ impl Shipped {
             fs::create_dir_all(parent).expect("create the directories");
         }
         fs::write(&target, contents).expect("write the file");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the fixture file gets its mode right after it is written"
+        )]
         fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
         self
     }
@@ -449,6 +453,10 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
 
     let shipped = Shipped::new("tree-through-a-link");
     shipped.file("releases/42/index.html", b"<h1>", 0o644);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives a mode to the directory its fixture made"
+    )]
     fs::set_permissions(
         shipped.path().join("releases/42"),
         fs::Permissions::from_mode(0o750),
@@ -509,6 +517,10 @@ fn a_declared_mode_closes_a_tree_s_directories_as_well_as_its_files() {
     let shipped = Shipped::new("tree-declared");
     shipped.file("keys/host/id", b"material", 0o644);
     for directory in ["keys", "keys/host"] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives modes to the directories its fixture made"
+        )]
         fs::set_permissions(
             shipped.path().join(directory),
             fs::Permissions::from_mode(0o775),

@@ -1040,6 +1040,7 @@ dependencies = [
  "atomos-cargo-workspace",
  "atomos-error",
  "atomos-journal",
+ "atomos-programs",
  "atomos-roadmap",
  "atomos-testkit",
  "atomos-tsv",

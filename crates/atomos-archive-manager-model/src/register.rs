@@ -454,6 +454,10 @@ mod tests {
         fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let permitted = |mode| {
             use std::os::unix::fs::PermissionsExt;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes and opens its own folder"
+            )]
             fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         };

@@ -4751,6 +4751,14 @@ The Text Editor keeps the text of a document with changes not saved as a draft, 
 
 What to do: See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk has room, and save the document.
 
+-- b4251c5c84624b92a75092750914911f
+Subject: A directory of the Text Editor is open to others
+Defined-By: atomos
+
+The Text Editor makes its data directory, its drafts directory and its print settings' directory readable by their owner alone as it makes them. It found one there already with a mode that lets others reach it; the mode is never set back -- a state is set once, where it arises -- and every file the Text Editor keeps there is still written readable by its owner alone. Said once a run and directory.
+
+What to do: See who changed the directory's mode; where nothing should have, make it the person's alone (chmod 700).
+
 -- 3bb4e5a6a7bf4b659b5bf8e4c9dcb2ba
 Subject: A draft of the Text Editor could not be deleted
 Defined-By: atomos
@@ -5078,6 +5086,14 @@ Defined-By: atomos
 The time service could not read the time it saved while it ran last (systemd-timesyncd's clock file), so that the clock is not raised to it, or could not save the time while the clock is synchronised, so that the next boot raises the clock to an earlier one. A failure to save is said once, not every minute it lasts.
 
 What to do: See why /var/lib/systemd/timesync/clock cannot be read or written: it is a file the service owns.
+
+-- 2705b3e1d9d847ab8ffbf048d0009a55
+Subject: The clock file has a mode the time service does not give it
+Defined-By: atomos
+
+The time service makes the file it saves the time in (systemd-timesyncd's clock file) readable by every account, 0644, once, as it makes it. It found the file with another mode: another hand changed it. The mode is never set back -- a state is set once, where it arises -- and the time is saved in the file all the same. Said once a run.
+
+What to do: See who changed the mode of /var/lib/systemd/timesync/clock; where nothing should have, remove the file, and the service makes it again as it saves the time.
 
 -- 1100841ec1ab4ed897364bf63d96401e
 Subject: The clock is synchronised

@@ -386,6 +386,10 @@ fn a_file_that_cannot_be_read_back_fails() {
     let root = common::directory();
     common::write(root.path(), "unreadable", "x");
     let file = root.path().join("unreadable");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the file this test wrote, made write-only"
+    )]
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o200))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let applied = apply(

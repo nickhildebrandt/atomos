@@ -1070,6 +1070,25 @@ fn a_start_that_cannot_be_says_why() {
     };
     assert!(names(started(&nowhere), &base.join("file/data")));
 
+    // A directory found open to others is refused, and never set right.
+    let open = base.join("open");
+    std::fs::create_dir(&open).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, opened to others"
+    )]
+    std::fs::set_permissions(&open, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("opened to others");
+    let exposed = Places {
+        data: open.clone(),
+        ..nowhere.clone()
+    };
+    assert!(started(&exposed).contains("has the mode 755: others than the person may reach it"));
+    let mode = std::os::unix::fs::PermissionsExt::mode(
+        &std::fs::metadata(&open).expect("there").permissions(),
+    );
+    assert_eq!(mode & 0o777, 0o755, "a mode set right");
+
     let unbussed = Places {
         data: base.join("data"),
         ..nowhere.clone()
@@ -1081,6 +1100,10 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the key file this test wrote, given its mode"
+    )]
     std::fs::set_permissions(
         base.join("data/key"),
         std::os::unix::fs::PermissionsExt::from_mode(0o600),
@@ -1099,6 +1122,11 @@ fn a_start_that_cannot_be_says_why() {
         ..unbussed.clone()
     };
     assert!(names(started(&unrun), &base.join("file/run")));
+    // The runtime directory the person's alone, as a start makes it; a
+    // directory where its socket would be.
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
+        .create(base.join("run"))
+        .expect("the runtime directory");
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
     let bus = Bus::start("secrets");
     let blocked = Places {

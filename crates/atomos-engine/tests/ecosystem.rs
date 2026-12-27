@@ -416,6 +416,10 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
     let served = Registry::of(files.clone());
     {
         use std::os::unix::fs::PermissionsExt as _;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own store's blobs to provoke a refusal"
+        )]
         std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         let log = atomos_testkit::heard::listen();
@@ -426,6 +430,10 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
             &Admitted::registry_alone(),
             &into,
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own store's blobs again"
+        )]
         std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
         supplied.expect("not kept is no failure");
@@ -466,6 +474,10 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
     let workspace = TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a workspace");
     let into = workspace.path().join("laid");
     let files = registry();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the place it lays into to provoke a refusal"
+    )]
     let read_only = |url: &str, _largest: u64| {
         std::fs::set_permissions(laying(&into), std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
@@ -483,6 +495,10 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
     )
     .expect_err("refused");
     if laying(&into).exists() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the place it laid into again"
+        )]
         std::fs::set_permissions(laying(&into), std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
     }
@@ -522,6 +538,10 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
     let holder = workspace.path().join("holder");
     std::fs::create_dir(&holder).expect("a directory");
     let into = holder.join("laid");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to provoke a refusal"
+    )]
     let unremovable = |url: &str, _largest: u64| {
         std::fs::set_permissions(&holder, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
@@ -545,6 +565,10 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
         &Admitted::registry_alone(),
         &into,
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens the directory it made again, to be removed"
+    )]
     std::fs::set_permissions(&holder, std::fs::Permissions::from_mode(0o700))
         .expect("its own again, to be removed");
     let first = first.expect_err("refused");

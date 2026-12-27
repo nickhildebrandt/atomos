@@ -80,6 +80,8 @@ use syn::ext::IdentExt as _;
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
+pub(crate) use lifted::Reading;
+
 mod dependencies;
 mod harness;
 mod lifted;

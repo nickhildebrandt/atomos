@@ -472,6 +472,10 @@ fn a_changed_archive_keeps_its_permission_bits() {
     let root = scratch();
     let path = project_archive(root.path(), ".zip");
     // Bits no new archive has, so that only the old one's can give them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives its own archive bits no new archive has"
+    )]
     fs::set_permissions(&path, fs::Permissions::from_mode(0o640))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
@@ -830,6 +834,10 @@ fn an_archive_is_modifiable_by_its_type_and_the_rights_to_it() {
     let locked = root.path().join("locked/held.zip");
     fs::copy(&zip, &locked).unwrap_or_else(|error| panic!("{}", said(&error)));
     let folder = root.path().join("locked");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own folder to provoke a refusal"
+    )]
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o555))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let modifiable: Vec<bool> = [&zip, &gz, &jar, &locked]
@@ -837,6 +845,10 @@ fn an_archive_is_modifiable_by_its_type_and_the_rights_to_it() {
         .map(|path| opened(path).modifiable)
         .collect();
     let rights = (reading::may_write(&locked), reading::may_write(&folder));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own folder again for cleanup"
+    )]
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(modifiable, [true, true, false, false]);

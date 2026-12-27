@@ -372,6 +372,10 @@ mod tests {
     /// executable through descriptors of the test process.
     fn written_in_process(path: &Path) {
         std::fs::write(path, SCRIPT).expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test makes the script it just wrote executable"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("executable");
     }
 
@@ -900,6 +904,10 @@ mod tests {
         let source = program(sources.path(), "atomos", "this build");
         let under = temporary.path().join("alone");
         std::fs::create_dir(&under).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&under, std::fs::Permissions::from_mode(0o555))
             .expect("made read-only");
         drop(alone(&source, &under));

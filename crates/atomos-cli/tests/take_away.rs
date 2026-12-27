@@ -32,6 +32,10 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
     let left = temporary.path().join("left");
     std::fs::create_dir_all(left.join("shut")).expect("a directory");
     std::fs::write(left.join("shut/file"), b"x").expect("a file");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test shuts the directory it just made to provoke a refusal"
+    )]
     std::fs::set_permissions(left.join("shut"), std::fs::Permissions::from_mode(0o500))
         .expect("shut");
     assert_eq!(
@@ -63,6 +67,10 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
 
     std::fs::create_dir_all(left.join("shut")).expect("a directory");
     std::fs::write(left.join("shut/file"), b"x").expect("a file");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test shuts the directory it just made so only a warden removes it"
+    )]
     std::fs::set_permissions(left.join("shut"), std::fs::Permissions::from_mode(0o500))
         .expect("shut");
     for asked in ["a directory only its warden may remove", "nothing"] {

@@ -46,6 +46,10 @@ const TAR: Format = Format {
 
 /// Sets the permission bits of `path`.
 fn chmod(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the tests set modes only on fixtures they laid out"
+    )]
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }

@@ -391,6 +391,10 @@ fn linked(
     )
     .map(File::from)
     .map_err(|errno| refused(errno, to, to))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the unnamed fixture file just made gets its owner and mode"
+    )]
     let file = std::io::copy(source, &mut &unnamed)
         .and_then(|_| std::os::unix::fs::fchown(&unnamed, Some(owner), Some(group)))
         // After the owner: a change of owner takes a set-user-ID bit away.
@@ -555,6 +559,10 @@ pub(crate) mod tests {
                 let path = layer.join(to.trim_start_matches('/'));
                 std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
                 std::fs::write(&path, content).expect("laid");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the test kit gives the file it just laid its mode"
+                )]
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(*mode))
                     .expect("its mode");
             }
@@ -848,6 +856,10 @@ pub(crate) mod tests {
         std::fs::create_dir(machine.at("/srv")).expect("there");
         std::fs::create_dir(machine.at("/srv/shut")).expect("there");
         let shut = || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test shuts the directory it made to provoke a refusal"
+            )]
             std::fs::set_permissions(
                 machine.at("/srv/shut"),
                 std::fs::Permissions::from_mode(0o555),
@@ -921,6 +933,10 @@ pub(crate) mod tests {
             (0o000, "/srv/kept/readings: Permission denied"),
         ] {
             let came = placing.about(&claim("tests:imported"), |_| {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the test shuts its directory to provoke a refusal"
+                )]
                 std::fs::set_permissions(
                     machine.at("/srv/kept"),
                     std::fs::Permissions::from_mode(mode),
@@ -928,6 +944,10 @@ pub(crate) mod tests {
                 .expect("shut");
                 held()
             });
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens the directory it made again"
+            )]
             std::fs::set_permissions(
                 machine.at("/srv/kept"),
                 std::fs::Permissions::from_mode(0o755),

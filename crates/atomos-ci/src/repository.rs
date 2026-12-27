@@ -2462,6 +2462,10 @@ mod tests {
         // A file not tracked that cannot be read: refused, by its name.
         let unreadable = root.join("crates/a/src/unreadable.rs");
         std::fs::write(&unreadable, "a\n").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(
             &unreadable,
             <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000),

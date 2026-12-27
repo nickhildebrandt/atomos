@@ -22,6 +22,8 @@ pub const ARCHIVE_MANAGER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-archive-reader`, built by `crates/atomos-archive-reader`.
@@ -40,6 +42,8 @@ pub const ARCHIVE_READER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-bus`, built by `crates/atomos-bus`.
@@ -58,6 +62,8 @@ pub const BUS: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-bus-launch`, built by `crates/atomos-bus-launch`.
@@ -76,6 +82,8 @@ pub const BUS_LAUNCH: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-calculator`, built by `crates/atomos-calculator`.
@@ -94,6 +102,8 @@ pub const CALCULATOR: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-calculator-answers`, built by `crates/atomos-calculator-answers`.
@@ -112,6 +122,8 @@ pub const CALCULATOR_ANSWERS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-camera`, built by `crates/atomos-camera`.
@@ -130,6 +142,8 @@ pub const CAMERA: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-clipboard-history`, built by `crates/atomos-clipboard-history`.
@@ -148,6 +162,8 @@ pub const CLIPBOARD_HISTORY: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-clocks`, built by `crates/atomos-clocks`.
@@ -166,6 +182,8 @@ pub const CLOCKS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-clocks-alarms`, built by `crates/atomos-clocks-alarms`.
@@ -184,6 +202,8 @@ pub const CLOCKS_ALARMS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-compositor`, built by `crates/atomos-compositor`.
@@ -202,6 +222,8 @@ pub const COMPOSITOR: Program = Program {
     reach: Reach::Carried,
     profile: "release-compositor",
     undumpable: true,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-connection-table`, built by `crates/atomos-connection-table`.
@@ -220,6 +242,8 @@ pub const CONNECTION_TABLE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-console`, built by `crates/atomos-console`.
@@ -238,6 +262,8 @@ pub const CONSOLE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-console-host`, built by `crates/atomos-console-host`.
@@ -256,6 +282,8 @@ pub const CONSOLE_HOST: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-device-signer`, built by `crates/atomos-device-signer`.
@@ -274,6 +302,8 @@ pub const DEVICE_SIGNER: Program = Program {
     reach: Reach::TestedOnMachines,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
@@ -292,6 +322,8 @@ pub const DOCUMENT_SCANNER: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-dyndns`, built by `crates/atomos-dyndns`.
@@ -310,6 +342,8 @@ pub const DYNDNS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-exchange-rates`, built by `crates/atomos-exchange-rates`.
@@ -328,6 +362,8 @@ pub const EXCHANGE_RATES: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-feeds`, built by `crates/atomos-feeds`.
@@ -346,6 +382,8 @@ pub const FEEDS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-files`, built by `crates/atomos-files`.
@@ -364,6 +402,8 @@ pub const FILES: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-files-thumbnailer`, built by `crates/atomos-files-thumbnailer`.
@@ -382,6 +422,8 @@ pub const FILES_THUMBNAILER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-forecasts`, built by `crates/atomos-forecasts`.
@@ -400,6 +442,8 @@ pub const FORECASTS: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-greeter`, built by `crates/atomos-greeter`.
@@ -418,6 +462,8 @@ pub const GREETER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-hotplug`, built by `crates/atomos-hotplug`.
@@ -436,6 +482,8 @@ pub const HOTPLUG: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
@@ -454,6 +502,8 @@ pub const INGRESS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-init`, built by `crates/atomos-init`.
@@ -472,6 +522,8 @@ pub const INIT: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-instance-listener`, built by `crates/atomos-instance-listener`.
@@ -490,6 +542,8 @@ pub const INSTANCE_LISTENER: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-keyring`, built by `crates/atomos-keyring`.
@@ -508,6 +562,8 @@ pub const KEYRING: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
@@ -526,6 +582,8 @@ pub const LOCATION: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-login`, built by `crates/atomos-login`.
@@ -544,6 +602,8 @@ pub const LOGIN: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-network-manager`, built by `crates/atomos-network-manager`.
@@ -562,6 +622,8 @@ pub const NETWORK_MANAGER: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-node`, built by `crates/atomos-node`.
@@ -580,6 +642,8 @@ pub const NODE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-node-health`, built by `crates/atomos-node-health`.
@@ -598,6 +662,8 @@ pub const NODE_HEALTH: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-notifications`, built by `crates/atomos-notifications`.
@@ -616,6 +682,8 @@ pub const NOTIFICATIONS: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-picture-loader`, built by `crates/atomos-picture-loader`.
@@ -634,6 +702,8 @@ pub const PICTURE_LOADER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-polkit-agent`, built by `crates/atomos-polkit-agent`.
@@ -652,6 +722,8 @@ pub const POLKIT_AGENT: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-pools`, built by `crates/atomos-pools`.
@@ -670,6 +742,8 @@ pub const POOLS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-portal`, built by `crates/atomos-portal`.
@@ -688,6 +762,8 @@ pub const PORTAL: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-power`, built by `crates/atomos-power`.
@@ -706,6 +782,8 @@ pub const POWER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-printd`, built by `crates/atomos-printd`.
@@ -724,6 +802,8 @@ pub const PRINTD: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-realtime`, built by `crates/atomos-realtime`.
@@ -742,6 +822,8 @@ pub const REALTIME: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-reflect`, built by `crates/atomos-reflect`.
@@ -760,6 +842,8 @@ pub const REFLECT: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-scand`, built by `crates/atomos-scand`.
@@ -778,6 +862,8 @@ pub const SCAND: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-search`, built by `crates/atomos-search`.
@@ -796,6 +882,8 @@ pub const SEARCH: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-search-feed`, built by `crates/atomos-search-feed`.
@@ -814,6 +902,8 @@ pub const SEARCH_FEED: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-secret-service`, built by `crates/atomos-secret-service`.
@@ -832,6 +922,8 @@ pub const SECRET_SERVICE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-session-manager`, built by `crates/atomos-session-manager`.
@@ -850,6 +942,8 @@ pub const SESSION_MANAGER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-settingsd`, built by `crates/atomos-settingsd`.
@@ -868,6 +962,8 @@ pub const SETTINGSD: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-setup`, built by `crates/atomos-setup`.
@@ -886,6 +982,8 @@ pub const SETUP: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-shell`, built by `crates/atomos-shell`.
@@ -904,6 +1002,8 @@ pub const SHELL: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-sound-recorder`, built by `crates/atomos-sound-recorder`.
@@ -922,6 +1022,8 @@ pub const SOUND_RECORDER: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-system-monitor`, built by `crates/atomos-system-monitor`.
@@ -940,6 +1042,8 @@ pub const SYSTEM_MONITOR: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-system-settings`, built by `crates/atomos-system-settings`.
@@ -958,6 +1062,8 @@ pub const SYSTEM_SETTINGS: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-testd`, built by `crates/atomos-testd`.
@@ -976,6 +1082,8 @@ pub const TESTD: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-text-editor`, built by `crates/atomos-text-editor`.
@@ -994,6 +1102,8 @@ pub const TEXT_EDITOR: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-time`, built by `crates/atomos-time`.
@@ -1012,6 +1122,8 @@ pub const TIME: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-trial-generator`, built by `crates/atomos-trial-generator`.
@@ -1030,6 +1142,8 @@ pub const TRIAL_GENERATOR: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-update`, built by `crates/atomos-update`.
@@ -1048,6 +1162,8 @@ pub const UPDATE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-wake`, built by `crates/atomos-wake`.
@@ -1066,6 +1182,8 @@ pub const WAKE: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// `atomos-weather`, built by `crates/atomos-weather`.
@@ -1084,6 +1202,8 @@ pub const WEATHER: Program = Program {
     reach: Reach::BuiltOnly,
     profile: "release",
     undumpable: false,
+    acts: &[],
+    changes: &[],
 };
 
 /// Every program of atomos's an image may carry, by name.

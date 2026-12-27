@@ -1219,6 +1219,10 @@ mod tests {
         // that cannot be read, too; and one that cannot be written.
         esp.keep_prefix(&prefix).expect("noted");
         let atomos = directory.path().join("EFI/atomos");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes and opens its own ESP's directory"
+        )]
         let mode = |mode| {
             std::fs::set_permissions(&atomos, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("its mode");
@@ -1491,6 +1495,10 @@ mod tests {
         // A directory it cannot rename in.
         std::fs::write(linux.join("atomos_20261110T0800Z.efi"), b"MZ").expect("written");
         let mode = |mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, closed to provoke"
+            )]
             std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("set");
         };
@@ -1591,6 +1599,10 @@ mod tests {
         );
         // A directory that does not list.
         let mode = |mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, closed to provoke"
+            )]
             std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("set");
         };
@@ -1661,6 +1673,10 @@ mod tests {
         std::fs::remove_file(&aside).expect("taken away");
         std::fs::write(linux.join("atomos_20261110T0800Z+3-0.efi"), b"MZ").expect("written");
         let mode = |mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, closed to provoke"
+            )]
             std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
                 .expect("set");
         };
@@ -1713,6 +1729,10 @@ mod tests {
         let shut = directory.path().join("shut");
         std::fs::create_dir_all(shut.join(super::REFUSED_IN)).expect("a directory");
         let mode = |mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, closed to provoke"
+            )]
             std::fs::set_permissions(
                 shut.join(super::REFUSED_IN),
                 std::os::unix::fs::PermissionsExt::from_mode(mode),

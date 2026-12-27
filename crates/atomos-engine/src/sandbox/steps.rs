@@ -87,6 +87,10 @@ pub(super) fn attributes_kept(root: &Path) -> Result<(), Error> {
         Step::Attributes,
         format_args!("{} could not be made", file.display()),
     )?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the probe's own file, made just above, marked to prove the root keeps attributes"
+    )]
     let set = atomos_syscall::fs::lsetxattr(&file, PROVEN, b"1")
         .in_step(
             Step::Attributes,
@@ -114,6 +118,10 @@ pub(super) fn attributes_kept(root: &Path) -> Result<(), Error> {
 /// a tmpfs needs, which tmpfs does from Linux 6.6 on -- Q-308's floor for a
 /// build machine, said as the capability it is, not as a version (Q-318).
 /// Set on its `/dev`, which is in no image, and taken away.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: a mark set on the sandbox's own tmpfs and taken away, to prove it keeps attributes"
+)]
 pub(super) fn memory_keeps_attributes(dev: &Path) -> Result<(), Error> {
     let what = "the sandbox's own tmpfs keeps no `user.` attributes, which a build's upper layer \
                 in memory needs";

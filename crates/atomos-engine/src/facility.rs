@@ -891,6 +891,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own store's folders, and opens them again"
+    )]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
         use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
