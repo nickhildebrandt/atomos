@@ -38,6 +38,7 @@ pub mod material;
 pub mod measured;
 pub mod miss;
 pub mod moment;
+pub mod needs;
 pub mod openpgp;
 mod order;
 pub mod outputs;
