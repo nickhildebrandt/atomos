@@ -186,8 +186,7 @@ package of Debian's non-free components or of the codecs' sources atomos
 names (FFmpeg, x264, x265 and Chromium among them) in any image. It cannot
 keep out what Debian builds into Mesa: a graphics card's Vulkan drivers
 still decode H.264 and H.265. false is a weakening the project then
-acknowledges (docs/warnings/proprietary-left-out.md). NVIDIA's own driver
-is none of it either way: atomos drives NVIDIA cards with nouveau alone.
+acknowledges (docs/warnings/proprietary-left-out.md).
 Does the project take what is proprietary?";
 
 /// The project's consent: as `given` with `--proprietary`, or asked --
