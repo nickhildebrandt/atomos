@@ -590,7 +590,7 @@ const KEPT_SETTINGS: &str = "/run/atomos-claim-k3s-settings";
 /// network finds one there, and the kubelet broken reads that file instead.
 fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectation {
     Expectation {
-        breaker: Breaker::Commands {
+        breaker: Breaker::TakesAVoter {
             breaks: format!(
                 "cp -p {K3S_SETTINGS} {KEPT_SETTINGS} && sed -i '/^resolv-conf: /d' \
                  {K3S_SETTINGS} && systemctl restart {K3S_UNIT}"
@@ -867,47 +867,73 @@ mod tests {
         ));
     }
 
+    /// Whether `commands` stop, start again or kill k3s's unit: a
+    /// `systemctl` of one of those verbs whose first word past its options
+    /// is the unit's own name, read word by word, never by a pattern over
+    /// the text.
+    fn takes_k3s_away(commands: &str) -> bool {
+        let words: Vec<&str> = commands
+            .split(|c: char| c.is_whitespace() || c == ';')
+            .filter(|word| !word.is_empty())
+            .collect();
+        words.windows(2).enumerate().any(|(at, pair)| {
+            pair[0] == "systemctl"
+                && ["stop", "start", "restart", "kill"].contains(&pair[1])
+                && words[at + 2..].iter().find(|word| !word.starts_with('-'))
+                    == Some(&super::K3S_UNIT)
+        })
+    }
+
     #[test]
     fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
         // Requirement: decision 0148, amended 2026-12-26 -- a claim or a
         // breaker that stops, starts again or kills k3s says it takes this
         // server's voter, and nothing else says so. Technique: partition of
-        // a member's claims by what their check and breaker do to k3s:
-        // killed (the layer's attack), stopped (the running cluster's
-        // breaker), started again (the labels' breaker), untouched (the
-        // pods' set, the release, the memory, the start's lines). Oracle:
-        // the scripts themselves, read above, and systemctl(1).
+        // a member's claims by what their breaker's own commands do to
+        // k3s's unit, read from the claims themselves, so that a breaker
+        // added later is judged as it is written; and the layer's attack,
+        // which kills k3s. Oracle: systemctl(1), whose stop, start, restart
+        // and kill act on the unit named.
         let claims = one_member();
+        let saying: Vec<&str> = claims
+            .iter()
+            .filter(|claim| matches!(claim.breaker, Breaker::TakesAVoter { .. }))
+            .map(|claim| claim.id.as_str())
+            .collect();
         let taking: Vec<&str> = claims
             .iter()
-            .filter(|claim| {
-                matches!(claim.breaker, Breaker::TakesAVoter { .. })
-                    || matches!(
-                        claim.check,
-                        Check::Attack {
-                            takes: super::Takes::Voter,
-                            ..
-                        }
-                    )
+            .filter(|claim| match &claim.breaker {
+                Breaker::Commands { breaks, mends } | Breaker::TakesAVoter { breaks, mends } => {
+                    takes_k3s_away(breaks) || takes_k3s_away(mends)
+                }
+                Breaker::OfItsKind | Breaker::Unbreakable(..) => false,
             })
             .map(|claim| claim.id.as_str())
             .collect();
-        assert_eq!(
-            taking,
-            [
-                "k3s:running",
-                "k3s:ready",
-                "k3s:node",
-                "k3s:voters",
-                "k3s:below_the_base",
-                "k3s:tls/api",
-                "k3s:tls/kubelet",
-                "k3s:tls/etcd",
-                "k3s:tls/etcd_peers",
-                "k3s:pod_security_labels",
-                "k3s:workload_objects",
-            ]
-        );
+        assert_eq!(saying, taking);
+        // The partition is no empty one: the running cluster's breaker
+        // stops k3s, the pods' resolver's starts it again, and the pods'
+        // set emptied leaves it running.
+        for (id, takes) in [
+            ("k3s:running", true),
+            ("k3s:pods_resolver", true),
+            ("k3s:pod_sources", false),
+        ] {
+            assert_eq!(taking.contains(&id), takes, "{id}");
+        }
+        // The reader of the commands itself: a systemctl of another unit,
+        // or a look at k3s's, takes nothing.
+        assert!(takes_k3s_away(
+            "touch /x && systemctl restart k3s.service && true"
+        ));
+        assert!(takes_k3s_away(
+            "systemctl kill --signal=SIGKILL k3s.service"
+        ));
+        assert!(!takes_k3s_away("systemctl restart unbound.service"));
+        assert!(!takes_k3s_away(
+            "systemctl show -p MainPID --value k3s.service"
+        ));
+        // The layer's attack kills k3s: it says it takes the voter.
         let layer = claims
             .iter()
             .find(|claim| claim.id == "k3s:below_the_base")
@@ -918,15 +944,6 @@ mod tests {
                 takes: super::Takes::Voter,
                 ..
             }
-        ));
-        // The pods' set emptied leaves k3s running: its breaker takes
-        // nothing.
-        assert!(matches!(
-            claims
-                .iter()
-                .find(|claim| claim.id == "k3s:pod_sources")
-                .map(|claim| &claim.breaker),
-            Some(Breaker::Commands { .. })
         ));
     }
 
@@ -1173,7 +1190,7 @@ mod tests {
         assert_eq!(argv(&own, "k3s:pods_resolver")[7], "10.9.1.11");
         assert!(matches!(
             &own.iter().find(|claim| claim.id == "k3s:pods_resolver").map(|claim| &claim.breaker),
-            Some(Breaker::Commands { breaks, mends })
+            Some(Breaker::TakesAVoter { breaks, mends })
                 if breaks == "cp -p /etc/rancher/k3s/config.yaml /run/atomos-claim-k3s-settings \
                               && sed -i '/^resolv-conf: /d' /etc/rancher/k3s/config.yaml && \
                               systemctl restart k3s.service"
