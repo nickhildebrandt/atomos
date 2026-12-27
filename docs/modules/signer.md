@@ -37,7 +37,11 @@ function:
 
 ## Prerequisites
 
-The image's TPM stack (`TPM_STACK`), which the call installs. On the
+The image's TPM Software Stack: the call's step needs it
+(`systemd::using_the_tpm` gives the step the typed needs of
+`systemd::tpm_stack`, systemd's feature `tpm` and the device's TCTI, and
+what meets them), and the barrier the call lays is refused a step that does
+not. On the
 machine: a TPM 2.0 with a storage key persisted at `0x81000001`, which
 systemd's `systemd-tpm2-setup` units put there, and the image's signed PCR
 policy handed on by `atomos-init` under `/run/systemd` -- without them the

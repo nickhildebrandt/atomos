@@ -12,6 +12,9 @@ description = "Traits and helpers that modules are written against"
 # A line of an image's /etc/passwd or /etc/group that is no entry, which a
 # module's error names (decision 0290).
 atomos-accounts = { workspace = true }
+# The typed needs a step's work states (decision 0264; roadmap M15.65):
+# the composition's one vocabulary of interfaces.
+atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).

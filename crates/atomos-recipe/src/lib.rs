@@ -9,7 +9,8 @@
 //! objects it names, in this crate's `data/` -- the base line's
 //! definition. It says:
 //!
-//! - **the release** -- `name`, upstream's `version`, the `tag` every
+//! - **the release** -- `name`, the upstream `project` whose release it is,
+//!   upstream's `version`, the `tag` every
 //!   citation is read at, and the moment it was `released`: when its
 //!   project signed it, which the one verifier holds to the project's
 //!   signature, and which every program of its build is given as
@@ -114,6 +115,12 @@ use self::watch::Watch;
 pub struct Recipe {
     /// Its name, which its file is named by.
     pub name: Name,
+    /// The upstream project whose release it builds, by the name the
+    /// release is named by (`util-linux` for `util-linux-libraries`): the
+    /// owner of every feature its libraries' `.note.dlopen` names, so that
+    /// a recipe split from one release, or renamed, keeps meeting a need on
+    /// the feature (roadmap M15.65).
+    pub project: Name,
     /// Upstream's version, in the grammar a release index writes it in.
     pub version: Version,
     /// The release's tag, which every citation is read at.
@@ -156,6 +163,7 @@ pub struct Licensed {
 #[serde(deny_unknown_fields)]
 struct RawRecipe {
     name: Name,
+    project: Name,
     version: Version,
     tag: Word,
     released: Moment,
@@ -251,6 +259,7 @@ impl TryFrom<RawRecipe> for Recipe {
         }
         Ok(Self {
             name: raw.name,
+            project: raw.project,
             version: raw.version,
             tag: raw.tag,
             released: raw.released,

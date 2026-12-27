@@ -816,8 +816,8 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     }
 }
 
-/// Requirement: a recipe is refused where it contradicts itself: a claim
-/// about its release with no citation, a departure that does not fit its
+/// Requirement: a recipe is refused where it contradicts itself or names
+/// no upstream project: a claim about its release with no citation, a departure that does not fit its
 /// language or sets a key twice or chooses the processor's features, a
 /// `from` outside cargo or missing in it or leaving the release's
 /// directory (and one within it, however written, taken), a directory of
@@ -830,10 +830,16 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let zlib = include_str!("../data/recipes/zlib-rs.yaml");
     for (text, says) in [
         (openssl.replace("[LICENSE.txt:2-3]", "[]"), "says nowhere"),
+        // A recipe that names no upstream project, which its features are
+        // owned by (roadmap M15.65): never its own name in its place.
+        (
+            openssl.replacen("project: openssl\n", "", 1),
+            "missing field `project`",
+        ),
         // A switch without its reason (recipeeffective, item 1).
         (
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
-            "line 45, column 9: missing field `reason`",
+            "line 46, column 9: missing field `reason`",
         ),
         (
             format!("{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),

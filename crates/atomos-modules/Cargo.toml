@@ -76,6 +76,9 @@ atomos-archive = { workspace = true }
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
 atomos-brake = { workspace = true }
+# What a module's work uses, stated as typed needs on interfaces (decision
+# 0264; roadmap M15.65): the composition's one vocabulary.
+atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }

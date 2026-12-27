@@ -1139,6 +1139,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-composition",
  "atomos-config",
  "atomos-graph",
  "atomos-programs",
