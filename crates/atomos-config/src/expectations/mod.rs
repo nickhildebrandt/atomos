@@ -612,9 +612,10 @@ pub enum Check {
     },
     /// Under a flood of SYNs from forged sources at this TCP port of this
     /// machine's address on a network the internet reaches into, the SYN
-    /// proxy answers them -- its SYN-ACK offers no window, which a listening
-    /// socket's does, and the window scale `scale` -- and keeps no client of
-    /// the prober's own out.
+    /// proxy answers them -- its SYN-ACK offers the one byte of window the
+    /// firewall writes ([`crate::filtering::PROXIED_WINDOW`]), where a
+    /// listening socket's offers its receive window, and the window scale
+    /// `scale` -- and keeps no client of the prober's own out.
     Synproxied {
         /// The network asked from, and the one whose address is asked.
         network: String,

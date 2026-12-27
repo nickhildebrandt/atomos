@@ -237,7 +237,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with -- every choice a test leaves
-# out written as recommended (decision 0100).
+# out written as recommended (decision 0100). And the window the firewall
+# writes over the SYN proxy's answer, which the prober tells the proxy by:
+# `the_proxy_s_window_is_the_one_the_firewall_writes` holds the two equal.
 atomos-config = { features = ["recommended"], workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
