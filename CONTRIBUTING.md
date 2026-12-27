@@ -1669,6 +1669,7 @@ can test.
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the shell's models keep them by, and the tests look for |
+| `atomos-layout` | Layout: constraints down, sizes up, in one pass |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386); a leaf on nothing |
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
@@ -2080,6 +2081,12 @@ inherited from the workspace, each by the crate it is:
   compositor and the Apache crates that test it both reach it (§11), and
   the kit, an app's model and the shell's model -- none of which may
   depend on another -- all reach the one palette.
+- `atomos-layout` depends on nothing: layout in one pass, constraints
+  down and sizes up, and the desktop's one table of widths (R23.7), which
+  the view runtime lays its nodes out by and the kit's apps and harness
+  read their breakpoints and smallest size from (decision 0393). A leaf's
+  measures come through its `Content` trait, which the text's paragraph
+  implements, so that layout reaches no text, drawing or runtime.
 - `atomos-encoding` depends on `atomos-gettext` alone, whose message type
   names its sentences: the one catalogue of encodings, which an app's
   model and its program -- the Camera's, Files' converting, the Sound
@@ -4071,7 +4078,7 @@ it.
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, unbound-control. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
-    network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
+    layout, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and

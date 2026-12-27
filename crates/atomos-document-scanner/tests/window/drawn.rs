@@ -20,6 +20,7 @@ use atomos_document_scanner::messages;
 use atomos_document_scanner::preferences::Preferences;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::page::{CropChoice, PaperSize};
+use atomos_layout::MINIMUM_SIZE;
 
 use super::editing::with_pages;
 use super::service::{
@@ -236,22 +237,31 @@ fn high_contrast() {
     }
 }
 
-/// Every view works at the kit's smallest size: nothing drawn beyond it,
+/// Every view works at the desktop's smallest size: nothing drawn beyond it,
 /// nothing warned of.
 fn smallest() {
     let service = ScanService::serving(lossy_scanner());
     let window = ready(&service);
     act(&window, "win.scan-type", Some(&"adf".to_variant()));
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     compared(&window, "narrow", "ready");
     window.destroy();
     let service = ScanService::serving(Script::one_scanner());
     let window = two_pages(&service);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     compared(&window, "narrow", "document");
     registered().activate_action("preferences", None);
     let _ = dialog_of::<Preferences>(&window);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     compared(&window, "narrow", "preferences");
     window.destroy();
     let service = ScanService::serving(Script::one_scanner());
@@ -264,7 +274,10 @@ fn smallest() {
     let window = opened(&service);
     act(&window, "win.scan", Some(&"single".to_variant()));
     let _ = dialog_of::<adw::AlertDialog>(&window);
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     compared(&window, "narrow", "confirm");
     window.destroy();
 }

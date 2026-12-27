@@ -7,8 +7,8 @@
 //!
 //! The pane is drawn by libadwaita's own widgets, laid out by the room it
 //! is given -- the window's width where it spans the window, as the
-//! Calculator's and the Text Editor's do -- at the kit's widths
-//! (`crate::layout`), as [`Presentation`] says:
+//! Calculator's and the Text Editor's do -- at the desktop's widths
+//! (`atomos_layout::Breakpoint`), as [`Presentation`] says:
 //!
 //! | The room it is given | The pane | Shown |
 //! |---|---|---|
@@ -67,6 +67,23 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 pub use presentation::Presentation;
+
+/// The narrowest a utility pane is drawn beside the content, in `sp`:
+/// libadwaita's own widest sidebar by default, which a list of results or
+/// a folder's tree needs to show names unclipped. An app's pane asks for
+/// no more; one that did would be scrolled sideways, as a pane libadwaita
+/// lays out narrower to draw a change is (the rulebook, R23.7).
+pub const PANE_MINIMUM_WIDTH: f64 = 280.0;
+
+/// The widest a utility pane is drawn beside the content, in `sp`: the
+/// narrowest window's width (`atomos_layout::MINIMUM_SIZE`), so that a
+/// pane is never wider than the smallest window it serves.
+pub const PANE_MAXIMUM_WIDTH: f64 = atomos_layout::MINIMUM_SIZE.width as f64;
+
+/// The share of the width a utility pane takes beside the content, within
+/// [`PANE_MINIMUM_WIDTH`] and [`PANE_MAXIMUM_WIDTH`]: libadwaita's own
+/// share of a sidebar.
+pub const PANE_WIDTH_FRACTION: f64 = 0.25;
 
 glib::wrapper! {
     /// A content and the utility pane that works on it.
