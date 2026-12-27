@@ -12,8 +12,9 @@ use atomos_image_viewer_model::edit::Edit;
 use atomos_image_viewer_model::picture::Picture;
 use atomos_image_viewer_model::pipeline::Source;
 use atomos_image_viewer_model::saving::{Action, Encoding, Format, Original, plan};
-use atomos_metadata::exif::Directory;
-use atomos_metadata::{Location, Orientation, Privacy, SOFTWARE, jpeg, png};
+use atomos_metadata::Orientation;
+use atomos_metadata::allowed::exif::Directory;
+use atomos_metadata::allowed::{Location, Privacy, SOFTWARE, jpeg, png};
 
 use common::png::{chunk, written};
 
@@ -135,7 +136,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 #[test]
 fn a_cameras_metadata_is_read_through_its_allow_list() {
-    let record = atomos_metadata::read(&camera_jpeg()).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&camera_jpeg()).expect("a camera's JPEG");
     assert_eq!(record.orientation, Some(6));
     assert!(record.has_location());
     let tags: Vec<(Directory, u16)> = record
@@ -158,7 +159,7 @@ fn a_cameras_metadata_is_read_through_its_allow_list() {
 
 #[test]
 fn an_export_carries_no_location_and_no_personal_data() {
-    let record = atomos_metadata::read(&camera_jpeg()).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&camera_jpeg()).expect("a camera's JPEG");
     let mut edit = Edit::default();
     edit.adjustments.light.exposure = 0.3;
     let exported = plan(
@@ -177,7 +178,7 @@ fn an_export_carries_no_location_and_no_personal_data() {
         &record.exif(exported.location, 1).expect("a block"),
     )
     .expect("an exported JPEG");
-    let read = atomos_metadata::read(&file).expect("the exported JPEG");
+    let read = atomos_metadata::allowed::read(&file).expect("the exported JPEG");
     assert!(!read.has_location());
     assert_eq!(read.orientation, Some(1));
     for gone in [
@@ -207,7 +208,7 @@ fn a_motion_photo_turned_is_not_called_lossless() {
     // photo carries one: the save keeps the photo's compressed data, but
     // not the video, and says so.
     let motion = [&camera_jpeg()[..], b"\0\0\0\x18ftypmp42"].concat();
-    let record = atomos_metadata::read(&motion).expect("a motion photo");
+    let record = atomos_metadata::allowed::read(&motion).expect("a motion photo");
     assert!(record.more_images);
     let mut edit = Edit::default();
     edit.framing.orientation = Orientation::UPRIGHT.turned_left();
@@ -215,7 +216,7 @@ fn a_motion_photo_turned_is_not_called_lossless() {
     assert!(matches!(saved.encoding, Encoding::Orientation(_)));
     assert!(!saved.lossless);
     assert!(
-        !atomos_metadata::read(&camera_jpeg())
+        !atomos_metadata::allowed::read(&camera_jpeg())
             .expect("a photo")
             .more_images
     );
@@ -224,31 +225,31 @@ fn a_motion_photo_turned_is_not_called_lossless() {
 #[test]
 fn the_artists_name_is_personal_and_the_copyright_notice_public() {
     assert_eq!(
-        atomos_metadata::privacy(Directory::Image, 0x013b),
+        atomos_metadata::allowed::privacy(Directory::Image, 0x013b),
         Some(Privacy::Personal)
     );
     assert_eq!(
-        atomos_metadata::privacy(Directory::Image, 0x8298),
+        atomos_metadata::allowed::privacy(Directory::Image, 0x8298),
         Some(Privacy::Public)
     );
 }
 
 #[test]
 fn save_a_copy_keeps_the_location() {
-    let record = atomos_metadata::read(&camera_jpeg()).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&camera_jpeg()).expect("a camera's JPEG");
     let file = jpeg::with_exif(
         &encoded_jpeg(),
         &record.exif(Location::Kept, 1).expect("a block"),
     )
     .expect("a copy");
-    let read = atomos_metadata::read(&file).expect("the copy");
+    let read = atomos_metadata::allowed::read(&file).expect("the copy");
     assert!(read.has_location());
     assert!(contains(&file, b"SERIAL-123456"));
 }
 
 #[test]
 fn a_png_export_carries_its_metadata_in_exif() {
-    let record = atomos_metadata::read(&camera_jpeg()).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&camera_jpeg()).expect("a camera's JPEG");
     let picture = common::photo::photo(8, 8);
     let encoded = [
         &written(&picture)[..written(&picture).len() - 12],
@@ -261,7 +262,7 @@ fn a_png_export_carries_its_metadata_in_exif() {
         &record.exif(Location::Removed, 1).expect("a block"),
     )
     .expect("a PNG");
-    let read = atomos_metadata::read(&file).expect("the exported PNG");
+    let read = atomos_metadata::allowed::read(&file).expect("the exported PNG");
     assert!(!read.has_location());
     assert!(contains(&file, b"Model X"));
     assert!(!contains(&file, b"GPS 52N"));
@@ -271,7 +272,7 @@ fn a_png_export_carries_its_metadata_in_exif() {
 #[test]
 fn a_turned_jpeg_keeps_its_compressed_data_and_loses_what_is_not_allowed() {
     let original = camera_jpeg();
-    let record = atomos_metadata::read(&original).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&original).expect("a camera's JPEG");
     let mut edit = Edit::default();
     edit.framing.orientation = Orientation::UPRIGHT.turned_left();
     let saved = plan(camera(), &record, &edit, Action::Save).expect("a plan");
@@ -288,7 +289,7 @@ fn a_turned_jpeg_keeps_its_compressed_data_and_loses_what_is_not_allowed() {
         &record.exif(saved.location, value).expect("a block"),
     )
     .expect("a turned JPEG");
-    let read = atomos_metadata::read(&file).expect("the JPEG");
+    let read = atomos_metadata::allowed::read(&file).expect("the JPEG");
     assert_eq!(read.orientation, Some(1));
     assert!(read.has_location(), "Save keeps the location");
     assert!(
@@ -316,7 +317,7 @@ fn the_shown_and_the_saved_orientation_are_one_reading() {
         .position(|window| window == software)
         .expect("the software's entry");
     original[at..at + 12].copy_from_slice(&[0x01, 0x12, 0x00, 0x03, 0, 0, 0, 1, 0, 3, 0, 0]);
-    let record = atomos_metadata::read(&original).expect("a camera's JPEG");
+    let record = atomos_metadata::allowed::read(&original).expect("a camera's JPEG");
     let source = Source::new(
         Picture::filled(4, 2, [9, 9, 9, 255]).expect("a picture"),
         &record,
@@ -336,18 +337,18 @@ fn the_shown_and_the_saved_orientation_are_one_reading() {
 
 #[test]
 fn a_tiff_and_files_without_exif_are_read_too() {
-    let record = atomos_metadata::read(&camera_block()).expect("a TIFF");
+    let record = atomos_metadata::allowed::read(&camera_block()).expect("a TIFF");
     assert_eq!(record.orientation, Some(6));
     assert_eq!(
-        atomos_metadata::read(&encoded_jpeg()),
-        Ok(atomos_metadata::Record::default())
+        atomos_metadata::allowed::read(&encoded_jpeg()),
+        Ok(atomos_metadata::allowed::Record::default())
     );
     assert_eq!(
-        atomos_metadata::read(&written(&common::photo::photo(2, 2))),
-        Ok(atomos_metadata::Record::default())
+        atomos_metadata::allowed::read(&written(&common::photo::photo(2, 2))),
+        Ok(atomos_metadata::allowed::Record::default())
     );
     assert_eq!(
-        atomos_metadata::read(b"GIF89a"),
-        Err(atomos_metadata::Error::Container)
+        atomos_metadata::allowed::read(b"GIF89a"),
+        Err(atomos_metadata::allowed::Error::Container)
     );
 }
