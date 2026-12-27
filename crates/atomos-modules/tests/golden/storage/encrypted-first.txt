@@ -95,6 +95,7 @@ Conflicts=shutdown.target
 After=atomos-pool-import-system.service atomos-early-unlock.service
 Before=shutdown.target
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+ConditionPathExists=/run/atomos-early/give
 
 [Service]
 Type=oneshot
@@ -276,9 +277,12 @@ X-AtomosStartedBecause=the pool is imported before its datasets are mounted
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Load the pool system's key
-Requires=atomos-pool-import-system.service atomos-keyring.service
-After=atomos-pool-import-system.service atomos-keyring.service
+Requires=atomos-pool-import-system.service
+After=atomos-pool-import-system.service
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
