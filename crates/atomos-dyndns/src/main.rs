@@ -1432,6 +1432,10 @@ mod tests {
 
     impl Events {
         /// Until a line `wanted` is heard.
+        #[expect(
+            clippy::disallowed_macros,
+            reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+        )]
         fn until(&mut self, wanted: impl Fn(&str) -> bool) {
             loop {
                 let left = self.end.saturating_duration_since(Instant::now());

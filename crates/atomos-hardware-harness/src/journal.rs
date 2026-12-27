@@ -130,6 +130,10 @@ pub fn step_entry(message: &str) -> Vec<u8> {
 ///
 /// Where the socket cannot be reached, or the journal refused the
 /// datagram.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness says its records as entries on the journal's native socket it is handed, a hand form of journal logging that review holds (ci/datagram-senders.tsv)"
+)]
 pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
     let sender = UnixDatagram::unbound()?;
     sender.send_to(&step_entry(message), socket).map(drop)
@@ -141,6 +145,10 @@ pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
 ///
 /// Where the socket cannot be reached, or the journal refused the
 /// datagram.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness says its records as entries on the journal's native socket it is handed, a hand form of journal logging that review holds (ci/datagram-senders.tsv)"
+)]
 pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
     let sender = UnixDatagram::unbound()?;
     sender.send_to(&entry(record), socket).map(drop)

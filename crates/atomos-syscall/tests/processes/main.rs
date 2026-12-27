@@ -326,6 +326,7 @@ fn waited(process: &OwnedFd) -> Result<ChildStatus, Failed> {
 /// it passed, 1 with why on standard error where it failed, 2 for a part
 /// no topic lists.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a child part's verdict goes to standard error, which its parent test reads and says (CONTRIBUTING.md §6b)"
 )]

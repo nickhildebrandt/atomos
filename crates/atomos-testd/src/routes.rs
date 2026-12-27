@@ -189,6 +189,10 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
 /// program such as `ping` is no witness of it: Debian's `ping` says
 /// nothing of a send the firewall refused and waits out its answer as if
 /// it were lost (measured on a booted machine, 2026-12-30).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon sends a datagram out of a link the firewall refuses, the refusal its claim judges (ci/raw-datagram-senders.tsv)"
+)]
 fn refused(fields: &[&str]) -> Result<Answer, String> {
     use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
     use atomos_syscall_process::Errno;
@@ -314,6 +318,10 @@ fn judged(asked: &Asked<'_>, found: &KernelRoute, leaving: Option<&str>) -> Resu
 
 /// The route the kernel's rules and tables find for `lookup`, asked on a
 /// socket of this call's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon asks the kernel's route family which route it finds, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
     let socket = netlink(ROUTE).map_err(|error| atomos_error::said(&error))?;
     let mut requests = Requests::default();
