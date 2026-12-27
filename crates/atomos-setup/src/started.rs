@@ -543,33 +543,11 @@ pub(crate) mod tests {
 
     use super::{Error, Origin, Started, loader, named, remade, uki_naming};
 
-    /// A stub of systemd's at its least, with room in its headers for the
-    /// one section a test's UKI carries: a PE's headers, as the image
-    /// crate's tests make one.
-    fn stub() -> Vec<u8> {
-        let mut stub = vec![0u8; 1024];
-        stub[0..2].copy_from_slice(b"MZ");
-        stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
-        stub[128..132].copy_from_slice(b"PE\0\0");
-        stub[148..150].copy_from_slice(&240u16.to_le_bytes());
-        stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
-        stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
-        stub[188..192].copy_from_slice(&512u32.to_le_bytes());
-        stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
-        stub
-    }
-
-    /// A UKI of `stub` whose command line is `line`, as a build closes one.
+    /// A UKI of the version the tests' ESPs lay whose command line is
+    /// `line`, by the one maker of a test's UKIs: one systemd-boot makes an
+    /// entry of, as the reader of the disk Setup installs asks.
     fn uki(line: &str) -> Vec<u8> {
-        let (mut uki, opened) = atomos_image::uki::open(
-            &stub(),
-            &[] as &[atomos_image::uki::Payload<'_>],
-            atomos_image::uki::Section::Cmdline,
-            &[],
-        )
-        .expect("opened");
-        uki.extend_from_slice(line.as_bytes());
-        opened.close(uki).expect("closed")
+        atomos_testkit::uki::of_version("20261223t0900z", line)
     }
 
     /// A firmware variable holding `text` as systemd-boot sets one: four
