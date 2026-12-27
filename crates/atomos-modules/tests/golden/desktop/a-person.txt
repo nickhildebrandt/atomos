@@ -25,6 +25,7 @@ nogroup:x:65534:
 atomos-hotplug-relay:x:940:
 atomos-time:x:823:
 atomos-time-steer:x:469:
+atomos-printd:x:220:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
 atomos-search-feed:x:146:
@@ -41,6 +42,7 @@ nogroup:*::
 atomos-hotplug-relay:!::
 atomos-time:!::
 atomos-time-steer:!::
+atomos-printd:!::
 atomos-realtime:!::
 atomos-drawing:!::
 atomos-search-feed:!::
@@ -59,6 +61,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-hotplug-relay:x:940:940:atomos-hotplug-relay:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
@@ -71,6 +74,7 @@ nobody:*:20714:0:99999:7:::
 atomos-hotplug-relay:!:::::::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
+atomos-printd:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 atomos-search-feed:!:::::::
@@ -952,6 +956,9 @@ enable systemd-userdbd.socket
 
 # The units the setup module runs:
 enable atomos-setup.service
+
+# The units the printing module runs:
+enable atomos-printd.socket
 
 # The units the systemd-unit module runs:
 enable remote-fs.target
