@@ -4418,9 +4418,18 @@ again to write it (`atomos_syscall_process::file::openat2`,
     one under `target/tmp` the trash of that mount, or none, as the machine
     and its user decide. A test of a deletion where no trash is kept makes
     its directory under `/dev/shm`, a mount GIO counts as the system's own,
-    and asserts GIO's answer there, `NOT_SUPPORTED`, first. Where the code
-    reaches a socket in a directory deeper than an address holds, rule 40's
-    way, the test makes it deep on purpose (`atomos_testkit::qemu::deeper_than_an_address`).
+    and asserts GIO's answer there, `NOT_SUPPORTED`, first. A test that
+    needs a second file system for atomos's own judgement -- a move across
+    file systems, a file refused for lying on another than the trash --
+    makes its directory under `/dev/shm` too, and asserts first that its
+    device is not that of the directory it is compared with (the test's
+    directory, or the harness's home for a window target); it never takes
+    the system's temporary directory or the target's for one, since on a
+    host they may lie on one file system with the test's directory and the
+    harness's home (the release host's do, on purpose; 2026-12-27). Where
+    the code reaches a socket in a directory deeper than an address holds,
+    rule 40's way, the test makes it deep on purpose
+    (`atomos_testkit::qemu::deeper_than_an_address`).
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address

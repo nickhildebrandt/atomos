@@ -483,19 +483,23 @@ fn listed() {
 /// file, nor for a file's version where a folder is now; Restore is offered
 /// in each.
 fn replace_offered() {
-    let elsewhere = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    // Under /dev/shm, a file system other than the harness's home's: never
+    // the target's directory nor the system's temporary directory, which
+    // holds the home, since on a host the two lie on one file system, as
+    // the release host's do (§5d rule 31).
+    let dataset = Dataset::laid_out_in(Path::new("/dev/shm"));
     let device = |path: &Path| {
         std::os::unix::fs::MetadataExt::dev(
             &std::fs::metadata(path).unwrap_or_else(|error| panic!("{}", said(&error))),
         )
     };
     assert_ne!(
-        device(elsewhere),
+        device(&dataset.root()),
         device(&glib::home_dir()),
-        "the test's directory and the harness's home, in the system's temporary directory, \
-         are two file systems, as they are on the build machines (§5d rule 31)"
+        "the precondition: {} lies on a file system other than the harness's home, {}",
+        dataset.root().display(),
+        glib::home_dir().display()
     );
-    let dataset = Dataset::laid_out_in(elsewhere);
     let window = dataset.window("");
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
