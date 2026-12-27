@@ -265,47 +265,56 @@ fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &
     if own_end.exists() {
         std::fs::remove_file(&own_end).expect("the end of the run before");
     }
+    // Both ports QEMU forwards are drawn and proven held by it: the
+    // receiver's inside the SSH port's start, each started again on the
+    // next candidate where QEMU does not hold it (CONTRIBUTING.md §5d rule
+    // 37).
     let ((machine, receiver), ssh) = listening::started(
         Transport::Tcp,
         |ssh| {
-            let receiver = listening::candidate();
-            let machine = Machine::start(
-                &enrolled_firmware(&first.join("keys"), run),
-                run,
-                &machine::Machine {
-                    memory: machine::mebibytes(MEMORY),
-                    disks: vec![booted_from(disk)],
-                    cards: vec![
-                        card(
-                            FILES_LAB_CARD.0,
-                            Some(FILES_LAB_CARD.1),
-                            end(wires, FILES, KEEPER),
-                        ),
-                        card(
-                            FILES_ADMINISTERED_CARD.0,
-                            Some(FILES_ADMINISTERED_CARD.1),
-                            Network::User {
-                                forwards: vec![
-                                    Forward {
-                                        host: ssh,
-                                        guest: 22,
+            listening::started(
+                Transport::Tcp,
+                |receiver| {
+                    Ok(Machine::start(
+                        &enrolled_firmware(&first.join("keys"), run),
+                        run,
+                        &machine::Machine {
+                            memory: machine::mebibytes(MEMORY),
+                            disks: vec![booted_from(disk)],
+                            cards: vec![
+                                card(
+                                    FILES_LAB_CARD.0,
+                                    Some(FILES_LAB_CARD.1),
+                                    end(wires, FILES, KEEPER),
+                                ),
+                                card(
+                                    FILES_ADMINISTERED_CARD.0,
+                                    Some(FILES_ADMINISTERED_CARD.1),
+                                    Network::User {
+                                        forwards: vec![
+                                            Forward {
+                                                host: ssh,
+                                                guest: 22,
+                                            },
+                                            Forward {
+                                                host: receiver,
+                                                guest: RECEIVE_PORT,
+                                            },
+                                        ],
+                                        address: None,
                                     },
-                                    Forward {
-                                        host: receiver,
-                                        guest: RECEIVE_PORT,
-                                    },
-                                ],
-                                address: None,
-                            },
-                        ),
-                    ],
-                    credentials: vec![credential("atomos.vault", own)],
-                    ports: vec![asked(run)],
-                    directory: enclosing(&[run, wires]),
-                    ..described(run)
+                                ),
+                            ],
+                            credentials: vec![credential("atomos.vault", own)],
+                            ports: vec![asked(run)],
+                            directory: enclosing(&[run, wires]),
+                            ..described(run)
+                        },
+                    ))
                 },
-            );
-            Ok((machine, receiver))
+                Machine::pid,
+            )
+            .map_err(|error| std::io::Error::other(atomos_error::said(&error)))
         },
         |(machine, _)| machine.pid(),
     )
