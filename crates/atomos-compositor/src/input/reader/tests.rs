@@ -663,6 +663,8 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
     // Its making held past the bound: the start fails, and the stop gives
     // the thread up after the bound.
     let (release, held) = mpsc::channel::<Result<(), Error>>();
+    let abandoned = Arc::new(Asked::default());
+    let theirs = Arc::clone(&abandoned);
     let started = Instant::now();
     let unstarted = Reader::new(Desk::default(), move |opening| {
         held.recv().expect("let go")?;
@@ -671,7 +673,7 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
             opening,
             paths: Vec::new(),
             opened: Vec::new(),
-            asked: Arc::new(Asked::default()),
+            asked: theirs,
             opens_as_it_stops: false,
             resume_held: None,
         })
@@ -681,5 +683,8 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
         "the thread that reads the input devices did not answer within 5 s"
     );
     assert!(started.elapsed() >= 2 * ANSWER_WAIT);
+    // Let go, the thread answers a loop that is gone, finds the stop it was
+    // asked, and drops its source last.
     release.send(Ok(())).expect("let go");
+    abandoned.wait_gone();
 }
