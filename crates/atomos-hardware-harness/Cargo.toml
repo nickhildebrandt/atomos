@@ -49,6 +49,9 @@ atomos-frametrace = { workspace = true }
 # package by the one reader of the hardware's throttling (roadmap M7.83),
 # for the `thermal` claim.
 atomos-hardware = { workspace = true }
+# The sort key systemd-boot ranks the running UKI by, read by the one
+# model of its order (roadmap M9.84): the rollback's trial ranks beside it.
+atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer; and the compositor's entry
