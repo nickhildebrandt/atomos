@@ -50,6 +50,7 @@ pub const BUS: Program = Program {
     needs: &[],
     carried: false,
     tested_on_machines: false,
+    plane: false,
     profile: "release",
 };
 
@@ -65,6 +66,7 @@ pub const BUS_LAUNCH: Program = Program {
     needs: &[&BUS],
     carried: false,
     tested_on_machines: false,
+    plane: false,
     profile: "release",
 };
 
@@ -256,6 +258,7 @@ pub const EXCHANGE_RATES: Program = Program {
     needs: &[],
     carried: false,
     tested_on_machines: false,
+    plane: false,
     profile: "release",
 };
 
@@ -639,6 +642,7 @@ pub const SEARCH: Program = Program {
     needs: &[&SEARCH_FEED],
     carried: true,
     tested_on_machines: false,
+    plane: false,
     profile: "release",
 };
 
