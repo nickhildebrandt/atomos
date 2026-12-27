@@ -768,33 +768,79 @@ fn pools_of(held: &BTreeMap<String, String>) -> Vec<&str> {
 /// declares a pool, and its room is claimed (atomos-config's expectations).
 const ROOM_CLAIM: &str = "storage:room/";
 
-/// The places the daemon said in `since` it filled, `filled: upper, pool
-/// data at /srv` -- or, where it could not fill one, or a pool's watch did
-/// not say it was full, why, after the place: each it could not says so
-/// after a tab. And each of `pools` among them: a pool the daemon said
-/// nothing of was never full.
+/// The steps the daemon says of each pool it fills, `TESTD full <step>
+/// <pool>`, in their order (docs/boot/testd.md, `full`; Q-296): its room
+/// watch failing with its warning while the pool is full, the pool emptied
+/// and settled, and the watch passing again.
+const STEPS: [&str; 3] = ["watched", EMPTIED, "again"];
+
+/// The step of a pool emptied and settled ([`STEPS`]): judged of every pool
+/// the daemon fills, as a pool that did not settle refuses its next write.
+const EMPTIED: &str = "emptied";
+
+/// A step the daemon said, `watched data` or `again data<TAB>why`, after
+/// `TESTD full `: its word ([`STEPS`]), the pool, and whether it held.
+fn step_of(after: &str) -> Option<(&str, &str, bool)> {
+    let (said, held) = after
+        .split_once('\t')
+        .map_or((after, true), |(said, _)| (said, false));
+    said.split_once(' ')
+        .filter(|(word, _)| STEPS.contains(word))
+        .map(|(word, pool)| (word, pool, held))
+}
+
+/// Nothing `said` that `is`, or `what` refused with each such line, its
+/// why after a colon.
+fn none_of(said: &[&str], is: impl Fn(&str) -> bool, what: &str) -> Result<(), Error> {
+    let found: Vec<&str> = said.iter().copied().filter(|after| is(after)).collect();
+    if found.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!("{what}: {}", found.join("; ").replace('\t', ": "))
+}
+
+/// The places the daemon said in `since` it filled, and the pools whose
+/// room it watched full and again once emptied, `filled: upper, pool data
+/// at /srv; room watch warned full and passed emptied: data` -- or, where
+/// it could not fill one, why after the place; and where a step of the
+/// watch of one of `pools` did not hold, why after the step: each that did
+/// not says so after a tab. And each of `pools` among them, filled and
+/// watched: a pool the daemon said nothing of was never full, and one
+/// without its steps never watched. `pools` are those whose room was
+/// claimed and held before: another pool's watch is not judged -- one
+/// already past nine tenths, whose watch cannot pass again once emptied --
+/// but whether it settled is, of every pool ([`EMPTIED`]).
 fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
     let said: Vec<&str> = since
         .lines()
-        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter_map(|line| {
+            line.split_once("TESTD full ")
+                .map(|(_, after)| after.trim_end())
+        })
         .filter(|after| *after != "done")
         .collect();
-    let unfilled: Vec<&str> = said
-        .iter()
-        .copied()
-        .filter(|after| after.contains('\t'))
-        .collect();
-    if !unfilled.is_empty() {
-        anyhow::bail!(
-            "a place it writes to was not filled, or not seen full: {}",
-            unfilled.join("; ").replace('\t', ": ")
-        );
-    }
+    none_of(
+        &said,
+        |after| step_of(after).is_none() && after.contains('\t'),
+        "a place it writes to was not filled, or not seen full",
+    )?;
+    none_of(
+        &said,
+        |after| step_of(after).is_some_and(|(word, _, held)| !held && word == EMPTIED),
+        "a pool it filled did not settle once it was emptied",
+    )?;
+    none_of(
+        &said,
+        |after| step_of(after).is_some_and(|(_, pool, held)| !held && pools.contains(&pool)),
+        "a pool's room watch did not do as it should while the pool was full or once it was \
+         emptied",
+    )?;
     // Each once, though the console may carry a line twice: as the daemon
     // said it, and as the journal gives it back.
     let mut places: Vec<&str> = Vec::new();
     for place in said
         .iter()
+        .filter(|after| step_of(after).is_none())
         .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
     {
         if !places.contains(&place) {
@@ -819,7 +865,31 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
             unsaid.join(", ")
         );
     }
-    Ok(format!("filled: {}", places.join(", ")))
+    let unwatched: Vec<&str> = pools
+        .iter()
+        .copied()
+        .filter(|pool| {
+            !STEPS.iter().all(|wanted| {
+                said.iter()
+                    .any(|after| step_of(after) == Some((*wanted, *pool, true)))
+            })
+        })
+        .collect();
+    if !unwatched.is_empty() {
+        anyhow::bail!(
+            "a pool's room watch was not run while it was full and again once it was emptied: {}",
+            unwatched.join(", ")
+        );
+    }
+    let filled = format!("filled: {}", places.join(", "));
+    Ok(if pools.is_empty() {
+        filled
+    } else {
+        format!(
+            "{filled}; room watch warned full and passed emptied: {}",
+            pools.join(", ")
+        )
+    })
 }
 
 /// The world's DHCP taken away by `prober` for longer than a lease, or its
@@ -1069,26 +1139,37 @@ mod tests {
     use super::super::impairment::Impairment;
     use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
 
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
         // Each line as the daemon said it, and once more as the journal
-        // gives it back to the console.
+        // gives it back to the console; a pool's steps before it.
         let filled = "TESTD full upper 1073741824\r\n\
                       [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+                      TESTD full watched data\nTESTD full emptied data\n\
+                      TESTD full again data\n\
                       TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
         assert_eq!(
             super::each_filled(filled, &["data"]).expect("each filled"),
-            "filled: upper, pool data at /srv/home"
+            "filled: upper, pool data at /srv/home; room watch warned full and passed emptied: \
+             data"
         );
         // A pool filled through the daemon's own dataset is a pool filled.
         assert_eq!(
             super::each_filled(
-                "TESTD full upper 1\nTESTD full pool tank through tank/atomos-full 2\n\
+                "TESTD full upper 1\nTESTD full watched tank\nTESTD full emptied tank\n\
+                 TESTD full again tank\nTESTD full pool tank through tank/atomos-full 2\n\
                  TESTD full done\n",
                 &["tank"]
             )
             .expect("each filled"),
-            "filled: upper, pool tank through tank/atomos-full"
+            "filled: upper, pool tank through tank/atomos-full; room watch warned full and \
+             passed emptied: tank"
+        );
+        // A machine without a pool: its writable layer alone.
+        assert_eq!(
+            super::each_filled("TESTD full upper 1\nTESTD full done\n", &[]).expect("filled"),
+            "filled: upper"
         );
         // The pools: those whose room claim held, and no other claim's.
         let held: BTreeMap<String, String> = [
@@ -1121,6 +1202,99 @@ mod tests {
             "a place it writes to was not filled, or not seen full: pool data at /srv/home: not \
              full after 300 s, 52428800 bytes in"
         );
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_pool_whose_room_was_claimed_is_judged_by_its_watch_s_three_steps() {
+        let filled = "TESTD full upper 1\nTESTD full watched data\nTESTD full emptied data\n\
+                      TESTD full again data\nTESTD full pool data at /srv/home 1\n\
+                      TESTD full done\n";
+        // Partitions of a pool's steps: each missing in turn -- the pool
+        // never watched full, never settled, never watched again -- and
+        // another pool's steps, not its own: refused, naming it.
+        let place = "TESTD full pool data at /srv/home 1\nTESTD full done\n";
+        for kept in [
+            ["emptied", "again"],
+            ["watched", "again"],
+            ["watched", "emptied"],
+        ] {
+            let steps: Vec<String> = kept
+                .iter()
+                .map(|step| format!("TESTD full {step} data"))
+                .collect();
+            let why = super::each_filled(&format!("{}\n{place}", steps.join("\n")), &["data"])
+                .expect_err("a step missing");
+            assert_eq!(
+                why.to_string(),
+                "a pool's room watch was not run while it was full and again once it was \
+                 emptied: data"
+            );
+        }
+        let why = super::each_filled(
+            &format!(
+                "TESTD full watched dat\nTESTD full emptied dat\nTESTD full again dat\n{place}"
+            ),
+            &["data"],
+        )
+        .expect_err("another pool's steps");
+        assert!(why.to_string().ends_with(": data"), "{why}");
+        // A step that did not hold: said with its why. Another pool's --
+        // one whose room claim did not hold before, past nine tenths
+        // already -- not judged.
+        let why = super::each_filled(
+            &format!(
+                "TESTD full watched data\tits room watch, atomos-pool-room-data.service, passed \
+                 on the full pool\nTESTD full emptied data\nTESTD full again data\n{place}"
+            ),
+            &["data"],
+        )
+        .expect_err("the watch passed while full");
+        assert_eq!(
+            why.to_string(),
+            "a pool's room watch did not do as it should while the pool was full or once it was \
+             emptied: watched data: its room watch, atomos-pool-room-data.service, passed on the \
+             full pool"
+        );
+        let other = "TESTD full watched more\nTESTD full emptied more\n\
+                     TESTD full again more\tits room watch, atomos-pool-room-more.service, still \
+                     failed once the pool was emptied and settled: \n\
+                     TESTD full pool more at /srv/more 1\n";
+        assert_eq!(
+            super::each_filled(&format!("{other}{filled}"), &["data"]).expect("judged alone"),
+            "filled: pool more at /srv/more, upper, pool data at /srv/home; room watch warned \
+             full and passed emptied: data"
+        );
+        // A line the console ends in a carriage return more: the same.
+        assert!(
+            super::each_filled(&filled.replace('\n', "\r\r\n"), &["data"]).is_ok(),
+            "{filled}"
+        );
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification
+    /// (docs/cli.md, `disk`: a pool that does not settle fails it).
+    #[test]
+    fn a_pool_that_does_not_settle_is_refused_whether_its_room_was_claimed_or_not() {
+        // Partitions: the pool whose room was claimed, and one whose was not
+        // -- its watch not judged, its settling judged all the same.
+        for (pool, pools) in [("data", &["data"][..]), ("more", &["data"][..])] {
+            let since = format!(
+                "TESTD full upper 1\nTESTD full watched {pool}\n\
+                 TESTD full emptied {pool}\temptied, and `zpool sync` of {pool} refused: \
+                 cannot sync: pool I/O is currently suspended\n\
+                 TESTD full pool {pool} at /srv/{pool} 1\nTESTD full done\n"
+            );
+            let why = super::each_filled(&since, pools).expect_err("a pool unsettled");
+            assert_eq!(
+                why.to_string(),
+                format!(
+                    "a pool it filled did not settle once it was emptied: emptied {pool}: \
+                     emptied, and `zpool sync` of {pool} refused: cannot sync: pool I/O is \
+                     currently suspended"
+                )
+            );
+        }
     }
 
     #[test]

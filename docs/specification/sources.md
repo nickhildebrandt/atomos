@@ -501,7 +501,7 @@ entered by the block that adds it.
 | Q-262 | - | in force | REQ-PERM-148; owed: CONTAINER, DATABASE |
 | Q-263 | - | in force | REQ-VAULT-149; owed: NET, CRYPTO |
 | Q-264 | amended 2026-12-16 | superseded by M5.29 | owed: DATABASE, IDENTITY, CRYPTO |
-| Q-265 | - | in force | owed: TEST, STORAGE |
+| Q-265 | - | in force | REQ-ZFS-19; owed: TEST, STORAGE |
 | Q-266 | amended 2026-12-20 | in force | REQ-TESTIMAGE-2; owed: TEST |
 | Q-267 | amended 2026-12-23 | in force | REQ-BOOT-37, REQ-BOOT-58; owed: SEC |
 | Q-268 | - | in force | owed: NET, CONFIG |
@@ -532,7 +532,7 @@ entered by the block that adds it.
 | Q-293 | - | in force | none: left to the builder, no requirement stated |
 | Q-294 | - | in force | owed: OBSERVE |
 | Q-295 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | owed: OBSERVE |
-| Q-296 | - | in force | REQ-ZFS-8, REQ-ZFS-11; owed: OBSERVE, STORAGE, SEC |
+| Q-296 | - | in force | REQ-ZFS-8, REQ-ZFS-11, REQ-ZFS-19; owed: OBSERVE, STORAGE, SEC |
 | Q-297 | - | in force | owed: BACKUP, CONFIG |
 | Q-298 | amended 2026-12-16 | in force | owed: BACKUP, SEC |
 | Q-299 | - | superseded by Q-360 | owed: BACKUP |

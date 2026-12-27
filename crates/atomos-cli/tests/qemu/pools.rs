@@ -206,6 +206,7 @@ fn a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_
     waits_for_its_pools_creation_when_it_is_stopped(&workspace());
 }
 
+/// Verifies: REQ-ZFS-11, REQ-ZFS-19. Technique: state-transition. Oracle: observation.
 #[test]
 fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // Roadmap M0.358 and Q-370: a start that creates the pool but cannot

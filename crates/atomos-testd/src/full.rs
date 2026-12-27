@@ -30,6 +30,19 @@
 //! `zfs_delete_blocks` blocks of its size; a larger one it frees after, in
 //! the background, past any sync, and a fill that wrote one is said as not
 //! emptied, never as done.
+//!
+//! And a pool held full is watched (Q-296, roadmap M19.61): its room watch,
+//! `atomos-pool-room-<pool>`, started once while nothing more can be
+//! written, has to fail by its act's own exit and say at the journal's
+//! warning level how full the pool is -- the one time the warning is not a
+//! promise but a fact. Once the pool is emptied and has settled, the watch
+//! is started once more and has to pass: what it watches came back, and the
+//! watch with it. Each step waits for an event -- the unit's own end, the
+//! journal written (`journalctl --sync`), the pool's transaction groups
+//! written -- and none is asked again: the settled pool holds every block
+//! the fill took free again, so a watch that still fails then is a failure,
+//! not a wait cut short. Each is said as it ends, `TESTD full <step>
+//! <pool>`, or after a tab why not: [`WATCHED`], [`EMPTIED`], [`AGAIN`].
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -39,6 +52,26 @@ use atomos_error::said;
 use atomos_mounts::Mount;
 
 use crate::answer::{PATIENCE, output_within};
+use crate::journal::{self, Line};
+
+/// The step of a pool's room watch run while the pool is full, failing with
+/// its warning ([`watched`]).
+const WATCHED: &str = "watched";
+
+/// The step of a pool emptied and settled, its transaction groups written
+/// and what a destroyed dataset left freed ([`settled`]).
+const EMPTIED: &str = "emptied";
+
+/// The step of a pool's room watch run again once the pool settled, and
+/// passing ([`passes_again`]).
+const AGAIN: &str = "again";
+
+/// How the room watch's run ends where its act failed: by its own exit
+/// (systemd's `Result=exit-code`), and `atomos-pools` exits 1 where the act
+/// failed (its crate's documentation), as systemd keeps it in the unit's
+/// `ExecMainStatus` -- never by systemd's ending it, its limit passed
+/// (`timeout`) or a signal (`signal`).
+const FAILED: (&str, &str) = ("exit-code", "1");
 
 /// What each place is filled with, a mebibyte at a time: drawn once from the
 /// policy's randomness, which no compression makes smaller -- lz4's in a
@@ -66,14 +99,16 @@ const MADE: &str = "atomos-full";
 /// Where a dataset the daemon makes is mounted, below the pool's name.
 const MADE_AT: &str = "/run/atomos-full";
 
-/// The programs the places are found, made and emptied by, and the ZFS
-/// module's parameter that bounds a file it frees at once: what a test
-/// stands in for.
+/// The programs the places are found, made, emptied and watched by, and
+/// the ZFS module's parameter that bounds a file it frees at once: what a
+/// test stands in for.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Programs<'a> {
     pub(crate) zpool: &'a str,
     pub(crate) zfs: &'a str,
     pub(crate) delete_blocks: &'a str,
+    pub(crate) systemctl: &'a str,
+    pub(crate) journalctl: &'a str,
 }
 
 /// The machine's own.
@@ -81,6 +116,8 @@ const MACHINE: Programs<'static> = Programs {
     zpool: "zpool",
     zfs: "zfs",
     delete_blocks: "/sys/module/zfs/parameters/zfs_delete_blocks",
+    systemctl: "systemctl",
+    journalctl: "journalctl",
 };
 
 /// A place that fills: what it is called, where it is mounted, the dataset
@@ -165,16 +202,14 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
 
 /// `fill` done at `place` -- where the daemon makes the dataset it is
 /// filled through, that dataset made, mounted at the place, and destroyed
-/// after, whether `fill` held or not -- and, where the place is a pool's,
-/// the pool [`settled`] after, whether it held or not: what `fill`
-/// answered, or why the dataset could not be made, or was not destroyed,
-/// or the pool did not settle.
+/// after, whether `fill` held or not: what `fill` answered, or why the
+/// dataset could not be made, or was not destroyed.
 fn through(
     programs: Programs<'_>,
     place: &Place,
     fill: impl FnOnce() -> Result<u64, String>,
 ) -> Result<u64, String> {
-    let filling = match place.made.as_deref() {
+    match place.made.as_deref() {
         None => fill(),
         Some(dataset) => {
             let mountpoint = format!("mountpoint={}", place.at.display());
@@ -198,14 +233,7 @@ fn through(
                 filling => filling,
             }
         }
-    };
-    let settled = place
-        .pool
-        .as_deref()
-        .map_or(Ok(()), |pool| settled(programs, pool));
-    let bytes = filling?;
-    settled?;
-    Ok(bytes)
+    }
 }
 
 /// `pool` settled once a place of it is emptied: the transaction group
@@ -265,20 +293,23 @@ fn freed_with_removal(
     Ok(())
 }
 
-/// `at` filled until a write is refused, held full, and emptied: how many
-/// bytes it took -- or why it was not filled, or, where it is a pool's
-/// with ZFS freeing at most `at_once` blocks at once, not freed with its
-/// removal ([`freed_with_removal`]).
-pub(crate) fn filled(at: &Path, at_once: Option<u64>) -> Result<u64, String> {
+/// `at` filled until a write is refused, `full` done once it is, held
+/// full, and emptied: how many bytes it took -- or why it was not filled,
+/// or, where it is a pool's with ZFS freeing at most `at_once` blocks at
+/// once, not freed with its removal ([`freed_with_removal`]).
+pub(crate) fn filled(
+    at: &Path,
+    at_once: Option<u64>,
+    full: &mut dyn FnMut(),
+) -> Result<u64, String> {
     let file = at.join(FILE);
     let mut opened = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&file)
         .map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
-    let met = until_full(&mut opened, FILLING).inspect(|_| {
-        let _ = opened.sync_all();
-    });
+    let met = until_full(&mut opened, FILLING);
+    met_full(&opened, &met, full);
     #[expect(
         clippy::disallowed_methods,
         reason = "the place held full for HELD, the time what runs is given to meet a full \
@@ -286,6 +317,15 @@ pub(crate) fn filled(at: &Path, at_once: Option<u64>) -> Result<u64, String> {
     )]
     std::thread::sleep(HELD);
     emptied(opened, &file, met, at_once)
+}
+
+/// Where `opened` was filled as `met` says and is full: what it took
+/// written down, and `full` done while it is.
+fn met_full(opened: &std::fs::File, met: &Result<u64, String>, full: &mut dyn FnMut()) {
+    if met.is_ok() {
+        let _ = opened.sync_all();
+        full();
+    }
 }
 
 /// `file`, `opened` and filled as `met` says, closed and removed: the bytes
@@ -338,8 +378,142 @@ fn until_full(out: &mut impl std::io::Write, limit: Duration) -> Result<u64, Str
     }
 }
 
+/// The room watch of `pool`, as its unit is called.
+fn room_unit(pool: &str) -> String {
+    format!("atomos-pool-room-{pool}.service")
+}
+
+/// How the last run of `unit` ended, as systemd keeps it, asked within
+/// `patience`: its result (`Result`), its main process's exit status
+/// (`ExecMainStatus`) and the run (`InvocationID`), each empty where systemd
+/// names none -- or why it was not read.
+fn ended(programs: Programs<'_>, unit: &str, patience: Duration) -> Result<[String; 3], String> {
+    let properties = output_within(
+        &[
+            programs.systemctl,
+            "show",
+            "--property=Result,ExecMainStatus,InvocationID",
+            unit,
+        ],
+        patience,
+    )?;
+    if !properties.worked {
+        return Err(format!(
+            "how {unit} ended was not read: {}",
+            crate::answer::shorten(properties.said.trim())
+        ));
+    }
+    Ok(["Result", "ExecMainStatus", "InvocationID"].map(|name| {
+        properties
+            .printed
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    }))
+}
+
+/// The room watch of `pool` started once while the pool is full (Q-296),
+/// each program it asks given `patience`: its unit failed, by its act's own
+/// exit ([`FAILED`]), and a line of that run's -- its invocation's, as
+/// systemd names the run that ended (`InvocationID`) -- says at the
+/// journal's warning level how full the pool is. The line is read once,
+/// after `journalctl --sync`, which returns once every line written before
+/// it was asked is in the journal (systemd 257's journalctl(1)): the run's
+/// process wrote its lines before it ended. Or why that is not so.
+fn watched(programs: Programs<'_>, pool: &str, patience: Duration) -> Result<(), String> {
+    let unit = room_unit(pool);
+    let ran = output_within(&[programs.systemctl, "start", &unit], patience)?;
+    if ran.worked {
+        return Err(format!("its room watch, {unit}, passed on the full pool"));
+    }
+    let [result, status, run] = ended(programs, &unit, patience)
+        .map_err(|why| format!("its room watch, {unit}, failed, and {why}"))?;
+    if (result.as_str(), status.as_str()) != FAILED || run.is_empty() {
+        return Err(format!(
+            "its room watch, {unit}, failed as {result:?} with exit status {status:?} of its \
+             run {run:?}, not by its act's exit {}: {}",
+            FAILED.1,
+            crate::answer::shorten(ran.said.trim())
+        ));
+    }
+    let synced = output_within(&[programs.journalctl, "--sync"], patience)?;
+    if !synced.worked {
+        return Err(format!(
+            "its room watch, {unit}, failed, and the journal was not written to read its \
+             warning: {}",
+            crate::answer::shorten(synced.said.trim())
+        ));
+    }
+    let only = format!("_SYSTEMD_INVOCATION_ID={run}");
+    journal::says(
+        programs.journalctl,
+        &[
+            "--quiet",
+            "--output=cat",
+            "--priority=warning..warning",
+            &only,
+        ],
+        &Line::Holding(vec![format!("the pool {pool} is "), "% full".to_owned()]),
+        Duration::ZERO,
+        patience,
+    )
+    .map_err(|why| format!("its room watch, {unit}, failed without its warning: {why}"))
+}
+
+/// The room watch of `pool` started once more once the pool settled
+/// ([`settled`]), within `patience`: it passes, as the room the fill took
+/// is free again -- or why not, with how systemd says its run ended
+/// ([`ended`]): a second failure is a failure, as the settled pool has
+/// every block the fill took free, never a wait cut short. A start that
+/// failed without a run of its own -- a unit it needs failed -- is said as
+/// that, never as the last run's end, which systemd still shows.
+fn passes_again(programs: Programs<'_>, pool: &str, patience: Duration) -> Result<(), String> {
+    let unit = room_unit(pool);
+    let [_, _, before] = ended(programs, &unit, patience)
+        .map_err(|why| format!("its room watch, {unit}, was not started again, as {why}"))?;
+    let ran = output_within(&[programs.systemctl, "start", &unit], patience)?;
+    if ran.worked {
+        return Ok(());
+    }
+    let said = crate::answer::shorten(ran.said.trim());
+    let [result, status, run] = ended(programs, &unit, patience).map_err(|why| {
+        format!(
+            "its room watch, {unit}, still failed once the pool was emptied and settled, and \
+             {why}"
+        )
+    })?;
+    if run == before {
+        return Err(format!(
+            "its room watch, {unit}, did not run again once the pool was emptied and settled: \
+             {said}"
+        ));
+    }
+    Err(format!(
+        "its room watch, {unit}, still failed once the pool was emptied and settled, as \
+         {result:?} with exit status {status:?}: {said}"
+    ))
+}
+
+/// `step` of the pool `pool` said to `out` as it `ended`: `TESTD full
+/// <step> <pool>`, or after a tab why not. Whether it held.
+fn stepped(
+    out: &mut dyn std::io::Write,
+    step: &str,
+    pool: &str,
+    ended: &Result<(), String>,
+) -> bool {
+    let _ = match ended {
+        Ok(()) => writeln!(out, "TESTD full {step} {pool}"),
+        Err(why) => writeln!(out, "TESTD full {step} {pool}\t{why}"),
+    };
+    ended.is_ok()
+}
+
 /// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
-/// why after a tab, and `TESTD full done` after the last.
+/// why after a tab -- a pool's steps before it, each as it ends -- and
+/// `TESTD full done` after the last.
 #[expect(
     clippy::disallowed_methods,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -352,7 +526,7 @@ pub(crate) fn fill_each() {
 /// [`fill_each`], of `places`, by `programs`, said to `out`.
 fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io::Write) {
     for place in places {
-        let _ = match one_filled(programs, place) {
+        let _ = match one_filled(programs, place, out) {
             Ok(bytes) => writeln!(out, "TESTD full {} {bytes}", place.name),
             Err(why) => writeln!(out, "TESTD full {}\t{why}", place.name),
         };
@@ -361,15 +535,48 @@ fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io:
     let _ = out.flush();
 }
 
-/// `place` filled through a dataset of the daemon's where it makes one:
-/// the bytes it took, or why not -- a pool's never where what ZFS frees at
-/// once is not known.
-fn one_filled(programs: Programs<'_>, place: &Place) -> Result<u64, String> {
-    let at_once = match place.pool {
-        Some(_) => Some(freed_at_once(programs.delete_blocks)?),
-        None => None,
+/// `place` filled through a dataset of the daemon's where it makes one --
+/// a pool's watched while it is full, and again once it settled
+/// ([`watched_through`]), each step said to `out`: the bytes it took, or
+/// why not -- a pool's never where what ZFS frees at once is not known.
+fn one_filled(
+    programs: Programs<'_>,
+    place: &Place,
+    out: &mut dyn std::io::Write,
+) -> Result<u64, String> {
+    let Some(pool) = place.pool.as_deref() else {
+        return through(programs, place, || filled(&place.at, None, &mut || {}));
     };
-    through(programs, place, || filled(&place.at, at_once))
+    let at_once = freed_at_once(programs.delete_blocks)?;
+    watched_through(programs, (place, pool), out, |full| {
+        filled(&place.at, Some(at_once), full)
+    })
+}
+
+/// `fill` done at `place`, a place of the pool `pool` ([`through`]), and
+/// the pool's steps, each said to `out` as it ends ([`stepped`]): its room
+/// watch started once `fill` found it full ([`WATCHED`]); the pool settled
+/// once `fill` emptied it, whether it was full or not ([`EMPTIED`]); and the
+/// watch started again once it settled, where it was watched full
+/// ([`AGAIN`]). What `fill` answered, or why the place was not filled.
+fn watched_through(
+    programs: Programs<'_>,
+    (place, pool): (&Place, &str),
+    out: &mut dyn std::io::Write,
+    fill: impl FnOnce(&mut dyn FnMut()) -> Result<u64, String>,
+) -> Result<u64, String> {
+    let (mut tried, mut asked_full) = (false, false);
+    let filling = through(programs, place, || {
+        tried = true;
+        fill(&mut || {
+            asked_full = true;
+            stepped(out, WATCHED, pool, &watched(programs, pool, PATIENCE));
+        })
+    });
+    if tried && stepped(out, EMPTIED, pool, &settled(programs, pool)) && asked_full {
+        stepped(out, AGAIN, pool, &passes_again(programs, pool, PATIENCE));
+    }
+    filling
 }
 
 #[cfg(test)]
@@ -378,8 +585,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Place, Programs, each_filled, filled, freed_at_once, freed_with_removal, one_filled,
-        places, places_in, pools, through,
+        Place, Programs, each_filled, filled, freed_at_once, freed_with_removal, met_full,
+        one_filled, passes_again, places, places_in, pools, through, watched, watched_through,
     };
     use crate::journal::tests::counting;
 
@@ -432,14 +639,530 @@ mod tests {
         assert_eq!(places_in(&mounts, &[]), [place("upper", "/", None)]);
     }
 
-    /// The programs of the machine, but `zpool` and `zfs` stood in for by
-    /// `zpool` and `zfs`, and the ZFS module's parameter by a path no
-    /// machine has.
+    /// `zpool` and `zfs` stood in for by `zpool` and `zfs`, and the ZFS
+    /// module's parameter, `systemctl` and `journalctl` by paths no machine
+    /// has: a test never reaches the host's own services.
     fn with_zfs<'a>(zpool: &'a str, zfs: &'a str) -> Programs<'a> {
         Programs {
             zpool,
             zfs,
             delete_blocks: "/nonexistent/zfs_delete_blocks",
+            systemctl: "/nonexistent/systemctl",
+            journalctl: "/nonexistent/journalctl",
+        }
+    }
+
+    /// The pool the steps' tests watch, and its room watch's unit.
+    const POOL: &str = "data";
+    const UNIT: &str = "atomos-pool-room-data.service";
+
+    /// What systemctl 257 says where a unit it started failed.
+    const FAILED_JOB: &str = "Job for atomos-pool-room-data.service failed because the control \
+                              process exited with error code.";
+
+    /// What `atomos-pools room` says at the warning level of a pool at or
+    /// past nine tenths (Q-296), as `journalctl --output=cat` prints it.
+    const WARNED: &str = "atomos-pools: the pool data is 100 % full";
+
+    /// Stand-ins for the programs a pool's steps ask, in a directory of
+    /// their own, each writing `<program> <arguments>` as a line of one log
+    /// before it does what its script says.
+    struct Standing {
+        directory: tempfile::TempDir,
+        zpool: String,
+        systemctl: String,
+        journalctl: String,
+    }
+
+    impl Standing {
+        /// `zpool` ending its `sync` with `synced` and its `wait` with
+        /// `waited`; `systemctl` doing `systemctl`; and `journalctl` ending
+        /// `--sync` with `journal_synced`, and printing `warned` as the
+        /// run's lines at the warning level.
+        fn new(
+            (synced, waited): (u8, u8),
+            systemctl: &str,
+            (journal_synced, warned): (u8, &str),
+        ) -> Self {
+            let directory = tempfile::tempdir().expect("a directory");
+            let log = directory.path().join("asked").display().to_string();
+            let program = |name: &str, script: &str| -> String {
+                let path = directory.path().join(name);
+                atomos_testkit::executable::write(
+                    &path,
+                    format!(
+                        "#!/bin/sh\nrun=\"${{0%/*}}/{name}.runs\"\n\
+                         n=$(($(cat \"$run\" 2>/dev/null || echo 0) + 1))\necho $n > \"$run\"\n\
+                         echo \"{name} $*\" >> '{log}'\n{script}\n"
+                    ),
+                    0o755,
+                );
+                path.display().to_string()
+            };
+            let zpool = program(
+                "zpool",
+                &format!(
+                    "case \"$1\" in sync) echo stuck >&2; exit {synced} ;; \
+                     wait) echo suspended >&2; exit {waited} ;; esac"
+                ),
+            );
+            let systemctl = program("systemctl", systemctl);
+            let journalctl = program(
+                "journalctl",
+                &format!(
+                    "case \"$*\" in --sync) echo 'not written' >&2; exit {journal_synced} ;; \
+                     *) printf '%s\\n' '{warned}' ;; esac"
+                ),
+            );
+            Self {
+                directory,
+                zpool,
+                systemctl,
+                journalctl,
+            }
+        }
+
+        /// The programs of the machine, these stood in for.
+        fn programs(&self) -> Programs<'_> {
+            Programs {
+                systemctl: &self.systemctl,
+                journalctl: &self.journalctl,
+                ..with_zfs(&self.zpool, "zfs")
+            }
+        }
+
+        /// Each program asked, a line each, in order.
+        fn asked(&self) -> String {
+            std::fs::read_to_string(self.directory.path().join("asked")).unwrap_or_default()
+        }
+    }
+
+    /// The run of the room watch's unit `systemctl show` names, as
+    /// systemd 257 prints its `InvocationID`.
+    const RUN: &str = "0d6ad1c4b3b14f1b9a2e5c8d7f6e5a41";
+
+    /// `systemctl show`'s answer of a run that ended as `result` with
+    /// `status`: `RUN`, followed by the count of the starts [`starting`]
+    /// counted, a run of its own for each.
+    fn show_answer(result: &str, status: &str) -> String {
+        format!(
+            "show) printf 'Result={result}\\nExecMainStatus={status}\\nInvocationID={RUN}%s\\n' \
+             \"$(cat \"${{0%/*}}/starts\" 2>/dev/null)\" ;;"
+        )
+    }
+
+    /// A `systemctl start` that counts its starts apart from its other
+    /// verbs, each a run of its own ([`show_answer`]), then does `then`.
+    fn starting(then: &str) -> String {
+        format!(
+            "start) s=$(($(cat \"${{0%/*}}/starts\" 2>/dev/null || echo 0) + 1)); \
+             echo $s > \"${{0%/*}}/starts\"; {then} ;;"
+        )
+    }
+
+    /// A `systemctl` whose `start` of the room watch fails with the act's
+    /// exit on its first `failing` starts, counted apart from its other
+    /// verbs, and passes after: as a full pool's room watch does once the
+    /// pool is emptied.
+    fn failing_first(failing: u8) -> String {
+        format!(
+            "case \"$1\" in {} {} esac",
+            starting(&format!(
+                "[ \"$s\" -le {failing} ] || exit 0; echo '{FAILED_JOB}' >&2; exit 1"
+            )),
+            show_answer("exit-code", "1")
+        )
+    }
+
+    /// The place of `pool` the configuration declares, at `at`.
+    fn declared(at: &str) -> Place {
+        Place {
+            name: format!("pool {POOL} at {at}"),
+            at: PathBuf::from(at),
+            made: None,
+            pool: Some(POOL.to_owned()),
+        }
+    }
+
+    /// [`watched_through`] at `place` by `standing`'s programs, the fill
+    /// finding the place full where `full` says and answering `answered`:
+    /// what it answered, and the lines it said.
+    fn stepped_through(
+        standing: &Standing,
+        place: &Place,
+        (full, answered): (bool, Result<u64, String>),
+    ) -> (Result<u64, String>, Vec<String>) {
+        let mut out = Vec::new();
+        let filling = watched_through(standing.programs(), (place, POOL), &mut out, |found| {
+            if full {
+                found();
+            }
+            answered
+        });
+        let said = String::from_utf8(out).expect("UTF-8");
+        (filling, said.lines().map(str::to_owned).collect())
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_full_pool_s_watch_fails_with_its_warning_and_passes_once_the_pool_is_emptied() {
+        // State transitions of the pool: full, the watch failing with the
+        // act's exit, 1, and saying at the warning level how full it is
+        // (Q-296's nine tenths reached); emptied and settled; the watch
+        // passing again. Each said as it ends, in that order.
+        let standing = Standing::new((0, 0), &failing_first(1), (0, WARNED));
+        let (filling, said) = stepped_through(&standing, &declared("/srv/home"), (true, Ok(5)));
+        assert_eq!(filling, Ok(5));
+        assert_eq!(
+            said,
+            [
+                "TESTD full watched data",
+                "TESTD full emptied data",
+                "TESTD full again data"
+            ]
+        );
+        // The watch started while full; its run and how it ended asked;
+        // its warning read after journald wrote its lines, only that run's
+        // and only at the warning level; the pool synced and its frees
+        // waited for before the watch is started again.
+        assert_eq!(
+            standing.asked(),
+            format!(
+                "systemctl start {UNIT}\n\
+                 systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
+                 journalctl --sync\n\
+                 journalctl --quiet --output=cat --priority=warning..warning \
+                 _SYSTEMD_INVOCATION_ID={RUN}1\n\
+                 zpool sync data\n\
+                 zpool wait -t free data\n\
+                 systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
+                 systemctl start {UNIT}\n"
+            )
+        );
+    }
+
+    /// [`watched`] of `data` by stand-ins whose `systemctl start` ends with
+    /// `started`, whose `systemctl show` answers `show`, whose
+    /// `journalctl --sync` ends with `synced`, and whose journal says
+    /// `warned` at the warning level.
+    fn a_watch(started: u8, show: &str, synced: u8, warned: &str) -> Result<(), String> {
+        let standing = Standing::new(
+            (0, 0),
+            &format!(
+                "case \"$1\" in start) echo '{FAILED_JOB}' >&2; exit {started} ;; {show} esac"
+            ),
+            (synced, warned),
+        );
+        watched(
+            standing.programs(),
+            POOL,
+            atomos_testkit::timeout::Timeout::Start.duration(),
+        )
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_full_pool_s_watch_that_passes_fails_otherwise_or_does_not_warn_is_said_as_a_failure() {
+        // What systemctl said, as a failure says it: cut short.
+        let said = crate::answer::shorten(FAILED_JOB);
+        assert_eq!(
+            a_watch(1, &show_answer("exit-code", "1"), 0, WARNED),
+            Ok(())
+        );
+        // State partitions of the watch on a full pool: passing; failing
+        // by another exit than its act's -- a crash, or systemd's own
+        // refusal to run it --, ended by systemd -- its limit passed, a
+        // signal -- or with no run systemd names; failing where how it
+        // ended cannot be read; failing with its act's exit and saying
+        // nothing of the pool's room at the warning level; failing where the
+        // journal cannot be written to read it.
+        let why =
+            a_watch(0, &show_answer("success", "0"), 0, WARNED).expect_err("passed while full");
+        assert_eq!(
+            why,
+            format!("its room watch, {UNIT}, passed on the full pool")
+        );
+        for (result, status) in [
+            ("exit-code", "101"),
+            ("exit-code", "203"),
+            ("timeout", "15"),
+            ("signal", "1"),
+            ("", ""),
+        ] {
+            let why = a_watch(1, &show_answer(result, status), 0, WARNED)
+                .expect_err("not the act's exit");
+            assert_eq!(
+                why,
+                format!(
+                    "its room watch, {UNIT}, failed as {result:?} with exit status {status:?} of \
+                     its run {RUN:?}, not by its act's exit 1: {said}"
+                )
+            );
+        }
+        let why = a_watch(
+            1,
+            "show) printf 'Result=exit-code\\nExecMainStatus=1\\n' ;;",
+            0,
+            WARNED,
+        )
+        .expect_err("no run");
+        assert_eq!(
+            why,
+            format!(
+                "its room watch, {UNIT}, failed as \"exit-code\" with exit status \"1\" of its \
+                 run \"\", not by its act's exit 1: {said}"
+            )
+        );
+        let why = a_watch(
+            1,
+            "show) echo 'Failed to connect to bus' >&2; exit 1 ;;",
+            0,
+            WARNED,
+        )
+        .expect_err("its end not read");
+        assert_eq!(
+            why,
+            format!(
+                "its room watch, {UNIT}, failed, and how {UNIT} ended was not read: Failed to \
+                 connect to bus"
+            )
+        );
+        let why = a_watch(1, &show_answer("exit-code", "1"), 0, "").expect_err("no warning");
+        assert!(
+            why.starts_with(&format!(
+                "its room watch, {UNIT}, failed without its warning: "
+            )),
+            "{why}"
+        );
+        assert!(
+            why.contains(&format!("_SYSTEMD_INVOCATION_ID={RUN}")),
+            "{why}"
+        );
+        let why = a_watch(1, &show_answer("exit-code", "1"), 1, WARNED).expect_err("not written");
+        assert_eq!(
+            why,
+            format!(
+                "its room watch, {UNIT}, failed, and the journal was not written to read its \
+                 warning: not written"
+            )
+        );
+        // Said on its line as it ends, and the pool emptied, settled and
+        // watched again all the same.
+        let standing = Standing::new((0, 0), &failing_first(0), (0, WARNED));
+        let (filling, said) = stepped_through(&standing, &declared("/srv/home"), (true, Ok(5)));
+        assert_eq!(filling, Ok(5));
+        assert_eq!(
+            said,
+            [
+                format!("TESTD full watched data\tits room watch, {UNIT}, passed on the full pool"),
+                "TESTD full emptied data".to_owned(),
+                "TESTD full again data".to_owned()
+            ]
+        );
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_watch_that_does_not_pass_again_is_said_within_its_bound() {
+        // What systemctl said, as a failure says it: cut short.
+        let said = crate::answer::shorten(FAILED_JOB);
+        // Partitions of the watch on the settled pool: still failing by its
+        // act's exit, said with how systemd says its run ended and what
+        // systemctl said; never ending, ended and said at its bound.
+        let standing = Standing::new((0, 0), &failing_first(u8::MAX), (0, WARNED));
+        let again = format!(
+            "its room watch, {UNIT}, still failed once the pool was emptied and settled, as \
+             \"exit-code\" with exit status \"1\": {said}"
+        );
+        assert_eq!(
+            passes_again(
+                standing.programs(),
+                POOL,
+                atomos_testkit::timeout::Timeout::Start.duration()
+            ),
+            Err(again.clone())
+        );
+        let (filling, lines) = stepped_through(&standing, &declared("/srv/home"), (true, Ok(5)));
+        assert_eq!(filling, Ok(5));
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(format!("TESTD full again data\t{again}").as_str())
+        );
+        let hanging = Standing::new(
+            (0, 0),
+            &format!(
+                "case \"$1\" in start) exec sleep 600 ;; {} esac",
+                show_answer("exit-code", "1")
+            ),
+            (0, WARNED),
+        );
+        let why = passes_again(hanging.programs(), POOL, Duration::from_millis(100))
+            .expect_err("never ends");
+        assert!(
+            why.ends_with(&format!("start {UNIT} did not answer within 0 seconds")),
+            "{why}"
+        );
+        // A watch that hangs is ended by its unit's own limit first
+        // (atomos-modules' `LOOK_LIMIT`, within the daemon's patience), and
+        // said as systemd ended it, `timeout` -- where systemctl's own words
+        // of it are cut before they say so.
+        let limited = Standing::new(
+            (0, 0),
+            &format!(
+                "case \"$1\" in {} {} esac",
+                starting(&format!(
+                    "echo 'Job for {UNIT} failed because a timeout was exceeded.' >&2; exit 1"
+                )),
+                show_answer("timeout", "15")
+            ),
+            (0, WARNED),
+        );
+        let why = passes_again(limited.programs(), POOL, crate::answer::PATIENCE)
+            .expect_err("ended by its limit");
+        assert!(
+            why.contains("emptied and settled, as \"timeout\" with exit status \"15\": "),
+            "{why}"
+        );
+        // A start that failed without a run of its own -- a unit it needs
+        // failed -- said as that, not as the run before, which systemd
+        // still shows as failed by the act.
+        let dependency = format!("A dependency job for {UNIT} failed. See 'journalctl -xe'.");
+        let unrun = Standing::new(
+            (0, 0),
+            &format!(
+                "case \"$1\" in start) echo \"{dependency}\" >&2; exit 1 ;; {} esac",
+                show_answer("exit-code", "1")
+            ),
+            (0, WARNED),
+        );
+        assert_eq!(
+            passes_again(unrun.programs(), POOL, crate::answer::PATIENCE),
+            Err(format!(
+                "its room watch, {UNIT}, did not run again once the pool was emptied and \
+                 settled: {}",
+                crate::answer::shorten(&dependency)
+            ))
+        );
+        // And where systemctl cannot say how it ended: before the start, and
+        // after it.
+        let unasked = Standing::new(
+            (0, 0),
+            "case \"$1\" in start) exit 1 ;; show) echo 'Failed to connect to bus' >&2; exit 1 ;; \
+             esac",
+            (0, WARNED),
+        );
+        assert_eq!(
+            passes_again(unasked.programs(), POOL, crate::answer::PATIENCE),
+            Err(format!(
+                "its room watch, {UNIT}, was not started again, as how {UNIT} ended was not \
+                 read: Failed to connect to bus"
+            ))
+        );
+        let unasked_after = Standing::new(
+            (0, 0),
+            &format!(
+                "case \"$1\" in {} show) [ ! -f \"${{0%/*}}/starts\" ] || {{ echo 'Failed to \
+                 connect to bus' >&2; exit 1; }}; echo InvocationID={RUN} ;; esac",
+                starting("exit 1")
+            ),
+            (0, WARNED),
+        );
+        assert_eq!(
+            passes_again(unasked_after.programs(), POOL, crate::answer::PATIENCE),
+            Err(format!(
+                "its room watch, {UNIT}, still failed once the pool was emptied and settled, and \
+                 how {UNIT} ended was not read: Failed to connect to bus"
+            ))
+        );
+    }
+
+    /// `Stopped::WithinSeconds`' bound, as the looks' units say it
+    /// (`TimeoutStopSec=5s`, atomos-modules' tests of the storage module).
+    const STOPPED_WITHIN: u64 = 5;
+
+    /// The room watch's own limit, and systemd's stop past it -- `SIGTERM`,
+    /// `SIGKILL` once the stop's bound passed, and as long again before it
+    /// gives up -- end it before the daemon stops waiting for it, so that a
+    /// watch that hangs is said by systemd's end of it.
+    const _: () = assert!(
+        atomos_modules::storage::LOOK_LIMIT.as_secs() + 2 * STOPPED_WITHIN
+            < crate::answer::PATIENCE.as_secs()
+    );
+
+    /// Verifies: REQ-ZFS-19. Technique: state-transition, partition. Oracle: specification.
+    #[test]
+    fn a_pool_settles_once_it_was_filled_and_is_watched_again_only_full_and_settled() {
+        let place = declared("/srv/home");
+        // Not full: not watched, the pool settled, and nothing watched again.
+        let standing = Standing::new((0, 0), &failing_first(1), (0, WARNED));
+        let (filling, said) = stepped_through(
+            &standing,
+            &place,
+            (false, Err("not full after 300 s, 5 bytes in".to_owned())),
+        );
+        assert_eq!(filling, Err("not full after 300 s, 5 bytes in".to_owned()));
+        assert_eq!(said, ["TESTD full emptied data"]);
+        assert_eq!(
+            standing.asked(),
+            "zpool sync data\nzpool wait -t free data\n"
+        );
+        // The pool not synced: said, not waited for, and the watch not
+        // started again; not done freeing: said, and not started again.
+        for (settling, why, asked) in [
+            (
+                (1, 0),
+                "emptied, and `zpool sync` of data refused: stuck",
+                "zpool sync data\n",
+            ),
+            (
+                (0, 1),
+                "emptied, and `zpool wait` of data refused: suspended",
+                "zpool sync data\nzpool wait -t free data\n",
+            ),
+        ] {
+            let standing = Standing::new(settling, &failing_first(1), (0, WARNED));
+            let (filling, said) = stepped_through(&standing, &place, (true, Ok(5)));
+            assert_eq!(filling, Ok(5));
+            assert_eq!(
+                said,
+                [
+                    "TESTD full watched data".to_owned(),
+                    format!("TESTD full emptied data\t{why}")
+                ]
+            );
+            assert!(
+                standing
+                    .asked()
+                    .ends_with(&format!("_SYSTEMD_INVOCATION_ID={RUN}1\n{asked}"))
+            );
+        }
+        // A dataset of the daemon's not made: nothing filled, so nothing
+        // settled or said.
+        let (_refusing, zfs) = counting("zfs", "echo refused >&2; exit 1");
+        let standing = Standing::new((0, 0), &failing_first(1), (0, WARNED));
+        let made = Place {
+            made: Some("data/atomos-full".to_owned()),
+            ..place
+        };
+        let mut out = Vec::new();
+        let programs = Programs {
+            zfs: &zfs,
+            ..standing.programs()
+        };
+        let filling = watched_through(programs, (&made, POOL), &mut out, |_| Ok(5));
+        assert!(filling.is_err());
+        assert_eq!(out, Vec::<u8>::new());
+        assert_eq!(standing.asked(), "");
+    }
+
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_place_found_full_is_written_down_and_its_watch_asked_and_one_not_full_is_not() {
+        let temporary = tempfile::tempfile().expect("a file");
+        for (met, asked) in [(Ok(5), true), (Err("not full".to_owned()), false)] {
+            let mut done = false;
+            met_full(&temporary, &met, &mut || done = true);
+            assert_eq!(done, asked, "{met:?}");
         }
     }
 
@@ -460,39 +1183,27 @@ mod tests {
 
     /// [`through`] at the place `place`, its `zfs` stood in for by one
     /// that ends its `create` with `created` and its `destroy` with
-    /// `destroyed`, its `zpool` by one that ends its `sync` with `synced`
-    /// and its `wait` with `waited`, and the fill answering `fill`: what it
-    /// answered, whether the fill was done, and each program asked, a line
-    /// each.
+    /// `destroyed`, and the fill answering `fill`: what it answered,
+    /// whether the fill was done, and each `zfs` asked, a line each.
     fn made_through(
         place: &Place,
-        (created, destroyed, synced, waited): (u8, u8, u8, u8),
+        (created, destroyed): (u8, u8),
         fill: Result<u64, String>,
     ) -> (Result<u64, String>, bool, String) {
         let (asked, zfs) = counting(
             "zfs",
             &format!(
-                "echo \"zfs $*\" >> \"${{0%/*}}/asked\"\n\
+                "echo \"$*\" >> \"${{0%/*}}/asked\"\n\
                  case \"$1\" in create) echo refused >&2; exit {created} ;; \
                  destroy) echo busy >&2; exit {destroyed} ;; esac"
             ),
         );
-        let log = asked.path().join("asked");
-        let (_settling, zpool) = counting(
-            "zpool",
-            &format!(
-                "echo \"zpool $*\" >> '{}'\n\
-                 case \"$1\" in sync) echo stuck >&2; exit {synced} ;; \
-                 wait) echo suspended >&2; exit {waited} ;; esac",
-                log.display()
-            ),
-        );
         let mut done = false;
-        let answered = through(with_zfs(&zpool, &zfs), place, || {
+        let answered = through(with_zfs("zpool", &zfs), place, || {
             done = true;
             fill
         });
-        let said = std::fs::read_to_string(log).unwrap_or_default();
+        let said = std::fs::read_to_string(asked.path().join("asked")).unwrap_or_default();
         (answered, done, said)
     }
 
@@ -509,13 +1220,18 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
     #[test]
     fn each_place_is_said_filled_or_with_why_and_the_last_line_says_done() {
-        // Two places that cannot be filled: one whose dataset the daemon
-        // cannot make, one not there at all. Each said with why, in order,
-        // and nothing filled.
+        // Three places that cannot be filled: one whose dataset the daemon
+        // cannot make, a pool's and the writable layer not there at all.
+        // Each said with why, in order, and nothing filled -- the pool
+        // whose fill was tried settled, and said so before it, and nothing
+        // watched.
         let (_refusing, zfs) = counting("zfs", "echo 'permission denied' >&2; exit 1");
+        let standing = Standing::new((0, 0), &failing_first(1), (0, WARNED));
         let gone = tempfile::tempdir().expect("a directory");
+        let at = |name: &str| gone.path().join(name).display().to_string();
         let places = [
             Place {
                 name: "pool tank through tank/atomos-full".to_owned(),
@@ -523,6 +1239,7 @@ mod tests {
                 made: Some("tank/atomos-full".to_owned()),
                 pool: Some("tank".to_owned()),
             },
+            declared(&at("data")),
             Place {
                 name: "upper".to_owned(),
                 at: gone.path().join("upper"),
@@ -536,20 +1253,31 @@ mod tests {
         let mut out = Vec::new();
         let programs = Programs {
             delete_blocks: &parameter,
-            ..with_zfs("zpool", &zfs)
+            zfs: &zfs,
+            ..standing.programs()
         };
         each_filled(programs, &places, &mut out);
         let said = String::from_utf8(out).expect("UTF-8");
         let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines.len(), 3, "{said}");
+        assert_eq!(lines.len(), 5, "{said}");
         assert_eq!(
             lines[0],
             "TESTD full pool tank through tank/atomos-full\ttank/atomos-full could not be made \
              to fill the pool through: permission denied"
         );
-        assert!(lines[1].starts_with("TESTD full upper\t"), "{said}");
-        assert!(lines[1].contains(".atomos-full"), "{said}");
-        assert_eq!(lines[2], "TESTD full done");
+        assert_eq!(lines[1], "TESTD full emptied data");
+        assert!(
+            lines[2].starts_with(&format!("TESTD full pool data at {}\t", at("data"))),
+            "{said}"
+        );
+        assert!(lines[2].contains(".atomos-full"), "{said}");
+        assert!(lines[3].starts_with("TESTD full upper\t"), "{said}");
+        assert!(lines[3].contains(".atomos-full"), "{said}");
+        assert_eq!(lines[4], "TESTD full done");
+        assert_eq!(
+            standing.asked(),
+            "zpool sync data\nzpool wait -t free data\n"
+        );
     }
 
     #[test]
@@ -560,76 +1288,39 @@ mod tests {
             made: Some("tank/atomos-full".to_owned()),
             pool: Some("tank".to_owned()),
         };
-        let made = "zfs create -o mountpoint=/run/atomos-full/tank tank/atomos-full\n\
-                    zfs destroy tank/atomos-full\n";
-        let settled = "zpool sync tank\nzpool wait -t free tank\n";
-        let all = format!("{made}{settled}");
-        // State partition of the fill: held, refused -- the pool settled
-        // after either.
+        let both = "create -o mountpoint=/run/atomos-full/tank tank/atomos-full\n\
+                    destroy tank/atomos-full\n";
+        // State partition of the fill: held, refused.
         assert_eq!(
-            made_through(&place, (0, 0, 0, 0), Ok(5)),
-            (Ok(5), true, all.clone())
+            made_through(&place, (0, 0), Ok(5)),
+            (Ok(5), true, both.to_owned())
         );
         assert_eq!(
-            made_through(&place, (0, 0, 0, 0), Err("not full".to_owned())),
-            (Err("not full".to_owned()), true, all.clone())
+            made_through(&place, (0, 0), Err("not full".to_owned())),
+            (Err("not full".to_owned()), true, both.to_owned())
         );
-        // The dataset not made: nothing filled, destroyed or settled.
-        let (answered, done, said) = made_through(&place, (1, 0, 0, 0), Ok(5));
+        // The dataset not made: nothing filled, nothing destroyed.
+        let (answered, done, said) = made_through(&place, (1, 0), Ok(5));
         assert_eq!(
             answered,
             Err("tank/atomos-full could not be made to fill the pool through: refused".to_owned())
         );
         assert!(!done);
         assert_eq!(said.lines().count(), 1, "{said}");
-        // Filled, and not destroyed again: said, and the pool settled.
+        // Filled, and not destroyed again: said.
+        let (answered, _, _) = made_through(&place, (0, 1), Ok(5));
         assert_eq!(
-            made_through(&place, (0, 1, 0, 0), Ok(5)),
-            (
-                Err("filled, and tank/atomos-full not destroyed again: busy".to_owned()),
-                true,
-                all.clone()
-            )
-        );
-        // The pool not synced: said, and not waited for; not done freeing:
-        // said. A fill that failed is said before either.
-        assert_eq!(
-            made_through(&place, (0, 0, 1, 0), Ok(5)),
-            (
-                Err("emptied, and `zpool sync` of tank refused: stuck".to_owned()),
-                true,
-                format!("{made}zpool sync tank\n")
-            )
-        );
-        assert_eq!(
-            made_through(&place, (0, 0, 0, 1), Ok(5)),
-            (
-                Err("emptied, and `zpool wait` of tank refused: suspended".to_owned()),
-                true,
-                all
-            )
-        );
-        assert_eq!(
-            made_through(&place, (0, 0, 1, 0), Err("not full".to_owned())).0,
-            Err("not full".to_owned())
+            answered,
+            Err("filled, and tank/atomos-full not destroyed again: busy".to_owned())
         );
         // A pool filled through a dataset the configuration declares: no
-        // dataset made, the pool settled.
+        // dataset made.
         let declared = Place {
             made: None,
             ..place
         };
         assert_eq!(
-            made_through(&declared, (1, 1, 0, 0), Ok(7)),
-            (Ok(7), true, settled.to_owned())
-        );
-        // The writable layer, which is no pool's: nothing asked.
-        let upper = Place {
-            pool: None,
-            ..declared
-        };
-        assert_eq!(
-            made_through(&upper, (1, 1, 1, 1), Ok(7)),
+            made_through(&declared, (1, 1), Ok(7)),
             (Ok(7), true, String::new())
         );
     }
@@ -678,6 +1369,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
     #[test]
     fn a_pool_s_place_is_not_filled_where_what_zfs_frees_at_once_is_not_known() {
         // The module's parameter not there: nothing made, filled or asked.
@@ -688,9 +1380,11 @@ mod tests {
             made: Some("tank/atomos-full".to_owned()),
             pool: Some("tank".to_owned()),
         };
-        let why = one_filled(with_zfs("zpool", &zfs), &place).expect_err("not known");
+        let mut out = Vec::new();
+        let why = one_filled(with_zfs("zpool", &zfs), &place, &mut out).expect_err("not known");
         assert!(why.starts_with("/nonexistent/zfs_delete_blocks: "), "{why}");
         assert!(!asked.path().join("runs").exists());
+        assert_eq!(out, Vec::<u8>::new());
     }
 
     #[test]
@@ -702,8 +1396,10 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
-        let why = filled(at, None).expect_err("there already");
+        let mut full = false;
+        let why = filled(at, None, &mut || full = true).expect_err("there already");
         assert!(why.contains(".atomos-full"), "{why}");
+        assert!(!full);
     }
 
     #[test]

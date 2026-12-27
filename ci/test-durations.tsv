@@ -790,3 +790,4 @@ crates/atomos-pools-model/src/acts/import.rs	Duration::from_nanos(1)	the least m
 crates/atomos-pools-model/src/creating.rs	Duration::from_millis(10)	the first wait handed to the refusal said and waited out, which the line it says names
 crates/atomos-pools-model/src/creating.rs	Duration::from_millis(20)	the second wait handed to the refusal waited out, said no more
 crates/atomos-pools/src/acted/import.rs	Duration::from_secs(5)	the deadline handed to the watch, which its failed read ends before it
+crates/atomos-testd/src/full.rs	Duration::from_millis(100)	a limit handed to the code under test, past which a watch that never ends is said
