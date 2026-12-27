@@ -666,26 +666,9 @@ fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
         said(&refused)
     );
 
-    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("there");
-    std::fs::write(
-        root.join("Cargo.lock"),
-        lock.replace(" \"c\",\n", " \"e\",\n"),
-    )
-    .expect("written");
-    let refused = Workspace::read(root).expect_err("a dependency not pinned");
-    assert_eq!(
-        said(&refused),
-        "the lock has b depend on e, which it does not pin exactly once"
-    );
-
-    std::fs::write(root.join("Cargo.lock"), "[workspace]\n").expect("written");
-    let refused = Workspace::read(root).expect_err("no lock");
-    assert!(said(&refused).ends_with("Cargo.lock: line 1, \"[workspace]\", is a table the lock has no use for, which the reading of what a crate links does not know"), "{}", said(&refused));
-
     // The members found by a glob, as Cargo finds them: the same five; a
     // directory the glob finds without a manifest, refused as Cargo
     // refuses it.
-    std::fs::write(root.join("Cargo.lock"), lock).expect("put back");
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("there");
     let globbed = manifest.replacen(
         "members = [\"crates/a\", \"crates/b\", \"crates/c\", \"crates/d\", \
@@ -722,6 +705,36 @@ fn what_no_epoch_can_be_worked_out_of_is_refused_and_named() {
     let refused = Workspace::read(root).expect_err("no manifest");
     assert!(
         said(&refused).contains("Cargo.toml cannot be read"),
+        "{}",
+        said(&refused)
+    );
+}
+
+#[test]
+fn a_lock_that_pins_no_dependency_or_is_no_lock_is_refused_and_named() {
+    // Technique: error guessing, one refusal per cause; oracle: each
+    // `Error`'s message names the lock and what it does not pin.
+    let directory = workspace();
+    let root = directory.path();
+    let said = |error: &Error| atomos_error::said(error);
+
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("there");
+    std::fs::write(
+        root.join("Cargo.lock"),
+        lock.replace(" \"c\",\n", " \"e\",\n"),
+    )
+    .expect("written");
+    let refused = Workspace::read(root).expect_err("a dependency not pinned");
+    assert_eq!(
+        said(&refused),
+        "the lock has b depend on e, which it does not pin exactly once"
+    );
+
+    std::fs::write(root.join("Cargo.lock"), "[workspace]\n").expect("written");
+    let refused = Workspace::read(root).expect_err("no lock");
+    assert!(
+        matches!(refused, Error::Locked { .. })
+            && said(&refused).ends_with("Cargo.lock: line 1 is not one cargo writes into a lock"),
         "{}",
         said(&refused)
     );
