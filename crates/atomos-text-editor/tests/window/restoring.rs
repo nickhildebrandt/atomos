@@ -353,12 +353,11 @@ fn session_alert(window: &Window) -> (adw::AlertDialog, String, String) {
 /// those came before or after it.
 #[track_caller]
 fn unwritten_at_quit() {
-    let error = Priority::Error.level().to_string();
-    let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
+    let unwritten = journal::awaited(Sought::Priority(Priority::Error));
     assert!(
-        unwritten.message().starts_with("writing the session: "),
+        unwritten.text.starts_with("writing the session: "),
         "{}",
-        unwritten.message()
+        unwritten.text
     );
 }
 
@@ -1779,7 +1778,7 @@ fn full_draft_list() {
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
     let unlisted = journal::awaited(Sought::Failure("listing a draft"));
-    assert_eq!(unlisted.priority(), Priority::Warning);
+    assert_eq!(unlisted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
@@ -1806,11 +1805,11 @@ fn full_draft_list() {
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
     let unread = journal::awaited(Sought::Failure("reading the session"));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     let unoffered = journal::awaited(Sought::Failure(
         "offering the drafts of a refused session, 1 not listed",
     ));
-    assert_eq!(unoffered.priority(), Priority::Warning);
+    assert_eq!(unoffered.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_dir(&drafts)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2576,7 +2575,7 @@ fn unsaved_at_quit() {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
     let undrafted = journal::awaited(Sought::Failure("writing a draft"));
-    assert_eq!(undrafted.priority(), Priority::Warning);
+    assert_eq!(undrafted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));

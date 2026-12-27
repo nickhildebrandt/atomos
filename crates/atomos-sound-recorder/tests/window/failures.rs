@@ -176,7 +176,7 @@ fn refusing_sink() {
     act(&lecture, "recording.play", None);
     toasted(&window, "could not be played");
     let failure = journal::awaited(Sought::Failure("a recording could not be played"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     window.player().stop();
     let interview = row(&window, "Interview");
     act(&interview, "recording.seek-forward", None);
@@ -201,7 +201,7 @@ fn missing_sink() {
     act(&row(&window, "Lecture"), "recording.play", None);
     toasted(&window, "could not be played");
     let failure = journal::awaited(Sought::Failure("a recording could not be played"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     act(&row(&window, "Interview"), "recording.seek-forward", None);
     assert!(window.player().recording().is_none());
     window.destroy();
@@ -228,7 +228,7 @@ fn kept_gone() {
     let failure = journal::awaited(Sought::Failure(
         "a recording that was kept could not be read",
     ));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     window.destroy();
 }
 
@@ -251,7 +251,7 @@ fn deletion_failed() {
     dismissed(&first);
     toasted(&first, "could not be deleted");
     let failure = journal::awaited(Sought::Failure("a recording could not be deleted"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     first.destroy();
     let second = window(&places);
     act(&row(&second, "Interview"), "recording.delete", None);
@@ -263,7 +263,7 @@ fn deletion_failed() {
     until("the window closes", || gone.upgrade().is_none());
     // Said with no window to show it: in the journal alone.
     let unshown = journal::awaited(Sought::Failure("a recording could not be deleted"));
-    assert_eq!(unshown.priority(), Priority::Error);
+    assert_eq!(unshown.priority, Priority::Error);
 }
 
 /// A deletion undone by its toast's button, the toast gone with it,
@@ -308,7 +308,7 @@ fn uncached() {
         !kept.recording().peaks().is_empty()
     });
     let unwritten = journal::awaited(Sought::Failure("a waveform's cache could not be written"));
-    assert_eq!(unwritten.priority(), Priority::Warning);
+    assert_eq!(unwritten.priority, Priority::Warning);
     window.destroy();
 }
 
@@ -339,7 +339,7 @@ fn damaged_cache() {
         cache.display()
     );
     let damaged = journal::awaited(Sought::Failure(&unread));
-    assert_eq!(damaged.priority(), Priority::Warning);
+    assert_eq!(damaged.priority, Priority::Warning);
     until("the waveform is decoded", || {
         !kept.recording().peaks().is_empty()
     });

@@ -177,7 +177,7 @@ fn rewritten() {
     let unread = journal::awaited(Sought::Failure(
         "the person's properties could not be read again",
     ));
-    assert_eq!(unread.priority(), Priority::Notice);
+    assert_eq!(unread.priority, Priority::Notice);
     // Every reading the change asked for refused and taken in, not only
     // the first: a page's reading after the refusal is lifted would read
     // the name.
@@ -759,7 +759,7 @@ fn accounts_refusing() {
         "a setting's service could not be followed: the service on the bus could not be asked: \
          GDBus.Error:org.freedesktop.DBus.Error.AccessDenied",
     ));
-    assert_eq!(refused.priority(), Priority::Notice);
+    assert_eq!(refused.priority, Priority::Notice);
     buses.refusing(false);
     window.destroy();
 }
@@ -780,12 +780,11 @@ fn accounts_absent() {
         "{:?}",
         texts(&page)
     );
-    let unanswered = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let unanswered = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the service on the bus could not be asked: \
          Cannot determine bus address because the DBUS_STARTER_BUS_TYPE environment variable is \
          not set",
     ));
-    assert_eq!(unanswered.priority(), Priority::Notice);
+    assert_eq!(unanswered.priority, Priority::Notice);
     window.destroy();
 }

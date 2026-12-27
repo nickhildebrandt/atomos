@@ -984,12 +984,16 @@ fn help_missing() {
 #[track_caller]
 fn unshown_help(cause: &str) {
     let entry = journal::awaited(Sought::Failure("help"));
-    assert_eq!(entry.priority(), Priority::Warning);
+    assert_eq!(entry.priority, Priority::Warning);
     let page = entry
-        .message()
+        .text
         .strip_prefix("help: the manual's page ")
-        .unwrap_or_else(|| panic!("the entry names the page: {entry}"));
-    assert!(page.contains(&format!(" {cause}: ")), "{entry}");
+        .unwrap_or_else(|| panic!("the entry names the page: {}", journal::said(&entry)));
+    assert!(
+        page.contains(&format!(" {cause}: ")),
+        "{}",
+        journal::said(&entry)
+    );
 }
 
 fn help_unopened() {

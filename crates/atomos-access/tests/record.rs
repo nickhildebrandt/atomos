@@ -4,10 +4,12 @@
 //! journald's native protocol, and read back only where a mediator's system
 //! unit wrote it.
 
+use std::os::unix::net::UnixDatagram;
+
 use atomos_access::record::{Error, FIELDS, LONGEST, Mediator, Record, Source, read};
 use atomos_access::verdict::Grade;
-use atomos_journal::Journal;
-use atomos_journal::entry::Entry;
+use atomos_journal::System;
+use atomos_journal::limit::BURST;
 use atomos_journal::message::ACCESS_DECISION;
 use proptest::prelude::*;
 
@@ -53,24 +55,37 @@ fn fields(datagram: &[u8]) -> Vec<(String, Vec<u8>)> {
     out
 }
 
-/// The journal the authority says its records to, as the test hears it:
-/// each entry as journald's native protocol takes it from the authority,
-/// and whether it was an audit record.
-#[derive(Default)]
-struct Heard(Vec<(Vec<u8>, bool)>);
-
-impl Journal for Heard {
-    fn record(&mut self, entry: &Entry<'_>) {
-        self.0.push((entry.native("atomos-authority"), entry.audit));
-    }
+/// The datagrams journald's socket takes when the authority's journal --
+/// the journal of the process, sending to it by journald's native protocol
+/// -- says `record` `times` times from one line: each received as it is
+/// said.
+fn datagrams(record: &Record, times: u32) -> Vec<Vec<u8>> {
+    let directory = atomos_testkit::shallow::directory("access")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let path = directory.path().join("socket");
+    let socket = UnixDatagram::bind(&path).expect("journald's socket");
+    socket
+        .set_nonblocking(true)
+        .expect("a socket read as it is");
+    let mut journal = System::to(&path, "atomos-authority").expect("the authority's journal");
+    let mut buffer = vec![0; 1 << 17];
+    (1..=times)
+        .map(|said| {
+            record.say(&mut journal);
+            let length = socket.recv(&mut buffer).unwrap_or_else(|error| {
+                panic!(
+                    "said {said} times, not received: {}",
+                    atomos_error::said(&error)
+                )
+            });
+            buffer[..length].to_vec()
+        })
+        .collect()
 }
 
-/// The one datagram `record` is said as, an audit record.
+/// The one datagram `record` is said as.
 fn datagram(record: &Record) -> Vec<u8> {
-    let mut heard = Heard::default();
-    record.say(&mut heard);
-    let [(datagram, audited)] = <[_; 1]>::try_from(heard.0).expect("one entry");
-    assert!(audited, "an access record is an audit record");
+    let [datagram] = <[_; 1]>::try_from(datagrams(record, 1)).expect("one datagram");
     datagram
 }
 
@@ -150,6 +165,34 @@ fn a_mediator_s_record_reads_back_as_itself() {
         let entry = stored(&graded, AUTHORITY.unit, "990");
         assert_eq!(value(&entry, "PRIORITY"), priority);
         assert_eq!(read(&borrowed(&entry), &[AUTHORITY]), Ok(graded));
+    }
+}
+
+/// Verifies: REQ-SEC-10. An access record is an audit record, whatever its
+/// verdict and its source: said from one line more often than a line's
+/// share, every one reaches journald whole, none left out for its number.
+/// Technique: boundary value -- one past the share -- over every verdict
+/// and every source. Oracle: decision 0256's limit, `limit::BURST`.
+#[test]
+fn an_access_record_is_said_whole_however_often() {
+    for verdict in Grade::ALL {
+        for source in Source::ALL {
+            let record = Record {
+                verdict,
+                source,
+                ..record()
+            };
+            let said = datagrams(&record, BURST + 1);
+            assert_eq!(
+                said.len(),
+                usize::try_from(BURST + 1).expect("a count"),
+                "{record:?}"
+            );
+            assert!(
+                said.iter().all(|datagram| *datagram == said[0]),
+                "{record:?}"
+            );
+        }
     }
 }
 

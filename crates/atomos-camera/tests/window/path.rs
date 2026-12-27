@@ -481,8 +481,8 @@ fn drawn_by_processor() {
     assert_eq!(path.drawing, drawing);
     assert!(path.said().ends_with(said_of(drawing)), "{}", path.said());
     assert_eq!(pipeline::priority(&path), atomos_journal::Priority::Notice);
-    let line = journal::awaited(Sought::Field("MESSAGE", &path.said()));
-    assert_eq!(line.priority(), atomos_journal::Priority::Notice);
+    let line = journal::awaited(Sought::Text(&path.said()));
+    assert_eq!(line.priority, atomos_journal::Priority::Notice);
     closed(&window);
 }
 

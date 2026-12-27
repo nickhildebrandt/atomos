@@ -194,10 +194,14 @@ fn label(text: &str) -> gtk::gdk::Texture {
 /// alone, and waited for on the main loop: a failure the kit says on the
 /// main thread, found by what failed, and an identified entry a worker says
 /// only once the wait has begun -- found as it is said, since its entry
-/// wakes the main loop, never at the wait's bound (oracle: the entries' own
-/// fields; state transition: kept, then found).
+/// wakes the main loop, never at the wait's bound (oracle: the entries as
+/// recorded; state transition: kept, then found).
 fn journalled() {
-    assert_eq!(journal::recorded(), [], "a test begins with nothing said");
+    assert_eq!(
+        journal::recorded().entries,
+        [],
+        "a test begins with nothing said"
+    );
     let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
     atomos_desktop_kit::journal::failed(
         Priority::Warning,
@@ -209,27 +213,29 @@ fn journalled() {
         journal::count(Sought::Failure("the test's file could not be read")),
         1
     );
-    assert_eq!(failure.priority(), Priority::Warning);
-    assert_eq!(failure.message(), "the test's file could not be read: gone");
+    assert_eq!(failure.priority, Priority::Warning);
+    assert_eq!(failure.text, "the test's file could not be read: gone");
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
-        if heard.recv_timeout(Timeout::Answer.duration()).is_ok() {
-            atomos_journal::record(
-                &Entry::new(Priority::Notice, "said by a worker").of(&ENTRIES_LEFT_OUT),
-            );
-        }
+        heard.recv_timeout(Timeout::Answer.duration()).ok()?;
+        let said = "said by a worker";
+        let (entry, at) = (Entry::new(Priority::Notice, said), line!());
+        atomos_journal::record(&entry.of(&ENTRIES_LEFT_OUT));
+        Some(at)
     });
     // Dispatched by the wait itself, which then blocks in its poll.
     glib::idle_add_local_once(move || {
         let _ = waiting.send(());
     });
     let identified = journal::awaited(Sought::Message(&ENTRIES_LEFT_OUT));
-    worker
+    let said_at = worker
         .join()
         .unwrap_or_else(|_| panic!("the worker ended by a panic"));
-    assert_eq!(identified.message(), "said by a worker");
-    assert_eq!(identified.field("CODE_FILE"), Some(file!()));
-    assert_eq!(journal::recorded(), [failure, identified]);
+    assert_eq!(identified.text, "said by a worker");
+    assert_eq!(identified.line, said_at);
+    let recorded = journal::recorded();
+    assert_eq!(recorded.said(), ["-", "entries-left-out"]);
+    assert_eq!(recorded.entries, [failure, identified]);
 }
 
 fn headless() {

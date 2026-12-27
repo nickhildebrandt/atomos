@@ -303,7 +303,7 @@ fn refused() {
     let unserved = journal::awaited(Sought::Failure(
         "the Clocks could not be served to the shell",
     ));
-    assert_eq!(unserved.priority(), Priority::Error);
+    assert_eq!(unserved.priority, Priority::Error);
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),
         gio::ApplicationFlags::NON_UNIQUE,
@@ -324,7 +324,7 @@ fn refused() {
     let unsaid = journal::awaited(Sought::Failure(
         "the world clocks are not said to the shell",
     ));
-    assert_eq!(unsaid.priority(), Priority::Warning);
+    assert_eq!(unsaid.priority, Priority::Warning);
     assert!(served.entries().is_empty(), "no world clock");
     assert!(served.live_items().is_empty(), "no window");
     // Not finalised while it is registered, as a program's application is

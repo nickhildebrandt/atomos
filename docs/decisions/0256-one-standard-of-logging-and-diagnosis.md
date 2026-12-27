@@ -365,3 +365,38 @@ catalogue's message or a field, on the main loop, which an entry said on any
 thread wakes. It matches an identity once the app's lines are messages of
 the catalogue (the journalsays block, archreview-r40 R40-3); until then a
 window test seeks a failure by what failed, the text before its cause.
+
+## Amendment (2026-12-27, block journalrecording): a test reads through the journal's one recording
+
+The coordinator's ruling of 2026-12-27 on the block's review (items 1 to 3),
+under D-20261226-2153 (one way, the old way gone). §1's "A test's journal is
+any `std::io::Write`" now holds only for a test that reads nothing of what a
+program said. A test that reads it hands the program
+`atomos_journal::Recording`, the one journal that keeps what it is told --
+each entry's priority, its message of the catalogue, its text, its fields
+of its own and its line -- and matches an entry by its message (§2); where
+the program runs on another thread, `atomos_journal::Sending`, which hands
+each entry, kept the same way (`Recorded::from`, the one conversion), to
+the test's channel as it is said. A test of an access record reads the
+datagram journald takes from the journal's own encoder on a socket of the
+test's own (`System::to`), and holds the record an audit record by its
+behaviour: said past a line's share, none is left out.
+
+The 2026-12-25 amendment's harness keeps a `Recording` now, not the fields
+journald would take: `Entry::journal_fields` is the datagram's list alone,
+out of reach of a test, and `atomos_desktop_testkit::journal::awaited`
+seeks an entry by its message, its text, its priority or a field of its
+own -- never a field of journald's (`MESSAGE`, `PRIORITY`, `CODE_*`), which
+the text, the priority and the line say.
+
+Stated openly, as a counted debt that only shrinks: on develop 9cf6fc5870,
+291 call sites in 53 files of the tests of 20 crates hand a writer -- a
+`Vec<u8>`, a file -- as a program's journal, and those that read it match
+its prose (counted 2026-12-27 by building every target without the
+implementation for every writer); three programs hand standard error or a
+sink as one (atomos-confinement's helper, atomos-feeds' quiet reading,
+atomos-bus's launcher). They move onto `Recording`, `Sending` or `Stream`
+with the block that seals `Journal` to its own implementations, which the
+remainder of roadmap M7.70 carries; until then a new test that reads a
+program's entries hands a `Recording`.
+

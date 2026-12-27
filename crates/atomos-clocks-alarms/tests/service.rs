@@ -858,7 +858,7 @@ fn a_failed_write_is_said_and_the_schedule_kept_as_it_changed() {
         "and said to the clients"
     );
     let unkept = journal::awaited(Sought::Failure("the alarms and timers could not be kept"));
-    assert_eq!(unkept.priority(), Priority::Error);
+    assert_eq!(unkept.priority, Priority::Error);
     assert!(file.is_dir(), "nothing written over it");
 }
 

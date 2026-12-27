@@ -170,7 +170,7 @@ pub(crate) fn set_aside() {
     let unread = journal::awaited(Sought::Failure(
         "the windows of the last session could not be read",
     ));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned())
@@ -187,7 +187,7 @@ pub(crate) fn set_aside() {
     let unread = journal::awaited(Sought::Failure(
         "the windows of the last session could not be read",
     ));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned()),
@@ -238,7 +238,7 @@ pub(crate) fn unsaved() {
     toasted(&window, "The windows could not be kept");
     let failed_write = Sought::Failure("the windows could not be kept");
     let unkept = journal::awaited(failed_write);
-    assert_eq!(unkept.priority(), Priority::Warning);
+    assert_eq!(unkept.priority, Priority::Warning);
     written(&session);
     permitted(directory.path(), 0o700);
     keyed(&window, "6+6=");
@@ -255,7 +255,7 @@ pub(crate) fn unsaved() {
     settled();
     written(&session);
     let unshown = journal::awaited(failed_write);
-    assert_eq!(unshown.priority(), Priority::Warning);
+    assert_eq!(unshown.priority, Priority::Warning);
     permitted(directory.path(), 0o700);
     assert_eq!(on_file(&file)[0].sheets[0].calculations.len(), 2);
 }

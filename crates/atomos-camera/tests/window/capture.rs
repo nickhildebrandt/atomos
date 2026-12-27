@@ -1083,7 +1083,7 @@ fn no_microphone() {
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1142,7 +1142,7 @@ fn unanswered_microphone() {
         messages::VIDEO_FAILED.identifier
     );
     let failure = journal::awaited(Sought::Failure(&unreached));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1172,7 +1172,7 @@ fn cut_picture() {
         messages::PICTURE_FAILED.identifier
     );
     let failure = journal::awaited(Sought::Failure(&cut));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     window.destroy();
     super::settled();
 }
@@ -1226,8 +1226,8 @@ fn refusals() {
         "{}: the video was stopped before its first frame",
         messages::VIDEO_FAILED.identifier
     );
-    let failure = journal::awaited(Sought::Field("MESSAGE", &unbegun));
-    assert_eq!(failure.priority(), Priority::Error);
+    let failure = journal::awaited(Sought::Text(&unbegun));
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     assert_eq!(
         files(&root.path().join("Videos")),
@@ -1257,7 +1257,7 @@ fn refusals() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     toasted(&window, &translated(messages::PICTURE_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::PICTURE_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert!(Path::new("/dev/full").exists());
     // A picture still being written when the window closes is cut with the
     // camera.
@@ -1312,7 +1312,7 @@ fn unwritable_picture() {
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::PICTURE_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::PICTURE_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     closed(&window);
 }
@@ -1327,7 +1327,7 @@ fn unwritable_video() {
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(window.state(), State::Viewing);
     closed(&window);
 }
@@ -1360,7 +1360,7 @@ fn failing_branch() {
     act(&window, "win.shutter", None);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     until("the camera shows on", || window.state() == State::Viewing);
     assert!(
         window

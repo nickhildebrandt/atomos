@@ -358,7 +358,7 @@ fn extraction_failures() {
         "{body}"
     );
     let unmade = journal::awaited(Sought::Failure("the destination folder could not be made"));
-    assert_eq!(unmade.priority(), Priority::Warning);
+    assert_eq!(unmade.priority, Priority::Warning);
     respond(&window, "_Close");
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -371,7 +371,7 @@ fn extraction_failures() {
     );
     let extracting = Sought::Failure("An error occurred while extracting files.");
     let unwritten = journal::awaited(extracting);
-    assert_eq!(unwritten.priority(), Priority::Warning);
+    assert_eq!(unwritten.priority, Priority::Warning);
     assert_eq!(journal::count(extracting), 1, "one entry an extraction");
     respond(&window, "_Close");
     let asking = Request {
@@ -386,7 +386,7 @@ fn extraction_failures() {
         "An error occurred while extracting files."
     );
     let unread = journal::awaited(extracting);
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(journal::count(extracting), 2, "one entry an extraction");
     respond(&window, "_Close");
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
@@ -826,7 +826,7 @@ fn tested() {
     act(&window, "win.test-archive", None);
     assert_eq!(alert(&window).0, "An error occurred while testing archive.");
     let failure = journal::awaited(Sought::Failure("An error occurred while testing archive."));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     respond(&window, "_Close");
     window.destroy();
 }
@@ -1342,9 +1342,9 @@ fn stopped() {
     assert_eq!(heading, "An error occurred while testing archive.");
     assert_eq!(body, "An error occurred.");
     let fault = journal::awaited(Sought::Failure("An error occurred while testing archive."));
-    assert_eq!(fault.priority(), Priority::Warning);
+    assert_eq!(fault.priority, Priority::Warning);
     assert_eq!(
-        fault.message(),
+        fault.text,
         "An error occurred while testing archive.: the operation's thread ended in a panic"
     );
     respond(&window, "_Close");
