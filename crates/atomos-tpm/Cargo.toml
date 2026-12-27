@@ -25,6 +25,9 @@ atomos-error = { workspace = true }
 # definition, PID 1's check of a sealed secret's headers (decision 0065).
 atomos-init = { workspace = true }
 atomos-json = { workspace = true }
+# The one clock a wait is counted on: Setup's provisioning waits out a TPM
+# that limits its rate of NV writes (§5d rule 28).
+atomos-monotonic = { workspace = true }
 # The vault's secret as the TPM opens it, in the one box every secret is
 # held in (decision 0156).
 atomos-secret = { workspace = true }

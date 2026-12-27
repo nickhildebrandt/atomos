@@ -8,17 +8,19 @@
 //! again at once; an older UKI started uncounted under a name systemd-boot
 //! does not count, its own older version said below the minimum and its
 //! check failing; a check failing on both versions leaving the machine
-//! where it is, said; a TPM whose owner another system set named; a counter
-//! ahead of the clock locking no update out, the version installed admitted
-//! by its own moment, of the last thirty days, and recorded as the last
-//! proven; and, beside a counter ahead, a version on trial below the last
-//! version proven never marked good and started again at once, one chosen
-//! from the boot menu below it said and raising nothing -- and, with that
-//! record taken away, taken away with the counter, or written under another
-//! Secure Boot state, a version older than thirty days held closed, one of
-//! the last thirty days passing with the lost record said, and an update
-//! still taken recording itself again (decision 0094, amended 2026-12-23).
-//! Each boots a machine of `acceptance::slots`.
+//! where it is, said; a TPM whose owner another system set named, by atomos
+//! Setup's act and the minimum's reader; a counter ahead of the clock
+//! locking no update out, the version installed held to the record Setup
+//! wrote beside it; and, beside a counter ahead, a version on trial below
+//! the last version proven never marked good and started again at once,
+//! one chosen from the boot menu below it said and raising nothing -- and,
+//! with that record taken away or written under another Secure Boot state,
+//! a version older than thirty days held closed, one of the last thirty
+//! days passing with the lost record said, and an update still taken; and
+//! with the counter taken away too, the minimum said missing and the check
+//! failing closed. Nothing at run time defines an index, so a record or
+//! counter taken away stays missing, said (decision 0094, amended
+//! 2026-12-23 and 2026-12-26). Each boots a machine of `acceptance::slots`.
 
 use atomos_testkit::qemu::workspace;
 
@@ -27,11 +29,10 @@ use crate::acceptance::slots::{
     BELOW_THE_RECORD, Chosen, Recorded, below_the_last_proven, below_the_minimum,
     fell_back_below_the_last_proven, fell_back_below_the_minimum, held_with_the_updater,
     on_trial_below_the_minimum, on_trial_renamed_newer, passed_by_its_own_moment,
-    recent_with_the_record_taken_away, recorded_again_by_an_update,
-    refused_under_an_irregular_name, said_below_the_last_proven, said_the_owner_is_elsewhere,
-    stayed_once_both_versions_failed, taken_with_the_minimum_ahead,
-    uncounted_under_an_irregular_name, with_a_counter_ahead, with_the_record_taken_away,
-    with_the_tpm_s_owner_elsewhere,
+    recent_with_the_record_taken_away, refused_under_an_irregular_name, said_below_the_last_proven,
+    said_the_owner_is_elsewhere, stayed_once_both_versions_failed, taken_with_the_minimum_ahead,
+    taken_with_the_record_missing, uncounted_under_an_irregular_name, with_a_counter_ahead,
+    with_the_record_taken_away, with_the_tpm_s_owner_elsewhere,
 };
 
 #[test]
@@ -91,7 +92,8 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
 #[test]
 fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
     // Decision 0078, "The residual risk", stage 3; the version installed
-    // admitted by its own moment (decision 0094, amended 2026-12-23).
+    // held to the record Setup wrote beside the counter (decision 0094,
+    // amended 2026-12-26).
     let at = workspace();
     let update = with_a_counter_ahead(&at);
     let unenforced = ["updates:floor"];
@@ -132,7 +134,8 @@ fn beside_a_counter_ahead_a_record_taken_away_holds_a_version_older_than_thirty_
 fn beside_a_counter_ahead_a_record_taken_away_admits_a_version_of_the_last_thirty_days_said() {
     // Decision 0094 as amended 2026-12-23, stage 3: the breaker of the
     // refusal above -- a version within the thirty days passes, the record
-    // lost said as a warning, and records itself once marked good.
+    // lost said as a warning; as amended 2026-12-26, nothing at run time
+    // makes the record again, said.
     let at = workspace();
     passed_by_its_own_moment(&recent_with_the_record_taken_away(&at));
 }
@@ -142,8 +145,9 @@ fn with_the_counter_and_the_record_taken_away_and_a_counter_ahead_an_older_versi
 {
     // Decision 0094, the risk the coordinator decided on 2026-12-16: the
     // start that defines the counter again, ahead of the clock, once made
-    // the record as none, and none let every version pass. A record of no
-    // version is lost now, and the start makes none.
+    // the record as none, and none let every version pass. As amended
+    // 2026-12-26 nothing at run time defines the counter: said missing,
+    // with the way to lay it, and the check fails closed.
     let at = workspace();
     let lowered = below_the_last_proven(&at, (Recorded::TakenAwayWithTheCounter, Chosen::OnTrial));
     fell_back_below_the_last_proven(&lowered, Recorded::TakenAwayWithTheCounter);
@@ -161,13 +165,14 @@ fn beside_a_counter_ahead_a_record_another_secure_boot_state_wrote_is_trusted_by
 }
 
 #[test]
-fn with_the_record_taken_away_beside_a_counter_ahead_an_update_still_taken_is_recorded_again() {
+fn with_the_record_taken_away_beside_a_counter_ahead_an_update_is_still_taken_and_no_record_made() {
     // Decision 0094, stage 3, the review of 2026-12-16 (finding 2): no lock
-    // out -- the update an administrator signed for this machine passes,
-    // is marked good, and writes the record again.
+    // out -- the update an administrator signed for this machine passes and
+    // is marked good. As amended 2026-12-26: nothing at run time defines
+    // the record again, so it stays missing, said.
     let at = workspace();
     let update = with_the_record_taken_away(&at);
     // There is no record on the version on the disk, older than thirty
-    // days, held closed, until the update marked good writes it again.
-    recorded_again_by_an_update(&update, update.started_failing(&at, &BELOW_THE_RECORD), &at);
+    // days, held closed; nor on the update, which passes by its own moment.
+    taken_with_the_record_missing(&update, update.started_failing(&at, &BELOW_THE_RECORD), &at);
 }
