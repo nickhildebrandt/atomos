@@ -83,10 +83,9 @@ pub enum Sought<'a> {
     /// `CODE_*`, which [`Self::Text`], [`Self::Priority`] and the entry's
     /// line say -- of this name holds this value whole.
     Field(&'a str, &'a str),
-    /// A failure the desktop's kit said (`atomos_desktop_kit::journal::failed`):
-    /// a text that begins with this -- what failed, and as much of its
-    /// cause as tells the entry apart -- and goes on with `: ` and the rest
-    /// of its cause.
+    /// A failure said as what failed and its cause: a message that begins
+    /// with this -- what failed, and as much of its cause as tells the
+    /// entry apart -- and goes on with `: ` and the rest of its cause.
     Failure(&'a str),
 }
 
