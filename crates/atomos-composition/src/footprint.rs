@@ -79,12 +79,22 @@ pub enum Read {
     SourceDate,
 }
 
-/// What must be there for a resource to work: an interface, met by a
-/// provider (decision 0264's typed needs). Which interfaces a resource's
-/// parameters need is derived with the resource; roadmap M15.65 adds what
-/// a module's own code needs.
+/// What must be there for a resource or a module's work to work: an
+/// interface, met by a provider (decision 0264's typed needs). Which
+/// interfaces a resource's parameters need is derived with the resource;
+/// what a module's own code uses it states (roadmap M15.65), each kind by
+/// its constructor and what meets it by [`crate::Composition::resolve`]
+/// (the module `resolution`). Its interface is made by those constructors
+/// and by a resource's derivation alone, never written raw, so that a need
+/// is always one of the kinds a provider can declare; it is read by
+/// [`Need::interface`]. Outside this crate a raw interface is refused:
+///
+/// ```compile_fail
+/// use atomos_composition::{Interface, Need};
+/// let raw = Need(Interface::Soname("libgcrypt.so.20".to_owned()));
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Need(pub Interface);
+pub struct Need(pub(crate) Interface);
 
 /// Where a realisation runs (decision 0275 points 1 and 8). Never on the
 /// booted machine: an image's programs there are its services.
@@ -250,8 +260,44 @@ impl Resolved {
 mod tests {
     use atomos_objects::{Aggregate, Name, NormalPath, Object, PackageName, ProjectPath};
 
-    use super::{Place, Read};
+    use super::{Need, Place, Read};
+    use crate::node::Interface;
     use crate::term;
+
+    /// Verifies: REQ-IMAGE-349. Technique: error guessing. Oracle:
+    /// specification.
+    /// The text `Need`'s documentation refuses to compile outside the crate
+    /// is the text of this twin, which compiles inside it, where the field
+    /// is in reach, and makes the need its constructor makes: so the
+    /// doctest fails for the field's privacy alone, never for a typo.
+    #[test]
+    fn a_raw_need_is_refused_outside_the_crate_for_its_field_alone() {
+        let source = include_str!("footprint.rs");
+        let refused = between(source, "/// ```compile_fail\n", "/// ```\n")
+            .lines()
+            .map(|line| line.trim_start_matches("/// "))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("use atomos_composition::{Interface, Need};\n", "");
+        let twin = between(source, "// twin: begin\n", "        // twin: end")
+            .lines()
+            .map(str::trim_start)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert_eq!(refused, twin);
+        // twin: begin
+        let raw = Need(Interface::Soname("libgcrypt.so.20".to_owned()));
+        // twin: end
+        assert_eq!(raw, Need::soname("libgcrypt.so.20"));
+    }
+
+    /// The text of `source` between the first `start` and the `end` after
+    /// it.
+    fn between<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
+        let from = source.find(start).expect("the start") + start.len();
+        let length = source[from..].find(end).expect("the end");
+        &source[from..from + length]
+    }
 
     /// Verifies: REQ-RESOURCE-13. Technique: partition, every variant. Oracle:
     /// specification.

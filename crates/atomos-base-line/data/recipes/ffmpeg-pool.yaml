@@ -33,6 +33,7 @@
 # project's test suite, which the brief asked for and the decision does
 # not take): atomos tests its own use of the libraries (atomos-media-codec).
 name: ffmpeg-pool
+project: ffmpeg
 version: "9.1"
 tag: n9.1
 released: 2026-11-20T00:18:20Z

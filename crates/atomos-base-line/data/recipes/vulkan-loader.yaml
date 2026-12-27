@@ -13,6 +13,7 @@
 # 624db06fcf3e47160a13aa9651601dc0f147c0dd, not signed (GitHub API:
 # verification reason unsigned); the project publishes no tarball.
 name: vulkan-loader
+project: vulkan-loader
 version: 1.4.372
 tag: v1.4.372
 released: 2026-12-18T05:59:35Z

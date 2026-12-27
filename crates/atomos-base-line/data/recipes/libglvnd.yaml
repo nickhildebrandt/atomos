@@ -25,6 +25,7 @@
 # cb80b23fd3d85c25c3d9c026b9828093d8e7fb27, unsigned (GitLab's tags API: no
 # signature), no tarball; the source is GitLab's archive of the tag.
 name: libglvnd
+project: libglvnd
 version: 1.7.1
 tag: v1.7.1
 released: 2026-12-11T18:19:11Z

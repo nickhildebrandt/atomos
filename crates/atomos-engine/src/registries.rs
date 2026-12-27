@@ -26,7 +26,11 @@
 //!   media backends by the extension points they implement, gdk-pixbuf's
 //!   loaders by the MIME types they read -- and GBM's backends, which its
 //!   directory alone lists, make each package whose plugin implements a
-//!   role a member of the role's slot.
+//!   role a member of the role's slot;
+//! - a directory its program looks in by a name -- gettext's catalogues,
+//!   which `bindtextdomain(3)` finds by the text domain -- makes the
+//!   package of each file there a member of the slot its place names
+//!   (`gettext:<domain>`; roadmap M15.65), the file its evidence.
 //!
 //! A slot is the plugin as its registry names it -- `pam:pam_systemd.so`,
 //! `nss:systemd`, `gconv:UTF-16`, `egl:libEGL_mesa.so.0`,
@@ -50,13 +54,13 @@ use atomos_composition::{Builder, Component, Derivation, Family, File, Interface
 use atomos_composition::{PluginRole, Reason, Slot, Tree};
 use atomos_elf::Loader;
 use atomos_graph::{Relation, Strength};
-use atomos_modulekit::rootfs::{Entry, Rootfs};
-use atomos_objects::TreePath;
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_objects::{NormalPath, TreePath};
 use atomos_plugin_registries::{egl, gconv, gio, nss, p11, pam, pipewire, pixbuf, vulkan};
 use atomos_plugin_registries::{wireplumber, wireplumber::Kind};
 use atomos_recipe::BASE;
 
-use crate::edges::Undrawn;
+use crate::edges::{Owner, Undrawn};
 
 /// Why a registry's reader refuses it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -120,7 +124,7 @@ const DEEPEST: usize = 8;
 pub(crate) fn draw(
     rootfs: &Rootfs,
     tree: &Tree,
-    owner: &dyn Fn(&str) -> Option<Component>,
+    owner: &dyn Fn(&str) -> Option<Owner>,
     builder: &mut Builder,
     undrawn: &mut Vec<Undrawn>,
 ) {
@@ -146,6 +150,7 @@ pub(crate) fn draw(
     drawing.p11();
     drawing.pipewire();
     drawing.wireplumber();
+    drawing.located();
 }
 
 /// The libraries' directory of the base, in the rootfs's key form.
@@ -217,7 +222,7 @@ struct Registries<'a> {
     rootfs: &'a Rootfs,
     entries: &'a BTreeMap<String, Entry>,
     tree: &'a Tree,
-    owner: &'a dyn Fn(&str) -> Option<Component>,
+    owner: &'a dyn Fn(&str) -> Option<Owner>,
     builder: &'a mut Builder,
     undrawn: &'a mut Vec<Undrawn>,
     /// Each member drawn, once.
@@ -372,7 +377,7 @@ impl<'a> Registries<'a> {
             return false;
         };
         let Some(component @ (Component::Debian(_) | Component::Local(_))) =
-            (self.owner)(&format!("/{real}"))
+            (self.owner)(&format!("/{real}")).map(|owner| owner.component)
         else {
             if self.unpackaged.insert(real.clone()) {
                 self.undrawn.push(Undrawn::Unpackaged {
@@ -823,6 +828,42 @@ impl<'a> Registries<'a> {
         self.drift(&cache, &listed, held);
     }
 
+    /// gettext's catalogues: each file whose place alone fills a slot
+    /// ([`crate::needs::located`]), its package a member; the locale
+    /// directory is the registry gettext looks in by name. A link there
+    /// counts where it leads to a file, which `bindtextdomain(3)` opens
+    /// through it, its member the file's package as for every plugin laid
+    /// by a link -- the one rule of [`crate::needs::listed`], which counts a
+    /// recipe's link as its file. Only the entries below the locale
+    /// directory are read.
+    fn located(&mut self) {
+        let entries = self.entries;
+        let locale = format!("{}/locale/", data());
+        for (key, entry) in entries
+            .range(locale.clone()..)
+            .take_while(|(key, _)| key.starts_with(&locale))
+        {
+            if matches!(entry.content, Content::Directory) {
+                continue;
+            }
+            let leads_to_a_file = self.real(key).is_some_and(|real| {
+                matches!(
+                    entries.get(&real).map(|real| &real.content),
+                    Some(Content::File(_))
+                )
+            });
+            let Some(slot) = leads_to_a_file
+                .then(|| NormalPath::read(&format!("/{key}")).ok())
+                .flatten()
+                .as_ref()
+                .and_then(crate::needs::located)
+            else {
+                continue;
+            };
+            self.member(&slot, key);
+        }
+    }
+
     /// p11-kit's modules: each `.module` file's library, `requires` where
     /// it is critical; where the tree holds the library, the file's package
     /// a member of `p11:module` -- p11-kit loads each module a program's
@@ -1090,7 +1131,7 @@ mod tests {
     use atomos_testkit::elf::Builder as Object;
 
     use super::lexical;
-    use crate::edges::{Undrawn, draw};
+    use crate::edges::{Owner, Undrawn, draw};
 
     /// The package of Debian's named `name`.
     fn package(name: &str) -> Component {
@@ -1126,12 +1167,23 @@ mod tests {
         ("/", "base"),
     ];
 
-    /// The package of the file at `path`; none for one no package holds.
-    fn owner(path: &str) -> Option<Component> {
+    /// What the file at `path` belongs to: its package, of a project of
+    /// the package's name; none for one no package holds.
+    fn owner(path: &str) -> Option<Owner> {
         OWNERS
             .iter()
             .find(|(start, _)| path.starts_with(start))
-            .and_then(|(_, name)| (!name.is_empty()).then(|| package(name)))
+            .and_then(|(_, name)| {
+                (!name.is_empty()).then(|| Owner {
+                    component: package(name),
+                    project: (*name).to_owned(),
+                })
+            })
+    }
+
+    /// The package of the file at `path`; none for one no package holds.
+    fn package_of(path: &str) -> Option<Component> {
+        owner(path).map(|owner| owner.component)
     }
 
     /// A tree of the base's layout with one registry of every family, the
@@ -1318,7 +1370,7 @@ mod tests {
         let undrawn = draw(&rootfs, &Tree::System, &owner, &mut builder);
         for key in rootfs.entries().keys() {
             let path = format!("/{key}");
-            let Some(package) = owner(&path) else {
+            let Some(package) = package_of(&path) else {
                 continue;
             };
             let file = Node::File(File {
@@ -1739,7 +1791,8 @@ mod tests {
         assert_eq!(
             said,
             [
-                "/usr/lib/security/pam_local.so is a plugin or a manifest and belongs to no package",
+                "/usr/lib/security/pam_local.so is a plugin, a manifest or a catalogue and belongs \
+                 to no package",
                 "/usr/lib/pam.d/broken is no registry its program reads as it is written: line 1: \
                  illegal module type: acount",
                 "/usr/lib/gconv/gconv-modules.cache is no registry its program reads as it is \
@@ -1756,6 +1809,85 @@ mod tests {
                 "/usr/share/p11-kit/modules/README is no name p11-kit reads a module by",
                 "/usr/share/wireplumber/wireplumber.conf.d/local.conf is a fragment of \
                  WirePlumber's configuration, which is not read here",
+            ]
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-350. Technique: partition. Oracle: specification.
+    /// A catalogue is drawn by its place alone: the package of each
+    /// `<locale>/LC_MESSAGES/<domain>.mo` file below the locale directory
+    /// a member of `gettext:<domain>`, the file its evidence, two
+    /// languages of one package one member; a link there that leads to a
+    /// catalogue drawn as the catalogue it leads to, as for `needs::listed`
+    /// a recipe's link; a catalogue no package holds said with its file; a
+    /// link that leads nowhere, a file of another kind or place drawn not.
+    /// Held to: `bindtextdomain(3)`'s lookup of a domain's catalogue, which
+    /// opens through a link.
+    #[test]
+    fn a_catalogue_makes_its_package_a_member_of_its_text_domain_s_slot() {
+        let mut rootfs = Rootfs::new();
+        for path in [
+            "/usr/share/locale/de/LC_MESSAGES/clocks.mo",
+            "/usr/share/locale/fr/LC_MESSAGES/clocks.mo",
+            "/usr/share/locale/de/LC_MESSAGES/stray.mo",
+            "/usr/share/locale/de/LC_MESSAGES/notes.txt",
+            "/usr/share/locale/de/clocks.mo",
+        ] {
+            rootfs.write(path, b"catalogue", 0o644).expect("written");
+        }
+        rootfs
+            .link(
+                "/usr/share/locale/it/LC_MESSAGES/linked.mo",
+                "/usr/share/locale/de/LC_MESSAGES/clocks.mo",
+            )
+            .expect("linked");
+        rootfs
+            .link(
+                "/usr/share/locale/it/LC_MESSAGES/gone.mo",
+                "/usr/share/locale/it/LC_MESSAGES/none.mo",
+            )
+            .expect("linked");
+        let owner = |path: &str| {
+            (!path.contains("stray")).then(|| Owner {
+                component: package("clocks"),
+                project: "clocks".to_owned(),
+            })
+        };
+        let mut builder = Builder::new();
+        let said: Vec<String> = draw(&rootfs, &Tree::System, &owner, &mut builder)
+            .iter()
+            .map(|undrawn| atomos_error::said(undrawn))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "/usr/share/locale/de/LC_MESSAGES/stray.mo is a plugin, a manifest or a catalogue \
+              and belongs to no package"
+            ]
+        );
+        let composition = builder.build().expect("the grammar admits every edge");
+        let graph = composition.graph();
+        let edges: Vec<String> = graph
+            .nodes()
+            .flat_map(|at| {
+                graph
+                    .dependencies(at)
+                    .map(|step| {
+                        format!(
+                            "{} {} {} {}",
+                            step.from, step.relation, step.to, step.reason
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        assert_eq!(
+            edges,
+            [
+                "interface:slot:gettext:clocks has the member component:debian:clocks_1_amd64 \
+              registry: /usr/share/locale/de/LC_MESSAGES/clocks.mo",
+                "interface:slot:gettext:linked has the member component:debian:clocks_1_amd64 \
+              registry: /usr/share/locale/de/LC_MESSAGES/clocks.mo",
             ]
         );
     }
