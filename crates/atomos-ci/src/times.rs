@@ -35,11 +35,14 @@
 //!   to its goal, [`STAGE_ONE_GOAL`], through roadmap [`STAGE_ONE_STEPS`]:
 //!   the owner's grant of 2026-12-23 (decision 0279 sections 4 and 5).
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use atomos_statistics::Sample;
+
 use crate::deadline;
-use crate::history::{self, Row};
+use crate::history::{self, Load, Row};
 use crate::judge::{self, NEW, SLOW, SLOW_AGAIN, Time, Verdict};
 use crate::model::{Stage, Tier, kept_word};
 use crate::plan::Plan;
@@ -404,7 +407,8 @@ pub fn said_again(first: &[Timed], second: &[Timed]) -> Vec<String> {
 /// judge's word on its time -- and a whole run's own, of `took` on the
 /// clock, where every job of it passed: `ok`, or `slow` where what the
 /// run's times `said` fails it, which the deadline rule counts all the
-/// same.
+/// same, with the machine's `load` a core at the run's start and end
+/// where it was read.
 ///
 /// # Errors
 ///
@@ -415,10 +419,10 @@ pub fn kept(
     timed: &[Timed],
     directory: &Path,
     tree: &str,
-    (took, said): (Duration, &Said),
+    ended: (Duration, &Said, Option<Load>),
 ) -> Result<(), history::Error> {
     kept_stages(plan, timed, directory, tree)?;
-    kept_whole(plan, done, directory, tree, (took, said))
+    kept_whole(plan, done, directory, tree, ended)
 }
 
 /// The times of the stages `timed` of a run of `plan` kept in the
@@ -447,6 +451,7 @@ pub fn kept_stages(
                 name: plan.timed_as(stage.stage),
                 processor: stage.processor.map(|spent| spent.as_secs_f64()),
                 work: stage.work,
+                load: None,
             },
         )?;
     }
@@ -464,7 +469,7 @@ pub fn kept_whole(
     done: &[Done],
     directory: &Path,
     tree: &str,
-    (took, said): (Duration, &Said),
+    (took, said, load): (Duration, &Said, Option<Load>),
 ) -> Result<(), history::Error> {
     let tier = kept_word(plan.kept);
     let stages = directory.join(STAGES);
@@ -483,13 +488,206 @@ pub fn kept_whole(
                     SLOW
                 }
                 .to_owned(),
-                name: format!("the {tier} tier"),
+                name: whole_run(tier),
                 processor: spent(done).map(|spent| spent.as_secs_f64()),
                 work: None,
+                load,
             },
         )?;
     }
     Ok(())
+}
+
+/// The machine's load a core now ([`Load::per_core`]): `/proc/loadavg`
+/// over the processors online `/proc/stat` counts -- the whole machine's,
+/// as the load average is, whatever share of it this process may use;
+/// none where the kernel's accounts cannot be read.
+#[must_use]
+pub fn load_now() -> Option<f64> {
+    let read = |path| std::fs::read_to_string(path).ok();
+    Load::per_core(&read("/proc/loadavg")?, &read("/proc/stat")?)
+}
+
+/// The machine's load a run was made under: the load a core `opened_under`
+/// as it started, where it was read, and [`load_now`] as it ends -- kept
+/// beside a whole run's processor time, which rises with it.
+#[must_use]
+pub fn load_since(opened_under: Option<f64>) -> Option<Load> {
+    opened_under
+        .zip(load_now())
+        .map(|(start, end)| Load { start, end })
+}
+
+/// The name a machine's history keeps a whole run of the tier its word
+/// `tier` names under ([`kept`]): of the commit tier's, stage 1, whose
+/// processor time its bound holds.
+#[must_use]
+pub fn whole_run(tier: &str) -> String {
+    format!("the {tier} tier")
+}
+
+/// The band of the machine's load a core a whole run started under: stage
+/// 1's processor time is figured in each beside all of them ([`Figures`]),
+/// since it rises on a loaded machine -- shared caches, the cores' siblings
+/// busy, their clocks lowered -- however few of the cores its jobs held.
+/// The start's load is what the machine carried before the run, none of it
+/// the run's own; the end's, kept beside it, counts the run's jobs too, a
+/// minute's average of them, and would band a run on an idle machine by
+/// its own work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Band {
+    /// Below half a core: the machine near idle as the run started.
+    Quiet,
+    /// Half a core to one: its cores shared, no thread waiting for one.
+    Shared,
+    /// Above one a core: threads waiting for a core.
+    Crowded,
+    /// A row that keeps no load: its load unsaid, where it could not be
+    /// read, or no finite number.
+    Unsaid,
+}
+
+impl Band {
+    /// Every band, in the order they are said.
+    pub const ALL: [Self; 4] = [Self::Quiet, Self::Shared, Self::Crowded, Self::Unsaid];
+
+    /// The band of a run kept with `load`, by its start's.
+    #[must_use]
+    pub fn of(load: Option<Load>) -> Self {
+        match load
+            .map(|load| load.start)
+            .filter(|start| start.is_finite())
+        {
+            None => Self::Unsaid,
+            Some(start) if start < 0.5 => Self::Quiet,
+            Some(start) if start <= 1.0 => Self::Shared,
+            Some(_) => Self::Crowded,
+        }
+    }
+
+    /// The band in words.
+    #[must_use]
+    pub fn said(self) -> &'static str {
+        match self {
+            Self::Quiet => "below 0.5 a core",
+            Self::Shared => "0.5 to 1 a core",
+            Self::Crowded => "above 1 a core",
+            Self::Unsaid => "not kept",
+        }
+    }
+}
+
+/// Stage 1's processor time over runs the machines kept, as its bound is
+/// stepped by: their level, the median, and one robust spread about it
+/// (1.4826 times the median distance from the level), the statistic
+/// [`STAGE_ONE`]'s comment states, the one every measurement of the CI is
+/// judged in ([`atomos_statistics::Sample`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Figure {
+    /// How many of the runs it is drawn from each machine kept, by the
+    /// machine's name.
+    pub machines: BTreeMap<String, usize>,
+    /// The least a run spent, in seconds.
+    pub least: f64,
+    /// The most a run spent, in seconds.
+    pub most: f64,
+    /// Their level, the median, in seconds.
+    pub level: f64,
+    /// One robust spread about the level, in seconds.
+    pub spread: f64,
+}
+
+impl Figure {
+    /// The figure of `runs`, each the machine that kept it and what it
+    /// spent of the processor, in seconds: none where there is no run.
+    fn of<'a>(runs: impl IntoIterator<Item = (&'a str, f64)>) -> Option<Self> {
+        let mut machines = BTreeMap::new();
+        let mut spent = Vec::new();
+        for (machine, processor) in runs {
+            *machines.entry(machine.to_owned()).or_insert(0) += 1;
+            spent.push(processor);
+        }
+        let sample = Sample::new(&spent).ok()?;
+        Some(Self {
+            machines,
+            least: sample.least(),
+            most: sample.most(),
+            level: sample.median(),
+            spread: sample.spread(),
+        })
+    }
+
+    /// How many runs it is drawn from.
+    #[must_use]
+    pub fn runs(&self) -> usize {
+        self.machines.values().sum()
+    }
+
+    /// The level and three spreads, in seconds: what stage 1 is taken to
+    /// spend at the most, as each step of its bound was set (measurement
+    /// 0220).
+    #[must_use]
+    pub fn figure(&self) -> f64 {
+        3.0f64.mul_add(self.spread, self.level)
+    }
+
+    /// What of `bound` the figure leaves free, as a share of it: below
+    /// nought where the figure is above it.
+    #[must_use]
+    pub fn room(&self, bound: Duration) -> f64 {
+        1.0 - self.figure() / bound.as_secs_f64()
+    }
+}
+
+/// Stage 1's figure over every run, and in each [`Band`] of load that
+/// holds a run, the same runs by the load they were made under.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Figures {
+    /// Over every run.
+    pub all: Figure,
+    /// Over the runs of each band that holds one.
+    pub bands: BTreeMap<Band, Figure>,
+}
+
+/// Stage 1's [`Figures`] over `kept`, each machine's rows by its name --
+/// a machine named twice is counted as one: every whole run of the commit
+/// tier -- `ok`, or `slow` where its times failed it, as [`kept`] keeps
+/// one only where all its jobs passed -- that says what it spent of the
+/// processor, a finite number, and ended at `since`, in seconds since the
+/// epoch, or after it; none where no run did. A run is counted once
+/// however many of its machine's histories hold its row, field for field:
+/// a build VM's histories, one a lane, hold copies of one another's runs,
+/// the same row in up to 75 of them (measurement 0220).
+#[must_use]
+pub fn stage_one(kept: &[(String, Vec<Row>)], since: u64) -> Option<Figures> {
+    let name = whole_run(Tier::Commit.word());
+    let mut runs: Vec<(&str, Band, f64)> = Vec::new();
+    let mut counted: HashSet<(&str, String)> = HashSet::new();
+    for (machine, rows) in kept {
+        for row in rows {
+            let ended = row.when.parse::<u64>().is_ok_and(|when| when >= since);
+            if let Some(processor) = row.processor.filter(|processor| processor.is_finite())
+                && ended
+                && row.tier == Tier::Commit.word()
+                && row.name == name
+                && counted.insert((machine, row.line()))
+            {
+                runs.push((machine, Band::of(row.load), processor));
+            }
+        }
+    }
+    let all = Figure::of(runs.iter().map(|(machine, _, spent)| (*machine, *spent)))?;
+    let bands = Band::ALL
+        .into_iter()
+        .filter_map(|band| {
+            let of_band = runs
+                .iter()
+                .filter(|(_, of, _)| *of == band)
+                .map(|(machine, _, spent)| (*machine, *spent));
+            Some((band, Figure::of(of_band)?))
+        })
+        .collect();
+    Some(Figures { all, bands })
 }
 
 /// `at` in whole seconds since the epoch, as the history writes it.
@@ -625,11 +823,11 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again, said,
-        said_again, spent, timed, within,
+        Band, Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, merged, planned_again,
+        said, said_again, spent, stage_one, timed, whole_run, within,
     };
     use crate::deadline::{Basis, Deadline};
-    use crate::history::Row;
+    use crate::history::{Load, Row};
     use crate::machine::Machine;
     use crate::model::Stage;
     use crate::plan::{self, Asked, GIB};
@@ -673,6 +871,7 @@ mod tests {
             name: stage.to_owned(),
             processor: Some(processor),
             work: None,
+            load: None,
         }
     }
 
@@ -1073,6 +1272,7 @@ mod tests {
                     name: "commit".to_owned(),
                     processor: Some(seconds),
                     work: Some(work),
+                    load: None,
                 }
             })
             .collect();
@@ -1102,7 +1302,9 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         super::kept_stages(&named, &stages, directory.path(), "t").expect("kept");
-        let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
+        let rows = crate::history::read_file(&directory.path().join(super::STAGES))
+            .expect("read")
+            .kept;
         assert_eq!(
             rows.iter()
                 .map(|row| (row.name.as_str(), row.work))
@@ -1364,7 +1566,7 @@ mod tests {
             &stages,
             directory.path(),
             "abc1234",
-            (Duration::from_secs(180), &super::Said::default()),
+            (Duration::from_secs(180), &super::Said::default(), None),
         )
         .expect("kept");
         let kept_rows =
@@ -1372,6 +1574,7 @@ mod tests {
         assert_eq!(
             kept_rows
                 .lines()
+                .skip(1)
                 .map(|line| line.split('\t').nth(5).unwrap_or_default())
                 .collect::<Vec<_>>(),
             ["effect 1/2"]
@@ -1382,10 +1585,12 @@ mod tests {
     fn a_stage_is_kept_once_its_jobs_ended_and_a_whole_tier_once_it_passed() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let whole = planned(&Asked::default());
+        // Its rows, the header passed over.
         let read = || {
             std::fs::read_to_string(directory.path().join(super::STAGES))
                 .unwrap_or_default()
                 .lines()
+                .filter(|line| *line != crate::history::HEADER)
                 .map(|line| line.split('\t').map(str::to_owned).collect::<Vec<_>>())
                 .collect::<Vec<_>>()
         };
@@ -1409,7 +1614,7 @@ mod tests {
             &stages,
             directory.path(),
             "abc1234",
-            (Duration::ZERO, &super::Said::default()),
+            (Duration::ZERO, &super::Said::default(), None),
         )
         .expect("kept");
         let rows = read();
@@ -1419,7 +1624,7 @@ mod tests {
         assert_eq!(
             rows[0],
             [
-                "180", "commit", "abc1234", "180.0", "failed", "commit", "2.0"
+                "180", "commit", "abc1234", "180.0", "failed", "commit", "2.0", "-", "-", "-"
             ]
         );
         assert!(rows.iter().all(|row| row[5] != "lint"));
@@ -1427,30 +1632,37 @@ mod tests {
         // and the tier's own, the sum of its jobs'.
         let all = passed(&whole, 180.0, 2.0);
         std::fs::remove_file(directory.path().join(super::STAGES)).expect("removed");
-        kept(
-            &whole,
-            &all,
-            &timed(&whole, &all, &[], "t"),
-            directory.path(),
-            "abc1234",
-            (Duration::from_secs(180), &super::Said::default()),
-        )
-        .expect("kept");
+        let load = Some(Load {
+            start: 0.5,
+            end: 1.25,
+        });
+        let said = super::Said::default();
+        let all_timed = timed(&whole, &all, &[], "t");
+        let (path, ran) = (directory.path(), (Duration::from_secs(180), &said, load));
+        kept(&whole, &all, &all_timed, path, "abc1234", ran).expect("kept");
         let rows = read();
         let docs = rows.iter().find(|row| row[5] == "docs").expect("docs kept");
         assert_eq!(docs[6], "4.0", "its two jobs' together");
+        // A stage's row keeps no load: only the whole run's does, its
+        // processor time its jobs' together.
+        let jobs = f64::from(u32::try_from(whole.jobs.len()).expect("a few"));
+        let last = rows.last().expect("the whole run's row");
+        assert_eq!(last[3..6], ["180.0", "ok", "the commit tier"]);
         assert_eq!(
-            rows.last()
-                .map(|row| (row[3].as_str(), row[5].as_str(), row[6].as_str())),
-            Some((
-                "180.0",
-                "the commit tier",
-                format!(
-                    "{:.1}",
-                    2.0 * f64::from(u32::try_from(whole.jobs.len()).expect("a few"))
-                )
-                .as_str()
-            ))
+            last[6..],
+            [
+                format!("{:.1}", 2.0 * jobs),
+                "-".to_owned(),
+                "0.50".to_owned(),
+                "1.25".to_owned()
+            ]
+        );
+        // Every row of the one form; the load the whole run's alone.
+        assert!(rows.iter().all(|row| row.len() == 10), "{rows:?}");
+        assert_eq!(
+            rows.iter().filter(|row| row[8] != "-").count(),
+            1,
+            "{rows:?}"
         );
         // The same run failed by its times: its tier kept as slow.
         let failing = super::Said {
@@ -1463,7 +1675,7 @@ mod tests {
             &timed(&whole, &all, &[], "t"),
             directory.path(),
             "abc1234",
-            (Duration::from_secs(180), &failing),
+            (Duration::from_secs(180), &failing, None),
         )
         .expect("kept");
         let rows = read();
@@ -1474,10 +1686,10 @@ mod tests {
     }
 
     // Requirement: a stage is kept with what it took, and its processor time
-    // only where every job of it was accounted (the history's format of six
-    // fields or seven). Technique: partition (jobs that never ran; a
-    // history that cannot be written). Oracle: the format the history
-    // module states.
+    // only where every job of it was accounted (the history's one form, a
+    // processor time unmeasured unsaid). Technique: partition (jobs that
+    // never ran; a history that cannot be written). Oracle: the format the
+    // history module states.
     #[test]
     fn a_job_that_never_ran_keeps_no_time_and_an_unwritable_history_fails() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1502,16 +1714,18 @@ mod tests {
             &timed(&whole, &never, &[], "t"),
             &other,
             "-",
-            (Duration::ZERO, &super::Said::default()),
+            (Duration::ZERO, &super::Said::default(), None),
         )
         .expect("kept");
         let other = std::fs::read_to_string(other.join(super::STAGES)).expect("read");
+        let (header, other) = other.split_once('\n').expect("a header");
+        assert_eq!(header, crate::history::HEADER);
         assert!(
             other.lines().all(|line| line.contains("\t0.0\tfailed\t")),
             "{other}"
         );
         assert!(
-            other.lines().all(|line| line.split('\t').count() == 6),
+            other.lines().all(|line| line.ends_with("\t-\t-\t-\t-")),
             "{other}"
         );
         // A history that cannot be written fails: its directory a file.
@@ -1524,7 +1738,7 @@ mod tests {
                 &timed(&whole, &all, &[], "t"),
                 &blocked,
                 "-",
-                (Duration::ZERO, &super::Said::default())
+                (Duration::ZERO, &super::Said::default(), None)
             )
             .is_err()
         );
@@ -1536,7 +1750,7 @@ mod tests {
                 &[],
                 &blocked,
                 "-",
-                (Duration::ZERO, &super::Said::default())
+                (Duration::ZERO, &super::Said::default(), None)
             )
             .is_err()
         );
@@ -1585,10 +1799,12 @@ mod tests {
             &stages,
             directory.path(),
             "abc1234",
-            (Duration::ZERO, &super::Said::default()),
+            (Duration::ZERO, &super::Said::default(), None),
         )
         .expect("kept");
-        let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
+        let rows = crate::history::read_file(&directory.path().join(super::STAGES))
+            .expect("read")
+            .kept;
         assert!(
             rows.iter()
                 .all(|row| row.name == "docs" || row.result == "ok")
@@ -1605,5 +1821,124 @@ mod tests {
             .within,
             Duration::from_mins(9)
         );
+    }
+
+    // Requirement: stage 1's processor figure from the machines' kept
+    // histories (the brief rulescost's addendum): the median level and
+    // three robust spreads over the whole runs of the commit tier since a
+    // time, counted by machine, and figured again in each band of the load
+    // a core the runs were made under (the coordinator's ruling 2 of the
+    // rulescost review). Technique: partition (a run before the time, at
+    // it, after it; another tier, a stage, a run that says no processor
+    // time or one that is no finite number, a time out of its form; no run
+    // at all; a machine named twice; each band of load, and a load that is
+    // no number, a start and an end in different bands) and boundary
+    // values of the bands (0.49, 0.5, 1.0, 1.01).
+    // Oracle: the median and spread worked by hand.
+    #[test]
+    fn stage_one_s_figure_is_the_level_and_three_spreads_of_the_runs_since() {
+        let run = |when: &str, tier: &str, name: &str, processor: Option<f64>| Row {
+            when: when.to_owned(),
+            tier: tier.to_owned(),
+            tree: "abc1234".to_owned(),
+            seconds: 100.0,
+            result: "ok".to_owned(),
+            name: name.to_owned(),
+            processor,
+            work: None,
+            load: None,
+        };
+        let under = |start: f64, end: f64, row: Row| Row {
+            load: Some(Load { start, end }),
+            ..row
+        };
+        let commit = whole_run("commit");
+        assert_eq!(commit, "the commit tier");
+        let first = vec![
+            run("99", "commit", &commit, Some(500.0)),
+            under(0.49, 2.0, run("100", "commit", &commit, Some(80.0))),
+            run("150", "feature", &whole_run("feature"), Some(900.0)),
+            run("150", "commit", "lint", Some(40.0)),
+            run("150", "commit", &commit, None),
+            run("150", "commit", &commit, Some(f64::NAN)),
+            run("soon", "commit", &commit, Some(900.0)),
+        ];
+        let second = vec![
+            under(0.5, 0.1, run("200", "commit", &commit, Some(100.0))),
+            under(1.0, 0.9, run("300", "commit", &commit, Some(90.0))),
+            under(1.01, 0.3, run("400", "commit", &commit, Some(130.0))),
+            under(
+                f64::NAN,
+                f64::NAN,
+                run("500", "commit", &commit, Some(95.0)),
+            ),
+        ];
+        // A run two histories of its machine hold is counted once; the
+        // same row of another machine's is another run.
+        let kept = [
+            ("build1".to_owned(), first),
+            ("build2".to_owned(), second.clone()),
+            ("build2".to_owned(), second[..1].to_vec()),
+            ("build3".to_owned(), second[..1].to_vec()),
+        ];
+        let figures = stage_one(&kept, 100).expect("runs since");
+        let figure = &figures.all;
+        // 80, 90, 95, 100, 100, 130: the level 97.5, the distances 17.5,
+        // 7.5, 2.5, 2.5, 2.5, 32.5 and their median 5, one spread 7.413 s.
+        assert_eq!(figure.runs(), 6);
+        assert_eq!(
+            figure.machines.clone().into_iter().collect::<Vec<_>>(),
+            [
+                ("build1".to_owned(), 1),
+                ("build2".to_owned(), 4),
+                ("build3".to_owned(), 1)
+            ]
+        );
+        assert_eq!(
+            (figure.least, figure.most, figure.level),
+            (80.0, 130.0, 97.5)
+        );
+        assert!((figure.spread - 7.413).abs() < 1e-9, "{figure:?}");
+        assert!((figure.figure() - 119.739).abs() < 1e-9, "{figure:?}");
+        let room = figure.room(bound(230).within);
+        assert!((room - (1.0 - 119.739 / 230.0)).abs() < 1e-9, "{room}");
+        assert!(figure.room(bound(100).within) < 0.0);
+        // By the load as the run started, whatever it ended at: 0.49 is
+        // quiet though it ended at 2, 0.5 and 1.0 shared, 1.01 crowded
+        // though it ended at 0.3, a load of no number unsaid.
+        let bands: Vec<(Band, Vec<f64>, f64)> = figures
+            .bands
+            .iter()
+            .map(|(band, figure)| (*band, vec![figure.least, figure.most], figure.level))
+            .collect();
+        assert_eq!(
+            bands,
+            [
+                (Band::Quiet, vec![80.0, 80.0], 80.0),
+                (Band::Shared, vec![90.0, 100.0], 100.0),
+                (Band::Crowded, vec![130.0, 130.0], 130.0),
+                (Band::Unsaid, vec![95.0, 95.0], 95.0),
+            ]
+        );
+        assert_eq!(figures.bands[&Band::Shared].runs(), 3);
+        assert_eq!(
+            Band::ALL.map(Band::said),
+            [
+                "below 0.5 a core",
+                "0.5 to 1 a core",
+                "above 1 a core",
+                "not kept"
+            ]
+        );
+        // A band without a run is not figured.
+        let quiet = stage_one(&kept[..1], 100).expect("one run since");
+        assert_eq!(
+            quiet.bands.keys().copied().collect::<Vec<_>>(),
+            [Band::Quiet]
+        );
+        assert_eq!(stage_one(&kept, 501), None);
+        assert_eq!(stage_one(&[], 0), None);
+        // The machine's load a core now, as the kernel says it.
+        assert!(super::load_now().is_some_and(|load| load >= 0.0));
     }
 }

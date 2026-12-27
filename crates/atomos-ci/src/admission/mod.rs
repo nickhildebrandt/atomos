@@ -841,7 +841,15 @@ pub fn main(arguments: &[String]) -> ExitCode {
         return ExitCode::from(crate::task::USAGE);
     };
     let history = match history::read(Path::new(memory)) {
-        Ok(history) => history,
+        Ok(read) => {
+            // Its level begins anew where it was of an older form, said once.
+            if read.left_behind
+                && let Some(said) = history::begun_anew(&[Path::new(memory)])
+            {
+                output.note(&said);
+            }
+            read.kept
+        }
         Err(error) => {
             output.error(&atomos_error::said(&error));
             return ExitCode::FAILURE;
