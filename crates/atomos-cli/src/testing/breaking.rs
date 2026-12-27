@@ -36,10 +36,11 @@ const EACH_CLAIM: &str = "Break each claim that held, ask it, mend it and ask it
 /// prober's first, while the machine is as it started: a session the inside
 /// run dials again is a new one with a new address, which the prober does
 /// not know. A line each as it comes; all of them, as the image's daemon
-/// says them.
+/// says them. Last, what `AppArmor` refused ([`refusals`]), unless `left`,
+/// the ids the run leaves out, a line each, names that claim.
 pub(super) fn broken_by(
     output: &Output,
-    (display, first): (&str, &str),
+    (display, first, left): (&str, &str, &str),
     (carried, unbroken): (&Carried, &BTreeMap<String, String>),
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
@@ -134,7 +135,7 @@ pub(super) fn broken_by(
     })?;
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
-    none_refused(&refusals(&mut running, carried)?, display)?;
+    none_refused(&refusals(&mut running, (carried, left))?, display)?;
     Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
 }
 
