@@ -32,10 +32,13 @@ adds to, so this module declares it replaceable, as the account files are.
 It contributes no build step of its own.
 
 systemd's own units, which no module installs and every image keeps as
-systemd's script enables them -- `getty@tty1.service`, `remote-fs.target`
-and `systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
+systemd's script enables them -- `remote-fs.target` and
+`systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
 written by the root's step before systemd's script runs; this module
-declares them its own (`package_units`).
+declares them its own (`package_units`). The third that script enables,
+the login on the first console, is no image's: no text login on any
+console (D-20261226-1715), and its unit is not unpacked
+([hardening](hardening.md#no-login-at-a-console)).
 
 ## Parameters
 
@@ -292,9 +295,9 @@ under a comment in the unit that says atomos decided them:
 - **A session on a console** (`Session`, Q-109), for a service that draws on the
   screen: `PAMName=` with the caller's PAM service, the console named to PAM
   (`TTYPath=/dev/ttyN`, which makes the session the console's for logind, a
-  `utmp` entry), the
-  console's getty made way for (`Conflicts=` and `After=`, and after logins are
-  allowed at all), `RuntimeDirectoryMode=0700` unless its `group_access`
+  `utmp` entry), started after logins are allowed at all
+  (`After=systemd-user-sessions.service`; no console has a getty to make way,
+  D-20261226-1715), `RuntimeDirectoryMode=0700` unless its `group_access`
   opens the directory to its group, and `AF_UNIX AF_NETLINK` added to the socket
   families whatever the network says: a compositor's clients connect locally,
   and udev reports screens and keyboards over netlink. A program that draws
@@ -321,7 +324,7 @@ under a comment in the unit that says atomos decided them:
   its terminal, reset, hung up and deallocated around it, the console its one
   device, no capability, no socket, out of the out-of-memory killer's
   reach (`OOMScoreAdjust=-1000`) and out of the workload's (it stands in the
-  agent's layer, `base-agent.slice`, decision 0152), the getty made way for, stopped and
+  agent's layer, `base-agent.slice`, decision 0152), stopped and
   started again with the session where its stop or restart is asked for
   (`PartOf=`) but holding the console across an end of the session's own
   -- a logout or a crash -- that the session's restart answers, and its failure the session's (`OnFailure=`
@@ -400,8 +403,9 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   for, which would change how a service that keeps running is stopped: so
   `install` refuses root of a kind that keeps running (`Simple`, `Exec`,
   `Notify`, `Forking`) -- root runs what runs to its end. **A stop such a
-  unit holds off is waited for only from systemd 263 on** (the
-  coordinator's ruling of 2026-12-24 on zfsjoincover's held stop). Under
+  unit holds off is waited for only from systemd 258 on** (the
+  coordinator's ruling of 2026-12-24 on zfsjoincover's held stop, its
+  version corrected by the ruling of 2026-12-27 on the power red). Under
   Debian's 257, `setup_private_pids()` (`src/core/exec-invoke.c`) forks
   with `FORK_NEW_PIDNS` alone, so the program is the executor's child;
   `service_set_main_pidref()` (`src/core/service.c`) marks it
@@ -410,14 +414,22 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   waits only where `cg_kill_recursive()` hit another process, so a program
   alone in its unit that handles `SIGTERM` -- the pools' creation, the
   restore checks -- is cut at once: 20 of 20 stops "Supervising process N
-  which is not our child" (257.13, atomos-build20, 2026-12-25). v263 forks
-  `FORK_NEW_PIDNS|FORK_DETACH` (exec-invoke.c:3175-3202@v263), and
-  `pidref_safe_fork_full()` (`src/basic/process-util.c:1545-1625@v263`)
-  waits for the intermediary to exit, so the program is reparented to the
-  manager before it is handed over, and is its child and waited for. The
-  guest test `held_stop::a_stop_held_off_in_a_pid_namespace_of_its_own_is_waited_for_every_time`
+  which is not our child" (257.13, atomos-build20, 2026-12-25). systemd's
+  commit 698ac172aa ("exec-invoke: Use FORK_DETACH when forking off pid
+  namespace child", first in v258-rc1; not on `v257-stable`) forks
+  `FORK_NEW_PIDNS|FORK_DETACH` (exec-invoke.c:2612-2613@v258.3,
+  3175-3202@v263), and `pidref_safe_fork_full()`
+  (`src/basic/process-util.c:1545-1625@v263`) waits for the intermediary
+  to exit, so the program is reparented to the manager before it is
+  handed over, and is its child and waited for. The same race ends a
+  running service's stop unrecorded: systemd 257 took `atomos-power`'s
+  program over as no child of its own, killed it at the stop and recorded
+  no exit (QA's look at 639c3aeae1, 2026-12-26), so its guest test judges
+  the clean exit only where the journal of the run it names does not say
+  so, and fails once a systemd from 258 on says it. The guest test
+  `held_stop::a_stop_held_off_in_a_pid_namespace_of_its_own_is_waited_for_every_time`
   (zfsjoincover's, red under 257) is the systemd recipe's acceptance test
-  once 263 boots in a guest (roadmap M24.78). The one exception
+  once 258 or later boots in a guest (roadmap M24.78). The one exception
   is a case that cannot see the machine's processes from a namespace of its
   own because it tells who asks it by the asking process's number, or must
   itself lead the session its console is held by (`Root::shares_processes`):
@@ -626,7 +638,7 @@ written there without either breaks it.
 | `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
-| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
+| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, starts after logins are allowed, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |

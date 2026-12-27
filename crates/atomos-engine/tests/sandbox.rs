@@ -20,6 +20,7 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
+use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -49,6 +50,14 @@ mod module;
 #[path = "sandbox/kept.rs"]
 mod kept;
 
+/// What a run's programs may write, held to their room (Q-308).
+#[path = "sandbox/rooms.rs"]
+mod rooms;
+
+/// The probe of the host's sandbox, its steps each refused in turn.
+#[path = "sandbox/probes.rs"]
+mod probes;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -70,6 +79,15 @@ const KILLED: &str = "__build_killed";
 /// everything it started, given the same: [`witness`].
 const WITNESS: &str = "__witness";
 
+/// What this binary answers to when it probes a sandbox from a user
+/// namespace of its own that maps only its user, given the directory of
+/// its sandboxes: [`probes::unmapped_probe`].
+const UNMAPPED: &str = "__probe_unmapped";
+
+/// After [`UNMAPPED`]'s directory: the namespace's limit of user namespaces
+/// set to none before the probe.
+const LIMITED: &str = "limited";
+
 /// What a program of systemd-networkd's package leaves in an image, made
 /// as the package makes it: a directory of its account's, which the tree
 /// kept from run to run keeps as an id of the range (QA, 2026-12-22, uid
@@ -86,6 +104,10 @@ const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
 /// from the image to execute, and a static binary is the only kind that works
 /// in a tree with nothing else in it.
 const SHELL: &str = "/usr/bin/busybox";
+
+/// How much a test's programs may write (Q-308): more than any of them
+/// writes but the tests of the room itself, which give their own.
+const ROOM: Room = Room::mebibytes(64, 4096);
 
 /// A test, given the directory it may work in.
 type Test = fn(&Path);
@@ -244,6 +266,18 @@ const TESTS: &[(&str, Test)] = &[
         a_helper_gone,
     ),
     ("a machine that can run it says it is ready", ready),
+    (
+        "the probe reaches every step of a run and leaves nothing behind",
+        probes::probed,
+    ),
+    (
+        "every run measures the change times first, and one that cannot is refused there",
+        probes::timestamps_every_run,
+    ),
+    (
+        "the probe in a namespace that maps only its user names the mapping refused",
+        probes::probed_unmapped,
+    ),
     ("two builds at once keep their trees apart", side_by_side),
     (
         "what a killed build left is cleared, and a live one is not",
@@ -356,6 +390,21 @@ const TESTS: &[(&str, Test)] = &[
        nothing",
         a_first_process_left_runs_nothing,
     ),
+    (
+        "a run's programs write every byte of their room, and a run past its bound fails saying \
+         so and changes nothing",
+        rooms::held_to_its_bytes,
+    ),
+    (
+        "a run's programs make every file of their room, and a run past its bound fails saying \
+         so",
+        rooms::held_to_its_files,
+    ),
+    (
+        "a grant no step lent a room runs nothing, and a room past what the machine has free \
+         neither",
+        rooms::nothing_runs_without_a_room,
+    ),
 ];
 
 #[expect(
@@ -376,6 +425,12 @@ fn main() -> ExitCode {
     }
     if arguments.get(1).map(String::as_str) == Some(WITNESS) {
         return witness(Path::new(&arguments[2]));
+    }
+    if arguments.get(1).map(String::as_str) == Some(UNMAPPED) {
+        return probes::unmapped_probe(
+            Path::new(&arguments[2]),
+            arguments.get(3).map(String::as_str) == Some(LIMITED),
+        );
     }
     if arguments.get(1).map(String::as_str) == Some(REPLACED) {
         // The outermost part alone, which has the work directory and no mark
@@ -923,7 +978,7 @@ POSTINST
                  chmod 755 /var/lib/dpkg/info/demo.postinst
                  /var/lib/dpkg/info/demo.postinst configure",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -939,7 +994,9 @@ POSTINST
     }
 
     // On the build machine: root is the person building, every other id one
-    // of their range.
+    // of their range -- in the tree on disk, which what the programs made
+    // reaches before the next run.
+    laid_on_disk(&sandbox, &mut tree);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(work)) else {
         panic!("one sandbox, one directory");
     };
@@ -1004,12 +1061,12 @@ fn past_the_range(work: &Path) {
 /// Where `no_new_privs` is set -- an agent's session, a container run with
 /// `no-new-privileges` -- the set-user-ID `newuidmap` cannot map the
 /// sandbox's ids. A run there is refused before the tree is written out,
-/// naming the cause and what to do; the sandbox is still ready, since a
-/// build whose package steps are in the cache runs none, and says so.
+/// naming the cause and what to do; and the sandbox is not ready, saying
+/// the same with the requirement it is short of -- which a build holds
+/// against its first package step the cache does not hold.
 fn under_no_new_privs(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
-    let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(work);
     let (ran, ready) = std::thread::scope(|scope| {
         scope
@@ -1018,14 +1075,21 @@ fn under_no_new_privs(work: &Path) {
                     .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
                 (
-                    sandbox.run(&mut tree, &shell("true"), &path_only()),
+                    sandbox.run(&mut tree, &shell("true"), (&path_only(), ROOM)),
                     sandbox.ready(),
                 )
             }))
             .join()
             .expect("a thread")
     });
-    ready.unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+    let refusal = ready.expect_err("not ready");
+    assert!(
+        refusal.0.starts_with(
+            "build.subordinate-ids: step `ids` failed: the sandbox cannot run here: no_new_privs"
+        ),
+        "{}",
+        atomos_error::said(&refusal)
+    );
     let error = ran.expect_err("refused");
     assert!(
         matches!(
@@ -1044,14 +1108,6 @@ fn under_no_new_privs(work: &Path) {
         panic!("one sandbox, one directory");
     };
     assert!(!kept.join("root").exists(), "nothing was written out");
-    let heard = log.heard();
-    assert!(
-        heard
-            .iter()
-            .any(|(level, line)| *level == tracing::Level::INFO
-                && line.starts_with("a package step runs here only from the cache: no_new_privs")),
-        "{heard:?}"
-    );
 }
 
 /// Verifies: REQ-PERM-41. Technique: partition. Oracle: specification.
@@ -1369,7 +1425,10 @@ fn in_order(work: &Path) {
     };
     let said = error.to_string();
     assert!(said.contains("exit status: 4"), "{said}");
-    assert!(!said.contains('5'), "the second program ran: {said}");
+    assert!(
+        !said.contains("exit status: 5"),
+        "the second program ran: {said}"
+    );
 }
 
 /// What a command says reaches the programs on no command line of the
@@ -1700,7 +1759,7 @@ fn answers(work: &Path) {
                 "two words".to_owned(),
                 "it's \"quoted\" $HOME".to_owned(),
             ],
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -1800,6 +1859,7 @@ fn handed_over_from_the_pool(work: &Path) {
         let given = Supplied {
             sandbox: &sandbox,
             supplies: Some(&supplies),
+            room: Some(ROOM),
         };
         given
             .fetch(std::slice::from_ref(&wanted))
@@ -1864,8 +1924,18 @@ impl Ran for Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<Rootfs, sandbox::Error> {
-        self.run(&mut tree, commands, environment).map(|()| tree)
+        self.run(&mut tree, commands, (environment, ROOM))
+            .map(|()| tree)
     }
+}
+
+/// What the last run's programs made, laid in the tree on disk: it reaches
+/// the tree staged before the next run, from the image (Q-308: their upper
+/// layer was a tmpfs, gone with them), so the next run lays it there.
+fn laid_on_disk(sandbox: &Sandbox, image: &mut Rootfs) {
+    sandbox
+        .run(image, &shell("true"), (&path_only(), ROOM))
+        .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
 }
 
 /// A sandbox of its own in `work`, beside any others there.
@@ -2397,7 +2467,9 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         limit: PASSED,
     }];
     let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox), None, |progress| {
-        begun_once_started(progress, || sandbox.run(&mut image, &hangs, &path_only()))
+        begun_once_started(progress, || {
+            sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
+        })
     });
     assert!(
         ran.is_err(),
@@ -2418,7 +2490,7 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         "a run that was ended changes nothing"
     );
     sandbox
-        .run(&mut image, &shell("touch /after"), &path_only())
+        .run(&mut image, &shell("touch /after"), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
 }
@@ -2488,8 +2560,9 @@ fn taken_away_whoever_owns_it(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };
@@ -2571,7 +2644,7 @@ fn killed_build(beside: &Path) -> ExitCode {
     let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
-    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
+    if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM)) {
         eprintln!("{}", atomos_error::said(&error));
         return ExitCode::FAILURE;
     }
@@ -2580,7 +2653,7 @@ fn killed_build(beside: &Path) -> ExitCode {
             let _ = sandbox.run(
                 &mut image,
                 &shell(&format!("echo {STARTED}; exec busybox sleep 600")),
-                &path_only(),
+                (&path_only(), ROOM),
             );
         }));
         if log.awaited(
@@ -2715,8 +2788,9 @@ fn its_warden_killed(work: &Path) {
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
     sandbox
-        .run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only())
+        .run(&mut image, &shell(OWNED_BY_THE_RANGE), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    laid_on_disk(&sandbox, &mut image);
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {
         panic!("one sandbox, one directory");
     };

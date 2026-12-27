@@ -17,7 +17,9 @@ console struck, passkeys and second factors being atomos Identity's alone
 (D-20261223-0733-2), and the stick's form stated as the coordinator
 confirmed it, the third amendment below ·
 **Amended by:** Q-645, D-20261223-0733-2 (the owner, voice, 2026-12-23
-07:33: second factors and passkeys belong to atomos Identity alone) ·
+07:33: second factors and passkeys belong to atomos Identity alone); the
+owner's decision D-20261226-1715 (2026-12-26 17:15: no text login on any
+console, so no getty after the greeter's failures) ·
 **Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30,
 M6.34, M22.16
 · **Builds on:** [0059](0059-the-test-strategy.md),
@@ -136,6 +138,12 @@ What existed (2026-12-22, develop `b653c876f`):
    normal form, one list, one code path and one throttle, and a test
    proves it with a real Linux-PAM transaction through `pam_exec`. The
    daemon's own PAM stack (`atomos-login`) never includes the delegation.
+   **Amended 2026-12-27** (nologinserial; the owner's D-20261226-1715, no
+   text login on any console, a machine administered by SSH): no getty
+   starts after the greeter's failures, so the recovery console below is
+   none; whether that ends option (c) at the console too, and with it
+   M6.32's two forms, is put to the owner (the lane's report), and until he
+   answers nothing is built at a console. The old text, kept:
    **The recovery console needs the daemon too**: DQ-18's getty, started
    after the greeter failed three times, asks it like every other way in,
    and where the daemon itself does not run -- its state directory not

@@ -58,7 +58,7 @@
 
 use std::fs::File;
 use std::io;
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 
 use atomos_journal::Priority;
@@ -169,25 +169,25 @@ impl Handed {
     }
 }
 
-/// The record handed back at the start, as the environment names it:
-/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, read where `LISTEN_PID`
-/// is this process, `ours`, by the one reader of them
-/// (`atomos_journal::notify::inherited`). The descriptor named [`NAME`] is
-/// read and kept ([`Handed::read`]); any other is closed. Where they cannot
-/// be taken and none was the record, that is said, and the start is a
-/// first one.
+/// The record among the descriptors handed back at the start, `inherited`
+/// as the one reader of `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`
+/// (`atomos_journal::notify::inherited`) took them. The descriptor named
+/// [`NAME`] is read and kept ([`Handed::read`]); any other is closed. Where
+/// they could not be taken and none was the record, that is said, and the
+/// start is a first one.
+///
+/// The caller takes them, once: the taking is the whole process's, under a
+/// guard that refuses any other while one is under way and every one after
+/// one has taken them. This reads only what it is handed.
 ///
 /// # Errors
 ///
-/// [`Unkept::Taken`] where they cannot be taken and the record was among
+/// [`Unkept::Taken`] where they could not be taken and the record was among
 /// them: the compositor does not run.
 pub fn handed(
-    pid: Option<&str>,
-    count: Option<&str>,
-    names: Option<&str>,
-    ours: u32,
+    inherited: Result<Vec<(String, OwnedFd)>, atomos_journal::notify::NotTaken>,
 ) -> Result<Handed, Unkept> {
-    match atomos_journal::notify::inherited(pid, count, names, ours) {
+    match inherited {
         Ok(inherited) => Ok(inherited
             .into_iter()
             .find(|(name, _)| name == NAME)
@@ -344,7 +344,10 @@ fn stored(socket: &str) -> Result<File, io::Error> {
 #[cfg(test)]
 mod tests {
     use std::io;
+    use std::os::fd::OwnedFd;
 
+    use atomos_journal::notify::NotTaken;
+    use atomos_syscall_process::Errno;
     use proptest::prelude::*;
 
     use super::{Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
@@ -386,40 +389,52 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_record_handed_to_another_process_or_none_handed_is_a_first_start() {
-        // `LISTEN_PID` names another process, or none: what the
-        // environment says is not this one's to take. No descriptor: none.
-        let ours = std::process::id();
-        let pid = ours.to_string();
-        for (pid, count) in [
-            (Some("1"), Some("1")),
-            (None, Some("1")),
-            (Some(pid.as_str()), Some("0")),
-            (Some(pid.as_str()), None),
-        ] {
-            let handed = super::handed(pid, count, Some(NAME), ours).expect("a first start");
-            assert_eq!(handed.start(), Start::First, "{pid:?} {count:?}");
-            assert!(handed.file.is_none() && handed.said.is_none());
+    /// What could not be taken, its names `names`.
+    fn not_taken(names: &[&str]) -> NotTaken {
+        NotTaken {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            error: io::Error::from(Errno::BADF),
         }
     }
 
     #[test]
+    fn none_handed_or_none_named_the_record_is_a_first_start() {
+        // Nothing handed -- `LISTEN_PID` another process's or none, no
+        // count, a count of none (`notify::inherited`'s own partition) --
+        // or descriptors none of which is the record: a first start, and
+        // nothing said.
+        let other = OwnedFd::from(tempfile::tempfile().expect("a file"));
+        for inherited in [Vec::new(), vec![("other".to_owned(), other)]] {
+            let names: Vec<String> = inherited.iter().map(|(name, _)| name.clone()).collect();
+            let handed = super::handed(Ok(inherited)).expect("a first start");
+            assert_eq!(handed.start(), Start::First, "{names:?}");
+            assert!(handed.file.is_none() && handed.said.is_none(), "{names:?}");
+        }
+    }
+
+    #[test]
+    fn the_record_among_those_handed_is_read_and_kept() {
+        let record = tempfile::tempfile().expect("a file");
+        std::os::unix::fs::FileExt::write_all_at(&record, &[LOCKED], 0).expect("written");
+        let other = tempfile::tempfile().expect("a file");
+        let handed = super::handed(Ok(vec![
+            ("other".to_owned(), OwnedFd::from(other)),
+            (NAME.to_owned(), OwnedFd::from(record)),
+        ]))
+        .expect("a restart");
+        assert_eq!(handed.start(), Start::Locked);
+        assert!(handed.file.is_some() && handed.said.is_none());
+    }
+
+    #[test]
     fn a_record_named_but_not_taken_ends_the_compositor() {
-        // The breaker of a record kept on: this process was handed no
-        // thousand descriptors, so they cannot be taken. The record among
-        // them is no session served -- were it, no change of its lock could
-        // be written to the record systemd still holds. Without the record
-        // among them, a first start, and that said.
-        let ours = std::process::id();
-        let pid = ours.to_string();
-        let unkept = super::handed(
-            Some(&pid),
-            Some("1000"),
-            Some(&format!("other:{NAME}")),
-            ours,
-        )
-        .expect_err("no session served");
+        // The breaker of a record kept on: the descriptors handed could not
+        // be taken. The record among them is no session served -- were it,
+        // no change of its lock could be written to the record systemd
+        // still holds. Without the record among them, a first start, and
+        // that said.
+        let unkept =
+            super::handed(Err(not_taken(&["other", NAME]))).expect_err("no session served");
         assert!(matches!(unkept, Unkept::Taken(_)), "{unkept:?}");
         assert!(
             atomos_error::said(&unkept).starts_with(
@@ -429,8 +444,7 @@ mod tests {
             "{}",
             atomos_error::said(&unkept)
         );
-        let handed =
-            super::handed(Some(&pid), Some("1000"), Some("other"), ours).expect("a first start");
+        let handed = super::handed(Err(not_taken(&["other"]))).expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
         let (priority, line) = handed.said().expect("said");

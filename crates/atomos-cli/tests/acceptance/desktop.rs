@@ -29,12 +29,30 @@ use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
 use super::desktop_memory::{KernelFiles, readout};
+use super::desktop_mode_set::{VBE_WRITES, black_only_at_the_mode_set, shown_after_the_mode_set};
 use super::desktop_overview::{course, watched};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
+
+/// The longest the screen may be black at the compositor's mode set, on
+/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
+/// display anew, which QEMU answers by clearing the first screen of video
+/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
+/// that set the mode with it where it lies there; the compositor draws it
+/// again at once (`kms/mod.rs`), and the screen is black until that frame's
+/// flip: two frames of the software rasteriser on the reference VM, which
+/// drew three in 621 ms (measurement 0187). Measured by QEMU's own events,
+/// whole: from its clear of the screen, as the display is turned on, to the
+/// flip that points the screen at the next frame, each a write to the
+/// card's registers its trace stamps ([`VBE_WRITES`]); not by the
+/// pictures: QEMU answers one as rarely as every 280 ms on a loaded
+/// machine, and the picture after the black can come that much after the
+/// black ended. A GPU that keeps a buffer through a mode set shows none:
+/// `desktop_mode_set::black_allowed`.
+pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
 
 /// How far a channel of a pixel may be from the reference's and the pixel
 /// still be the same: Mesa's software rasteriser rounds its antialiasing by
@@ -269,6 +287,9 @@ fn started_and_its_port(
                 display,
                 credentials: handed.clone(),
                 monitors: monitors.cloned(),
+                // Where its card clears the screen at a mode set, the writes
+                // that time the black ([`BLACK_AT_THE_MODE_SET`]).
+                vbe_writes: (display == machine::Display::Vga).then(|| workspace.join(VBE_WRITES)),
                 ..its_hardware(workspace, network)
             },
         )
@@ -624,44 +645,15 @@ const CELL: usize = 32;
 /// Not on a virtio GPU, which scans out the buffer the compositor drew and
 /// clears none.
 ///
-/// What is held is the order -- one run of black pictures, the first after
-/// the compositor said it serves, ended by a picture of a frame of its own
-/// ([`black_at_the_mode_set`]) -- and never how long it lasted: QEMU draws
-/// in software, so that time is the rasteriser's pace on a shared host --
-/// two frames, three of which took 621 ms on the reference VM (measurement
-/// 0187) -- and a bound on it is a claim on the hardware it holds on, real
-/// hardware's (decision 0269), not on a gate's VM (CONTRIBUTING rule 45). The
-/// pictures' times are said, and so is the compositor's own count of the
-/// black ([`MODE_SET_SHOWN`]).
+/// What the pictures decide is the order -- one run of black pictures, the
+/// first after the compositor said it serves, ended by a picture of a frame
+/// of its own ([`black_at_the_mode_set`]) -- the desktop's verdict; how long
+/// the black lasted is held apart, by QEMU's trace of its card's registers
+/// against [`BLACK_AT_THE_MODE_SET`] ([`black_only_at_the_mode_set`]), and
+/// the compositor's own count of it is said for measurement 0187
+/// (`desktop_mode_set::MODE_SET_SHOWN`).
 fn black_allowed(display: machine::Display) -> bool {
     display == machine::Display::Vga
-}
-
-/// What the compositor says at the flip of a head's first frame after its
-/// mode set, before how long after the mode set's commit returned it came,
-/// rounded up, and how long the commit took: "Virtual-1 flipped to its
-/// first frame since its mode set 276 ms after the mode set's commit
-/// returned, which took 190 ms" -- the black of the mode set, which
-/// `bochs-drm` makes in the commit's last step (`atomos_compositor::kms`),
-/// from the commit's return, by the compositor's own clock and the
-/// kernel's stamp of the flip, and the whole window it can lie in, from the
-/// commit's beginning. Said for measurement 0187, never judged: it is the
-/// software rasteriser's pace on a gate's VM (CONTRIBUTING rule 45).
-const MODE_SET_SHOWN: &str = " flipped to its first frame since its mode set ";
-
-/// How long after the compositor's mode set's commit returned it showed
-/// its first frame since, and how long that commit took, as it says in
-/// `said` ([`MODE_SET_SHOWN`]); none where it said nothing of it.
-pub(crate) fn shown_after_the_mode_set(said: &str) -> Option<(Duration, Duration)> {
-    let rest = said
-        .lines()
-        .find_map(|line| Some(line.split_once(MODE_SET_SHOWN)?.1))?;
-    let (after, rest) = rest.split_once(" ms after the mode set's commit returned, which took ")?;
-    let took = rest.split_once(" ms")?.0;
-    Some((
-        Duration::from_millis(after.parse().ok()?),
-        Duration::from_millis(took.parse().ok()?),
-    ))
 }
 
 /// One picture after the firmware's logo, as it is judged: when it was
@@ -670,6 +662,9 @@ pub(crate) fn shown_after_the_mode_set(said: &str) -> Option<(Duration, Duration
 /// much of it lies between black and the background.
 #[derive(Debug)]
 pub(crate) struct Taken {
+    /// When it was asked for, after the machine started: the screen showed
+    /// it at some moment between this and [`Taken::at`].
+    pub(crate) asked: Duration,
     /// When, after the machine started: when QEMU had answered it.
     pub(crate) at: Duration,
     /// Whether the compositor had said it serves, read after the picture
@@ -708,6 +703,10 @@ pub(crate) struct FromPowerOn {
     pub(crate) last: Picture,
     /// What the machine said meanwhile.
     pub(crate) said: String,
+    /// The black of the last mode set as QEMU's trace of its card's
+    /// registers timed it ([`VBE_WRITES`]): none where it kept none, or
+    /// timed none.
+    pub(crate) black: Option<Duration>,
 }
 
 /// The pixels of `picture` that differ from `first`'s, by [`CELL`].
@@ -804,7 +803,9 @@ fn the_session_s_lines(said: &str) -> String {
 /// from the one before -- black or not, how many cells differ, revealed or
 /// not -- is kept in `at`, the test's directory, named by its time, for a
 /// failure's reader. Waited for within a boot's category, a liveness
-/// bound (CONTRIBUTING rule 35).
+/// bound (CONTRIBUTING rule 35). The writes to its card's registers QEMU
+/// kept there by then ([`VBE_WRITES`]) time the black of its last mode
+/// set: no mode set follows the compositor's before the reveal.
 pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
@@ -812,6 +813,7 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
     // Whether the reveal's end had been read before this picture was taken.
     let mut ended = false;
     loop {
+        let asked = started.elapsed();
         let picture = machine
             .screen()
             .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
@@ -827,6 +829,7 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
             None => {}
             Some((first, _)) => {
                 let this = Taken {
+                    asked,
                     at: when,
                     serving: said.contains(SERVING),
                     revealed: revealing,
@@ -868,12 +871,17 @@ pub(crate) fn from_power_on(machine: Watched<'_>, started: Instant, at: &Path) -
                     tail(&said)
                 )
             });
+            // None kept, as on a screen without the trace: no black timed.
+            let writes = std::fs::read_to_string(at.join(VBE_WRITES)).unwrap_or_default();
             return FromPowerOn {
                 logo,
                 logo_at,
                 taken,
                 last: picture,
                 said,
+                black: atomos_testkit::vbe::black_of_the_last_mode_set(
+                    &atomos_testkit::vbe::writes(&writes),
+                ),
             };
         }
         ended = said.contains(PASSAGE);
@@ -1032,7 +1040,8 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
     assert!(logo_line.contains("is the handover frame's"), "{logo_line}");
     let allowed = black_allowed(display);
     let cleared = black_at_the_mode_set(&watched.taken, allowed);
-    // Said before the verdict, for a failure's reader too; never judged.
+    // Said before the verdict, for a failure's reader too: the
+    // compositor's own count is never judged.
     println!(
         "{} black picture(s) at the compositor's mode set on {display:?}, which {} its video \
        memory there: {cleared:?}; by the compositor's own clock, its first frame since was \
@@ -1052,6 +1061,7 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         "black pictures after the firmware's logo, at {black:?}\n{}",
         tail(said)
     );
+    black_only_at_the_mode_set(watched, display);
     the_logo_held_until_the_reveal(watched, logo_line, allowed);
     // The reveal is a passage, not a cut: the compositor flipped its first
     // frame and its last at least the desktop's one duration apart, as it

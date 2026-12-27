@@ -3,7 +3,7 @@
 //! The daemons a machine runs: measured, confined, and broken by stopping
 //! them.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Breaker, Check, Stopped};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -460,7 +460,6 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
         running: &[
             "ssh.service",
             "systemd-journald.service",
-            "getty@tty1.service",
             "unbound.service",
             "atomos-keyring.service",
             "atomos-testd.service",
@@ -627,11 +626,11 @@ fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
     );
     let shipped = AS_SHIPPED
         .iter()
-        .find(|(pattern, _)| *pattern == "getty@*.service")
+        .find(|(pattern, _)| *pattern == "ssh.service")
         .map(|(_, why)| *why)
-        .expect("the console's login is run as shipped");
+        .expect("sshd is run as shipped");
     assert_eq!(
-        holding(&config, "getty@tty1.service"),
+        holding(&config, "ssh.service"),
         UnitHolding::AsShipped(shipped)
     );
     assert_eq!(holding(&config, "lighttpd.service"), UnitHolding::Nothing);
@@ -673,21 +672,16 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     );
     assert_eq!(
         breaker("unbound.service"),
-        Breaker::Commands {
-            breaks: "systemctl stop 'unbound.service'".to_owned(),
-            mends: "systemctl start 'unbound.service'".to_owned(),
-        }
+        Breaker::Stopped(Stopped::units(["unbound.service"]))
     );
 }
 
 #[test]
-fn a_supplicant_the_bus_would_start_again_is_masked_while_broken() {
-    // Technique: the one unit the bus starts for its name, against the
-    // plain stop of every other. Oracle: the WLAN test's red of 2026-12-24,
-    // where NetworkManager's call on the bus started the supplicant again
-    // and replaced the breaker's stop: masked for the boot, the bus's start
-    // is refused; the mend unmasks it, starts it, and holds that no mask is
-    // left.
+fn a_supplicant_the_bus_would_start_again_is_held_stopped_while_broken() {
+    // Technique: the unit the bus starts for its name, held as every unit a
+    // breaker stops. Oracle: the WLAN test's red of 2026-12-24, where
+    // NetworkManager's call on the bus started the supplicant again and
+    // replaced the breaker's stop: held, the bus's start is skipped.
     let expectations = claims_on(
         "sites:\n  - name: here\n    timezone: Europe/Vienna\nnetworks:\n  - name: office\n    \
          internet: exposed\n",
@@ -701,15 +695,7 @@ fn a_supplicant_the_bus_would_start_again_is_masked_while_broken() {
         .clone();
     assert_eq!(
         breaker,
-        Breaker::Commands {
-            breaks: "systemctl mask --runtime 'wpa_supplicant.service' && systemctl stop \
-                     'wpa_supplicant.service'"
-                .to_owned(),
-            mends: "systemctl unmask --runtime 'wpa_supplicant.service' && systemctl start \
-                    'wpa_supplicant.service' && test ! -e \
-                    /run/systemd/system/wpa_supplicant.service"
-                .to_owned(),
-        }
+        Breaker::Stopped(Stopped::units(["wpa_supplicant.service"]))
     );
 }
 

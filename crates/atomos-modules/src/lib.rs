@@ -50,6 +50,7 @@ pub mod networks;
 pub mod nss;
 pub mod packages;
 pub mod reflect;
+pub mod rooms;
 pub mod services;
 pub mod setup;
 pub mod signer;
@@ -260,7 +261,7 @@ mod tests {
         for (unit, module) in [
             ("NetworkManager.service", "networks"),
             ("fstrim.timer", "apt"),
-            ("getty@tty1.service", "systemd-unit"),
+            ("remote-fs.target", "systemd-unit"),
             ("wpa_supplicant.service", "drivers"),
             ("zfs-zed.service", "storage"),
             ("zfs.target", "storage"),

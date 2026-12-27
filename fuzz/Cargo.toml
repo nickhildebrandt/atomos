@@ -476,7 +476,8 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # (`account_processes`), the sockets' tables and the DRM core's atomic
 # state (`survey_kernel_tables`), a process's and a control group's memory
 # and time and the memory's pressure (`read_app_memory`); and what its
-# captures read: a TPM's public area (`read_tpm_public`).
+# captures read: a TPM's public area (`read_tpm_public`); and a capture's
+# archive held to its privacy check (`check_capture`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -2400,6 +2401,10 @@ path = "targets/decode_key.rs"
 [[bin]]
 name = "decode_base64"
 path = "targets/decode_base64.rs"
+
+[[bin]]
+name = "check_capture"
+path = "targets/check_capture.rs"
 
 [[bin]]
 name = "read_tpm_public"

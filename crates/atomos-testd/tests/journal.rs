@@ -64,6 +64,19 @@ fn journal_cursor_prints_where_the_journal_ends_and_fails_where_it_cannot_say() 
         journal.asked(&["journal-cursor"]),
         (true, "s=1;i=2\n".to_owned(), String::new())
     );
+    // The journal ends after what journald stores once synchronised.
+    let directory = tempfile::tempdir().expect("a directory");
+    let stored = directory.path().join("stored");
+    std::fs::write(&stored, "-- cursor: before the late line\n").expect("written");
+    let late = Journal::saying(&format!(
+        "[ \"$1\" = --sync ] && {{ echo '-- cursor: after the late line' > {stored}; exit 0; }}; \
+         cat {stored}",
+        stored = stored.display()
+    ));
+    assert_eq!(
+        late.asked(&["journal-cursor"]),
+        (true, "after the late line\n".to_owned(), String::new())
+    );
     let (worked, printed, said) = journal.asked(&["journal-cursor", "--boot"]);
     assert!(!worked && printed.is_empty(), "{printed}");
     assert_eq!(said, "journal-cursor: journal-cursor takes no arguments\n");
@@ -114,7 +127,9 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
         )
     );
 
-    let failing = Journal::saying("echo 'No journal files were found.' >&2; exit 1");
+    let failing = Journal::saying(
+        "[ \"$1\" = --sync ] && exit 0; echo 'No journal files were found.' >&2; exit 1",
+    );
     assert_eq!(
         failing.asked(&["read-journal", "--boot"]),
         (
@@ -123,6 +138,27 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
             "No journal files were found.\n".to_owned()
         )
     );
+
+    // journald not synchronised: for root, nothing read, and why; a person,
+    // whom journald synchronises nothing for, reads what it stored.
+    let unsynchronised = Journal::saying(
+        "[ \"$1\" = --sync ] && { echo 'Failed to connect' >&2; exit 1; }; echo 'a line'",
+    );
+    let read = unsynchronised.asked(&["read-journal", "--boot"]);
+    if atomos_syscall::process::geteuid().is_root() {
+        assert_eq!(
+            read,
+            (
+                false,
+                String::new(),
+                "read-journal: journalctl --sync exited with exit status: 1, so a line journald \
+                 has not written yet would not be read: Failed to connect\n"
+                    .to_owned()
+            )
+        );
+    } else {
+        assert_eq!(read, (true, "a line\n".to_owned(), String::new()));
+    }
 
     let (worked, printed, said) = Journal::nowhere().asked(&["read-journal", "--boot"]);
     assert!(!worked && printed.is_empty(), "{printed}");
@@ -137,8 +173,8 @@ fn read_journal_prints_a_whole_read_as_journalctl_did_and_nothing_of_one_that_ne
     assert!(!worked && printed.is_empty(), "{printed}");
     assert!(
         said.starts_with(
-            "read-journal: journalctl --boot left a journal file out in each of its 3 reads: \
-             Journal file x is truncated, ignoring file."
+            "read-journal: journalctl --boot left a journal file out in each of its 3 reads, \
+             so what it did not print says nothing: Journal file x is truncated, ignoring file."
         ),
         "{said}"
     );

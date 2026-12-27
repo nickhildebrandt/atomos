@@ -787,18 +787,23 @@ impl atomos_engine::progress::Progress for Stages {
     }
 }
 
-/// State transition of a build: the sandbox asked for first, and refused
-/// there. Oracle: §13, both paths -- a build whose first package step
-/// cannot run says so before anything is downloaded. Counted in the stages
-/// the build says it began (§5d rule 45), never on the clock: the archive's
-/// release file and indexes, the steps and everything after are stages of
-/// their own, so a refusal with one stage begun -- the sandbox's question,
-/// never ended -- is one said before the archive was asked.
+/// State transition of a build: the archive's indexes read before the
+/// sandbox is asked for, and refused there. Oracle: §13, both paths, and
+/// decision 0055 -- a build whose package step cannot run says so before
+/// anything is downloaded. Counted in the stages the build says it began
+/// (§5d rule 45), never on the clock: the archive's release file and its
+/// indexes, the sandbox's question, the steps and everything after are
+/// stages of their own, so a refusal in the second stage begun -- the
+/// indexes, never ended, the release file's ended before it -- is one said
+/// before the sandbox was asked or anything fetched.
 #[test]
 fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
-    // §13, both paths: the first package step is where a missing sandbox used
-    // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
-    // as asking a registry.
+    // §13, both paths: a build whose sandbox cannot be made is not refused
+    // before the archive is read, since the cache may hold every step that
+    // installs (decision 0055; tests/offline.rs holds it to its first step
+    // the cache does not hold). Where no module names an archive, it stops
+    // at the indexes -- so this test needs no network: it never gets as far
+    // as asking a registry, or the sandbox.
     let config = common::config("");
     let stages = Stages(std::sync::Mutex::new(Vec::new()));
     let refused = atomos_engine::build::assemble(
@@ -810,16 +815,20 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     )
     .err();
     let Some(error) = refused else {
-        panic!("a build that installs packages with no sandbox cannot succeed");
+        panic!("a build that installs packages with no archive cannot succeed");
     };
     let said = atomos_error::said(&error);
-    assert!(said.contains("sandbox"), "{said}");
-    assert!(said.contains("installs packages"), "{said}");
+    assert!(said.contains("no module names an archive"), "{said}");
+    assert!(said.contains("a step installs packages"), "{said}");
+    assert!(!said.contains("sandbox"), "{said}");
     let heard = stages.0.into_inner().unwrap();
     assert!(
-        matches!(heard.as_slice(), [(_, true)]),
-        "the sandbox's question alone began, and the build failed in it -- no archive asked, \
-         no step run: {heard:?}"
+        matches!(
+            heard.as_slice(),
+            [(release, true), (ended, false), (_, true)] if release == ended
+        ),
+        "the release file's stage ended and the indexes' began, and the build failed in it -- \
+         no sandbox asked, no step run: {heard:?}"
     );
 }
 

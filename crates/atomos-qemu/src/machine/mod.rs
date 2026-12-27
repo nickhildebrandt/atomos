@@ -475,6 +475,15 @@ pub struct Machine {
     /// monitor up itself -- 1280 by 800 pixels at 100 an inch, QEMU's EDID
     /// where no display tells it a size -- and QEMU joins no bus.
     pub monitors: Option<Monitors>,
+    /// Where QEMU keeps, as its trace event `vga_vbe_write` says each, the
+    /// writes to its standard VGA card's VBE registers, each stamped by
+    /// the host's clock: `<pid>@<seconds>.<microseconds>:vga_vbe_write
+    /// index 0x4, val 0x41`. The card's mode sets -- an enable without
+    /// `VBE_DISPI_NOCLEARMEM`, which clears its first screen of video memory
+    /// -- and its scanout's moves -- a flip -- are among them, so the black
+    /// of a mode set is timed by QEMU's own events. None where nothing reads
+    /// them.
+    pub vbe_writes: Option<PathBuf>,
     /// Its sound card.
     pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is

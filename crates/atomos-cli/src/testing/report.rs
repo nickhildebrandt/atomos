@@ -899,10 +899,15 @@ mod tests {
 
     #[test]
     fn the_breaking_run_is_read_as_the_specification_shows_it() {
-        // The lines of docs/boot/testd.md, one said again.
-        let shown: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+        // The lines of docs/boot/testd.md's run, one said again.
+        let specification: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
-            .filter(|line| line.starts_with("TESTD broken "))
+            .collect();
+        let shown: Vec<&str> = specification
+            .iter()
+            .copied()
+            .skip_while(|line| !line.starts_with("TESTD broken "))
+            .take_while(|line| line.starts_with("TESTD broken "))
             .collect();
         assert_eq!(shown.len(), 5, "{shown:?}");
         let said = format!("{}\n{}\n", shown.join("\n"), shown[1]);
@@ -971,6 +976,27 @@ mod tests {
         assert_eq!(
             broken("TESTD broken mended dns:forwards [dns.upstream:12]\tagain"),
             None
+        );
+        // And its line of a claim that held while its units were held, with
+        // what the manager said since: held, said whole.
+        let held_line: Vec<&str> = specification
+            .iter()
+            .copied()
+            .filter(|line| line.starts_with("TESTD broken held tests:web-runs "))
+            .collect();
+        assert_eq!(held_line.len(), 1, "{held_line:?}");
+        let why = held_line[0].split('\t').nth(1).expect("why, after a tab");
+        assert!(why.contains("since web.service was held, the manager said: "));
+        let [read] = &every_broken(held_line[0])[..] else {
+            panic!("one claim read of {held_line:?}");
+        };
+        assert_eq!(
+            (read.id.as_str(), read.origin.as_str(), &read.broken),
+            (
+                "tests:web-runs",
+                "tests.name:14",
+                &Broken::Held(why.to_owned())
+            )
         );
     }
 

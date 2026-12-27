@@ -65,7 +65,7 @@ amended 2026-12-24):
 | Each login, an SSH login among them | `session-.scope.d/20-atomos-login.conf` | A fifth, none of it in swap | The same |
 | Each account, its logins and its service manager | `user-.slice.d/20-atomos-account.conf` | A quarter, none of it in swap | The same, but the seat session's |
 | The account the seat session runs its programs as: a desktop session's person, a kiosk's `user`; and a desktop session's person's session slice, where the shell's parts run | `user-<uid>.slice.d/30-atomos-seat-account.conf`, and `user-<uid>-session.slice.d/30-atomos-seat-account.conf` for a desktop session's person, by the id the image gives it | — | What every login together may: three fifths, three twentieths in swap, three tenths protected |
-| Each service that must survive: logind, the journal, NetworkManager, the time service's synchronising process and its steerer, the consoles | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` — over a template's slice too, as much for each instance at once | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 8, and 4 MiB -- the time service's two not measured yet, each kept the 8 MiB the clock's former keeper, one process for both, was given; the consoles' slice 24 MiB for logind's six |
+| Each service that must survive: logind, the journal, NetworkManager, the time service's synchronising process and its steerer | `<unit>.d/20-atomos-survives.conf`, `MemoryMin=` | — | Its measured working set with a quarter to spare, to a power of two: 4, 16, 16, 8 and 8 MiB -- the time service's two not measured yet, each kept the 8 MiB the clock's former keeper, one process for both, was given. No console has a login to keep (D-20261226-1715) |
 | Each login's `/tmp`, `/var/tmp` and `/dev/shm` | `pam_namespace` | A tenth each | The same |
 
 The logins' memory and swap together stay below the floor in the worst case
@@ -109,10 +109,8 @@ name is the id the image gives it, which must be the id the plan named
 machine with a seat session: logind, the journal, NetworkManager, the
 time service's synchronising process and its steerer -- the two that keep
 the clock, not its waiter, which ends once the clock is set, nor its
-server, which keeps other machines' clocks --, and every instance of the console's and the serial console's templates, with
-the templates' slices as much for each instance that runs at once -- six
-consoles, one serial console -- as a unit's protection is bounded by its
-slice's. Each a size, what it held at most in measurement 0193 with a quarter
+server, which keeps other machines' clocks. No console's login is among
+them: no image has one (D-20261226-1715). Each a size, what it held at most in measurement 0193 with a quarter
 to spare, rounded up to a power of two — what it runs in does not grow with
 the machine — kept beside the services' 8 %, which the kernel would
 otherwise share out among every unit in `system.slice` by what each holds, a
@@ -122,7 +120,7 @@ NetworkManager and chrony stand in the network's layer
 base's floor rather than in `system.slice`: their own size is kept inside the
 floor, which the kernel shares out among the base's units by what each holds
 (`memory_recursiveprot`), and the services' 8 % is left to what stays in
-`system.slice` -- the journal, logind and the consoles. These shares and the
+`system.slice` -- the journal and logind. These shares and the
 layers' are **one rule** (decision 0152 §5, Q-229 amended 2026-12-23): each
 slice is given a share of the memory the machine has, worked out on it at
 each start -- these by systemd from their percentages, the base's floor and
@@ -206,7 +204,7 @@ machines that runs what somebody types.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `memory:zram/swap` | L3 | `swapon --show` lists `/dev/zram0`, whole | The kernel swaps to the compressed device. Broken by stopping systemd's own unit for it, `dev-zram0.swap`, and mended by starting it on a device made new: stopping the unit resets the device except where something still has it open, and the generator does not make again a device that is made -- a start right after a stop failed 39 times in 50. The mend resets it until it is, waits for udev and starts the unit, the start limit forgotten as `atomos-testd` forgets it before every mend: 0 in 50 |
+| `memory:zram/swap` | L3 | `swapon --show` lists `/dev/zram0`, whole | The kernel swaps to the compressed device. Broken by stopping systemd's own unit for it, `dev-zram0.swap`, held stopped while it is asked -- a unit's start that pulled the swap in swapped to the device again 12 to 40 ms after the stop, on 2026-12-24 and 2026-12-25 ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- and mended by starting it on a device made new: stopping the unit resets the device except where something still has it open, and the generator does not make again a device that is made -- a start right after a stop failed 39 times in 50. The mend resets it until it is, waits for udev and starts the unit, the start limit forgotten as `atomos-testd` forgets it before every mend: 0 in 50 |
 | `memory:zram/zstd` | L3 | `/sys/block/zram0/comp_algorithm` brackets `zstd` | The device was made with zstd, as the kernel says — not as the file asks. Not broken: only making the device again changes it, which neither the generator's service nor the kernel's reset did on a running machine, and all that was swapped to it would have to come back first |
 | `memory:zram/half` | L3 | `/sys/block/zram0/disksize` is half of `MemTotal`, within a percent either way, as the daemon compares them (`memory-share`) | The device is half the memory the kernel says the machine has. Not broken, for the same reason |
 | `memory:upper` | L3 | The root is an overlay whose size, as the kernel answers for it, is 49 or 50 percent of `MemTotal`, as the daemon compares them (`memory-share`) | The writable layer is bounded at half the memory, below what the machine needs to run. Not broken: `atomos-init` mounted its file system before the root it lies under, and no path on the running machine reaches it |
@@ -219,7 +217,7 @@ machines that runs what somebody types.
 | `memory:logins/account` | L3 | Inside such a login: its account's slice's `memory.max` is 24 or 25 percent of `MemTotal`, and its `memory.swap.max` is `0` | Each account holds a quarter. Broken by `systemctl set-property --runtime user-<id of nobody>.slice MemoryMax=infinity`, mended with `25%` |
 | `memory:seat/<account>` | L3 | With a seat session, for each account it runs its programs as -- a desktop session's people, a kiosk's `user`: the account's slice, by the id the plan gives it, holds `MemoryMax`, `MemorySwapMax` and `MemoryLow` at the logins' shares of `MemTotal` as systemd reads its drop-ins (`systemctl show`), whether or not anything of the account runs; while it does, and the kernel has the slice, its `memory.max`, `memory.swap.max` and `memory.low` are the same; and the mount has `memory_recursiveprot` | The account holds what every login together may, not an account's quarter. Broken by `MemoryMax=25%` over the slice, mended with `60%` |
 | `memory:services/guaranteed` | L3 | With a seat session: `system.slice`'s `memory.min` is 7 or 8 percent of `MemTotal` | The services are guaranteed their share of the floor. Broken by `systemctl set-property --runtime system.slice MemoryMin=0`, mended with `8%` |
-| `memory:services/survivors` | L3 | With a seat session: each service that must survive that runs -- NetworkManager only where the machine has networks -- and each running instance of the consoles' templates, has a control group whose `memory.min` is its size in bytes, and each template's slice, where an instance made it, as much for each that runs at once | Each is guaranteed what it runs in. Broken by `MemoryMin=0` over logind, mended with `4M` |
+| `memory:services/survivors` | L3 | With a seat session: each service that must survive that runs -- NetworkManager only where the machine has networks -- has a control group whose `memory.min` is its size in bytes | Each is guaranteed what it runs in. Broken by `MemoryMin=0` over logind, mended with `4M` |
 
 All of them but four are made about every image, from no field ("from memory (default)"); `memory:logins/protected`, `memory:services/guaranteed`, `memory:services/survivors` and `memory:seat/<account>` only where there is a seat session. What follows from it is said to come from it: `memory:logins/bounded`, `…/swap`, `…/protected`, `memory:services/guaranteed` and `memory:services/survivors` from `desktop` or `kiosk` and its line, and `memory:seat/<account>` from the account's place in `desktop.users` or `kiosk.user`. What is kept for a slice reaches the units in it only because systemd mounts the control group hierarchy with `memory_recursiveprot` -- every page is a unit's, none the slice's own -- so the claims of a share kept for a slice, `memory:logins/protected`, `memory:services/guaranteed` and `memory:seat/<account>`, ask the mount for it too; `memory:services/survivors` asks each unit's own `memory.min`.
 

@@ -407,6 +407,14 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         super::ran(&plan::Work::Format, directory.path(), log, &within),
         Outcome::Failed("Format is no job of the driver's own".to_owned())
     );
+    // The budgets' job is the stage's own: in a directory of no list it
+    // fails at once, naming the list.
+    let log = std::fs::File::create(directory.path().join("budgets")).expect("made");
+    let budgets = super::ran(&plan::Work::Budgets, directory.path(), log, &within);
+    assert!(
+        matches!(&budgets, Outcome::Failed(why) if why.starts_with("budgets: ci/absolute-budgets.tsv could not be read")),
+        "{budgets:?}"
+    );
 }
 
 // Requirement: REQ-CI-607 -- the driver's own program runs the job that

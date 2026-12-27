@@ -129,6 +129,7 @@ mod unsafety;
 mod version_option;
 mod window_waits;
 mod workspace;
+mod written_ports;
 mod yaml_corpus;
 
 use std::borrow::Cow;
@@ -422,8 +423,9 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places, the
     /// desktop's apps and its settings within GNOME's bound, a float drawn in
-    /// a property test the one way, a window test's waits through the kit, a
-    /// program that ends read by the identifier it says its lines under, the
+    /// a property test the one way, a window test's waits through the kit, no
+    /// port a test writes bound on the network its binary shares, a program
+    /// that ends read by the identifier it says its lines under, the
     /// accuracy statement, every property test's failing cases kept beside
     /// it, and a format of ours naming itself with no number.
     Lint,
@@ -541,6 +543,7 @@ pub const RULES: &[Rule] = &[
     lock::RULE,
     orderings::RULE,
     said_tests::RULE,
+    written_ports::RULE,
     markers::RULE,
     character_database::RULE,
     records::RULE,
@@ -617,6 +620,7 @@ pub const RULES: &[Rule] = &[
     testing::GATES,
     oracles::PINS,
     oracles::ASKED,
+    testing::BUDGETS,
     licence_headers::RULE,
     processor::RULE,
     language::RULE,
@@ -878,6 +882,7 @@ mod tests {
         "R22.61",
         "C-ORDERING-1",
         "C-TESTCODE-7",
+        "C-PORTS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-RECORDS-1",
@@ -933,6 +938,7 @@ mod tests {
         "C-TESTCODE-4",
         "C-ORACLES-1",
         "C-ORACLES-2",
+        "C-BUDGET-1",
         "C-LICENCE-2",
         "C-PROCESSOR-1",
         "C-LANGUAGE-1",

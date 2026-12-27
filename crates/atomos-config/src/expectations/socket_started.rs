@@ -6,7 +6,7 @@
 //! whether the unit runs (decision 0224). The scan service and the print
 //! service are those.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
+use super::{Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::printing::{PRINTD_SOCKET, PRINTD_UNIT};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
@@ -59,7 +59,6 @@ pub(super) fn started_by(unit: &str) -> Option<Starting> {
 /// naming the one property it holds, and neither a shell.
 pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
     let socket = starting.socket();
-    let named = quoted(&socket);
     let shown = |property: &str| {
         vec![
             "systemctl".to_owned(),
@@ -71,10 +70,7 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
     [
         Expectation {
             // The socket stopped, which nothing then starts the unit by.
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {named}"),
-                mends: format!("systemctl start {named}"),
-            },
+            breaker: super::stopped(socket.clone()),
             id: format!("hardening:listening/{socket}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),

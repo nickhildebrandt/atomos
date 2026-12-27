@@ -45,6 +45,29 @@ fn a_failure_on_the_way_in_is_said_with_what_the_system_said() {
     );
 }
 
+/// Verifies: Q-308. Technique: scenario (a failure with a cause, wrapped by what the programs held). Oracle: specification (§5d rule 39: a message says its whole chain).
+/// A run that failed is said with what its programs held of their room,
+/// and the failure with every cause beneath it: the system's word under
+/// the place is not lost to the room's.
+#[test]
+fn a_failed_run_says_its_failure_s_causes_and_then_what_its_programs_held() {
+    let held = super::Error::Held {
+        failed: Box::new(super::Error::Io {
+            path: "/var/tmp/atomos-sandbox/2330087-0".to_owned(),
+            source: std::io::Error::from_raw_os_error(28),
+        }),
+        said: "What the programs wrote held nothing in 0 files of the 1MiB in 8 files their \
+               step may write (Q-308)"
+            .to_owned(),
+    };
+    assert_eq!(
+        atomos_error::said(&held),
+        "the sandbox at /var/tmp/atomos-sandbox/2330087-0: No space left on device (os error \
+         28). What the programs wrote held nothing in 0 files of the 1MiB in 8 files their step \
+         may write (Q-308)"
+    );
+}
+
 #[test]
 fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
     use std::os::unix::process::ExitStatusExt as _;
@@ -56,13 +79,18 @@ fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
         ended("lower-layer-changed\t/usr/bin was changed\n"),
         super::Error::LowerLayerChanged { difference } if difference == "/usr/bin was changed"
     ));
+    // Typed by the step, as every failure after the mapping is: a part
+    // that ended without saying its step is one inside the namespaces,
+    // and a failure after the programs is the tree's handing back.
     assert!(matches!(
         ended(""),
-        super::Error::Unavailable { why } if why.contains("stopped before it ran dpkg")
+        super::Error::SetUp { step: super::Step::Inside, errno: None, why }
+            if why.contains("stopped before it ran dpkg")
     ));
     assert!(matches!(
         ended("ran"),
-        super::Error::Unavailable { why } if why.contains("failed afterwards")
+        super::Error::SetUp { step: super::Step::HandedBack, errno: None, why }
+            if why.contains("failed afterwards")
     ));
     assert!(matches!(
         ended("dpkg --configure -a exit status: 1"),
@@ -96,89 +124,6 @@ fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
     assert_eq!(plain, "atomos: \"plain /path, \u{e9}\"");
     assert_eq!(super::notice_of("atomos: unquoted"), None);
     assert_eq!(super::notice_of("error: \"quoted\""), None);
-}
-
-#[test]
-fn the_kernel_lets_a_sandbox_be_made_unless_a_switch_or_apparmor_says_no() {
-    // A build machine whose kernel would refuse the sandbox
-    // is said to be one before anything starts, naming the setting.
-    // Technique: state partition over what the kernel's files say --
-    // nothing said, each switch at 0, Ubuntu's switch with an unconfined
-    // process read from either label file. Oracle: user_namespaces(7)
-    // and the kernel's sysctl documentation of the two switches, and
-    // `restricted_by_apparmor`'s rule.
-    let machine = |files: &'static [(&'static str, &'static str)]| {
-        move |path: &str| {
-            files
-                .iter()
-                .find(|(name, _)| *name == path)
-                .map(|(_, value)| (*value).to_owned())
-        }
-    };
-    assert!(super::the_kernel_lets_one(&machine(&[])).is_ok());
-    assert!(
-        super::the_kernel_lets_one(&machine(&[(
-            "/proc/sys/user/max_user_namespaces",
-            "63432\n"
-        )]))
-        .is_ok()
-    );
-    for (switch, means) in [
-        (
-            "/proc/sys/kernel/unprivileged_userns_clone",
-            "unprivileged user namespaces are turned off",
-        ),
-        (
-            "/proc/sys/user/max_user_namespaces",
-            "no user namespaces may be made",
-        ),
-    ] {
-        let files: &'static [(&'static str, &'static str)] = if switch.ends_with("clone") {
-            &[("/proc/sys/kernel/unprivileged_userns_clone", "0\n")]
-        } else {
-            &[("/proc/sys/user/max_user_namespaces", "0\n")]
-        };
-        let Err(super::Error::Unavailable { why }) = super::the_kernel_lets_one(&machine(files))
-        else {
-            panic!("{switch} at 0 let a sandbox be made");
-        };
-        assert!(why.starts_with(&format!("{switch} is 0: {means}")), "{why}");
-    }
-    // AppArmor's own file, or on a kernel without it the one every
-    // security module shares: unconfined either way.
-    for label in [
-        "/proc/self/attr/apparmor/current",
-        "/proc/self/attr/current",
-    ] {
-        let files: &'static [(&'static str, &'static str)] = if label.contains("apparmor/") {
-            &[
-                (super::APPARMOR_RESTRICTS, "1\n"),
-                ("/proc/self/attr/apparmor/current", "unconfined\n"),
-            ]
-        } else {
-            &[
-                (super::APPARMOR_RESTRICTS, "1\n"),
-                ("/proc/self/attr/current", "unconfined\n"),
-            ]
-        };
-        let Err(super::Error::Unavailable { why }) = super::the_kernel_lets_one(&machine(files))
-        else {
-            panic!("{label}: an unconfined process under Ubuntu's switch was let through");
-        };
-        assert!(why.contains("runs as \"unconfined\""), "{label}: {why}");
-    }
-    // And as a module's step hears it.
-    let Err(atomos_modulekit::sandbox::Refusal(said)) = super::the_kernel_lets_one(&machine(&[(
-        "/proc/sys/kernel/unprivileged_userns_clone",
-        "0\n",
-    )]))
-    .map_err(atomos_modulekit::sandbox::Refusal::from) else {
-        panic!("refused above");
-    };
-    assert!(
-        said.starts_with("the sandbox could not be set up: /proc/sys/kernel/"),
-        "{said}"
-    );
 }
 
 #[test]
@@ -277,7 +222,11 @@ fn a_namespace_the_kernel_refuses_is_said_with_what_may_refuse_one() {
         refused
     });
     let why = match refused {
-        Err(super::Error::Unavailable { why }) => why,
+        Err(super::Error::SetUp {
+            step: super::Step::Namespaces,
+            errno: Some(errno),
+            why,
+        }) if errno == atomos_syscall_process::Errno::INVAL.raw_os_error() => why,
         other => panic!("a threaded process was given a user namespace: {other:?}"),
     };
     assert!(

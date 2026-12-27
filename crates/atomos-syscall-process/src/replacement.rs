@@ -636,19 +636,23 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
     moved_with(KERNEL, from, to, existing)
 }
 
-/// What `one` and `other` hold swapped, at once (`RENAME_EXCHANGE`): a
-/// tree laid under a name of its own put in the place of what holds the
-/// other name -- a directory too, full or not -- while what was there
-/// stays whole under the laid one's name until its owner takes it away.
-/// Both must exist. There is no fallback, as no pair of other calls swaps
-/// two names at once: a file system that knows no such rename (NFS, 9p,
-/// FUSE) refuses it. Not synced, as [`moved`] is not.
+/// What `one` and `other` hold swapped, at once (`RENAME_EXCHANGE`): what
+/// was at `one` is at `other` and the other way round, a file and a
+/// directory alike, full or not, and at no moment is either name without
+/// one of the two -- how a tree laid under a name of its own takes the
+/// place of what holds the other name where something else may write that
+/// place meanwhile, which a removal and a new name after it would leave
+/// empty between them; what was there stays whole under the laid one's
+/// name until its owner takes it away. Both must exist. There is no
+/// fallback, as no pair of other calls swaps two names at once: a file
+/// system that knows no such rename (NFS, 9p, FUSE) refuses it. Not synced,
+/// as [`moved`] is not.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`io::ErrorKind::NotFound`] where either name
-/// holds nothing, `InvalidInput` where the file system cannot swap, both
-/// as they were.
+/// holds nothing, `InvalidInput` (`EINVAL`) where the file system cannot
+/// swap, both as they were.
 pub fn exchanged(one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
     let (first, second) = (c(one.path)?, c(other.path)?);
     (KERNEL.renamed)(one.at, &first, other.at, &second, libc::RENAME_EXCHANGE)
@@ -2090,6 +2094,39 @@ mod tests {
             assert_eq!(held(at, file.0), folder.1, "nothing moved");
             assert_eq!(names(at), ["file", "folder", "link"]);
         }
+    }
+
+    /// Verifies: REQ-FILE-6. Technique: state transition -- a file and a
+    /// directory swap names, and swap back; a name holding nothing.
+    /// Oracle: the file system read back by std: each name holds what the
+    /// other held, and the refusal leaves both as they were.
+    #[test]
+    fn two_names_swap_what_they_hold() {
+        let directory = scratch();
+        let at = directory.path();
+        fs::write(at.join("session"), b"written").expect("made");
+        fs::create_dir(at.join("folder")).expect("made");
+        fs::write(at.join("folder").join("inside"), b"x").expect("made");
+        exchanged(
+            Name::path(&at.join("folder")),
+            Name::path(&at.join("session")),
+        )
+        .expect("exchanged");
+        assert!(at.join("session").join("inside").is_file());
+        assert_eq!(held(at, "folder"), "written");
+        exchanged(
+            Name::path(&at.join("session")),
+            Name::path(&at.join("folder")),
+        )
+        .expect("exchanged back");
+        assert_eq!(held(at, "session"), "written");
+        let error = exchanged(
+            Name::path(&at.join("absent")),
+            Name::path(&at.join("session")),
+        )
+        .expect_err("absent");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(names(at), ["folder", "session"]);
     }
 
     /// Verifies: REQ-FILE-4, REQ-FILE-5. Technique: fault injection -- on

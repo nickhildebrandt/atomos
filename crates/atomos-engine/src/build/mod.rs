@@ -192,9 +192,25 @@ pub enum Error {
     #[error("{0}")]
     Overran(Box<crate::watchdog::Overran>),
 
-    /// A step installs packages and the sandbox it needs cannot be made.
-    #[error("the build sandbox, which a step that installs packages needs")]
-    Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
+    /// A step the cache does not hold installs packages, and the build
+    /// sandbox its programs run in cannot be made on this machine: said
+    /// before a package of it is fetched. What the cache holds is laid from
+    /// it, without the sandbox, all the same (decision 0055).
+    #[error(
+        "step {position} of {total} ({module}) installs packages and the cache does not hold \
+         it, so its programs run in the build sandbox, which cannot be made on this machine"
+    )]
+    Sandbox {
+        /// The step, counted from 1.
+        position: usize,
+        /// How many steps the plan has.
+        total: usize,
+        /// The module that installs.
+        module: atomos_modulekit::module::ModuleId,
+        /// Why the sandbox cannot be made, and what to do.
+        #[source]
+        refusal: atomos_modulekit::sandbox::Refusal,
+    },
 
     /// The image's cache builders could not run over the finished tree, or
     /// changed what none of them declares (CONTRIBUTING §15.18).
@@ -1535,7 +1551,9 @@ pub fn recipes(
 
 /// Say to whoever watches what each step that installs packages may take
 /// besides its own limit: what they weigh, what an earlier step installs
-/// counted there (decision 0051). `first` is the first step's stage.
+/// counted there (decision 0051). `first` is the first step's stage. What
+/// each step weighs, in the plan's order, which its room grows by as well
+/// ([`grown`]).
 ///
 /// The first step that installs is allowed besides every package of the
 /// root: it is laid before anything else is installed (Q-375), by whichever
@@ -1545,9 +1563,10 @@ fn allowed(
     (catalogue, root): (&crate::index::Catalogue, &[String]),
     progress: &dyn Progress,
     first: usize,
-) {
+) -> Vec<crate::index::Weight> {
     let mut counted = std::collections::BTreeSet::new();
     let mut laid = Some(root);
+    let mut weights = Vec::with_capacity(plan.steps.len());
     for (index, planned) in plan.steps.iter().enumerate() {
         let root = planned
             .installs
@@ -1569,7 +1588,51 @@ fn allowed(
             );
             progress.allows(first + index, more);
         }
+        weights.push(weight);
     }
+    weights
+}
+
+/// Each step's room grown by what it installs, as its limit is (Q-308): a
+/// page and a file for each kibibyte the packages unpack to
+/// ([`crate::sandbox::room::grown`]).
+fn grown(plan: &mut plan::Plan, weights: &[crate::index::Weight]) {
+    for (planned, weight) in plan.steps.iter_mut().zip(weights) {
+        planned.step.room = planned
+            .step
+            .room
+            .map(|room| crate::sandbox::room::grown(room, *weight));
+    }
+}
+
+/// The largest room of the steps that run, from `first` on, held to what
+/// `machine` has (Q-308): said before anything is fetched for them, rather
+/// than when the step comes. A step served from the cache writes nothing.
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for a room larger than the machine's memory and swap
+/// together.
+fn held_by(
+    machine: crate::sandbox::room::Machine,
+    plan: &plan::Plan,
+    first: usize,
+) -> Result<(), Error> {
+    let largest = plan
+        .steps
+        .iter()
+        .enumerate()
+        .skip(first)
+        .filter_map(|(at, planned)| planned.step.room.map(|room| (room, at, planned.module)))
+        .max_by_key(|&(room, _, _)| room);
+    largest.map_or(Ok(()), |(room, at, module)| {
+        machine.holds(room).map_err(|short| Error::Sandbox {
+            position: at + 1,
+            total: plan.len(),
+            module,
+            refusal: atomos_modulekit::sandbox::Refusal(atomos_error::said(&short)),
+        })
+    })
 }
 
 /// Whether the step `planned` builds from source in the facility: one that
@@ -1632,9 +1695,6 @@ fn assembled(
     let fetcher = prepared.fetcher.take().unwrap_or_default();
     let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
     let from_source = builds_from_source(&plan, registry);
-    // Before the archive is asked: a build whose first package step cannot
-    // run should say so before anything is downloaded (§13: both paths).
-    let left = sandbox_ready(sandbox, at.sandbox, progress)?;
 
     // Every root is laid from nothing (Q-375): what the steps make is all
     // there is, and from the first step that installs packages on, it is
@@ -1664,19 +1724,19 @@ fn assembled(
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
-    allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
+    let weights = allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
     // What the steps would install, held before the first of them runs --
     // what they did install is held again once they have.
     held_ahead(config, &plan, (&supply.catalogue, &universe))?;
-    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
-    })?;
-    supply.unkept.extend(rescue_unkept);
+    // The rescue shell's package is fetched as it was, into the cache as it
+    // is: not under the archive's state, which keys the steps.
+    let unkeyed = cache;
     let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
     let taken = (locking.as_ref(), &fetching);
-    let (plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    let (mut plan, pins) = pinned((config, registry), (plan, aux), taken, at, progress)?;
+    grown(&mut plan, &weights);
     let admitted = crate::lock::admitted(locking.as_ref());
     // What a step that builds from source is given besides (decision 0056):
     // the store, the db key, and its sources fetched over HTTPS as the
@@ -1692,7 +1752,17 @@ fn assembled(
         downloads: Some(&fetching),
         usage: cache.usage(),
     };
-    ahead((&plan, registry), (&cache, sandbox), &supplies);
+    let first = run::first_to_run(&plan, registry, &cache, Some(&supplies));
+    held_before_the_steps(&plan, first, (sandbox, at.sandbox, progress))?;
+    // What the sandbox left beside it that it could not take away, said
+    // with the build's warnings (decision 0042; roadmap M24.6: a leftover
+    // never refuses a build, and never goes unsaid).
+    let left = sandbox.left_behind();
+    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
+        Ok::<_, Error>(rescue_shell(&supply.catalogue, unkeyed, &fetch))
+    })?;
+    supply.unkept.extend(rescue_unkept);
+    ahead((&plan, sandbox), &supplies, first);
     let started = std::time::Instant::now();
     let mut report = run::watched(
         &plan,
@@ -1746,34 +1816,84 @@ fn assembled(
     })
 }
 
-/// The sandbox asked, at `stage` where the build has one, whether it can
-/// run a package step; and what it left beside it that it could not take
-/// away, said with the build's warnings (decision 0042; roadmap M24.6: a
-/// leftover never refuses a build, and never goes unsaid).
-fn sandbox_ready(
-    sandbox: &dyn Sandbox,
-    stage: Option<usize>,
-    progress: &dyn Progress,
-) -> Result<Vec<Warning>, Error> {
-    if let Some(stage) = stage {
-        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
+/// What is held before the steps from `first` on run: their largest room
+/// against this machine ([`held_by`]), and, where the plan has the stage
+/// `asked`, that the `sandbox` can be made ([`sandbox_asked`]).
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] where either is refused.
+fn held_before_the_steps(
+    plan: &plan::Plan,
+    first: usize,
+    (sandbox, asked, progress): (&dyn Sandbox, Option<usize>, &dyn Progress),
+) -> Result<(), Error> {
+    held_by(crate::sandbox::room::Machine::this(), plan, first)?;
+    if let Some(stage) = asked {
+        progress::stage(progress, stage, || sandbox_asked(plan, first, sandbox))?;
     }
-    Ok(sandbox.left_behind())
+    Ok(())
+}
+
+/// Whether `sandbox` can be made here, asked once the archive and the pins
+/// say which steps of `plan` the cache holds -- all before `first` -- and
+/// before a package is fetched: a machine where it cannot builds what the
+/// cache holds all the same (decision 0055), and is refused at the first
+/// step it does not hold that installs packages.
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for that step.
+fn sandbox_asked(plan: &plan::Plan, first: usize, sandbox: &dyn Sandbox) -> Result<(), Error> {
+    let Err(refusal) = sandbox.ready() else {
+        return Ok(());
+    };
+    let said = atomos_error::said(&refusal);
+    uncached_installer(plan, first, refusal)?;
+    tracing::info!(
+        "every step that installs packages is taken from the cache, as the build sandbox \
+         cannot be made here: {said}"
+    );
+    Ok(())
+}
+
+/// Whether every step of `plan` from `first` on -- the first the cache does
+/// not hold, and every one after it, which run anew -- does without the
+/// sandbox, which cannot be made here (`refusal`).
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for the first of them that installs packages.
+fn uncached_installer(
+    plan: &plan::Plan,
+    first: usize,
+    refusal: atomos_modulekit::sandbox::Refusal,
+) -> Result<(), Error> {
+    let Some((at, planned)) = plan
+        .steps
+        .iter()
+        .enumerate()
+        .skip(first)
+        .find(|(_, planned)| planned.installs)
+    else {
+        return Ok(());
+    };
+    Err(Error::Sandbox {
+        position: at + 1,
+        total: plan.len(),
+        module: planned.module,
+        refusal,
+    })
 }
 
 /// Ask for every package the steps of `plan` that will run install, ahead
 /// of the first of them ([`crate::supply::ahead`]), into the pool the
 /// sandbox keeps -- none for a sandbox that keeps no pool, or a plan whose
 /// every step is kept: fetched at once while the steps before them run.
-fn ahead(
-    (plan, registry): (&plan::Plan, &Registry),
-    (cache, sandbox): (&Cache, &dyn Sandbox),
-    supplies: &run::Supplies<'_>,
-) {
+fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<'_>, first: usize) {
     let Some(pool) = sandbox.kept_packages() else {
         return;
     };
-    let first = run::first_to_run(plan, registry, cache, Some(supplies));
     let wanted = crate::supply::ahead(
         plan,
         (supplies.catalogue, supplies.universe),
@@ -2305,6 +2425,81 @@ mod tests {
                 [(11, fetching(5 << 20)), (12, fetching(1 << 20))],
                 "the root what it fetches, and the install its own; nothing for a step that \
                  installs nothing"
+            );
+        }
+
+        /// Verifies: Q-308. Technique: boundary (the machine, a byte each side), partition (installs, not; the root's, a step's own). Oracle: specification (dpkg-gencontrol(1)'s Installed-Size, the sum of memory and swap).
+        /// A room per step, worked out as the timeouts are, the memory and
+        /// swap it needs checked: a step's room grows by a page and a file
+        /// for each kibibyte its packages unpack to, the root's on the first
+        /// that installs; a step without one stays without; and the largest
+        /// room of the steps that run is held to the machine.
+        #[test]
+        fn a_step_s_room_grows_by_what_it_installs_and_the_largest_that_runs_fits_the_machine() {
+            use atomos_modulekit::room::Room;
+
+            use crate::sandbox::room::Machine;
+
+            // The root's zlib1g and base-files unpack to 100 KiB and 50, vim
+            // to 1,000.
+            let catalogue = Catalogue::of(
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t1\t100\t\t\t\tno\t\t\t\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t1\t50\t\t\t\tno\t\t\t\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1\t1000\t\t\t\tno\t\t\t\t\n",
+                "http://archive/debian",
+                Some(crate::index::Component::Main),
+            )
+            .expect("a kept table");
+            let laying = ["zlib1g".to_owned(), "base-files".to_owned()];
+            let room = Room::mebibytes(8, 16);
+            let roomed = |module, names: &[&str]| {
+                let mut planned = planned(module, true, names);
+                planned.step = planned.step.bounded(room);
+                planned
+            };
+            let mut plan = Plan {
+                steps: vec![
+                    planned("hostname", false, &[]),
+                    roomed("apt", &[]),
+                    roomed("packages", &["vim"]),
+                ],
+            };
+            let weights =
+                super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0);
+            super::super::grown(&mut plan, &weights);
+            let page = u64::try_from(atomos_syscall::system::page_size().expect("a page size"))
+                .expect("a page size");
+            let rooms: Vec<Option<Room>> =
+                plan.steps.iter().map(|planned| planned.step.room).collect();
+            let (laid, vim) = (room.and((150 * page, 150)), room.and((1000 * page, 1000)));
+            assert_eq!(rooms, [None, Some(laid), Some(vim)]);
+
+            let machine = |bytes| Machine {
+                memory: bytes / 2,
+                swap: bytes - bytes / 2,
+            };
+            assert_eq!(
+                super::super::held_by(machine(vim.bytes()), &plan, 0).ok(),
+                Some(())
+            );
+            let short = super::super::held_by(machine(vim.bytes() - 1), &plan, 0)
+                .expect_err("a byte short");
+            assert!(
+                atomos_error::said(&short).contains("which this machine cannot hold"),
+                "{}",
+                atomos_error::said(&short)
+            );
+            assert_eq!(
+                super::super::held_by(machine(laid.bytes()), &plan, 2)
+                    .err()
+                    .map(|error| atomos_error::said(&error).contains(&vim.to_string())),
+                Some(true),
+                "the step that runs, and is the largest, is named"
+            );
+            assert_eq!(
+                super::super::held_by(machine(0), &plan, 3).ok(),
+                Some(()),
+                "a plan whose every step is kept runs nothing, and needs no room"
             );
         }
     }

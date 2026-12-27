@@ -352,31 +352,26 @@ greeter's unit is ordered after it.
 
 ## Recovery and the kiosk
 
-- **No getty in normal operation** (DQ-9, DQ-18). The greeter's unit
-  restarts the greeter; after three failures in 60 s (`StartLimitBurst=3`,
-  `StartLimitIntervalSec=60`) its `OnFailure=` starts one getty on a fixed
-  console. A unit property says this rather than code of the daemon's,
-  which the decision's wording ("the login daemon starts one getty") meant.
-  That console's `login` asks the daemon too, through `verify` (decision
-  0270 §3): where the daemon itself does not run, it lets no password in.
-  Then only an administrator gets in, by their personal key -- over SSH
-  (Q-178), or at the console by the key's signature over the console's
-  challenge, made on the administrator's own computer and carried on a
-  stick (the coordinator, 2026-12-23), to be built by M6.32 -- and there
-  is no second, weaker way (the owner, 2026-12-22 ~20:47, Q-645). The
-  console reads exactly one named file of the stick, the signature, and
-  nothing else of it; the stick's file system is opened by the kernel
-  (D-20261223-0640-5). *Amended 2026-12-24 (lane foldfleft): the FIDO2
-  token this paragraph named as a second form at the console is gone --
-  second factors and passkeys belong to atomos Identity alone
-  (D-20261223-0733-2; decision 0270's second amendment). Whether the
-  console's stick is an exception to the rule that, locked, new hardware
-  gets no driver (D-20261223-0624) is open with the owner, and so is
-  whether the recovery key (decision 0060) may also be typed there: for
-  now not, for 0270 point 3's reason.* Until M6.32
-  is built, a machine whose administrators'
-  shell is off (Q-473) has no way in at the console while the daemon is
-  down: a gap stated, not accepted.
+- **No getty at all** (DQ-9; the owner's D-20261226-1715, 2026-12-26
+  17:15: no text login on any console, a machine administered by SSH).
+  The greeter's unit restarts the greeter; after three failures in 60 s
+  (`StartLimitBurst=3`, `StartLimitIntervalSec=60`) the session's failure
+  maps the consoles to the screen, as emergency mode does, and the
+  machine stays reachable over SSH. *Amended 2026-12-27* (nologinserial):
+  until then DQ-18's getty on a fixed console was to start there, its
+  `login` asking the daemon through `verify` (decision 0270 §3), with an
+  administrator's key at the console as the way in while the daemon is
+  down (Q-645 (c), M6.32); no image starts a getty now, and whether
+  D-20261226-1715 ends that console way too is put to the owner. Over
+  SSH an administrator gets in by their personal key (Q-178), and there
+  is no second, weaker way (Q-645).
+  *Amended 2026-12-24 (lane foldfleft): the FIDO2 token once named as a
+  second form at that console is gone -- second factors and passkeys
+  belong to atomos Identity alone (D-20261223-0733-2; decision 0270's
+  second amendment); whether its stick is an exception to the rule that,
+  locked, new hardware gets no driver (D-20261223-0624), and whether the
+  recovery key (decision 0060) may be typed there, is open with the owner
+  with the rest of that console way.*
 - **systemd's user database not answering** (decision 0317 point 4). The
   daemon tells the greeter apart by the uid the database names for its
   account, and keeps that uid once named: a greeter it named stays
@@ -388,8 +383,8 @@ greeter's unit is ordered after it.
   Only where the database was silent from the daemon's own start -- no
   greeter's uid named yet -- is the greeter's connection closed: it says
   "Authentication error" and ends, and after three such ends in a minute
-  the getty above starts, whose `login` the daemon refuses as well, as it
-  refuses every `verify` and every lock screen while it lists nobody.
+  the consoles are mapped to the screen as above; the daemon refuses
+  every `verify` and every lock screen while it lists nobody.
   Nothing starts the greeter again when the database answers then: an
   administrator does (`systemctl reset-failed` and a start of the
   greeter's unit, by key over SSH, which the outage leaves working), or

@@ -444,16 +444,17 @@ pub enum Command {
     /// keeping what they replace aside until `--confirm`.
     Restore(RestoreArguments),
 
-    /// Hold this machine's hardware to what an image needs (Q-318): each
-    /// dimension of it -- memory, processors, capabilities, disks, network
-    /// ports -- as its kernel says it, beside the image's minimum and its
-    /// recommended level.
+    /// Hold this machine to what it needs as a build machine, as a test
+    /// machine and as a target (Q-318): every requirement of the one table
+    /// the build's start and `atomos test` judge too, each by its id, and
+    /// as a target each dimension of its hardware -- memory, processors,
+    /// capabilities, disks, network ports -- as its kernel says it, beside
+    /// the image's minimum and its recommended level.
     ///
-    /// Asked on the machine an image is for, as `atomos install` asks it
-    /// before it writes. Below the minimum it fails, as the installer
-    /// refuses the machine and the machine an update; below the recommended
-    /// level it warns, as the installer does until the machine's
-    /// configuration acknowledges it.
+    /// A requirement that refuses, or a target below the image's minimum,
+    /// fails it, as the build, the test, the installer and every update
+    /// refuse; one that warns is said, as the installer warns until the
+    /// machine's configuration acknowledges it.
     Doctor(DoctorArguments),
 
     /// A machine's journal, off the machine (roadmap M4.123).
@@ -1575,15 +1576,42 @@ pub struct ApproveArguments {
 #[derive(Debug, clap::Args)]
 pub struct DoctorArguments {
     /// A finished build, as `atomos install --image` takes it: the record
-    /// beside it says what its image needs. Without one, what every image
-    /// needs at the least.
-    #[arg(long)]
+    /// beside it says what its image needs, and the machine is held to it
+    /// as a target alone. Without one, as a target, what every image needs
+    /// at the least.
+    #[arg(long, conflicts_with = "role")]
     pub image: Option<PathBuf>,
 
-    /// Answer with what the machine has, what the image needs and every
-    /// shortfall as JSON on standard output, in place of the table.
+    /// Answer as JSON on standard output, in place of the tables: each
+    /// role's rows by their ids, and as a target what the machine has,
+    /// what the image needs and every shortfall.
     #[arg(long)]
     pub json: bool,
+
+    /// Hold the machine to what one role needs alone: building images,
+    /// testing them, or being a target an image is installed on. Every
+    /// role where neither this nor `--image` is named.
+    #[arg(long = "for", value_enum)]
+    pub role: Option<DoctorRole>,
+
+    /// Where results are kept between builds, whose file system the build
+    /// role judges. Defaults to the user cache.
+    #[arg(long)]
+    pub cache: Option<PathBuf>,
+}
+
+/// A role `atomos doctor` holds a machine to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum DoctorRole {
+    /// A machine atomos builds images on: the build sandbox, its ids, room,
+    /// memory, the clock, the trust store, the archive, the processor.
+    Build,
+    /// A machine `atomos test` starts machines on, with KVM, QEMU, its
+    /// firmware and swtpm.
+    Test,
+    /// A machine an image is installed on: its hardware against the
+    /// image's requirements, and Secure Boot.
+    Target,
 }
 
 /// What `atomos restore` is told.

@@ -3,7 +3,9 @@
 //! The daemon's own run, off a machine: a claims file it cannot read is
 //! said and fails, and one with no claims is answered by a summary of
 //! nothing -- with no prober's world handed to it, no breaking run asked
-//! for and no line to whoever runs the machine, it ends there.
+//! for and no line to whoever runs the machine, it ends there. And its
+//! verb that marks the clock unsynchronised refuses an argument before it
+//! asks the kernel anything: no test marks the clock it runs on.
 
 use atomos_testkit::run::Run;
 

@@ -20,12 +20,105 @@ use gstreamer::prelude::*;
 
 use super::{
     CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, decoder, downloader,
-    drawn, held, linked, made, needs_parser, played, plays, priority, shielded, shown, stall_bound,
-    stalled, turns_by, turns_on_card, withdrawn,
+    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, counted, decoder,
+    downloader, drawn, held, linked, made, needs_parser, played, plays, priority, sample_taken,
+    shielded, shown, stall_bound, stalled, turns_by, turns_on_card, withdrawn, withheld,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
+
+/// Technique: decision table of the frame's time, the sound's first
+/// sample and the microphone's silence. Oracle: the rule of
+/// [`super::Beginning`] -- a picture begins no earlier than its sound, and
+/// a microphone silent for `STALL_FLOOR` of the picture is not waited for.
+#[test]
+fn a_frame_is_withheld_until_the_sound_begins_unless_the_microphone_stays_silent() {
+    let at = |milliseconds| Some(gstreamer::ClockTime::from_mseconds(milliseconds));
+    let mut offered = None;
+    // The sound not blocked -- no microphone, or it went on: never.
+    assert!(!withheld(false, &mut offered, None, at(0), at(33)));
+    assert_eq!(offered, None);
+    // A frame without a time is never held, and sets no first frame.
+    assert!(!withheld(true, &mut offered, None, None, None));
+    assert_eq!(offered, None);
+    // Before the first sample: held, the first frame's time kept.
+    assert!(withheld(true, &mut offered, None, at(1_000), at(1_033)));
+    assert_eq!(offered, at(1_000));
+    assert!(withheld(true, &mut offered, None, at(5_999), at(6_032)));
+    // Silent for the floor of the picture's time: taken without it.
+    let silent = 1_000 + u64::try_from(STALL_FLOOR.as_millis()).unwrap_or(u64::MAX);
+    assert!(!withheld(
+        true,
+        &mut offered,
+        None,
+        at(silent),
+        at(silent + 33)
+    ));
+    // After the first sample: held only while it ends no later than it.
+    let mut offered = None;
+    assert!(withheld(true, &mut offered, at(500), at(400), at(500)));
+    assert!(!withheld(true, &mut offered, at(500), at(480), at(513)));
+    // A frame with a time but none of its end is taken.
+    assert!(!withheld(true, &mut offered, at(500), at(480), None));
+}
+
+/// Technique: state transition of a recording, open and closed, before
+/// and after its first frame. Oracle: [`super::Pipeline::stop_recording`]'s
+/// rule -- a recording closed before its first frame takes none, one
+/// begun counts on.
+#[test]
+fn a_recording_closed_before_its_first_frame_counts_none_and_one_begun_counts_on() {
+    let at = |seconds| Some(gstreamer::ClockTime::from_seconds(seconds));
+    let open = std::sync::atomic::AtomicBool::new(false);
+    let closed = std::sync::atomic::AtomicBool::new(true);
+    let span = Mutex::new(None);
+    assert!(!counted(&span, &closed, at(1)));
+    assert_eq!(*span.lock().expect("the span"), None);
+    assert!(counted(&span, &open, at(1)));
+    assert!(counted(&span, &closed, at(3)));
+    assert_eq!(
+        span.lock().expect("the span").map(Span::length),
+        Some(gstreamer::ClockTime::from_seconds(2))
+    );
+}
+
+/// Technique: decision table of the picture's beginning and the sample's
+/// time. Oracle: the sound begins with the picture's first frame
+/// ([`super::Beginning`]).
+#[test]
+fn a_sample_before_the_picture_s_first_frame_is_dropped_and_the_first_after_it_passes() {
+    let at = |milliseconds| Some(gstreamer::ClockTime::from_mseconds(milliseconds));
+    let lasting = at(20);
+    // The picture begun with a frame at 1 s.
+    let begun = Some(Span::with(None, at(1_000)));
+    // No sample: passed on untouched.
+    assert_eq!(sample_taken(None, begun), gstreamer::PadProbeReturn::Ok);
+    // A picture that ended without a frame has no sound.
+    assert_eq!(
+        sample_taken(Some((at(0), lasting)), None),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // Before the first frame, ending no later than it: dropped.
+    assert_eq!(
+        sample_taken(Some((at(980), lasting)), begun),
+        gstreamer::PadProbeReturn::Drop
+    );
+    // One without a time: passed, the probe kept.
+    assert_eq!(
+        sample_taken(Some((None, lasting)), begun),
+        gstreamer::PadProbeReturn::Ok
+    );
+    // The first reaching into the picture: passed, the probe removed; so
+    // is a picture whose frames carry no time.
+    assert_eq!(
+        sample_taken(Some((at(990), lasting)), begun),
+        gstreamer::PadProbeReturn::Remove
+    );
+    assert_eq!(
+        sample_taken(Some((at(0), None)), Some(Span::with(None, None))),
+        gstreamer::PadProbeReturn::Remove
+    );
+}
 
 #[test]
 fn a_recording_runs_from_its_first_frame_to_its_last() {
@@ -1090,11 +1183,13 @@ fn a_front_unlinked_is_the_decoder_s_failure_where_there_is_one() {
     assert!(matches!(linked(&[decoder], failure()), Error::Decoding(_)));
 }
 
-/// The median time a frame of `format` at 1920 by 1080 takes through
-/// the viewfinder's way to a sink that takes `BGRx` from system
+/// The median processor time a frame of `format` at 1920 by 1080 takes
+/// through the viewfinder's way to a sink that takes `BGRx` from system
 /// memory, as `gtk4paintablesink` does: from the element of the
 /// program's own to the sink, on the one streaming thread, over 60
-/// frames; and whether `videoconvert` passed them untouched.
+/// frames, counted on that thread's own clock (§5d rule 45), which the
+/// run queue of a loaded machine does not reach; and whether
+/// `videoconvert` passed them untouched.
 fn way_through(format: &str) -> (Duration, bool) {
     let _ = caps("video/x-raw");
     crate::dmadrm::register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1107,7 +1202,7 @@ fn way_through(format: &str) -> (Duration, bool) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .downcast::<gstreamer::Pipeline>()
         .unwrap_or_else(|_| panic!("a launch line of elements is a pipeline"));
-    let entered: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+    let entered: Arc<Mutex<Option<Duration>>> = Arc::new(Mutex::new(None));
     let times: Arc<Mutex<Vec<Duration>>> = Arc::new(Mutex::new(Vec::new()));
     let pad = |name: &str| {
         pipeline
@@ -1120,7 +1215,7 @@ fn way_through(format: &str) -> (Duration, bool) {
         entering
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .replace(Instant::now());
+            .replace(atomos_testkit::budget::held::thread_time());
         gstreamer::PadProbeReturn::Ok
     });
     let reached = Arc::clone(&times);
@@ -1133,7 +1228,7 @@ fn way_through(format: &str) -> (Duration, bool) {
             reached
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(start.elapsed());
+                .push(atomos_testkit::budget::held::thread_time().saturating_sub(start));
         }
         gstreamer::PadProbeReturn::Ok
     });
@@ -1172,18 +1267,43 @@ fn way_through(format: &str) -> (Duration, bool) {
 /// The frame budget of the processor's way, the worst the viewfinder
 /// takes: a USB camera's 1080 lines of YUY2 converted to `BGRx` in
 /// less than a frame's period at 30 frames a second, so that the
-/// viewfinder keeps the camera's rate. Noise model: the median of 60
-/// frames on one streaming thread, which a loaded build machine
-/// delays for a few frames but not for half; the conversion takes a
-/// few milliseconds on a laptop's core, a fifth of the budget.
+/// viewfinder keeps the camera's rate. An absolute budget, judged as
+/// every one is (`atomos_testkit::budget`, §5d rule 45): each run the
+/// median processor time of 60 frames on the one streaming thread, in a
+/// process of its own held to one processor, its streaming threads
+/// with it, and the least of nine runs alone on their core decides,
+/// strictly on a machine reserved for the budgets. The conversion takes
+/// a few milliseconds on a laptop's core, a fifth of the budget.
 #[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
 fn the_processor_converts_a_1080p_frame_within_a_frame_s_period() {
-    let (median, untouched) = way_through("YUY2");
-    assert!(!untouched, "YUY2 is converted for a sink of BGRx");
-    assert!(
-        median < Duration::from_millis(33),
-        "{median:?} a frame, beyond the 33 ms of a frame at 30 frames a second"
+    use atomos_testkit::budget::held::{self, Count};
+    use atomos_testkit::budget::{Absolute, Statistic};
+    /// A frame's period at 30 frames a second, to the millisecond below.
+    const CONVERSION: Absolute = Absolute {
+        test: "pipeline::tests::the_processor_converts_a_1080p_frame_within_a_frame_s_period",
+        what: "a 1080p frame's conversion",
+        limit: Duration::from_millis(33),
+        statistic: Statistic::Least,
+        count: Count { alone: 9, most: 27 },
+    };
+    let since = held::counts();
+    let runs = CONVERSION.runs(
+        since,
+        || (),
+        |()| {
+            let (median, untouched) = way_through("YUY2");
+            assert!(!untouched, "YUY2 is converted for a sink of BGRx");
+            u64::try_from(median.as_nanos()).unwrap_or(u64::MAX)
+        },
     );
+    let judged = CONVERSION
+        .judged(&runs)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    eprintln!("{judged}");
 }
 
 /// Verifies: R22.18. Technique: partition. Oracle: observation.

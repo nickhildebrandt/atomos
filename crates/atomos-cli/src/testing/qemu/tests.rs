@@ -407,6 +407,7 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             }],
             display: Display::None,
             monitors: None,
+            vbe_writes: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -1506,61 +1507,6 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
     assert!(
         said.contains("a TPM cannot be called \"g,w.tpm\""),
         "{said}"
-    );
-}
-
-/// Verifies: REQ-TEST-3. Technique: partition. Oracle: relation (what is missing here, against what is absent of the needed files).
-/// What is missing for a machine here: each needed file that is not
-/// there, said with its package, and nothing but those, a clock that is
-/// none atomos knows and KVM that cannot be opened.
-#[test]
-fn what_is_missing_here_is_each_needed_file_absent_and_nothing_else() {
-    let missing = super::missing();
-    for absent in super::absent(&super::NEEDED) {
-        assert!(missing.contains(&absent), "{absent} not said: {missing:?}");
-    }
-    let absent = super::absent(&super::NEEDED);
-    for said in &missing {
-        assert!(
-            absent.contains(said)
-                || said.starts_with(&format!("{} cannot be opened (", super::KVM))
-                || super::Clock::chosen().is_err_and(|why| &why == said),
-            "{said}"
-        );
-    }
-}
-
-#[test]
-fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let there = temporary.path().join("qemu");
-    std::fs::write(&there, b"").expect("written");
-    let gone = temporary.path().join("swtpm");
-    let directory = temporary.path().display().to_string();
-    let (there, gone) = (there.display().to_string(), gone.display().to_string());
-    assert_eq!(
-        super::absent(&[
-            (&there, "qemu-system-x86"),
-            (&gone, "swtpm"),
-            // A directory is no program.
-            (&directory, "ovmf"),
-        ]),
-        [
-            format!("{gone} is not there: Debian's swtpm installs it"),
-            format!("{directory} is not there: Debian's ovmf installs it"),
-        ]
-    );
-    // swtpm and what manufactures a TPM, and the firmware with its
-    // variables: each said; QEMU by its machine.
-    assert_eq!(
-        super::NEEDED,
-        [
-            (atomos_qemu::tpm::SWTPM, "swtpm"),
-            (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
-            (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),
-            (atomos_qemu::SECURE_FIRMWARE, "ovmf"),
-            (atomos_qemu::VARIABLES, "ovmf")
-        ]
     );
 }
 

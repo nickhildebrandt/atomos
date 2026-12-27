@@ -85,9 +85,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    ADMISSION_UNIT, CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES, MASKED_GENERATORS,
-    MASKED_UNITS, OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT,
-    graphics_device_rules, udisks_declared, udisks_mount_options,
+    ADMISSION_UNIT, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS,
+    GRAPHICS_DEVICE_RULES, MASKED_GENERATORS, MASKED_UNITS, OPENING_UNIT, UDISKS_MOUNT_OPTIONS,
+    USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules, udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -276,7 +276,8 @@ impl Legacy for Hardening {
             crate::limits::WRITES,
         )
         .writes(Place::path(SYSCTL))
-        .writes(Place::path(GRAPHICS_DEVICE_RULES));
+        .writes(Place::path(GRAPHICS_DEVICE_RULES))
+        .writes(Place::path(CONSOLES_LOGIND));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
         } else {
@@ -370,6 +371,18 @@ impl Legacy for Hardening {
                 contents: graphics_device_rules(),
                 because: "decision 0293: no person is granted a graphics card's primary node"
                     .to_owned(),
+            },
+        )?;
+
+        // No text login on any console (D-20261226-1715): logind starts
+        // none on a virtual terminal a person switches to, and reserves
+        // none for one.
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: CONSOLES_LOGIND.to_owned(),
+                contents: CONSOLES_LOGIND_SAYS.to_owned(),
+                because: "D-20261226-1715: no text login on any console".to_owned(),
             },
         )?;
 

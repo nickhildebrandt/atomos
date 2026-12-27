@@ -65,6 +65,35 @@ pub fn nodename() -> Result<Vec<u8>, Errno> {
         .collect())
 }
 
+/// `uname(2)`'s release: the kernel's, as `uname -r` says it --
+/// `6.12.41+deb13-amd64` -- its bytes before their NUL.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn kernel_release() -> Result<Vec<u8>, Errno> {
+    let names = raw::system::uname()?;
+    Ok(names
+        .release
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
+        .collect())
+}
+
+/// The swap the machine has, in bytes, as `sysinfo(2)` counts it:
+/// `SwapTotal` of `/proc/meminfo`.
+///
+/// # Errors
+///
+/// As [`total_memory`].
+pub fn total_swap() -> Result<u64, Errno> {
+    let info = raw::system::sysinfo()?;
+    info.totalswap
+        .checked_mul(u64::from(info.mem_unit))
+        .ok_or(Errno::RANGE)
+}
+
 /// The memory the machine has, in bytes, as the kernel counts it: what
 /// `sysinfo(2)` says of its RAM -- `MemTotal` of `/proc/meminfo`, the same
 /// count of the same pages, for a program that `ProcSubset=pid` shows no
@@ -97,6 +126,20 @@ pub fn release() -> Result<Vec<u8>, Errno> {
         .take_while(|&&byte| byte != 0)
         .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
         .collect())
+}
+
+/// Whether the kernel holds its clock synchronised: `adjtimex(2)`, asked
+/// and setting nothing, answers `TIME_ERROR` where it does not -- its
+/// `STA_UNSYNC` set, as it is from boot until a time daemon (chrony,
+/// systemd-timesyncd, ntpd) has disciplined the clock and said so.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a `struct timex` of its own that
+/// sets nothing is nothing.
+pub fn clock_synchronised() -> Result<bool, Errno> {
+    let (state, _) = raw::system::adjtimex()?;
+    Ok(state != libc::TIME_ERROR)
 }
 
 /// `finit_module(2)`: a kernel module loaded from an open file, with
@@ -210,6 +253,31 @@ mod tests {
         );
     }
 
+    /// Requirement: the build host's clock is judged by the kernel's own
+    /// state (M15.54, `build.clock`). Technique: equivalence -- the answer
+    /// and the status the same call wrote. Oracle: adjtimex(2): the state
+    /// is `TIME_ERROR` exactly where `STA_UNSYNC` (or a PPS error, which no
+    /// machine without a PPS source has) is set; and a call that sets
+    /// nothing changes nothing, so asking twice answers the same.
+    ///
+    /// Verifies: SC-4
+    #[test]
+    fn the_clock_is_synchronised_exactly_where_the_kernel_s_status_says_so() {
+        let (state, clock) = crate::raw::system::adjtimex().expect("asked");
+        assert_eq!(
+            state == libc::TIME_ERROR,
+            clock.status & libc::STA_UNSYNC != 0,
+            "state {state}, status {:#x}",
+            clock.status
+        );
+        assert_eq!(
+            super::clock_synchronised(),
+            Ok(clock.status & libc::STA_UNSYNC == 0)
+        );
+        // Nothing set: `modes` read back as the zero it was.
+        assert_eq!(clock.modes, 0);
+    }
+
     /// The `struct utsname` `uname` writes is the kernel's layout: six names of
     /// 65 bytes, the node name the second.
     ///
@@ -249,6 +317,31 @@ mod tests {
             .and_then(|number| number.trim().parse().ok())
             .expect("MemTotal in kB");
         assert_eq!(super::total_memory(), Ok(kilobytes * 1024));
+    }
+
+    /// Verifies: Q-308. Technique: partition (this machine). Oracle: specification (`proc_meminfo(5)`).
+    /// The swap, as `SwapTotal` of `/proc/meminfo` says it: the same pages.
+    #[test]
+    fn the_swap_is_what_meminfo_says_in_bytes() {
+        let meminfo = std::fs::read_to_string("/proc/meminfo").expect("/proc/meminfo");
+        let kilobytes: u64 = meminfo
+            .lines()
+            .find_map(|line| line.strip_prefix("SwapTotal:"))
+            .and_then(|rest| rest.trim().strip_suffix(" kB"))
+            .and_then(|number| number.trim().parse().ok())
+            .expect("SwapTotal in kB");
+        assert_eq!(super::total_swap(), Ok(kilobytes * 1024));
+    }
+
+    /// Verifies: Q-308. Technique: partition (this machine). Oracle: specification (proc(5), `/proc/sys/kernel/osrelease`, which `uname(2)` answers from).
+    /// The release, as the kernel's own file says it.
+    #[test]
+    fn the_kernel_s_release_is_what_procfs_says() {
+        let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").expect("osrelease");
+        assert_eq!(
+            super::kernel_release().expect("asked"),
+            release.trim_end().as_bytes()
+        );
     }
 
     #[test]

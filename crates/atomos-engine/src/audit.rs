@@ -173,6 +173,7 @@
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
+use atomos_config::expectations::CONSOLES;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_dbus::service::{self, Activation};
 use atomos_debian::status;
@@ -561,6 +562,50 @@ pub enum Carries {
         /// The first service file past them, in the order of their names.
         path: String,
     },
+
+    /// A unit that holds a terminal, and is none of the image's declared
+    /// consoles.
+    #[error(
+        "{unit:?} in the finished image holds a terminal -- its input, its output or a console \
+         its program opens -- and is none of what an atomos machine's consoles carry: no image \
+         has a text login on any console, the serial line among them (D-20261226-1715). Leave \
+         out what brings it, or, where it carries no login, declare it and what it carries in \
+         atomos_config::expectations::CONSOLES"
+    )]
+    Undeclared {
+        /// The unit, as the image keys its file.
+        unit: String,
+    },
+
+    /// A declared console whose unit runs something other than declared.
+    #[error(
+        "{unit:?} in the finished image runs {runs:?}, where atomos_config::expectations::CONSOLES \
+         declares {declared:?}: what a console carries is what its unit runs, and a unit that \
+         runs another program could open a login there (D-20261226-1715). Take out what changes \
+         it, or, where systemd changed it and it still carries no login, declare what it runs"
+    )]
+    ConsoleChanged {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// Its `ExecStart=`'s words, once every drop-in over it is read.
+        runs: Vec<String>,
+        /// What is declared.
+        declared: &'static [&'static str],
+    },
+
+    /// One of systemd's own consoles every image has, not in it.
+    #[error(
+        "the finished image has no {unit} holding a terminal, which every image has from systemd \
+         and which carries {carries}: an image without it says less on its console than \
+         declared. Take it out of atomos_config::expectations::CONSOLES where systemd no longer \
+         ships it"
+    )]
+    ConsoleMissing {
+        /// The unit.
+        unit: &'static str,
+        /// What it carries.
+        carries: &'static str,
+    },
 }
 
 /// Look through the finished tree for what must not be in it.
@@ -629,6 +674,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_service_starts_what_the_image_has(image)?;
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
+    every_console_is_declared(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)
 }
@@ -730,6 +776,72 @@ pub fn the_kiosk_logs_in_alone(image: &Rootfs) -> Result<(), Carries> {
             kiosk,
             other: other.path.clone(),
         }),
+    }
+}
+
+/// systemd's own program, PID 1 of every image: where it is, systemd's
+/// units are.
+const SYSTEMD: &str = "/usr/lib/systemd/systemd";
+
+/// The consoles' rule, alone: the units of `image` that hold a terminal
+/// (the image's whole set, as systemd loads them, each with every drop-in
+/// over it) are the declared ones -- each of [`CONSOLES`] where it is,
+/// running what it is declared to run, every one of them systemd brings to
+/// every image it starts among them, and the sessions the unit builder
+/// writes for a program whose manifest opens one on its console, which
+/// systemd opens through PAM without asking anything. So no unit that
+/// holds a terminal starts a text login on a console of an image
+/// (D-20261226-1715): neither a getty, which holds its line as its terminal
+/// or is given it by name, nor a login of any other program. What it
+/// cannot see is a template's program given its line by the instance's
+/// name alone (`%I`) with no terminal said of it; the gettys' own templates
+/// are not unpacked.
+///
+/// Verifies: REQ-LOGIN-169, class C: the build refuses to make an image
+/// that holds another, so no image that ships can.
+///
+/// # Errors
+///
+/// [`Carries::Undeclared`], naming the first other such unit in the order
+/// of their names; [`Carries::ConsoleChanged`], naming the first declared
+/// one that runs something else; or [`Carries::ConsoleMissing`], naming the
+/// first of systemd's declared ones the image lacks.
+pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
+    let holding: Vec<Loaded> = services(image)
+        .into_iter()
+        .filter(Loaded::holds_a_terminal)
+        .collect();
+    for unit in &holding {
+        if unit.is_a_builder_s_session() {
+            continue;
+        }
+        let Some(console) = CONSOLES.iter().find(|console| console.unit == unit.name()) else {
+            return Err(Carries::Undeclared {
+                unit: unit.path.clone(),
+            });
+        };
+        let runs = unit.service.listed("ExecStart");
+        if runs != console.runs {
+            return Err(Carries::ConsoleChanged {
+                unit: unit.path.clone(),
+                runs,
+                declared: console.runs,
+            });
+        }
+    }
+    // systemd's own are every image's that systemd starts: its PID 1 is
+    // there.
+    let started_by_systemd = image.exists(SYSTEMD);
+    match CONSOLES.iter().find(|console| {
+        started_by_systemd
+            && console.every_image
+            && !holding.iter().any(|unit| unit.name() == console.unit)
+    }) {
+        Some(missing) => Err(Carries::ConsoleMissing {
+            unit: missing.unit,
+            carries: missing.carries,
+        }),
+        None => Ok(()),
     }
 }
 

@@ -296,9 +296,11 @@ mod tests {
             .lines()
             .map(str::to_owned)
             .collect();
-        // The cursor before the start, the queue written, and the unit's
-        // lines after the cursor by no count.
-        assert!(calls[0].contains("--show-cursor"), "{calls:?}");
+        // The cursor before the start, taken once the queue is written
+        // (`journal::cursor`), the queue written again after the start, and
+        // the unit's lines after the cursor by no count.
+        assert_eq!(calls[0], "--sync", "{calls:?}");
+        assert!(calls[1].contains("--show-cursor"), "{calls:?}");
         assert!(calls.contains(&"--sync".to_owned()), "{calls:?}");
         assert!(
             calls.contains(

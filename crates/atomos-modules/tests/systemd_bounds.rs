@@ -104,7 +104,7 @@ fn a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may() {
     // A service's, a template's for each of its instances, keeps a size:
     // what it runs in does not grow with the machine.
     let survivor = bounded(&Bounded {
-        unit: "getty@.service",
+        unit: "modprobe@.service",
         limit: None,
         swap_limit: None,
         protection: Some(Protection::Hard(Amount::Mebibytes(4))),
@@ -119,7 +119,7 @@ fn a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may() {
     // slice a step down the tree, as the survivors' are; a top-level one
     // keeps a share alone (the next test).
     let sized = bounded(&Bounded {
-        unit: "system-getty.slice",
+        unit: "system-modprobe.slice",
         limit: Some(20),
         swap_limit: None,
         protection: Some(Protection::BestEffort(Amount::Mebibytes(64))),
@@ -447,9 +447,9 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
         // A template's instance keeps the size its template's drop-in
         // says, in bytes.
         (
-            "getty@tty1.service",
+            "modprobe@loop.service",
             Bounded {
-                unit: "getty@.service",
+                unit: "modprobe@.service",
                 name: "20-atomos-survives",
                 limit: None,
                 swap_limit: None,
@@ -464,7 +464,7 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
     holds_share(&read["user-1000.slice"], "MemorySwapMax", 15, total);
     holds_share(&read["user-1000.slice"], "MemoryLow", 30, total);
     assert_eq!(
-        read["getty@tty1.service"]["MemoryMin"],
+        read["modprobe@loop.service"]["MemoryMin"],
         (4u64 << 20).to_string(),
         "{read:?}"
     );

@@ -50,23 +50,25 @@ const WORLD: &str = atomos_test_world::WORLD;
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// And the drop-in the daemon holds each unit a claim's breaker stops with
+/// while the claim is asked (docs/boot/testd.md, "How each claim is
+/// broken"; measurement 0392), copied over the unit as
+/// `/run/systemd/system/<unit>.d/atomos-held.conf`: [`HELD_STOPPED_DROP_IN`].
+pub const HELD_STOPPED: &str = "/usr/lib/atomos/held-stopped.conf";
+
+/// What it says: its one condition is that the copy itself -- `%n` the
+/// unit's name, as systemd expands it -- is not there, so that systemd
+/// skips every start of the unit while it is, whoever asks.
+pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd while a claim \
+                                        its breaker breaks is asked\n\
+                                        # (docs/boot/testd.md): no start meets this condition \
+                                        until this file is gone.\n\
+                                        [Unit]\n\
+                                        ConditionPathExists=!/run/systemd/system/%n.d/\
+                                        atomos-held.conf\n";
+
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
-
-/// Where the serial line's getty is kept from starting on a test image: a
-/// drop-in of the test's over systemd's unit, which stays loaded as the
-/// image ships it -- its claims ask its configuration -- and is never
-/// started. The line is the one the harness reads the daemon's answers from,
-/// and a getty's start throws away what the console has not yet sent:
-/// systemd hangs the line up (`TTYVHangup=yes`) and `agetty` flushes it
-/// (`tcflush(TCIOFLUSH)`). As `Type=idle` it waited on the daemon's own
-/// start job, five seconds at most, and so started in the middle of the
-/// answers, taking those still on their way with it (the desktop's,
-/// 2026-12-26); started earlier, `agetty`'s own flush still came a second
-/// after its start on a busy host, among the first answers. Nobody logs in
-/// on the harness's line.
-const NO_GETTY_ON_THE_LINE: &str =
-    "/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf";
 
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
@@ -331,8 +333,9 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 }
 
 /// The assertion daemon, what it reads and its unit, by their paths on the
-/// root, and the serial line it answers on kept from a getty
-/// ([`NO_GETTY_ON_THE_LINE`]).
+/// root. The serial line it answers on carries no getty, as no image's
+/// console does (D-20261226-1715): nothing hangs the line up or flushes
+/// what it has not yet sent.
 fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
     let unit = format!(
         "[Unit]\n\
@@ -382,24 +385,12 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
         file(NETWORKS, 0o644, said.networks.as_bytes()),
         file(WORLD, 0o644, said.world.as_bytes()),
         file(BREAKERS, 0o644, said.breakers.as_bytes()),
+        file(HELD_STOPPED, 0o644, HELD_STOPPED_DROP_IN.as_bytes()),
         file(TESTD_UNIT, 0o644, unit.as_bytes()),
         (
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),
             0o777,
             Content::Symlink(TESTD_UNIT.to_owned()),
-        ),
-        (
-            NO_GETTY_ON_THE_LINE.to_owned(),
-            0o644,
-            Content::File(
-                format!(
-                    "# Written by atomos for a test: no getty on the serial line the daemon\n\
-                     # answers on, whose start would hang the line up and flush what the\n\
-                     # console has not yet sent.\n\
-                     [Unit]\nConditionPathExists=!{DAEMON}\n"
-                )
-                .into_bytes(),
-            ),
         ),
     ]
 }

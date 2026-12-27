@@ -393,11 +393,8 @@ fn what_it_is(out: &mut String, service: &Service) {
         let _ = writeln!(out, "After={}.socket", service.program.name);
     }
     if let Some(session) = &service.program.session {
-        // The console's getty makes way, and the session starts once logins
-        // are allowed at all.
-        let getty = format!("getty@tty{}.service", session.console);
-        let _ = writeln!(out, "Conflicts={getty}");
-        let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
+        // The session starts once logins are allowed at all.
+        let _ = writeln!(out, "After=systemd-user-sessions.service");
         if session.screen == Screen::NodesFromLogind {
             // A compositor's console is its holder's, which the session
             // lives no longer than (`console::console_holder`).
@@ -405,12 +402,6 @@ fn what_it_is(out: &mut String, service: &Service) {
             let _ = writeln!(out, "BindsTo={holder}");
             let _ = writeln!(out, "After={holder}");
         }
-    }
-    if let Some(console) = service.program.console {
-        // The console's getty makes way for its holder as well.
-        let getty = format!("getty@tty{console}.service");
-        let _ = writeln!(out, "Conflicts={getty}");
-        let _ = writeln!(out, "After={getty}");
     }
 }
 
@@ -987,17 +978,14 @@ fn file_of(service: &Service) -> String {
 pub(crate) const PACKAGED: &str = "/usr/lib/systemd/system";
 
 /// systemd's own units that systemd's script enables, and every image keeps
-/// running (Q-398): the login on the first console, the target the
-/// network's file systems are mounted under, and the service that keeps
-/// what a crash left in the firmware's store. No module installs systemd --
-/// it arrives with what needs it -- and every image has it, so the root's
-/// step writes these into the preset as this module's, before systemd's
-/// script runs ([`presets`]).
-pub const OWN: &[&str] = &[
-    "getty@tty1.service",
-    "remote-fs.target",
-    "systemd-pstore.service",
-];
+/// running (Q-398): the target the network's file systems are mounted
+/// under, and the service that keeps what a crash left in the firmware's
+/// store. No module installs systemd -- it arrives with what needs it -- and
+/// every image has it, so the root's step writes these into the preset as
+/// this module's, before systemd's script runs ([`presets`]). The third its
+/// script enables, the login on the first console, is no image's: no text
+/// login on any console (D-20261226-1715), and its unit is not unpacked.
+pub const OWN: &[&str] = &["remote-fs.target", "systemd-pstore.service"];
 
 /// [`presets::PRESET`] as the image keys it, for [`Module::replaceable`].
 const PRESET_IN_THE_IMAGE: &str = presets::PRESET.split_at(1).1;

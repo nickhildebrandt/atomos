@@ -27,7 +27,7 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, Stopped, TlsFrom,
     dropped_in_sections,
 };
 use crate::schema::Config;
@@ -71,10 +71,7 @@ fn served(config: &Config) -> Vec<Expectation> {
                 .map(|address| Expectation {
                     // Its sockets and the server stopped: nothing is bound to the
                     // port, and nothing answers there.
-                    breaker: Breaker::Commands {
-                        breaks: format!("systemctl stop {SERVER_SOCKET} {SERVER_UNIT}"),
-                        mends: format!("systemctl start {SERVER_SOCKET} {SERVER_UNIT}"),
-                    },
+                    breaker: Breaker::Stopped(Stopped::units([SERVER_SOCKET, SERVER_UNIT])),
                     id: format!("time:answers/{}", network.name.value),
                     level: Level::Three,
                     origin: Origin::declared("networks.role", network.role.defined.line()),
@@ -160,10 +157,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 // and finds no service to ask again: it keeps no time to
                 // serve and answers with the alarm.
                 Expectation {
-                    breaker: Breaker::Commands {
-                        breaks: synchroniser_stopped(),
-                        mends: synchroniser_started(),
-                    },
+                    breaker: synchroniser_stopped(),
                     id: format!("time:nts_served/{on}"),
                     level: Level::Four,
                     origin,
@@ -214,16 +208,12 @@ fn guest(config: &Config) -> Option<Origin> {
         .then(|| Origin::declared("target", target.defined.line()))
 }
 
-/// The synchronising process stopped for good, with the socket its
-/// interface is at: stopped alone, the next question of its interface
-/// would start it again (socket activation).
-fn synchroniser_stopped() -> String {
-    format!("systemctl stop {SYNCHRONISER_SOCKET} {SYNCHRONISER_UNIT}")
-}
-
-/// And started again, its socket first.
-fn synchroniser_started() -> String {
-    format!("systemctl start {SYNCHRONISER_SOCKET} {SYNCHRONISER_UNIT}")
+/// The synchronising process held stopped while the claim is asked, with
+/// the socket its interface is at, and started again with it: stopped
+/// alone, the next question of its interface would start it again (socket
+/// activation).
+fn synchroniser_stopped() -> Breaker {
+    Breaker::Stopped(Stopped::units([SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT]))
 }
 
 /// What the time service says it knows over its interface
@@ -290,10 +280,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
         Expectation {
             // Stopped with its socket, which would start it again at the
             // claim's own question: nothing answers at its interface.
-            breaker: Breaker::Commands {
-                breaks: synchroniser_stopped(),
-                mends: synchroniser_started(),
-            },
+            breaker: synchroniser_stopped(),
             id: "time:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),

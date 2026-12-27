@@ -436,6 +436,10 @@ mod tests {
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
+        // whether the kernel holds its clock synchronised, `adjtimex(2)`
+        // asked with `modes` 0, which sets nothing: the build machine's
+        // requirement `build.clock` (M15.54).
+        "adjtimex",
     ];
 
     #[test]

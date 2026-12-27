@@ -89,8 +89,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::storage::HOSTID_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled("ssh.service"),
-    unprofiled("getty@*.service"),
-    unprofiled("serial-getty@*.service"),
     unprofiled("dbus.service"),
     unprofiled("systemd-journald.service"),
     unprofiled("systemd-logind.service"),

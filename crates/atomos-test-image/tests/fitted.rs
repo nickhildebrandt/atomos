@@ -297,9 +297,9 @@ fn holds_the_layer(
 }
 
 /// The daemon's part of every test image's layer (Q-184): the program,
-/// the claims, the networks, the world and the breakers it reads, its unit
-/// and the link that starts it, and the serial line it answers on kept from
-/// a getty -- in the order the archive holds them.
+/// the claims, the networks, the world and the breakers it reads, the
+/// drop-in it holds a stopped unit with, and its unit and the link that
+/// starts it -- in the order the archive holds them.
 const THE_DAEMON_S: [(&str, u32, Fitting); 8] = [
     (
         "atomos/test/usr/lib/atomos/atomos-testd",
@@ -327,6 +327,11 @@ const THE_DAEMON_S: [(&str, u32, Fitting); 8] = [
         Fitting::Daemon,
     ),
     (
+        "atomos/test/usr/lib/atomos/held-stopped.conf",
+        0o100_644,
+        Fitting::Daemon,
+    ),
+    (
         "atomos/test/etc/systemd/system/atomos-testd.service",
         0o100_644,
         Fitting::Daemon,
@@ -334,11 +339,6 @@ const THE_DAEMON_S: [(&str, u32, Fitting); 8] = [
     (
         "atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
         0o120_777,
-        Fitting::Daemon,
-    ),
-    (
-        "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf",
-        0o100_644,
         Fitting::Daemon,
     ),
 ];
@@ -562,6 +562,7 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             ("atomos/test/usr/lib/atomos/networks", 0o100_644),
             ("atomos/test/usr/lib/atomos/world", 0o100_644),
             ("atomos/test/usr/lib/atomos/breakers", 0o100_644),
+            ("atomos/test/usr/lib/atomos/held-stopped.conf", 0o100_644),
             (
                 "atomos/test/etc/systemd/system/atomos-testd.service",
                 0o100_644
@@ -569,10 +570,6 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             (
                 "atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
                 0o120_777
-            ),
-            (
-                "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf",
-                0o100_644
             ),
             (
                 "atomos/test/etc/unbound/atomos.d/90-atomos-test-world.conf",
@@ -617,15 +614,6 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             && said.contains("\nSuccessExitStatus=SIGTERM\n")
             && !said.contains("RemainAfterExit="),
         "an ordered stop of the daemon is no failure: {said}"
-    );
-    // No getty on the serial line the daemon answers on: its start would
-    // throw away what the console has not yet sent.
-    assert!(
-        String::from_utf8_lossy(bytes_at(
-            "atomos/test/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf"
-        ))
-        .ends_with("[Unit]\nConditionPathExists=!/usr/lib/atomos/atomos-testd\n"),
-        "the serial line's getty starts on no machine the daemon answers on"
     );
     assert!(
         entries.contains(&(
@@ -1686,6 +1674,9 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         "{after:.300}"
     );
     assert!(after.contains("the breakers\n"));
+    // And the drop-in the daemon holds a stopped unit with.
+    assert!(after.contains("atomos/test/usr/lib/atomos/held-stopped.conf"));
+    assert!(after.contains(atomos_test_image::layer::HELD_STOPPED_DROP_IN));
     // Without it asked for: no breaking.
     let asking = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
         .expect("a test image");

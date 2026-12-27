@@ -26,7 +26,7 @@ the thing that asks.
 | A file's contents, mode, owner, group | It is on the machine, looking at the machine |
 | Where a symbolic link points | The same |
 | What a command prints, and what it does not print | It can run it, on the machine, as it is now. A command that has not answered in a minute is stopped, and its claim fails naming it: one that hung would leave every claim after it unasked and the run without its summary. One run under a `timeout` of its own -- an operator's test, which says how long it may take, up to ten minutes -- is given that and ten seconds more -- and, where `timeout` kills it some time after its `TERM` (`--kill-after`), that time too. A command that fails is said whole -- it is the evidence, and a script's end is often the test that failed -- and by what it complained of, which is what tells one failure from another: its lines one after another, `; ` between them, up to 240 characters |
-| What the journal holds, whole, and a line a unit has just said | It runs `journalctl` as any command, and reads it again -- three times at most, a second apart -- where it says it left a file out ("..., ignoring file"): journalctl lists the journal's directory and then opens each file, and a rotation in between makes it skip one, whose lines a claim then missed. A read that left a file out every time shows nothing absent (`command-excludes` fails on it). A claim's script reads the journal by the daemon's verbs, never by `journalctl` -- atomos-config refuses a claim whose script does: `atomos-testd journal-cursor`, where the journal ends now; `journal-says [--within SECONDS] (--contains TEXT ... \| --line TEXT) -- ARGUMENTS`, a line waited for, since journald reads a program's line from its stream after the program has gone on; `read-journal ARGUMENTS`, a read whole or nothing and a failure. An operator's test with `journal` beside its `command` is `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`: the cursor before the command, the unit's line after it, within the test's timeout -- and where it never comes, a line holding the text that came with no unit after the cursor named in the failure, as the way out ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1) |
+| What the journal holds, whole, and a line a unit has just said | It runs `journalctl` as any command, and reads it again -- three times at most, a second apart -- where it says it left a file out ("..., ignoring file"): journalctl lists the journal's directory and then opens each file, and a rotation in between makes it skip one, whose lines a claim then missed. A read that left a file out every time shows nothing absent (`command-excludes` fails on it). What was written before the daemon asks -- a unit that has ended, the boot's assessment, `atomos-init`'s lines -- is read once journald has stored it: `journalctl --sync` first, which returns only once every message written before it is stored (journalctl(1)), then one read whole, so that a line journald reads late from a program's stream, or forwards slowly to a serial console first, is in. A claim's script reads the journal by the daemon's verbs, never by `journalctl` -- atomos-config refuses a claim whose script does: `atomos-testd journal-cursor`, where the journal ends now, once synchronised; `journal-says [--within SECONDS] (--contains TEXT ... \| --line TEXT) -- ARGUMENTS`, a line waited for, since journald reads a program's line from its stream after the program has gone on; `read-journal ARGUMENTS`, a read whole -- once synchronised where root reads, of what journald has stored where a person does, since journald synchronises for root alone (its Varlink socket is root's: systemd-journald.service(8)), so a script that reads as a person and needs the newest entry synchronises as root first (`journalctl --sync`) -- or nothing and a failure. An operator's test with `journal` beside its `command` is `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`: the cursor before the command, the unit's line after it, within the test's timeout -- and where it never comes, a line holding the text that came with no unit after the cursor named in the failure, as the way out ([decision 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) §1) |
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with the keymap console-setup compiled from the named layout when the image was built -- the one `cached_*.kmap.gz` in `/etc/console-setup`, which no boot compiles again ([keyboard](../modules/keyboard.md)) -- key by key and letters included — the letters are what a layout is about, and `dumpkeys` writes them in the kernel's own encoding, which is read as the character. True whichever service applied it, false when nothing did, and false when either cannot be read: nothing to compare is not agreement. Broken by binding one key the claim compares to `@` with `loadkeys`, and mended by loading the compiled keymap back |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | Whether the clock answers a time request on an address | It asks, the way a client does: one NTP request from a socket of its own, and only a server's reply to that request counts — mode 4, with the request's transmit time given back as its origin. A clock that has nobody to ask yet still answers, saying so, and that is an answer: whether it is synchronised is a question about the networks it asks |
@@ -656,16 +656,80 @@ And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
 claim is shown able to fail where its kind does not say (Q-230,
 [breakers](../planning/breakers.md)) — a line for each claim whose module
 breaks it, its id, `commands`, the script that breaks it and the one that
-mends it, each run by `sh -c` as root -- and `voter` after them where its
-breaking takes this server's voter of its cluster, which is broken only
-while the other voters keep the quorum (above, *A voter is taken only
-while the others keep the quorum*); and for each that has no breaker,
-its id, `unbreakable` and why:
+mends it, each run by `sh -c` as root; for each claim untrue while units
+are stopped, its id, `stopped` -- or `stopped-alone`, where the units that
+require them are left running (`--job-mode=ignore-dependencies`), or
+`stopped-by-script`, where the module's script stops them once they are
+held, as a mount taken away lazily from under whatever holds a file in it,
+which a stop of its unit refuses -- the units a space apart, the script run
+once they are held and stopped and the one run before they are started
+again, each empty where the module has none; either with `voter` after it
+where its breaking takes this server's voter of its cluster, which is broken
+only while the other voters keep the quorum (above, *A voter is taken only
+while the others keep the quorum*); and for each that has no breaker, its
+id, `unbreakable` and why:
 
 ```
 system:hostname/live	commands	printf broken-by-a-test > /proc/sys/kernel/hostname	printf %s 'gw01' > /proc/sys/kernel/hostname
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
+memory:zram/swap	stopped	dev-zram0.swap		for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle
 ```
+
+A unit a breaker stops is held stopped while its claim is asked: a stop
+alone does not last, since systemd starts a stopped unit again for any start
+that pulls it in -- a unit that wants, requires or upholds it, its socket,
+its timer (each measured, measurement 0392), and by systemd's documentation,
+not measured here, a name on the bus it is activated by and its path unit
+-- and the
+compressed swap was started again so 12 to 40 ms after its breaker's stop
+(2026-12-24, 2026-12-25). Before the daemon stops the units, it lays a
+drop-in over each, `/run/systemd/system/<unit>.d/atomos-held.conf`: a copy
+of a fifth file of the test layer, `/usr/lib/atomos/held-stopped.conf`,
+which the build writes as it writes the daemon's own unit, and whose one
+condition is that the copy itself is not there -- `%n`, the unit's name as
+systemd expands it:
+
+```
+# A unit held stopped by atomos-testd while a claim its breaker breaks is asked
+# (docs/boot/testd.md): no start meets this condition until this file is gone.
+[Unit]
+ConditionPathExists=!/run/systemd/system/%n.d/atomos-held.conf
+```
+
+systemd skips every start of the unit while it is there, whoever asks, and
+says so (`dev-zram0.swap - Compressed Swap on /dev/zram0 skipped, unmet
+condition check ...`). Not systemd's
+runtime mask, `systemctl mask --runtime`: a link under
+`/run/systemd/system`, which a unit of the same name under `/etc` -- where
+atomos's own units are -- overrides, so that the mask is made and holds
+nothing, and which cannot be made at all for a unit whose own file is under
+`/run`; a drop-in is read for a unit wherever its file lies, of an instance
+of a template, a transient unit and a generator's unit alike ([measurement
+0392](../measurements/0392-how-a-stopped-unit-stays-stopped.md)). A unit
+named by an alias -- Debian's `sshd.service` is `ssh.service` -- is held,
+stopped and started by the name systemd keeps it under (`systemctl show
+--property=Id`), which `%n` expands to. Its name sorts after the image's
+numbered drop-ins (`10-atomos.conf`); a drop-in read after it that empties
+a `Condition...=` would undo the hold, and none of those the image lays
+after it -- a measured image's `atomos-.service.d/atomos-measurement.conf`,
+a breaker's `zz-atomos-broken.conf` -- does. The daemon has systemd read the drop-ins, holds that
+systemd lists each among its unit's drop-ins (`systemctl show
+--property=DropInPaths`), notes which of the units that trigger them -- a
+socket, a path unit, a timer -- are active, stops the units, except where
+the module's script stops them (`stopped-by-script`), and runs the
+module's script. A stop a start replaced -- one the bus or a socket queued
+as the unit ended, which the drop-in's condition does not refuse until it
+runs (`Job for <unit> canceled.`) -- is asked once more: nothing replaces
+that one, every start being skipped. A socket asked to start a held unit
+often enough fails at its trigger limit and stays failed (measurement
+0392); a path unit has a trigger limit too, by systemd's documentation. The
+mend runs the module's script, takes the drop-ins away -- and the directory
+each was laid in, where the daemon made it and nothing else has been laid
+in it since -- has systemd read the units without them, starts them and
+the triggers that were active, and holds that systemd lists none of the
+drop-ins any more: no hold is left for the claims asked after it. A hold
+that fails is released before the module's script runs, and the breaker is
+`unmended`, with why.
 
 A claim on no line is broken as its kind is, and put back as it was — a claim
 about something not built yet as the claim inside it:
@@ -771,20 +835,13 @@ no other name, a key twice or out of its order, or a `took` that is not a
 whole number of digits is no answer; a reader that meets one says the claim
 was not answered, never that it held.
 
-**No getty on the line.** A serial line's getty, as it starts, throws away
-whatever the console has not yet sent: systemd hangs the line up
-(`TTYVHangup=yes`) and `agetty` flushes it (`tcflush(TCIOFLUSH)`). Started
-as `Type=idle`, it waited on the daemon's own start job, five seconds at
-most, and so started in the middle of the answers -- on a busy host, where
-the line is slow to empty, it took the end of one answer and the three after
-it, and the answer after them was glued to what was left (the effect runs of
-2026-12-26). Started before the daemon, `agetty`'s own flush still came a
-second later on a busy host, among the first answers. A test image
-therefore starts no getty on the serial line: a drop-in of the test's,
-`serial-getty@.service.d/95-atomos-test.conf`, holds it to
-`ConditionPathExists=!/usr/lib/atomos/atomos-testd`. Its unit stays loaded
-as the image ships it, for the claims that ask its configuration; nobody
-logs in on the harness's line.
+**No getty on the line.** No image starts a text login on any console, the
+serial line among them (the owner's D-20261226-1715): nothing hangs the
+harness's line up or flushes what the console has not yet sent. Until then
+a serial line's getty did both as it started -- systemd hung the line up
+(`TTYVHangup=yes`) and `agetty` flushed it (`tcflush(TCIOFLUSH)`), in the
+middle of the answers on a busy host (the effect runs of 2026-12-26) -- and
+a test image held it off by a drop-in of the test's, which went with it.
 
 The kinds that carry values, and which:
 
@@ -1032,7 +1089,20 @@ these lines whether it passed or failed -- `atomos test` in
 beside a machine's daemon's log, each test's record under `breakers/` --
 so that a run that passed shows afterwards that each breaker turned its
 claim red for the claim's own reason, not for another. `held` is a claim
-that proves nothing, and `unmended` a
+that proves nothing;
+where its breaker held units stopped, the line says what PID 1 said since
+the daemon held them, read from the journal after a cursor taken before:
+each of their lines, with the three starts of other units just before it
+(`MESSAGE_ID` `7d4958e842da4a758f6c1cdc7b36dcc5`), at the boot's time of
+each, sixteen at most -- what started one again, or asked to, where
+something did -- or that it said nothing of them, and the first sixteen
+starts of other units since:
+
+```
+TESTD broken held tests:web-runs [tests.name:14]	it held while it was broken; since web.service was held, the manager said: at 52.104 s, web.service: Stopping web.service - Web...; at 52.130 s, web.service: Stopped web.service - Web.; at 52.171 s, timer-of-web.service: Starting timer-of-web.service...; at 52.172 s, web.service: web.service - Web skipped, unmet condition check ConditionPathExists=!/run/systemd/system/web.service.d/atomos-held.conf	took=4127
+```
+
+`unmended` is a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. A script that breaks and fails partway may have changed
@@ -2191,11 +2261,9 @@ It waits for the target the machine starts into to be active (`systemctl
 get-default`, five minutes at most) -- not for the manager's start-up to
 end, which holds the daemon's own unit -- then writes to `<report>` -- the console,
 where the harness reads the serial line -- every line at once after the last
-time was taken, each a tab-separated record after `SLOT-READS`. A getty
-starting on the serial line hangs up every description of the console open
-before it (`vhangup(2)`), and a write to one fails with `EIO`; the report is
-then opened again, three times at most, and goes on where the failed write
-stopped, which wrote nothing:
+time was taken, each a tab-separated record after `SLOT-READS`, in one
+write of the whole: no getty hangs the line up while it is written
+(D-20261226-1715). It says:
 
 | Record | What it holds |
 | --- | --- |

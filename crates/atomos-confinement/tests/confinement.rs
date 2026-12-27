@@ -34,6 +34,8 @@ use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_testkit::budget::held::{self, Count};
+use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
@@ -69,7 +71,22 @@ const REQUEST: usize = 4096;
 /// SE-3's 3 ms at the 95th percentile (measurement 0128), held in the gate
 /// to the processor time of the start, and measured on the wall clock
 /// where the machine has room.
-const BUDGET_NANOSECONDS: u128 = 3_000_000;
+const BUDGET_NANOSECONDS: u64 = 3_000_000;
+
+/// The start's absolute budget, judged as every absolute budget is
+/// (`atomos_testkit::budget`, §5d rule 45): SE-3's 95th percentile of forty
+/// starts alone on their core, of 120 at the most, and strictly on a
+/// machine reserved for the budgets.
+const START: Absolute = Absolute {
+    test: "the_layers_take_within_the_start_budget_of_processor_time",
+    what: "the start",
+    limit: std::time::Duration::from_nanos(BUDGET_NANOSECONDS),
+    statistic: Statistic::Percentile(95),
+    count: Count {
+        alone: 40,
+        most: 120,
+    },
+};
 
 /// A trial: its function, which fails with why.
 type Check = fn() -> Result<(), Failed>;
@@ -328,7 +345,9 @@ fn intrude(breaker: &str, processor: u128) {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         "spun" => {
-            while processor_time(None).is_some_and(|now| now < processor + 2 * BUDGET_NANOSECONDS) {
+            while processor_time(None)
+                .is_some_and(|now| now < processor + 2 * u128::from(BUDGET_NANOSECONDS))
+            {
             }
         }
         _ => {}
@@ -1617,26 +1636,33 @@ fn start(breaker: Option<&str>) -> Start {
     }
 }
 
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 fn the_layers_take_within_the_start_budget_of_processor_time() -> Result<(), Failed> {
-    // SE-3's budget at its percentile, the 95th, of 40 starts, counted in
-    // what the start does -- the processor time of its one thread -- and
-    // not on the wall clock, which counts the waits of a loaded machine's
-    // run queue too (measurement 0128: a wall-clock latency is measured
-    // where the machine has room, never gated). A guest's processor time
-    // still holds what its host took the processor away for, which an
-    // Azure guest is told nothing of: at a tenth of the budget, room enough.
-    let mut times: Vec<u128> = (0..40).map(|_| start(None).processor).collect();
-    times.sort_unstable();
-    let at_95 = times[times.len() * 95 / 100 - 1];
-    if at_95 > BUDGET_NANOSECONDS {
-        return Err(format!(
-            "the start took {at_95} ns of processor time at the 95th percentile of {times:?}"
-        )
-        .into());
-    }
+    // SE-3's budget at its percentile, the 95th, of forty starts alone on
+    // their core, counted in what the start does -- the processor time of
+    // its one thread -- and not on the wall clock, which counts the waits
+    // of a loaded machine's run queue too (measurement 0128: a wall-clock
+    // latency is measured where the machine has room, never gated). A
+    // guest's processor time still holds what its host took the processor
+    // away for, which an Azure guest is told nothing of: at a tenth of the
+    // budget, room enough. Each start is apart, held to one processor
+    // with the helper it starts (atomos_testkit::budget::held).
+    let since = held::counts();
+    let runs = START.runs(
+        since,
+        || (),
+        |()| u64::try_from(start(None).processor).unwrap_or(u64::MAX),
+    );
+    let judged = START
+        .judged(&runs)
+        .map_err(|error| atomos_error::said(&error))?;
+    println!("{judged}");
     // The breaker: twice the budget's work laid into the span is counted.
     let spun = start(Some("spun"));
-    if spun.processor < 2 * BUDGET_NANOSECONDS {
+    if spun.processor < 2 * u128::from(BUDGET_NANOSECONDS) {
         return Err(format!("a start that worked twice its budget counted {spun:?}").into());
     }
     Ok(())

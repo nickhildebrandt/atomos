@@ -4644,7 +4644,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     under a gate's load is read from them, never guessed at. A fixture's
     generator sits beside it as `make-fixtures.*` only where no test can
     make it -- a foreign writer's output, a capture of another program --
-    and a fixture a test can make is that test's golden. A file atomos writes for
+    and a fixture a test can make is that test's golden. A screen kept from
+    a QEMU run is evidence, which no generator makes again: it has its
+    source beside it instead, `<name>.source.txt` with the lines `commit:`,
+    `test:`, `run:` and `date:`, and the rule holds that for every picture
+    under a `tests/fixtures/desktop/` without a generator. A file atomos writes for
     a program of its own to read is made by the writer the product uses,
     never written by hand: a build's record is begun with
     `atomos_engine::manifest::Manifest::of` -- the one way `atomos build`
@@ -4936,21 +4940,44 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `listening::refusing_datagrams`, held bound and connected to the
     discard port, so that the kernel answers anybody else's datagram with
     port unreachable; code under test in the test's own process that binds by
-    number and says when it cannot takes `listening::candidate`. A port a
-    test reads from a socket it bound -- a server of its own thread, told
-    port 0 -- is read through `atomos_testkit::port::Port`, the one way to
-    it: the standard library's `local_addr` of a listener or a datagram
-    socket is refused by its rows of `ci/owners.tsv`. A `Port` holds a
-    duplicate of the socket's descriptor, so the socket stays bound while
-    the `Port` lives, wherever the socket itself went, and a port found free
-    and given up fails at once where it is bound again; a `Port` lives, bound
-    to a name, as long as its number is used. That last is held by review
-    alone: a `Port` that is a temporary of the statement copying its number
-    out compiles, and its port is free again at the statement's end where
-    the socket was given up too (M0.402); where the socket moves into a
-    server's thread, the socket holds the port and a temporary `Port` is no
-    breach. A port that had a server and is to refuse once the server is
-    gone -- a device
+    number and says when it cannot takes `listening::candidate`, and is
+    asked again on another candidate when it says so. A test whose sockets
+    share a port a protocol fixes -- a device that sends from its group's
+    port, a client that hears on it, a socket at a group's address or at
+    every address that `SO_REUSEADDR` lets another share -- runs
+    `atomos_testkit::network_namespace::isolated`: the test's binary run
+    again for that test alone in a network namespace of its own, the
+    loopback up, the test's user mapped to itself and every capability given
+    up, where the protocol's own port is the test's at every address at
+    once. A candidate is no such port: the test binary's own network holds
+    every test of the binary and the programs they start, another of which
+    may draw the same number or bind it at random -- Unbound's outgoing
+    queries take any unassigned port above 1024 (`unbound.conf(5)`,
+    `outgoing-port-permit`) -- and atomos-testd's multicast probes failed so
+    (`AddrInUse`, 2026-12-26). `listening::candidate` is refused by Clippy
+    but where `ci/owners.tsv` grants it, and a test binds no port written in
+    its code -- a number, a constant, a constant's `port()`, `address:port`
+    as text, directly or through a `let` or a constant address of its file
+    -- on the network its binary shares: the lint stage finds such a bind
+    outside a network of the test's own (`atomos-conformance`, C-PORTS-1,
+    §5d rule 37 written ports), and what it cannot see -- a port written
+    into a variable first, an address made by formatted text, by a function
+    or given as a parameter, a constant of another file, a port handed to
+    the code under test, which binds it -- review holds. A port a test reads
+    from a socket it bound -- a server of its own thread, told port 0 -- is
+    read through `atomos_testkit::port::Port`, the one way to it: the
+    standard library's `local_addr` of a listener or a datagram socket is
+    refused by its rows of `ci/owners.tsv`. A `Port` holds a duplicate of
+    the socket's descriptor, so the socket stays bound while the `Port`
+    lives, wherever the socket itself went, and a port found free and given
+    up fails at once where it is bound again; a `Port` lives, bound to a
+    name, as long as its number is used. That last is held by review alone:
+    a `Port` that is a temporary of the statement copying its number out
+    compiles, and its port is free again at the statement's end where the
+    socket was given up too (M0.402); where the socket moves into a server's
+    thread, the socket holds the port and a temporary `Port` is no breach. A
+    port that had a server and is to refuse once the server is gone -- a
+    device
     switched off, an archive or a receiver away -- is kept, never given up,
     and by one way only: `atomos_device_simulator::port`, by whose
     listeners the device simulator's servers (`gone`) and the harness's
@@ -5360,7 +5387,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     share at the floor itself mostly runs to forty-five, whose median
     decides it as a coin would. The procedure's evidence is measured: 50
     of 50 runs passed on a loaded machine, every breaker beyond
-    (measurement 0195's appendix of 2026-12-24). A budget of
+    (measurement 0195's appendix of 2026-12-24). The counts a share
+    compares are taken on one processor: one count reads its floor or
+    1.6 to 1.85 times it on a loaded machine, and counts taken on
+    different processors meet different episodes of the load (measurement
+    0343, item 8). The test runs whole in a process started by a thread
+    held there (`atomos_testkit::budget::held::done_on`), whose threads
+    and helpers inherit the hold -- a thread held while it runs holds no
+    helper, which the launcher's own thread starts -- and asserts each
+    process it counts held there (measurement 0427). A budget of
     processor time -- a cost or a share of speed the code is held to, not a
     bound that ends a wait -- is judged in every build but the one measured
     for coverage, whose every counter is processor time of its own: what the
@@ -5368,18 +5403,50 @@ again to write it (`atomos_syscall_process::file::openat2`,
     ignored there by rule 33's one form, or, as the trial of a `harness =
     false` target, by `atomos_testkit::budget::trial`, so that the run lists
     it as ignored rather than passed; the code's lines are covered by the
-    tests of its behaviour. A bound of processor time orders of magnitude
-    above the work, which finds a hang or a quadratic loop and no loss of
-    speed -- the tar reader's blocks within an answer's timeout, the vault's
-    refusal within five seconds, the engine's refused build before any
-    download -- is no budget: it runs in the build measured for coverage
-    too, whose lines it covers. The bounds of 2026-12-21 and what became of
-    each are measurement 0170's appendix. No check holds this rule yet: a
-    verdict by the clock, or a wait a test writes as a loop to a deadline
-    of `Instant`s, passes every gate, and the clock cannot be refused in
-    tests alone, since Clippy has no scope of tests and every product reads
-    it; the forms found, and the construction still to come, are roadmap
-    M0.386.
+    tests of its behaviour. An absolute budget -- a cost the code is held
+    to in nanoseconds of processor time, not a share of a reference beside
+    it -- grows with what runs beside it on a shared machine, a busy
+    hardware thread of its core by a third and the cache and memory all
+    processors share by a fifth to nearly a half, which no count of the
+    kernel's says (flakemends, 2026-12-25). So every absolute budget is
+    judged through the one judgement, `atomos_testkit::budget::Absolute`:
+    each run the test program run again for the one test, a process of
+    its own held to one processor with every thread and helper it starts,
+    and its statistic -- the least, or the percentile its source names -- taken
+    over the runs whose core's other hardware threads were charged no busy
+    tick (`/proc/stat`) and ran a hundredth of their span at the most
+    (`/proc/schedstat`, to the nanosecond, but only once a task leaves
+    the processor). Where too few were alone, the statistic is every
+    run's. Within the limit it passes on any machine; over it, it is not
+    judged on a shared machine, enough runs alone or not, said with its
+    count and the figure: other cores' work slows even runs alone, as
+    slower code would, and load only adds time, so there a figure within
+    the limit is proof and one over it is none (measurement 0427). It
+    fails on the machine the `budgets` stage of stage 3 reserves, its last
+    stage, run alone once the machine is quiet, which says so by
+    `ATOMOS_RESERVED_MACHINE=1`: over the limit, or with too few runs
+    alone.
+    Each is a row of `ci/absolute-budgets.tsv`, which that stage runs and
+    the lint stage holds to the code both ways (C-BUDGET-1). A budget
+    written past the judgement is found by what it reads: test code that
+    reads processor time -- a process's or a thread's clock, the
+    judgement's `held::thread_time`, a `schedstat` of `/proc` -- in a file
+    that declares no `Absolute` fails the same rule, unless
+    `ci/processor-time-tests.tsv` names the file with the kind of its
+    reading -- a share, a liveness bound, a lower bound, a bound the code
+    keeps, a measurement, or the reader's own test (`subject`) -- and why;
+    a row whose file reads none is taken off. A bound of
+    processor time orders of magnitude above the work, which finds a hang
+    or a quadratic loop and no loss of speed -- the tar reader's blocks
+    within an answer's timeout, the vault's refusal within five seconds, the
+    engine's refused build before any download -- is no budget: it runs in
+    the build measured for coverage too, whose lines it covers. The bounds
+    of 2026-12-21 and what became of each are measurement 0170's appendix.
+    No check holds this rule yet: a verdict by the clock, or a wait a test
+    writes as a loop to a deadline of `Instant`s, passes every gate, and the
+    clock cannot be refused in tests alone, since Clippy has no scope of
+    tests and every product reads it; the forms found, and the construction
+    still to come, are roadmap M0.386.
 
 46. **A macro is for generated code and for clear repetition alone** (C-MACROS-1) (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
@@ -7350,7 +7417,13 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   never root, owning every session the test does not mark another's;
   polkit denies only what the test names; a member its table does not
   list is refused as an unknown one; a test's own flood or misanswer is
-  its `Fault`. A client's
+  its `Fault`. A stand-in keeps the order of a service of one thread:
+  what the test hands it is sent once the handing returns, before the
+  answer to any call made after (`Outbox`), and a change of what it
+  keeps is made and said as one step of its thread (`Logind::announce`),
+  never changed at once and said later with calls answered between --
+  the order that once gave the compositor a device logind had already
+  given, by chance (`DeviceIsTaken`, 168 runs in 20,000). A client's
   refusals of what no bus would send are reached on an
   `atomos_testkit::bus::Scripted` bus, atomos-dbus's own server side,
   whose every byte the test writes. A new stand-in is written on them,
@@ -8914,7 +8987,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the compositor's one delegation (C-DISPATCH-1, §5d.53), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/formats.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the compositor's one delegation (C-DISPATCH-1, §5d.53), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7), every absolute budget a row of `ci/absolute-budgets.tsv` and every row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGET-1, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit (C-JOURNAL-1, §12d), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -8933,6 +9006,7 @@ than after a QEMU boot, and the tiers that run each:
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose processor time is slower beyond its least change at 99 %, measured again and slower again, fails it unless `ci/bench-accepted.tsv` accepts it for this release; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask bench`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
+| `budgets` | every absolute performance budget of `ci/absolute-budgets.tsv` judged on a machine reserved for it (§5d rule 45, roadmap M0.469): the tier's last stage, its one job alone -- started once every job before it has ended, none beside it -- begun once the machine's processors are a hundredth busy at the most over ten seconds, and red, naming the ten busiest processes, where that does not come within ten minutes; the test programs built as the flakes stage built them, and each test run by itself with `ATOMOS_RESERVED_MACHINE=1`, the machine quiet again before each, under which too few runs alone on their core fail its budget; a test not run fails it, and the whole ends within twenty minutes | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
 
 ### Every test target is run
@@ -10883,8 +10957,8 @@ properly, because a hardening that breaks the daemon is one somebody removes.
 
 The exceptions are written down with their reason, in one list the running
 machine is held to (`AS_SHIPPED`, [the hardening module](docs/modules/hardening.md#hardening)):
-`sshd` and the console logins, which start every session and would confine
-every shell a user logs in to; the bus; systemd's own services, which systemd
+`sshd`, which starts every session and would confine every shell a user
+logs in to -- no console has a login of its own (D-20261226-1715); the bus; systemd's own services, which systemd
 confines itself; and the account's service manager logind starts beside a
 session on the screen. Every other service that runs is confined or fails the boot
 test until it is, or until its reason is on the list. A oneshot needs no entry:
@@ -12359,6 +12433,17 @@ a container runtime, bwrap, `unshare` -- and none is offered: the programs'
 namespace may make no user namespace of its own, and their bounding set has
 no `CAP_SYS_ADMIN` for any other. A step that would need one is designed
 another way.
+
+**A step that runs programs declares its room** (Q-308, roadmap M15.11), as
+it declares its limit (decision 0051): `Step::bounded` with a
+`atomos_modulekit::room::Room`, so many mebibytes in so many files, which a
+step that installs packages has from `apt::installing` and which grows by
+what the packages it installs say they take. Under a gibibyte it is
+`Room::mebibytes`; past one it is `Room::large` with the reason written where
+it is set. The programs write into a tmpfs the kernel holds to it; a step
+that runs programs and declares none is refused when the build is planned
+(`plan::Error::Roomless`), a grant without one when it would run, and there
+is no default.
 
 The sandbox relies only on what Linux documents and keeps stable -- pidfds,
 `openat2`, `statx`, the procfs files proc(5) describes, the bounding set and

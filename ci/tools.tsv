@@ -10,9 +10,10 @@
 # version pinned or -, the stages that need it -- stage names, `all`,
 # `compile` for every stage that compiles, `workspace` for those that
 # compile every crate, the Desktop's apps among them (clippy, docbuild,
-# replay, affected, mechanism, coverage, flakes, fuzz, mutation), `tests` for
-# those that run the crates' tests (affected, mechanism, coverage, flakes
-# and mutation, whose baseline and mutants run them) -- comma-separated,
+# replay, affected, mechanism, coverage, flakes, fuzz, budgets, mutation),
+# `tests` for those that run the crates' tests (affected, mechanism,
+# coverage, flakes, budgets and mutation, whose baseline and mutants run
+# them) -- comma-separated,
 # and why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
@@ -78,7 +79,7 @@ package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP pr
 package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
 package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157)
 package	gnome-calculator	-	tests	GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106)
-package	gstreamer1.0-plugins-base	-	tests	Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111)
+package	gstreamer1.0-plugins-base	-	tests	Vorbis, Opus, Ogg's muxer, the sound's converters and playbin3, which the Sound Recorder's tests record and play with (decision 0111; its recording graph made element by element, decision 0296 point 6)
 package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111)
 package	gstreamer1.0-pulseaudio	-	tests	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
 package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)

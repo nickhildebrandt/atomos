@@ -48,6 +48,16 @@ fn listener(bus: &Bus) -> Connection {
     client
 }
 
+/// The call of `member` of `interface` on logind's object `path` with
+/// `body`, addressed to logind.
+fn call_of(path: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+    Message::method_call(path, member)
+        .and_then(|call| call.with_interface(interface))
+        .and_then(|call| call.with_destination(NAME.word()))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
+
 /// `member` of `interface` called on logind's object `path` with `body`:
 /// its answer, or the error's name and words.
 fn ask(
@@ -57,11 +67,7 @@ fn ask(
     member: &str,
     body: Vec<Value>,
 ) -> Result<Message, String> {
-    let call = Message::method_call(path, member)
-        .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination(NAME.word()))
-        .and_then(|call| call.with_body(body))
-        .expect("a call");
+    let call = call_of(path, interface, member, body);
     // A refusal said as the connection says it: another failure says
     // itself in the assertion that expected a refusal.
     client
@@ -1059,6 +1065,105 @@ fn inhibitors_replaced_announce_each_mode_whose_inhibitors_changed() {
     let (_, body) = next_signal(&mut client);
     assert_eq!(changed(&body), [("Active".to_owned(), false.into())]);
     assert!(!logind.state().sessions[0].active);
+}
+
+/// `member` of `interface` called on logind's object `path` with `body`,
+/// and what `client` reads in the order it came until the answer: the
+/// signals logind sent before it -- their members and bodies -- and the
+/// answer, the bus keeping the order of one sender's messages.
+fn said_before(
+    client: &mut Connection,
+    (path, interface, member): (&str, &str, &str),
+    body: Vec<Value>,
+) -> (Vec<(String, Vec<Value>)>, Message) {
+    let call = call_of(path, interface, member, body);
+    let serial = client.send(&call, PATIENCE).expect("sent");
+    let mut said = Vec::new();
+    loop {
+        let message = client
+            .receive(PATIENCE)
+            .expect("read")
+            .expect("the answer in time");
+        if message.reply_serial() == Some(serial) {
+            return (said, message);
+        }
+        if message.sender().map(AsRef::as_ref) != Some("org.freedesktop.DBus") {
+            said.push((
+                message.member().map_or_default(ToString::to_string),
+                message.body().expect("its body").to_vec(),
+            ));
+        }
+    }
+}
+
+/// Verifies: every change the stand-in announces -- a session switched, a
+/// sleep begun, the inhibitors others hold, a change the test announces
+/// itself -- is said before the answer to any call made after it, and the
+/// answer is of the state it says: changed and said as one step, as
+/// logind's one thread does, never changed at once and said after calls
+/// answered between. Technique: state transition, each announcing change
+/// once, its witness asked at once and the stream read in order. Oracle:
+/// logind's single-threaded loop (`sd-event`): a change's
+/// `PropertiesChanged` or `PrepareForSleep` is sent in the turn that makes
+/// it, before the next call is read.
+#[test]
+fn a_change_announced_is_said_before_the_answer_to_any_call_after_it() {
+    let bus = logind_bus();
+    let logind = Logind::start(&bus, machine());
+    let mut client = listener(&bus);
+    let asked = |interface: &str, name: &str| vec![interface.into(), name.into()];
+    let value = |answer: &Message| first(answer).variant().expect("a variant").clone();
+    let one_change = |said: &[(String, Vec<Value>)]| -> Vec<(String, Value)> {
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, "PropertiesChanged");
+        changed(&said[0].1)
+    };
+    logind.set_active("31", false);
+    let (said, answer) = said_before(
+        &mut client,
+        (SESSION_31, PROPERTIES, "Get"),
+        asked(SESSION, "Active"),
+    );
+    assert_eq!(one_change(&said), [("Active".to_owned(), false.into())]);
+    assert_eq!(value(&answer), false.into());
+    logind.sleep(true);
+    let (said, answer) = said_before(
+        &mut client,
+        (PATH, MANAGER, "Inhibit"),
+        inhibit("sleep", "delay"),
+    );
+    assert_eq!(said, [("PrepareForSleep".to_owned(), vec![true.into()])]);
+    assert_eq!(
+        answer.error_name().map(AsRef::as_ref),
+        Some("org.freedesktop.login1.OperationInProgress")
+    );
+    logind.set_inhibitors(vec![Inhibitor::block("idle", 0)]);
+    let (said, answer) = said_before(
+        &mut client,
+        (PATH, PROPERTIES, "Get"),
+        asked(MANAGER, "BlockInhibited"),
+    );
+    assert_eq!(
+        one_change(&said),
+        [("BlockInhibited".to_owned(), "idle".into())]
+    );
+    assert_eq!(value(&answer), "idle".into());
+    logind.announce(|state| {
+        state.lid_closed = true;
+        vec![atomos_testkit::logind::properties_changed(
+            PATH,
+            MANAGER,
+            vec![("LidClosed", true.into())],
+            &[],
+        )]
+    });
+    let (said, answer) = said_before(
+        &mut client,
+        (PATH, PROPERTIES, "Get"),
+        asked(MANAGER, "LidClosed"),
+    );
+    assert_eq!(one_change(&said), [("LidClosed".to_owned(), true.into())]);
+    assert_eq!(value(&answer), true.into());
 }
 
 /// Verifies: a brightness is written to the device's file whole, and every

@@ -373,6 +373,19 @@ that ran and ended otherwise than 0 is the check's answer, and kept.
 | autotools | `/source/config.log`, the tests `configure` ran | `./conftest`, then `$? = <status>`, under the `checking` it serves |
 | meson | `/build/meson-logs/meson-log.txt` | `Checking if "<name>" ... runs: YES` or `NO (<status>)`; a run without a name by its loader's refusal alone |
 
+A refusal names every check by something. Meson quotes a check's name as
+it is, quotes and all, so its name runs to the line's last quote; a name
+of nothing but blanks, meson's or autoconf's, is "a run without a name";
+a loader's refusal that names no library is named by the loader's whole
+line. A meson check's line out of meson's form -- after its name a kind
+other than `runs:`, `compiles:` or `links:` (with its dependencies before
+it, where it has any), as a name holding a line break leaves it; a
+run-check's answer other than `YES`, `NO (<status>)` with a status other
+than 0, `DID NOT COMPILE` or `skipped: feature <name> disabled`; a name
+without its closing quote on its line -- refuses the log at its line, and
+so does a program autoconf ran whose `$? = <status>` never comes: neither
+is read by a guess (REQ-BUILD-719).
+
 The kernel's Kconfig, OpenSSL's `Configure` and cargo's resolver run no
 program the plan can read; `CMake`'s `try_run` is logged in
 `CMakeFiles/CMakeConfigureLog.yaml`, which the first `CMake` recipe that
@@ -511,12 +524,30 @@ recipe names:
   file to be, by its owner's bit. An archive whose member is of another
   kind, lies outside that directory, comes twice or as both a file and a
   directory, or is over a gibibyte, or whose files are over four
-  together, is refused. What the pin does not hold -- the other mode
-  bits, owners, times, empty directories -- is no part of a commit, and
-  the facility's unpacking is to lay a pinned source as the pin says:
-  files of mode 0644 or 0755 and links, nothing else (M24.4). The tree ties the content to the commit, the
-  digest to atomos's own reading; its `released` moment is the commit's
-  time, cited, not signed.
+  together, is refused. So is one that holds what `git archive` never
+  writes, since an extractor would lay other files than the content names:
+  a global header with any record but the commit's `comment` (GNU tar
+  applies a global `path` or `size` to every member after it: all of them
+  laid at one path, or each cut to that size), a member's pax record but
+  `path`, `linkpath` and `size` (an extended attribute, an ACL, a time), a
+  mode with a set-user-ID, set-group-ID or sticky bit, or a file the group
+  or others may run but its owner not (a plain file to git, laid
+  executable by an extractor), data on a directory or a link (GNU tar
+  reads a directory's as the headers after it), a sparse member, or a
+  member described twice, by a pax record and a GNU long name both, or
+  across a global header, which the tar reader refuses (decision 0135 as
+  amended 2026-12-25; REQ-SIGN-201, REQ-SIGN-202). Every archive the
+  recipes and the toolchain pin was read so on 2026-12-25 (block
+  contentstrict, roadmap M24.83): no set-id or sticky mode anywhere,
+  global headers only of `comment`, and glibc's snapshot named as pinned;
+  release tarballs made by GNU tar (GCC, libseccomp, util-linux) carry
+  per-member times, which this reading refuses -- they are no git archives
+  and are pinned by their bytes. What the pin does not hold -- the other
+  mode bits, owners, times, empty directories -- is no part of a commit,
+  and the facility's unpacking is to lay a pinned source as the pin says:
+  files of mode 0644 or 0755 and links, nothing else (M24.4). The tree
+  ties the content to the commit, the digest to atomos's own reading; its
+  `released` moment is the commit's time, cited, not signed.
 
 Every failing case is a test that refuses: a key that is not the pinned
 one, a signature by another key, a file that is not the pinned one, a

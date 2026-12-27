@@ -128,27 +128,23 @@ impl Drop for Sockets {
     }
 }
 
-/// Why no machine can be started here for want of QEMU: its program is
-/// not where Debian's `qemu-system-x86` installs it, said as every program
-/// a machine needs is said by the side that starts it; nothing where it is.
-/// That side is handed no name of QEMU's to start it by otherwise:
+/// Why no machine can be started here for want of QEMU: its program, not
+/// where Debian's `qemu-system-x86` installs it, and that package, as every
+/// file a machine needs is said by the side that starts it -- the file and
+/// the package that installs it; nothing where it is. That side is handed
+/// no name of QEMU's to start it by otherwise:
 ///
 /// ```compile_fail,E0603
 /// let _ = atomos_qemu::machine::QEMU;
 /// ```
 #[must_use]
-pub fn uninstalled() -> Option<String> {
+pub fn uninstalled() -> Option<(String, String)> {
     absent(Path::new(QEMU))
 }
 
-/// Why `program`, QEMU, is not there: it is no file.
-fn absent(program: &Path) -> Option<String> {
-    (!program.is_file()).then(|| {
-        format!(
-            "{} is not there: Debian's {QEMU_PACKAGE} installs it",
-            program.display()
-        )
-    })
+/// `program`, QEMU, and its package where it is not there: it is no file.
+fn absent(program: &Path) -> Option<(String, String)> {
+    (!program.is_file()).then(|| (program.display().to_string(), QEMU_PACKAGE.to_owned()))
 }
 
 /// The call that starts a program with exactly the descriptors it is
@@ -784,10 +780,7 @@ pub(crate) mod tests {
         let gone = temporary.path().join("gone");
         assert_eq!(
             absent(&gone),
-            Some(format!(
-                "{} is not there: Debian's qemu-system-x86 installs it",
-                gone.display()
-            ))
+            Some((gone.display().to_string(), "qemu-system-x86".to_owned()))
         );
         assert!(
             absent(temporary.path()).is_some(),

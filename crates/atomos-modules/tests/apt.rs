@@ -30,6 +30,16 @@ const SENTINEL: &str = "__sandbox";
 /// not how long a big package takes.
 const PACKAGES: &[&str] = &["tcpdump"];
 
+/// How much the test's programs may write, each run (Q-308): the largest
+/// is dpkg laying Debian's root, its files unpacked once more over the ones
+/// the extractor laid. The engine grows a step's room by what it installs;
+/// these runs are no step's, so the room is the root's whole.
+const ROOM: atomos_modulekit::room::Room = atomos_modulekit::room::Room::large(
+    2048,
+    262_144,
+    "Debian's root laid by dpkg in one run, which no step's room grows for here",
+);
+
 #[expect(
     clippy::print_stderr,
     clippy::print_stdout,
@@ -260,6 +270,21 @@ fn install_of(
     Ok(image)
 }
 
+/// The tree `outcome` laid; where it failed, none, and `FAILED:` said with
+/// `what` was laid and [`why`].
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn laid_or_said(
+    outcome: Result<atomos_modulekit::rootfs::Rootfs, atomos_modulekit::module::Error>,
+    what: &str,
+) -> Option<atomos_modulekit::rootfs::Rootfs> {
+    outcome
+        .map_err(|error| println!("FAILED: {what}{}", why(&error)))
+        .ok()
+}
+
 /// An error and everything it says caused it: a claim that failed says why
 /// down to what the programs printed, not only which step it was.
 fn why(error: &dyn std::error::Error) -> String {
@@ -389,7 +414,7 @@ const THE_WIFI_IMAGE: &str = "laptop-desktop/kq7zvx.atomos.yaml";
 /// atomos's; and the supplicant arrived, its bus activation file with it.
 fn whose_policy_names_the_supplicant(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+    given: &atomos_engine::run::Supplied<'_>,
 ) -> Vec<(String, bool)> {
     use atomos_config::schema::hardware::SUPPLICANT_BUS_NAME;
     use atomos_modulekit::build::Build;
@@ -411,6 +436,26 @@ fn whose_policy_names_the_supplicant(
         .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
         .collect();
     let packages: Vec<&str> = packages.into_iter().collect();
+    // Installed in one run, its room what a build gives a step that installs
+    // them all: what such a step may write besides, grown by what they weigh
+    // (Q-308).
+    let weight = given
+        .supplies
+        .expect("what a build supplies")
+        .catalogue
+        .weight(
+            packages.iter().copied(),
+            "amd64",
+            &mut std::collections::BTreeSet::new(),
+        );
+    let sandbox = &atomos_engine::run::Supplied {
+        sandbox: given.sandbox,
+        supplies: given.supplies,
+        room: Some(atomos_engine::sandbox::room::grown(
+            atomos_modules::rooms::INSTALLS,
+            weight,
+        )),
+    };
     let mut image = match install_of(entries, sandbox, &packages) {
         Ok(image) => image,
         Err(error) => {
@@ -1454,6 +1499,7 @@ fn through_the_cache(
     let cached = atomos_engine::run::Supplied {
         sandbox: &cached,
         supplies: Some(&counted),
+        room: Some(ROOM),
     };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
@@ -1475,6 +1521,7 @@ fn through_the_cache(
     let fresh = atomos_engine::run::Supplied {
         sandbox: &fresh,
         supplies: Some(supplies),
+        room: Some(ROOM),
     };
     let without = install_of(entries, &fresh, PACKAGES);
 
@@ -1689,27 +1736,20 @@ fn run() -> ExitCode {
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: Some(&supplies),
+        room: Some(ROOM),
     };
 
     // The root a build lays, kept so that every run below starts from the
     // same tree rather than from a second download.
-    let base = match common::debian::root(&given) {
-        Ok(tree) => tree,
-        Err(error) => {
-            println!("FAILED: laying the root: {}", why(&error));
-            return ExitCode::FAILURE;
-        }
+    let Some(base) = laid_or_said(common::debian::root(&given), "laying the root: ") else {
+        return ExitCode::FAILURE;
     };
     let base_entries = base.entries().clone();
 
     // One small package with one dependency, so the test is about the
     // mechanism rather than about how long a big package takes.
-    let image = match install_of(base_entries.clone(), &given, PACKAGES) {
-        Ok(tree) => tree,
-        Err(error) => {
-            println!("FAILED: {}", why(&error));
-            return ExitCode::FAILURE;
-        }
+    let Some(image) = laid_or_said(install_of(base_entries.clone(), &given, PACKAGES), "") else {
+        return ExitCode::FAILURE;
     };
 
     let for_identity = base_entries.clone();
@@ -1720,12 +1760,11 @@ fn run() -> ExitCode {
     let for_filters = base_entries.clone();
     let for_policies = base_entries.clone();
     let for_left_out = base_entries.clone();
-    let again = match install_again(base_entries, &given) {
-        Ok(tree) => tree,
-        Err(error) => {
-            println!("FAILED: the same request a second time: {}", why(&error));
-            return ExitCode::FAILURE;
-        }
+    let Some(again) = laid_or_said(
+        install_again(base_entries, &given),
+        "the same request a second time: ",
+    ) else {
+        return ExitCode::FAILURE;
     };
 
     let (mut passed, mut failed) = (0, 0);

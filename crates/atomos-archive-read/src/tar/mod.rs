@@ -11,13 +11,25 @@
 //! pax's versions 0.0, 0.1 and 1.0 -- is read as the file it was, its holes
 //! zeros. A global pax header is handed over as a member of its own, its
 //! records unapplied, as Go's `archive/tar` and libarchive hand it: a
-//! default that changes every later member is the caller's to accept. Every
-//! block of somebody else's bytes is checked before it is believed -- a
-//! header's checksum, a number's digits, a record's length, a sparse map's
-//! order -- every count and size is held to the reader's [`Limits`], and a
-//! stream that ends in the middle of a member is an error rather than a
-//! shorter archive. A member's kind and the header's layout are
-//! `atomos_archive::tar`'s, which its writer writes by.
+//! default that changes every later member is the caller's to accept. A
+//! member is described by one pax header, one long name and one long link
+//! at most, its name or its link's target by a pax record or a GNU header
+//! but not both, and a global header by none of them; anything else is
+//! refused. Readers part ways over such archives -- GNU tar takes the last
+//! of two headers of a kind and a pax record over a GNU header, and carries
+//! what comes before a global header over it to the next member; bsdtar
+//! fails on a second pax header, takes the first of a pax path and a long
+//! name, and lays no link of a long link's target there; this reader merged
+//! two pax headers and spent what came before a global header on it -- and
+//! an archive that lays other files than it reads as here is none to trust.
+//! Two long names, which GNU tar and bsdtar both take the last of, are
+//! refused alike: no writer writes them. Every block of somebody else's
+//! bytes is checked before it is believed -- a header's checksum, a
+//! number's digits, a record's length, a sparse map's order -- every count
+//! and size is held to the reader's [`Limits`], and a stream that ends in
+//! the middle of a member is an error rather than a shorter archive. A
+//! member's kind and the header's layout are `atomos_archive::tar`'s, which
+//! its writer writes by.
 
 mod header;
 mod pax;
@@ -48,6 +60,21 @@ pub enum Error {
     /// A pax header or a long name with no member after it.
     #[error("the tar archive ends after a header that describes a member")]
     Dangling,
+    /// A second header of one kind for one member -- a pax header, a long
+    /// name, a long link: GNU tar takes the last, bsdtar fails on a second
+    /// pax header and lays no link of a second long link's target.
+    #[error("the tar archive has a second {0} for one member")]
+    Repeated(&'static str),
+    /// A member's name or link's target said by a pax record and by a GNU
+    /// long name or long link both: GNU tar takes the record, bsdtar the
+    /// name of the header that came first and no link at all.
+    #[error("the tar archive says one member's {0} in a pax header and a GNU header both")]
+    Both(&'static str),
+    /// A header that describes a member before a global header, which is
+    /// none: GNU tar carries it over the global header to the member after
+    /// it, bsdtar a pax header and a long name but not a long link.
+    #[error("the tar archive has a {0} before a global header, which describes no member")]
+    BeforeGlobal(&'static str),
     /// A header whose checksum is not its sum.
     #[error("the tar archive has a header whose checksum is wrong")]
     Checksum,
@@ -174,6 +201,22 @@ struct Preamble {
     name: Option<Vec<u8>>,
     /// GNU's long link.
     link: Option<Vec<u8>>,
+}
+
+impl Preamble {
+    /// The first kind of header it holds, by its name; none where it holds
+    /// none.
+    fn held(&self) -> Option<&'static str> {
+        if self.records.is_some() {
+            Some("pax header")
+        } else if self.name.is_some() {
+            Some("long name")
+        } else if self.link.is_some() {
+            Some("long link")
+        } else {
+            None
+        }
+    }
 }
 
 impl<R: Read> Reader<R> {
@@ -312,10 +355,7 @@ impl<R: Read> Reader<R> {
         let mut left = self.limits.metadata_bytes;
         loop {
             let Some(block) = self.header()? else {
-                return if preamble.records.is_some()
-                    || preamble.name.is_some()
-                    || preamble.link.is_some()
-                {
+                return if preamble.held().is_some() {
                     Err(Error::Dangling)
                 } else {
                     Ok(None)
@@ -323,6 +363,15 @@ impl<R: Read> Reader<R> {
             };
             let fields = Fields::read(&block)?;
             match fields.flag {
+                b'x' if preamble.records.is_some() => return Err(Error::Repeated("pax header")),
+                b'L' if preamble.name.is_some() => return Err(Error::Repeated("long name")),
+                b'K' if preamble.link.is_some() => return Err(Error::Repeated("long link")),
+                b'g' => {
+                    if let Some(held) = preamble.held() {
+                        return Err(Error::BeforeGlobal(held));
+                    }
+                    return self.member(&block, fields, preamble).map(Some);
+                }
                 b'x' => {
                     let contents = self.metadata(fields.size, "pax header", &mut left)?;
                     let records = pax::read(&contents)?;
@@ -331,7 +380,7 @@ impl<R: Read> Reader<R> {
                         what: "pax header",
                         limit: self.limits.metadata_bytes,
                     })?;
-                    preamble.records.get_or_insert_default().extend(records);
+                    preamble.records = Some(records);
                 }
                 b'L' => {
                     let name = self.metadata(fields.size, "long name", &mut left)?;
@@ -359,6 +408,17 @@ impl<R: Read> Reader<R> {
             });
         }
         let mut records = preamble.records.unwrap_or_default();
+        // A name or a link's target said by a pax record and a GNU header
+        // both: GNU tar takes the record, bsdtar the first header's name
+        // and no link.
+        for (keyword, said, what) in [
+            ("path", preamble.name.is_some(), "name"),
+            ("linkpath", preamble.link.is_some(), "link's target"),
+        ] {
+            if said && records.iter().any(|(named, _)| named == keyword) {
+                return Err(Error::Both(what));
+            }
+        }
         let version = sparse::version(&records);
         let name = version
             .and_then(|_| pax::last(&records, "GNU.sparse.name"))

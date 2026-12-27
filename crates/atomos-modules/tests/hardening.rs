@@ -315,6 +315,18 @@ fn no_setting_says(check: &expectations::Check, rest: &str) -> bool {
         || rest == "ssh_declared_only"
 }
 
+/// No login on any console (D-20261226-1715): logind's file is what both
+/// claims `hardening:consoles/*` hold the machine to -- the one read as the
+/// machine has it, the other from logind, which reads it -- so `image` has
+/// it as the claims say.
+fn logind_is_written_to_start_no_login(image: &Rootfs, rest: &str) {
+    let written = text(image, atomos_config::expectations::CONSOLES_LOGIND);
+    assert!(
+        written.ends_with(atomos_config::expectations::CONSOLES_LOGIND_SAYS),
+        "hardening:{rest} claims logind's file, and the image says:\n{written}"
+    );
+}
+
 #[test]
 fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
@@ -371,6 +383,10 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 continue;
             }
             if no_setting_says(&claim.check, rest) {
+                continue;
+            }
+            if rest.starts_with("consoles/") {
+                logind_is_written_to_start_no_login(&image, rest);
                 continue;
             }
             // UDF, read-only (Q-636): udisks's file is what the claim holds

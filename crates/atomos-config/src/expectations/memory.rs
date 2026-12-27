@@ -5,9 +5,7 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Shared, Why, dropped_in_sections,
-};
+use super::{Breaker, Check, Expectation, Level, Origin, Shared, Stopped, Why};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 use crate::seat::SeatSession;
@@ -27,24 +25,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // device that is made, which a start right after a stop met in
             // 39 of 50 tries. Reset until it is, and udev done with it: 0 of
             // 50, with the start limit of the tries before forgotten, as the
-            // daemon forgets it before every mend.
-            //
-            // Under a condition no machine meets while it is broken: every
-            // start of a unit after sysinit.target pulls swap.target in and
-            // this unit with it, and one that came right after the stop
-            // swapped to the device again (NetworkManager's dispatcher,
-            // 40 ms after it, 2026-12-24 and 2026-12-25). Masked instead,
-            // the unit loses its device's name and cannot be stopped.
-            breaker: dropped_in_sections(
-                "dev-zram0.swap",
-                &[(Section::Unit, "ConditionPathExists=!/\n")],
-                Some((
-                    "systemctl stop dev-zram0.swap",
-                    "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
-                     /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
-                     settle; systemctl start dev-zram0.swap",
-                )),
-            ),
+            // daemon forgets it before every mend. Held stopped while it is
+            // asked: a unit's start that pulled the swap in swapped to the
+            // device again 12 to 40 ms after the stop (2026-12-24, 2026-12-25).
+            breaker: Breaker::Stopped(Stopped::units(["dev-zram0.swap"]).mended_first_by(
+                "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
+                 /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
+            )),
             id: "memory:zram/swap".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
@@ -162,30 +149,19 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
 
 /// What each service that must survive is guaranteed, where the services
 /// are (Q-229, measurement 0193): asked of the kernel for each one running
-/// -- every instance of the consoles' templates among them, and
-/// NetworkManager only where the machine has networks to run it for.
+/// -- NetworkManager only where the machine has networks to run it for.
 fn survivors(shares: Shares, origin: Origin) -> Option<Expectation> {
     let [first, ..] = SURVIVORS;
     let each: Vec<String> = SURVIVORS
         .iter()
         .map(|survivor| {
             let bytes = u64::from(survivor.mebibytes) << 20;
-            let running = survivor.unit.replace("@.", "@*.");
-            // A template's slice, where an instance made it, as much for each
-            // that runs at once.
-            let slice = survivor.slice.map_or_else(String::new, |slice| {
-                let directory = format!("/sys/fs/cgroup/system.slice/{slice}");
-                format!(
-                    " && {{ [ ! -d '{directory}' ] || [ \"$(cat '{directory}/memory.min')\" = {} \
-                     ]; }}",
-                    bytes * u64::from(survivor.instances)
-                )
-            });
+            let running = survivor.unit;
             format!(
                 "for u in $(systemctl list-units --plain --no-legend --state=active '{running}' \
                  | cut -d' ' -f1); do cg=$(systemctl show --value -p ControlGroup \"$u\") && [ \
                  -n \"$cg\" ] && [ \"$(cat \"/sys/fs/cgroup$cg/memory.min\")\" = {bytes} ] || \
-                 exit 1; done{slice}"
+                 exit 1; done"
             )
         })
         .collect();

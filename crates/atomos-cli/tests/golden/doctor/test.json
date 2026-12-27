@@ -1,0 +1,21 @@
+{
+  "findings": [],
+  "result": {
+    "test": [
+      {
+        "failing": "refuses",
+        "found": "<this machine's>",
+        "id": "test.kvm",
+        "runs": "test-start",
+        "state": "<this machine's>"
+      },
+      {
+        "failing": "refuses",
+        "found": "<this machine's>",
+        "id": "test.firmware",
+        "runs": "test-start",
+        "state": "<this machine's>"
+      }
+    ]
+  }
+}

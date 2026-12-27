@@ -18,7 +18,9 @@
 //! open, as the kernel's [`sockets`] diagnostics and the client's
 //! descriptors say. And the log a test [`heard`], its own and no other
 //! test's. And what a page's [`transcript`] shows, held to what the program
-//! printed. And journald's own files, with journalctl asked as their
+//! printed. And the writes to a QEMU VGA card's registers its trace kept,
+//! which time a mode set's black by QEMU's own events: [`vbe`]. And
+//! journald's own files, with journalctl asked as their
 //! reader's oracle: [`journal_files`]; and journal files of boots whose
 //! clock the time service set and stepped, [`stepped`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
@@ -39,7 +41,8 @@
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
 //! for a processor. And a performance [`budget`]'s trial in a `harness =
-//! false` target, judged in every build but the one measured for coverage.
+//! false` target, judged in every build but the one measured for coverage,
+//! and the one processor the processes a budget compares are held to.
 //! And a directory in the system's temporary directory whose path does not
 //! depend on where the checkout lies, for a test's sockets reached by their
 //! paths and the paths a test reads back whole: [`shallow`].
@@ -57,7 +60,8 @@
 //! that hangs said with its whole console and its slowest stretch:
 //! [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
-//! world's resolvers stood in for on it: [`network_namespace`].
+//! world's resolvers stood in for on it, and one of a single test's own,
+//! where the ports a protocol fixes are the test's: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
 //! reads it: [`elf`].
@@ -176,6 +180,7 @@ pub mod told;
 pub mod tpm;
 pub mod transcript;
 pub mod variants;
+pub mod vbe;
 pub mod waited;
 pub mod watched;
 pub mod wire;

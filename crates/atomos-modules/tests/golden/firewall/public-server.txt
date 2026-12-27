@@ -351,7 +351,6 @@ enable releases.service
 enable atomos-setup.service
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

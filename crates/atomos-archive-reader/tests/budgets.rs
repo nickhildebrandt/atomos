@@ -17,6 +17,15 @@
 //! together, what the boundary costs, are said beside it (measurement
 //! 0195).
 //!
+//! Every count a share compares is taken on one processor (§5d rule 45):
+//! one count reads its floor or 1.6 to 1.85 times it on a loaded machine,
+//! and counts taken on different processors meet different episodes of
+//! the load (measurement 0343, item 8). So a share's test is run again, by
+//! itself, in a process of its own started held to the processor its
+//! thread is on ([`on_one_processor`]): the process's threads, the one that
+//! starts every reader among them, and each reader inherit the hold, and
+//! no other test does. Each reader counted is asserted held there.
+//!
 //! The technique is a measured comparison, its oracle the budget. The work
 //! in the engine's process is the reading the engine did before the
 //! reader -- atomos's tar reader over the decoder of its compression,
@@ -89,12 +98,30 @@ use atomos_archive_reader::decoding;
 use atomos_frametrace::statistics::{Decided, FIRST_LOOK, MOST_RUNS, decided};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
+use atomos_testkit::budget::held::{self, Count, processors_of, this_processor};
+use atomos_testkit::budget::{Absolute, Statistic};
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::{created, said, scratch};
 
 /// The first entry's budget at the 95th percentile.
 const FIRST_ENTRY: Duration = Duration::from_millis(10);
+
+/// The first entry's absolute budget, judged as every absolute budget is
+/// (`atomos_testkit::budget`, §5d rule 45): its 95th percentile of forty
+/// opens alone on their core, of 120 at the most, and strictly on a machine
+/// reserved for the budgets.
+const FIRST_ENTRY_BUDGET: Absolute = Absolute {
+    test: "the_first_entry_comes_within_its_budget",
+    what: "the first entry",
+    limit: FIRST_ENTRY,
+    statistic: Statistic::Percentile(95),
+    count: Count {
+        alone: 40,
+        most: 120,
+    },
+};
 
 /// The share of the speed in the engine's own process the reader keeps at
 /// least, in tenths.
@@ -113,38 +140,48 @@ const FILE_BYTES: usize = 16 << 10;
 /// The bytes of the file the first entry's breaker decodes before it.
 const LARGE_BYTES: usize = 64 << 20;
 
-/// Verifies: REQ-CI-619. Technique: measured comparison (forty opens, the
-/// 95th percentile). Oracle: specification -- decision 0114's first entry
-/// within ten milliseconds, as amended 2026-12-20; its breaker a reader
-/// that decodes 64 MiB first.
+/// The variable by which this binary, started again for one share's test
+/// ([`on_one_processor`]), is told the processor it was started held to.
+const HELD_TO: &str = "ATOMOS_BUDGET_HELD_TO";
+
+/// Verifies: REQ-CI-619, REQ-CI-6086. Technique: measured comparison
+/// (forty opens alone on their core, the 95th percentile). Oracle:
+/// specification -- decision 0114's first entry within ten milliseconds, as
+/// amended 2026-12-20; its breaker a reader that decodes 64 MiB first.
 #[test]
 #[cfg_attr(
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
 fn the_first_entry_comes_within_its_budget() {
+    let since = held::counts();
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    // Each open apart, held to one processor with the reader it starts
+    // (atomos_testkit::budget::held), its archive made there, and counted
+    // in both processes' processor time.
+    let runs = FIRST_ENTRY_BUDGET.runs(
+        since,
+        || {
+            let directory = scratch();
+            let tree = directory.path().join("one");
+            common::lay_out(&tree, &[("one.txt", "one")]);
+            let path = directory.path().join("one.tar");
+            created(&path, tar(Compression::None), &[tree.join("one.txt")]);
+            (directory, path)
+        },
+        |(_, path)| {
+            u64::try_from(spent(|| common::opened(path)).1.total().as_nanos()).unwrap_or(u64::MAX)
+        },
+    );
+    let judged = FIRST_ENTRY_BUDGET
+        .judged(&runs)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    eprintln!("{judged}");
     let directory = scratch();
-    let tree = directory.path().join("one");
-    common::lay_out(&tree, &[("one.txt", "one")]);
-    let path = directory.path().join("one.tar");
-    created(&path, tar(Compression::None), &[tree.join("one.txt")]);
     let large = directory.path().join("large");
     fs::write(&large, vec![0_u8; LARGE_BYTES]).unwrap_or_else(|error| panic!("{}", said(&error)));
     let decoded = directory.path().join("large.tar.gz");
     created(&decoded, tar(Compression::Gzip), &[large]);
-    let mut times: Vec<Spent> = (0..40).map(|_| spent(|| common::opened(&path)).1).collect();
-    times.sort_by_key(|time| time.total());
-    let p95 = times[times.len() * 95 / 100 - 1];
-    eprintln!(
-        "the first entry: {:?} of processor time at the median, {p95:?} at the 95th percentile",
-        times[times.len() / 2]
-    );
-    assert!(
-        p95.total() <= FIRST_ENTRY,
-        "the first entry took {p95:?} of processor time at the 95th percentile, beyond \
-         {FIRST_ENTRY:?}: {times:?}"
-    );
     // The breaker: a reader that decodes 64 MiB before its first entry is
     // counted beyond the budget, its own time the most of it.
     let (_, breaker) = spent(|| common::opened(&decoded));
@@ -166,10 +203,19 @@ fn the_first_entry_comes_within_its_budget() {
 )]
 fn listing_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    on_one_processor(
+        "listing_keeps_nine_tenths_of_the_speed_in_process",
+        listing_kept,
+    );
+}
+
+/// The listing's share and its breaker judged, every count on `processor`.
+fn listing_kept(processor: usize) {
     let measuring = Measuring::new();
     let listed = |times: usize| {
         move |measured: &Measured| {
             compared(
+                processor,
                 || {},
                 || listed_in_process(&measured.path, measured.compression, measured.files),
                 || {
@@ -210,12 +256,22 @@ fn listing_keeps_nine_tenths_of_the_speed_in_process() {
 )]
 fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    on_one_processor(
+        "extraction_keeps_nine_tenths_of_the_speed_in_process",
+        extraction_kept,
+    );
+}
+
+/// The extraction's share and its breaker judged, every count on
+/// `processor`.
+fn extraction_kept(processor: usize) {
     let measuring = Measuring::new();
     let out = scratch();
     let extracted = |times: usize| {
         let out = out.path();
         move |measured: &Measured| {
             compared(
+                processor,
                 || fresh(out),
                 || extracted_in_process(&measured.path, measured.compression, out),
                 || {
@@ -250,14 +306,27 @@ const PAIRED_RUNS: usize = 20;
 /// Measurement 0195's distribution of the extraction share: twenty runs,
 /// each a paired comparison -- the engine's process alone and through the
 /// reader, by turns, on the whole archive and on the half -- so that what
-/// loads the machine during a run loads both sides of it. The files are
-/// written beneath the folder `ATOMOS_MEASURED_INTO` names (a disk's, or a
-/// tmpfs), or the test's scratch folder; a build measured for coverage
-/// says so.
+/// loads the machine during a run loads both sides of it, every count on
+/// one processor as the budget's are. The files are written beneath the
+/// folder `ATOMOS_MEASURED_INTO` names (a disk's, or a tmpfs), or the
+/// test's scratch folder; a build measured for coverage says so.
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0195's extraction share is measured again, twenty paired runs"]
 fn the_extraction_share_over_paired_runs() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    on_one_processor(
+        "the_extraction_share_over_paired_runs",
+        extraction_share_measured,
+    );
+}
+
+/// Measurement 0195's twenty paired runs of the extraction share, every
+/// count on `processor`.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn extraction_share_measured(processor: usize) {
     let measuring = Measuring::new();
     let into = std::env::var_os("ATOMOS_MEASURED_INTO").map_or_else(scratch, |folder| {
         tempfile::Builder::new()
@@ -268,6 +337,7 @@ fn the_extraction_share_over_paired_runs() {
     let out = into.path().join("out");
     let mut extracted = |measured: &Measured| {
         compared(
+            processor,
             || fresh(&out),
             || extracted_in_process(&measured.path, measured.compression, &out),
             || {
@@ -280,8 +350,8 @@ fn the_extraction_share_over_paired_runs() {
         let shares = measuring.paired(compression, PAIRED_RUNS, &mut extracted);
         let name = extension(compression).trim_start_matches('.');
         eprintln!(
-            "{name}: extraction into {}, measured for coverage: {}; {PAIRED_RUNS} paired runs: \
-             speed {}; cost {}",
+            "{name}: extraction into {}, measured for coverage: {}, on processor {processor}; \
+             {PAIRED_RUNS} paired runs: speed {}; cost {}",
             into.path().display(),
             cfg!(coverage),
             spread(shares.iter().map(|share| share.speed())),
@@ -654,8 +724,10 @@ fn extension(compression: Compression) -> &'static str {
 /// The processor time of the engine's `own` work, and of the same work
 /// `through` the reader in the engine's process and in its readers', one
 /// after the other, each after `prepared`, which is not counted. What
-/// `through` opens is held until it is counted.
+/// `through` opens is held until it is counted, and each reader counted
+/// is asserted held to `processor`, as this process is.
 fn compared(
+    processor: usize,
     mut prepared: impl FnMut(),
     mut own: impl FnMut(),
     mut through: impl FnMut() -> Vec<reading::Archive>,
@@ -664,8 +736,79 @@ fn compared(
     let ((), own) = spent(&mut own);
     prepared();
     let (opened, through) = spent(&mut through);
+    let readers = reader_ids();
+    assert!(!readers.is_empty(), "no reader runs to be counted");
+    for reader in readers {
+        let id = reader.as_raw_nonzero().get().cast_unsigned();
+        assert_eq!(
+            processors_of(id),
+            [processor],
+            "the reader {id} was counted on processors other than this process's"
+        );
+    }
     drop(opened);
     [own.total(), through.own, through.readers]
+}
+
+/// `measured` -- the work of the test `test` of this binary, given the one
+/// processor it counts on -- done in a process of its own, held to that
+/// processor from its start: this binary started again for that test
+/// alone, from a thread held to the processor the test's thread is on,
+/// with [`HELD_TO`] naming it. The process's threads, the one every reader
+/// is started from among them, and each reader inherit the hold
+/// (`atomos_testkit::budget::held`); no other test of this process does. Run so,
+/// the test finds the variable set, asserts the hold, and does its work --
+/// an ignored test too, as the run that started it asked for it. What the
+/// process said is said with this test; its failure is this test's, with
+/// what it said, and so is a process that ran no test or more than one.
+/// Its bound is one beyond any delay, rule 45's for a wait that only
+/// liveness bounds: no category of rule 35 names a test program run to its
+/// end, and a share's test runs from four to more than twenty minutes on a
+/// loaded build machine -- the extraction's took 382 to 704 s between its
+/// quartiles held and up to 1326 s, unheld up to 1366 s, eight at once
+/// beside other lanes' work on 64 processors (measurement 0427) -- so it
+/// takes the longest, the acceptance run's three hours.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn on_one_processor(test: &str, measured: impl FnOnce(usize)) {
+    if let Ok(processor) = std::env::var(HELD_TO) {
+        let processor: usize = processor.parse().expect("a processor's number");
+        assert_eq!(
+            processors_of(std::process::id()),
+            [processor],
+            "this process was not started held to processor {processor}"
+        );
+        measured(processor);
+        return;
+    }
+    let processor = this_processor();
+    let ran = held::done_on(processor, || {
+        Run::new(std::env::current_exe().expect("this test's binary"))
+            .args([
+                "--exact",
+                test,
+                "--include-ignored",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(HELD_TO, processor.to_string())
+            .timeout(Timeout::Acceptance)
+            .stderr_to_stdout()
+            .output()
+            // Said in the held thread, whose panic `done_on` carries on.
+            .unwrap_or_else(|error| {
+                panic!("{test}, held to processor {processor}: {}", said(&error))
+            })
+    });
+    let told = String::from_utf8_lossy(&ran.stdout);
+    eprint!("{told}");
+    assert!(
+        ran.status.success() && told.contains("test result: ok. 1 passed;"),
+        "{test}, held to processor {processor}, {}: {told}",
+        ran.status
+    );
 }
 
 /// Processor time spent: this process's, and its readers'.
@@ -699,22 +842,29 @@ fn spent<T>(work: impl FnOnce() -> T) -> (T, Spent) {
     (value, Spent { own, readers })
 }
 
-/// The processor time of each reader this process runs, by its process ID:
-/// the children of its threads -- the one every helper is started from --
-/// each read once it waits ([`waiting`]).
+/// The processor time of each reader this process runs ([`reader_ids`]),
+/// by its process ID, each read once it waits ([`waiting`]).
 fn readers() -> BTreeMap<Pid, Duration> {
-    let mut readers = BTreeMap::new();
+    reader_ids()
+        .into_iter()
+        .map(|pid| (pid, waiting(pid)))
+        .collect()
+}
+
+/// Each reader this process runs, by its process ID: the children of its
+/// threads, the one every helper is started from among them.
+fn reader_ids() -> Vec<Pid> {
+    let mut readers = Vec::new();
     for task in fs::read_dir("/proc/self/task").unwrap_or_else(|error| panic!("{}", said(&error))) {
         let task = task.unwrap_or_else(|error| panic!("{}", said(&error)));
         // A thread gone meanwhile started none.
         let children = fs::read_to_string(task.path().join("children")).unwrap_or_default();
-        for pid in children
-            .split_whitespace()
-            .filter_map(|pid| pid.parse().ok())
-            .filter_map(Pid::from_raw)
-        {
-            readers.insert(pid, waiting(pid));
-        }
+        readers.extend(
+            children
+                .split_whitespace()
+                .filter_map(|pid| pid.parse().ok())
+                .filter_map(Pid::from_raw),
+        );
     }
     readers
 }

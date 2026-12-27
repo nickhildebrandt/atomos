@@ -105,13 +105,69 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`](super::asked)), or no
     /// answer ended within `patience`.
-    pub fn told(&mut self, line: &str, answer: Finder, patience: Timeout) -> Answered {
+    pub fn told(
+        &mut self,
+        line: &str,
+        answer: impl Fn(&str) -> Option<&str>,
+        patience: Timeout,
+    ) -> Answered {
         self.told_by(line, answer, patience.duration())
+    }
+
+    /// The claim `id` broken by its daemon, as its breaking run breaks it
+    /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
+    /// says so, `TESTD broke <id>`, with why after a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`](super::asked)), or the
+    /// daemon said nothing of it within `patience`.
+    pub fn broke(&mut self, id: &str, patience: Timeout) -> Answered {
+        self.told(
+            &format!("break {id}"),
+            |said| of_the_claim(said, Some("broke"), id),
+            patience,
+        )
+    }
+
+    /// The claim `id` mended by its daemon, once [`Self::broke`] broke it:
+    /// the daemon's line that says so, `TESTD mended <id>`, with why after
+    /// a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn mended(&mut self, id: &str, patience: Timeout) -> Answered {
+        self.told(
+            &format!("mend {id}"),
+            |said| of_the_claim(said, Some("mended"), id),
+            patience,
+        )
+    }
+
+    /// The claim `id` asked once by its daemon, as a round asks it: its
+    /// answer, `TESTD <verdict> <id> [<origin>]` and what follows it on its
+    /// line.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn asked_once(&mut self, id: &str, patience: Timeout) -> Answered {
+        self.told(
+            &format!("ask {id}"),
+            |said| of_the_claim(said, None, id),
+            patience,
+        )
     }
 
     /// [`Self::told`] with a patience of any length: its tests show a
     /// patience of none, which no category is.
-    pub(crate) fn told_by(&mut self, line: &str, answer: Finder, patience: Duration) -> Answered {
+    pub(crate) fn told_by(
+        &mut self,
+        line: &str,
+        answer: impl Fn(&str) -> Option<&str>,
+        patience: Duration,
+    ) -> Answered {
         let _told = crate::evidence::told(&self.serial, line);
         let from = self.answered().len();
         std::io::Write::write_all(
@@ -124,7 +180,7 @@ impl Machine {
         // The wait is the told line's phase of the record, which the
         // machine's own phases do not take over while it lasts.
         let answered = self.answers_waited(patience, CONSOLE_LOOK, Recorded::Told, |answered| {
-            answered.get(from..).and_then(answer).is_some()
+            answered.get(from..).and_then(&answer).is_some()
         });
         let since = answered.get(from..).unwrap_or_default();
         answer(since).map_or_else(
@@ -427,6 +483,34 @@ fn drained_of_events(watch: &OwnedFd) {
 /// daemon said after it, its answers ([`Machine::answered`]), once the
 /// answer has ended ([`Machine::told`]).
 pub type Finder = fn(&str) -> Option<&str>;
+
+/// The first whole line of `said`, the daemon's answers
+/// ([`Machine::answered`]), in which it speaks of the claim `id`: `TESTD
+/// <word> <id>`, alone or with why after a tab, where `word` is given -- a
+/// claim broken or mended; where it is not, any word, the claim's id and
+/// its origin in brackets -- an answer to the claim (docs/boot/testd.md,
+/// "What it says"). Lines alone, as [`between`] reads them: a reason that
+/// quotes the daemon's words is never the line.
+fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a str> {
+    said.split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .find(|line| {
+            let Some((said_word, rest)) = line
+                .strip_prefix("TESTD ")
+                .and_then(|spoken| spoken.split_once(' '))
+            else {
+                return false;
+            };
+            let Some(after) = rest.strip_prefix(id) else {
+                return false;
+            };
+            let after = after.trim_end_matches(['\r', '\n']);
+            match word {
+                Some(word) => said_word == word && (after.is_empty() || after.starts_with('\t')),
+                None => after.starts_with(" ["),
+            }
+        })
+}
 
 /// What the daemon said of the places it filled in `said`, its answers
 /// ([`Machine::answered`]): from its first `TESTD full ` line to its `TESTD
@@ -956,7 +1040,7 @@ mod tests {
         use std::time::Duration;
 
         use crate::qemu::TESTD_LOG;
-        use crate::qemu::answers::{breakers_beside, filled_in};
+        use crate::qemu::answers::{breakers_beside, filled_in, of_the_claim};
         use crate::qemu::tests::{appended, ended_before_its_line, records, running};
 
         /// Verifies: REQ-TEST-3. Technique: boundary. Oracle: specification (from the first `TESTD full ` line to the end of `TESTD full done`).
@@ -1010,6 +1094,83 @@ mod tests {
             assert_eq!(answering.join().expect("it answered"), "full\n");
             // What was said before the line is no answer to it.
             assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: equivalence partitioning over the
+        /// lines the daemon's answers hold -- another claim's, another word's,
+        /// a line not yet ended, one quoting the daemon's words in a reason --
+        /// for broken, mended and asked. Oracle: docs/boot/testd.md, "What it
+        /// says" and "Asked on its line".
+        #[test]
+        fn what_the_daemon_says_of_one_claim_is_its_whole_line_about_that_claim_alone() {
+            let said = "TESTD broke a:bc\nTESTD mended a:b\tit is not broken\nTESTD failed x:y \
+                        [z:1]\tsaid TESTD broke a:b\nTESTD broke a:b\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
+            assert_eq!(
+                of_the_claim(said, Some("broke"), "a:b"),
+                Some("TESTD broke a:b\n")
+            );
+            assert_eq!(
+                of_the_claim(said, Some("mended"), "a:b"),
+                Some("TESTD mended a:b\tit is not broken\n")
+            );
+            assert_eq!(
+                of_the_claim(said, Some("broke"), "a:bc"),
+                Some("TESTD broke a:bc\n")
+            );
+            // An answer is the claim's id with its origin after it; its last
+            // line has not ended.
+            assert_eq!(of_the_claim(said, None, "a:b"), None);
+            assert_eq!(
+                of_the_claim(&format!("{said} [y:2]\ttook=3\r\n"), None, "a:b"),
+                Some("TESTD ok a:b [y:2]\ttook=3\r\n")
+            );
+            assert_eq!(of_the_claim("TESTD ok\nTESTD\n", None, "a:b"), None);
+        }
+
+        /// Verifies: REQ-TEST-3. Technique: scenario. Oracle: specification (each line told on the daemon's line, its answer read from after it).
+        #[test]
+        fn one_claim_is_broken_asked_and_mended_on_the_daemon_s_line_and_answered_after_it() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            // What it said before is no answer to what it is told now.
+            let mut machine = running(
+                temporary.path(),
+                "",
+                &records(&[
+                    "TESTD broke a:b\tit is broken already",
+                    "TESTD failed a:b [x:1]\tbefore",
+                ]),
+            );
+            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+            machine.asked = Some(ours);
+            let log = temporary.path().join(TESTD_LOG);
+            // The daemon: answers each of the three lines it is told on its
+            // line, after what it said before.
+            let answering = std::thread::spawn(move || {
+                let mut heard = Vec::new();
+                let mut lines = std::io::BufReader::new(daemon);
+                for answer in [
+                    "TESTD broke a:b",
+                    "TESTD failed a:b [x:1]\twhile broken",
+                    "TESTD mended a:b",
+                ] {
+                    let mut line = String::new();
+                    lines.read_line(&mut line).expect("a line told");
+                    heard.push(line);
+                    appended(&log, &records(&[answer]));
+                }
+                heard
+            });
+            let patience = crate::timeout::Timeout::Answer;
+            assert_eq!(machine.broke("a:b", patience), "TESTD broke a:b\n");
+            assert_eq!(
+                machine.asked_once("a:b", patience),
+                "TESTD failed a:b [x:1]\twhile broken\n"
+            );
+            assert_eq!(machine.mended("a:b", patience), "TESTD mended a:b\n");
+            assert_eq!(
+                answering.join().expect("it answered"),
+                ["break a:b\n", "ask a:b\n", "mend a:b\n"]
+            );
         }
 
         /// Verifies: REQ-TEST-850. Technique: scenario. Oracle: specification (each breaker's line, both its answers among it, kept beside the daemon's log, run after run).

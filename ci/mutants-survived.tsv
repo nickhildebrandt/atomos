@@ -475,7 +475,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std:
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in Sandbox::clear	1	712:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in first_process	1	1295:23	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in place_making	1	2181:27	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace match guard restricting with true in refusers	1	2459:62	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace take_the_system_away -> Result<(), Error> with Ok(())	1	1638:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700

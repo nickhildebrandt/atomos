@@ -10,7 +10,7 @@
 //! paths Debian puts them, which `atomos-qemu` names for this file and the
 //! acceptance tests' harness alike -- no lookup along `PATH` -- and the
 //! command says which is missing, and whether KVM is, before it builds
-//! anything. A machine's TPM is manufactured before it starts, as a PC's is
+//! anything (`needed.rs`). A machine's TPM is manufactured before it starts, as a PC's is
 //! ([`atomos_qemu::tpm`]), by `swtpm_setup` and the certificate authority it
 //! has certify the TPM's keys -- Debian's as well, started from here alone.
 //!
@@ -64,19 +64,16 @@ use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
     Hypervisor, Identity, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written,
 };
+use atomos_qemu::monitor;
 use atomos_qemu::serial::{Ending, Log};
-use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
+use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
-use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
 use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_ended_by, pidfd_open};
 use atomos_syscall_process::process::Pid;
 
 use super::daemon_line::Line;
 use super::ended::daemon_ended;
-
-/// Where KVM is.
-const KVM: &str = "/dev/kvm";
 
 /// The serial number of the `NVMe` disk a machine's floor asks for
 /// ([`Beside::nvme`]), which QEMU needs of every `NVMe` disk: a name of
@@ -205,54 +202,6 @@ impl Firmware {
             secure_boot: Verdict::Enabled,
         }
     }
-}
-
-/// The files a machine started here needs besides QEMU, which its machine
-/// says itself ([`machine::uninstalled`]), each with the Debian package
-/// that installs it: swtpm -- every machine's TPM (decision 0063) -- and
-/// what manufactures it, and the firmware with the variables it starts
-/// from.
-const NEEDED: [(&str, &str); 5] = [
-    (SWTPM, "swtpm"),
-    (SWTPM_SETUP, "swtpm-tools"),
-    (SWTPM_LOCALCA, "swtpm-tools"),
-    (SECURE_FIRMWARE, "ovmf"),
-    (VARIABLES, "ovmf"),
-];
-
-/// Of `needed`, each file not there, in a sentence naming the package
-/// that installs it.
-fn absent(needed: &[(&str, &str)]) -> Vec<String> {
-    needed
-        .iter()
-        .filter(|(file, _)| !Path::new(file).is_file())
-        .map(|(file, package)| format!("{file} is not there: Debian's {package} installs it"))
-        .collect()
-}
-
-/// What is missing for a machine to be started here, in one sentence each;
-/// nothing when everything is there.
-pub(crate) fn missing() -> Vec<String> {
-    let mut missing = Vec::new();
-    let clock = match Clock::chosen() {
-        Ok(clock) => clock,
-        Err(why) => {
-            missing.push(why);
-            Clock::Real
-        }
-    };
-    missing.extend(machine::uninstalled());
-    missing.extend(absent(&NEEDED));
-    if clock == Clock::Real
-        && let Err(error) = File::options().read(true).write(true).open(KVM)
-    {
-        missing.push(format!(
-            "{KVM} cannot be opened ({}): KVM is needed, and a user is given it by being \
-             in the group kvm",
-            said(&error)
-        ));
-    }
-    missing
 }
 
 /// A machine to start.
@@ -697,6 +646,7 @@ impl Machine<'_> {
             // Its GPU's one monitor as QEMU makes it up: a configuration
             // says nothing of a monitor's size.
             monitors: None,
+            vbe_writes: None,
             measurement: None,
             sound: Sound::None,
         }

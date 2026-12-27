@@ -452,6 +452,7 @@ fn ready(
         let cache = Caching::opened(command, fresh, &named.record())?;
         Ok::<_, anyhow::Error>((cache, sandbox_for(root)?))
     })?;
+    started(&atomos_engine::host::at_the_build_start(root), output)?;
 
     let keys = signing(&kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
@@ -1317,6 +1318,21 @@ fn kept(
     summary
 }
 
+/// What this machine needs of every build, judged before anything is
+/// fetched (M15.54, the one requirements table) by what it was `found` to
+/// be: refused where it falls short of a row that refuses, every other
+/// shortfall said as the catalogue's `build-machine-short`.
+///
+/// # Errors
+///
+/// The first row that refuses, said with its id.
+fn started(found: &atomos_engine::host::Found, output: &Output) -> Result<(), anyhow::Error> {
+    for short in atomos_engine::host::build_start(found)? {
+        output.finding(&atomos_config::warnings::BUILD_MACHINE_SHORT, &short);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::UNIX_EPOCH;
@@ -1352,6 +1368,59 @@ mod tests {
                 commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
             }
         );
+    }
+
+    /// Requirement: a build starts only on a machine with the room a
+    /// package step takes, and says each other shortfall of the table's
+    /// rows by its id (M15.54 B3). Technique: boundary at the least room,
+    /// on a machine found tight in memory. Oracle: the requirements table
+    /// (`build.space` refuses below 2 GiB, `build.memory` warns).
+    #[test]
+    fn a_build_is_refused_short_of_room_by_the_row_s_id_and_warned_of_the_rest() {
+        let output = atomos_output::Output::new(false);
+        let found = |free: u64| atomos_engine::host::Found {
+            space: Some(("/cache".to_owned(), free)),
+            memory: Some(1),
+            clock: Some(true),
+            ..atomos_engine::host::Found::default()
+        };
+        let refused = super::started(&found(atomos_engine::host::LEAST_SPACE - 1), &output)
+            .expect_err("refused");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("build.space: the cache at /cache has "),
+            "{refused}"
+        );
+        super::started(&found(atomos_engine::host::LEAST_SPACE), &output).expect("warned only");
+    }
+
+    /// Requirement: the engine's stages are steps of the build's route,
+    /// from its step `first` on -- each begun and ended, one from the cache
+    /// as cached -- and a build that fails fails those still running
+    /// (decision 0023). Technique: state transition through began, ended
+    /// and failed. Oracle: the stages the leg holds running.
+    #[test]
+    fn the_engine_s_stages_are_steps_of_the_route_from_its_first_on() {
+        use atomos_engine::progress::{Ended, Progress as _};
+
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let first = route.add("Derive build plan") + 1;
+        for stage in ["Verify", "Read package indexes", "Check build sandbox"] {
+            route.add(stage);
+        }
+        route.plan();
+        let leg = super::Leg::from(&route, first);
+        leg.began(0);
+        leg.ended(0, Ended::Ran);
+        leg.began(1);
+        leg.began(2);
+        leg.ended(1, Ended::FromTheCache);
+        assert_eq!(*leg.running(), [2]);
+        leg.failed();
+        assert!(leg.running().is_empty());
+        // Failed once: a second failure finds nothing running.
+        leg.failed();
+        assert!(leg.running().is_empty());
     }
 
     /// The rows of the table titled `title` in a transcript of the page

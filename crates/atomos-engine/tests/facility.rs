@@ -906,7 +906,8 @@ impl atomos_modulekit::module::Legacy for Recipe {
                 "build from source",
                 atomos_modulekit::limit::Limit::minutes(1),
             )
-            .writes_anything(),
+            .writes_anything()
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096)),
         ])
     }
 
@@ -1463,6 +1464,7 @@ impl atomos_modulekit::module::Legacy for Compiling {
             )
             .reads_nothing()
             .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
+            .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096))
             .with("fails", if self.fails { "yes" } else { "no" })
             .downloading(COUNTRIES),
         ])

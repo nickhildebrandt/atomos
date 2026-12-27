@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
-use super::{Ran as _, directories, path_only, sandbox_in, sandbox_with, shell, with_a_shell};
+use super::{
+    ROOM, Ran as _, directories, path_only, sandbox_in, sandbox_with, shell, with_a_shell,
+};
 
 /// Everything a program sees of the tree but `/proc`, `/sys` and `/dev`, in
 /// path order -- each path's kind, mode and owner, a file's names and
@@ -61,7 +63,7 @@ pub(super) fn kept_is_the_image(work: &Path) {
                  mkdir -p /var/lib/made && ln /usr/bin/restricted /var/lib/made/again
                  ln -s ../../../usr/bin/busybox /var/lib/made/link",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 
@@ -111,13 +113,13 @@ pub(super) fn kept_is_the_image(work: &Path) {
         .expect("linked");
 
     sandbox
-        .run(&mut tree, &shell(LISTING), &path_only())
+        .run(&mut tree, &shell(LISTING), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let kept = tree.read("/seen").expect("a listing").to_vec();
 
     let mut whole = Rootfs::seeded(tree.entries().clone()).expect("the same image");
     sandbox_in(&work.join("whole"))
-        .run(&mut whole, &shell(LISTING), &path_only())
+        .run(&mut whole, &shell(LISTING), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let seen = String::from_utf8_lossy(&kept);
     assert_eq!(
@@ -144,7 +146,7 @@ pub(super) fn only_what_changed(work: &Path) {
     // The first run makes somewhere to mount /proc, /sys and /dev in an image
     // that has none, as a root filesystem needs; then it has.
     sandbox
-        .run(&mut tree, &shell("true"), &path_only())
+        .run(&mut tree, &shell("true"), (&path_only(), ROOM))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         record
@@ -158,7 +160,7 @@ pub(super) fn only_what_changed(work: &Path) {
         .run(
             &mut tree,
             &shell("echo more >> /etc/hostname && cat /usr/bin/busybox > /dev/null"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
@@ -173,7 +175,7 @@ pub(super) fn only_what_changed(work: &Path) {
         .run(
             &mut tree,
             &shell("cat /etc/hostname > /dev/null"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
@@ -196,7 +198,7 @@ pub(super) fn a_failed_run_changes_nothing(work: &Path) {
         .run(
             &mut tree,
             &shell("echo one > /first && ln -s x /given && ln -s y /kept"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     record
@@ -204,7 +206,11 @@ pub(super) fn a_failed_run_changes_nothing(work: &Path) {
         .expect("in its record's custody");
 
     sandbox
-        .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
+        .run(
+            &mut tree,
+            &shell("chown -h 42:43 /given"),
+            (&path_only(), ROOM),
+        )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         tree.entry("/given").map(|entry| entry.owner),
@@ -221,7 +227,7 @@ pub(super) fn a_failed_run_changes_nothing(work: &Path) {
             "echo two > /second && rm /first && chown -h 0:0 /given \\
              && chown -h 42:43 /kept && exit 3",
         ),
-        &path_only(),
+        (&path_only(), ROOM),
     );
     assert!(failed.is_err());
     assert!(tree.changes().is_empty(), "{:?}", tree.changes());
@@ -235,7 +241,7 @@ pub(super) fn a_failed_run_changes_nothing(work: &Path) {
                  && test \"$(stat -c %u:%g /given)\" = 42:43 \\
                  && test \"$(stat -c %u:%g /kept)\" = 0:0",
             ),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(tree.exists("/third"));
@@ -286,7 +292,7 @@ pub(super) fn no_link_leads_out(work: &Path) {
         .run(
             &mut tree,
             &shell("rm /var-run && mkdir /var-run && touch /var-run/new"),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
@@ -301,7 +307,11 @@ pub(super) fn no_link_leads_out(work: &Path) {
         .expect("written");
     tree.remove("/elsewhere/precious").expect("removed");
     sandbox
-        .run(&mut tree, &shell("test -d /elsewhere"), &path_only())
+        .run(
+            &mut tree,
+            &shell("test -d /elsewhere"),
+            (&path_only(), ROOM),
+        )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     untouched(&outside);
 }

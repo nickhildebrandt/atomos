@@ -41,8 +41,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
     ("ping", "iputils-ping"),
-    // A terminal for agetty, which shows the console's login only on one
-    // (`identity:issue`, M24.56): Debian's essential `bsdutils`.
+    // A terminal for agetty, which shows what a console's login would show
+    // only on one (`identity:issue`, M24.56): Debian's essential
+    // `bsdutils`. No console has a login since D-20261226-1715; the claim
+    // leaves with `/etc/issue` and agetty (roadmap M4.235).
     ("script", "bsdutils"),
     // A command run as another, to be refused as that other is.
     ("setpriv", "util-linux"),

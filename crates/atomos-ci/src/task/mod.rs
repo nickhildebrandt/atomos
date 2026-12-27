@@ -1683,6 +1683,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         ),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
+        // The absolute budgets, on the machine the stage waits to be quiet.
+        Work::Budgets => crate::budgets::run(root, log),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

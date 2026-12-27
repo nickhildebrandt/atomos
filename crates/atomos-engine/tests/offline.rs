@@ -35,7 +35,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, fixtures};
+use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOM, ROOT, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -78,6 +78,15 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a fresh build runs every step again and fetches no download the cache holds",
         fresh_from_the_cache,
+    ),
+    (
+        "a machine whose build sandbox cannot be made builds what the cache holds",
+        from_the_cache_without_a_sandbox,
+    ),
+    (
+        "a machine whose build sandbox cannot be made is refused at the first step the cache \
+         does not hold that installs, before a package is fetched",
+        refused_without_a_sandbox,
     ),
     (
         "a package, an index and the rescue shell's package damaged in the cache are each \
@@ -143,6 +152,16 @@ const TESTS: &[(&str, Test)] = &[
         "two builds at once on one cache, each collecting it at its end, take nothing the \
          other holds",
         two_at_once,
+    ),
+    (
+        "a step whose programs write past its room fails, naming the step and that they \
+         filled it",
+        past_its_room,
+    ),
+    (
+        "a step whose room the machine has but has not free as it runs is refused, naming the \
+         step, what it wants and what there is",
+        more_than_is_free,
     ),
 ];
 
@@ -234,6 +253,8 @@ struct Building {
     /// A line a step of the test's adds to the image's `/etc/passwd` after
     /// the packages are in, or none.
     account: Option<&'static str>,
+    /// How much each step's programs may write (Q-308).
+    room: atomos_modulekit::room::Room,
 }
 
 impl Building {
@@ -254,6 +275,7 @@ impl Building {
             version: None,
             named: "gw",
             account: None,
+            room: ROOM,
         }
     }
 }
@@ -309,6 +331,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             names,
             reference: asked.reference,
             seen: asked.seen,
+            room: asked.room,
         }));
     }
     if let Some(line) = asked.account {
@@ -549,8 +572,17 @@ fn installs_and_says(work: &Path) {
         built.report.unstored
     );
     // And whoever watched heard every stage begin and end, in order, the
-    // sandbox asked for first.
-    assert_eq!(outcome.stages[0], "Check build sandbox");
+    // sandbox asked for once the archive was read, before a package is
+    // fetched.
+    assert_eq!(
+        outcome.stages[..4],
+        [
+            "Verify signed Debian archive release",
+            "Read package indexes",
+            "Check build sandbox",
+            "Fetch rescue shell (busybox-static)",
+        ]
+    );
     every_stage_began_and_ended(&outcome);
 
     // The archive as it is now, verified, and what it said kept in the record.
@@ -714,6 +746,121 @@ fn from_the_cache(work: &Path) {
     assert_eq!(served.fetched("dists/trixie/InRelease"), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
     assert_eq!(served.fetched(RESCUE.file), 1);
+}
+
+/// What `then` gives, done on a thread of its own under `no_new_privs`,
+/// where the set-user-ID `newuidmap` cannot map the sandbox's ids: as on a
+/// machine whose build sandbox cannot be made.
+fn without_a_sandbox<T: Send>(then: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(atomos_testkit::heard::inherited(|| {
+                atomos_syscall::thread::set_no_new_privs(true)
+                    .expect("no_new_privs on this thread");
+                then()
+            }))
+            .join()
+            .expect("a thread")
+    })
+}
+
+fn from_the_cache_without_a_sandbox(work: &Path) {
+    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // cannot be made builds what the cache holds, and says why it can do no
+    // more. Technique: state transition, an empty cache, then warm, then a
+    // build on it under no_new_privs, whose sandbox cannot map its ids.
+    // Oracle: every step from the cache, the same image, nothing fetched
+    // again but the release file, and the log says the requirement short.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = finished(&first);
+
+    let log = atomos_testkit::heard::listen();
+    let again =
+        without_a_sandbox(|| a_whole_build(work, &cache, Building::of(served.root(), lock)));
+    let built = finished(&again);
+    assert!(built.report.ran.is_empty(), "{:?}", built.report);
+    assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
+    assert_eq!(holds(built), holds(first));
+    assert_eq!(built.lock, first.lock);
+    assert_eq!(served.fetched(RELEASE_FILE), 2);
+    assert_eq!(served.fetched(GREETING.file), 1);
+    assert_eq!(served.fetched(RESCUE.file), 1);
+    let logged = log.heard();
+    assert!(
+        logged.iter().any(|(_, line)| line.starts_with(
+            "every step that installs packages is taken from the cache, as the build sandbox \
+             cannot be made here: build.subordinate-ids: step `ids` failed"
+        )),
+        "{logged:?}"
+    );
+}
+
+fn refused_without_a_sandbox(work: &Path) {
+    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // cannot be made is refused at the first step the cache does not hold
+    // that installs packages, before a package of it is fetched. Technique:
+    // error guessing, an empty cache under no_new_privs. Oracle: the step
+    // named and the requirement it is short of, with what to do; of the
+    // archive only what says which steps the cache holds was asked -- its
+    // release file and its indexes -- and no package, the rescue shell's
+    // neither.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome =
+        without_a_sandbox(|| a_whole_build(work, &cache, Building::of(served.root(), lock)));
+    let Err(error) = &outcome.built else {
+        panic!("a build without a sandbox, on an empty cache, refused");
+    };
+    let said = atomos_error::said(error);
+    let build::Error::Sandbox {
+        position,
+        total,
+        refusal,
+        ..
+    } = error
+    else {
+        panic!("{said}");
+    };
+    assert_eq!((*position, *total), (1, 3), "{said}");
+    assert!(
+        said.starts_with("step 1 of 3 (") && said.contains("cannot be made on this machine"),
+        "{said}"
+    );
+    assert!(
+        refusal
+            .0
+            .starts_with("build.subordinate-ids: step `ids` failed: the sandbox cannot run here"),
+        "{said}"
+    );
+    assert!(refusal.0.contains("install `uidmap`"), "{said}");
+    let fetched = served.every_fetched();
+    assert_eq!(fetched.get(RELEASE_FILE), Some(&1), "{fetched:?}");
+    assert!(
+        fetched.keys().all(|path| path.starts_with("dists/")),
+        "only the release file and the indexes: {fetched:?}"
+    );
+    assert_eq!(served.fetched(GREETING.file), 0);
+    assert_eq!(served.fetched(RESCUE.file), 0);
+    // Refused in the stage that asks the sandbox, which began and did not
+    // end, after the archive's two: no stage after it began.
+    let check = outcome
+        .stages
+        .iter()
+        .position(|name| name == "Check build sandbox")
+        .expect("the stage");
+    assert_eq!(
+        outcome.watched.last(),
+        Some(&(check, None)),
+        "{:?}",
+        outcome.watched
+    );
+    assert!(
+        outcome.watched.iter().all(|(stage, _)| *stage <= check),
+        "{:?}",
+        outcome.watched
+    );
 }
 
 /// The release file every build asks, whatever its cache holds: what the
@@ -1579,4 +1726,74 @@ fn two_at_once(work: &Path) {
         );
     }
     assert_eq!(served.fetched(GREETING.file), fetched);
+}
+
+/// Verifies: Q-308. Technique: scenario (a whole build, its first step's programs past their room). Oracle: specification (the room).
+/// A step whose programs write more than its room is a step that fails
+/// with its name: a room of one file, grown by one for each of the root's
+/// five kibibytes, which dpkg's records of the root's packages alone
+/// outnumber, and the build says which step of which module it was, and
+/// that its programs filled every file of it.
+fn past_its_room(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            room: atomos_modulekit::room::Room::mebibytes(64, 1),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a build whose programs wrote past their room went on");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains(&format!("step 1 of 3, {LAYING:?}")), "{said}");
+    assert!(said.contains("installs: laying the root: "), "{said}");
+    assert!(
+        said.contains(
+            "of the 66MiB in 38 files their run may hold: every file of it. A step that needs \
+             more declares a larger room (Q-308)"
+        ),
+        "{said}"
+    );
+}
+
+/// Verifies: Q-308. Technique: boundary (a room the machine's memory and swap hold, past what is free). Oracle: specification (the coordinator's ruling of 2026-12-25 on the review's finding 1).
+/// A room the machine holds -- its memory and swap together, which the
+/// build checks before its first step -- but has not free as the step
+/// runs is refused before a program runs: a running kernel never has all
+/// its memory available. The build names the step, the room it wants and
+/// what the machine has free.
+fn more_than_is_free(work: &Path) {
+    let machine = atomos_engine::sandbox::room::Machine::this();
+    let held = (machine.memory + machine.swap) / (1 << 20) - 2;
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            room: atomos_modulekit::room::Room::large(held, 4096, "a test's, the machine's whole"),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a step whose room was more than was free ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains(&format!("step 1 of 3, {LAYING:?}")), "{said}");
+    // The room as the build gave it: grown by a page and a file for each
+    // of the root's five kibibytes.
+    let wanted = atomos_modulekit::room::Room::large(held + 1, 4101, "unsaid");
+    assert!(
+        said.contains(&format!(
+            "a step's programs may write {wanted} (a test's, the machine's whole), more than \
+             this machine has free for them now: "
+        )),
+        "{said}"
+    );
+    assert!(said.contains(" of memory available and "), "{said}");
+    assert!(said.contains(" of swap free"), "{said}");
 }

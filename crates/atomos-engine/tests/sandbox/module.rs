@@ -9,7 +9,7 @@ use std::path::Path;
 
 use atomos_modulekit::facility::Recipe;
 
-use super::{path_only, sandbox_in, shell, with_a_shell};
+use super::{ROOM, path_only, sandbox_in, shell, with_a_shell};
 
 /// What a module's step holds is the sandbox behind the trait, which runs
 /// it as the sandbox itself does -- what the facility's door runs and
@@ -20,6 +20,7 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
     let given = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: None,
+        room: Some(ROOM),
     };
     let asked: &dyn atomos_modulekit::facility::Facility = &given;
     let mut tree = with_a_shell();
