@@ -5,7 +5,8 @@ first slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3,
 §4, §5, §7 · Q-592 · builds on [decision 0150](0150-atomos-dbus.md) ·
 **Amended by:** [0298](0298-development-environments.md) (2026-12-24: the
 caller kind "environment", handed a file's own path only where it sees the
-same file there)
+same file there); the owner's D-20261226-1638 (2026-12-27: `contrast`
+always 0)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -38,6 +39,13 @@ same file there)
 > the same path inside. The first draft of this amendment handed every file
 > as a plain path, reasoning from the home alone; that is withdrawn
 > ([`REQ-ENV-35`](../specification/environments.md)).
+
+> **Amended 2026-12-27** (the owner, voice, 2026-12-26 16:38,
+> D-20261226-1638; roadmap M22.630): atomos offers no high-contrast style,
+> so `org.freedesktop.appearance`'s `contrast` is always 0, no preference,
+> and the theme's name is the person's as stored -- never GNOME's
+> `HighContrast`, which GNOME's back end names where `high-contrast` is
+> set. The key is still served: programs from outside atomos read it.
 
 ## Context
 

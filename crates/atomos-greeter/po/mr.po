@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "प्रवेश पटल"
 
-msgid "Accessibility"
-msgstr "ॲक्सेसिबिलिटि"
-
-msgid "Large Text"
-msgstr "मोठे मजकूर"
-
-msgid "High Contrast"
-msgstr "उच्च विरोधाभास"
-
 msgid "Power Off"
 msgstr ""
 

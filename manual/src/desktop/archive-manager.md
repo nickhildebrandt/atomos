@@ -58,9 +58,6 @@ another one or on a phone's screen:
   still adds files, and F9 or **Show Sidebar** in the View Options shows
   the sidebar.
 
-The widths are counted in units that grow with the text size you set, so
-that large text moves them.
-
 ## Open an archive
 
 Press **Open** or Ctrl+O, choose the archive, and its contents appear as

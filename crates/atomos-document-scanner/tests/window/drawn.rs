@@ -4,9 +4,8 @@
 //! reference pictures and accessibility trees: the status page with no
 //! scanner and ready, the document of a turned page and a cropped one, the
 //! banner of a source that loses detail, the key's confirmation and the
-//! preferences; in German, in the dark and the high-contrast styles and at
-//! the smallest size; and the window held to the rulebook's interaction
-//! patterns (§23).
+//! preferences; in German, in the dark style and at the smallest size; and
+//! the window held to the rulebook's interaction patterns (§23).
 
 use std::path::Path;
 
@@ -37,7 +36,6 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("the_preferences_are_drawn_and_named", preferences),
         Test::new("the_window_is_drawn_and_named_in_german", german),
         Test::new("the_dark_style_is_drawn", dark),
-        Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("every_view_fits_the_smallest_window", smallest),
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new(
@@ -204,32 +202,6 @@ fn dark() {
         window.destroy();
     });
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-    if let Err(panic) = drawn {
-        std::panic::resume_unwind(panic);
-    }
-}
-
-/// The status page ready and the document, in high contrast.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    let drawn = std::panic::catch_unwind(|| {
-        let service = ScanService::serving(lossy_scanner());
-        let window = ready(&service);
-        act(&window, "win.scan-type", Some(&"adf".to_variant()));
-        compared(&window, "high-contrast", "lossy");
-        window.destroy();
-        let window = two_pages(&service);
-        compared(&window, "high-contrast", "document");
-        window.destroy();
-    });
-    settings.reset("high-contrast");
     drained();
     if let Err(panic) = drawn {
         std::panic::resume_unwind(panic);

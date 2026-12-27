@@ -33,15 +33,6 @@ msgstr "Sorry, dat wurke net. Probearje it noch ris."
 msgid "Login Window"
 msgstr "Ynlog Finster"
 
-msgid "Accessibility"
-msgstr "Tagonklikheid"
-
-msgid "Large Text"
-msgstr "Grutte Tekst"
-
-msgid "High Contrast"
-msgstr "Heech Kontrast"
-
 msgid "Power Off"
 msgstr "Útskeakelje"
 
