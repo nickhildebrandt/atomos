@@ -235,6 +235,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
+# What PID 1 shares with the programs after it: the credential sealed to
+# the TPM it holds the ESP's to (`check_sealed_key`).
+atomos-init-interface = { path = "../crates/atomos-init-interface" }
 # What an image declares its installation lays out, which atomos Setup's
 # install program reads (`read_installation`, roadmap M8.29).
 atomos-installer = { path = "../crates/atomos-installer" }

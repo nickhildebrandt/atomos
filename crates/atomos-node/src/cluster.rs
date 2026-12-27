@@ -507,7 +507,7 @@ pub struct Places<'a> {
     /// Where the kernel says what the machine is ([`KERNEL`]).
     pub kernel: &'a Path,
     /// The image's root, whose slices' drop-ins say what they keep beside
-    /// the base and the workload (`atomos_init::layers::kept`): `/`.
+    /// the base and the workload (`atomos_init_interface::layers::kept`): `/`.
     pub image: &'a Path,
     /// The policy of the Pod Security labels the image ships ([`POLICY`]).
     pub policy: &'a Path,
