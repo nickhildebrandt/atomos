@@ -37,9 +37,14 @@
 //! the atomos Desktop's shell has no such state yet. The fontconfig serial
 //! (`org.gnome.fontconfig`), which GNOME's back end counts up when a font
 //! directory changes, is not served: an image's fonts change with the
-//! image, and GTK then keeps its own.
+//! image, and GTK then keeps its own. The window's controls are the
+//! desktop's ([`controls`]): `button-layout` and the `button-placement`
+//! derived from it say the close button alone at the window's top right, in
+//! the session's language whichever way it is written, whatever the
+//! person, a site or a vendor's default for a desktop set, and never
+//! change.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
@@ -89,6 +94,117 @@ const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
 /// The schema of the window manager's settings.
 const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 
+/// The key of a title bar's buttons in [`WINDOWS`], GNOME's.
+const BUTTON_LAYOUT: &str = "button-layout";
+
+/// The buttons of a window's title bar: those at its start, and those at
+/// its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Controls {
+    /// The buttons at the title bar's start.
+    pub leading: &'static [&'static str],
+    /// The buttons at the title bar's end.
+    pub trailing: &'static [&'static str],
+}
+
+/// The way a language is written: the way GTK mirrors a window's parts,
+/// the header bar's among them, and with them its controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    /// Left to right: a header bar's start is at its left.
+    LeftToRight,
+    /// Right to left: a header bar's start is at its right.
+    RightToLeft,
+}
+
+/// The languages written right to left, as Pango 1.56 tells GTK 4 (the
+/// first script `pango_language_get_scripts` names for each language of
+/// `pango-script-lang-table.h` runs right to left, which
+/// `gtk_get_locale_direction` reads): each a tag as the table writes it,
+/// a language alone or a language and its territory -- those of the Arabic,
+/// Hebrew, Thaana, Syriac and N'Ko scripts.
+const RIGHT_TO_LEFT: [&str; 19] = [
+    "ar", "az-ir", "dv", "fa", "he", "ks", "ku-iq", "ku-ir", "lah", "nqo", "ota", "pa-pk", "ps-af",
+    "ps-pk", "sd", "syr", "ug", "ur", "yi",
+];
+
+impl Direction {
+    /// The direction of the language a locale `name` names -- `ar_EG.UTF-8`,
+    /// `he_IL`, `az_IR.UTF-8@euro` --, as GTK 4 finds it: the language and
+    /// its territory where Pango's table has the pair, else the language
+    /// alone; left to right for any other, `C` and `POSIX` among them.
+    #[must_use]
+    pub fn of_locale(name: &str) -> Self {
+        let tag = name
+            .split(['.', '@'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .replace('_', "-");
+        let language = tag.split('-').next().unwrap_or_default();
+        if RIGHT_TO_LEFT.contains(&tag.as_str()) || RIGHT_TO_LEFT.contains(&language) {
+            Self::RightToLeft
+        } else {
+            Self::LeftToRight
+        }
+    }
+
+    /// The direction of the session's language as GTK 4 reads it from the
+    /// environment: the locale of `LC_ALL`, else of `LC_CTYPE`, else of
+    /// `LANG`, the first of them set and not empty (`setlocale`'s order
+    /// for the category Pango reads its language from).
+    #[must_use]
+    pub fn of_environment(variable: impl Fn(&str) -> Option<String>) -> Self {
+        ["LC_ALL", "LC_CTYPE", "LANG"]
+            .into_iter()
+            .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+            .map_or(Self::LeftToRight, |locale| Self::of_locale(&locale))
+    }
+}
+
+/// The window's controls, the desktop's alone (D-20261223-0742, "the
+/// close button always top right"; roadmap M22.317): the close button by
+/// itself at the window's top right corner, in a language written either
+/// way. GTK lays a header bar's start at its left in a language written
+/// left to right and at its right in one written right to left, so the
+/// close button trails, `:close` as GNOME's `button-layout` says it, in the
+/// one and leads, `close:`, in the other. Every app that reads the Settings
+/// portal is told them in place of the person's `button-layout`: no setting
+/// moves them, neither the person's nor a site's nor a vendor's default for
+/// a desktop. GTK reads them as its `gtk-decoration-layout`.
+#[must_use]
+pub fn controls(direction: Direction) -> Controls {
+    match direction {
+        Direction::LeftToRight => Controls {
+            leading: &[],
+            trailing: &["close"],
+        },
+        Direction::RightToLeft => Controls {
+            leading: &["close"],
+            trailing: &[],
+        },
+    }
+}
+
+impl Controls {
+    /// As GNOME's `button-layout` says them: the leading buttons, a `:`,
+    /// the trailing ones, each list joined by `,`.
+    #[must_use]
+    pub fn layout(&self) -> String {
+        format!("{}:{}", self.leading.join(","), self.trailing.join(","))
+    }
+
+    /// As `org.freedesktop.appearance` says them, `button-placement`,
+    /// `(asas)`: the leading buttons, then the trailing ones.
+    #[must_use]
+    pub fn placement(&self) -> Value {
+        Value::Struct(vec![
+            Value::Array(Array::of_strings(self.leading.iter().copied())),
+            Value::Array(Array::of_strings(self.trailing.iter().copied())),
+        ])
+    }
+}
+
 /// Every setting served, at one moment: each namespace's keys and values.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -97,9 +213,15 @@ pub struct Snapshot {
 
 impl Snapshot {
     /// The settings `schemas` give a person of `databases` on `desktops`,
-    /// and the appearance derived from them.
+    /// in a session whose language is written in `direction`, and the
+    /// appearance derived from them.
     #[must_use]
-    pub fn of(schemas: &[Schema], databases: &Databases, desktops: &[&str]) -> Self {
+    pub fn of(
+        schemas: &[Schema],
+        databases: &Databases,
+        desktops: &[&str],
+        direction: Direction,
+    ) -> Self {
         let mut namespaces: BTreeMap<String, BTreeMap<String, Value>> = schemas
             .iter()
             .map(|schema| {
@@ -109,7 +231,14 @@ impl Snapshot {
                 )
             })
             .collect();
-        let appearance = appearance(schemas, &namespaces);
+        // The window's controls are the desktop's, whatever was set, and
+        // whether the image's schemas have the key or not.
+        let controls = controls(direction);
+        namespaces
+            .entry(WINDOWS.to_owned())
+            .or_default()
+            .insert(BUTTON_LAYOUT.to_owned(), Value::from(controls.layout()));
+        let appearance = appearance(schemas, &namespaces, controls);
         // GNOME's back end says the high-contrast theme's name where the
         // person asked for high contrast, so that a toolkit that knows
         // themes by name draws it.
@@ -208,12 +337,13 @@ fn dictionary(keys: &BTreeMap<String, Value>) -> Result<Value, value::Error> {
 }
 
 /// `org.freedesktop.appearance`, derived from the person's settings of
-/// `namespaces` as GNOME's back end derives it: each key the schemas it is
-/// derived from have, and that makes a D-Bus value -- the buttons' names
-/// always do.
+/// `namespaces` as GNOME's back end derives it, each key the schemas it is
+/// derived from have; the buttons' placement is the desktop's
+/// `controls` ([`controls`]).
 fn appearance(
     schemas: &[Schema],
     namespaces: &BTreeMap<String, BTreeMap<String, Value>>,
+    controls: Controls,
 ) -> BTreeMap<String, Value> {
     let setting = |schema: &str, key: &str| {
         namespaces
@@ -255,44 +385,17 @@ fn appearance(
         "reduced-motion".to_owned(),
         Value::Uint32(u32::from(reduced)),
     );
-    if let Some(Ok(placement)) = setting(WINDOWS, "button-layout").map(placement) {
-        appearance.insert("button-placement".to_owned(), placement);
-    }
+    appearance.insert("button-placement".to_owned(), controls.placement());
     appearance
-}
-
-/// The buttons of a title bar, `(asas)`, from GNOME's `button-layout`:
-/// the buttons before its first `:` lead, those after its last trail, each
-/// list split at `,` and trimmed, and a button said once, where it is
-/// first.
-fn placement(layout: &str) -> Result<Value, value::Error> {
-    let parts: Vec<&str> = layout.split(':').collect();
-    let trailing = if parts.len() >= 2 {
-        parts[parts.len() - 1]
-    } else {
-        ""
-    };
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut side = |text: &str| {
-        let buttons = text
-            .split(',')
-            .map(str::trim)
-            .filter(|button| !button.is_empty() && seen.insert((*button).to_owned()))
-            .map(Value::from)
-            .collect();
-        Array::new(Type::String, buttons).map(Value::Array)
-    };
-    let leading = side(parts[0])?;
-    Ok(Value::Struct(vec![leading, side(trailing)?]))
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_dbus::value::Value;
+    use atomos_dbus::value::{Array, Value};
 
-    use super::{APPEARANCE, Snapshot, matches, placement};
+    use super::{APPEARANCE, Direction, Snapshot, controls, matches};
     use crate::dconf::Databases;
     use crate::gvariant::Kind;
     use crate::schemas::{Key, Schema};
@@ -324,14 +427,6 @@ mod tests {
         }
     }
 
-    /// The strings of an `as`.
-    fn strings(value: &Value) -> Vec<&str> {
-        let Value::Array(array) = value else {
-            panic!("an array: {value:?}")
-        };
-        array.items().iter().filter_map(Value::string).collect()
-    }
-
     #[test]
     fn patterns_match_whole_names_and_trailing_wildcards() {
         assert!(matches("org.gnome.desktop.interface", &[]));
@@ -348,27 +443,138 @@ mod tests {
         assert!(!matches("org.freedesktop.appearance", &["org.gnome.*"]));
     }
 
+    /// The placement `(asas)` of `leading` and `trailing` buttons.
+    fn placed(leading: &[&str], trailing: &[&str]) -> Value {
+        Value::Struct(vec![
+            Value::Array(Array::of_strings(leading.iter().copied())),
+            Value::Array(Array::of_strings(trailing.iter().copied())),
+        ])
+    }
+
+    /// Verifies: R21.7, R23.1 (the window's controls, the close button
+    /// alone at the top right whatever is set, in a language written either
+    /// way; D-20261223-0742). Technique: partition (a schema that sets
+    /// another layout, a desktop's default, no schema at all; each
+    /// direction). Oracle: specification.
     #[test]
-    fn a_title_bar_s_buttons_are_placed_as_gnome_places_them() {
-        let read = |layout: &str| {
-            let Value::Struct(sides) = placement(layout).expect("placed") else {
-                panic!("a struct")
-            };
-            (strings(&sides[0]).join(","), strings(&sides[1]).join(","))
+    fn every_app_is_told_the_desktop_s_controls_whatever_is_set() {
+        // A layout of every button, the close button leading: a vendor's
+        // default, and one for the desktop named.
+        let mut windows = schema(
+            "org.gnome.desktop.wm.preferences",
+            &[("button-layout", Value::from("close,minimize:maximize"))],
+        );
+        windows
+            .keys
+            .get_mut("button-layout")
+            .expect("the key")
+            .desktops = vec![("atomos".to_owned(), Value::from(":close"))];
+        // GTK lays a header bar's start at the right in a language written
+        // right to left: there the close button leads.
+        for (direction, layout, placement) in [
+            (Direction::LeftToRight, ":close", placed(&[], &["close"])),
+            (Direction::RightToLeft, "close:", placed(&["close"], &[])),
+        ] {
+            assert_eq!(controls(direction).layout(), layout);
+            assert_eq!(controls(direction).placement(), placement);
+            for desktops in [&[][..], &["atomos"][..]] {
+                let snapshot = Snapshot::of(
+                    std::slice::from_ref(&windows),
+                    &Databases::default(),
+                    desktops,
+                    direction,
+                );
+                assert_eq!(
+                    snapshot.read_one("org.gnome.desktop.wm.preferences", "button-layout"),
+                    Some(&Value::from(layout))
+                );
+                assert_eq!(
+                    snapshot.read_one(APPEARANCE, "button-placement"),
+                    Some(&placement)
+                );
+            }
+            // An image whose schemas lack the key tells the apps all the
+            // same.
+            let bare = Snapshot::of(&[], &Databases::default(), &[], direction);
+            assert_eq!(
+                bare.read_one("org.gnome.desktop.wm.preferences", "button-layout"),
+                Some(&Value::from(layout))
+            );
+            assert_eq!(
+                bare.read_one(APPEARANCE, "button-placement"),
+                Some(&placement)
+            );
+        }
+    }
+
+    /// Verifies: R21.7, R23.1 (the session's language decides which side
+    /// of a header bar is its right; D-20261223-0742). Technique: partition
+    /// (Arabic, Hebrew, a pair of language and territory Pango's table
+    /// names, the same language elsewhere, languages written left to right,
+    /// `C`, an empty and a malformed name), boundary (the precedence of the
+    /// three variables). Oracle: specification (Pango 1.56's table, GTK
+    /// 4's `gtk_get_locale_direction`).
+    #[test]
+    fn a_session_in_arabic_or_hebrew_is_written_right_to_left() {
+        for name in [
+            "ar_EG.UTF-8",
+            "ar",
+            "he_IL.UTF-8",
+            "HE_il",
+            "fa_IR.UTF-8@x",
+            "ur_PK",
+            "yi",
+            "az_IR.UTF-8",
+        ] {
+            assert_eq!(Direction::of_locale(name), Direction::RightToLeft, "{name}");
+        }
+        for name in [
+            "de_DE.UTF-8",
+            "en_US",
+            "az_AZ.UTF-8",
+            "C.UTF-8",
+            "POSIX",
+            "",
+            ".@",
+            "arabic",
+        ] {
+            assert_eq!(Direction::of_locale(name), Direction::LeftToRight, "{name}");
+        }
+        let environment = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(variable, _)| *variable == name)
+                    .map(|(_, value)| (*value).to_owned())
+            }
         };
         assert_eq!(
-            read("appmenu:minimize,maximize,close"),
-            ("appmenu".into(), "minimize,maximize,close".into())
+            Direction::of_environment(environment(&[("LANG", "he_IL.UTF-8")])),
+            Direction::RightToLeft
         );
         assert_eq!(
-            read(" close , ,minimize"),
-            ("close,minimize".into(), String::new())
+            Direction::of_environment(environment(&[
+                ("LANG", "de_DE.UTF-8"),
+                ("LC_CTYPE", "ar_EG.UTF-8")
+            ])),
+            Direction::RightToLeft
         );
         assert_eq!(
-            read("close:x:close,maximize"),
-            ("close".into(), "maximize".into())
+            Direction::of_environment(environment(&[
+                ("LC_ALL", "de_DE.UTF-8"),
+                ("LC_CTYPE", "ar_EG.UTF-8")
+            ])),
+            Direction::LeftToRight
         );
-        assert_eq!(read(""), (String::new(), String::new()));
+        // An empty variable is passed over, as `setlocale` passes it over.
+        assert_eq!(
+            Direction::of_environment(environment(&[("LC_ALL", ""), ("LANG", "ar_SA")])),
+            Direction::RightToLeft
+        );
+        assert_eq!(
+            Direction::of_environment(environment(&[])),
+            Direction::LeftToRight
+        );
     }
 
     #[test]
@@ -388,14 +594,11 @@ mod tests {
                 ("reduced-motion", Value::from("reduce")),
             ],
         );
-        let windows = schema(
-            "org.gnome.desktop.wm.preferences",
-            &[("button-layout", Value::from(":close"))],
-        );
         let snapshot = Snapshot::of(
-            &[interface, accessibility, windows],
+            &[interface, accessibility],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         // The schema says no numbers for the scheme: no preference.
         assert_eq!(
@@ -422,7 +625,6 @@ mod tests {
             snapshot.read_one("org.gnome.desktop.interface", "gtk-theme"),
             Some(&Value::from("HighContrast"))
         );
-        assert!(snapshot.read_one(APPEARANCE, "button-placement").is_some());
         assert_eq!(snapshot.read_one(APPEARANCE, "nothing"), None);
         assert_eq!(snapshot.read_one("nothing", "color-scheme"), None);
     }
@@ -433,7 +635,12 @@ mod tests {
             "org.gnome.desktop.interface",
             &[("accent-color", Value::from("ochre"))],
         );
-        let snapshot = Snapshot::of(&[interface], &Databases::default(), &[]);
+        let snapshot = Snapshot::of(
+            &[interface],
+            &Databases::default(),
+            &[],
+            Direction::LeftToRight,
+        );
         assert_eq!(
             snapshot.read_one(APPEARANCE, "accent-color"),
             Some(&Value::Struct(vec![
@@ -442,7 +649,7 @@ mod tests {
                 Value::Double(f64::from(0xe4_u8) / 255.0),
             ]))
         );
-        let empty = Snapshot::of(&[], &Databases::default(), &[]);
+        let empty = Snapshot::of(&[], &Databases::default(), &[], Direction::LeftToRight);
         assert_eq!(
             empty.read_one(APPEARANCE, "color-scheme"),
             Some(&Value::Uint32(0))
@@ -452,14 +659,18 @@ mod tests {
             Some(&Value::Uint32(0))
         );
         assert_eq!(empty.read_one(APPEARANCE, "accent-color"), None);
-        assert_eq!(empty.read_one(APPEARANCE, "button-placement"), None);
         // High contrast without a theme key says no theme.
         let accessibility = schema(
             "org.gnome.desktop.a11y.interface",
             &[("high-contrast", Value::Boolean(true))],
         );
         let interface = schema("org.gnome.desktop.interface", &[]);
-        let snapshot = Snapshot::of(&[interface, accessibility], &Databases::default(), &[]);
+        let snapshot = Snapshot::of(
+            &[interface, accessibility],
+            &Databases::default(),
+            &[],
+            Direction::LeftToRight,
+        );
         assert_eq!(
             snapshot.read_one("org.gnome.desktop.interface", "gtk-theme"),
             None
@@ -472,11 +683,17 @@ mod tests {
             "org.gnome.desktop.interface",
             &[("font-name", Value::from("Sans 11"))],
         );
-        let snapshot = Snapshot::of(&[interface], &Databases::default(), &[]);
+        let snapshot = Snapshot::of(
+            &[interface],
+            &Databases::default(),
+            &[],
+            Direction::LeftToRight,
+        );
         let Value::Array(all) = snapshot.read_all(&["org.gnome.*"]).expect("answered") else {
             panic!("an array")
         };
-        assert_eq!(all.items().len(), 1);
+        // The interface's, and the window manager's with the controls.
+        assert_eq!(all.items().len(), 2);
         let Some(Value::Array(keys)) = all.entry("org.gnome.desktop.interface") else {
             panic!("the interface's keys")
         };
@@ -487,7 +704,8 @@ mod tests {
         let Value::Array(every) = snapshot.read_all(&[]).expect("answered") else {
             panic!("an array")
         };
-        assert_eq!(every.items().len(), 2);
+        // The interface's, the appearance and the window's controls.
+        assert_eq!(every.items().len(), 3);
     }
 
     #[test]
@@ -499,6 +717,7 @@ mod tests {
             )],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         let newer = Snapshot::of(
             &[
@@ -513,6 +732,7 @@ mod tests {
             ],
             &Databases::default(),
             &[],
+            Direction::LeftToRight,
         );
         assert_eq!(
             older.changes(&newer),
