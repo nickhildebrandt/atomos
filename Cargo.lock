@@ -1588,6 +1588,11 @@ dependencies = [
 [[package]]
 name = "atomos-example-operation"
 version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-exchange-rates"

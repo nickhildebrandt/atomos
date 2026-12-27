@@ -118,10 +118,10 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Er
     let Some(contents) = private(&key)? else {
         bail!(
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
-             is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
-             and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine; another machine of \
-             the project takes a copy of them, or `atomos key create secure-boot-db --machine \
-             <machine>` makes its own",
+             is built unsigned (Q-405, decision 0063). A project has one db key: `atomos init` \
+             makes `{SECURE_BOOT_KEY}` and `{SECURE_BOOT_CERTIFICATE}` for its first machine, \
+             and `atomos key create secure-boot-db --machine <machine>` for a project that has \
+             none; every other machine of the project takes a copy of them",
             directory.display()
         );
     };
@@ -1102,7 +1102,11 @@ mod tests {
                 "no Secure Boot db key in {}: ",
                 directory.path.display()
             )) && said.contains("(Q-405, decision 0063)")
-                && said.contains("`atomos init` makes `secure-boot-db.key`"),
+                && said.contains("`atomos init` makes `secure-boot-db.key`")
+                && said.ends_with(
+                    "`atomos key create secure-boot-db --machine <machine>` for a project that \
+                     has none; every other machine of the project takes a copy of them"
+                ),
             "{said}"
         );
         // A certificate without its key signs nothing either.
