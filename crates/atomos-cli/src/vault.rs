@@ -529,8 +529,8 @@ pub(crate) struct MachineVault {
     pub(crate) written: String,
     /// What it opens with, which a test of the image opens a copy of it by.
     pub(crate) passphrase: SecretBox<str>,
-    /// The entries it holds, each with what refers to it: the field, and
-    /// its line.
+    /// The entries it holds, each with what refers to it: the field and
+    /// its place, as [`Reason::place`] says it.
     pub(crate) holds: Vec<(String, Vec<String>)>,
     /// Whether it was made by this build, and its passphrase with it.
     pub(crate) made: bool,
@@ -586,8 +586,9 @@ pub(crate) const MACHINE_VAULT: &str = "vault";
 /// it, and the floor that field holds the secret to, where it has one
 /// ([`atomos_config::schema::secret_floor`]).
 pub(crate) struct Reason {
-    /// The field, and its line: `networks.wifi.passphrase, line 9`.
-    pub(crate) place: String,
+    /// Where the field refers to it: its file, field, line and column, said
+    /// `networks.wifi.passphrase:9:19`.
+    pub(crate) place: atomos_config::expectations::Origin,
     /// The least the secret must be there.
     pub(crate) floor: Option<&'static atomos_config::schema::secret_floor::Floor>,
 }
@@ -710,7 +711,10 @@ pub(crate) fn of_the_machine(
             .map(|(entry, reasons)| {
                 (
                     entry.clone(),
-                    reasons.iter().map(|reason| reason.place.clone()).collect(),
+                    reasons
+                        .iter()
+                        .map(|reason| reason.place.to_string())
+                        .collect(),
                 )
             })
             .collect(),
@@ -740,10 +744,9 @@ fn within_their_floors<'w>(
             format!("{} holds no entry called {wanted:?}", vault_path.display())
         })?;
         for reason in reasons {
-            if let Some(why) = reason
-                .floor
-                .and_then(|floor| floor.refused(wanted, &reason.place, secret.expose_secret()))
-            {
+            if let Some(why) = reason.floor.and_then(|floor| {
+                floor.refused(wanted, &reason.place.to_string(), secret.expose_secret())
+            }) {
                 anyhow::bail!(why);
             }
         }
@@ -1532,7 +1535,10 @@ mod tests {
                 (
                     (*name).to_owned(),
                     vec![Reason {
-                        place: format!("{name}'s field, line 1"),
+                        place: atomos_config::expectations::Origin::at(
+                            &format!("{name}'s field"),
+                            atomos_config::error::Location { line: 1, column: 1 },
+                        ),
                         floor: None,
                     }],
                 )
@@ -1739,7 +1745,7 @@ mod tests {
         assert!(
             first
                 .said()
-                .contains("ca_root (for ca_root's field, line 1), pppoe-isp (for")
+                .contains("ca_root (for ca_root's field:1:1), pppoe-isp (for")
                 && first
                     .pair_made(&project)
                     .is_some_and(|said| said.contains(&format!(
@@ -2039,19 +2045,27 @@ mod tests {
         // characters refused, naming the entry and the field and never the
         // secret, nothing kept; twelve taken. The same entry under a field
         // without a floor is taken as it is.
-        use atomos_config::schema::secret_floor::{Floor, WIFI_PASSPHRASE};
+        use atomos_config::error::Location;
+        use atomos_config::expectations::Origin;
+        use atomos_config::schema::secret_floor::SecretField;
         let (at, project, theirs, key) = a_project_s_vault();
         let keys = at.path().join("atomos.project.keys/gw");
         let as_a_passphrase = |floor| {
             BTreeMap::from([(
                 "home-wifi".to_owned(),
                 vec![Reason {
-                    place: "networks.wifi.passphrase, line 9".to_owned(),
+                    place: Origin::at(
+                        SecretField::WifiPassphrase.path(),
+                        Location {
+                            line: 9,
+                            column: 19,
+                        },
+                    ),
                     floor,
                 }],
             )])
         };
-        let floor = Floor::of(WIFI_PASSPHRASE);
+        let floor = SecretField::WifiPassphrase.floor();
         assert!(floor.is_some(), "the SAE floor");
         let mut project_s = the_project_s(&project, &key);
         project_s
@@ -2069,7 +2083,7 @@ mod tests {
         .expect_err("refused");
         let said = format!("{said:#}");
         assert!(
-            said.contains("\"home-wifi\", which networks.wifi.passphrase, line 9 refers to")
+            said.contains("\"home-wifi\", which networks.wifi.passphrase:9:19 refers to")
                 && said.contains("shorter than the 12 characters"),
             "{said}"
         );
