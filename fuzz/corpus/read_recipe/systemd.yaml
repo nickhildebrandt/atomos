@@ -69,6 +69,7 @@
 # (test-cgroup-setup: no cgroup to create, EACCES; test-sd-device: no mount
 # namespace, EPROTO; test-sd-device-monitor: no netlink uevent send, EPERM).
 name: systemd
+project: systemd
 version: "263"
 tag: v263
 released: 2026-12-17T14:42:53Z
