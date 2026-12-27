@@ -1774,6 +1774,7 @@ at the rates that measurement assumes.
 | crates/atomos-jpeg2000/src/lib.rs | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-19; REQ-PDF-25 | the decode's entry and its settings |
 | crates/atomos-jpeg2000/src/reader.rs | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PDF-19 | reads the stream's bytes |
 | crates/atomos-jsonpath/ | major | [0288](../decisions/0288-atomos-jsonpath.md) | JSONPath over a JSON value within a bounded amount of work; a fault selects wrong nodes, visibly |
+| crates/atomos-kernel-firmware/ | major | CONTRIBUTING §12 | the firmware a machine's drivers take from linux-firmware's WHENCE; a fault lays a file too few or too many, which the record and its claim show |
 | crates/atomos-kernel-modules/ | major | CONTRIBUTING §12 | the kernel's modules as depmod describes them; a fault fails the build, visibly |
 | crates/atomos-keyring/ | major | Q-115; [0031](../decisions/0031-the-vault-opened-at-boot.md); [0033](../decisions/0033-the-runtime-vault.md) | the one process holding a running machine's vault open |
 | crates/atomos-keyring/src/ask.rs | critical | Q-123; [0031](../decisions/0031-the-vault-opened-at-boot.md); REQ-VAULT-87 | asks a person for the vault's passphrase through systemd's password agents; a fault discloses the passphrase or takes it from another source |
@@ -2446,6 +2447,7 @@ at the rates that measurement assumes.
 | crates/atomos-recipe/src/compiler.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/components.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/effective/ | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-recipe/src/finished.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/input.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/key.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/lib.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |

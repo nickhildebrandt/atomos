@@ -48,6 +48,10 @@ atomos-objects = { workspace = true }
 # An artefact's output and interface digests: the content digest of the
 # tree it is (roadmap M15.77).
 atomos-tree-digest = { workspace = true }
+# The form of a finished release's licence table (`finished::FILES`),
+# which its writer and its reader both name: the one reader of
+# tab-separated values.
+atomos-tsv = { workspace = true }
 # A release's HTTPS address read by the one reader of URI references (RFC
 # 3986).
 atomos-uri = { workspace = true }

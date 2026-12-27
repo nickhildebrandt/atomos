@@ -2410,6 +2410,7 @@ can test.
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-concordance` | One build in every image (decision 0318): what an image carries, each thing with its one build, held with other images' to one concordance or refused naming each build and the images that carry it -- a package atomos built and signed by its project's db key, all else across projects -- and a run's images entered into its directory, read back by its own builds and by the verdict over a stage's parts on several machines. A leaf beneath the build engine, which reads an image's record into it, and the CI's driver, which links nothing of the product (decision 0200) |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -4155,6 +4156,16 @@ inherited from the workspace, each by the crate it is:
   through the same readers; each reads its format as the program that
   reads it does, and refuses where that program refuses or reads
   otherwise than the file is written.
+- `atomos-kernel-firmware` depends on `atomos-kernel-modules` alone, for
+  a module's name as kmod compares one. It reads linux-firmware's `WHENCE`
+  -- another project's format, so a crate of its own (§5a) -- and resolves
+  through it the firmware a set of modules names and what the release
+  keeps for each by its `Driver:` stanzas; the
+  `kernel` module of `atomos-modules` asks it which files an image's
+  drivers name, by the names `atomos-kernel-modules` reads out of their
+  `.modinfo`, and lays exactly those (roadmap M24.15). The two readers
+  stay apart: one reads the kernel's files, the other the firmware
+  release's, and the module that lays an image joins them.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
@@ -6016,7 +6027,7 @@ it.
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, compliance, config, confinement,
     cryptography, db, desktop-entry, dns, dyndns, engine, escl, etcd, hardware, image, init,
-    kernel-modules, keyring, lease-names, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
+    kernel-firmware, kernel-modules, keyring, lease-names, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, oscal, paint, peer, permissions, plugin-registries, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trusted-list, unbound-control, uri, diagram. A crate with a small surface keeps its modules private behind the root: cbor, cyclonedx-form, http, https, jinja,
     layout, network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-input, terminal-text, uri, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
@@ -15080,13 +15091,16 @@ Three consequences, and each of them is checkable:
   image](manual/src/concepts/what-is-not-free.md) names each part.
 - **Every real machine carries the processor's microcode**, for both
   vendors, loaded early from the UKI — nearly every update is a published
-  flaw of the processor — and the general firmware
-  (`firmware-linux-nonfree`, `firmware-misc-nonfree`); each hardware
-  category its own firmware, each graphics category the video drivers
-  that decode H.264 and HEVC, and a desktop session GStreamer's bad, ugly
-  and libav sets. A virtual machine carries neither microcode nor the
-  general firmware: the kernel loads no microcode under a hypervisor, and
-  virtual hardware needs no firmware blobs.
+  flaw of the processor — and every firmware file the drivers of its
+  network, its storage and each hardware category ask for, laid from
+  linux-firmware's and SOF's own releases (NVIDIA's never,
+  D-20261227-1051; roadmap M24.15); each graphics category the video
+  drivers that decode H.264 and HEVC, and a desktop session GStreamer's
+  bad, ugly and libav sets. A virtual machine carries neither, whatever
+  hardware category it names (Q-466: "a `vm` target carries none"): the
+  kernel loads no microcode under a hypervisor, and virtual hardware needs
+  no firmware blobs; a card passed through to one is its owner's to bring
+  up.
 
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:29, 04:13.)*
 Once the base is atomos's own (roadmap M24), **nothing is removed from what
