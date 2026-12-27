@@ -1336,61 +1336,60 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 54 steps
- ✓ [ 1/54] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/54] Check schema and coherence                                                          0.0 s
- ✓ [ 3/54] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/54] Check secret references against the vault                                           0.0 s
- ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/54] Derive build plan                                                                   0.0 s
- ✓ [ 9/54] Verify signed Debian archive release                                                1.5 s
- ✓ [10/54] Read package indexes                                                                0.7 s
- ✓ [11/54] Check build sandbox                                                                 0.0 s
- ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/54] Install the system bus (dbus)                                                      cached
- ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/54] Install manual page viewer (man-db)                                                cached
- ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/54] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/54] Set keyboard layout: de                                                            cached
- ✓ [25/54] Install the libraries atomos-keyring links                                         cached
- ✓ [26/54] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/54] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/54] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/54] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/54] Install packages: tcpdump, vim                                                     cached
- ✓ [31/54] Install OpenSSH server                                                             cached
- ✓ [32/54] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/54] Set hostname: gw01                                                                 cached
- ✓ [34/54] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/54] Write OS identification: gw01                                                      cached
- ✓ [36/54] Configure DHCP and DNS for network private                                         cached
- ✓ [37/54] Allow SSH login: nick                                                              cached
- ✓ [38/54] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/54] Create user account: nick                                                          cached
- ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/54] Extract kernel for boot image                                                       0.0 s
- ✓ [45/54] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/54] Record installed packages                                                           0.2 s
- ✓ [47/54] Remove package tooling                                                              2.0 s
- ✓ [48/54] Build the image's caches                                                            1.0 s
- ✓ [49/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [50/54] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [51/54] Write unified kernel image                                                          0.0 s
- ✓ [52/54] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [53/54] Write build record and SBOM                                                         0.2 s
- ✓ [54/54] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 53 steps
+ ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/53] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/53] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/53] Check output paths and boot programs                                                0.0 s
+ ✓ [ 6/53] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 7/53] Derive build plan                                                                   0.0 s
+ ✓ [ 8/53] Verify signed Debian archive release                                                1.5 s
+ ✓ [ 9/53] Read package indexes                                                                0.7 s
+ ✓ [10/53] Check build sandbox                                                                 0.0 s
+ ✓ [11/53] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [12/53] Lay the root filesystem: Debian's essential and required packages                  cached
+ ✓ [13/53] Install the system bus (dbus)                                                      cached
+ ✓ [14/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [15/53] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [16/53] Install Linux kernel, microcode and firmware                                       cached
+ ✓ [17/53] Install manual page viewer (man-db)                                                cached
+ ✓ [18/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [19/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [20/53] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
+ ✓ [21/53] Update into the other slot, and count a new version's boots                        cached
+ ✓ [22/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [23/53] Set keyboard layout: de                                                            cached
+ ✓ [24/53] Install the libraries atomos-keyring links                                         cached
+ ✓ [25/53] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [26/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [27/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [28/53] Configure DHCP (Kea) on: private                                                   cached
+ ✓ [29/53] Install packages: tcpdump, vim                                                     cached
+ ✓ [30/53] Install OpenSSH server                                                             cached
+ ✓ [31/53] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [32/53] Set hostname: gw01                                                                 cached
+ ✓ [33/53] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [34/53] Write OS identification: gw01                                                      cached
+ ✓ [35/53] Configure DHCP and DNS for network private                                         cached
+ ✓ [36/53] Allow SSH login: nick                                                              cached
+ ✓ [37/53] Create and import the pools system and mount /srv, /var/log/journal                cached
+ ✓ [38/53] Set timezone: Europe/Berlin                                                        cached
+ ✓ [39/53] Create user account: nick                                                          cached
+ ✓ [40/53] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [41/53] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [42/53] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [43/53] Extract kernel for boot image                                                       0.0 s
+ ✓ [44/53] Audit root filesystem for shipping                                                  0.1 s
+ ✓ [45/53] Record installed packages                                                           0.2 s
+ ✓ [46/53] Remove package tooling                                                              2.0 s
+ ✓ [47/53] Build the image's caches                                                            1.0 s
+ ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
+ ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [50/53] Write unified kernel image                                                          0.0 s
+ ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [52/53] Write build record and SBOM                                                         0.2 s
+ ✓ [53/53] Move outputs into place                                                             0.4 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
@@ -3231,7 +3230,10 @@ directory where none is given; `-m` names a machine of it, given again for
 each, every machine where none is -- the project and its machines are the
 scope, the coverage what is shown, by the standard verb `show` (the
 command-line standard of roadmap M3.40: CLI-010, CLI-022, CLI-023). It
-reads the configuration and the record and changes nothing. The noun is
+reads the configuration and binds it as `validate` binds it, so that the
+claims it names are those `validate --expectations` lists (the binding
+[`atomos protection show`](#atomos-protection-show) says); it reads the
+record and changes nothing. The noun is
 the kind of thing shown, as the standard's CLI-003 asks: the project's
 coverage of its surface, which the roadmap (M0.30) names and `--json` is to
 give as its result type -- no block of the configuration, which declares
@@ -3377,26 +3379,29 @@ apart); **not built** yet, by the roadmap row that builds it (`M5.58`); or a
 `clients-not-isolated` for `isolation: none`, `threat-feed-left-out` for a
 free feed left out -- names every cell it opens, and which the build holds
 until it is acknowledged. A cell a class requires that none of these
-accounts for is atomos's own fault, and three commands refuse the
-configuration for it, naming the cell, each once it has bound the machine as
-it binds it: this command on the sockets its file names, as a build with no
-settings file binds it; `validate` on those sockets too, and to the root it
-trusts and the host certificate kept for it; and a build to all of these and
-to its settings file. `coverage show` reads no matrix. The matrix shown is of the
-machine bound so, so that a VLAN its socket carries untagged is said as the
-image has it; the build report's section `Protection` counts the cells of the
-machine that build bound, by layer, and names this command for the cells. The
-table comes first, then every cell said in full under its flow, on standard
-output.
+accounts for is atomos's own fault, and this command, `validate`, `coverage
+show` and a build refuse the configuration for it, naming the cell. All four
+derive the claims once they have bound the machine one way, by one function:
+to the internal CA's root it trusts, the project's SSH host authority and
+the host certificate kept for it, and the sockets its file names -- and a
+settings file's, where `validate --settings` or `build --settings` names
+one; a build binds besides what it makes, a certificate due and the key
+material, and the others write nothing. So the cells this command shows hold
+the claims `validate --expectations` lists of the same files, which an image
+built of them carries where the build is given no `--keys` or `--settings`
+of its own. The matrix shown is of the machine bound so, so that a VLAN its
+socket carries untagged is said as the image has it; the build report's
+section `Protection` counts the cells of the machine that build bound, by
+layer, and names this command for the cells. The table comes first, then
+every cell said in full under its flow, on standard output.
 
 ```
 $ atomos protection show -p examples/office -m gw01
-Show the protection matrix of examples/office/gw01.atomos.yaml · 5 steps
- ✓ [1/5] Read configuration and resolve variables                                             [..] s
- ✓ [2/5] Check schema and coherence                                                           [..] s
- ✓ [3/5] Check build inputs on this machine                                                   [..] s
- ✓ [4/5] Check secret references against the vault                                            [..] s
- ✓ [5/5] Bind networks to their sockets                                                       [..] s
+Show the protection matrix of examples/office/gw01.atomos.yaml · 4 steps
+ ✓ [1/4] Read configuration and resolve variables                                             [..] s
+ ✓ [2/4] Check schema and coherence                                                           [..] s
+ ✓ [3/4] Check build inputs on this machine                                                   [..] s
+ ✓ [4/4] Check secret references against the vault                                            [..] s
 # examples/office/gw01.atomos.yaml
 
 Flow                                       ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
