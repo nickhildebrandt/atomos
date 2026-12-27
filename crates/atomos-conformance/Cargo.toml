@@ -36,6 +36,10 @@ atomos-xml = { workspace = true }
 # The calendar a debt's last day is read and counted in: the workspace's
 # one calendar, in place of one written here.
 jiff = { workspace = true }
+# Whether a file holds a word every finding of a rule names, searched as a
+# run of bytes, before the file is read further (roadmap M0.213): already
+# beneath regex, which the rules read text with.
+memchr = { workspace = true }
 # Where in a file a finding is: the line and the column a syntax tree's
 # place says (decision 0200).
 proc-macro2 = { workspace = true }
