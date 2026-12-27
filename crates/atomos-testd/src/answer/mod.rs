@@ -947,14 +947,11 @@ const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// same, and says so in its answer, whose leap indicator, stratum and length
 /// are its raw answer.
 pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said, String> {
-    let asking = |what: &str, error: std::io::Error| {
-        format!("asking {server} for the time: {what}: {}", said(&error))
-    };
     let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
-        .map_err(|error| asking("a socket to ask from", error))?;
+        .map_err(asking(server, "a socket to ask from"))?;
     socket
         .connect(server)
-        .map_err(|error| asking("a way there", error))?;
+        .map_err(asking(server, "a way there"))?;
 
     // Version 4, mode 3 -- a client -- and as the transmit time this moment,
     // which no other request carries.
@@ -967,21 +964,12 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
     let mut request = [0_u8; 48];
     request[0] = 0x23;
     request[40..].copy_from_slice(&origin);
-    // A signal is no answer and no refusal: a child of this daemon ending
-    // while it waits interrupts the wait, and the wait goes on.
-    let again = |error: &std::io::Error| error.kind() == std::io::ErrorKind::Interrupted;
-    loop {
-        match socket.send(&request) {
-            Err(error) if again(&error) => {}
-            sent => break sent,
-        }
-    }
-    .map_err(|error| asking("the request", error))?;
+    sent_through(|| socket.send(&request)).map_err(asking(server, "the request"))?;
 
     let mut answer = [0_u8; 512];
     let length = atomos_cryptography::tls::Uninterrupted::new(&socket, ANSWER_WITHIN)
         .received(|socket| socket.recv(&mut answer))
-        .map_err(|error| asking("no answer", error))?;
+        .map_err(asking(server, "no answer"))?;
     let answer = &answer[..length];
     if answer.len() < request.len() {
         return Err(format!(
@@ -1004,6 +992,29 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
         answer[0] >> 6,
         answer[1]
     )))
+}
+
+/// What [`asked_for_the_time`] says where `server` could not be asked, at
+/// the step `what`.
+fn asking(
+    server: std::net::SocketAddrV4,
+    what: &str,
+) -> impl FnOnce(std::io::Error) -> String + '_ {
+    move |error| format!("asking {server} for the time: {what}: {}", said(&error))
+}
+
+/// What `send` sent, sent again where a signal interrupted it: a signal is
+/// no answer and no refusal -- a child of this daemon ending while it sends
+/// interrupts the call, and the request goes all the same.
+fn sent_through(
+    mut send: impl FnMut() -> Result<usize, std::io::Error>,
+) -> Result<usize, std::io::Error> {
+    loop {
+        match send() {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            answered => return answered,
+        }
+    }
 }
 
 /// A file that is not there, which is a failure and not an error: the claim
@@ -1048,7 +1059,15 @@ fn acl_holds(path: &str, entry: &str) -> Answer {
 /// A path's access control list, an entry each as `getfacl` writes it --
 /// none where it has none.
 fn acl_of(path: &str) -> Result<Vec<String>, String> {
-    match atomos_syscall::fs::getxattr(path, ACL) {
+    acl_read(path, atomos_syscall::fs::getxattr(path, ACL))
+}
+
+/// [`acl_of`], of what the kernel answered when `path`'s list was read.
+fn acl_read(
+    path: &str,
+    read: Result<Vec<u8>, atomos_syscall_process::Errno>,
+) -> Result<Vec<String>, String> {
+    match read {
         Ok(value) => entries(&value)
             .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
         Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
@@ -1181,8 +1200,16 @@ impl Owner<'_> {
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant.
-    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
+    zoned(zone, dated(None).output(), dated(Some(zone)).output())
+}
 
+/// [`in_this_zone`]'s answer, of what `date` printed for the machine's own
+/// zone, `here`, and for `zone`, `there`.
+fn zoned(
+    zone: &str,
+    here: Result<std::process::Output, std::io::Error>,
+    there: Result<std::process::Output, std::io::Error>,
+) -> Answer {
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
     };
@@ -1210,15 +1237,25 @@ fn in_this_zone(zone: &str) -> Answer {
 /// line a program wrote into the kernel's log and keeps it as the line's
 /// identifier, so the line it shows is what came after.
 fn id_kept() -> Answer {
-    let journal = match crate::journal::read_synchronised(
-        crate::journal::JOURNALCTL,
-        &["--boot", "--identifier", "atomos-init", "--output", "cat"],
-        PATIENCE,
-    ) {
+    id_kept_by(
+        crate::journal::read_synchronised(
+            crate::journal::JOURNALCTL,
+            &["--boot", "--identifier", "atomos-init", "--output", "cat"],
+            PATIENCE,
+        ),
+        Path::new("/"),
+    )
+}
+
+/// [`id_kept`]'s answer, of what the journal read of `atomos-init`'s lines
+/// came to, `journal`, for the machine whose files are under `root`
+/// ([`id_kept_under`]).
+fn id_kept_by(journal: Result<String, String>, root: &Path) -> Answer {
+    let journal = match journal {
         Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
-    id_kept_under(Path::new("/"), &journal)
+    id_kept_under(root, &journal)
 }
 
 /// [`id_kept`] of the machine whose files are under `root`, `journal` what
@@ -1547,13 +1584,6 @@ const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 /// answer of its own: what could not be looked at was not seen to hold no
 /// key, and a claim about it is not a pass.
 fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
     let mut files_seen = 0_usize;
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
@@ -1565,12 +1595,10 @@ fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, String> {
             continue;
         }
         let mut listed = Vec::new();
-        for entry in std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))? {
-            let entry = entry.map_err(|error| unreadable(&directory, error))?;
+        for entry in std::fs::read_dir(&directory).map_err(unreadable(&directory))? {
+            let entry = entry.map_err(unreadable(&directory))?;
             let path = entry.path();
-            let kind = entry
-                .file_type()
-                .map_err(|error| unreadable(&path, error))?;
+            let kind = entry.file_type().map_err(unreadable(&path))?;
             // Regular files alone. A link is followed neither for the walk nor
             // for the read -- one into a directory already being walked is a
             // walk that does not end -- and a pipe, a socket or a device holds
@@ -1590,7 +1618,7 @@ fn private_key_under(root: &Path, own: &[&str]) -> Result<Looked, String> {
         for file in files {
             let path = directory.join(file);
             files_seen += 1;
-            if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
+            if holds_a_private_key(&path).map_err(unreadable(&path))? {
                 return Ok(Looked {
                     key: Some(path.to_string_lossy().into_owned()),
                     files: files_seen,
@@ -1619,6 +1647,18 @@ struct Looked {
     key: Option<String>,
     /// The files looked at, that one among them.
     files: usize,
+}
+
+/// What a walk says of `path`, which it could not look at: what could not
+/// be looked at was not seen to hold nothing.
+fn unreadable(path: &Path) -> impl FnOnce(std::io::Error) -> String + '_ {
+    move |error| {
+        format!(
+            "{} could not be looked at: {}",
+            path.display(),
+            said(&error)
+        )
+    }
 }
 
 /// What an entry of a directory is, as the walk for a private key takes it.
@@ -1661,13 +1701,6 @@ fn in_walking_order(
 /// or a log that is a link to `/dev/null` -- and links are not followed.
 /// Beside them, how many directories were walked.
 fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
     let excused = |path: &Path| {
         excused
             .iter()
@@ -1677,17 +1710,14 @@ fn logs_under(root: &Path, excused: &[&str]) -> Result<(Vec<String>, usize), Str
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
         walked += 1;
-        let entries =
-            std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))?;
+        let entries = std::fs::read_dir(&directory).map_err(unreadable(&directory))?;
         for entry in entries {
-            let entry = entry.map_err(|error| unreadable(&directory, error))?;
+            let entry = entry.map_err(unreadable(&directory))?;
             let path = entry.path();
             if excused(&path) {
                 continue;
             }
-            let kind = entry
-                .file_type()
-                .map_err(|error| unreadable(&path, error))?;
+            let kind = entry.file_type().map_err(unreadable(&path))?;
             if kind.is_dir() {
                 left.push(path);
             } else if kind.is_file() {

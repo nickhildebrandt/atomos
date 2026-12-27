@@ -15,7 +15,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::GROUPS;
 use atomos_json::Value;
 
-use super::{Prober, RUN, itself};
+use super::{Prober, RUN, as_argument, itself};
 use crate::answer::{Answer, Ran, content, shorten};
 
 /// What a page is asked with: its method, and the content its request
@@ -267,7 +267,7 @@ impl Prober {
         let patience = Duration::from_secs(u64::from(seconds) + 10);
         let (address, port) = (address.to_string(), page.port.to_string());
         let read = || {
-            let program = itself()?;
+            let program = as_argument(&itself()?)?;
             let own = own_asking(
                 (&program, &from.namespace),
                 (&address, &port),
@@ -464,7 +464,9 @@ mod tests {
         page_said,
     };
     use crate::answer::{Answer, Ran, content, ran_once};
+    use crate::probe::tests::{side, standing};
     use crate::probe::tls::s_client_asking;
+    use crate::probe::{Address, Internet, Stand};
 
     /// A page asked as GET, carrying nothing.
     const GET: Requested<'static> = Requested {
@@ -1145,5 +1147,100 @@ mod tests {
             "{unprinted:?}"
         );
         assert!(out.is_empty(), "nothing printed of a page not read");
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page is asked only from a network the prober stands on, of a machine whose address
+    /// there is known, and over TLS only where the prober has the instance's root to trust it
+    /// by (Q-198); otherwise the claim fails as not asked, saying why.
+    ///
+    /// The cases: of the reasons nothing is asked -- no page, no wire, no root.
+    ///
+    /// Decided by: the claim's meaning and the reasons `approach` and `instance_root` give.
+    #[test]
+    fn a_page_that_cannot_be_asked_is_not_asked_and_says_why() {
+        let lan = side(
+            "lan",
+            Stand::Client,
+            Address::Static {
+                address: "192.168.10.1".parse().expect("an address"),
+                prefix: 24,
+            },
+            Internet::None,
+        );
+        let mut prober = standing(vec![lan]);
+        prober.targets.insert(
+            "lan".to_owned(),
+            "192.168.10.1".parse().expect("an address"),
+        );
+        // Nothing is run where nothing is asked.
+        let run = |argv: &[&str], _: std::time::Duration| -> Result<Ran, String> {
+            Err(format!("{argv:?} run where nothing is to be asked"))
+        };
+        let asked = |url: &str, network: &str| {
+            prober.browsed(
+                (network, "lan"),
+                url,
+                &GET,
+                (200, 5, &Held::Status),
+                true,
+                &run,
+            )
+        };
+        let unasked = |why: &str| Answer::Failed(format!("not asked: {why}"));
+        assert_eq!(
+            asked("ftp://wiki.lan/", "lan"),
+            unasked("\"ftp://wiki.lan/\" is no page")
+        );
+        assert_eq!(
+            asked("http://wiki.lan/", "dmz"),
+            unasked("no wire is on dmz")
+        );
+        assert_eq!(
+            asked("https://wiki.lan/", "lan"),
+            unasked(
+                "the prober has no root to trust a page over TLS by: the test was handed no \
+                 root of the instance's CA: `atomos test` hands the one in the configuration's \
+                 keys directory, and an image's with `--keys` (Q-198)"
+            )
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page curl could not ask for fails the claim with curl's own reason.
+    ///
+    /// The cases: curl said why, curl said nothing.
+    ///
+    /// Decided by: curl's `--show-error` line, which begins `curl:` (curl(1)), as
+    /// [`answered`] reads it.
+    #[test]
+    fn a_page_curl_could_not_ask_for_fails_with_curl_s_reason() {
+        let asked = "GET http://wiki.lan/ at 192.168.10.1 from lan";
+        let never = None::<fn() -> Result<Ran, String>>;
+        let unanswered = |complained: &str| {
+            answered(
+                Ok(Ran::stood_in(false, "", complained)),
+                never,
+                ("GET", asked),
+                (200, &Held::Status),
+                true,
+            )
+        };
+        assert_eq!(
+            unanswered(
+                "\ncurl: (7) Failed to connect to wiki.lan port 80 after 0 ms: Could not \
+                 connect to server\n"
+            ),
+            Answer::Failed(format!(
+                "{asked} is not answered: curl: (7) Failed to connect to wiki.lan port 80 \
+                 after 0 ms: Could not connect to server"
+            ))
+        );
+        assert_eq!(
+            unanswered(""),
+            Answer::Failed(format!("{asked} is not answered: curl failed"))
+        );
     }
 }

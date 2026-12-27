@@ -1103,6 +1103,149 @@ mod tests {
         }
     }
 
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// The checker says each finding on a line of its own and ends in success only where it
+    /// found none (the module's documentation).
+    ///
+    /// The cases: a server that holds met bare and the same met as a page, which says no
+    /// Strict-Transport-Security.
+    ///
+    /// Decided by: the exit status, as `findings` -- held to the server by its own tests -- has
+    /// it.
+    #[test]
+    fn audit_tls_succeeds_where_nothing_is_found_and_fails_where_anything_is() {
+        let temporary = directory("audited");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", SERVING]);
+        let root = at.join("server.crt");
+        let audited = |served: Served| {
+            super::audit(
+                server.at(),
+                "site.test",
+                Some(&root),
+                (served, Exception::Strict),
+            )
+        };
+        assert_eq!(audited(Served::Bare), std::process::ExitCode::SUCCESS);
+        assert_eq!(audited(Served::Page), std::process::ExitCode::FAILURE);
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A page whose headers are not answered is a finding, said whole (the module's "a page is
+    /// answered with Strict-Transport-Security").
+    ///
+    /// The cases: a server of TLS 1.3 that wants a client's certificate and refuses at the
+    /// request.
+    ///
+    /// Decided by: the finding is the request's or its answer's own error, "asking for / over the
+    /// connection".
+    #[test]
+    fn a_page_that_is_not_answered_after_its_handshake_is_found_out() {
+        let temporary = directory("unanswered");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(
+            at,
+            &[
+                "-tls1_3",
+                "-groups",
+                "X25519MLKEM768/X25519:P-256",
+                "-Verify",
+                "1",
+                "-CAfile",
+                "server.crt",
+            ],
+        );
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            (Served::Page, false),
+        )
+        .expect("an audit");
+        assert!(
+            found
+                .iter()
+                .any(|finding| finding.starts_with("asking for / over the connection: ")),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A client that lists the middle level and shares X25519 alone is to be asked again for the
+    /// middle level's share (decision 0066 as amended by D-20261227-1555-8, the module's
+    /// documentation).
+    ///
+    /// The cases: a server of the highest level alone, which has neither the middle level nor
+    /// X25519.
+    ///
+    /// Decided by: the group the highest level agreed is said where the middle level is asked,
+    /// and the client that lists the middle level is said refused; the classical client's
+    /// refusal is no finding where no exception lets it in.
+    #[test]
+    fn a_server_of_neither_the_middle_level_nor_x25519_is_found_out_for_each_client() {
+        let temporary = directory("highest");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", "SecP384r1MLKEM1024"]);
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            (Served::Bare, false),
+        )
+        .expect("an audit");
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(
+            found[0],
+            "the key is agreed in SecP384r1MLKEM1024, where X25519MLKEM768 is asked of it"
+        );
+        assert!(
+            found[1].starts_with(
+                "a client that lists the middle level and shares a key of x25519 alone is \
+                 refused: no handshake: "
+            ),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: boundary. Oracle: observation.
+    ///
+    /// A server that shows no certificate is a finding (the module's "the certificate is for
+    /// the name").
+    ///
+    /// The cases: a chain of none -- `OpenSSL's` own server of TLS 1.2 with anonymous
+    /// Diffie-Hellman alone.
+    ///
+    /// Decided by: the one finding, "no certificate is shown", and no other asked of a
+    /// certificate that is not there.
+    #[test]
+    fn a_server_that_shows_no_certificate_is_found_out() {
+        use atomos_cryptography::tls::audit::{Offer, Version, handshake};
+
+        use super::{certificate as judged, connected};
+
+        let temporary = directory("anonymous");
+        let at = temporary.path();
+        let server = Server::start(at, &["-nocert", "-tls1_2", "-cipher", "aNULL:@SECLEVEL=0"]);
+        let met = handshake(
+            connected(server.at()).expect("a connection"),
+            "site.test",
+            &Offer {
+                versions: (Version::Tls12, Version::Tls12),
+                groups: None,
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert!(met.chain().is_empty(), "no chain");
+        assert_eq!(judged(&met, "site.test"), ["no certificate is shown"]);
+    }
+
     #[test]
     fn a_server_that_is_not_there_is_not_audited() {
         // No finding, weak or not, of what no connection reached: said as

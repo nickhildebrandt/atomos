@@ -11,7 +11,7 @@ use atomos_port::{Port, Protocol};
 use super::clock::emulated;
 use super::crossing::echoed;
 use super::{Asked, Prober, run};
-use crate::answer::{Answer, output_within, value};
+use crate::answer::{Answer, Ran, value};
 
 /// What a probe of one port found, from what `nmap -oG -` printed.
 ///
@@ -289,13 +289,14 @@ impl Prober {
     /// and DHCP's where the prober stood on `network` as the machine's
     /// client, asked as a client asks -- are `ports` and no others, or,
     /// where not `should`, none of them. DHCP's is answered as
-    /// [`Prober::dhcp_answers`] answers it, `afresh` where asked so.
+    /// [`Prober::dhcp_answers`] answers it, `afresh` where asked so; nmap
+    /// run by `scan` ([`Scan`]).
     pub(super) fn scanned(
         &self,
         (network, on): (&str, &str),
         ports: &[Port],
-        should: bool,
-        afresh: bool,
+        (should, afresh): (bool, bool),
+        scan: Scan<'_>,
     ) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
@@ -305,10 +306,9 @@ impl Prober {
         let target = address.to_string();
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(nmap_scanning(true, &spec, &target, emulated()));
-        let printed = match output_within(&argv, SCANNING) {
-            Ok(ran) if ran.worked => ran.printed,
-            Ok(ran) => return Answer::Failed(format!("nmap failed: {}", ran.said.trim())),
-            Err(why) => return Answer::Failed(why),
+        let printed = match nmap_printed(scan(&argv, SCANNING)) {
+            Ok(printed) => printed,
+            Err(failed) => return failed,
         };
         // A DHCP server answers a client on its own link alone, and the
         // prober asks it where it stood there as one -- never beside the
@@ -349,6 +349,20 @@ fn port_answered(
     }
 }
 
+/// What runs nmap within its bound and says how it ended:
+/// [`crate::answer::output_within`], or a test's stand-in.
+pub(super) type Scan<'a> = &'a dyn Fn(&[&str], Duration) -> Result<Ran, String>;
+
+/// What nmap printed where its run `scanned` worked; where it failed, or
+/// could not be run or ended in its time, the claim failed, saying why.
+fn nmap_printed(scanned: Result<Ran, String>) -> Result<String, Answer> {
+    match scanned {
+        Ok(ran) if ran.worked => Ok(ran.printed),
+        Ok(ran) => Err(Answer::Failed(format!("nmap failed: {}", ran.said.trim()))),
+        Err(why) => Err(Answer::Failed(why)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
@@ -357,9 +371,10 @@ mod tests {
 
     use super::super::Asked;
     use super::{
-        nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec, scan_verdict,
+        nmap_printed, nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec,
+        scan_verdict,
     };
-    use crate::answer::{Answer, value};
+    use crate::answer::{Answer, Ran, value};
 
     /// Verifies: M0.268 (a passing claim keeps its evidence), `port-open`
     /// and `port-closed`. Technique: decision table of whether the port
@@ -395,6 +410,68 @@ mod tests {
                 Answer::Failed("nmap said nothing about 22/tcp: ".to_owned())
             );
         }
+        // An echo is held to the same table.
+        let echo = |reached, should| {
+            port_answered(
+                (Asked::Echo, Ipv4Addr::new(10, 1, 0, 1), "wan"),
+                reached,
+                should,
+            )
+        };
+        assert_eq!(echo(Ok(false), false), Answer::Ok(value("does not answer")));
+        assert_eq!(
+            echo(Ok(false), true),
+            Answer::Failed("icmp at 10.1.0.1 does not answer from wan".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A scan's ports are read from what nmap printed only where its run
+    /// worked; one that failed fails the claim with what nmap said, and
+    /// one that could not be run, or did not end in its time, with why.
+    ///
+    /// The cases: a run that worked; one that failed, having printed
+    /// before it complained; one that could not be run.
+    ///
+    /// Decided by: `nmap_printed`'s three arms; and `Prober::scanned`,
+    /// which says nmap's failure as the claim's and asks nothing more.
+    #[test]
+    fn a_scan_is_read_only_where_nmap_worked_and_failed_with_what_it_said() {
+        let prober = crate::probe::tests::beside_on_lab();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let scan = |argv: &[&str], _: std::time::Duration| {
+            asked.borrow_mut().push(argv.join(" "));
+            Err("nmap did not end within 360 s".to_owned())
+        };
+        assert_eq!(
+            prober.scanned(("lab", "lab"), &[Port::tcp(22)], (true, false), &scan),
+            Answer::Failed("nmap did not end within 360 s".to_owned())
+        );
+        let asked = asked.into_inner();
+        assert!(
+            asked.len() == 1 && asked[0].contains(" nmap ") && asked[0].ends_with(" 10.9.0.20"),
+            "{asked:?}"
+        );
+        let printed = "Host: 192.0.2.1 ()\tPorts: 22/open/tcp//ssh///\n";
+        assert_eq!(
+            nmap_printed(Ok(Ran::stood_in(true, printed, ""))),
+            Ok(printed.to_owned())
+        );
+        assert_eq!(
+            nmap_printed(Ok(Ran::stood_in(
+                false,
+                "Starting Nmap\n",
+                "Failed to resolve \"nowhere\".\n"
+            ))),
+            Err(Answer::Failed(
+                "nmap failed: Starting Nmap\nFailed to resolve \"nowhere\".".to_owned()
+            ))
+        );
+        assert_eq!(
+            nmap_printed(Err("nmap did not end within 300 s".to_owned())),
+            Err(Answer::Failed("nmap did not end within 300 s".to_owned()))
+        );
     }
 
     #[test]

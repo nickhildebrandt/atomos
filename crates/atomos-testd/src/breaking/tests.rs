@@ -12,9 +12,9 @@ use atomos_test_world::refusal::Provoked;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BROKEN, Broken, ByItsKind, Declared, Hosted, KEYMAP_BROKEN, Module, OneByOne, Patience, Undo,
-    applied, aside_of, broken, copied_aside_s, declared, keymap_broken, loaded_back, mend, owned,
-    run_over,
+    BROKEN, Broken, ByItsKind, Declared, Hosted, KEYMAP_BROKEN, Module, NOBODY, OneByOne, Patience,
+    Undo, applied, aside_of, broken, copied_aside_s, declared, keymap_broken, loaded_back, mend,
+    owned, relinked, run_over, run_within, set_aside,
 };
 use crate::answer::{self, Answer, Asking};
 use crate::held::{self, Stop, Stopped};
@@ -1405,17 +1405,25 @@ fn a_key_or_a_log_where_none_may_be_is_planted_and_taken_away() {
 #[test]
 fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
     let held = claim("file-equals", &["/nonexistent/hostname", "gw"]);
-    let none = quick(
-        &held,
-        Some(&Declared::Unbreakable(
-            "the daemon's own environment".to_owned(),
-        )),
+    let manager = Manager::forgetting();
+    let none = broken(
+        (
+            &held,
+            Some(&Declared::Unbreakable(
+                "the daemon's own environment".to_owned(),
+            )),
+        ),
+        QUICK,
+        (manager.machine(), unasked),
+        &answer::asked,
     );
     assert_eq!(
         none,
         Broken::None("the daemon's own environment".to_owned())
     );
     assert_eq!(none.word(), "none");
+    // Nothing is done to it: not even systemd is asked.
+    assert_eq!(manager.times_asked(), 0);
     // Broken and mended by scripts that change nothing, the claim
     // asked as `answers` answers it, every time.
     let nothing = Declared::Module {
@@ -2121,4 +2129,195 @@ fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
     let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
         .expect_err("a command's claim");
     assert!(why.contains("a command-succeeds claim"), "{why}");
+}
+
+/// Technique: partition, boundary. Oracle: specification.
+///
+/// Q-230, the breaking run is asked for by `atomos.break` on the kernel's
+/// command line, a word of its own.
+///
+/// The cases: the word, a longer word that begins with it, no line at all.
+///
+/// Decided by: kernel-command-line(7), words apart by spaces.
+#[test]
+fn the_breaking_run_is_asked_by_its_word_on_the_kernel_s_line_alone() {
+    let temporary = scratch("cmdline");
+    let cmdline = temporary.path().join("cmdline");
+    assert!(!super::asked(&cmdline), "no line, nothing asked");
+    std::fs::write(&cmdline, "quiet atomos.break console=ttyS0\n").expect("written");
+    assert!(super::asked(&cmdline));
+    std::fs::write(&cmdline, "quiet atomos.breakage atomos.break=0\n").expect("written");
+    assert!(!super::asked(&cmdline));
+}
+
+/// Technique: boundary. Oracle: specification.
+///
+/// A breaker's script that does not end within its time is a breaker that
+/// could not be run, and says so.
+///
+/// The cases: a script that outlasts the patience it is given.
+///
+/// Decided by: that patience, the script's end awaited no longer.
+#[test]
+fn a_script_that_does_not_end_in_time_could_not_be_run() {
+    // `exec`: the sleep is the process stopped at the bound, and none of
+    // the test's is left running after it.
+    let Err(why) = run_within("exec sleep 30", QUICK.mending) else {
+        panic!("a script that did not end was taken to have run");
+    };
+    assert!(
+        why.starts_with("could not be run: ")
+            && why.contains("did not answer")
+            && why.contains("exec sleep 30"),
+        "{why}"
+    );
+}
+
+/// Technique: partition. Oracle: observation.
+///
+/// A breaking that cannot be done says what, to which path, and why.
+///
+/// The cases: a path that is not there moved aside, a file without an
+/// access control list unlisted, a file no link relinked.
+///
+/// Decided by: rename(2) ENOENT, getxattr(2) ENODATA, readlink(2) EINVAL.
+#[test]
+fn a_breaking_that_cannot_be_done_says_what_to_which_path_and_why() {
+    let temporary = scratch("cannot");
+    let missing = temporary.path().join("missing");
+    let file = temporary.path().join("file");
+    std::fs::write(&file, "x").expect("written");
+    let failed = |planned| match applied(planned, held::MACHINE) {
+        Ok(_) => panic!("broken where it could not be"),
+        Err(why) => why,
+    };
+    let why = failed(ByItsKind::MovedAside(missing.clone()));
+    assert!(
+        why.starts_with(&format!("moving {}: ", missing.display()))
+            && why.ends_with("(os error 2)"),
+        "{why}"
+    );
+    let why = failed(ByItsKind::Unlisted(file.clone()));
+    assert!(
+        why.starts_with(&format!(
+            "reading the access control list of {}: ",
+            file.display()
+        )) && why.ends_with("(os error 61)"),
+        "{why}"
+    );
+    let Err(why) = relinked(&file, Path::new("/elsewhere")) else {
+        panic!("a file that is no link was pointed elsewhere");
+    };
+    assert!(
+        why.starts_with(&format!("reading the link {}: ", file.display()))
+            && why.ends_with("(os error 22)"),
+        "{why}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).expect("untouched"), "x");
+}
+
+/// Technique: partition. Oracle: observation.
+///
+/// docs/boot/testd.md, `file-owner`'s breaker: made nobody's, or root's
+/// where it was nobody's -- which only root may do.
+///
+/// The cases: by who runs it, root or anybody else, as the process's
+/// effective user says.
+///
+/// Decided by: chown(2): root changes a file's owner to nobody, or to root
+/// where it was nobody's, and puts it back; anybody else is refused, said
+/// with the kernel's own refusal of the same call, and the file is left as
+/// it was.
+#[test]
+fn an_owner_is_changed_by_root_alone_and_a_refusal_says_so() {
+    use std::os::unix::fs::MetadataExt as _;
+    let temporary = scratch("reowned");
+    let file = temporary.path().join("file");
+    std::fs::write(&file, "x").expect("written");
+    let owner = |path: &Path| {
+        let found = std::fs::metadata(path).expect("there");
+        (found.uid(), found.gid())
+    };
+    let was = owner(&file);
+    let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
+    let another = (other(was.0), other(was.1));
+    let changed = applied(ByItsKind::Reowned(file.clone()), held::MACHINE);
+    if atomos_syscall::process::geteuid().is_root() {
+        let undo = changed.expect("root changes a file's owner");
+        assert_eq!(owner(&file), another);
+        undo.apply(held::MACHINE).expect("put back");
+    } else {
+        let Err(why) = changed else {
+            panic!("a file's owner changed by another than root");
+        };
+        let refused = std::os::unix::fs::chown(&file, Some(another.0), Some(another.1))
+            .expect_err("refused to anybody but root");
+        assert_eq!(
+            why,
+            format!(
+                "changing the owner of {}: {}",
+                file.display(),
+                atomos_error::said(&refused)
+            )
+        );
+    }
+    assert_eq!(owner(&file), was);
+}
+
+/// Technique: fault-injection. Oracle: specification.
+///
+/// A directory the overlay will not rename across devices is moved aside by
+/// a copy, and put back.
+///
+/// The cases: the kernel's EXDEV handed in as the rename's answer.
+///
+/// Decided by: rename(2), EXDEV for an overlay's lower directory; the
+/// directory gone while broken and whole again when mended.
+#[test]
+fn a_directory_the_kernel_will_not_rename_is_copied_aside_and_back() {
+    let temporary = scratch("exdev");
+    let back = temporary.path().join("held");
+    let aside = aside_of(&back);
+    std::fs::create_dir(&back).expect("made");
+    std::fs::write(back.join("one"), "1").expect("written");
+    let undo = set_aside(
+        Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices)),
+        back.clone(),
+        aside.clone(),
+    )
+    .expect("copied aside");
+    assert!(!back.exists() && aside.join("one").exists());
+    undo.apply(held::MACHINE).expect("mended");
+    assert_eq!(
+        std::fs::read_to_string(back.join("one")).expect("back"),
+        "1"
+    );
+    assert!(!aside.exists());
+}
+
+/// Technique: fault-injection. Oracle: specification.
+///
+/// Q-230, a breaker whose mending fails is a breaker that is wrong, and
+/// says why.
+///
+/// The cases: broken, then a mending script that fails.
+///
+/// Decided by: the specification's "every breaker mended what it broke".
+#[test]
+fn a_mending_that_fails_is_unmended() {
+    let manager = Manager::forgetting();
+    let held = claim("file-equals", &["/nonexistent/atomos-testd", "gw"]);
+    let unmending = module(Module::Commands {
+        breaks: "true".to_owned(),
+        mends: "false".to_owned(),
+    });
+    assert_eq!(
+        broken(
+            (&held, Some(&unmending)),
+            QUICK,
+            (manager.machine(), unasked),
+            &|_: &Claim, _: &Asking| Answer::Failed("broken".to_owned()),
+        ),
+        Broken::Unmended("failed; the command: sh -c false".to_owned())
+    );
 }

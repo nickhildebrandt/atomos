@@ -49,6 +49,9 @@ mod setting;
 /// Where the build puts how each claim is broken, where its kind does not say.
 pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// Where the kernel says its command line.
+pub(crate) const CMDLINE: &str = "/proc/cmdline";
+
 /// How long a claim is asked again once broken, for a breaker whose effect
 /// takes a moment, and once mended, for a service that takes a moment to come
 /// back.
@@ -64,9 +67,10 @@ const PATIENCE: Patience = Patience {
     mending: Duration::from_secs(30),
 };
 
-/// Whether this boot asks for the breaking run.
-pub(crate) fn asked() -> bool {
-    std::fs::read_to_string("/proc/cmdline")
+/// Whether this boot asks for the breaking run: whether the kernel's
+/// command line, which `cmdline` says, holds [`BREAK`] as a word of its own.
+pub(crate) fn asked(cmdline: &Path) -> bool {
+    std::fs::read_to_string(cmdline)
         .is_ok_and(|line| line.split_whitespace().any(|word| word == BREAK))
 }
 
@@ -408,7 +412,12 @@ fn copied_aside_s(back: &Path, aside: &Path) -> [(String, String); 2] {
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
 fn run(script: &str) -> Result<(), String> {
-    run_argv(&["sh", "-c", script])
+    run_within(script, PATIENCE.mending)
+}
+
+/// [`run`], given `patience` to end in.
+fn run_within(script: &str, patience: Duration) -> Result<(), String> {
+    run_argv(&["sh", "-c", script], patience)
 }
 
 /// What a file is changed to, to break what is claimed of it: a line no
@@ -555,62 +564,46 @@ fn kind_of(check: &Check) -> String {
 /// Break a claim as its kind says to, and how to put it back: a unit's
 /// drop-in laid and the unit asked of its manager as `units` says.
 fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
-    let failed = |what: &str, path: &Path, error: std::io::Error| {
-        format!("{what} {}: {}", path.display(), said(&error))
-    };
     match planned {
         ByItsKind::Replaced(path, content) => {
-            let was = std::fs::read(&path).map_err(|error| failed("reading", &path, error))?;
-            std::fs::write(&path, content).map_err(|error| failed("writing", &path, error))?;
+            let was = std::fs::read(&path).map_err(failed("reading", &path))?;
+            std::fs::write(&path, content).map_err(failed("writing", &path))?;
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
             let aside = aside_of(&path);
             // Moved as rename(2) moves: what an earlier break left aside
             // under the name gives way to what is moved now.
-            match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
-                Ok(()) => Ok(Undo::Rename { aside, back: path }),
-                // A directory the image itself holds, which the overlay over
-                // it does not move: copied aside and taken away, and copied
-                // back -- its modes and its owners with it.
-                Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-                    copied_aside(&path, &aside)
-                }
-                Err(error) => Err(failed("moving", &path, error)),
-            }
+            set_aside(
+                moved(Name::path(&path), Name::path(&aside), Existing::Replaced),
+                path,
+                aside,
+            )
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
-                .map_err(|error| failed("reading", &path, error))?
+                .map_err(failed("reading", &path))?
                 .permissions()
                 .mode()
                 & 0o7777;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode ^ 0o001))
-                .map_err(|error| failed("changing the mode of", &path, error))?;
+                .map_err(failed("changing the mode of", &path))?;
             Ok(Undo::Chmod(path, mode))
         }
         ByItsKind::Reowned(path) => {
-            let found =
-                std::fs::metadata(&path).map_err(|error| failed("reading", &path, error))?;
+            let found = std::fs::metadata(&path).map_err(failed("reading", &path))?;
             let (uid, gid) = (found.uid(), found.gid());
             let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
             std::os::unix::fs::chown(&path, Some(other(uid)), Some(other(gid)))
-                .map_err(|error| failed("changing the owner of", &path, error))?;
+                .map_err(failed("changing the owner of", &path))?;
             Ok(Undo::Chown(path, uid, gid))
         }
         ByItsKind::Unlisted(path) => {
-            let value =
-                atomos_syscall::fs::getxattr(&path, crate::answer::ACL).map_err(|error| {
-                    failed("reading the access control list of", &path, error.into())
-                })?;
-            atomos_syscall::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
-                failed(
-                    "taking away the access control list of",
-                    &path,
-                    error.into(),
-                )
-            })?;
+            let value = atomos_syscall::fs::getxattr(&path, crate::answer::ACL)
+                .map_err(failed("reading the access control list of", &path))?;
+            atomos_syscall::fs::removexattr(&path, crate::answer::ACL)
+                .map_err(failed("taking away the access control list of", &path))?;
             Ok(Undo::Acl(path, value))
         }
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
@@ -652,15 +645,46 @@ fn managed(systemctl: &str, arguments: &[&str]) -> Result<(), String> {
     commanded(&argv)
 }
 
+/// What a breaking says where `what` could not be done to `path`.
+fn failed<'a, E: Into<std::io::Error>>(
+    what: &'a str,
+    path: &'a Path,
+) -> impl FnOnce(E) -> String + 'a {
+    move |error| format!("{what} {}: {}", path.display(), said(&error.into()))
+}
+
+/// `path` moved aside to `aside`, as the rename of it `renamed`: put back by
+/// a rename -- or, where the rename was refused across devices, as a
+/// directory the image itself holds is, which the overlay over it does not
+/// move, copied aside and taken away, and copied back, its modes and its
+/// owners with it.
+fn set_aside(
+    renamed: Result<(), std::io::Error>,
+    path: PathBuf,
+    aside: PathBuf,
+) -> Result<Undo, String> {
+    match renamed {
+        Ok(()) => Ok(Undo::Rename { aside, back: path }),
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            copied_aside(&path, &aside)
+        }
+        Err(error) => Err(failed("moving", &path)(error)),
+    }
+}
+
 /// Run `argv` -- a program and its arguments, no shell -- as root, as the
 /// daemon is.
 fn commanded(argv: &[String]) -> Result<(), String> {
-    run_argv(&argv.iter().map(String::as_str).collect::<Vec<_>>())
+    run_argv(
+        &argv.iter().map(String::as_str).collect::<Vec<_>>(),
+        PATIENCE.mending,
+    )
 }
 
-/// [`commanded`], its failure said as a claim's is (roadmap M0.649).
-fn run_argv(argv: &[&str]) -> Result<(), String> {
-    let said = match answer::output_within(argv, PATIENCE.mending) {
+/// [`commanded`], given `patience` to end in, its failure said as a
+/// claim's is (roadmap M0.649).
+fn run_argv(argv: &[&str], patience: Duration) -> Result<(), String> {
+    let said = match answer::output_within(argv, patience) {
         Ok(ran) if ran.worked => return Ok(()),
         Ok(ran) => answer::ended("failed", &ran.said),
         Err(why) => format!("could not be run: {why}"),
@@ -788,11 +812,10 @@ const NOBODY: u32 = 65534;
 
 /// `link` pointed at `elsewhere`, and how to point it back.
 fn relinked(link: &Path, elsewhere: &Path) -> Result<Undo, String> {
-    let target = std::fs::read_link(link)
-        .map_err(|error| format!("reading the link {}: {}", link.display(), said(&error)))?;
+    let target = std::fs::read_link(link).map_err(failed("reading the link", link))?;
     std::fs::remove_file(link)
         .and_then(|()| std::os::unix::fs::symlink(elsewhere, link))
-        .map_err(|error| format!("pointing {} elsewhere: {}", link.display(), said(&error)))?;
+        .map_err(failed("redirecting the link", link))?;
     Ok(Undo::Relink {
         link: link.to_owned(),
         target,

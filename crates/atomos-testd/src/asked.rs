@@ -437,19 +437,29 @@ fn opened_at(port: &std::path::Path) -> Option<Line<std::io::BufReader<std::fs::
     if std::fs::metadata(port).is_err() {
         return None;
     }
-    let port = loop {
-        if let Ok(port) = std::fs::File::open(port) {
-            break port;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the port opened again after a refused open: virtio_console refuses a port \
-                      another opener holds or one not yet set up, and says nothing when it may \
-                      be opened"
-        )]
-        std::thread::sleep(AGAIN);
-    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the port opened again after a refused open: virtio_console refuses a port \
+                  another opener holds or one not yet set up, and says nothing when it may \
+                  be opened"
+    )]
+    let pause = std::thread::sleep;
+    let port = first_opened(|| std::fs::File::open(port), pause);
     Some(Line::over(std::io::BufReader::new(port)))
+}
+
+/// What `open` opens, asked again [`AGAIN`] later, paused by `pause`, until
+/// it does: the port's other end not there yet, or held by another opener.
+fn first_opened<T>(
+    mut open: impl FnMut() -> Result<T, std::io::Error>,
+    mut pause: impl FnMut(Duration),
+) -> T {
+    loop {
+        if let Ok(port) = open() {
+            return port;
+        }
+        pause(AGAIN);
+    }
 }
 
 /// What runs between two reads of a port found ended: a pause, so that the
@@ -628,6 +638,59 @@ mod tests {
         std::fs::write(&port, "ask\n").expect("the port written");
         let mut line = super::opened_at(&port).expect("the port that is there");
         assert_eq!(line.next(never).as_deref(), Some("ask"));
+    }
+
+    /// Technique: partition. Oracle: relation.
+    ///
+    /// docs/boot/testd.md, "Asked on its line": `gone` and `back` name a
+    /// service by its word.
+    ///
+    /// The cases: every service.
+    ///
+    /// Decided by: the line read back -- a word said is the service it
+    /// names.
+    #[test]
+    fn a_service_s_word_is_read_back_as_that_service() {
+        for service in [Service::Dhcp, Service::Dns] {
+            assert_eq!(
+                command(&format!("gone {}", service.word())),
+                Some(Command::Gone(service))
+            );
+            assert_eq!(
+                command(&format!("back {}", service.word())),
+                Some(Command::Back(service))
+            );
+        }
+        assert_eq!(Service::Dhcp.word(), "dhcp");
+        assert_eq!(Service::Dns.word(), "dns");
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// The port is opened once its other end is there, however long that
+    /// takes.
+    ///
+    /// The cases: refused, refused, opened.
+    ///
+    /// Decided by: the opening asked again until it opens, and not after, a
+    /// pause of [`super::AGAIN`] after each refusal.
+    #[test]
+    fn a_port_not_there_yet_is_opened_once_it_is() {
+        let mut asked = 0;
+        let mut paused = Vec::new();
+        let port = super::first_opened(
+            || {
+                asked += 1;
+                if asked < 3 {
+                    Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+                } else {
+                    Ok("the port")
+                }
+            },
+            |pause| paused.push(pause),
+        );
+        assert_eq!((port, asked), ("the port", 3));
+        assert_eq!(paused, [super::AGAIN, super::AGAIN]);
     }
 
     #[test]

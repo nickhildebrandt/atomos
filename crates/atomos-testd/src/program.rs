@@ -183,7 +183,7 @@ fn verify(path: &str) -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
-    let broke = !breaking::asked()
+    let broke = !breaking::asked(std::path::Path::new(breaking::CMDLINE))
         || asked::present()
         || breaking::run_over(&rounded, &held, &breakers, systemd::MACHINE, &transcript);
 
@@ -285,7 +285,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 &|said: &str| line.transcript.say(said),
             );
         }
-        asked::Command::Breaking if breaking::asked() => {
+        asked::Command::Breaking if breaking::asked(std::path::Path::new(breaking::CMDLINE)) => {
             let _ = breaking::run_over(
                 line.rounded,
                 line.held,
@@ -362,7 +362,12 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => {
-            asked_once(line.claims, &id, line.stepping.marked(), line.transcript);
+            line.transcript.say(&asked_once(
+                line.claims,
+                &id,
+                line.stepping.marked(),
+                &|said: &str| line.transcript.say(said),
+            ));
         }
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
@@ -505,7 +510,8 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                         prefix,
                         routes,
                     };
-                    dhcp::serve(&device, &offer, &taken)
+                    // It serves until it cannot: it ends only by a failure.
+                    dhcp::serve(&device, &offer, &taken).map(|never| match never {})
                 }),
             )
         }
@@ -522,12 +528,14 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                 certificate.as_deref().zip(key.as_deref()),
             )
         }
+        // It serves until it cannot: it ends only by a failure.
         ["serve-update"] => exited(
             "serve-update",
             provider::serve(
                 &one::<String>(invocation, 0)?,
                 &one::<PathBuf>(invocation, 1)?,
-            ),
+            )
+            .map(|never| match never {}),
         ),
         ["serve-provider"] => exited(
             "serve-provider",
@@ -1195,40 +1203,37 @@ pub(crate) fn read_out(
     }
 }
 
-/// The claim `id` asked once and said, or said to be none of the machine's
-/// -- a step's `journal` of the lines since the journal's end was `marked`,
-/// where it was, just before the act the step follows.
+/// The claim `id` asked once, its line as the daemon says it -- or the
+/// line that it is none of the machine's: a step's `journal` of the lines
+/// since the journal's end was `marked`, where it was, just before the act
+/// the step follows. What the asking says on its way goes to `say`.
 fn asked_once(
     claims: &[claim::Claim],
     id: &str,
     marked: Option<&str>,
-    transcript: &transcript::Transcript,
-) {
+    say: &dyn Fn(&str),
+) -> String {
     match claim::by_id(claims, id) {
         Some(claim) => {
-            let (answer, timed) = taken::timed(|| {
-                fixtures::ask_since(claim, marked, &|line: &str| transcript.say(line))
-            });
-            transcript.say(&told(
+            let (answer, timed) = taken::timed(|| fixtures::ask_since(claim, marked, say));
+            told(
                 claim,
                 &answer,
                 (timed.took, &timed.hosted, ""),
                 units::in_full,
-            ));
+            )
         }
-        None => transcript.say(
-            &atomos_test_answer::Answer {
-                reason: "not asked: no such claim".to_owned(),
-                at: Some(answer::now()),
-                ..atomos_test_answer::Answer::new(
-                    atomos_test_answer::Speaker::Machine,
-                    atomos_test_answer::Verdict::Failed,
-                    id,
-                    "-",
-                )
-            }
-            .written(),
-        ),
+        None => atomos_test_answer::Answer {
+            reason: "not asked: no such claim".to_owned(),
+            at: Some(answer::now()),
+            ..atomos_test_answer::Answer::new(
+                atomos_test_answer::Speaker::Machine,
+                atomos_test_answer::Verdict::Failed,
+                id,
+                "-",
+            )
+        }
+        .written(),
     }
 }
 
@@ -1285,7 +1290,8 @@ fn answering(address: Ipv4Addr, zone: &Path, certified: Option<(&Path, &Path)>) 
     let served = std::fs::read_to_string(zone)
         .map_err(|error| format!("{}: {}", zone.display(), atomos_error::said(&error)))
         .and_then(|zone| dns::serve(address, &zone, certified));
-    exited("serve-dns", served)
+    // It answers until it cannot: it ends only by a failure.
+    exited("serve-dns", served.map(|never| match never {}))
 }
 
 #[cfg(test)]
@@ -2289,9 +2295,17 @@ pub(crate) mod tests {
             claim::read("links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
-        let transcript = crate::transcript::Transcript::default();
-        super::asked_once(&claims, "links:carries/ber-ham", None, &transcript);
-        super::asked_once(&claims, "links:carries/ber-muc", None, &transcript);
+        let held = super::asked_once(&claims, "links:carries/ber-ham", None, &|_: &str| {});
+        assert!(
+            held.starts_with("TESTD ok links:carries/ber-ham "),
+            "{held}"
+        );
+        let none = super::asked_once(&claims, "links:carries/ber-muc", None, &|_: &str| {});
+        assert!(
+            none.starts_with("TESTD failed links:carries/ber-muc [-]\t")
+                && none.contains("not asked: no such claim"),
+            "{none}"
+        );
         assert_eq!(claims.len(), 1);
     }
 
