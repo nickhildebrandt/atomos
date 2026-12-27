@@ -35,6 +35,7 @@ const KEY: &str = "/etc/ssl/private/ssl-cert-snakeoil.key";
 const CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]

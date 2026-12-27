@@ -206,6 +206,10 @@ fn a_packet_socket_is_bound_to_a_card_by_its_link_address_and_sends_on_it() -> R
     ran("card_bound", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
 fn card_bound() -> Result<(), String> {
     let frame = [0_u8; 60];
     in_a_network_of_its_own()?;
@@ -676,6 +680,10 @@ fn a_socket_is_bound_to_a_card_by_its_whole_name_and_never_by_a_name_cut_short()
     ran("whole_name_bound", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
 fn whole_name_bound() -> Result<(), String> {
     in_a_network_of_its_own()?;
     let longest = "abcdefghijklmno";

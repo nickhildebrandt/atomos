@@ -2130,6 +2130,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_round_at_its_largest_holds_less_than_the_unit_s_ceiling() {
         // Budget (class B), the oracle the unit's ceiling, MEMORY: one
         // round over the largest entries the reader takes -- the oldest
@@ -2165,6 +2169,10 @@ mod tests {
     /// The test `name` run again in a process of its own for each of
     /// `kinds`, told which by [`MEASURED`], so that each one's peak is its
     /// own: each passed, and what it said shown.
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn apart(name: &str, kinds: &[&str]) {
         for kind in kinds {
             let ran = atomos_testkit::run::Run::new(std::env::current_exe().expect("a test"))
@@ -2184,6 +2192,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_request_at_its_largest_coded_holds_less_than_coded_counts() {
         // Budget (class B), the oracle CODED: a request of LARGEST_REQUEST
         // bytes of noise, which no coding makes smaller, sent through the

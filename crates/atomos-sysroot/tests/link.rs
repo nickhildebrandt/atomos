@@ -348,6 +348,7 @@ fn the_sysroot_laid_for_this_build_is_every_component_s_pin() {
 /// `source`, compiled by the C compiler into `output`, with `arguments`
 /// after: whether it linked.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]

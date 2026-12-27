@@ -35,6 +35,7 @@ struct Outcome {
 /// `class`'s file interpreted for the screen on a budget of [`BYTES`]
 /// and [`WORK`], its time and peak of memory written out.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "the measurement record of the interpreter's figures reads them from the test's output"
 )]

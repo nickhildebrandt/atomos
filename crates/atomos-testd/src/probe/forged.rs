@@ -784,6 +784,7 @@ pub(crate) fn packet_receiver() -> Result<OwnedFd, std::io::Error> {
 /// `send-syn SOURCE SOURCE-PORT ADDRESS PORT`: one SYN, from `source` to
 /// `machine`, on the socket `open` gives -- [`raw_sender`]'s.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -803,6 +804,10 @@ pub(crate) fn send_syn(
 
 /// `packet` sent on `socket` to `to`: a raw socket's goes to the address
 /// alone, as the packet says the port.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe sends a forged packet on a raw socket, the attack its claim judges (ci/raw-datagram-senders.tsv)"
+)]
 fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::io::Error> {
     atomos_syscall::net::sendto(socket, packet, &to)?;
     Ok(())
@@ -814,6 +819,7 @@ fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> Result<(), std::i
 /// hexadecimal on a line of its own: or `none`, once `within` has passed
 /// after the command without one.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -913,6 +919,7 @@ fn first_for(
 /// scale of the proxy's first, and what became of the speaking client
 /// ([`Flooded`]).
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"

@@ -1836,6 +1836,10 @@ mod vkms {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_mode_is_tested_then_set_and_every_flip_is_shown_at_a_vertical_blank_its_event_says() {
         let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
         let card = card();
@@ -2164,6 +2168,10 @@ mod vkms {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_set_crtc_s_blank_is_the_first_pixel_its_flips_say_and_a_cursor_needs_no_mode_set() {
         // Decision 0289: a cursor plane's size is the card's to say, its
         // moves are timed from the CRTC's last blank, which must be the

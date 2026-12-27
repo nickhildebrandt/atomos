@@ -215,7 +215,7 @@ impl Begin for Zstd {
     #[expect(
         clippy::disallowed_methods,
         reason = "libzstd's streaming decoder, the decoder's alone \
-                  (C-FORMATS-1): the owner table grants this file"
+                  (C-TECHNOLOGIES-1): the owner table grants this file"
     )]
     fn begin<'a, R: Read + 'a>(
         self,

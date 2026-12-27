@@ -277,6 +277,10 @@ pub(super) fn waits_of_the_check(said: &str) -> Vec<&str> {
 /// Held by what was called, never by how long the boot took
 /// (CONTRIBUTING.md §5d rule 45): that moment, systemd's of
 /// `boot-complete.target`, is printed, a measurement.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 pub(super) fn marked_good_without_waiting_for_the_clock(
     said: &str,
     (machine, port, root): (&Machine, u16, &Path),

@@ -130,7 +130,7 @@ parameter of `MaybeRef` (hayro-syntax pull request 2178), and added
 `object::origin` and `filter::brotli`; the files here follow those as the
 commit has them, `src/object/origin.rs` among them. `filter::brotli` went
 with Brotli to `atomos-archive-decoder`, atomos's one decoder of
-compressed streams (C-FORMATS-1), as LZW went from `filter::lzw_flate`
+compressed streams (C-TECHNOLOGIES-1), as LZW went from `filter::lzw_flate`
 with the bit reader that LZW alone read.
 
 A content stream is read as one enumeration of Annex A's operators,
@@ -147,7 +147,7 @@ Not taken within the files followed: `filter::dct`, `filter::jpx`,
 defines, so that a reader of a PDF's objects holds no image decoder --
 that crate lists three of the files as the ones it follows, `filter::dct`
 is followed by `atomos-jpeg`, the one JPEG decoder the filter calls
-(C-FORMATS-1), and `atomos-ccitt`'s packed rows are cut from
+(C-TECHNOLOGIES-1), and `atomos-ccitt`'s packed rows are cut from
 `filter::ccitt`'s `BitPackDecoder`; and the `unsafe` feature and every
 path it switched on (`zlib-rs`, the codecs' SIMD, `memchr`'s search under
 that feature alone), and `rustc-hash` and `smallvec` (decision 0254, its
@@ -792,7 +792,7 @@ What of its upstreams' `src/` the crate did not take, a unit each, and why
 and `ci/adopted/hayro-postscript.units`). Every unit of
 `ci/adopted/hayro-postscript.units` holds a file followed.
 
-- `hayro-syntax:hayro-syntax/src/bit_reader.rs` -- it read LZW's codes alone; LZW is `atomos-archive-decoder`'s, the one LZW of atomos (C-FORMATS-1), which reads its codes itself and carries the attribution of the LZW it took from this crate
+- `hayro-syntax:hayro-syntax/src/bit_reader.rs` -- it read LZW's codes alone; LZW is `atomos-archive-decoder`'s, the one LZW of atomos (C-TECHNOLOGIES-1), which reads its codes itself and carries the attribution of the LZW it took from this crate
 - `hayro-syntax:hayro-syntax/src/crypto/` -- AES, MD5, RC4, SHA-256, SHA-384 and SHA-512, ported from pdf.js: deleted, since cryptography is OpenSSL's alone; PDF's security handlers are roadmap M22.189's, on the purpose-bound PDF module of `atomos-cryptography` (decision 0254 section 4), and until then this crate refuses an encrypted document by its handler
 - `hayro-syntax:hayro-syntax/src/metadata.rs` -- the document's Info dictionary is read from the trailer this crate gives (`CrossReference::trailer`), its text strings decoded by `object::string::text`, by the code that shows them; this crate keeps no second reading of it
 - `hayro-syntax:hayro-syntax/src/sync.rs` -- its lock types served the `XRef` that upstream itself made lock-free (hayro-syntax pull request 2177); where this crate shares state between threads, it uses the standard library's types
@@ -832,7 +832,7 @@ and `ci/adopted/hayro-postscript.units`). Every unit of
 - `hayro-syntax:hayro-syntax/src/filter/ascii_hex.rs` -> `src/filter/ascii_hex.rs` -- the decode into the budgeted output, one byte at a time: no filter allocates what the budget has not granted (REQ-PDF-5)
 - `hayro-syntax:hayro-syntax/src/filter/ascii_85.rs` -> `src/filter/ascii_85.rs` -- the decode into the budgeted output, group by group, and `z` refused inside a group: no filter allocates what the budget has not granted (REQ-PDF-5), and ISO 32000-2 section 7.4.3 lets `z` stand only for a whole group
 - `hayro-syntax:hayro-syntax/src/filter/run_length.rs` -> `src/filter/run_length.rs` -- the decode into the budgeted output, run by run, and data cut inside a run read as far as it goes, the bytes of a cut literal run copied and a repeat run without its byte adding nothing, where upstream drops the one and fails the decode on the other: no filter allocates what the budget has not granted (REQ-PDF-5), and every byte sequence decodes up to its end, as PDFBox reads it; not-forwarded: waits for the owner
-- `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- the zlib framing read leniently here and the second pass with a window of zeros as upstream has them, the inflation on `atomos-archive-decoder` in steps into the budgeted output, in place of `miniz_oxide` and `zlib-rs`, and its LZW, with `EarlyChange`, gone to `atomos-archive-decoder`, the one LZW of atomos, whose file says it: every compressed stream of atomos is decoded by one decoder held to its bounds (C-FORMATS-1, decision 0254), and a stream that would inflate past its budget stops at it
+- `hayro-syntax:hayro-syntax/src/filter/lzw_flate.rs` -> `src/filter/flate.rs` -- the zlib framing read leniently here and the second pass with a window of zeros as upstream has them, the inflation on `atomos-archive-decoder` in steps into the budgeted output, in place of `miniz_oxide` and `zlib-rs`, and its LZW, with `EarlyChange`, gone to `atomos-archive-decoder`, the one LZW of atomos, whose file says it: every compressed stream of atomos is decoded by one decoder held to its bounds (C-TECHNOLOGIES-1, decision 0254), and a stream that would inflate past its budget stops at it
 - `hayro-syntax:hayro-syntax/src/filter/predictor.rs` -> `src/filter/predictor.rs` -- its parameters read here; the PNG row filters written anew from the PNG specification (filter types 0 to 4) and TIFF 6.0 (predictor 2) in place of the png crate's, and undone in place: the png crate's code is not taken (`## Licence`), and the predictors need no copy of the decoded bytes
 - own -> `src/context.rs` -- the context that carries the document's budget
 - own -> `src/diagnostic.rs` -- identified diagnostics with byte offsets, catalogued in `docs/pdf/diagnostics.md`

@@ -395,6 +395,7 @@ fn rebooted(reboot: &[&str], transcript: &transcript::Transcript) {
 /// not read it as -- ends with the usage status, said why on standard
 /// error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -889,6 +890,7 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
 /// How a command the prober runs itself as ended: what `what` could not
 /// do, said on its standard error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -1238,6 +1240,7 @@ fn told(
 /// its leap indicator, stratum, mode and length -- is printed on a line of
 /// its own, the raw answer the prober's claim is drawn from.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"

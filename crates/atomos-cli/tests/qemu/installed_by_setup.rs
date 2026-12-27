@@ -344,6 +344,10 @@ pub(super) fn setup_s_target_reached(said: &str) -> (Vec<&str>, Vec<&str>) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() {
     // Roadmap M8.29, decisions 0260 and 0133 as amended 2026-12-26: the
     // project's medium starts Setup by the machine's entry, and Setup's own
@@ -474,6 +478,10 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // Roadmap M8.29's breaker: settings that name the disk Setup runs from
     // -- its ESP mounted, its slot held by the kernel's verity -- are
@@ -729,6 +737,10 @@ fn keys_of(name: &str) -> Vec<String> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfirmed() {
     // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1, ruling 3, and the
     // coordinator's ruling of the evening): the medium chosen for `box`
@@ -828,6 +840,10 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out() {
     // Roadmap M8.50 as amended 2026-12-29 (realuse-r4-1): a disk that holds
     // `box`'s own atomos installation, started from the medium by `box`'s
@@ -1035,6 +1051,10 @@ fn started_into_setup_again(run: &Path, scenario: &KeptAFile) -> (Machine, Strin
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
     // Realuse-r4-1, roadmap M8.50 as amended 2026-12-29: Setup installs
     // `box`; started from its disk, `box` keeps a file in its home
@@ -1090,6 +1110,10 @@ fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed() {
     // The breaker of `atomos_setup_keeps_an_installed_machine_s_data_on_enter`
     // (the independent review of realuse-r4-1, finding 6): the same
@@ -1143,6 +1167,10 @@ const DESKTOP: (&str, &str) = (
 );
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
     // Decision 0269 point 3 as amended 2026-12-28 (C27-b): a machine whose
     // session draws on its screen starts Setup with the consoles off the
@@ -1216,6 +1244,10 @@ fn a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn atomos_setup_refuses_a_uki_of_another_project_or_older_than_its_own_before_anything_is_written()
 {
     // Roadmap M8.51, decision 0078 as amended 2026-12-27: before its first
@@ -1362,6 +1394,10 @@ fn blank(file: &Path) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
     // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
     // review of mediumsetup, (a)): a medium never begins an installation by

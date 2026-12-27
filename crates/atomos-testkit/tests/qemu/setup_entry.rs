@@ -403,6 +403,10 @@ enum Chosen<'a> {
 
 /// What the machine started from `disk` in `at` reported, `chosen` as
 /// [`Chosen`] says, the probe asked to do `acts`.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started(at: &Path, disk: &Path, acts: &str, chosen: Chosen<'_>) -> String {
     std::fs::create_dir_all(at).expect("a directory for the start");
     let firmware = firmware(at).changed(at, "act.vars.fd", |store| {

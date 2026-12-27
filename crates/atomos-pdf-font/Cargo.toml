@@ -39,7 +39,7 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 [dependencies]
 # The predefined CMaps, kept Brotli-compressed: the one decoder of every
 # compressed stream of atomos, whose Brotli the BrotliDecode filter takes
-# too (decision 0254 section 5, C-FORMATS-1).
+# too (decision 0254 section 5, C-TECHNOLOGIES-1).
 atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

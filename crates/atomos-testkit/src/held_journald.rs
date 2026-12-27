@@ -304,6 +304,10 @@ mod tests {
     /// before the word waited for: another word, or several in one
     /// datagram, is passed; the word, alone or among others, ends the wait.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the held journald's test says READY=1 as a service does, to the notify socket the stand-in watches (ci/datagram-senders.tsv)"
+    )]
     fn a_word_other_than_the_one_waited_for_is_passed() {
         let scratch = crate::shallow::directory("heard").expect("a directory of the test's own");
         let notified = scratch.path().join("notify");

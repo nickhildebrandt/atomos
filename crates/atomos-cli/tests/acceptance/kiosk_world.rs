@@ -156,6 +156,10 @@ impl OfTheTest<'_> {
 /// Of IPv4 alone, which [`traffic::sent`] reads: it holds because
 /// `atomos_qemu` starts every user network without IPv6 (`user,ipv6=off`),
 /// so nothing of IPv6 there reaches beyond QEMU.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 pub(crate) fn sent_to_the_host_alone(at: &Path, of_the_test: OfTheTest<'_>) {
     let file = the_intranet_s_capture(at);
     let read = traffic::read(&std::fs::read(&file).expect("the intranet's capture"))

@@ -19,7 +19,7 @@
 //! (decision 0251 as amended 2026-12-28), as that crate inflates them by
 //! the one bounded decoder, and HTTP's content codings code a body by it
 //! (`atomos-http`). The decoders are `atomos-archive-decoder`'s alone
-//! (C-FORMATS-1).
+//! (C-TECHNOLOGIES-1).
 //!
 //! Each method is named once, by its type, with its settings
 //! ([`Method`]: a [`Plain`], a `Gzip(level)`, an `Xz` ...): the types of
@@ -200,7 +200,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "zlib's gzip encoder, this crate's alone (C-FORMATS-1): the owner table \
+            reason = "zlib's gzip encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
                       grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -221,7 +221,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "zlib's zlib encoder, this crate's alone (C-FORMATS-1): the owner table \
+            reason = "zlib's zlib encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
                       grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -242,7 +242,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "zlib's raw deflate encoder, this crate's alone (C-FORMATS-1): the owner \
+            reason = "zlib's raw deflate encoder, this crate's alone (C-TECHNOLOGIES-1): the owner \
                       table grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -263,7 +263,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "libbz2's encoder, this crate's alone (C-FORMATS-1): the owner table \
+            reason = "libbz2's encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
                       grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -284,7 +284,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "liblzma's stream encoders, this crate's alone (C-FORMATS-1): the owner \
+            reason = "liblzma's stream encoders, this crate's alone (C-TECHNOLOGIES-1): the owner \
                       table grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -317,7 +317,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "liblzma's raw LZMA encoder, this crate's alone (C-FORMATS-1): the owner \
+            reason = "liblzma's raw LZMA encoder, this crate's alone (C-TECHNOLOGIES-1): the owner \
                       table grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -339,7 +339,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "libzstd's stream encoder, this crate's alone (C-FORMATS-1): the owner \
+            reason = "libzstd's stream encoder, this crate's alone (C-TECHNOLOGIES-1): the owner \
                       table grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -467,7 +467,7 @@ mod library {
 
         #[expect(
             clippy::disallowed_methods,
-            reason = "brotli's encoder, this crate's alone (C-FORMATS-1): the owner table \
+            reason = "brotli's encoder, this crate's alone (C-TECHNOLOGIES-1): the owner table \
                       grants this file"
         )]
         fn begin<W: Write>(self, writer: W) -> Result<Self::Stream<W>, io::Error> {
@@ -674,7 +674,7 @@ impl<W: Write> Write for Encoder<W> {
 #[cfg(feature = "zstd")]
 #[expect(
     clippy::disallowed_methods,
-    reason = "libzstd's frame of a whole buffer, this crate's alone (C-FORMATS-1): the owner \
+    reason = "libzstd's frame of a whole buffer, this crate's alone (C-TECHNOLOGIES-1): the owner \
               table grants this file"
 )]
 pub fn zstd_frame(method: Zstd, bytes: &[u8]) -> Result<Vec<u8>, io::Error> {

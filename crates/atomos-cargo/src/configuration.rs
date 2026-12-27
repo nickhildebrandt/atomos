@@ -1836,6 +1836,49 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-DEP-2, decision 0200 as amended 2026-12-28 (a shipped
+    /// program links no reading of TOML). Technique: equivalence
+    /// partitioning over the spellings TOML has for a line the repository
+    /// writes otherwise -- an inline table for a table, a multi-line
+    /// string, a key in double and in single quotes. Oracle: specification
+    /// -- this reader is no reading of TOML: each is refused by its line
+    /// (the inline table's by the header it is written under, a table the
+    /// repository never writes), by the deps stage's reading and the
+    /// build's alike.
+    #[test]
+    fn a_toml_spelling_the_repository_does_not_write_is_refused_by_its_line() {
+        for (text, line) in [
+            (
+                "[target]\nx86_64-unknown-linux-gnu = { rustflags = [\"-C\", \"target-cpu=x86-64-v3\"] }\n",
+                1,
+            ),
+            (
+                "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"\"\"\n-mtune=generic\"\"\"\n",
+                2,
+            ),
+            (
+                "[env]\n\"CFLAGS_x86_64_unknown_linux_gnu\" = \"-mtune=generic\"\n",
+                2,
+            ),
+            (
+                "[target.x86_64-unknown-linux-gnu]\n'rustflags' = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
+                2,
+            ),
+        ] {
+            let refused = keys(text).expect_err(text);
+            assert!(
+                matches!(
+                    refused,
+                    Malformed::Unpassed { line: at, .. } | Malformed::Flag { line: at, .. }
+                        if at == line
+                ),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+            assert_eq!(read(text), Err(refused), "{text}");
+        }
+    }
+
     /// Verifies: REQ-DEP-2. Technique: equivalence partitioning, a table
     /// and each setting said twice. Oracle: specification -- refused by the
     /// second line.

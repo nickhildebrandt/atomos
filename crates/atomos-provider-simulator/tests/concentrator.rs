@@ -41,6 +41,10 @@ impl Card {
         }
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test sends a frame to the concentrator's card as QEMU does (ci/datagram-senders.tsv)"
+    )]
     fn send(&self, frame: &[u8]) {
         self.socket.send_to(frame, &self.remote).expect("sent");
     }
