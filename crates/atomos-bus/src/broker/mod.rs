@@ -37,7 +37,6 @@ mod driver;
 mod ledger;
 mod outbox;
 mod peer;
-mod policy;
 mod principal;
 mod scope;
 
@@ -70,8 +69,7 @@ pub use budget::{LONGEST_MATCH_RULE, Limits, Usage};
 pub use ledger::CONNECTION_DESCRIPTORS;
 pub use outbox::{Chunk, FRAME_COST, Outbox};
 pub use peer::{Ending, Unadmitted, Violation};
-pub use policy::{Ownership, Unlisted};
-pub use scope::{Instance, Monitoring, Options, Scope};
+pub use scope::{Instance, Monitoring, Options};
 
 /// The descriptors the bus keeps for itself, out of every user's share
 /// (decision 0240, amended 2026-12-26): its own five -- its three standard

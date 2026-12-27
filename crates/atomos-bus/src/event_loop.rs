@@ -670,6 +670,7 @@ mod tests {
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::{UnixListener, UnixStream};
 
+    use atomos_bus_policy::{Ownership, Unlisted};
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::message::Message;
     use atomos_dbus::specified::BUS;
@@ -678,9 +679,7 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{AWAITING, EventLoop, listener_broken};
-    use crate::broker::{
-        Broker, CONNECTION_DESCRIPTORS, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
-    };
+    use crate::broker::{Broker, CONNECTION_DESCRIPTORS, Limits, Monitoring, Options, PeerId};
     use crate::identity::Identity;
 
     /// The interface the listener hears the signals of: of no service's.
