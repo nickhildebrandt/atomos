@@ -191,7 +191,7 @@ entered by the block that adds it.
 | [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-21 | in force | owed: DATABASE |
 | [0231](../decisions/0231-the-lock-screen-gets-no-selection.md) | - | in force | owed: DESKTOP |
 | [0232](../decisions/0232-the-compositor-draws-the-overview.md) | - | in force | owed: DESKTOP |
-| [0233](../decisions/0233-one-metadata-reader.md) | - | in force | owed: DESKTOP, FORMAT |
+| [0233](../decisions/0233-one-metadata-reader.md) | amended by [0315](../decisions/0315-a-file-s-metadata-is-kept-corrected-and-shown.md); amended 2026-12-24 | in force | REQ-METADATA-9, REQ-METADATA-20; owed: DESKTOP, METADATA |
 | [0234](../decisions/0234-one-crc-32.md) | - | in force | owed: FORMAT |
 | [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | - | in force | owed: DESKTOP, SEC |
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
@@ -203,7 +203,7 @@ entered by the block that adds it.
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |
 | [0245](../decisions/0245-a-person-s-network-profiles.md) | - | in force | owed: NET |
 | [0246](../decisions/0246-the-document-scanner-s-pages-decoded-in-process-encoded-by-gdkpixbuf.md) | - | in force | owed: DESKTOP, PDF |
-| [0247](../decisions/0247-the-decode-helper.md) | amended 2026-12-25 | in force | REQ-PAINT-8, REQ-PAINT-9, REQ-PAINT-10, REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
+| [0247](../decisions/0247-the-decode-helper.md) | amended by [0315](../decisions/0315-a-file-s-metadata-is-kept-corrected-and-shown.md); amended 2026-12-25 | in force | REQ-PAINT-8, REQ-PAINT-9, REQ-PAINT-10, REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
 | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md) | - | in force | owed: OBSERVE |
 | [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
@@ -230,6 +230,7 @@ entered by the block that adds it.
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
+| [0315](../decisions/0315-a-file-s-metadata-is-kept-corrected-and-shown.md) | - | in force | REQ-METADATA-1, REQ-METADATA-2, REQ-METADATA-3, REQ-METADATA-4, REQ-METADATA-5, REQ-METADATA-6, REQ-METADATA-7, REQ-METADATA-8, REQ-METADATA-9, REQ-METADATA-10, REQ-METADATA-11, REQ-METADATA-12, REQ-METADATA-13, REQ-METADATA-14, REQ-METADATA-15, REQ-METADATA-16, REQ-METADATA-17, REQ-METADATA-18, REQ-METADATA-19, REQ-METADATA-20, REQ-METADATA-21; owed: METADATA, DESKTOP, FILE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-15 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
