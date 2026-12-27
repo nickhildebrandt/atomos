@@ -103,3 +103,7 @@ protocols:
     upstream: wayland-protocols
     path: staging/ext-data-control/ext-data-control-v1.xml
     sha256: 293deba5dfdb974fbcf8dcf891a30a51a36a8bba0047dc6bdf6a03194089b7fb
+  - module: atomos_clipboard_history
+    sides: [server, client]
+    path: atomos-clipboard-history-v1.xml
+    sha256: b6bc68a6c2db6ec7146650a24a9807e9dcc8eae42dd6ff44b7c9a5b87ace8d40

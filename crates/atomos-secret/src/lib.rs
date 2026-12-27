@@ -2,8 +2,9 @@
 
 //! A secret in memory, the one way: the box every secret of atomos's own is
 //! held in ([`SecretBox`], decision 0156), the key every seal and derivation
-//! takes ([`Key`]), a secret of any length ([`Bytes`]) and a secret text
-//! ([`SecretString`]) -- each wiped when it goes and never printed (decision
+//! takes ([`Key`]), a secret of any length ([`Bytes`]), a secret text
+//! ([`SecretString`]) and secret bytes read in place up to a bound
+//! ([`Bounded`]) -- each wiped when it goes and never printed (decision
 //! 0074) -- and the one reader of a credential systemd hands a service
 //! ([`credential`]).
 //!
@@ -174,56 +175,121 @@ pub fn bytes(bytes: &[u8]) -> Bytes {
 }
 
 /// Everything `reader` gives until its end, at most `longest` bytes, read
-/// into a buffer made once, `longest` bytes and one more, that never grows
-/// -- a buffer that grows is moved, and its old place freed unwiped -- and
-/// copied into [`Bytes`] of its exact length. The buffer is handed to
-/// `reader` [`CHUNK`] bytes at a time and wiped as far as it was handed
-/// when it goes: a bound of megabytes costs what is read, not the bound,
-/// since the rest is never written. A read interrupted by a signal is made
-/// again.
+/// into a [`Bounded`] buffer and copied into [`Bytes`] of its exact length.
+/// A read interrupted by a signal is made again.
 ///
 /// # Errors
 ///
 /// What `reader` failed with; [`std::io::ErrorKind::FileTooLarge`] where it
 /// gives more than `longest` bytes, which are not read further.
 pub fn whole(reader: &mut impl std::io::Read, longest: usize) -> Result<Bytes, std::io::Error> {
-    let mut buffer = Handed {
-        buffer: vec![0; longest.saturating_add(1)].into_boxed_slice(),
-        handed: 0,
-    };
-    let mut filled: usize = 0;
+    let mut buffer = Bounded::new(longest);
     loop {
-        let end = buffer.buffer.len().min(filled.saturating_add(CHUNK));
-        if filled == end {
+        let room = buffer.room();
+        if room.is_empty() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::FileTooLarge,
                 format!("more than {longest} bytes"),
             ));
         }
-        buffer.handed = buffer.handed.max(end);
-        match reader.read(&mut buffer.buffer[filled..end]) {
+        match reader.read(room) {
             Ok(0) => break,
-            Ok(count) => filled += count,
+            Ok(count) => buffer.filled(count),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(bytes(&buffer.buffer[..filled]))
+    Ok(bytes(buffer.expose_secret()))
 }
 
-/// The most of [`whole`]'s buffer handed to a reader at once.
+/// The most of a [`Bounded`] buffer handed to a reader at once.
 pub const CHUNK: usize = 64 * 1024;
 
-/// [`whole`]'s buffer, wiped as far as it was handed to the reader -- all a
-/// reader may have written -- when it goes.
-struct Handed {
+/// Secret bytes read in place up to a bound, `longest` bytes and one more:
+/// handed to a reader [`CHUNK`] bytes at a time ([`Bounded::room`]), in a
+/// buffer that grows as it is read into, doubling up to the bound -- so
+/// that what it costs is what was read, not the bound -- and every place
+/// it leaves wiped before it is freed, as the last is wiped, as far as it
+/// was handed -- all a reader may have written --, when it goes. A buffer
+/// that grows otherwise is moved and its old place freed unwiped. What was
+/// read is kept where it was last read into, never copied out
+/// ([`Bounded::expose_secret`]); never printed.
+pub struct Bounded {
     buffer: Box<[u8]>,
+    bound: usize,
     handed: usize,
+    filled: usize,
 }
 
-impl Drop for Handed {
+impl Bounded {
+    /// A buffer for `longest` bytes and one more, nothing read into it and
+    /// nothing taken for it yet.
+    #[must_use]
+    pub fn new(longest: usize) -> Self {
+        Self {
+            buffer: Box::default(),
+            bound: longest.saturating_add(1),
+            handed: 0,
+            filled: 0,
+        }
+    }
+
+    /// Where the next bytes are read into: at most [`CHUNK`] bytes after
+    /// those read, none once more than the bound was read.
+    pub fn room(&mut self) -> &mut [u8] {
+        let end = self.bound.min(self.filled.saturating_add(CHUNK));
+        if end > self.buffer.len() {
+            self.grow(end);
+        }
+        self.handed = self.handed.max(end);
+        &mut self.buffer[self.filled..end]
+    }
+
+    /// `count` bytes of the room read into: at most as many as it was.
+    pub fn filled(&mut self, count: usize) {
+        self.filled = self.filled.saturating_add(count).min(self.handed);
+    }
+
+    /// Whether more than the bound was read.
+    #[must_use]
+    pub fn is_past(&self) -> bool {
+        self.filled == self.bound
+    }
+
+    /// The bytes read, to be read: the one way to them, named so that every
+    /// read is found by its word.
+    #[must_use]
+    pub fn expose_secret(&self) -> &[u8] {
+        &self.buffer[..self.filled]
+    }
+
+    /// The buffer made to hold `end` bytes at least, twice as many as it
+    /// held where the bound leaves room: what was read moved over, and the
+    /// place it leaves wiped before it is freed.
+    fn grow(&mut self, end: usize) {
+        let length = end.max(self.buffer.len().saturating_mul(2)).min(self.bound);
+        let mut larger = vec![0; length].into_boxed_slice();
+        larger[..self.filled].copy_from_slice(&self.buffer[..self.filled]);
+        self.wipe();
+        self.buffer = larger;
+    }
+
+    /// The buffer wiped as far as it was handed.
+    fn wipe(&mut self) {
+        let handed = self.handed.min(self.buffer.len());
+        self.buffer[..handed].zeroize();
+    }
+}
+
+impl Drop for Bounded {
     fn drop(&mut self) {
-        self.buffer[..self.handed].zeroize();
+        self.wipe();
+    }
+}
+
+impl fmt::Debug for Bounded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Bounded({} bytes, withheld)", self.filled)
     }
 }
 
@@ -232,7 +298,7 @@ mod tests {
     use proptest::prelude::*;
     use zeroize::Zeroize;
 
-    use super::{Bytes, KEY, Key, SecretBox, SecretString, bytes};
+    use super::{Bounded, Bytes, CHUNK, KEY, Key, SecretBox, SecretString, bytes};
 
     /// Decision 0074: a secret is never printed. The oracle is the secret
     /// itself, which no debugging form of its box may contain.
@@ -408,6 +474,57 @@ mod tests {
         assert_eq!(read.expose_secret().len(), given);
         assert!(read.expose_secret().iter().all(|byte| *byte == 7));
         assert_eq!(reader.widest, super::CHUNK);
+    }
+
+    /// A bounded buffer is handed out a chunk at a time and keeps what was
+    /// read in place, says it is past its bound once one byte more was
+    /// read, takes no count beyond its room, and prints nothing of itself
+    /// (boundary values around the bound and `CHUNK`; the oracle is the
+    /// bytes written into it).
+    #[test]
+    fn a_bounded_buffer_is_read_in_place_up_to_its_bound() {
+        let mut buffer = Bounded::new(4);
+        let room = buffer.room();
+        assert_eq!(room.len(), 5);
+        room[..4].copy_from_slice(b"pass");
+        let kept = buffer.expose_secret().as_ptr();
+        buffer.filled(4);
+        assert_eq!(buffer.expose_secret(), b"pass");
+        assert_eq!(buffer.expose_secret().as_ptr(), kept, "read in place");
+        assert!(!buffer.is_past());
+        assert_eq!(format!("{buffer:?}"), "Bounded(4 bytes, withheld)");
+        buffer.room()[0] = b'!';
+        buffer.filled(9);
+        assert_eq!(buffer.expose_secret(), b"pass!");
+        assert!(buffer.is_past());
+        assert_eq!(buffer.room(), &mut [0_u8; 0]);
+        // Grown as it is read into, what was read moved over whole.
+        let mut large = Bounded::new(3 * CHUNK);
+        assert_eq!(large.buffer.len(), 0, "nothing taken before a read");
+        large.room().fill(7);
+        large.filled(CHUNK);
+        assert_eq!(large.buffer.len(), CHUNK);
+        assert_eq!(large.room().len(), CHUNK);
+        assert_eq!(large.buffer.len(), 2 * CHUNK);
+        large.filled(1);
+        assert_eq!(large.expose_secret().len(), CHUNK + 1);
+        assert!(large.expose_secret()[..CHUNK].iter().all(|byte| *byte == 7));
+        // Doubled no further than the bound.
+        large.filled(CHUNK - 1);
+        let _ = large.room();
+        assert_eq!(large.buffer.len(), 3 * CHUNK + 1);
+    }
+
+    /// A bounded buffer is wiped as far as it was handed to a reader when it
+    /// goes (the oracle is the buffer itself, read once wiped).
+    #[test]
+    fn a_bounded_buffer_is_wiped_as_far_as_it_was_handed() {
+        let mut buffer = Bounded::new(2 * CHUNK);
+        buffer.room().fill(7);
+        buffer.filled(3);
+        buffer.wipe();
+        assert!(buffer.buffer[..CHUNK].iter().all(|byte| *byte == 0));
+        assert_eq!(buffer.handed, CHUNK);
     }
 
     proptest! {
