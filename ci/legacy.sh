@@ -5396,7 +5396,7 @@ coverage_machines() {
     # their times and memory kept apart from theirs: a machine measured is
     # slower than one that is not.
     local binary results status seconds failed=0 started took listed
-    acceptance_room
+    acceptance_jobs
     started="$(date +%s)"
     local directory
     for target in "${order[@]}"; do
@@ -6113,35 +6113,19 @@ stage_effect() {
     fi
 }
 
-# How many acceptance tests run at once, and in how much memory (Q-188, round
-# 15's 3.3, Q-288): three threads of the machine's each, one at least -- five
-# at a time on sixteen, seven per cent more work for six minutes less
-# (measurement 0076); and the memory free as a target's tests start, less
-# four gigabytes kept for the rest of the machine, which the driver admits
-# the tests and their machines by (`cargo xtask acceptance`,
-# atomos_ci::admission): each test by the most it held or reserved at once
-# before -- ten gigabytes for one never measured, a little above the
-# heaviest (measurement 0075) -- and each machine by what it is given,
-# reserved before it starts. ATOMOS_ACCEPTANCE_JOBS says how many at most
-# instead: a cap on their number, never on their memory, which is counted
-# all the same. ATOMOS_ACCEPTANCE_RESERVE says how many
-# megabytes are kept instead of four gigabytes (round 16): a gate beside
-# another checkout keeps room for a test run there and its compiles, which
-# start after the gate counted what was free.
-acceptance_room() {
-    local free threads reserve="${ATOMOS_ACCEPTANCE_RESERVE:-4096}"
-    case "$reserve" in
-        '' | *[!0-9]*)
-            printf 'ATOMOS_ACCEPTANCE_RESERVE is megabytes, a number: %s\n' "$reserve" >&2
-            exit 3
-            ;;
-    esac
-    free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
+# How many acceptance tests run at once at most (Q-188, round 15's 3.3):
+# three threads of the machine's each, one at least -- five at a time on
+# sixteen, seven per cent more work for six minutes less (measurement 0076)
+# -- or as many as ATOMOS_ACCEPTANCE_JOBS says: a cap on their number, never
+# on their memory. Their memory is the driver's to count (`cargo xtask
+# acceptance`, atomos_ci::admission, Q-288): each machine by all it is given
+# and its QEMU's own, reserved before it starts, in the room the run's own
+# control group and the host leave it, which the driver reads itself as the
+# run starts and the host's free memory again at every grant.
+acceptance_jobs() {
+    local threads
     threads="$(nproc 2>/dev/null || printf 4)"
     ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-$(( threads / 3 < 1 ? 1 : threads / 3 ))}"
-    # None left where less is free than is kept: each test then runs alone.
-    free="${free:-13312}"
-    ACCEPTANCE_MEMORY=$(( free > reserve ? free - reserve : 0 ))
 }
 
 # How many of atomos's test machines run that this run did not start --
@@ -6242,12 +6226,15 @@ manager_slice() {
 # systemd-run waits for it, ten seconds at most: the manager attaches the
 # process again as the job ends, and a process moved to a group of the
 # scope's own before then was put back into the scope (2026-12-22).
-# Against the user's other units -- another checkout's gate on the machine
-# -- it weighs $2 of them (`CPUWeight=`, a unit's default 100 each, 10000
-# at most): its delegation turns the processor controller on among them,
-# which until then shared the processors thread by thread, and a run of
-# twenty tests weighed as one unit got 3 to 11 of 64 processors beside two
-# gates, its builds past their deadlines (atomos-build5, 2026-12-22).
+# Against its siblings it weighs $2 units (`CPUWeight=`, a unit's default
+# 100 each, 10000 at most): its delegation turns the processor controller
+# on among them, which until then shared the processors thread by thread,
+# and a run of twenty tests weighed as one unit got 3 to 11 of 64
+# processors beside two gates, its builds past their deadlines
+# (atomos-build5, 2026-12-22). In the run's own slice (below) its siblings
+# are the run's own units; against another gate on the machine it is the
+# runs' slices that weigh, each its own (the build VMs' tools give each run
+# one).
 # Asked over the user's own bus, at its socket in $XDG_RUNTIME_DIR, not at
 # the address the job's environment names, which is closed for the
 # programs the tests start (atomos_ci::task::NO_BUS): the scope is the
@@ -6289,11 +6276,13 @@ delegated_scope() {
 # `tests`, in order, run in `dir` by `binary` with what each said in
 # `results`, each to its deadline by the times kept in `history`, by the
 # driver (`cargo xtask acceptance`, atomos_ci::admission): ACCEPTANCE_JOBS
-# at a time at most, and only as many as ACCEPTANCE_MEMORY holds -- each test
-# admitted by the most it held or reserved in `memory` before, the next that
-# fits where the next in order does not, one at least, and each machine it
-# starts admitted by what it is given, which it reserves at the driver
-# before QEMU starts and waits for room for. What each held, its time and
+# at a time at most, and only as many as the run's room holds, which the
+# driver reads from the run's own control group and the host
+# (atomos_ci::admission::room) -- each test admitted by the most it held or
+# reserved in `memory` before, the next that fits where the next in order
+# does not, one at least, and each machine it starts admitted by all it is
+# given and its QEMU's own, which it reserves at the driver before QEMU
+# starts and waits for room for. What each held, its time and
 # the time it waited for room are in `results`/<test>.done. MOST_AT_ONCE is
 # the most that ran together. With `--ignored` first, the tests are
 # ignored ones, a measurement's, and run as such.
@@ -6410,7 +6399,7 @@ UNRUN=71
 admitted() {
     local laid="$1" dir="$2" binary="$3" results="$4" memory="$5" ignored="$6"
     ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" acceptance "$memory" "$KEPT" "$ACCEPTANCE_JOBS" \
-        "$ACCEPTANCE_MEMORY" "$laid" "$dir" "$binary" "$results" ${ignored:+"$ignored"}
+        "$laid" "$dir" "$binary" "$results" ${ignored:+"$ignored"}
 }
 
 # The tests of the test program $1 a stage runs, one name a line: every
@@ -6549,8 +6538,8 @@ acceptance_tests() {
     # directory that is memory still says how each test came out.
     mkdir -p "$REPO_ROOT/target/acceptance-results"
     results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
-    # Sized as the tests start, from what the machine has free then (Q-288).
-    acceptance_room
+    # How many at once at most; the room is the driver's, read as they start (Q-288).
+    acceptance_jobs
     started="$(date +%s.%N)"
     local beside="$results/beside" sampler
     sample_beside "$$" "$beside" &
@@ -6665,8 +6654,7 @@ acceptance_tests() {
     done
     rm -rf "$results"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
-up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS in \
-$(awk -v m="$ACCEPTANCE_MEMORY" 'BEGIN { printf "%.1f", m / 1024 }') GiB \
+up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS in the room the driver said above \
 ($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); each, slowest first, \
 with the most it held or reserved:"
     # Sorted as numbers with a point, which a German locale reads as a
@@ -6782,7 +6770,7 @@ stage_measurements() {
             local results history="$TIMES/measurements-$crate-$name.tsv"
             mkdir -p "$REPO_ROOT/target/acceptance-results"
             results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
-            acceptance_room
+            acceptance_jobs
             run_acceptance --ignored "$REPO_ROOT/$directory" "$binary" "$results" \
                 "$TIMES/memory-measurements-$crate-$name.tsv" "$history" "${tests[@]}"
             local test status seconds
