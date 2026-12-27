@@ -22,5 +22,5 @@ does, and until then every command that reads the project refuses it.
 
 ## What to do
 
-Run `atomos admin renew` in the project, then in every other project you
-administer, and commit each.
+Run `atomos key rotate administrator` in the project, then in every other
+project you administer, and commit each.

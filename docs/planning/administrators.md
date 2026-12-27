@@ -58,7 +58,7 @@ writes into the project's repository.
 ada$  atomos init --administrator ada --mail ada@example.org   # ada its first, `full`
 anna$ atomos admin init anna --mail anna@example.org           # anna asks; commit and push
 ada$  atomos admin add anna --right full                       # ada admits her; commit and push
-ada$  atomos admin rights anna --right diagnostics             # ada narrows what anna holds
+ada$  atomos admin set anna --right diagnostics                # ada narrows what anna holds
 ada$  atomos admin remove anna                                 # anna leaves
 ```
 
@@ -86,10 +86,10 @@ A key expires a year after it was made (Q-389). Expired, it signs nothing
 new -- `Commit::signer` refuses a commit it signed on a day past its
 `expires`, `admin add` and `remove` refuse it as the admitter, and a publish
 will (M9.21) -- and what it signed before stays valid, judged by the list of
-its day. Its holder renews it with `atomos admin renew`:
+its day. Its holder renews it with `atomos key rotate administrator`:
 
 ```
-ada$  atomos admin renew                       # a new key, signed by the old
+ada$  atomos key rotate administrator         # a new key, signed by the old
 ```
 
 - **A new key, under the same passphrase**, signs nothing until the old one
@@ -137,7 +137,7 @@ holiday, an illness -- so that a reminder missed while away does not cost
 another administrator's admission, and no longer, as a stolen key and its
 passphrase could renew themselves in that month as well. Together with the
 month of reminders before the day, a person has two months to act. Past it,
-`atomos admin renew` refuses, and so does every command that reads the
+`atomos key rotate administrator` refuses, and so does every command that reads the
 project: another administrator removes the person and admits the new key
 they ask with, or the recovery key does ([below](#the-recovery-key)). The day a renewal was made
 is the day its entry says, as with every signature that carries no time of
@@ -156,7 +156,7 @@ warning of their own, in capitals
 
 **One key, several projects.** The key is the person's, whatever project
 they administer (Q-349). The first project renewed makes the new key and
-keeps the old one beside it as `id_atomos.previous`; `atomos admin renew` in
+keeps the old one beside it as `id_atomos.previous`; `atomos key rotate administrator` in
 each other project finds that project listing the key before and carries the
 new one there, signed by the old -- until the key before's month after its
 day is over. The key before goes at the next renewal.
@@ -170,7 +170,7 @@ lists every secret to change -- and admits the new key the person asks with,
 `atomos admin init` and `atomos admin add`.
 
 **The key before is forgotten** once every project the person administers
-has been renewed: `atomos admin renew --forget-previous` takes
+has been renewed: `atomos key retire administrator` takes
 `id_atomos.previous` away, and refuses where the project still lists it; each
 renewal's summary says so.
 
@@ -181,8 +181,8 @@ is written; then each file is written beside itself and renamed over it:
 the project's file, the vault, the key before, the public key, the key. A
 failure puts back what was written before it. The new key waits as
 `id_atomos.renewing` until it is in place, so that a run cut short between
-two renames -- the power gone -- is finished by the next `atomos admin
-renew`, which finds the project naming that key; one cut short before the
+two renames -- the power gone -- is finished by the next `atomos key
+rotate administrator`, which finds the project naming that key; one cut short before the
 project named it is begun anew.
 
 ### Residual risk
@@ -194,7 +194,7 @@ written.
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
 | R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a signed commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
-| R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator admitted independently of it -- not by way of the use, nor of another nobody acknowledged -- signs that it was right; where every administrator came by the key, it stays said; the paper is replaced with `--rotate`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
+| R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator admitted independently of it -- not by way of the use, nor of another nobody confirmed -- signs that it was right; where every administrator came by the key, it stays said; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
 | R3 | The project's file and its vault put back together, to a state both had | The vault's anchor holds the file to who the administrators were when a holder of its key last wrote it -- and a vault and file put back as a pair agree: a recovery block from before a rotation, with the vault of that day, opens and builds; so does a list from before a removal. Only Git's history shows it, or a Management Server that keeps what it let in | Bounded: the pair is a commit, signed, that the other administrators pull and see going back; a vault put back is the vault of that day, encrypted to its recipients then and to no one admitted since, so whoever puts it back loses what was set after; what was rotated since is no secret of it. Closed where there is a Management Server: its revocation list and the signed history it keeps refuse a list, a recovery key or a vault older than the last they let in (M18.27) |
 
 ## The recovery key
@@ -224,8 +224,11 @@ The Ed25519 key is derived from the code for the scope the project's file
 records with it -- the project's name the day it was made, kept through a
 rename -- so the same paper opens no other project, and a renamed one
 still. The person writes the words by hand, never through a printer, whose
-spool keeps what it prints; `atomos admin recovery-key --blank-sheet
-<file>` writes a blank sheet of the layout, with no word, for any printer.
+spool keeps what it prints; `--blank-sheet-output <file>`, of every
+command that shows the words -- `atomos init`, `atomos key create
+recovery`, `atomos key rotate recovery` and `atomos admin remove
+--rotate-recovery` -- writes a blank sheet of the layout first, with no
+word, for any printer.
 **Typed back before anything is made:** the 27 words are typed back from
 the paper, whole, and only then is the key derived into the project's file
 and its vault; a mistake names its place and never a word, and nothing
@@ -251,10 +254,11 @@ signed again by whoever removes that administrator, or by their key renewed
 
 **A recipient of the vault.** The vault is encrypted to the recovery key as
 to an administrator, so that it opens with every administrator gone. Whom
-the vault is encrypted to is still the vault's to say: `admin add`, `remove`
-and `renew` and `vault init` hold the vault's recipients to the
+the vault is encrypted to is still the vault's to say: `admin add`, `remove`,
+`key rotate administrator` and `vault init` hold the vault's recipients to the
 administrators the file admits **and** its recovery key, by fingerprint,
-and refuse a difference, naming it; `remove` and `renew` encrypt anew to the
+and refuse a difference, naming it; `remove` and `key rotate administrator`
+encrypt anew to the
 recovery key too, and `vault init` names it for the person to vouch for
 beside the administrators.
 
@@ -274,33 +278,33 @@ admission and no other -- signed by the recovery key
 recovery` has no such record, or one dated before the entry's key was made;
 so a use is never written without one. `validate`, `build` and `test` say
 every use ([`recovery-key-used`](../warnings/recovery-key-used.md)) until
-another administrator acknowledges it:
+another administrator confirms it:
 
 ```
-carl$ atomos admin recovery-key --acknowledge bert --because "ada's laptop was wiped, and nobody else administered it"
+carl$ atomos admin confirm bert --because "ada's laptop was wiped, and nobody else administered it"
 ```
 
-The acknowledgement stands in the use's own record, `by`, `because` and
+The confirmation stands in the use's own record, `by`, `because` and
 carl's signature over the use and the reason
-(`atomos-recovery-acknowledgement`): one written by hand is refused, and so
+(`atomos-recovery-confirmation`): one written by hand is refused, and so
 is one by an administrator who is not independent of the use. Whose
 admission leads back -- `admitted.by`, up to the first administrator --
 through the administrator the use admitted, or through another admission
-by the recovery key nobody independent acknowledged, rests on what they
+by the recovery key nobody independent confirmed, rests on what they
 would vouch for: the holder of the paper admits A, A admits B, and B's word
 is A's. Dates play no part, being their signer's word, and a walk that
 comes round to itself is refused where it does. Where no administrator is
 independent of it -- every one from before is gone, the very case the key is
-for -- the use stays said, and says that it can be acknowledged once an
-administrator admitted independently of it signs. An acknowledgement is its administrator's word: removed, they
+for -- the use stays said, and says that it can be confirmed once an
+administrator admitted independently of it signs. A confirmation is its administrator's word: removed, they
 take it with them, and the use is said again until one who stays
-acknowledges it; renewed, they sign it again with the new key.
+confirms it; renewed, they sign it again with the new key.
 
-**Made for a project that has none**, by `atomos admin recovery-key`: an
+**Made for a project that has none**, by `atomos key create recovery`: an
 administrator vouches for it, the vault is encrypted to it as well, and it
 is printed -- refused where the project has one.
 
-**Replaced** by `atomos admin recovery-key --rotate`, signed by an
+**Replaced** by `atomos key rotate recovery`, signed by an
 administrator: the new key in the old one's place, vouched for by them; the
 old one kept under `rotated` with the day it was replaced, by whom, and how
 many uses stood then (`uses`); and the administrator's signature over the
@@ -338,7 +342,7 @@ under the machine's own passphrase, which the project's vault keeps.
 
 What a removed administrator could read, they may have kept: `remove`
 encrypts the vault to a new key, which no copy they kept opens, and says
-each entry to change -- what atomos derives with `atomos vault rotate`, a
+each entry to change -- what atomos derives with `atomos key rotate`, a
 person's secret with `atomos vault set` once it is changed where it is
 used, a machine's own passphrase when the machine is installed anew.
 

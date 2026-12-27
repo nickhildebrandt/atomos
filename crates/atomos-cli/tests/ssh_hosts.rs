@@ -525,7 +525,7 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
     assert!(ok, "{said}");
     built_until_it_stops(&at, "gw.atomos.yaml");
     let first = authority(&at);
-    let (ok, said) = run(&at, &["ssh", "retire"], &[]);
+    let (ok, said) = run(&at, &["key", "retire", "ssh-host-authority"], &[]);
     assert!(
         !ok && said
             .contains("no rotation of the project's SSH host authority is in its transition"),
@@ -536,11 +536,12 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
     // administrators told to trust the new one.
     let (ok, said) = run(
         &at,
-        &["--yes", "vault", "rotate", "ssh_host_authority"],
+        &["--yes", "key", "rotate", "ssh-host-authority"],
         &[PHRASE],
     );
     assert!(
-        ok && said.contains("atomos ssh trust") && said.contains("atomos ssh retire"),
+        ok && said.contains("atomos ssh trust")
+            && said.contains("atomos key retire ssh-host-authority"),
         "{said}"
     );
     let second = authority(&at);
@@ -563,7 +564,7 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
 
     // Not retired while a machine carries a certificate of the one it
     // replaced; the next build issues one of the new.
-    let (ok, said) = run(&at, &["ssh", "retire"], &[]);
+    let (ok, said) = run(&at, &["key", "retire", "ssh-host-authority"], &[]);
     assert!(
         !ok && said.contains("gw still carry a certificate of the authority the rotation replaced"),
         "{said}"
@@ -571,7 +572,7 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(said.contains("Certify gw's"), "{said}");
     assert_eq!(certificate(&at).authority().to_string(), second);
-    let (ok, said) = run(&at, &["ssh", "retire"], &[]);
+    let (ok, said) = run(&at, &["key", "retire", "ssh-host-authority"], &[]);
     assert!(ok && said.contains("SSH host authority retired"), "{said}");
     assert!(!previous.exists());
     let (ok, said) = trust(&at);
@@ -585,13 +586,7 @@ fn a_rotation_trusts_the_authority_it_replaced_until_retired_or_at_once_not_at_a
     // trusted no longer.
     let (ok, said) = run(
         &at,
-        &[
-            "--yes",
-            "vault",
-            "rotate",
-            "ssh_host_authority",
-            "--at-once",
-        ],
+        &["--yes", "key", "rotate", "ssh-host-authority", "--at-once"],
         &[PHRASE],
     );
     assert!(
@@ -689,7 +684,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
     let at = project("holder");
     built_until_it_stops(&at, "gw.atomos.yaml");
     let at_once = "made by atomos, at once -- whoever holds it certifies a host every machine and \
-                   administrator of the project takes: `atomos vault rotate ssh_host_authority \
+                   administrator of the project takes: `atomos key rotate ssh-host-authority \
                    --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on \
                    each remaining administrator's computer";
 
@@ -724,8 +719,9 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
+            "key",
+            "create",
+            "recovery",
             "--recovery-key-file",
             &first.display().to_string(),
         ],
@@ -735,9 +731,9 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &second.display().to_string(),
         ],
@@ -751,10 +747,13 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
     // A routine rotation keeps the transition.
     let (ok, said) = run(
         &at,
-        &["--yes", "vault", "rotate", "ssh_host_authority"],
+        &["--yes", "key", "rotate", "ssh-host-authority"],
         &[PHRASE],
     );
-    assert!(ok && said.contains("atomos ssh retire"), "{said}");
+    assert!(
+        ok && said.contains("atomos key retire ssh-host-authority"),
+        "{said}"
+    );
     assert!(
         at.join("atomos.project.keys/ssh-host-authority.previous.pub")
             .exists()

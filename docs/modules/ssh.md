@@ -489,12 +489,12 @@ asking, and refuses a key it did not certify where it is told to refuse
   does -- is refused, both named: either authority would vouch for the
   other's machine.
 
-**Rotated.** `atomos vault rotate ssh_host_authority` keeps the old
+**Rotated.** `atomos key rotate ssh-host-authority` keeps the old
 public half as `ssh-host-authority.previous.pub`, which every machine
 built and every client `atomos ssh trust` writes for trusts beside the new
 one: a machine not built again yet still shows a certificate its peers
-take. Its next build issues one of the new authority; `atomos ssh retire`
-ends the transition once every machine carries one. Where the authority's
+take. Its next build issues one of the new authority; `atomos key retire
+ssh-host-authority` ends the transition once every machine carries one. Where the authority's
 key left with somebody, `--at-once` trusts the old one no longer from the
 next build on -- and every removal of an administrator, appointment that
 takes `full` away and replacement of the recovery key says to rotate it so.

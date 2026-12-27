@@ -13,7 +13,7 @@ name: office
   used:
     - on: 2026-12-12
  ----END SSH SIGNATURE-----
-      acknowledged:
+      confirmed:
         by: ada
         because: 'ada''s laptop was wiped'
         signature: |

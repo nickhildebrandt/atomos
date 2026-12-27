@@ -397,7 +397,7 @@ fn a_transcript_runs_commands_in_a_listing_or_says_where_it_is_run() {
 #[test]
 fn a_block_reads_as_its_commands_each_with_its_status_and_its_output() {
     let block = "$ atomos validate\n? failed\nerror: here\n$ atomos lock update\n? 3\nnothing \
-                 changed\n$ atomos completions bash\n? not a status\ncomplete\n";
+                 changed\n$ atomos completion bash\n? not a status\ncomplete\n";
     assert_eq!(
         shown(block),
         [
@@ -412,7 +412,7 @@ fn a_block_reads_as_its_commands_each_with_its_status_and_its_output() {
                 output: "nothing changed\n".into(),
             },
             Shown {
-                command: vec!["atomos".into(), "completions".into(), "bash".into()],
+                command: vec!["atomos".into(), "completion".into(), "bash".into()],
                 status: Status::Fails,
                 output: "complete\n".into(),
             },

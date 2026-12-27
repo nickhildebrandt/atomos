@@ -85,6 +85,13 @@ const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 /// Why an example that reads a machine's settings file is not run.
 const SETTINGS: &str = "it reads a machine's settings file, which a person writes for its wiring";
 
+/// Why an example that works on a machine added after `atomos init` is not
+/// run.
+const ADDED: &str = "it needs a machine added to the project after `atomos init` made its keys";
+
+/// Why an example that confirms a use of the recovery key is not run.
+const RECOVERED: &str = "it needs an administrator the project's recovery key admitted";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -127,6 +134,14 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos admin confirm",
+        &[Example {
+            does: "Confirm that the recovery key admitted bert, saying why.",
+            line: "atomos admin confirm bert --because \"anna's laptop was stolen\"",
+            runs: Runs::Elsewhere(RECOVERED),
+        }],
+    ),
+    (
         "atomos admin init",
         &[Example {
             does: "Ask to be an administrator of the project, under your name and mail: an \
@@ -144,14 +159,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos admin recovery-key",
-        &[Example {
-            does: "Make the project's recovery key anew and write it to a file.",
-            line: "atomos admin recovery-key --rotate --recovery-key-file ../recovery.txt",
-            runs: Runs::InOrder,
-        }],
-    ),
-    (
         "atomos admin remove",
         &[Example {
             does: "Take bert off the project's administrators.",
@@ -160,18 +167,10 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos admin renew",
-        &[Example {
-            does: "Renew your administrator key before it expires.",
-            line: "atomos admin renew",
-            runs: Runs::InOrder,
-        }],
-    ),
-    (
-        "atomos admin rights",
+        "atomos admin set",
         &[Example {
             does: "Give bert every right.",
-            line: "atomos admin rights bert --right full",
+            line: "atomos admin set bert --right full",
             runs: Runs::InOrder,
         }],
     ),
@@ -232,14 +231,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos cache collect",
-        &[Example {
-            does: "Collect the cache now, keeping at most 20 GiB.",
-            line: "atomos cache collect --cache-size 20GiB",
-            runs: Runs::InTheProject,
-        }],
-    ),
-    (
         "atomos cache keep",
         &[Example {
             does: "Keep what a record moved elsewhere was built from.",
@@ -248,18 +239,33 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos cache prune",
+        &[
+            Example {
+                does: "Prune the cache now, keeping at most 20 GiB.",
+                line: "atomos cache prune --cache-size 20GiB",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Say what pruning it would take, and take nothing.",
+                line: "atomos cache prune --dry-run",
+                runs: Runs::InTheProject,
+            },
+        ],
+    ),
+    (
         "atomos cache show",
         &[Example {
-            does: "Show what the cache holds, and what the next collection takes.",
+            does: "Show what the cache holds, and what the next pruning takes.",
             line: "atomos cache show",
             runs: Runs::InTheProject,
         }],
     ),
     (
-        "atomos completions",
+        "atomos completion",
         &[Example {
             does: "Print what bash needs to complete atomos's commands.",
-            line: "atomos completions bash",
+            line: "atomos completion bash",
             runs: Runs::InTheProject,
         }],
     ),
@@ -359,6 +365,51 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos key",
+        &[Example {
+            does: "Make the project's recovery key anew and write it to a file.",
+            line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos key create",
+        &[Example {
+            does: "Make the PCR policy key of router, a machine added after the project was \
+                   made.",
+            line: "atomos key create pcr-policy --machine router",
+            runs: Runs::Elsewhere(ADDED),
+        }],
+    ),
+    (
+        "atomos key retire",
+        &[Example {
+            does: "Delete your administrator key from before its last rotation.",
+            line: "atomos key retire administrator",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos key rotate",
+        &[
+            Example {
+                does: "Make your administrator key anew before it expires.",
+                line: "atomos key rotate administrator",
+                runs: Runs::InOrder,
+            },
+            Example {
+                does: "Make the project's recovery key anew and write it to a file.",
+                line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+                runs: Runs::InOrder,
+            },
+            Example {
+                does: "Make the internal CA's root anew, and say which machines to build again.",
+                line: "atomos key rotate ca-root",
+                runs: Runs::Elsewhere(AFTER_BUILDS),
+            },
+        ],
+    ),
+    (
         "atomos lock",
         &[Example {
             does: "Raise the project's lock list to Debian's archive as it is now.",
@@ -425,22 +476,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos settings",
-        &[Example {
-            does: "Check a machine's settings file and say what it binds.",
-            line: "atomos settings check first-image.settings.yaml",
-            runs: Runs::Elsewhere(SETTINGS),
-        }],
-    ),
-    (
-        "atomos settings check",
-        &[Example {
-            does: "Check a machine's settings file and say what it binds.",
-            line: "atomos settings check first-image.settings.yaml",
-            runs: Runs::Elsewhere(SETTINGS),
-        }],
-    ),
-    (
         "atomos ssh",
         &[Example {
             does: "Trust the project's machines from this computer, by their certificates.",
@@ -457,14 +492,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                    AAAAC3NzaC1lZDI1NTE5AAAAIOdiMRjTDPBWOZAP+b8PFBlwCcI94ghGc7M9oiBsTLKp\" --fingerprint \
                    SHA256:ffwZ+Cf9gOyestVVF5z1r9GZPmehemGDY6vuk5tcBp4",
             runs: Runs::InOrder,
-        }],
-    ),
-    (
-        "atomos ssh retire",
-        &[Example {
-            does: "End the transition the last rotation of the SSH host authority began.",
-            line: "atomos ssh retire",
-            runs: Runs::Elsewhere(AFTER_BUILDS),
         }],
     ),
     (
@@ -504,6 +531,11 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 line: "atomos validate first-image.atomos.yaml --plan",
                 runs: Runs::InTheProject,
             },
+            Example {
+                does: "Check a machine's settings file and say what it binds.",
+                line: "atomos validate --settings first-image.settings.yaml",
+                runs: Runs::Elsewhere(SETTINGS),
+            },
         ],
     ),
     (
@@ -515,18 +547,10 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos vault check",
+        "atomos vault delete",
         &[Example {
-            does: "Open the vault and every secret in it, and say whether each opens.",
-            line: "atomos vault check",
-            runs: Runs::InOrder,
-        }],
-    ),
-    (
-        "atomos vault generate",
-        &[Example {
-            does: "Put a random secret of 48 characters in the vault.",
-            line: "atomos vault generate database-password --length 48",
+            does: "Delete a secret from the vault.",
+            line: "atomos vault delete pppoe-provider",
             runs: Runs::InOrder,
         }],
     ),
@@ -548,14 +572,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos vault remove",
-        &[Example {
-            does: "Take a secret out of the vault.",
-            line: "atomos vault remove pppoe-provider",
-            runs: Runs::InOrder,
-        }],
-    ),
-    (
         "atomos vault rename",
         &[Example {
             does: "Give a secret another name.",
@@ -564,26 +580,34 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos vault rotate",
-        &[Example {
-            does: "Make the internal CA's root anew, and say which machines to build again.",
-            line: "atomos vault rotate ca_root",
-            runs: Runs::Elsewhere(AFTER_BUILDS),
-        }],
-    ),
-    (
         "atomos vault set",
-        &[Example {
-            does: "Put a secret in the vault, typed when it asks.",
-            line: "atomos vault set pppoe-isp",
-            runs: Runs::InOrder,
-        }],
+        &[
+            Example {
+                does: "Put a secret in the vault, read from standard input after the \
+                       passphrase.",
+                line: "atomos vault set pppoe-isp --file -",
+                runs: Runs::InOrder,
+            },
+            Example {
+                does: "Put a random secret of 48 letters and digits in the vault.",
+                line: "atomos vault set database-password --generate --length 48",
+                runs: Runs::InOrder,
+            },
+        ],
     ),
     (
         "atomos vault show",
         &[Example {
             does: "Print a secret on this terminal, whose scrollback keeps it.",
             line: "atomos vault show pppoe-isp --reveal",
+            runs: Runs::InOrder,
+        }],
+    ),
+    (
+        "atomos vault verify",
+        &[Example {
+            does: "Open the vault and every secret in it, and say whether each opens.",
+            line: "atomos vault verify",
             runs: Runs::InOrder,
         }],
     ),

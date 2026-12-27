@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos cache`: where the build machine's cache stands, collected now,
+//! `atomos cache`: where the build machine's cache stands, pruned now,
 //! emptied, or a record kept elsewhere registered -- and what every command
 //! that fills the cache does at its end, registering what it used as its
 //! root and collecting what nothing reaches (the owner, 2026-12-15;
@@ -33,36 +33,61 @@ const VARIABLE: &str = "ATOMOS_CACHE_SIZE";
 pub(crate) fn command(what: &Kept, output: &Output) -> Result<(), Error> {
     match what {
         Kept::Show { cache } => {
-            let root = suited(cache.as_ref())?;
+            let root = suited(cache.as_ref(), false)?;
             output.summary(&shown(
                 &root,
                 &atomos_engine::store::domain(&root).survey(&Policy::reached(None)),
             ));
         }
-        Kept::Collect { cache, cache_size } => {
-            let root = suited(cache.as_ref())?;
+        Kept::Prune {
+            cache,
+            cache_size,
+            rehearsal,
+        } => {
+            let root = suited(cache.as_ref(), rehearsal.dry_run)?;
             let policy = Policy::reached(operator_cap(*cache_size)?);
-            let collected = atomos_engine::store::domain(&root).collect(&policy);
-            tidied(&root);
-            output.summary(&collected_in(&root, collected.as_ref(), "Cache collected"));
+            let domain = atomos_engine::store::domain(&root);
+            if rehearsal.dry_run {
+                let rehearsed = domain.rehearsed(&policy);
+                output.summary(&collected_in(
+                    &root,
+                    Some(&rehearsed),
+                    "Cache would be pruned",
+                ));
+            } else {
+                let collected = domain.collect(&policy);
+                tidied(&root);
+                output.summary(&collected_in(&root, collected.as_ref(), "Cache pruned"));
+            }
         }
         Kept::Clean { cache } => {
-            let root = suited(cache.as_ref())?;
+            let root = suited(cache.as_ref(), false)?;
             let collected = atomos_engine::store::domain(&root).collect(&Policy::emptied());
             output.summary(&collected_in(&root, collected.as_ref(), "Cache cleaned"));
         }
         Kept::Keep { file, cache } => {
-            let root = suited(cache.as_ref())?;
+            let root = suited(cache.as_ref(), false)?;
             output.summary(&kept(&root, file)?);
         }
     }
     Ok(())
 }
 
-/// The cache `--cache` names, or the user's, where a build may use it.
-fn suited(cache: Option<&PathBuf>) -> Result<PathBuf, Error> {
+/// The cache `--cache` names, or the user's, where a build may use it: made
+/// where it is not there -- refused instead in a `rehearsal`, which writes
+/// nothing (CLI-060).
+fn suited(cache: Option<&PathBuf>, rehearsal: bool) -> Result<PathBuf, Error> {
     let root = crate::program::cache_root(cache)?;
-    std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
+    if rehearsal {
+        anyhow::ensure!(
+            root.is_dir(),
+            "{} is no cache: a rehearsal makes none, and a cache that is not there holds \
+             nothing to prune",
+            root.display()
+        );
+    } else {
+        std::fs::create_dir_all(&root).with_context(|| format!("creating {}", root.display()))?;
+    }
     atomos_cache::suited(&root)?;
     Ok(root)
 }
@@ -116,7 +141,7 @@ fn kept(root: &Path, file: &Path) -> Result<Summary, Error> {
 fn collected_in(root: &Path, collected: Option<&Collected>, title: &str) -> Summary {
     let mut summary = Summary::new(title);
     summary.row(["Cache", &root.display().to_string()]);
-    summary.row(["Collected", &said(collected)]);
+    summary.row(["Pruned", &said(collected)]);
     summary
 }
 
@@ -534,7 +559,7 @@ pub(crate) struct Collection {
 impl Collection {
     /// As the command says it, once its builds are said.
     pub(crate) fn summary(&self) -> Summary {
-        collected_in(&self.root, self.collected.as_ref(), "Cache collected")
+        collected_in(&self.root, self.collected.as_ref(), "Cache pruned")
     }
 }
 
@@ -861,7 +886,7 @@ mod tests {
         assert_eq!(collected.project_cap, Some(1 << 30));
         assert_eq!(
             collection.summary(),
-            collected_in(root, Some(collected), "Cache collected")
+            collected_in(root, Some(collected), "Cache pruned")
         );
         assert_eq!(atomos_cache::roots::Roots::of(root).all().len(), 1, "alive");
         // Without a cap no room is made as a build begins, and a fresh

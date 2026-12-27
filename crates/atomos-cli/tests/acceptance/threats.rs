@@ -39,7 +39,7 @@ use super::building::{
 };
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
-use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted, atomos_stored};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
 use crate::common::guarding::{COLLECTION_ENTRY, NARROWED};
@@ -318,15 +318,7 @@ pub(crate) fn guarding_gateway_s_project(at: &Path) -> PathBuf {
         .expect("the project, with its collection");
     admitted(at.as_os_str());
     let (entry, credentials) = COLLECTION_ENTRY;
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            at.as_os_str(),
-            entry.as_ref(),
-        ],
-        &[PASSPHRASE, credentials],
-    );
+    atomos_stored((at.as_os_str(), entry), credentials);
     gateway
 }
 

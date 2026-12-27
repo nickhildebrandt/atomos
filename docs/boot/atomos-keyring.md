@@ -53,7 +53,8 @@ pair's authority, and the names it is for -- the keyring issues that unit a
 member's certificate of the pair at every start
 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
 it reads the pair's own root from the entry (`pair_<pair>`, which `atomos`
-derives once in the project's vault -- today by `atomos vault rotate`, and
+derives once in the project's vault -- today by `atomos key rotate
+pair-authority`, and
 by a build once a pair can be built (roadmap M21.11, M5.5) -- and carries in both
 members'), issues from it
 a fresh intermediate, `<instance> pair <pair> peers`, and from that the
@@ -136,17 +137,17 @@ that replaced decision 0031's halt).
 Where it issues, the keyring watches what it issued for as long as it runs
 (Q-162, Q-202): at start, and every day after.
 
-- **The root** lasts ten years and is renewed by hand: `atomos vault rotate
-  ca_root` where the configuration is, an image built with the vault it
+- **The root** lasts ten years and is renewed by hand: `atomos key rotate
+  ca-root` where the configuration is, an image built with the vault it
   changed, and the new root given to every device that trusts the old one.
   From sixty days before it ends, the keyring says so every day as critical,
   which its unit puts on the console as well as in the journal — the date it
   ends, how many days are left, and what to do. It names the root that ends
   first by its own entry: on a member of a router pair given nothing of the
   internal CA's, or where the pair's ends first, "the router pair's
-  authority pair_<pair> ends on ...: `atomos vault rotate pair_<pair>` makes
-  another where the configuration is, and both members are to be built
-  with it", and once it has ended, that neither member takes the other's
+  authority pair_<pair> ends on ...: `atomos key rotate pair-authority --of
+  pair_<pair>` makes another where the configuration is, and both members
+  are to be built with it", and once it has ended, that neither member takes the other's
   certificate. The claim `trust:root_lasts`
   fails from the same day on every machine that trusts the root
   ([trust](../modules/trust.md)), one number held to by the keyring's tests.

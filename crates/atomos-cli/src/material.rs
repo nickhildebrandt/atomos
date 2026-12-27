@@ -120,7 +120,8 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Er
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
              is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
              and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine; another machine of \
-             the project takes a copy of them",
+             the project takes a copy of them, or `atomos key create secure-boot-db --machine \
+             <machine>` makes its own",
             directory.display()
         );
     };
@@ -181,6 +182,50 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, 
     Ok(true)
 }
 
+/// Refused where `directory` cannot hold a new Secure Boot db key: one that
+/// cannot be trusted, or one that holds either half of a pair, which is
+/// never made over -- a machine whose firmware trusts its certificate starts
+/// nothing signed with another (decision 0063).
+///
+/// # Errors
+///
+/// As said.
+pub(crate) fn no_secure_boot_key(directory: &Path) -> Result<(), Error> {
+    given(directory, &[])?;
+    if let Some(there) = secure_boot_half(directory) {
+        bail!(
+            "{} is there, and a Secure Boot db key is never made over one: a machine whose \
+             firmware trusts its certificate starts nothing signed with another (decision 0063). \
+             Build with it",
+            there.display()
+        );
+    }
+    Ok(())
+}
+
+/// The first half of a Secure Boot db key pair that is in `directory`, the
+/// key or its certificate -- a link, whatever it names, counted -- where
+/// either is there.
+pub(crate) fn secure_boot_half(directory: &Path) -> Option<PathBuf> {
+    [SECURE_BOOT_KEY, SECURE_BOOT_CERTIFICATE]
+        .iter()
+        .map(|file| directory.join(file))
+        .find(|path| std::fs::symlink_metadata(path).is_ok())
+}
+
+/// A new Secure Boot db key and its certificate in `directory`, for the
+/// project `project` -- `atomos key create secure-boot-db`, as `atomos init`
+/// makes them: refused where either half is there, and where another command
+/// kept a pair meanwhile, that is the pair.
+///
+/// # Errors
+///
+/// If a half is there, or none could be made or kept.
+pub(crate) fn new_secure_boot_key(directory: &Path, project: &str) -> Result<(), Error> {
+    no_secure_boot_key(directory)?;
+    secure_boot_made(directory, project).map(drop)
+}
+
 /// What a machine's PCR policy key is kept as, in its directory of its
 /// project's keys (decision 0065).
 pub(crate) const PCR_POLICY_KEY: &str = "pcr-policy.key";
@@ -207,8 +252,8 @@ pub(crate) fn pcr_policy_key(
              `{PCR_POLICY_KEY}`, and an installed machine opens what it sealed only under the key \
              it sealed to (decision 0065). Put the machine's key back. `atomos init` makes the \
              first machine's; for a machine never installed, or one whose sealed secrets are to \
-             be opened by its recovery path once and sealed again, `atomos build \
-             --new-pcr-policy-key` makes one",
+             be opened by its recovery path once and sealed again, `atomos key create \
+             pcr-policy --machine <name>` makes one",
             directory.display()
         );
     };
@@ -239,22 +284,35 @@ pub(crate) fn pcr_policy_key_made(directory: &Path) -> Result<bool, Error> {
     )
 }
 
-/// A new PCR policy key in `directory`, for a build that asks for one
-/// (`--new-pcr-policy-key`): refused where one is there, which is never
-/// replaced.
+/// Refused where `directory` cannot hold a new PCR policy key: one that
+/// cannot be trusted, or one that holds a key, which is never replaced
+/// (decision 0065).
+///
+/// # Errors
+///
+/// As said.
+pub(crate) fn no_pcr_policy_key(directory: &Path) -> Result<(), Error> {
+    given(directory, &[])?;
+    if unlinked(&directory.join(PCR_POLICY_KEY))?.is_some() {
+        bail!(
+            "{} is there, and a machine's PCR policy key is never replaced: an installed machine \
+             opens what it sealed only under the key it sealed to (decision 0065). Build with it",
+            directory.join(PCR_POLICY_KEY).display()
+        );
+    }
+    Ok(())
+}
+
+/// A new PCR policy key in `directory`, for `atomos key create pcr-policy`:
+/// refused where one is there, which is never replaced -- and where another
+/// command kept one meanwhile, that is the key.
 ///
 /// # Errors
 ///
 /// If a key is there, or none could be made or kept.
 pub(crate) fn new_pcr_policy_key(directory: &Path) -> Result<(), Error> {
-    if !pcr_policy_key_made(directory)? {
-        bail!(
-            "{} is there, and --new-pcr-policy-key makes a key only where none is: a machine's \
-             key is never replaced. Leave --new-pcr-policy-key out to build with it",
-            directory.join(PCR_POLICY_KEY).display()
-        );
-    }
-    Ok(())
+    no_pcr_policy_key(directory)?;
+    pcr_policy_key_made(directory).map(drop)
 }
 
 /// The private key at `path`, read as every one here is: a file of its own,
@@ -435,11 +493,10 @@ pub(crate) fn servers_of_peers(
                 anyhow::anyhow!(
                     "{}: the access to {network:?} hands its devices a file that names this \
                      machine's public key, and {file} is neither in {} nor beside the \
-                     configuration, though the vault holds the key: `atomos vault rotate {} \
-                     {network}` makes it anew and writes it there",
+                     configuration, though the vault holds the key: `atomos key rotate \
+                     wireguard --of {network}` makes it anew and writes it there",
                     configuration.display(),
-                    directory.display(),
-                    configuration.display()
+                    directory.display()
                 )
             })?;
         out.insert(network.clone(), public.trim().to_owned());
@@ -714,7 +771,10 @@ mod tests {
         );
         assert!(said.starts_with("no PCR policy key in "), "{said}");
         assert!(said.contains("Put the machine's key back"), "{said}");
-        assert!(said.contains("--new-pcr-policy-key"), "{said}");
+        assert!(
+            said.contains("`atomos key create pcr-policy --machine <name>`"),
+            "{said}"
+        );
         assert!(said.contains("`atomos init`"), "{said}");
         assert!(
             !directory.path.join(super::PCR_POLICY_KEY).exists(),

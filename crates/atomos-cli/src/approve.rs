@@ -697,13 +697,13 @@ fn signing_key(
     ),
     (asking, today): (&vault::Asking, Day),
 ) -> Result<(PrivateKey, PublicKey, Option<String>), Error> {
-    if arguments.recovery {
+    if arguments.recovering.recovery {
         let (theirs, scope) = recovery.context(
-            "the project has no recovery key: `atomos admin recovery-key` makes one, while an \
+            "the project has no recovery key: `atomos key create recovery` makes one, while an \
              administrator is there to",
         )?;
         let typed = crate::admin::recovery::typed(
-            arguments.recovery_key_file.as_deref(),
+            arguments.recovering.recovery_key_file.as_deref(),
             asking,
             (scope, theirs),
         )?;

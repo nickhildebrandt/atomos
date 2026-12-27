@@ -369,7 +369,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
 /// What is said of the project shown as `display`, read as `read`, by every
 /// command that reads its machines: an administrator's key near or past its
 /// day (Q-389) -- one past renewing itself refused before any is built --
-/// and every use of the recovery key no administrator acknowledged yet
+/// and every use of the recovery key no administrator confirmed yet
 /// (Q-384).
 fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>, Error> {
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
@@ -1105,7 +1105,7 @@ pub(crate) fn trusting(
     anyhow::ensure!(
         blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
         "{} is not the one certificate the build writes of the internal CA's root: `atomos \
-         vault rotate ca_root` makes the root anew and writes it there",
+         key rotate ca-root` makes the root anew and writes it there",
         file.display()
     );
     trust.root = Some(root);
@@ -1166,7 +1166,7 @@ pub(crate) fn linking(
             anyhow::bail!(
                 "{display}: the link {:?} names {}'s public key, and {name} is not where the \
                  build looks for it ({}), though the project's vault holds the key: `atomos \
-                 vault rotate {}` makes both ends' keys anew and writes it there",
+                 key rotate wireguard --of {}` makes both ends' keys anew and writes it there",
                 link.name,
                 link.peer.name,
                 keys.iter()
@@ -1179,8 +1179,8 @@ pub(crate) fn linking(
         let public = public.trim();
         anyhow::ensure!(
             atomos_config::schema::wireguard::public_key(public),
-            "{} is not the one public key the build writes: `atomos vault rotate {}` makes the \
-             link's keys anew",
+            "{} is not the one public key the build writes: `atomos key rotate wireguard --of \
+             {}` makes the link's keys anew",
             file.display(),
             link.name
         );
@@ -1322,8 +1322,8 @@ fn public_half(
                 return match (words.next(), words.next()) {
                     (Some(kind @ "ssh-ed25519"), Some(key)) => Ok(format!("{kind} {key}")),
                     _ => anyhow::bail!(
-                        "{} is not the one public SSH key the build writes: `atomos vault \
-                         rotate {entry}` makes the key anew",
+                        "{} is not the one public SSH key the build writes: `atomos key rotate \
+                         backup --of {entry}` makes the key anew",
                         file.display()
                     ),
                 };
@@ -1347,7 +1347,7 @@ fn public_half(
     anyhow::bail!(
         "{display}: its backup is configured with the public half of {entry}, and {name} is not \
          where the build looks for it ({}), though the project's vault holds the key: `atomos \
-         vault rotate {entry}` makes it anew and writes it there",
+         key rotate backup --of {entry}` makes it anew and writes it there",
         keys.iter()
             .map(|keys| keys.display().to_string())
             .collect::<Vec<_>>()
@@ -1373,6 +1373,39 @@ pub(crate) fn settings_read(
         }
         None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
     })
+}
+
+/// Of `places`, the machines `machines` names -- each, where it names any.
+///
+/// # Errors
+///
+/// A name that is no machine's of the project, which says the names.
+pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Place>, Error> {
+    if machines.is_empty() {
+        return Ok(places);
+    }
+    let named = |place: &Place| match place {
+        Place::Machine { name, .. } => Some(name.clone()),
+        Place::File(_) => None,
+    };
+    if let Some(unknown) = machines.iter().find(|machine| {
+        !places
+            .iter()
+            .any(|place| named(place).as_ref() == Some(*machine))
+    }) {
+        anyhow::bail!(
+            "the project has no machine called {unknown:?}; its machines are {}",
+            places
+                .iter()
+                .filter_map(named)
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(places
+        .into_iter()
+        .filter(|place| named(place).is_some_and(|name| machines.contains(&name)))
+        .collect())
 }
 
 /// The project a command reads: the project beside what is `named` -- its
@@ -1984,7 +2017,7 @@ mod tests {
         // anew.
         let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("not there"));
         assert!(
-            said.contains(file) && said.contains("`atomos vault rotate ber-ham`"),
+            said.contains(file) && said.contains("`atomos key rotate wireguard --of ber-ham`"),
             "{said}"
         );
         // For a run of the recipes alone: a key made for the run, a new one
@@ -2008,7 +2041,7 @@ mod tests {
         let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("no key"));
         assert!(
             said.starts_with(&shared.join(file).display().to_string())
-                && said.contains("`atomos vault rotate ber-ham`"),
+                && said.contains("`atomos key rotate wireguard --of ber-ham`"),
             "{said}"
         );
         // A key, in the second place: found there.
@@ -2133,7 +2166,7 @@ mod tests {
         let said = format!("{:#}", backed("files").expect_err("not there"));
         assert!(
             said.contains("backup-pull-keeper.pub")
-                && said.contains("`atomos vault rotate backup_pull_keeper`"),
+                && said.contains("`atomos key rotate backup --of backup_pull_keeper`"),
             "{said}"
         );
         // For a run of the recipes alone: each half made for the run, as the

@@ -26,6 +26,6 @@ colleagues are told as well as they.
 
 ## What to do
 
-The administrator named runs `atomos admin renew` in the project, and the
-change is committed. One who has left is removed instead, `atomos admin
-remove <name>`.
+The administrator named runs `atomos key rotate administrator` in the
+project, and the change is committed. One who has left is removed instead,
+`atomos admin remove <name>`.

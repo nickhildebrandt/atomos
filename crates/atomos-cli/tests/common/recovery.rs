@@ -14,15 +14,23 @@ pub(crate) const SHOWN: &str = "Recovery key to write down";
 /// The title of the box a mistake typed back is said in.
 pub(crate) const MISTAKEN: &str = "Not the words shown";
 
-/// Whether `atomos <arguments>` makes a recovery key: `init`, `admin
-/// recovery-key` but to acknowledge a use or write a blank sheet, and `admin
-/// remove --rotate-recovery`.
+/// Whether `atomos <arguments>` makes a recovery key: `init`, `key create
+/// recovery` and `key rotate recovery` but rehearsed, and `admin remove
+/// --rotate-recovery`.
 #[must_use]
 pub(crate) fn makes_a_key(arguments: &[&str]) -> bool {
-    let first = arguments.iter().find(|argument| !argument.starts_with('-'));
+    let words: Vec<&str> = arguments
+        .iter()
+        .copied()
+        .filter(|argument| !argument.starts_with('-'))
+        .collect();
     let has = |word: &str| arguments.contains(&word);
-    first == Some(&"init")
-        || (has("recovery-key") && !has("--acknowledge") && !has("--blank-sheet"))
+    words.first() == Some(&"init")
+        || (matches!(
+            words.as_slice(),
+            ["key", "create" | "rotate", "recovery", ..]
+        ) && !has("--dry-run")
+            && !has("-n"))
         || has("--rotate-recovery")
 }
 

@@ -142,11 +142,11 @@ with a space after the snapshot, which the grammar refuses; their ports to
 Rust write and read every line with these types alone, both sides at once
 (roadmap M10.46).
 
-**The keys are the vault's, and atomos makes them** (`atomos vault rotate`
-makes each anew): `backup_host_<machine>`, the host key each endpoint
-answers with; `backup_pull_<hub>`, the key the hub pulls with;
-`backup_restore_<machine>`, the key a machine fetches its own backups back
-with; `backup_signer_<machine>`, the key it signs its snapshots with, whose
+**The keys are the vault's, and atomos makes them** (`atomos key rotate
+backup --of <entry>` makes each anew): `backup_host_<machine>`, the host
+key each endpoint answers with; `backup_pull_<hub>`, the key the hub pulls
+with; `backup_restore_<machine>`, the key a machine fetches its own backups
+back with; `backup_signer_<machine>`, the key it signs its snapshots with, whose
 public half is its `/etc/atomos/backup/allowed_signers`. Each public half is
 a file beside the project's keys (`backup-host-<machine>.pub`, ...), which
 the build reads into the other end's files. The keyring gives each to the
@@ -456,9 +456,10 @@ replaced is given back to the pool's room.
 
 **A signing key made anew leaves what it signed unverifiable**: a pool made
 anew checks each dataset by the signature over its GUID, with the key the
-machine holds then. After `atomos vault rotate backup_signer_<machine>`,
-take a snapshot, and let the hub pull it, before the backups signed with the
-key before are what a lost pool would be restored from.
+machine holds then. After `atomos key rotate backup --of
+backup_signer_<machine>`, take a snapshot, and let the hub pull it, before
+the backups signed with the key before are what a lost pool would be
+restored from.
 
 **A machine's backup block is no field**: who pulls a machine is derived from
 its site's hub.

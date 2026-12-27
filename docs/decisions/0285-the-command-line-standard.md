@@ -3,12 +3,18 @@
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 at the
 coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
 (D-20261223-0659-4, roadmap M3.219): CLI-082 rewritten after GNU's
-getopt_long, and the rules that named clap name `atomos-arguments`' model ·
+getopt_long, and the rules that named clap name `atomos-arguments`' model;
+amended 2026-12-26 (roadmap M3.43, M3.113): the verb `confirm` in place of
+`acknowledge`, and the recovery key's blank sheet a flag of the commands
+that show its words ·
 **Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
 clause: `--yes=<machine>` (CLI-056);
 [0071](0071-the-command-reference-from-the-grammar.md): the grammar is
-`atomos_cli::command_line`, and the library holds the whole run ·
+`atomos_cli::command_line`, and the library holds the whole run;
+[0060](0060-the-administrators-keys.md)'s blank sheet: `--blank-sheet-output
+<file>` of the commands that show a recovery key's words, in place of
+`admin recovery-key --blank-sheet <file>` (roadmap M3.43) ·
 **Paragraphs:** §5d "A crate" rule 4,
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft) ·
@@ -31,6 +37,19 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > CLI-075 and CLI-095 -- name the model of `atomos-arguments` instead.
 > Their checks move with `atomos` onto that model in roadmap M3.220
 > (25-climove); until then the tree test reads clap's grammar, as below.
+
+> **Amended 2026-12-26** (the keynoun block, roadmap M3.43; M3.113, the
+> owner's word of 2026-12-20 23:12): the verb table's `acknowledge` is
+> `confirm`. The owner renamed the word for a use of the recovery key
+> before this record wrote its table: a second, independently admitted
+> administrator *confirms* a use, and `acknowledge` means only the
+> configuration's -- a finding the configuration knows it raises. A table
+> accepted at intake does not overrule the owner's word, so the row is
+> `confirm`, "record a person's signed confirmation that something that
+> happened was right", and the command is `atomos admin confirm`. And
+> [decision 0060](0060-the-administrators-keys.md)'s blank sheet is no
+> act of its own: `--blank-sheet-output <file>`, one definition (CLI-035),
+> of each command that shows a recovery key's words writes it before them.
 
 ## Context
 

@@ -265,7 +265,7 @@ use acceptance::shares::{every_part_held_within_its_share, its_uki};
 use acceptance::slots::on_the_esp;
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
-use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
+use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::{changed_in_its_project, root_logs_in};
 use common::administrator::acknowledging;
 use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
@@ -1019,15 +1019,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
     admitted(named);
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            named,
-            "shop-wifi".as_ref(),
-        ],
-        &[PASSPHRASE, "the shop floor's passphrase"],
-    );
+    atomos_stored((named, "shop-wifi"), "the shop floor's passphrase");
     // The world's resolvers gone are the gateway's to disturb: the same to
     // every machine. Its cables, its DHCP, a reset and a reboot
     // are the WLAN's own here; a delayed and a lossy link the neighbours'.

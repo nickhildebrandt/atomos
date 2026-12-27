@@ -10,8 +10,7 @@ another administrator admitted independently of it.
 The project's recovery key admitted an administrator -- named, with their
 key's fingerprint and the day -- and the use, recorded and signed by the key
 under [`recovery.used`](../schema/README.md#the-projects-recovery-key), is
-not confirmed yet: it has no `acknowledged`, as the record spells the
-confirmation today. Said by every command that reads a machine of the
+not confirmed yet: it has no `confirmed`. Said by every command that reads a machine of the
 project, `validate`, `build` and `test`, at the use's `on`, once for each
 use nobody confirmed ([the recovery
 key](../planning/administrators.md#the-recovery-key), Q-384). It stops no
@@ -41,10 +40,10 @@ and why the recovery key was used; for `bert`, admitted after ada's laptop
 was wiped:
 
 ```
-$ atomos admin recovery-key --acknowledge bert --because "ada's laptop was wiped, and nobody else administered it"
+$ atomos admin confirm bert --because "ada's laptop was wiped, and nobody else administered it"
 ```
 
-which writes the confirmation under that use -- `acknowledged`, with their
+which writes the confirmation under that use -- `confirmed`, with their
 name, the reason and their signature over both -- and commits it, signed.
 One written by hand is refused, as the project is read.
 
@@ -56,5 +55,5 @@ signs a confirmation.
 
 Where nobody knows the use -- the paper was taken -- the administrator
 admitted by it is removed (`atomos admin remove`), the key is replaced
-(`atomos admin recovery-key --rotate`), and the vault's entries are changed
-as `remove` lists them: the recovery key could open every one.
+(`atomos key rotate recovery`), and the vault's entries are changed as
+`remove` lists them: the recovery key could open every one.

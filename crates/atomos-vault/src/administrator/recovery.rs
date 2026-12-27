@@ -49,10 +49,10 @@ pub const RECOVERY_USE: &str = "atomos-recovery-use";
 /// one made, which nothing else it signs is taken for after.
 pub const RECOVERY_ROTATION: &str = "atomos-recovery-rotation";
 
-/// The namespace an administrator's signature acknowledging a use of the
+/// The namespace an administrator's signature confirming a use of the
 /// recovery key is made for: their word that the use is known, and why it
 /// is right.
-pub const RECOVERY_ACKNOWLEDGEMENT: &str = "atomos-recovery-acknowledgement";
+pub const RECOVERY_CONFIRMATION: &str = "atomos-recovery-confirmation";
 
 /// The recovery key, open: what its words make, signs and opens the vault.
 #[derive(Debug, Clone)]
@@ -429,40 +429,40 @@ impl Rotation {
     }
 }
 
-/// An administrator's acknowledgement of one use of the recovery key: the
+/// An administrator's confirmation of one use of the recovery key: the
 /// use, and why it is right.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Acknowledgement {
+pub struct Confirmation {
     /// The use.
     pub used: RecoveryUse,
     /// Why it is right: one line.
     pub because: String,
 }
 
-impl Acknowledgement {
+impl Confirmation {
     /// What the administrator's signature is over: the use's fields, and the
     /// reason, one a line.
     #[must_use]
     pub fn statement(&self) -> Vec<u8> {
         format!(
-            "atomos recovery acknowledgement\n{}because: {}\n",
+            "atomos recovery confirmation\n{}because: {}\n",
             String::from_utf8_lossy(&self.used.fields()),
             self.because
         )
         .into_bytes()
     }
 
-    /// This acknowledgement signed by the holder of `key`, an administrator,
-    /// for [`RECOVERY_ACKNOWLEDGEMENT`].
+    /// This confirmation signed by the holder of `key`, an administrator,
+    /// for [`RECOVERY_CONFIRMATION`].
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] where the key cannot sign.
     pub fn signed_by(&self, key: &PrivateKey) -> Result<Signature, Error> {
-        Signature::made(key, RECOVERY_ACKNOWLEDGEMENT, &self.statement())
+        Signature::made(key, RECOVERY_CONFIRMATION, &self.statement())
     }
 
-    /// Whether `signature` is `administrator`'s over this acknowledgement,
+    /// Whether `signature` is `administrator`'s over this confirmation,
     /// made on a day their key signed on: the use's, or their key's first.
     ///
     /// # Errors
@@ -478,7 +478,7 @@ impl Acknowledgement {
         administrators(
             signature,
             administrator,
-            (RECOVERY_ACKNOWLEDGEMENT, &self.statement()),
+            (RECOVERY_CONFIRMATION, &self.statement()),
             self.used.on,
         )
     }
@@ -493,7 +493,7 @@ mod tests {
         Unrooted,
     };
 
-    use super::{Acknowledgement, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
+    use super::{Confirmation, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
     use crate::administrator::rights::Grants;
     use crate::administrator::{Administrator, Appointment, Error, PrivateKey, Signature};
 
@@ -882,25 +882,25 @@ mod tests {
     }
 
     #[test]
-    fn an_acknowledgement_is_an_administrator_s_over_the_use_and_its_reason() {
+    fn an_confirmation_is_an_administrator_s_over_the_use_and_its_reason() {
         let key = made().0;
         let (used, _) = use_of(&key, "bert", "2027-03-01");
-        let acknowledged = Acknowledgement {
+        let confirmed = Confirmation {
             used,
             because: "ada lost her key".to_owned(),
         };
         assert_eq!(
-            String::from_utf8(acknowledged.statement()).expect("text"),
-            "atomos recovery acknowledgement\non: 2027-03-01\nadmitted: bert\nfingerprint: \
+            String::from_utf8(confirmed.statement()).expect("text"),
+            "atomos recovery confirmation\non: 2027-03-01\nadmitted: bert\nfingerprint: \
              SHA256:abc\nadmission: SHA256:def\nbecause: ada lost her key\n"
         );
         let carl_key = PrivateKey::generate().expect("a key");
         let carl = entry("carl", &carl_key, "2026-12-12", "2027-12-12");
-        let signature = acknowledged.signed_by(&carl_key).expect("signed");
-        acknowledged.is_signed(&signature, &carl).expect("his");
-        let another = Acknowledgement {
+        let signature = confirmed.signed_by(&carl_key).expect("signed");
+        confirmed.is_signed(&signature, &carl).expect("his");
+        let another = Confirmation {
             because: "no reason".to_owned(),
-            ..acknowledged.clone()
+            ..confirmed.clone()
         };
         assert!(matches!(
             another.is_signed(&signature, &carl),
@@ -908,7 +908,7 @@ mod tests {
         ));
         let bert_key = PrivateKey::generate().expect("a key");
         assert!(matches!(
-            acknowledged.is_signed(&acknowledged.signed_by(&bert_key).expect("signed"), &carl),
+            confirmed.is_signed(&confirmed.signed_by(&bert_key).expect("signed"), &carl),
             Err(Error::Signer { .. })
         ));
     }

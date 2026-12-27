@@ -8,7 +8,7 @@
 //! fails or is cut short; and the project's one recovery key -- printed by
 //! `atomos init` and typed back, made for a project that has none and replaced,
 //! admitting an administrator where none is left, every use said until it
-//! is acknowledged.
+//! is confirmed.
 
 #[expect(
     dead_code,
@@ -25,32 +25,12 @@ use atomos_vault::administrator::{
 };
 use atomos_vault::project::Vault;
 
-use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
-
-/// A project of one machine, `gw`, with nothing in it to build.
-///
-/// Its plane is on gw: the project is managed once it admits a second
-/// administrator (Q-511), so gw never sleeps.
-const PROJECT: &str = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
-                       machines:\n  - name: gw\n    instances: one\nplane: gw\n";
+use common::founding::{admits, beside, files_of, founded, project_with, public_of};
+use common::{PHRASE, Workspace, opened, run, run_as, says_whole, stored};
 
 /// Today, as the administrators' days are counted.
 fn today() -> Day {
     Day::of(std::time::SystemTime::now())
-}
-
-/// A directory of this test's own, with [`PROJECT`] in it -- and its
-/// administrators, where `administrators` lists any.
-fn project_with(name: &str, administrators: &str) -> Workspace {
-    let at = Workspace::new(&format!("admin-{name}"));
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        format!("{PROJECT}{administrators}"),
-    )
-    .expect("a project");
-    std::fs::write(at.join("gw.atomos.yaml"), "# gw, with nothing to build\n").expect("gw");
-    atomos_config::recommended::write(&at).expect("its choices written");
-    at
 }
 
 /// The project's plane written on its one machine, the one `atomos init`
@@ -138,18 +118,6 @@ fn kept(file: &Path, key: &PrivateKey) {
     .expect("written");
 }
 
-/// Where the public half of the key at `file` is.
-fn public_of(file: &Path) -> PathBuf {
-    beside(file, ".pub")
-}
-
-/// `file`, with `suffix` after its name.
-fn beside(file: &Path, suffix: &str) -> PathBuf {
-    let mut name = file.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
 /// Who the administrators of the project in `at` are, as its file says
 /// them: what a vault written for it keeps.
 fn anchor_of(at: &Path) -> atomos_vault::project::Anchor {
@@ -198,57 +166,6 @@ fn admitted_in(at: &Path) -> Vec<Administrator> {
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     let read = atomos_config::project::read("atomos.project.yaml", &project).expect("it reads");
     atomos_config::schema::administrators::admitted("atomos.project.yaml", &read.administrators)
-}
-
-/// Every file a renewal changes in `at`, as it is: the project, its vault,
-/// and the key with what is kept beside it.
-fn files_of(at: &Path) -> Vec<Option<String>> {
-    let key = common::administrator_key(at);
-    [
-        at.join("atomos.project.yaml"),
-        at.join("atomos.project.vault"),
-        key.clone(),
-        public_of(&key),
-        beside(&key, ".previous"),
-        beside(&key, ".renewing"),
-    ]
-    .iter()
-    .map(|file| std::fs::read_to_string(file).ok())
-    .collect()
-}
-
-/// A project in `at` whose first administrator is ada, by `atomos admin
-/// init`, with `isp` in its vault: answers ada's key's file.
-fn founded(at: &Path) -> PathBuf {
-    let (ok, said) = run(
-        at,
-        &["admin", "init", "ada", "--mail", "ada@example.org"],
-        &[PHRASE, PHRASE],
-    );
-    assert!(ok, "{said}");
-    let (ok, said) = run(at, &["vault", "set", "isp"], &[PHRASE, "hunter2"]);
-    assert!(ok, "{said}");
-    common::administrator_key(at)
-}
-
-/// `atomos admin add <name> --right=full` in `at`, by the first
-/// administrator, of the person whose key is `key`, vouched for by its
-/// fingerprint.
-fn admits(at: &Path, key: &Path, name: &str) {
-    let fingerprint = opened(key).public().expect("public").fingerprint();
-    let (ok, said) = run(
-        at,
-        &[
-            "admin",
-            "add",
-            name,
-            "--right=full",
-            "--fingerprint",
-            &fingerprint,
-        ],
-        &[PHRASE],
-    );
-    assert!(ok, "{said}");
 }
 
 /// `git <arguments>` in `at`: whether it succeeded, and what it said. `git`
@@ -444,13 +361,13 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["vault", "set", "isp"], &[PHRASE, "hunter2"]);
+    let (ok, said) = stored(&at, &["vault", "set", "isp"], (PHRASE, "hunter2"));
     assert!(ok, "{said}");
     let ada = common::administrator_key(&at);
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
     // Asking, she renews nothing, and is listed as asking.
-    let (ok, said) = run_as(&at, &anna, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(&at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(!ok && said.contains("is no administrator's"), "{said}");
     let (ok, said) = run(&at, &["admin", "list"], &[]);
     assert!(ok && said.contains("asks to be admitted"), "{said}");
@@ -458,7 +375,7 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
 
     let before = opened(&ada);
     let old_text = std::fs::read_to_string(&ada).expect("the key");
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
         ok && said.contains("Key renewed") && said.contains("Git signs with it"),
         "{said}"
@@ -513,7 +430,7 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
     );
 
     // Anna renews hers, admitted by ada's new key over her entry as it is.
-    let (ok, said) = run_as(&at, &anna, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(&at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     assert!(opens(&at, &opened(&anna)) && opens(&at, &after));
     let (ok, said) = run(&at, &["admin", "list"], &[]);
@@ -529,7 +446,7 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
 
     // Ada renews again the same day: the key before her first is gone, and
     // the chain is two long.
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     assert_eq!(
         opened(&beside(&ada, ".previous")).public().expect("public"),
@@ -553,7 +470,7 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     // The lock's directory is there, as a command on the project makes it.
     std::fs::create_dir_all(at.join("atomos.project.keys")).expect("made");
     writable(0o500);
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     writable(0o700);
     assert!(
         !ok && said.contains("nothing was renewed") && said.contains("could not be written"),
@@ -562,7 +479,7 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     assert_eq!(files_of(&at), before);
     assert!(opens(&at, &opened(&ada)));
 
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     assert!(opens(&at, &opened(&ada)));
 }
@@ -576,7 +493,7 @@ fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
     common::asks(&at, &anna, "anna", PHRASE);
     admits(&at, &anna, "anna");
     let before = files_of(&at);
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let after = files_of(&at);
     let new = opened(&ada);
@@ -605,7 +522,7 @@ fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
         [true, true, true],
     ] {
         cut(which);
-        let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+        let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
         assert!(
             ok && said.contains("Renewal finished, which a run cut short began"),
             "{which:?}: {said}"
@@ -627,7 +544,7 @@ fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
     // Cut short before the project named the new key: begun anew, with
     // another.
     cut([false, false, false]);
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok && said.contains("Key renewed"), "{said}");
     let again = opened(&ada).public().expect("public");
     assert!(again != new.public().expect("public") && opens(&at, &opened(&ada)));
@@ -697,7 +614,7 @@ fn a_key_near_its_day_is_said_and_one_past_its_renewal_refused() {
         "{said}"
     );
     // Renewed, it is said no more.
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["validate"], &[]);
     assert!(
@@ -720,7 +637,7 @@ fn a_key_near_its_day_is_said_and_one_past_its_renewal_refused() {
         "{said}"
     );
     let before = files_of(&at);
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
         !ok && said.contains(&format!(
             "renewed itself until the day before {}",
@@ -754,9 +671,12 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
     );
     assert!(ok, "{said}");
     let old = opened(&ada);
-    let (ok, said) = run(&first, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&first, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
-        ok && said.contains("atomos admin renew` in each other project"),
+        ok && says_whole(
+            &said,
+            "atomos key rotate administrator` in each other project"
+        ),
         "{said}"
     );
     let new = opened(&ada);
@@ -764,7 +684,12 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
     // The second still lists the old key, which opens its vault, and the new
     // one does not -- until the renewal is carried there.
     assert!(opens(&second, &old) && !opens(&second, &new));
-    let (ok, said) = run_as(&second, &ada, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(
+        &second,
+        &ada,
+        &["key", "rotate", "administrator"],
+        &[PHRASE],
+    );
     assert!(
         ok && said.contains("Key renewed here, as it was in another project"),
         "{said}"
@@ -777,27 +702,27 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
     assert!(opens(&second, &new) && !opens(&second, &old));
     // Every project renewed, the key before is forgotten -- not while a
     // project still lists it.
-    let (ok, said) = run_as(
-        &third,
-        &ada,
-        &["admin", "renew", "--forget-previous"],
-        &[PHRASE],
-    );
+    let (ok, said) = run_as(&third, &ada, &["key", "retire", "administrator"], &[PHRASE]);
     assert!(
-        !ok && said.contains("`atomos admin renew` there first"),
+        !ok && said.contains("`atomos key rotate administrator` there first"),
         "{said}"
     );
     assert!(beside(&ada, ".previous").exists());
     let (ok, said) = run_as(
         &second,
         &ada,
-        &["admin", "renew", "--forget-previous"],
+        &["key", "retire", "administrator"],
         &[PHRASE],
     );
     assert!(ok && said.contains("Key before forgotten"), "{said}");
     assert!(!beside(&ada, ".previous").exists());
     // Run again, it renews the key the second project lists now: a new one.
-    let (ok, said) = run_as(&second, &ada, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(
+        &second,
+        &ada,
+        &["key", "rotate", "administrator"],
+        &[PHRASE],
+    );
     assert!(ok && said.contains("Key renewed"), "{said}");
 }
 
@@ -805,7 +730,7 @@ fn a_renewal_is_carried_to_another_project_signed_by_the_key_before() {
 fn a_renewal_changed_after_it_was_signed_is_refused_where_the_project_is_read() {
     let at = project_with("renew-forged", "");
     founded(&at);
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     // The new key's year stretched to ten.
@@ -899,7 +824,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     let first = commit("the first administrator");
     let before = admitted_in(&at);
 
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok && said.contains("Git signs with it"), "{said}");
     let second = commit("ada's key renewed");
     let after = admitted_in(&at);
@@ -1231,13 +1156,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &[
-            "admin",
-            "recovery-key",
-            "--rotate",
-            "--recovery-key-file",
-            &paper,
-        ],
+        &["key", "rotate", "recovery", "--recovery-key-file", &paper],
         &[PHRASE],
     );
     assert!(
@@ -1373,7 +1292,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let words = printed_words(&said);
     let key = key_of(&at, &words);
     plane_on_its_machine(&at);
-    let (ok, said) = run(&at, &["vault", "set", "isp"], &[PHRASE, "hunter2"]);
+    let (ok, said) = stored(&at, &["vault", "set", "isp"], (PHRASE, "hunter2"));
     assert!(ok, "{said}");
     // Ada's key is lost; bert asks.
     std::fs::remove_file(common::administrator_key(&at)).expect("lost");
@@ -1435,7 +1354,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
         ["ada", "bert"]
     );
 
-    // Said by every command that reads a machine, until acknowledged.
+    // Said by every command that reads a machine, until confirmed.
     let (ok, said) = run_as(&at, &bert, &["--yes", "validate"], &[]);
     assert!(
         ok && said.contains("warning[recovery-key-used]") && said.contains(&fingerprint),
@@ -1444,13 +1363,13 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let (ok, said) = run_as(&at, &bert, &["admin", "list"], &[]);
     assert!(
         ok && said.contains("admitted by the recovery key")
-            && said.contains("used 1 time(s), 1 not acknowledged"),
+            && said.contains("used 1 time(s), 1 not confirmed"),
         "{said}"
     );
-    acknowledged_only_by_another(&at, &bert);
+    confirmed_only_by_another(&at, &bert);
 
     replaced_as_ada_leaves(&at, &bert, &key);
-    acknowledged_by_nobody_yet(&at, &bert);
+    confirmed_by_nobody_yet(&at, &bert);
 }
 
 /// In the project in `at`, whose recovery key `key` -- ada vouched for it --
@@ -1464,6 +1383,20 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
     assert!(!ok && said.contains("--rotate-recovery"), "{said}");
     let paper = at.join("paper.txt");
     let paper_text = paper.display().to_string();
+    // Where the words and the sheet go is said only of a key made anew.
+    for flag in ["--recovery-key-file", "--blank-sheet-output"] {
+        let (ok, said) = run_as(
+            at,
+            bert,
+            &["admin", "remove", "ada", flag, &paper_text],
+            &[PHRASE],
+        );
+        assert!(
+            !ok && said.contains(&format!("{flag} writes the new recovery key")),
+            "{said}"
+        );
+        assert!(!paper.exists(), "nothing is written");
+    }
     let (ok, said) = run_as(
         at,
         bert,
@@ -1499,9 +1432,9 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
 /// `bert` -- after which ada, the first, left: carl, whom bert admits, rests
-/// on the use and cannot acknowledge it, and the use is said with why; bert
+/// on the use and cannot confirm it, and the use is said with why; bert
 /// removes carl, and is told to replace the key where carl saw its paper.
-fn acknowledged_by_nobody_yet(at: &Path, bert: &Path) {
+fn confirmed_by_nobody_yet(at: &Path, bert: &Path) {
     let carl = at.join("carl/id_atomos");
     common::asks(at, &carl, "carl", PHRASE);
     let carl_s = opened(&carl).public().expect("public").fingerprint();
@@ -1522,14 +1455,7 @@ fn acknowledged_by_nobody_yet(at: &Path, bert: &Path) {
     let (ok, said) = run_as(
         at,
         &carl,
-        &[
-            "admin",
-            "recovery-key",
-            "--acknowledge",
-            "bert",
-            "--because",
-            "bert said so",
-        ],
+        &["admin", "confirm", "bert", "--because", "bert said so"],
         &[PHRASE],
     );
     assert!(
@@ -1538,7 +1464,7 @@ fn acknowledged_by_nobody_yet(at: &Path, bert: &Path) {
     );
     let (ok, said) = run_as(at, &carl, &["--yes", "validate"], &[]);
     assert!(
-        ok && said.contains("No administrator can acknowledge it yet"),
+        ok && said.contains("No administrator can confirm it yet"),
         "{said}"
     );
     let (ok, said) = run_as(at, bert, &["admin", "remove", "carl"], &[PHRASE]);
@@ -1570,9 +1496,28 @@ fn recovered(at: &Path, (held, name): (&Path, &str), right: &str, words: &str) -
     )
 }
 
+/// `arguments`, a confirmation, rehearsed in `at` by `name`, whose key
+/// is `key`: who would sign said, nothing asked -- standard input empty --
+/// and the project as it was.
+fn confirmation_rehearsed(at: &Path, (key, name): (&Path, &str), arguments: &[&str]) {
+    let before = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let mut rehearsed = arguments.to_vec();
+    rehearsed.push("--dry-run");
+    let (ok, said) = run_as(at, key, &rehearsed, &[]);
+    assert!(
+        ok && said.contains("Use of the recovery key would be confirmed")
+            && says_whole(&said, &format!("By {name}")),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
+        before
+    );
+}
+
 #[test]
-fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_them() {
-    let at = Workspace::new("recovery-acknowledged");
+fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them() {
+    let at = Workspace::new("recovery-confirmed");
     let (ok, said) = run(
         &at,
         &[
@@ -1610,33 +1555,33 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
     let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
     assert!(ok, "{said}");
     // dora, whom ada admitted, rests on no use: her word clears it.
-    let acknowledge = [
+    let confirm = [
         "admin",
-        "recovery-key",
-        "--acknowledge",
+        "confirm",
         "bert",
         "--because",
         "ada asked bert to stand in",
     ];
-    let (ok, said) = run_as(&at, &dora, &acknowledge, &[PHRASE]);
+    confirmation_rehearsed(&at, (&dora, "dora"), &confirm);
+    let (ok, said) = run_as(&at, &dora, &confirm, &[PHRASE]);
     assert!(
-        ok && said.contains("Use of the recovery key acknowledged"),
+        ok && said.contains("Use of the recovery key confirmed"),
         "{said}"
     );
     let (ok, said) = run_as(&at, &dora, &["--yes", "validate"], &[]);
     assert!(ok && !said.contains("recovery-key-used"), "{said}");
-    let (ok, said) = run_as(&at, &dora, &acknowledge, &[PHRASE]);
-    assert!(!ok && said.contains("waits to be acknowledged"), "{said}");
+    let (ok, said) = run_as(&at, &dora, &confirm, &[PHRASE]);
+    assert!(!ok && said.contains("waits to be confirmed"), "{said}");
     // Ada replaces the recovery key; dora, who signed of it -- the use she
-    // acknowledged -- does not leave by herself, which would leave that
+    // confirmed -- does not leave by herself, which would leave that
     // signed by nobody.
     let paper = at.join("replaced.txt");
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &paper.display().to_string(),
         ],
@@ -1647,7 +1592,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
     let (ok, said) = run_as(&at, &dora, &["admin", "remove", "dora"], &[PHRASE]);
     assert!(!ok && said.contains("signed of the recovery key"), "{said}");
     // Renewed, she signs it again; removed, she takes it with her.
-    let (ok, said) = run_as(&at, &dora, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(&at, &dora, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run_as(&at, &dora, &["--yes", "validate"], &[]);
     assert!(ok && !said.contains("recovery-key-used"), "{said}");
@@ -1658,7 +1603,8 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
     );
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(
-        ok && said.contains("warning[recovery-key-used]") && said.contains("--acknowledge bert"),
+        ok && said.contains("warning[recovery-key-used]")
+            && said.contains("atomos admin confirm bert"),
         "{said}"
     );
     // The recovery key admits to a scoped right as well: the vault, which
@@ -1674,14 +1620,14 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
 }
 
 /// In the project in `at`, whose recovery key admitted bert -- his key at
-/// `bert` -- and nobody acknowledged it: an acknowledgement written by hand
-/// is refused, and bert acknowledges not his own.
-fn acknowledged_only_by_another(at: &Path, bert: &Path) {
+/// `bert` -- and nobody confirmed it: a confirmation written by hand
+/// is refused, and bert confirms not his own.
+fn confirmed_only_by_another(at: &Path, bert: &Path) {
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     std::fs::write(
         at.join("atomos.project.yaml"),
         format!(
-            "{project}      acknowledged:\n        by: ada\n        because: ada lost her key\n        \
+            "{project}      confirmed:\n        by: ada\n        because: ada lost her key\n        \
              signature: |\n          -----BEGIN SSH SIGNATURE-----\n          AAAA\n          \
              -----END SSH SIGNATURE-----\n"
         ),
@@ -1689,21 +1635,14 @@ fn acknowledged_only_by_another(at: &Path, bert: &Path) {
     .expect("written");
     let (ok, said) = run_as(at, bert, &["--yes", "validate"], &[]);
     assert!(
-        !ok && said.contains("recovery.used.acknowledged.signature"),
+        !ok && said.contains("recovery.used.confirmed.signature"),
         "{said}"
     );
     std::fs::write(at.join("atomos.project.yaml"), &project).expect("written");
     let (ok, said) = run_as(
         at,
         bert,
-        &[
-            "admin",
-            "recovery-key",
-            "--acknowledge",
-            "bert",
-            "--because",
-            "I needed it",
-        ],
+        &["admin", "confirm", "bert", "--because", "I needed it"],
         &[PHRASE],
     );
     assert!(!ok && said.contains("the use admitted you"), "{said}");
@@ -1728,50 +1667,46 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
         &["anything"],
     );
     assert!(!ok && said.contains("has no recovery key"), "{said}");
-    let (ok, said) = run(&at, &["admin", "recovery-key", "--rotate"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "recovery"], &[PHRASE]);
     assert!(!ok && said.contains("no recovery key to replace"), "{said}");
-    let acknowledge = |because: &str| {
+    let confirm = |because: &str| {
         run(
             &at,
-            &[
-                "admin",
-                "recovery-key",
-                "--acknowledge",
-                "anna",
-                "--because",
-                because,
-            ],
+            &["admin", "confirm", "anna", "--because", because],
             &[PHRASE],
         )
     };
-    let (ok, said) = acknowledge("a reason");
-    assert!(
-        !ok && said.contains("no use of it to acknowledge"),
-        "{said}"
-    );
+    let (ok, said) = confirm("a reason");
+    assert!(!ok && said.contains("no use of it to confirm"), "{said}");
 
     let (ok, said) = run(
         &at,
-        &["admin", "recovery-key", "--recovery-key-file", &first_text],
+        &[
+            "key",
+            "create",
+            "recovery",
+            "--recovery-key-file",
+            &first_text,
+        ],
         &[PHRASE],
     );
     assert!(ok && said.contains("Recovery key made"), "{said}");
     let old = key_of(&at, &std::fs::read_to_string(&first).expect("the key"));
     assert_eq!(old.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, old.key()));
-    let (ok, said) = run(&at, &["admin", "recovery-key"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "create", "recovery"], &[PHRASE]);
     assert!(!ok && said.contains("has a recovery key already"), "{said}");
-    let (ok, said) = acknowledge("  ");
+    let (ok, said) = confirm("  ");
     assert!(!ok && said.contains("on one line"), "{said}");
-    let (ok, said) = acknowledge("a reason");
-    assert!(!ok && said.contains("waits to be acknowledged"), "{said}");
+    let (ok, said) = confirm("a reason");
+    assert!(!ok && said.contains("waits to be confirmed"), "{said}");
 
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &first_text,
         ],
@@ -1781,9 +1716,9 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &second_text,
         ],
@@ -1863,13 +1798,13 @@ fn replaced_and_vouched_for_still(at: &Path, old: &str) {
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let (ok, said) = run_as(at, &anna, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok && said.contains("Key renewed"), "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(project.contains("  made:\n    by: ada\n"), "{project}");
     // Ada renews: what she signed of the recovery key, her vouching and her
     // replacement, she signs again with the new key.
-    let (ok, said) = run(at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(at, &["--yes", "validate"], &[]);
     assert!(ok, "{said}");
@@ -1916,7 +1851,13 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
     writable(0o500);
     let (ok, said) = run(
         &at,
-        &["admin", "recovery-key", "--recovery-key-file", &paper_text],
+        &[
+            "key",
+            "create",
+            "recovery",
+            "--recovery-key-file",
+            &paper_text,
+        ],
         &[PHRASE],
     );
     writable(0o700);
@@ -1934,7 +1875,13 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
 
     let (ok, said) = run(
         &at,
-        &["admin", "recovery-key", "--recovery-key-file", &paper_text],
+        &[
+            "key",
+            "create",
+            "recovery",
+            "--recovery-key-file",
+            &paper_text,
+        ],
         &[PHRASE],
     );
     assert!(ok, "{said}");
@@ -1991,7 +1938,7 @@ fn a_new_recovery_key_is_made_only_once_its_words_are_typed_back_whole() {
         (3, false, "did not match three times"),
     ] {
         for in_file in [false, true] {
-            let mut arguments = vec!["admin", "recovery-key"];
+            let mut arguments = vec!["key", "create", "recovery"];
             if in_file {
                 arguments.extend(["--recovery-key-file", paper_text.as_str()]);
             }
@@ -2033,7 +1980,7 @@ fn a_new_recovery_key_is_made_only_once_its_words_are_typed_back_whole() {
     // Typed back right after a mistake: made, and recorded so.
     let (code, said) = common::answered_in(
         &at,
-        (&key, &["admin", "recovery-key"]),
+        (&key, &["key", "create", "recovery"]),
         (&[PHRASE], vec![one_word_wrong(), common::recovery::right()]),
         &[],
     );
@@ -2071,14 +2018,23 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
     let before = files_of(&at);
     let paper = at.join("paper.txt");
     let paper_text = paper.display().to_string();
+    let sheet = at.join("sheet.txt");
+    let sheet_text = sheet.display().to_string();
     for arguments in [
-        &["admin", "recovery-key", "--rotate"][..],
+        &["key", "rotate", "recovery"][..],
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &paper_text,
+        ],
+        &[
+            "key",
+            "rotate",
+            "recovery",
+            "--blank-sheet-output",
+            &sheet_text,
         ],
     ] {
         let (code, said) = common::answered_in(
@@ -2091,8 +2047,18 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
             code != Some(0) && said.contains("nothing was typed back"),
             "{said}"
         );
+        // The blank sheet written first goes with the key that was not
+        // made: nothing is left in the way of the run after.
+        if arguments.contains(&"--blank-sheet-output") {
+            assert!(
+                said.contains("Blank sheet written")
+                    && said.contains("the blank sheet of a key that was not made"),
+                "{said}"
+            );
+        }
         assert_eq!(files_of(&at), before, "{said}");
         assert!(!paper.exists(), "{said}");
+        assert!(!sheet.exists(), "{said}");
         assert!(opens(&at, old.key()));
     }
     // A first key, by init: no project is made.
@@ -2122,30 +2088,47 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
 }
 
 #[test]
-fn the_blank_sheet_is_written_for_any_printer_and_holds_no_word() {
+fn the_blank_sheet_is_written_first_for_any_printer_and_holds_no_word() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = project_with("recovery-blank-sheet", "");
     founded(&at);
-    let before = files_of(&at);
     let sheet = at.join("sheet.txt");
     let sheet_text = sheet.display().to_string();
     let (ok, said) = run(
         &at,
-        &["admin", "recovery-key", "--blank-sheet", &sheet_text],
-        &[],
+        &[
+            "key",
+            "create",
+            "recovery",
+            "--blank-sheet-output",
+            &sheet_text,
+        ],
+        &[PHRASE],
     );
     assert!(
-        ok && said.contains("Blank sheet written") && says_whole(&said, "on any printer"),
+        ok && said.contains("Blank sheet written")
+            && says_whole(&said, "now, on any printer")
+            && said.contains("Recovery key made"),
         "{said}"
     );
+    // Written before the words are shown, so that they go onto it.
+    assert!(
+        said.find("Blank sheet written") < said.find(common::recovery::SHOWN),
+        "{said}"
+    );
+    let made = key_of(
+        &at,
+        &common::recovery::shown_words(&said).expect("the words shown"),
+    );
+    assert!(opens(&at, made.key()));
     let written = std::fs::read_to_string(&sheet).expect("written");
-    let mode = std::fs::metadata(&sheet)
+    let permissions = std::fs::metadata(&sheet)
         .expect("there")
         .permissions()
         .mode()
         & 0o777;
-    assert_eq!(mode, 0o644, "any printer may print it");
+    assert_eq!(permissions, 0o644, "any printer may print it");
     // The title, and nine rows of three numbered boxes, empty: no word.
     assert!(written.contains("PROJECT RECOVERY KEY"), "{written}");
     let rows: Vec<&str> = written
@@ -2160,26 +2143,29 @@ fn the_blank_sheet_is_written_for_any_printer_and_holds_no_word() {
             "{written}"
         );
     }
-    assert_eq!(files_of(&at), before, "nothing else is written");
-    // Never over a file that is there; and never with a key made.
-    let (ok, said) = run(
-        &at,
-        &["admin", "recovery-key", "--blank-sheet", &sheet_text],
-        &[],
-    );
-    assert!(!ok && said.contains("is there already"), "{said}");
+    // Never over a file that is there: refused before anything is asked or
+    // made, the sheet and every file as they were.
+    let before = files_of(&at);
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
-            "--blank-sheet",
+            "key",
+            "rotate",
+            "recovery",
+            "--blank-sheet-output",
             &sheet_text,
         ],
-        &[],
+        &[PHRASE],
     );
-    assert!(!ok && said.contains("cannot be used with"), "{said}");
+    assert!(
+        !ok && said.contains("is there already") && !said.contains("Blank sheet written"),
+        "{said}"
+    );
+    assert_eq!(files_of(&at), before, "{said}");
+    assert_eq!(
+        std::fs::read_to_string(&sheet).expect("still there"),
+        written
+    );
 }
 
 #[test]
@@ -2219,23 +2205,30 @@ fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_
         "{said}"
     );
     assert!(opens(&at, &opened(&bert)));
-    // Its blank sheet is the key's, titled for the scope it was made under.
+    // Replaced, the new key is derived under the name the project has now,
+    // and its blank sheet, written first, is titled for it.
     let sheet = at.join("sheet.txt");
-    let (ok, said) = run(
+    let (ok, said) = run_as(
         &at,
+        &bert,
         &[
-            "admin",
-            "recovery-key",
-            "--blank-sheet",
+            "key",
+            "rotate",
+            "recovery",
+            "--blank-sheet-output",
             &sheet.display().to_string(),
         ],
-        &[],
+        &[PHRASE],
     );
-    assert!(ok, "{said}");
+    assert!(
+        ok && said.contains("Blank sheet written") && said.contains("Recovery key replaced"),
+        "{said}"
+    );
+    assert_eq!(recovery_scope(&at), "moved");
     let written = std::fs::read_to_string(&sheet).expect("written");
     assert!(
-        written.contains(&format!("opens {scope}'s machines"))
-            && !written.contains("opens moved's"),
+        written.contains("opens moved's machines")
+            && !written.contains(&format!("opens {scope}'s")),
         "{written}"
     );
 }
@@ -2259,7 +2252,7 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
     assert!(ok, "{said}");
     let key = key_of(&at, &printed_words(&said));
     let before = opened(&common::administrator_key(&at));
-    let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok && said.contains("Key renewed"), "{said}");
     let after = opened(&common::administrator_key(&at));
     assert_ne!(
@@ -2399,8 +2392,9 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
+            "key",
+            "create",
+            "recovery",
             "--recovery-key-file",
             &first.display().to_string(),
         ],
@@ -2412,9 +2406,9 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     let (ok, said) = run(
         &at,
         &[
-            "admin",
-            "recovery-key",
-            "--rotate",
+            "key",
+            "rotate",
+            "recovery",
             "--recovery-key-file",
             &second.display().to_string(),
         ],
@@ -2447,10 +2441,10 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             && said.contains("replaced 1 time(s)"),
         "{said}"
     );
-    let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
+    let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(!ok && said.contains("says other administrators"), "{said}");
     std::fs::write(at.join("atomos.project.yaml"), &rotated).expect("as it is");
-    let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
+    let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(ok, "{said}");
 }
 
@@ -2510,7 +2504,7 @@ fn a_scoped_admission_narrowed_or_removed_and_put_back_by_hand_is_refused_at_bui
     let wide = std::fs::read_to_string(&project).expect("the project");
     let (ok, said) = run(
         &at,
-        &["admin", "rights", "dora", "--right", "diagnostics"],
+        &["admin", "set", "dora", "--right", "diagnostics"],
         &[PHRASE],
     );
     assert!(ok, "{said}");
@@ -2564,7 +2558,7 @@ fn a_vault_that_keeps_no_anchor_is_refused_where_it_is_opened() {
     let written = unanchored.written().expect("written");
     assert!(!written.contains("\nanchor "));
     std::fs::write(at.join("atomos.project.vault"), &written).expect("put back");
-    let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
+    let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(
         !ok && said.contains("keeps no anchor") && said.contains("decision 0082"),
         "{said}"
@@ -2635,7 +2629,7 @@ fn a_renewal_of_another_than_the_first_cut_short_is_finished_by_the_next() {
         read(&anna),
         read(&public_of(&anna)),
     );
-    let (ok, said) = run_as(&at, &anna, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(&at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let new = read(&anna);
 
@@ -2645,13 +2639,13 @@ fn a_renewal_of_another_than_the_first_cut_short_is_finished_by_the_next() {
     std::fs::write(&anna, &key).expect("written");
     std::fs::write(public_of(&anna), &public).expect("written");
     std::fs::write(beside(&anna, ".renewing"), &new).expect("written");
-    let (ok, said) = run_as(&at, &anna, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(&at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(
         ok && said.contains("Renewal finished, which a run cut short began"),
         "{said}"
     );
     assert!(opens(&at, &opened(&anna)));
-    let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
+    let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(ok, "{said}");
 }
 
@@ -2664,9 +2658,9 @@ fn one_who_asked_is_appointed_nothing_and_one_listed_by_key_names_a_mail() {
     founded(&at);
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
-    let (ok, said) = run(&at, &["admin", "rights", "anna", "--right=lock"], &[]);
+    let (ok, said) = run(&at, &["admin", "set", "anna", "--right=lock"], &[]);
     assert!(!ok && said.contains("anna asks to be admitted"), "{said}");
-    let (ok, said) = run(&at, &["admin", "rights", "nobody", "--right=lock"], &[]);
+    let (ok, said) = run(&at, &["admin", "set", "nobody", "--right=lock"], &[]);
     assert!(
         !ok && said.contains("lists nobody called \"nobody\""),
         "{said}"
@@ -2708,6 +2702,7 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
             "--right=diagnostics",
             "--right=lock:sites=berlin",
             "--external",
+            "true",
             "--fingerprint",
             &fingerprint,
         ],
@@ -2735,18 +2730,18 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     let (ok, said) = run_as(
         &at,
         &anna,
-        &["admin", "rights", "anna", "--right", "full"],
+        &["admin", "set", "anna", "--right", "full"],
         &[PHRASE],
     );
     assert!(!ok && said.contains("`full`"), "{said}");
     // A right the catalogue refuses, and nothing changed.
-    let (ok, said) = run(&at, &["admin", "rights", "anna", "--right", "owner"], &[]);
+    let (ok, said) = run(&at, &["admin", "set", "anna", "--right", "owner"], &[]);
     assert!(!ok && said.contains("names no right"), "{said}");
     let (ok, said) = run(
         &at,
         &[
             "admin",
-            "rights",
+            "set",
             "anna",
             "--right=diagnostics",
             "--right=lock:sites=berlin",
@@ -2758,7 +2753,15 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     // Ada makes her an owner, and staff: the vault is hers as well.
     let (ok, said) = run(
         &at,
-        &["admin", "rights", "anna", "--right", "full", "--staff"],
+        &[
+            "admin",
+            "set",
+            "anna",
+            "--right",
+            "full",
+            "--external",
+            "false",
+        ],
         &[PHRASE],
     );
     assert!(
@@ -2770,7 +2773,7 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     // And takes it back: encrypted anew without her, each entry said.
     let (ok, said) = run(
         &at,
-        &["admin", "rights", "anna", "--right", "diagnostics"],
+        &["admin", "set", "anna", "--right", "diagnostics"],
         &[PHRASE],
     );
     assert!(ok && said.contains("isp"), "{said}");
@@ -2779,7 +2782,7 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     // Ada's `full` carries her admission and anna's.
     let (ok, said) = run(
         &at,
-        &["admin", "rights", "ada", "--right", "diagnostics"],
+        &["admin", "set", "ada", "--right", "diagnostics"],
         &[PHRASE],
     );
     assert!(
@@ -2828,12 +2831,22 @@ fn a_scoped_administrator_renews_here_and_elsewhere_and_the_vault_stays_the_owne
         );
         assert!(ok, "{said}");
     }
-    let (ok, said) = run_as(&first, &bert, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(
+        &first,
+        &bert,
+        &["key", "rotate", "administrator"],
+        &[PHRASE],
+    );
     assert!(
         ok && says_whole(&said, "not theirs: it is the owners' alone (decision 0096)"),
         "{said}"
     );
-    let (ok, said) = run_as(&second, &bert, &["admin", "renew"], &[PHRASE]);
+    let (ok, said) = run_as(
+        &second,
+        &bert,
+        &["key", "rotate", "administrator"],
+        &[PHRASE],
+    );
     assert!(
         ok && said.contains("Key renewed here, as it was in another project"),
         "{said}"
@@ -2849,7 +2862,7 @@ fn a_scoped_administrator_renews_here_and_elsewhere_and_the_vault_stays_the_owne
             opened(&bert).public().expect("public")
         );
         // The vault opened, and held to the list: the anchor agrees.
-        let (ok, said) = run(at, &["vault", "set", "other"], &[PHRASE, "x"]);
+        let (ok, said) = stored(at, &["vault", "set", "other"], (PHRASE, "x"));
         assert!(ok, "{said}");
     }
 }
@@ -2873,7 +2886,7 @@ fn an_owner_who_admitted_nobody_leaves_by_themselves_and_the_vault_without_them(
     assert!(said.contains("isp"), "every secret she could read: {said}");
     assert!(admitted_in(&at).iter().all(|entry| entry.name != "dora"));
     assert!(!opens(&at, &opened(&dora)) && opens(&at, &opened(&ada)));
-    let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
+    let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(ok, "{said}");
 }
 

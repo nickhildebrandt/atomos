@@ -164,6 +164,18 @@ pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> St
     crate::common::administrator::atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
 }
 
+/// `secret` stored as the entry `entry` of the vault of `project` -- a
+/// project, its directory or one of its machines' files -- by `atomos vault
+/// set --file -` as [`atomos_typed`] runs it, the passphrase [`PASSPHRASE`]:
+/// what it said.
+pub(crate) fn atomos_stored((project, entry): (&std::ffi::OsStr, &str), secret: &str) -> String {
+    crate::common::administrator::atomos_stored_as(
+        ADMINISTRATOR_KEY.as_ref(),
+        (project, entry),
+        (PASSPHRASE, secret),
+    )
+}
+
 /// `atomos <arguments>`, an `atomos install` -- which builds the machine
 /// before it writes its disks -- done within [`Timeout::Build`]: what it
 /// said.
@@ -232,14 +244,11 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
     .expect("a writable configuration");
     let project = at.as_os_str();
     admitted(project);
-    atomos_typed(
-        &["vault".as_ref(), "set".as_ref(), project, "isp".as_ref()],
-        &[PASSPHRASE, "the ISP's password"],
-    );
+    atomos_stored((project, "isp"), "the ISP's password");
     // As `tsig-keygen` prints a key's secret: 32 bytes, base64.
-    atomos_typed(
-        &["vault".as_ref(), "set".as_ref(), project, "tsig".as_ref()],
-        &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
+    atomos_stored(
+        (project, "tsig"),
+        "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
     );
     configuration
 }

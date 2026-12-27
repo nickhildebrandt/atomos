@@ -1,0 +1,423 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos key`: the key material of a project and of its administrators,
+//! one noun for all of it (CLI-003; roadmap M3.43). Each key is named by its
+//! kind, and each verb takes the kinds it has an act for and no other
+//! ([`Created`], [`Rotated`], [`Retired`]), so that a kind without the act is
+//! refused as usage and `--help` lists those it has (CLI-027).
+//!
+//! - **`create`** makes a key where there is none: the project's recovery
+//!   key (Q-384), whose words are shown once and typed back from the paper,
+//!   or a machine's PCR policy key (decision 0065), which a build never
+//!   makes, since one made where the machine's was lost seals nothing an
+//!   installed machine opens.
+//! - **`rotate`** replaces a key by a new one and records the old as
+//!   replaced: the recovery key, the administrator's own key (Q-389), and
+//!   what the project derives into its vault ([`crate::derived`]).
+//! - **`retire`** takes away a key a rotation replaced, once nothing needs
+//!   it: the administrator's key before its last renewal, and the SSH host
+//!   authority a rotation replaced (decision 0268).
+//!
+//! The acts themselves are where the keys are kept: the recovery key's in
+//! [`crate::admin::recovery`], the administrator's in
+//! [`crate::admin::renew`], the SSH host authority's in
+//! [`crate::ssh_hosts`], what is derived in [`crate::derived`], and the PCR
+//! policy key's and the Secure Boot db key's in [`crate::material`]; what is
+//! here is which act a command
+//! names, and the derived keys chosen by their kind.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Error};
+use atomos_output::{Output, Summary};
+
+use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated};
+use crate::derived;
+use crate::vault::{self, Asking};
+use crate::{admin, material, reading, ssh_hosts};
+
+/// `atomos key <verb> <key>`: each verb, for the kind it names, in the
+/// project `-p/--project` names or the one in the working directory.
+///
+/// # Errors
+///
+/// A flag of another kind than the one named, no project, and whatever the
+/// act refuses.
+pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Error> {
+    let asking = Asking::new(yes);
+    match what {
+        Keys::Create {
+            key,
+            project,
+            machine,
+            keys,
+            writing,
+            rehearsal,
+        } => {
+            let project = reading::found(project.project.as_deref())?;
+            match key {
+                Created::Recovery => {
+                    alone(
+                        "recovery",
+                        &[("--machine", machine.is_some()), ("--keys", keys.is_some())],
+                    )?;
+                    admin::recovery::made(&project, written(writing), (*rehearsal, &asking), output)
+                }
+                Created::PcrPolicy => {
+                    alone("pcr-policy", &recovery_flags(writing))?;
+                    let machine = machine.as_deref().context(
+                        "a PCR policy key is a machine's own: name the machine with --machine",
+                    )?;
+                    pcr_policy(&project, (machine, keys.as_deref()), *rehearsal, output)
+                }
+                Created::SecureBootDb => {
+                    alone("secure-boot-db", &recovery_flags(writing))?;
+                    let machine = machine.as_deref().context(
+                        "a Secure Boot db key is kept with a machine's keys: name the machine \
+                         with --machine",
+                    )?;
+                    secure_boot_db(&project, (machine, keys.as_deref()), *rehearsal, output)
+                }
+            }
+        }
+        Keys::Rotate {
+            key,
+            project,
+            of,
+            at_once,
+            writing,
+        } => {
+            let project = reading::found(project.project.as_deref())?;
+            let derived_flags = [("--of", of.is_some()), ("--at-once", *at_once)];
+            match key {
+                Rotated::Recovery => {
+                    alone("recovery", &derived_flags)?;
+                    admin::recovery::rotated(&project, written(writing), &asking, output)
+                }
+                Rotated::Administrator => {
+                    alone("administrator", &derived_flags)?;
+                    alone("administrator", &recovery_flags(writing))?;
+                    admin::renew::renew(&project, false, &asking, output)
+                }
+                derived => {
+                    alone(&word(*derived), &recovery_flags(writing))?;
+                    if *derived != Rotated::SshHostAuthority {
+                        alone(&word(*derived), &[("--at-once", *at_once)])?;
+                    }
+                    rotated(
+                        &project,
+                        (*derived, of.as_deref(), *at_once),
+                        &asking,
+                        output,
+                    )
+                }
+            }
+        }
+        Keys::Retire { key, project } => {
+            let project = reading::found(project.project.as_deref())?;
+            match key {
+                Retired::Administrator => admin::renew::renew(&project, true, &asking, output),
+                Retired::SshHostAuthority => ssh_hosts::retire(&project, output),
+            }
+        }
+    }
+}
+
+/// The flags of a new recovery key's words, each with whether it is given.
+fn recovery_flags(writing: &RecoveryWriting) -> [(&'static str, bool); 2] {
+    [
+        ("--recovery-key-file", writing.recovery_key_file.is_some()),
+        ("--blank-sheet-output", writing.blank_sheet_output.is_some()),
+    ]
+}
+
+/// Where a new recovery key's words go, and its blank sheet.
+fn written(writing: &RecoveryWriting) -> (Option<&Path>, Option<&Path>) {
+    (
+        writing.recovery_key_file.as_deref(),
+        writing.blank_sheet_output.as_deref(),
+    )
+}
+
+/// Refused where a flag of `given` is given that the kind `kind` has no use
+/// for: a flag of another kind's, which would be said nowhere.
+///
+/// # Errors
+///
+/// The first such flag, named with the kind.
+fn alone(kind: &str, given: &[(&str, bool)]) -> Result<(), Error> {
+    match given.iter().find(|(_, given)| *given) {
+        Some((flag, _)) => anyhow::bail!(
+            "{flag} is for another kind of key than {kind}, which has no use for it: leave it out"
+        ),
+        None => Ok(()),
+    }
+}
+
+/// The word the command line names `kind` by, `ca-root`: its value as the
+/// grammar declares it.
+pub(crate) fn word(kind: Rotated) -> String {
+    clap::ValueEnum::to_possible_value(&kind)
+        .map_or_else(String::new, |value| value.get_name().to_owned())
+}
+
+/// `atomos key create pcr-policy --machine <machine>`: the PCR policy key of
+/// the project's machine `machine` made in its keys directory -- `keys`, or
+/// the project's directory of its keys -- where there is none, never over
+/// one that is there (decision 0065). Rehearsed, every check made and
+/// nothing written.
+///
+/// # Errors
+///
+/// No such machine, a directory that cannot be trusted, a key there, or one
+/// that cannot be made or kept.
+fn pcr_policy(
+    project: &Path,
+    (machine, keys): (&str, Option<&Path>),
+    rehearsal: Rehearsal,
+    output: &Output,
+) -> Result<(), Error> {
+    let reading::Located { places, .. } = reading::located(Some(project))?;
+    let directory = keys_of(places, (machine, keys))?;
+    let file = directory.join(material::PCR_POLICY_KEY);
+    material::no_pcr_policy_key(&directory)?;
+    let title = if rehearsal.dry_run {
+        "PCR policy key would be made"
+    } else {
+        let route = output.route(format!("Make {machine}'s PCR policy key"));
+        let making = route.add(format!("Make a PCR policy key in {}", directory.display()));
+        route.plan();
+        route.run(making, || material::new_pcr_policy_key(&directory))?;
+        "PCR policy key made"
+    };
+    let mut summary = Summary::new(title);
+    summary.row(["Machine", machine]);
+    summary.row(["File", &file.display().to_string()]);
+    summary.row([
+        "Images",
+        "every image of the machine signs its PCR policy with it from its next build on: a \
+         machine sealed to another key opens its sealed secrets by its recovery path once, \
+         and seals them again",
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The keys directory of the machine `machine` among the project's
+/// `places`: `keys`, or the project's directory of its keys.
+///
+/// # Errors
+///
+/// No such machine.
+fn keys_of(
+    places: Vec<reading::Place>,
+    (machine, keys): (&str, Option<&Path>),
+) -> Result<PathBuf, Error> {
+    // `chosen` refuses a machine the project has not, naming those it has.
+    let place = reading::chosen(places, &[machine.to_owned()])?
+        .into_iter()
+        .next()
+        .context("the machine named, and none chosen")?;
+    Ok(keys.map_or_else(|| place.keys(), Path::to_path_buf))
+}
+
+/// `atomos key create secure-boot-db --machine <machine>`: the project's
+/// Secure Boot db key and its certificate, for a project none of whose
+/// machines holds one, made in the keys directory of its machine `machine`
+/// -- `keys`, or the project's directory of its keys -- as `atomos init`
+/// makes them for the first, named after the project (Q-405); never over a
+/// half that is there (decision 0063), and never a second for the project,
+/// whose machines all take a copy of its one. Rehearsed, every check made
+/// and nothing written.
+///
+/// # Errors
+///
+/// No such machine, a directory that cannot be trusted, a half there or in
+/// another machine's keys, or a pair that cannot be made or kept.
+fn secure_boot_db(
+    project: &Path,
+    (machine, keys): (&str, Option<&Path>),
+    rehearsal: Rehearsal,
+    output: &Output,
+) -> Result<(), Error> {
+    let reading::Located { places, .. } = reading::located(Some(project))?;
+    let kept = places
+        .iter()
+        .find_map(|place| material::secure_boot_half(&place.keys()));
+    let directory = keys_of(places, (machine, keys))?;
+    let named = admin::read(project)?.name.value;
+    material::no_secure_boot_key(&directory)?;
+    if let Some(kept) = kept {
+        anyhow::bail!(
+            "{} is the project's Secure Boot db key, and a project has one, made once and \
+             copied to every machine of it: copy it and its certificate into {}",
+            kept.display(),
+            directory.display()
+        );
+    }
+    let title = if rehearsal.dry_run {
+        "Secure Boot db key would be made"
+    } else {
+        let route = output.route(format!("Make {machine}'s Secure Boot db key"));
+        let making = route.add(format!(
+            "Make a Secure Boot db key and its certificate in {}",
+            directory.display()
+        ));
+        route.plan();
+        route.run(making, || material::new_secure_boot_key(&directory, &named))?;
+        "Secure Boot db key made"
+    };
+    let mut summary = Summary::new(title);
+    summary.row(["Machine", machine]);
+    summary.row([
+        "Files",
+        &format!(
+            "{}, and its certificate {}",
+            directory.join(material::SECURE_BOOT_KEY).display(),
+            directory.join(material::SECURE_BOOT_CERTIFICATE).display()
+        ),
+    ]);
+    summary.row([
+        "Images",
+        "every image of the machine is signed with it from its next build on: a machine \
+         whose firmware trusts another db certificate starts it only once this one is \
+         enrolled",
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// What the project whose file is `project` derives of `kind`, chosen by
+/// `of` where it has several -- each key with the machines that need it.
+///
+/// # Errors
+///
+/// A machine of the project that does not read, nothing of the kind, nothing
+/// `of` names, or several of the kind and none named.
+pub(crate) fn chosen(
+    project: &Path,
+    (kind, of): (Rotated, Option<&str>),
+) -> Result<(Vec<derived::Key>, Vec<String>), Error> {
+    let mut found: BTreeMap<derived::Key, BTreeSet<String>> = BTreeMap::new();
+    for (machine, config) in reading::every_machine(project)? {
+        for key in derived::needed(&config) {
+            if key.kind() == Some(kind) {
+                found.entry(key).or_default().insert(machine.clone());
+            }
+        }
+    }
+    let display = project.display();
+    let named = word(kind);
+    anyhow::ensure!(
+        !found.is_empty(),
+        "{display} derives no key of the kind {named}: no machine of it needs one"
+    );
+    let several: BTreeSet<&str> = found.keys().map(|key| key.by.as_str()).collect();
+    let chosen: Vec<(derived::Key, BTreeSet<String>)> = if let Some(of) = of {
+        let chosen: Vec<_> = found
+            .iter()
+            .filter(|(key, _)| key.by == of || key.entry == of)
+            .map(|(key, machines)| (key.clone(), machines.clone()))
+            .collect();
+        anyhow::ensure!(
+            !chosen.is_empty(),
+            "{display} derives no {named} key of {of:?}: it derives one of {}",
+            several.iter().copied().collect::<Vec<_>>().join(", ")
+        );
+        chosen
+    } else {
+        anyhow::ensure!(
+            several.len() == 1,
+            "{display} derives {} {named} keys -- of {} -- so --of names which",
+            several.len(),
+            several.iter().copied().collect::<Vec<_>>().join(", ")
+        );
+        found.into_iter().collect()
+    };
+    let machines: BTreeSet<String> = chosen
+        .iter()
+        .flat_map(|(_, machines)| machines.iter().cloned())
+        .collect();
+    Ok((
+        chosen.into_iter().map(|(key, _)| key).collect(),
+        machines.into_iter().collect(),
+    ))
+}
+
+/// `atomos key rotate <kind>` of what the project derives (round 16, M3.5):
+/// the key of `kind` that `of` names, or its one, made anew in place of the
+/// one the vault holds, its public part with it -- a link's both ends, the
+/// root with the certificates issued under it -- and the machines said that
+/// are to be built again: each trusts or carries the old one until it is.
+/// For the SSH host authority, the one it replaces is trusted beside it
+/// until `atomos key retire ssh-host-authority`, or no longer `at_once`.
+///
+/// # Errors
+///
+/// If there is no vault, a machine of the project does not read, the key is
+/// not chosen, or the vault or a file cannot be written.
+fn rotated(
+    project: &Path,
+    (kind, of, at_once): (Rotated, Option<&str>, bool),
+    asking: &Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    let path: PathBuf = vault::existing(project)?;
+    let (keys, machines) = chosen(project, (kind, of))?;
+    vault::asked_for_opening(project, asking)?;
+
+    let entries = keys
+        .iter()
+        .map(|key| key.entry.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let route = output.route(format!("Rotate {entries}"));
+    let making = route.add(format!("Make {entries} anew in {}", path.display()));
+    route.plan();
+    let authority = kind == Rotated::SshHostAuthority;
+    let files = route.run(making, || {
+        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        if authority {
+            ssh_hosts::replacing(project, at_once)?;
+        }
+        derived::renewed(project, &keys, asking)
+    })?;
+
+    let mut summary = Summary::new("Rotated");
+    summary.row(["Vault", &path.display().to_string()]);
+    for (key, file) in keys.iter().zip(&files) {
+        summary.section(&key.what);
+        summary.row(["Entry", &key.entry]);
+        summary.row(["File", &file.display().to_string()]);
+    }
+    summary.section("Build again");
+    summary.row(["Machines", &machines.join(", ")]);
+    summary.row([
+        "Until then",
+        "each trusts or carries the old one; a device or a peer given the public part by hand \
+         is given the new one",
+    ]);
+    if authority {
+        summary.section("The SSH host authority");
+        summary.row([
+            "atomos ssh trust",
+            "on every administrator's computer: its client trusts the new authority",
+        ]);
+        summary.row(if at_once {
+            [
+                "Trusted no longer",
+                "the one it replaced, by the next build of each machine and by `atomos ssh \
+                 trust`: a machine not built again since is refused",
+            ]
+        } else {
+            [
+                "atomos key retire ssh-host-authority",
+                "once every machine is built again: until then the one it replaced is trusted \
+                 beside it",
+            ]
+        });
+    }
+    output.summary(&summary);
+    Ok(())
+}

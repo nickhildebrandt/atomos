@@ -208,10 +208,10 @@ mod tests {
             set.contains("CONFIG") && set.contains("ENTRY"),
             "the operands --help leaves out are shown: {set}"
         );
-        let completions = String::from_utf8_lossy(&pages["atomos-completions.1"]).into_owned();
+        let completion = String::from_utf8_lossy(&pages["atomos-completion.1"]).into_owned();
         assert!(
-            completions.contains("The shell\n.sp\n") && !completions.contains(".br\n\n.br"),
-            "one space before the possible values: {completions}"
+            completion.contains("The shell\n.sp\n") && !completion.contains(".br\n\n.br"),
+            "one space before the possible values: {completion}"
         );
         assert!(
             set.contains("\\fBatomos\\-vault\\fR(1); the atomos Manual"),

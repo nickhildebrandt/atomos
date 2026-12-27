@@ -712,7 +712,7 @@ fn paired(
          Nothing has been written. Bring the machine's keys directory from the computer that \
          built {name}, whole, to {}: its vault is the one the machine opens what it keeps on its \
          pool by. \
-         Only for a machine set up anew: `atomos vault remove {} {entry}`, and the next build \
+         Only for a machine set up anew: `atomos vault delete {} {entry}`, and the next build \
          makes a new vault and passphrase -- what an installed {name} keeps on its pool is \
          then opened by no image built after it",
         vault_path.display(),
@@ -723,28 +723,22 @@ fn paired(
     Ok(())
 }
 
-/// Make a vault that does not exist yet, beside the project's file:
-/// encrypted to every administrator the project lists, which asks nobody
-/// anything -- encrypting needs their public keys alone.
+/// Make a vault that does not exist yet, beside the project's file
+/// `config` -- one [`crate::reading::found`] found there: encrypted to every
+/// administrator the project lists, which asks nobody anything --
+/// encrypting needs their public keys alone.
 ///
 /// # Errors
 ///
-/// If the project is not there, a vault is already -- a new vault where one
-/// exists is every secret in the old one gone -- the project lists no
-/// administrator, or the file cannot be written.
+/// If a vault is already -- a new vault where one exists is every secret in
+/// the old one gone -- the project lists no administrator, or the file
+/// cannot be written.
 pub(crate) fn create(
     config: &Path,
     fingerprints: &[String],
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    if !config.is_file() {
-        anyhow::bail!(
-            "there is no configuration at {}. A vault goes beside the configuration whose \
-             secrets it holds, and is found there by name",
-            config.display()
-        );
-    }
     let path = &beside(config);
     if path.exists() {
         anyhow::bail!(
@@ -799,44 +793,102 @@ pub(crate) fn create(
     Ok(())
 }
 
-/// Put a secret in, or replace the one that is there.
+/// Where the secret `atomos vault set` puts in comes from (CLI-026): typed
+/// on the terminal, a file, standard input, or drawn from the machine's
+/// randomness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Given<'a> {
+    /// Typed, where standard input is a terminal.
+    Typed,
+    /// The content of a file, as it is.
+    File(&'a Path),
+    /// Standard input to its end, `--file -`, after the answers asked
+    /// before it.
+    Input,
+    /// Letters and digits drawn from the machine's randomness, this many.
+    Generated(usize),
+}
+
+impl<'a> From<Option<&'a Path>> for Given<'a> {
+    /// `--file`'s value: `-` standard input, any other a file, and none
+    /// typed.
+    fn from(file: Option<&'a Path>) -> Self {
+        match file {
+            Some(file) if file == Path::new("-") => Self::Input,
+            Some(file) => Self::File(file),
+            None => Self::Typed,
+        }
+    }
+}
+
+/// Put a secret in, or replace the one that is there: as `given` says.
+///
+/// A file is read before anything is asked, so that a file that is not
+/// there costs nobody a passphrase; standard input after the answers asked
+/// before it, to its end. A secret is typed only where standard input is a
+/// terminal: a run without one names its source (CLI-026).
 ///
 /// # Errors
 ///
-/// If the vault cannot be opened, the name is not usable, or the file cannot
-/// be written.
+/// If the vault cannot be opened, the name is not usable, the length of a
+/// secret drawn is out of bounds, nothing was given, or the file cannot be
+/// written.
 pub(crate) fn set(
     config: &Path,
     entry: &str,
-    file: Option<&Path>,
+    given: Given<'_>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
     let path = &existing(config)?;
     ours(entry)?;
-    // From a file, as it is -- read before anything is asked, so that a file
-    // that is not there costs nobody a passphrase.
-    let read = file
-        .map(|file| {
-            std::fs::read(file).with_context(|| {
-                format!("reading the secret for {entry:?} from {}", file.display())
-            })
-        })
-        .transpose()?;
-    let mut answers: Vec<String> = opening_asks(config)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    if read.is_none() {
-        answers.push(format!("the secret for {entry:?}"));
-    }
-    asking.ready(&answers.iter().map(String::as_str).collect::<Vec<_>>())?;
+    // Typed: only where a person is at the terminal to type it.
+    anyhow::ensure!(
+        !matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes()),
+        "nobody is there to type the secret for {entry:?}: name where it comes from -- \
+         --file <FILE>, --file - for standard input, or --generate"
+    );
+    // Read from standard input: never from a terminal, which shows what is
+    // typed on it and keeps it in its scrollback.
+    anyhow::ensure!(
+        !matches!(given, Given::Input) || !std::io::stdin().is_terminal(),
+        "--file - reads the secret for {entry:?} from standard input, which is a terminal here \
+         and would show it as it is typed: leave out --file to type it unseen, or name a file \
+         -- --file <FILE>"
+    );
+    let read = match given {
+        Given::File(file) => Some(std::fs::read(file).with_context(|| {
+            format!("reading the secret for {entry:?} from {}", file.display())
+        })?),
+        Given::Generated(length) => {
+            anyhow::ensure!(
+                atomos_vault::SECRET_LENGTHS.contains(&length),
+                "a secret of {length} characters: --length is between {} and {}",
+                atomos_vault::SECRET_LENGTHS.start(),
+                atomos_vault::SECRET_LENGTHS.end()
+            );
+            None
+        }
+        Given::Typed | Given::Input => None,
+    };
+    asking.ready(&opening_asks(config))?;
     asked_for_opening(config, asking)?;
-    let secret: SecretBox<Vec<u8>> = if let Some(bytes) = read {
-        SecretBox::new(Box::new(bytes))
-    } else {
-        let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
-        SecretBox::new(Box::new(typed.expose_secret().as_bytes().to_vec()))
+    let secret: SecretBox<Vec<u8>> = match (given, read) {
+        (_, Some(bytes)) => SecretBox::new(Box::new(bytes)),
+        (Given::Input, None) => {
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::stdin().lock(), &mut bytes)
+                .context("reading the secret from standard input")?;
+            SecretBox::new(Box::new(bytes))
+        }
+        (Given::Generated(length), None) => {
+            let made = atomos_vault::random_secret(length).context("making the secret")?;
+            SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()))
+        }
+        (_, None) => {
+            let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
+            SecretBox::new(Box::new(typed.expose_secret().as_bytes().to_vec()))
+        }
     };
     // Nothing given, or standard input that ended: an empty entry would be
     // delivered to a machine as its secret, and fail there instead of here.
@@ -849,7 +901,10 @@ pub(crate) fn set(
 
     let route = output.route(format!("Store {entry} in {}", path.display()));
     let opening = route.add(OPENING);
-    let storing = route.add(format!("Store entry {entry}"));
+    let storing = route.add(match given {
+        Given::Generated(length) => format!("Store {length} letters and digits as entry {entry}"),
+        _ => format!("Store entry {entry}"),
+    });
     let writing = route.add("Seal and write the vault");
     route.plan();
     let mut vault = route.run(opening, || opened(config, asking))?;
@@ -861,6 +916,12 @@ pub(crate) fn set(
     let mut summary = Summary::new("Entry stored");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", entry]);
+    if let Given::Generated(length) = given {
+        summary.row([
+            "Length",
+            &format!("{length} letters and digits, never shown"),
+        ]);
+    }
     summary.row(["Entries", &names(path)?.len().to_string()]);
     output.summary(&summary);
     Ok(())
@@ -881,56 +942,9 @@ fn ours(entry: &str) -> Result<(), Error> {
     anyhow::bail!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
          keeps itself -- the internal CA's root and the WireGuard keys, which the build makes \
-         and `atomos vault rotate` makes anew",
+         and `atomos key rotate` makes anew",
         units::name_expected(units::NAME)
     )
-}
-
-/// Put a secret nobody chose in (Q-224): `length` letters and digits, which
-/// nobody sees -- what needs it takes it from the vault.
-///
-/// # Errors
-///
-/// If the vault cannot be opened, the name is not usable, the length is out
-/// of range, or the file cannot be written.
-pub(crate) fn generate(
-    config: &Path,
-    entry: &str,
-    length: usize,
-    asking: &Asking,
-    output: &Output,
-) -> Result<(), Error> {
-    let path = &existing(config)?;
-    ours(entry)?;
-    if !atomos_vault::SECRET_LENGTHS.contains(&length) {
-        anyhow::bail!(
-            "a secret of {length} characters: --length is between {} and {}",
-            atomos_vault::SECRET_LENGTHS.start(),
-            atomos_vault::SECRET_LENGTHS.end()
-        );
-    }
-    asked_for_opening(config, asking)?;
-
-    let route = output.route(format!("Generate {entry} in {}", path.display()));
-    let opening = route.add(OPENING);
-    let making = route.add(format!("Make {length} letters and digits for {entry}"));
-    let writing = route.add("Seal and write the vault");
-    route.plan();
-    let mut vault = route.run(opening, || opened(config, asking))?;
-    route.run(making, || {
-        let made = atomos_vault::random_secret(length).context("making the secret")?;
-        let bytes = SecretBox::new(Box::new(made.expose_secret().as_bytes().to_vec()));
-        vault.put(entry, &bytes).context("putting it in")
-    })?;
-    route.run(writing, || write_project(path, &vault))?;
-
-    let mut summary = Summary::new("Entry generated");
-    summary.row(["Vault", &path.display().to_string()]);
-    summary.row(["Entry", entry]);
-    summary.row(["Length", &format!("{length} letters and digits")]);
-    summary.row(["Entries", &names(path)?.len().to_string()]);
-    output.summary(&summary);
-    Ok(())
 }
 
 /// Give the entry `from` the name `to`. What references `from` has to say
@@ -1025,7 +1039,7 @@ pub(crate) fn rename(
 /// # Errors
 ///
 /// If the vault cannot be opened, or an entry does not open.
-pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(), Error> {
+pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<(), Error> {
     let path = &existing(config)?;
     asked_for_opening(config, asking)?;
     let held = names(path)?;
@@ -1137,115 +1151,12 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Make anew what the project derives (round 16, M3.5): the internal CA's
-/// root, `ca_root`, or a `WireGuard` key -- named by its entry, or by the
-/// network its access is to, or by the link it is an end of, which is both
-/// ends' keys -- in place of the one the vault holds, its public part with
-/// it; and say which machines are to be built again: each trusts or carries
-/// the old one until it is. An entry a person put in is replaced with `set`.
-///
-/// # Errors
-///
-/// If there is no vault, a machine of the project does not read, the project
-/// derives nothing of that name, or the vault or a file cannot be written.
-pub(crate) fn rotate(
-    project: &Path,
-    (named, at_once): (&str, bool),
-    asking: &Asking,
-    output: &Output,
-) -> Result<(), Error> {
-    let path = &existing(project)?;
-    // Each key the project derives, with the machines that need it.
-    let mut derived: BTreeMap<crate::derived::Key, Vec<String>> = BTreeMap::new();
-    for (machine, config) in crate::reading::every_machine(project)? {
-        for key in crate::derived::needed(&config) {
-            derived.entry(key).or_default().push(machine.clone());
-        }
-    }
-    let known: Vec<String> = derived.keys().map(|key| key.entry.clone()).collect();
-    let (keys, machines): (Vec<_>, Vec<_>) = derived
-        .into_iter()
-        .filter(|(key, _)| key.entry == named || key.by == named)
-        .unzip();
-    anyhow::ensure!(
-        !keys.is_empty(),
-        "{named:?} is none of what {} derives -- {} -- and what the project does not derive, \
-         a person put in: replace it with `atomos vault set {} {named}`",
-        project.display(),
-        if known.is_empty() {
-            "it derives nothing".to_owned()
-        } else {
-            known.join(", ")
-        },
-        project.display()
-    );
-    crate::derived::Key::rotatable(&keys)?;
-    let mut machines: Vec<String> = machines.into_iter().flatten().collect();
-    machines.sort();
-    machines.dedup();
-    asked_for_opening(project, asking)?;
-
-    let entries = keys
-        .iter()
-        .map(|key| key.entry.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let route = output.route(format!("Rotate {named}"));
-    let making = route.add(format!("Make {entries} anew in {}", path.display()));
-    route.plan();
-    let authority = keys.iter().any(|key| key.entry == atomos_vault::ssh::ENTRY);
-    let files = route.run(making, || {
-        let _lock = locked(path, LOCK_WAIT)?;
-        if authority {
-            crate::ssh_hosts::replacing(project, at_once)?;
-        }
-        crate::derived::renewed(project, &keys, asking)
-    })?;
-
-    let mut summary = Summary::new("Rotated");
-    summary.row(["Vault", &path.display().to_string()]);
-    for (key, file) in keys.iter().zip(&files) {
-        summary.section(&key.what);
-        summary.row(["Entry", &key.entry]);
-        summary.row(["File", &file.display().to_string()]);
-    }
-    summary.section("Build again");
-    summary.row(["Machines", &machines.join(", ")]);
-    summary.row([
-        "Until then",
-        "each trusts or carries the old one; a device or a peer given the public part by hand \
-         is given the new one",
-    ]);
-    if authority {
-        summary.section("The SSH host authority");
-        summary.row([
-            "atomos ssh trust",
-            "on every administrator's computer: its client trusts the new authority",
-        ]);
-        summary.row(if at_once {
-            [
-                "Trusted no longer",
-                "the one it replaced, by the next build of each machine and by `atomos ssh \
-                 trust`: a machine not built again since is refused",
-            ]
-        } else {
-            [
-                "atomos ssh retire",
-                "once every machine is built again: until then the one it replaced is trusted \
-                 beside it",
-            ]
-        });
-    }
-    output.summary(&summary);
-    Ok(())
-}
-
-/// Take an entry out.
+/// Destroy an entry and the secret it holds.
 ///
 /// # Errors
 ///
 /// If the vault cannot be opened or written, or there is no such entry.
-pub(crate) fn remove(
+pub(crate) fn delete(
     config: &Path,
     entry: &str,
     asking: &Asking,
@@ -1254,9 +1165,9 @@ pub(crate) fn remove(
     let path = &existing(config)?;
     asked_for_opening(config, asking)?;
 
-    let route = output.route(format!("Remove {entry} from {}", path.display()));
+    let route = output.route(format!("Delete {entry} from {}", path.display()));
     let opening = route.add(OPENING);
-    let removing = route.add(format!("Remove entry {entry}"));
+    let removing = route.add(format!("Delete entry {entry}"));
     let writing = route.add("Seal and write the vault");
     route.plan();
     let mut vault = route.run(opening, || opened(config, asking))?;
@@ -1273,7 +1184,7 @@ pub(crate) fn remove(
     })?;
     route.run(writing, || write_project(path, &vault))?;
 
-    let mut summary = Summary::new("Entry removed");
+    let mut summary = Summary::new("Entry deleted");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", entry]);
     summary.row(["Entries", &names(path)?.len().to_string()]);
@@ -1329,7 +1240,7 @@ fn read_vault(path: &Path) -> Result<String, Error> {
 ///
 /// Asked before anything else — before a passphrase is typed for a vault that
 /// is not there — and answered with what makes one.
-fn existing(config: &Path) -> Result<PathBuf, Error> {
+pub(crate) fn existing(config: &Path) -> Result<PathBuf, Error> {
     let path = beside(config);
     if !path.exists() {
         anyhow::bail!(
@@ -1770,7 +1681,7 @@ mod tests {
             elsewhere.display()
         );
         let anew = format!(
-            "Only for a machine set up anew: `atomos vault remove {} passphrase_gw`",
+            "Only for a machine set up anew: `atomos vault delete {} passphrase_gw`",
             project.display()
         );
         let lost =

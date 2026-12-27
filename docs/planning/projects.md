@@ -331,7 +331,7 @@ assembled and tested, and `atomos validate` and `atomos build` refuse a
 member at `machines.instances`, naming both rows
 (`atomos_config::project::awaiting_vrrp`); `atomos lock` and every build
 refuse it before anything is made for it, the pair's authority included,
-which `atomos vault rotate` makes today. `atomos validate <pair>` selects
+which `atomos key rotate pair-authority` makes anew. `atomos validate <pair>` selects
 both members. A router built now is `instances: one`.
 
 ## Vaults
@@ -377,7 +377,7 @@ before anything is written, and nothing is made in its place. A kept vault
 whose passphrase the project's vault lacks is refused naming both; a
 passphrase whose vault the keys directory lacks -- a build on another
 computer -- is refused naming the keys directory to bring, whole, and only
-then `atomos vault remove <project> passphrase_<machine>` for a machine set
+then `atomos vault delete <project> passphrase_<machine>` for a machine set
 up anew, with what that loses.
 Booted: the kept machine's host key, made at its first boot and kept in its
 runtime vault, is the same at the second, its hypervisor handed the

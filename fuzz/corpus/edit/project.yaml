@@ -451,9 +451,9 @@ revoked_host_keys:
 # recovery.used.fingerprint        their key's fingerprint
 # recovery.used.admission          the digest of the admission's signature
 # recovery.used.signature          the recovery key's signature over the use
-# recovery.used.acknowledged.by    an administrator independent of the use
-# recovery.used.acknowledged.because  why the use was right, on one line
-# recovery.used.acknowledged.signature  their signature over the use and the reason
+# recovery.used.confirmed.by    an administrator independent of the use
+# recovery.used.confirmed.because  why the use was right, on one line
+# recovery.used.confirmed.signature  their signature over the use and the reason
 # recovery.rotated.key             a recovery key replaced, oldest first
 # recovery.rotated.created         the day it was made
 # recovery.rotated.replaced        the day the next was made
@@ -567,7 +567,7 @@ recovery:
         UwAAAAtzc2gtZWQyNTUxOQAAAEA9tuiuY79TSg0ayw7O7FvG8QEmGZUKRAVlMlgZTLxm+e
         D8kIvMh6TXohE4vNEMFtKoncagILcbaELvdIIfECUB
         -----END SSH SIGNATURE-----
-      acknowledged:
+      confirmed:
         by: bert
         because: 'ada was away for a month, and nobody else could admit carl in time'
         signature: |

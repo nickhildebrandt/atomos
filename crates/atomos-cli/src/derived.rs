@@ -17,10 +17,11 @@
 //! trust, or a key's public half, which its peers -- or the other end of a
 //! backup -- are configured with. A build makes
 //! what the machine it builds needs and the vault lacks, once, and says so in
-//! its summary; `atomos vault rotate` makes one anew in place of the one the
+//! its summary; `atomos key rotate` makes one anew in place of the one the
 //! vault holds. Nobody puts one in by hand -- `vault set` refuses their names
 //! -- since a root or a key typed in is one nothing checked.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
@@ -33,6 +34,7 @@ use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
 use atomos_secret::SecretBox;
 
+use crate::command_line::arguments::Rotated;
 use crate::reading::Place;
 
 /// Where the root's certificate goes beside the project's other keys: what a
@@ -47,7 +49,7 @@ pub(crate) const SSH_HOST_AUTHORITY_FILE: &str = "ssh-host-authority.pub";
 /// Where the public half of the SSH host authority a rotation replaced is
 /// kept beside the project's keys while the rotation's transition lasts:
 /// trusted beside the authority, by every machine built and every client
-/// `atomos ssh trust` writes for, until `atomos ssh retire` ends it
+/// `atomos ssh trust` writes for, until `atomos key retire ssh-host-authority` ends it
 /// (decision 0268).
 pub(crate) const SSH_HOST_AUTHORITY_PREVIOUS_FILE: &str = "ssh-host-authority.previous.pub";
 
@@ -77,6 +79,37 @@ enum Form {
     /// A site's cluster's token and authorities (roadmap M5.1, decision
     /// 0148): roots of the cluster's own, never the internal CA's.
     Cluster,
+}
+
+/// How each key a project derives is made anew -- or, where its machines,
+/// which say what it derives, do not read, why it cannot be said.
+#[derive(Debug)]
+pub(crate) enum Rotations {
+    /// By each key's vault entry: what it is, and the command of its kind --
+    /// none for a cluster's authorities, which no rotation makes anew
+    /// (roadmap M18.13).
+    Read(BTreeMap<String, (String, Option<String>)>),
+    /// Why the project's machines do not read.
+    Unread(String),
+}
+
+/// The [`Rotations`] of the project whose file is `project`: found among the
+/// keys its machines derive, as `atomos key rotate` finds them -- never told
+/// from an entry's name.
+pub(crate) fn rotations(project: &Path) -> Rotations {
+    match crate::reading::every_machine(project) {
+        Ok(machines) => Rotations::Read(
+            machines
+                .iter()
+                .flat_map(|(_, config)| needed(config))
+                .map(|key| {
+                    let rotation = key.rotation();
+                    (key.entry, (key.what, rotation))
+                })
+                .collect(),
+        ),
+        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
+    }
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -146,11 +179,10 @@ impl Key {
     /// The key `machine`'s receiver answers with (decision 0098): the one
     /// key `atomos publish` takes the machine by.
     fn receiver(machine: &str) -> Self {
-        let entry = vault::receiver_entry(machine);
         Self {
+            entry: vault::receiver_entry(machine),
             file: vault::receiver_public_file(machine),
-            by: entry.clone(),
-            entry,
+            by: machine.to_owned(),
             what: format!("the key {machine}'s receiver of pushed versions answers with"),
             form: Form::Tls,
         }
@@ -208,27 +240,39 @@ impl Key {
         }
     }
 
-    /// Whether `atomos vault rotate` makes it anew. A cluster's authorities
-    /// are not: its members' etcd holds its data encrypted under the token,
-    /// every certificate k3s issued is signed by them, and a member that
-    /// finds another authority than its own refuses to start -- the whole
-    /// cluster would stop. Rotating them is a procedure of its own, of
-    /// roadmap M18.13.
-    ///
-    /// # Errors
-    ///
-    /// Where one of `keys` is a cluster's authorities.
-    pub(crate) fn rotatable(keys: &[Self]) -> Result<(), Error> {
-        match keys.iter().find(|key| key.form == Form::Cluster) {
-            Some(key) => anyhow::bail!(
-                "{} is {}: kept for the cluster's life. Made anew, every member would refuse it \
-                 and the cluster stop; rotating a cluster's authorities is not built yet \
-                 (roadmap M18.13)",
-                key.entry,
-                key.what
-            ),
-            None => Ok(()),
+    /// The kind `atomos key rotate` names it by, where a rotation makes it
+    /// anew: the certificates issued under the root are of the root's, made
+    /// anew with it. A cluster's authorities are of none: its members' etcd
+    /// holds its data encrypted under the token, every certificate k3s
+    /// issued is signed by them, and a member that finds another authority
+    /// than its own refuses to start -- the whole cluster would stop.
+    /// Rotating them is a procedure of its own, of roadmap M18.13.
+    pub(crate) const fn kind(&self) -> Option<Rotated> {
+        match self.form {
+            Form::Root | Form::Client => Some(Rotated::CaRoot),
+            Form::WireGuard => Some(Rotated::Wireguard),
+            Form::Ssh => Some(Rotated::Backup),
+            Form::Tls => Some(Rotated::Receiver),
+            Form::PairAuthority => Some(Rotated::PairAuthority),
+            Form::SshHostAuthority => Some(Rotated::SshHostAuthority),
+            Form::Cluster => None,
         }
+    }
+
+    /// The command that makes it anew: `atomos key rotate` of its kind, and
+    /// what it is of where its kind has several -- none for a cluster's
+    /// authorities, of no kind.
+    fn rotation(&self) -> Option<String> {
+        self.kind().map(|kind| match kind {
+            Rotated::CaRoot | Rotated::SshHostAuthority => {
+                format!("atomos key rotate {}", crate::key::word(kind))
+            }
+            _ => format!(
+                "atomos key rotate {} --of {}",
+                crate::key::word(kind),
+                self.by
+            ),
+        })
     }
 
     /// Whether it is the internal CA's root.
@@ -476,13 +520,19 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
         anyhow::ensure!(
             !file.exists(),
             "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
-             holds, which whatever trusts it trusts still. `atomos vault rotate {}` makes both \
-             anew, and says what is to be built again",
+             holds, which whatever trusts it trusts still. {}",
             file.display(),
             vault.display(),
             key.entry,
             key.what,
-            key.by
+            key.rotation().map_or_else(
+                || "A cluster's authorities are never made anew in its place: every member of \
+                    the cluster refuses another (roadmap M18.13)"
+                    .to_owned(),
+                |rotation| format!(
+                    "`{rotation}` makes both anew, and says what is to be built again"
+                ),
+            )
         );
         out.push(key);
     }
@@ -745,8 +795,10 @@ mod tests {
     use atomos_vault::project;
 
     use super::{
-        CA_ROOT_FILE, Key, Made, for_the_build, made_under_lock, missing, needed, renewed, told,
+        CA_ROOT, CA_ROOT_FILE, Key, Made, for_the_build, made_under_lock, missing, needed, renewed,
+        rotations, told,
     };
+    use crate::command_line::arguments::Rotated;
     use crate::vault::Asking;
 
     /// A project of one router with a domain, in a directory of its own, and
@@ -847,17 +899,78 @@ mod tests {
     }
 
     #[test]
-    fn a_cluster_s_authorities_are_never_rotated_and_everything_else_is() {
-        let refused = Key::rotatable(&[Key::pair_authority("edge"), Key::cluster("berlin")])
-            .expect_err("refused");
-        let said = atomos_error::said(refused.as_ref());
-        assert!(
-            said.starts_with("k3s_berlin is the authorities of berlin's cluster")
-                && said.contains("every member would refuse it")
-                && said.contains("roadmap M18.13"),
-            "{said}"
+    fn every_key_but_a_cluster_s_authorities_is_of_the_kind_a_rotation_names_it_by() {
+        // Technique: partition over the forms a project derives. Oracle:
+        // roadmap M3.43 (one `key` noun, each key by its kind) and M18.13
+        // (a cluster's authorities are rotated by a procedure of their own).
+        let kinds = [
+            (Key::root(), Some(Rotated::CaRoot)),
+            (Key::telemetry("gw"), Some(Rotated::CaRoot)),
+            (Key::access("office"), Some(Rotated::Wireguard)),
+            (Key::end("ber-ham", "gw"), Some(Rotated::Wireguard)),
+            (
+                Key::backup("backup_pull_keeper".to_owned(), "a key".to_owned()),
+                Some(Rotated::Backup),
+            ),
+            (Key::receiver("gw"), Some(Rotated::Receiver)),
+            (Key::pair_authority("edge"), Some(Rotated::PairAuthority)),
+            (Key::ssh_host_authority(), Some(Rotated::SshHostAuthority)),
+            (Key::cluster("berlin"), None),
+        ];
+        for (key, kind) in &kinds {
+            assert_eq!(key.kind(), *kind, "{}", key.entry);
+        }
+        assert_eq!(
+            Key::root().rotation().as_deref(),
+            Some("atomos key rotate ca-root")
         );
-        Key::rotatable(&[Key::pair_authority("edge")]).expect("rotated");
+        assert_eq!(
+            Key::ssh_host_authority().rotation().as_deref(),
+            Some("atomos key rotate ssh-host-authority")
+        );
+        assert_eq!(
+            Key::receiver("gw").rotation().as_deref(),
+            Some("atomos key rotate receiver --of gw")
+        );
+        assert_eq!(Key::cluster("berlin").rotation(), None);
+    }
+
+    #[test]
+    fn a_projects_rotations_are_those_of_the_keys_its_machines_derive() {
+        let (_at, project, _, _) = a_project();
+        let at = project.parent().expect("its directory");
+        std::fs::write(
+            &project,
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\nmachines:\n  - name: gw\n    instances: one\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.join("gw.atomos.yaml"),
+            "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("a router");
+        // Its choices not written yet, its machines do not read: why is said.
+        let super::Rotations::Unread(why) = rotations(&project) else {
+            panic!("machines that do not read");
+        };
+        assert!(why.contains("is not written"), "{why}");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let super::Rotations::Read(read) = rotations(&project) else {
+            panic!("its machines read");
+        };
+        let told: Vec<(&str, Option<&str>)> = read
+            .iter()
+            .map(|(entry, (_, rotation))| (entry.as_str(), rotation.as_deref()))
+            .collect();
+        assert_eq!(
+            told,
+            // The router's root, and no receiver's key: nobody administers
+            // the project to push it a version.
+            [(CA_ROOT, Some("atomos key rotate ca-root"))]
+        );
     }
 
     #[test]
@@ -918,8 +1031,19 @@ mod tests {
         let said = format!("{said:#}");
         assert!(
             said.contains("holds no wireguard_ber-ham_gw")
-                && said.contains("`atomos vault rotate ber-ham`")
+                && said.contains("`atomos key rotate wireguard --of ber-ham`")
                 && said.contains("gw's key of the link ber-ham"),
+            "{said}"
+        );
+        // A cluster's: no rotation makes it anew, and none is offered.
+        let cluster = Key::cluster("berlin");
+        std::fs::write(keys.join(&cluster.file), "an old authority\n").expect("written");
+        let said =
+            missing(&crate::vault::beside(&project), &keys, vec![cluster]).expect_err("refused");
+        let said = format!("{said:#}");
+        assert!(
+            said.contains("A cluster's authorities are never made anew in its place")
+                && !said.contains("atomos key rotate"),
             "{said}"
         );
     }

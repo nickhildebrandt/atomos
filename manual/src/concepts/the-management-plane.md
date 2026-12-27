@@ -189,9 +189,9 @@ the clear. The project's vault opens to that one key, so the new person
 holds what every other holder holds.
 
 **When a person leaves**, the shared identity is renewed with `atomos
-admin renew`. It makes a new key, signed by the old one; the project
-file names the new key and keeps the old one only as the link that
-proves the chain. Every image built from then on carries the new key
+key rotate administrator`. It makes a new key, signed by the old one; the
+project file names the new key and keeps the old one only as the link
+that proves the chain. Every image built from then on carries the new key
 alone, so the old key signs nothing those machines take; a machine still
 running an image built before takes it until it runs a newer one. The
 vault is encrypted anew, to a new key of its own, and a copy of it kept
@@ -199,9 +199,9 @@ with the old key opens nothing written after. The copy of the old key
 the person keeps is worthless to every machine on a newer image. Two
 things are left to the team:
 
-- `atomos admin renew` makes the new key under the old key's passphrase,
-  which the person who left knows. No command changes a key's passphrase
-  yet, so the new key's file must never reach them.
+- `atomos key rotate administrator` makes the new key under the old key's
+  passphrase, which the person who left knows. No command changes a key's
+  passphrase yet, so the new key's file must never reach them.
 - What the vault held before the renewal is known to the person who
   left. Change those secrets, as after removing any administrator.
 

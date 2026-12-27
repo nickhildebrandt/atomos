@@ -7,7 +7,6 @@
 //! 0100). One way for the acceptance tests, which boot them, and for the
 //! stage-2 test that reads every one as `atomos test` reads it.
 
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use atomos_testkit::variants::Variant;
@@ -65,15 +64,10 @@ pub(crate) fn prepared(
             .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
             .filter(|entry| !entry.starts_with("wireguard_"))
         {
-            crate::common::administrator::atomos_typed_as(
+            crate::common::administrator::atomos_stored_as(
                 key,
-                &[
-                    OsStr::new("vault"),
-                    OsStr::new("set"),
-                    named,
-                    OsStr::new(entry),
-                ],
-                &[passphrase, A_SECRET],
+                (named, entry),
+                (passphrase, A_SECRET),
             );
         }
     }

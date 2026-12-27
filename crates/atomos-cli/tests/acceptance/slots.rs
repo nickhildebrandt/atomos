@@ -235,10 +235,13 @@ impl Updated {
         atomos_typed(
             &[
                 "--yes".as_ref(),
-                "vault".as_ref(),
+                "key".as_ref(),
                 "rotate".as_ref(),
+                "receiver".as_ref(),
+                "--project".as_ref(),
                 self.second.as_os_str(),
-                "receiver_elsewhere".as_ref(),
+                "--of".as_ref(),
+                "elsewhere".as_ref(),
             ],
             &[PASSPHRASE],
         );

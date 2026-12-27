@@ -382,7 +382,7 @@ fn the_reference_writes_every_field_the_schema_reads() {
         (&machine, "networks.pppoe.authentication"),
         (&machine, "variables.working_directory"),
         (&project, "networks.wireguard.peers.tunnel"),
-        (&project, "recovery.used.acknowledged.because"),
+        (&project, "recovery.used.confirmed.because"),
         (&project, "variables.parse"),
     ] {
         let deep: Vec<String> = deep.split('.').map(str::to_owned).collect();

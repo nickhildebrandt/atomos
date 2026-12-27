@@ -61,7 +61,8 @@ with the mail address `--mail` names, holding `full`;
 the project's one recovery key (Q-384), which they vouch for and whose 27
 words are shown once, to be written on paper by hand -- or, with
 `--recovery-key-file <path>`, written to that file alone, which must not be
-there -- typed back from the paper before the key is derived into the
+there; its blank sheet written first with `--blank-sheet-output <file>` --
+typed back from the paper before the key is derived into the
 project or its vault, and kept nowhere else
 ([the recovery key](planning/administrators.md#the-recovery-key)); the
 project's vault beside it, encrypted to their key and to the recovery key; its keys directory,
@@ -139,9 +140,10 @@ the same passphrase again:
 │ Write it    by hand, word by word as numbered, on paper, and keep the paper where a safe keeps   │
 │             things: it is shown once, and atomos keeps it nowhere, not in the vault, not in the  │
 │             project                                                                              │
-│ On a sheet  `atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the title │
-│             and 27 numbered boxes, no word -- for any printer; the words go in by hand, never    │
-│             through a printer, as its spool keeps what it prints                                 │
+│ On a sheet  `--blank-sheet-output <file>`, given to the command that shows the words, writes     │
+│             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any │
+│             printer; the words go in by hand, never through a printer, as its spool keeps what   │
+│             it prints                                                                            │
 │ Then        type the 27 words back below, from the paper: nothing is made until they match       │
 │ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │
 │             left; every use is recorded and said                                                 │
@@ -190,14 +192,12 @@ scope naming nothing or a machine or site the project lacks is refused.
 | Verb | |
 | --- | --- |
 | `init <name> --mail <address>` | List yourself, with your mail address: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to the password policy's standard (decision 0270): fifteen characters at least, in their normal form, not on the list of compromised passwords and not made of `atomos` -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself and holding `full`, and its vault is made for your key; a vault already there, with no administrator listed to open it, is refused. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
-| `add <name> --right <right>…` | Admit one who asked, to the rights each `--right` names, `--external` where they are of another organisation ([`external-administrator`](warnings/external-administrator.md)): their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry and then their appointment, mail, `external` and rights, and, where they hold `full`, the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …' --mail <address>`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired, and for you where you do not hold `full` |
-| `add --recovery <name> --right <right>…` | Admit one with the project's recovery key, to the rights named, where no administrator is left to (Q-384): its 27 words typed in as the paper shows them -- on one line or several, in either case, with the rows' numbers or without, each word by its first four letters; a word that is none is refused at its place, one word miscopied is corrected and said ("word 14 is probably 'alarm'; correct your paper too"), two are refused by the check words -- or read from `--recovery-key-file <path>`, and refused where they are not the project's recovery key: of another kind of code, or of another project, whose recorded scope the key is derived for. Who is admitted, and how their fingerprint is vouched for, as for `add`; then the recovery key signs their entry and appointment (`admitted.by: recovery`), the vault -- opened with it, no administrator's key asked -- is encrypted to their key as well where they hold `full`, and the use is recorded under `recovery.used`, signed by the key and naming the admission by its digest: `validate`, `build` and `test` say it until another administrator acknowledges it, with `recovery-key --acknowledge` |
-| `recovery-key` | Make the project's recovery key, for a project that has none: its 27 words are shown once, in nine numbered rows of three under the title "PROJECT RECOVERY KEY", to be written on paper by hand -- or written to `--recovery-key-file <path>` alone, never over a file that is there -- and typed back from the paper; only once they match is the key derived, under the scope its block records (the project's name that day), vouched for by your key and the vault encrypted to it as well. A mistake typed back names its place, never a word; nothing typed, or a third mistake, ends it with nothing made and the file taken away again, as it is where the project's file or vault cannot be written, both put back as they were. Refused where the project has one. With `--blank-sheet <file>`, write its blank sheet to that file, which must not be there -- the title and 27 numbered boxes, no word -- for any printer, and nothing else. With `--rotate`, replace it: the new key vouched for by you, the old one kept under `recovery.rotated` with the day, your name, how many uses stood and your signature over the old key, the new and those uses -- what the old key signs is taken only where the replacement covers it; the vault encrypted anew, to a new key of its own, for the administrators and the new recovery key; and every entry of the vault said with how it is made anew, for where the old paper may have been seen |
-| `recovery-key --acknowledge <name> --because <why>` | Acknowledge the oldest use of the recovery key that admitted `<name>` and waits: your signature over the use and the reason, on one line, written under that use's `acknowledged` -- and the use said no more. Refused where it admitted you, or your admission leads back through the one it admitted or through another use nobody acknowledged: nobody vouches for their own admission, nor by way of another. Where nobody can, the use stays said, and says why. An acknowledgement is its administrator's word: removed, they take it with them, and the use is said again |
-| `renew` | Renew your key (Q-389), before it expires or within the month after: a new key under the same passphrase, its entry signed by the old key and the old kept under `renewed`; every admission you made signed again by the new key; the vault encrypted anew, to the new key in place of the old -- its recipients the file's list first, and no fingerprint to vouch for, since the key is the one just made. The key before is kept as `<key>.previous`, and `renew` in each other project you administer carries the new key there, signed by it. Everything is checked before anything is written, each file is written beside itself and renamed, and a failure puts back what was written before it; a run cut short is finished by the next. Where the repository signs commits with the key's file, it goes on doing so. Refused past the month after the key's day: another administrator admits a new one then ([renewing a key](planning/administrators.md#renewing-a-key)). With `--forget-previous`, nothing is renewed and the key before is taken away, once every other project is renewed -- refused where this one still lists it. A key believed stolen is not renewed: another administrator removes its holder and admits them again, as a renewal is signed by the very key that was stolen |
-| `rights <name> --right <right>…` | Appoint an administrator anew: the rights named take the place of theirs, `--external` or `--staff` changes whether they are of another organisation, and your key signs their admission again over the new appointment. Gaining `full` encrypts the vault to their key as well; losing it encrypts the vault anew, to a new key, without them, and says every entry as `remove` does. Yours alone where you hold `full` |
+| `add <name> --right <right>…` | Admit one who asked, to the rights each `--right` names, `--external true` where they are of another organisation and `--external false`, or nothing, where they are of the staff ([`external-administrator`](warnings/external-administrator.md)): their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry and then their appointment, mail, `external` and rights, and, where they hold `full`, the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …' --mail <address>`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired, and for you where you do not hold `full` |
+| `add --recovery <name> --right <right>…` | Admit one with the project's recovery key, to the rights named, where no administrator is left to (Q-384): its 27 words typed in as the paper shows them -- on one line or several, in either case, with the rows' numbers or without, each word by its first four letters; a word that is none is refused at its place, one word miscopied is corrected and said ("word 14 is probably 'alarm'; correct your paper too"), two are refused by the check words -- or read from `--recovery-key-file <path>`, and refused where they are not the project's recovery key: of another kind of code, or of another project, whose recorded scope the key is derived for. Who is admitted, and how their fingerprint is vouched for, as for `add`; then the recovery key signs their entry and appointment (`admitted.by: recovery`), the vault -- opened with it, no administrator's key asked -- is encrypted to their key as well where they hold `full`, and the use is recorded under `recovery.used`, signed by the key and naming the admission by its digest: `validate`, `build` and `test` say it until another administrator acknowledges it, with `acknowledge` |
+| `confirm <name> --because <why>` | Confirm the oldest use of the recovery key that admitted `<name>` and waits: your signature over the use and the reason, on one line, written under that use's `confirmed` -- and the use said no more. Refused where it admitted you, or your admission leads back through the one it admitted or through another use nobody confirmed: nobody vouches for their own admission, nor by way of another. Where nobody can, the use stays said, and says why. A confirmation is its administrator's word: removed, they take it with them, and the use is said again. In the project `-p`/`--project <path>` names, or the one in the working directory; with `-n`/`--dry-run`, everything is checked and nothing written |
+| `set <name> --right <right>…` | Appoint an administrator anew: the rights named take the place of theirs, `--external true` or `--external false` says whether they are of another organisation or of the staff -- left out, they stay as they were -- and your key signs their admission again over the new appointment. Gaining `full` encrypts the vault to their key as well; losing it encrypts the vault anew, to a new key, without them, and says every entry as `remove` does. Yours alone where you hold `full`. In the project `-p`/`--project <path>` names, or the one in the working directory; with `-n`/`--dry-run`, everything is checked and nothing written |
 | `list` | Every administrator the project lists, with no passphrase asked: their mail address and what they hold, who admitted them, how often their key was renewed, its fingerprint, and when it expires -- or since when it has, and until when it renews itself; you marked as yourself |
-| `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate` -- the SSH host authority `--at-once`, then every machine built and `atomos ssh trust` run on each remaining administrator's computer, never through the transition a routine rotation keeps (decision 0268) -- a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An owner removes another; an administrator removes themselves only where they admitted nobody, did not found the project, and signed nothing of the recovery key, and nobody else's key is asked. The vault is encrypted anew only where the one leaving held `full`. Who vouched for the recovery key may hold its paper: they are removed only with `--rotate-recovery`, which replaces the key first -- shown, or written to `--recovery-key-file`, and typed back from the paper -- and every other removal says, under *To rotate*, to replace it where they ever saw it. What they signed of the recovery key, its replacements, is signed again by you; their acknowledgements leave with them |
+| `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos key rotate` -- the SSH host authority `--at-once`, then every machine built and `atomos ssh trust` run on each remaining administrator's computer, never through the transition a routine rotation keeps (decision 0268) -- a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An owner removes another; an administrator removes themselves only where they admitted nobody, did not found the project, and signed nothing of the recovery key, and nobody else's key is asked. The vault is encrypted anew only where the one leaving held `full`. Who vouched for the recovery key may hold its paper: they are removed only with `--rotate-recovery`, which replaces the key first -- shown, or written to `--recovery-key-file`, its blank sheet first with `--blank-sheet-output`, and typed back from the paper -- and every other removal says, under *To rotate*, to replace it where they ever saw it. What they signed of the recovery key, its replacements, is signed again by you; their acknowledgements leave with them |
 
 ```
 $ atomos admin init anna --mail anna@example.org --sign-commits
@@ -227,7 +227,7 @@ the passphrase of your administrator key:
 │              but `full` reads a secret (decision 0096)                                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos admin rights anna --right full
+$ atomos admin set anna --right full
 the passphrase of your administrator key:
 ┌─ Administrator appointed anew ───────────────────────────────────────────────────────────────────┐
 │ Name       anna                                                                                  │
@@ -250,7 +250,7 @@ the passphrase of your administrator key:
 ```
 
 ```
-$ atomos admin renew
+$ atomos key rotate administrator
 the passphrase of your administrator key:
 ┌─ Key renewed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Name          ada                                                                                │
@@ -262,9 +262,9 @@ the passphrase of your administrator key:
 │ Vault         atomos.project.vault, encrypted anew, to the new key in place of the old           │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ Commit          atomos.project.yaml and its vault, and push                                      │
-│ Other projects  run `atomos admin renew` in each other project you administer: the key before,   │
-│                 kept as /home/ada/.ssh/id_atomos.previous, signs it there; once each is, `atomos │
-│                 admin renew --forget-previous` takes it away                                     │
+│ Other projects  run `atomos key rotate administrator` in each other project you administer: the  │
+│                 key before, kept as /home/ada/.ssh/id_atomos.previous, signs it there; once each │
+│                 is, `atomos key retire administrator` takes it away                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 $ atomos admin list
@@ -293,13 +293,13 @@ the recovery key's 27 words, as they stand on the paper:
 │ Vault        atomos.project.vault, encrypted to their key as well                                │
 ├─ Recorded ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Use   on 2026-12-24, under recovery.used in atomos.project.yaml, signed by the recovery key      │
-│ Said  by validate, build and test, until another administrator acknowledges it: `atomos admin    │
-│       recovery-key --acknowledge bert --because <why>`                                           │
+│ Said  by validate, build and test, until another administrator confirms it: `atomos admin        │
+│       confirm bert --because <why>`                                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos admin recovery-key --acknowledge bert --because "ada's laptop was wiped, and nobody else administered it"
+$ atomos admin confirm bert --because "ada's laptop was wiped, and nobody else administered it"
 the passphrase of your administrator key:
-┌─ Use of the recovery key acknowledged ───────────────────────────────────────────────────────────┐
+┌─ Use of the recovery key confirmed ──────────────────────────────────────────────────────────────┐
 │ Use      on 2026-12-24, admitting bert, whose key is                                             │
 │          SHA256:M9l2ioXwjWLlEJYlB0vWtVp+8l1YM1rTRbY7n9qks6s                                      │
 │ By       carl                                                                                    │
@@ -320,9 +320,10 @@ the passphrase of your administrator key:
 │ Write it    by hand, from the file, word by word as numbered, on paper; keep the paper where a   │
 │             safe keeps things, then take the file away, or keep it as safely: atomos keeps the   │
 │             key nowhere else                                                                     │
-│ On a sheet  `atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the title │
-│             and 27 numbered boxes, no word -- for any printer; the words go in by hand, never    │
-│             through a printer, as its spool keeps what it prints                                 │
+│ On a sheet  `--blank-sheet-output <file>`, given to the command that shows the words, writes     │
+│             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any │
+│             printer; the words go in by hand, never through a printer, as its spool keeps what   │
+│             it prints                                                                            │
 │ Then        type the 27 words back below, from the paper: nothing is made until they match       │
 │ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │
 │             left; every use is recorded and said                                                 │
@@ -353,7 +354,7 @@ the recovery key's 27 words, typed back from your paper:
 
 **Every use of the recovery key is said** by `validate`, `build` and `test`,
 with their other warnings at the end, until another administrator
-acknowledges it, signing the use and the reason --
+confirms it, signing the use and the reason --
 [`recovery-key-used`](warnings/recovery-key-used.md): not by `acknowledge`,
 which would silence the next use unread, and not by a line written by hand,
 which is anyone's.
@@ -390,14 +391,39 @@ user left is never honoured or taken away, and each is said once
 
 **Whom the vault is encrypted to is the vault's to say.** The project's file
 is anyone's who can write to the repository; the vault's recipients change
-only by a holder of its key. `add`, `remove`, `renew` and `recovery-key`
-therefore compare the two before they change anything -- the administrators
-the file admits and its recovery key: one of them whom the vault is not
-encrypted to, or a key the vault is encrypted to that is none of them, is
-refused, each named with its fingerprint -- a list changed behind the
-vault's back is never signed, nor re-encrypted to. `remove` encrypts anew
-to the vault's own recipients, the one leaving aside, the recovery key
-among them.
+only by a holder of its key. `add` and `remove`, and `atomos key create
+recovery`, `atomos key rotate recovery` and `atomos key rotate
+administrator` (below), therefore compare the two before they change
+anything -- the administrators the file admits and its recovery key: one
+of them whom the vault is not encrypted to, or a key the vault is
+encrypted to that is none of them, is refused, each named with its
+fingerprint -- a list changed behind the vault's back is never signed, nor
+re-encrypted to. `remove` encrypts anew to the vault's own recipients, the
+one leaving aside, the recovery key among them.
+
+## `atomos key <verb> <key>`
+
+The key material of a project and of its administrators, one noun for all
+of it ([decision 0285](decisions/0285-the-command-line-standard.md),
+roadmap M3.43): each key named by its kind, and each verb taking the kinds
+it has an act for and no other -- `--help` lists them, and a kind it has no
+act for is refused as usage. Every verb acts on the project
+`-p`/`--project <path>` names -- its file or its directory -- or on the one
+in the working directory, and takes no project as a word of its own.
+
+| Verb | |
+| --- | --- |
+| `create recovery` | Make the project's recovery key, for a project that has none: its 27 words are shown once, in nine numbered rows of three under the title "PROJECT RECOVERY KEY", to be written on paper by hand -- or written to `--recovery-key-file <path>` alone, never over a file that is there -- and typed back from the paper; only once they match is the key derived, under the scope its block records (the project's name that day), vouched for by your key and the vault encrypted to it as well. A mistake typed back names its place, never a word; nothing typed, or a third mistake, ends it with nothing made and the file taken away again, as it is where the project's file or vault cannot be written, both put back as they were. Refused where the project has one. With `--blank-sheet-output <file>`, its blank sheet is written to that file first, before the words are shown, and the file must not be there -- the title and 27 numbered boxes, no word -- for any printer, the words then written in by hand |
+| `create pcr-policy --machine <name>` | Make the machine's PCR policy key, `pcr-policy.key`, in its keys directory -- the project's `atomos.project.keys/<machine>/`, or the one `--keys <directory>` names -- where it holds none: for another machine of the project, before its first build, or knowingly in place of one lost, after which every installed machine of it opens its sealed secrets by its recovery path once and seals them again ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). A build never makes one. Refused where a key is there |
+| `create secure-boot-db --machine <name>` | Make the project's Secure Boot db key and its certificate, `secure-boot-db.key` and `secure-boot-db.crt`, in the machine's keys directory -- the project's `atomos.project.keys/<machine>/`, or the one `--keys <directory>` names -- as `atomos init` makes them for a project's first machine ([signed for Secure Boot](#signed-for-secure-boot), Q-405): for a project none of whose machines holds one. A project has one db key, made once, and every other machine of it takes a copy: refused where a half of the pair is in the directory, or in another machine's keys, which is the project's and is named to copy |
+| `rotate recovery` | Replace the project's recovery key: the new one shown, or written to `--recovery-key-file <path>`, with its blank sheet first under `--blank-sheet-output <file>`, and typed back from the paper, as `create recovery` does; the new key vouched for by you, the old one kept under `recovery.rotated` with the day, your name, how many uses stood and your signature over the old key, the new and those uses -- what the old key signs is taken only where the replacement covers it; the vault encrypted anew, to a new key of its own, for the administrators and the new recovery key; and every entry of the vault said with how it is made anew, for where the old paper may have been seen |
+| `rotate administrator` | Renew your administrator key (Q-389), before it expires or within the month after: a new key under the same passphrase, its entry signed by the old key and the old kept under `renewed`; every admission you made signed again by the new key; the vault encrypted anew, to the new key in place of the old -- its recipients the file's list first, and no fingerprint to vouch for, since the key is the one just made. The key before is kept as `<key>.previous`, and the same command in each other project you administer carries the new key there, signed by it. Everything is checked before anything is written, each file is written beside itself and renamed, and a failure puts back what was written before it; a run cut short is finished by the next. Where the repository signs commits with the key's file, it goes on doing so. Refused past the month after the key's day: another administrator admits a new one then ([renewing a key](planning/administrators.md#renewing-a-key)). A key believed stolen is not renewed: another administrator removes its holder and admits them again, as a renewal is signed by the very key that was stolen |
+| `rotate <kind> [--of <name>]` | Make anew what the project derives, in place of what the vault holds (M3.5), each by its kind: `ca-root`, the internal CA's root, `ca_root`, and with it the certificates issued under it, `telemetry_<machine>`; `wireguard`, the server key of the access to a network, `wireguard_<network>`, or a link's two ends' keys at once, `wireguard_<link>_<end>`, `--of` the network or the link; `pair-authority`, a router pair's authority, `--of` the pair; `receiver`, the key a machine's receiver of pushed versions answers with, `--of` the machine; `backup`, an SSH key of the backup's, `--of` its entry, `backup_pull_keeper` for one; `ssh-host-authority`, the project's SSH host authority. `--of` takes the key's entry in the vault as well, and is needed only where the project derives more than one key of the kind. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. What a person put in is no kind of key: `atomos vault set` replaces it. What is missing is not rotated but made, by the build. The SSH host authority is rotated through a transition: its old public half is kept as `ssh-host-authority.previous.pub` and trusted beside the new one by every machine built and every client `atomos ssh trust` writes for, until `retire ssh-host-authority`; with `--at-once` -- where its key left with somebody -- it is trusted no longer from the next build on. Either way the summary names `atomos ssh trust` |
+| `retire administrator` | Take away your administrator key before its last renewal, `<key>.previous`, once every other project you administer is renewed -- refused where this one still lists it |
+| `retire ssh-host-authority` | End the transition a rotation of the SSH host authority began: the one it replaced trusted no longer, by the next build of each machine and by `atomos ssh trust`. Refused while a machine whose keys are kept beside the project carries a certificate of it -- build it first -- and where no rotation is in its transition |
+
+`create` takes `-n`/`--dry-run`: everything is checked, nothing is written
+and nothing is asked, and the summary says what would be made.
 
 ## `atomos ssh <verb> [config] [machine]`
 
@@ -412,8 +438,7 @@ client with one `@cert-authority` line.
 | --- | --- |
 | `admit <machine> --key <key> --fingerprint <SHA256:...>` | Record the machine's host key under `host_keys` in the project's file, in place of one recorded before, which it revokes: the key as `ssh-ed25519 <base64>` -- the two words after the host on `ssh-keyscan -t ed25519`'s line -- or a file holding it, and its fingerprint as the machine's own console says it (`ssh-keygen -lf /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`), which vouches for it. Refused for a fingerprint that is not the key's, a key that is not Ed25519, a key the project revoked, and a machine that is none of the project's single machines or pair members -- a class's devices share one image, which no certificate of one device's key belongs in. The next build of the machine certifies it |
 | `revoke <machine>` | Move the machine's recorded key from `host_keys` to `revoked_host_keys`: every machine built after holds every host key to the revocation list its image carries, and every computer `trust` writes refuses it. Never admitted again; the machine's next key is |
-| `trust` | Have this computer's OpenSSH client take the project's machines by their certificates alone, in `~/.ssh` or the directory `--ssh-directory` names: into its `known_hosts`, `@cert-authority` for the project's names -- every name below its domain, or each single machine's and pair member's name where it has none -- with the authority's public half (and, through a rotation's transition, the one it replaced), and `@revoked *` for each key revoked, each marked `atomos:<project>`, the lines marked so before taken out; `atomos-<project>.revoked`, the keys revoked; `atomos-<project>.conf`, a `Host` block of the project's names with `StrictHostKeyChecking yes`, Ed25519 alone for host keys, authorities' signatures and the keys it signs in with (`HostKeyAlgorithms`, `CASignatureAlgorithms`, `PubkeyAcceptedAlgorithms`), and `RevokedHostKeys` naming that list -- an uncertified key of a project's machine refused, never asked about; and, first in its `config`, `Include` of that file under a `# atomos:<project>` line, so that nothing after it weakens it. Nothing else of either file is touched. Refused where another project's authority trusted there is for patterns that take a name this project's take -- decided by OpenSSH's own pattern rules, so that `*.example` meets `*.office.example` and `g?` meets `gw` -- naming both projects, their patterns and the name; before a build made the authority, and for a project of classes alone without a domain, which names no machine a certificate is for. Run it again after `revoke`, after an `admit` that replaced a key, and after a rotation of the authority or `retire` |
-| `retire` | End the transition a rotation of the authority began: the one it replaced trusted no longer, by the next build of each machine and by `trust`. Refused while a machine whose keys are kept beside the project carries a certificate of it -- build it first -- and where no rotation is in its transition |
+| `trust` | Have this computer's OpenSSH client take the project's machines by their certificates alone, in `~/.ssh` or the directory `--ssh-directory` names: into its `known_hosts`, `@cert-authority` for the project's names -- every name below its domain, or each single machine's and pair member's name where it has none -- with the authority's public half (and, through a rotation's transition, the one it replaced), and `@revoked *` for each key revoked, each marked `atomos:<project>`, the lines marked so before taken out; `atomos-<project>.revoked`, the keys revoked; `atomos-<project>.conf`, a `Host` block of the project's names with `StrictHostKeyChecking yes`, Ed25519 alone for host keys, authorities' signatures and the keys it signs in with (`HostKeyAlgorithms`, `CASignatureAlgorithms`, `PubkeyAcceptedAlgorithms`), and `RevokedHostKeys` naming that list -- an uncertified key of a project's machine refused, never asked about; and, first in its `config`, `Include` of that file under a `# atomos:<project>` line, so that nothing after it weakens it. Nothing else of either file is touched. Refused where another project's authority trusted there is for patterns that take a name this project's take -- decided by OpenSSH's own pattern rules, so that `*.example` meets `*.office.example` and `g?` meets `gw` -- naming both projects, their patterns and the name; before a build made the authority, and for a project of classes alone without a domain, which names no machine a certificate is for. Run it again after `revoke`, after an `admit` that replaced a key, and after `atomos key rotate ssh-host-authority` or `atomos key retire ssh-host-authority` ([above](#atomos-key-verb-key)) |
 
 The build certifies: where SSH answers on a single machine whose key the
 project records, it opens the authority from the vault -- asking for the
@@ -913,14 +938,17 @@ by name and fingerprint first and writes nothing until they are vouched for
 | Verb | |
 | --- | --- |
 | `init` | Make a vault that does not exist yet, encrypted to every administrator the project admits, each said by name and fingerprint and vouched for first (above) -- which asks no passphrase, as encrypting needs their public keys alone. A project that lists none is refused, saying `atomos admin init`, which makes the first administrator's vault itself. A second one where one exists is refused: it would take every secret in the old one with no way back |
-| `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
-| `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
+| `set` | Put a secret in, or replace the one that is there: typed at the terminal, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one -- and with `--file -` standard input to its end, after the passphrase's line -- refused where standard input is a terminal, which would show the secret as it is typed; or, with `--generate`, a secret nobody chose: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
 | `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
-| `remove` | Take an entry out |
+| `delete` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
-| `check` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
+| `verify` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
-| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build. The SSH host authority, `ssh_host_authority`, is rotated through a transition: its old public half is kept as `ssh-host-authority.previous.pub` and trusted beside the new one by every machine built and every client `atomos ssh trust` writes for, until `atomos ssh retire`; with `--at-once` -- where its key left with somebody -- it is trusted no longer from the next build on. Either way the summary names `atomos ssh trust` |
+
+What the project derives -- the internal CA's root, a WireGuard key, a
+pair's authority, a receiver's key, the backup's keys, the SSH host
+authority -- is made anew by [`atomos key rotate`](#atomos-key-verb-key),
+not put in with `set`.
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
@@ -931,10 +959,12 @@ with `--reveal`, which says that is what is wanted.
 **Nothing is typed on the command line.** An argument is visible in the process
 list to every account on the machine, so a passphrase and a secret are read
 from the terminal with the echo off — or, where nobody is there to type them,
-from standard input, one line each, in the order they would have been asked:
-which is what a script should be using anyway. Under `--yes` a standard input
-that is the terminal is refused before anything is asked, naming the answers
-that would have been read from it.
+a passphrase from standard input, one line each, in the order they would
+have been asked, and a secret with `--file -`, standard input to its end
+after those lines: which is what a script should be using anyway. A secret
+is typed only at a terminal: without one, `set` names its source. Under
+`--yes` a standard input that is the terminal is refused before anything is
+asked, naming the answers that would have been read from it.
 
 ### What the check step does with it
 
@@ -951,13 +981,13 @@ boot without the vault beside it, because the image carries it
 opens -- the TPM's way too
 ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
-## `atomos settings check <file>`
+## `atomos validate --settings <file>`
 
 Reads the file that says **which machine** an image runs on, refuses one that
 contradicts itself, and says what it binds.
 
 ```
-$ atomos settings check gw01.settings.yaml
+$ atomos validate --settings gw01.settings.yaml
 Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
@@ -1298,9 +1328,9 @@ warning[data-without-backup] acknowledged: the office example has no hub; the st
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
-┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
-│ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                 │
+┌─ Cache pruned ───────────────────────────────────────────────────────────────────────────────────┐
+│ Cache   /home/builder/.cache/atomos                                                              │
+│ Pruned  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -1338,8 +1368,8 @@ access it serves,
 and both ends' keys of each link it is an end of. Where the project's vault
 lacks one, the build asks the passphrase of your administrator key -- once
 for the command --
-and makes it before it reads anything of it, as `rotate` makes one: its
-entry into the vault, `ca_root`, `wireguard_<network>` or
+and makes it before it reads anything of it, as `atomos key rotate` makes
+one: its entry into the vault, `ca_root`, `wireguard_<network>` or
 `wireguard_<link>_<end>`, and its public part into the project's keys
 directory, `ca-root.crt` or `wireguard-<network>.pub` and
 `wireguard-<link>-<end>.pub`, where every machine of the project built after
@@ -1347,8 +1377,9 @@ it, and a device or a peer configured by hand, finds it. It is a step of the
 route, `Make <entries> in <vault>`, and a row each under **Made by this
 build** in the summary; the next build finds them and makes nothing. A
 public part there whose entry the vault lacks is refused rather than made
-over -- something trusts it still -- and `rotate` is named. A vault that
-cannot be written fails the build, naming the entries it was to keep.
+over -- something trusts it still -- and `atomos key rotate` is named. A
+vault that cannot be written fails the build, naming the entries it was to
+keep.
 
 What is made is made under the vault's lock, `vault.lock` in the project's
 keys directory: the vault is read again once the lock is held, and only what
@@ -1390,7 +1421,7 @@ for bit (§13). The vault and its passphrase are one pair, made together by
 the machine's first build, which says so in a note at once, and both there
 afterwards; either one alone stops the build before anything is written. A build on another computer, whose keys directory lacks the
 vault, says to bring the machine's keys directory from the computer that
-built it, whole; only for a machine set up anew, `atomos vault remove
+built it, whole; only for a machine set up anew, `atomos vault delete
 <project> passphrase_<machine>` lets the next build make both, and what an
 installed machine keeps on its pool can then not be opened.
 `atomos vault show <project> passphrase_<machine> --reveal` is what to type
@@ -1593,7 +1624,8 @@ allowed to hold one.
 
 That directory holds the **db key** — `secure-boot-db.key`, an RSA-2048 key
 as PKCS #8, trusted as every private key there is, and its certificate
-`secure-boot-db.crt` beside it, which [`atomos init`](#atomos-init-directory) makes —
+`secure-boot-db.crt` beside it, which [`atomos init`](#atomos-init-directory) makes,
+or [`atomos key create secure-boot-db`](#atomos-key-verb-key) for a project that has none —
 and the build signs with it: the UKI, last and whole, as Authenticode has
 firmware check it (Q-137), the boot loader beside it, and every kernel module
 the build makes -- the OpenZFS ones of a machine with a pool
@@ -1603,7 +1635,8 @@ refuses to read. The summary says `Secure Boot: signed with the db key in …`.
 **No build is unsigned** (Q-405, [decision
 0063](decisions/0063-one-machine-type.md)): a machine whose keys directory
 holds no db key is refused before anything is built, naming the directory and
-the two files; another machine of a project takes a copy of the first's. A
+the two files; another machine of a project takes a copy of the first's -- a
+project has one db key, made once. A
 key that is not its certificate's, and a certificate without its key, stop
 the build before it starts too.
 
@@ -1619,22 +1652,22 @@ an image of another machine of the project would open what this one sealed.
 **A build never makes one unasked**: a machine whose keys hold none is
 refused before anything is built, saying how one is made -- a key made where
 the machine's was lost would ship an update no installed machine opens its
-sealed secrets under. `--new-pcr-policy-key` makes one where none is: for
-another machine of the project, whose first build it is, or knowingly in
-place of one lost, after which every installed machine of it is opened by
-its recovery path once and sealed again. Where one is there it is refused,
-and so is it for a build of several machines. A file of that name that is
-no RSA-2048 key of the exponent 65537 stops the build before it starts.
+sealed secrets under. [`atomos key create pcr-policy --machine
+<name>`](#atomos-key-verb-key) makes one where none is, before the build:
+for another machine of the project, whose first build it is, or knowingly
+in place of one lost, after which every installed machine of it is opened
+by its recovery path once and sealed again. Where one is there it is
+refused. A file of that name that is no RSA-2048 key of the exponent 65537
+stops the build before it starts.
 
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
-| `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command collects once it ends, whatever became of its builds, and its `Cache collected` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
+| `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command prunes the cache once it ends, whatever became of its builds, and its `Cache pruned` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a virtual machine's, a test's: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
-| `--new-pcr-policy-key` | Make the machine's PCR policy key, `pcr-policy.key`, where its keys hold none: another machine of the project's first build, or a key knowingly made anew, after which every installed machine of it opens its sealed secrets by its recovery path once ([signed for Secure Boot](#signed-for-secure-boot), decision 0065). Refused where a key is there, and for a build of several machines |
 | `--fresh` | Do every step again, and nothing more (Q-307): no step's result, recipe's result or table read from an index is taken from the cache, and what the steps produce is kept, so the next build is warm. The downloads still come from the cache -- every package, index and pinned file -- each held to the checksum its signed list or pin names on this read as on every read, and fetched again where it does not hold ([the cache](build/cache.md#a-download-is-held-on-every-read)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). A record whose atomos did not know its commit is refused, as is a build by an atomos that does not know its own; one of a tree that was not its commit (`-dirty`) is taken with a warning (decision 0068). One machine at a time |
 | `--locked` | Build from the project's lock list, `atomos.project.lock`, and nothing beyond it: a package step that asks for a package it does not pin for the machine is refused before anything is fetched, and so is an image that holds anything else; a project with no lock list is refused before anything is read ([taken from the lock list](#taken-from-the-lock-list)). For CI and what is published; refused with `--from-record` |
@@ -3806,27 +3839,27 @@ it ([findings](warnings/README.md)).
 
 ## `atomos cache <verb>`
 
-Says where the build machine's cache stands, collects it now, empties it, or
+Says where the build machine's cache stands, prunes it now, empties it, or
 keeps a record moved elsewhere ([the cache](build/cache.md#it-does-not-grow-without-bound),
 [decision 0091](decisions/0091-the-cache-kept-by-reachability.md)). Every
 build already collects it at its end, so none of these needs running for the
-cache to stay in its bounds: `show` is for looking, `collect` for a cap
+cache to stay in its bounds: `show` is for looking, `prune` for a cap
 tighter than the builds' own, `clean` for handing the disk back, and `keep`
 for a record or a scan's report that is somewhere else now.
 
 | Verb | |
 | --- | --- |
 | `show` | What each place of the cache holds -- kept because a root reaches it, used within the last hour, or what the next collection takes -- every root with whether its anchor still holds what it held, how many entries it reaches, how many of them it alone reaches and what they take, and whose project it is; and how many builds are running in it. Changes nothing |
-| `collect` | Takes away what no root reaches and nothing used within the hour, then, under `--cache-size` or `ATOMOS_CACHE_SIZE`, what was least lately used until the whole cache is under it, never what a running build holds. The recipes' sources are retained outside the cap: never taken by it, counted apart. Says what it freed, what it kept and what it retained |
+| `prune` | Takes away what no root reaches and nothing used within the hour, then, under `--cache-size` or `ATOMOS_CACHE_SIZE`, what was least lately used until the whole cache is under it, never what a running build holds. The recipes' sources are retained outside the cap: never taken by it, counted apart. Says what it freed, what it kept and what it retained -- with `-n`/`--dry-run`, what it would free, and takes nothing |
 | `clean` | Takes away everything no running build holds, roots and the recipes' retained sources and all: the next build fetches and builds everything again |
 | `keep <file>` | Registers a record moved, copied or archived -- `<name>.manifest.json` -- as a root, by the root of a record of the same bytes, which it finds where the record was written; or a report `atomos scan --json` wrote, by the feeds it names. Kept for as long as the file holds what it holds. Refused, naming the cache, for a file no root has the bytes of that is no report |
 
 ```
-$ atomos cache collect --cache-size 20GiB
-┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
-│ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  9.4 GiB freed: 212 entries nothing uses, 31 entries over the build machine's cap;     │
-│            19.8 GiB kept, under the build machine's cap of 20.0 GiB                              │
+$ atomos cache prune --cache-size 20GiB
+┌─ Cache pruned ───────────────────────────────────────────────────────────────────────────────────┐
+│ Cache   /home/builder/.cache/atomos                                                              │
+│ Pruned  9.4 GiB freed: 212 entries nothing uses, 31 entries over the build machine's cap; 19.8   │
+│         GiB kept, under the build machine's cap of 20.0 GiB                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -3844,7 +3877,7 @@ $ atomos cache keep archive/gw.manifest.json
 ```
 
 A collection that finds another running in the same cache leaves it to that
-one, and says so. Each verb takes the build's `--cache`, and `collect` its
+one, and says so. Each verb takes the build's `--cache`, and `prune` its
 `--cache-size`. Each refuses a cache on a filesystem whose locks are not the
 kernel's own `flock(2)` -- NFS, FUSE, SMB -- or one another account owns, with
 what to do instead.
@@ -3852,7 +3885,7 @@ what to do instead.
 | Option | |
 | --- | --- |
 | `--cache` | The cache, as `build`'s |
-| `--cache-size <size>` | For `collect`: the build machine's cap it collects down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
+| `--cache-size <size>` | For `prune`: the build machine's cap it prunes down to, as `build`'s; without it and `ATOMOS_CACHE_SIZE`, reachability alone decides. A project's `cache.size` bounds what its own builds alone use, at each of its builds |
 ## `atomos journal verify [config]`
 
 Says whether a machine's journal was changed after it was written -- which
@@ -3993,7 +4026,7 @@ manifest](build/manifest.md)).
 
 ## Completion
 
-`atomos completions <shell>` prints the script a shell needs to complete every
+`atomos completion <shell>` prints the script a shell needs to complete every
 command, option and value, for `bash`, `zsh`, `fish`, `elvish` and
 `powershell`. It is made from the parser itself, so it never offers what the
 parser would refuse. The release's package installs bash's, zsh's and fish's
@@ -4003,11 +4036,11 @@ elsewhere:
 
 | Shell | Where the script goes |
 | --- | --- |
-| bash | `atomos completions bash > ~/.local/share/bash-completion/completions/atomos` |
-| zsh | `atomos completions zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` |
-| fish | `atomos completions fish > ~/.config/fish/completions/atomos.fish` |
-| elvish | `atomos completions elvish >> ~/.config/elvish/rc.elv` |
-| PowerShell | `atomos completions powershell >> $PROFILE` |
+| bash | `atomos completion bash > ~/.local/share/bash-completion/completions/atomos` |
+| zsh | `atomos completion zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` |
+| fish | `atomos completion fish > ~/.config/fish/completions/atomos.fish` |
+| elvish | `atomos completion elvish >> ~/.config/elvish/rc.elv` |
+| PowerShell | `atomos completion powershell >> $PROFILE` |
 
 ## What it notices but does not refuse
 
