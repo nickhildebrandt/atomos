@@ -20,14 +20,16 @@
 //! `reset-timer` among them.
 //!
 //! **What stands in for the notification server** (the atomos Desktop's
-//! notification daemon, roadmap M22.12, is not built yet): an alarm's
+//! notification daemon, `atomos-notifications`, is built; its unit in the
+//! person's session is not built until roadmap M22.382, the block
+//! sessioncompose, so no notification server runs there): an alarm's
 //! notification offers the person the only Stop and Snooze there is while
 //! the Clocks are closed. Where no notification server owns
 //! [`NOTIFICATIONS`] on the bus as an alarm rings, the service opens the
 //! Clocks for it -- `Activate` of their `org.freedesktop.Application`,
 //! which the bus starts them for where they are not running -- whose
 //! ringing page has both. A timer's notification asks nothing of the
-//! person and opens nothing. The stand-in goes when M22.12 lands.
+//! person and opens nothing. The stand-in goes when M22.382 lands.
 
 mod imp;
 
@@ -213,7 +215,8 @@ impl Service {
 
     /// Opens the Clocks for a ringing alarm where no notification server
     /// runs to show its notification: the stand-in for the notification
-    /// daemon (M22.12). Asked of the bus and answered without waiting.
+    /// daemon's unit in the session (M22.382). Asked of the bus and
+    /// answered without waiting.
     fn answerable(&self) {
         if let Some(connection) = self.imp().connection.borrow().clone() {
             let asking = connection.clone();

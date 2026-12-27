@@ -88,7 +88,7 @@ entered by the block that adds it.
 | [0067](../decisions/0067-atomos-writes-its-own-updates.md) | amended 2026-12-23 | in force in part; superseded in part by [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-81, REQ-BOOT-112, REQ-BOOT-113, REQ-SIGN-89, REQ-SIGN-90, REQ-SIGN-91, REQ-SIGN-92, REQ-SIGN-96, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-99, REQ-SIGN-100, REQ-SIGN-101, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-163, REQ-SIGN-164, REQ-UPDATE-1, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-7, REQ-UPDATE-8, REQ-UPDATE-9, REQ-UPDATE-10, REQ-UPDATE-12, REQ-UPDATE-13, REQ-UPDATE-14, REQ-UPDATE-15, REQ-UPDATE-17, REQ-UPDATE-18, REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-22, REQ-UPDATE-26, REQ-UPDATE-27, REQ-UPDATE-28, REQ-UPDATE-29, REQ-UPDATE-30, REQ-UPDATE-31, REQ-UPDATE-32, REQ-UPDATE-33, REQ-UPDATE-34, REQ-UPDATE-35, REQ-UPDATE-36, REQ-UPDATE-37, REQ-UPDATE-38, REQ-UPDATE-39, REQ-UPDATE-40, REQ-UPDATE-41, REQ-UPDATE-42, REQ-UPDATE-43, REQ-UPDATE-45, REQ-UPDATE-46, REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-55, REQ-UPDATE-61, REQ-UPDATE-62, REQ-UPDATE-63, REQ-UPDATE-64, REQ-UPDATE-77, REQ-UPDATE-116, REQ-UPDATE-117, REQ-UPDATE-118, REQ-UPDATE-142, REQ-UPDATE-184, REQ-UPDATE-189, REQ-UPDATE-236, REQ-VAULT-85 |
 | [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-25 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-BUILD-707, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
-| [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-24 | in force | REQ-CI-530; owed: DOCS |
+| [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-27 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
@@ -133,7 +133,7 @@ entered by the block that adds it.
 | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | amended 2026-12-21 | in force in part; superseded in part by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | REQ-DEP-5; owed: DESKTOP, DEP |
 | [0113](../decisions/0113-the-graphics-exception-crate.md) | amended 2026-12-22 | in force | REQ-CI-419, REQ-CI-523, REQ-CI-524, REQ-CI-525; owed: DESKTOP |
 | [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-SEC-25; owed: DESKTOP, FORMAT, SEC |
-| [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended 2026-12-24 | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162; owed: RELEASE |
+| [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended 2026-12-27 | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162; owed: RELEASE |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-21 | in force | REQ-PERM-100, REQ-PERM-101; owed: DESKTOP |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
 | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | owed: FORMAT, DEP |
@@ -148,7 +148,7 @@ entered by the block that adds it.
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
 | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | amended 2026-12-25 | in force | REQ-SEC-25, REQ-SIGN-201, REQ-SIGN-202; owed: FORMAT |
-| [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
+| [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | amended 2026-12-27 | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
 | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10, REQ-SEC-25; owed: SEC, SYSCALL, DESKTOP |
@@ -182,7 +182,7 @@ entered by the block that adds it.
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98, REQ-DISPLAY-7; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
-| [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-22 | in force | REQ-PERM-167; owed: DESKTOP |
+| [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | amended 2026-12-27 | in force | REQ-PERM-167; owed: DESKTOP |
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); amended 2026-12-24 | in force | owed: DESKTOP, CRYPTO, NET |
 | [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | REQ-CI-632, REQ-CI-661, REQ-CI-662; owed: TEST, DESKTOP |
 | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-26 | in force | REQ-ENV-24, REQ-ENV-35, REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-97, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
@@ -661,7 +661,7 @@ entered by the block that adds it.
 | Q-411 | - | in force | owed: CRYPTO, NET |
 | Q-412 | - | in force | owed: CRYPTO, CONFIG |
 | Q-413 | - | in force | REQ-VAULT-140; owed: IDENTITY, CRYPTO |
-| Q-414 | - | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
+| Q-414 | ruled 2026-12-26 by the coordinator, awaiting the owner's confirmation | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
 | Q-415 | - | in force | REQ-CI-522 |
 | Q-416 | - | in force | owed: RELEASE, DEP |
 | Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-15; owed: CONFIG, BUS, FLEET |
@@ -775,7 +775,7 @@ entered by the block that adds it.
 | Q-527 | amended by Q-622 | in force | REQ-FIREWALL-37, REQ-FIREWALL-85, REQ-VAULT-150 |
 | Q-528 | - | in force | owed: DESKTOP, CONFIG |
 | Q-534 | - | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-80 |
-| Q-535 | - | in force | none: an open question, the interim keeps the formats as they are |
+| Q-535 | - | in force | none: carried by CONTRIBUTING §13a and 0082 (decided 2026-12-23, option (a): no format of atomos's own carries a format number before 1.0) |
 | Q-536 | - | in force | REQ-CI-548; owed: TEST, BUILD |
 | Q-537 | - | in force | none: carried by 0135 |
 | Q-539 | - | in force | none: carried by 0137 |
