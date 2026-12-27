@@ -154,10 +154,11 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// number may only fall (roadmap M24.8, the coordinator's ruling of
 /// 2026-12-27): the effect stage fails where the programs need more, and
 /// where they need fewer until it is lowered to their count, so that what
-/// a recipe takes off it cannot come back unseen. Three fewer than the
-/// list counted on develop: gmp, jemalloc and zstd are recipes of this line
-/// and ship `libgmp.so.10`, `libjemalloc.so.2` and `libzstd.so.1`.
-pub const UNBUILT: usize = 22;
+/// a recipe takes off it cannot come back unseen. Two fewer than the 25
+/// the list counted on develop: gmp and zstd are recipes of this line and
+/// ship `libgmp.so.10` and `libzstd.so.1`. jemalloc's recipe takes none
+/// off: no shipped program needs `libjemalloc.so.2` by its `DT_NEEDED`.
+pub const UNBUILT: usize = 23;
 
 /// Every key the recipes name, by its file's name.
 const KEYS: [(&str, &[u8]); 21] = [
