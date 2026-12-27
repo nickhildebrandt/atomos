@@ -8,6 +8,8 @@
 //! M15.63). Whatever the bytes hold, the reading ends in the file's object
 //! or in a refusal at a line and column of the text, never in a panic, and
 //! every value read lies within the bytes, inside its container.
+//!
+//! Checksums: none.
 
 /// One run: the input read as SPA's JSON.
 /// Whether `value` and everything in it lie within `inside`.
@@ -43,22 +45,7 @@ fn exercise(data: &[u8]) {
     }
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_spa_json: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }
