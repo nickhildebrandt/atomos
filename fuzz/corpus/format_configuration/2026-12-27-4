@@ -1,0 +1,7 @@
+machines:
+  - instances: one
+    name: gw
+name: office
+sites: [{name: a, timezone: UTC}]
+networks:
+  - {name: lan, range: 10.0.0.0/24}

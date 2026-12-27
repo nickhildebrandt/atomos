@@ -2,22 +2,22 @@
 
 name: office
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Office
+title: The office's own tests
+language: en
+sites:
+  - name: office
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 12  # how many people work from the site
 
 machines:
   - name: wiki
     instances: one
   - name: gw
     instances: one
-sites:
-  - name: office
-    timezone: UTC  # the machines' clocks: the zone they stand in
-    people: 12  # how many people work from the site
 
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
-organisation: Example Office
-title: The office's own tests
-language: en
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
