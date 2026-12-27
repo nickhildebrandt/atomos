@@ -487,6 +487,20 @@ messages! {
         finding: None,
     };
 
+    /// The system bus ended the keyring's connection in order.
+    KEYRING_AGENT_BUS_ENDED = Message {
+        id: 0x93a7_63b5_bf3f_4752_b3d8_73e9_7d9c_e84e,
+        name: "keyring-agent-bus-ended",
+        subject: "The system bus ended its connection to the keyring in order",
+        explanation: "The system bus closed the keyring's connection between two whole \
+                      messages, as a bus that is stopped does -- at the machine's \
+                      shutdown, say: NetworkManager is no longer answered until the \
+                      keyring starts anew. No fault.",
+        remedy: "Nothing at a shutdown. Where the machine runs on, start it again \
+                 (`systemctl reboot`), which answers NetworkManager again.",
+        finding: None,
+    };
+
     /// The internal CA's intermediate was issued for this boot.
     KEYRING_INTERMEDIATE_ISSUED = Message {
         id: 0xe73a_401d_173e_4baa_8a40_665c_7cdd_2a7b,
