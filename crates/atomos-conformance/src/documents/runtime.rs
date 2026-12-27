@@ -6,6 +6,16 @@
 //! (`atomos_journal::message`, decision 0256), each read as the compiler
 //! reads them, by `syn`.
 //!
+//! The journal's catalogue is a module of messages for each program,
+//! `atomos_journal::message::<module>`, each declaring its messages in its
+//! `messages!` -- `NAME = Message { id: 0x.., name: "..", .. };`, each with
+//! its documentation -- and `message/mod.rs` naming every module in its
+//! `PROGRAMS`, a `Program { .., messages: <module>::MESSAGES }` each. The
+//! rule reads the modules `PROGRAMS` names and no other: a catalogue
+//! without its `PROGRAMS`, a module `PROGRAMS` names whose file is not
+//! there, a `Program` whose messages are no module's `MESSAGES`, and a
+//! module that declares no message are each a finding, never a pass.
+//!
 //! - C-WARNINGS-2, after Kea's check of its messages (its
 //!   `tools/check-messages.py`, run in its CI): every runtime entry and
 //!   every message of the journal is raised at exactly one place -- one
@@ -24,18 +34,21 @@
 //!
 //! A use is a path in an expression, or a path among a macro's tokens,
 //! that names the constant where it is declared: from its crate's root
-//! (`atomos_journal::message::ACCESS_DECISION`, or `crate::` and `super::`
-//! within that crate), by its module where the file imports that module
-//! from there or lies in that crate (`message::ACCESS_DECISION`), or alone
-//! where the file imports the constant, or its module's every name, from
-//! there. A module of another crate of the same name names none of them. A
-//! `use` itself, a comment and test code raise nothing; a constant or
-//! module imported under another name is not followed, and its uses are
-//! not counted, so that the rule says it raised nowhere rather than pass
-//! a second raise.
+//! (`atomos_journal::message::access::ACCESS_DECISION`, or `crate::` and
+//! `super::` within that crate); by the part of its module's path a `use`
+//! of the file imports from there (`message::access::ACCESS_DECISION`
+//! where the file imports `atomos_journal::message`, `access::ACCESS_DECISION`
+//! where it imports `atomos_journal::message::access`), or by its module's
+//! whole path where the file lies in that crate; or alone where the file
+//! imports the constant, or its module's every name, from there. A module
+//! of another crate of the same name names none of them. A `use` itself, a
+//! comment and test code raise nothing; a constant or module imported
+//! under another name is not followed, and its uses are not counted, so
+//! that the rule says it raised nowhere rather than pass a second raise.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use syn::spanned::Spanned as _;
 use syn::visit::Visit;
 
 use crate::secrets::is_tests;
@@ -52,8 +65,13 @@ const ROWS: &str = "crates/atomos-catalogue/src/runtime/rows.rs";
 /// The categories of `atomos status`.
 const STATUS: &str = "crates/atomos-catalogue/src/status.rs";
 
-/// The journal's catalogue of messages.
-const MESSAGES: &str = "crates/atomos-journal/src/message.rs";
+/// The journal's catalogue of messages: the module that names every module
+/// of messages in its `PROGRAMS`.
+const MESSAGES: &str = "crates/atomos-journal/src/message/mod.rs";
+
+/// The directory of the journal's modules of messages, one for each
+/// program.
+const MESSAGE_MODULES: &str = "crates/atomos-journal/src/message/";
 
 /// The id of the rule of raises and identifiers.
 const RAISED_ID: &str = "C-WARNINGS-2";
@@ -152,31 +170,249 @@ pub(super) fn runtime_entries(file: &syn::File) -> Vec<Declared> {
         .collect()
 }
 
-/// The messages of the journal's catalogue `file`: each `static NAME:
-/// Message = Message { id: 0x.., name: "..", .. }`, with its 128-bit
+/// What a module of messages declares, as the rule reads its `messages!`.
+#[derive(Debug, Default)]
+struct Declarations {
+    /// Each message made in place, with its 128-bit identifier where it is
+    /// written as a number.
+    read: Vec<(Declared, Option<u128>)>,
+    /// Each message the rule cannot read -- made otherwise than in place,
+    /// or without its name written -- by its constant's name and its line.
+    unread: Vec<(String, usize)>,
+    /// The line of each `messages!` whose tokens are no declarations.
+    unparsed: Vec<usize>,
+}
+
+impl Declarations {
+    /// Whether the module declares nothing at all, read or not.
+    fn is_empty(&self) -> bool {
+        self.read.is_empty() && self.unread.is_empty() && self.unparsed.is_empty()
+    }
+}
+
+/// The declarations among the tokens of a `messages!`: each message's
+/// outer attributes, its name, `=`, its expression and `;`, repeated.
+fn parse_declarations(
+    input: syn::parse::ParseStream<'_>,
+) -> syn::Result<Vec<(syn::Ident, syn::Expr)>> {
+    let mut declared = Vec::new();
+    while !input.is_empty() {
+        input.call(syn::Attribute::parse_outer)?;
+        let name: syn::Ident = input.parse()?;
+        input.parse::<syn::Token![=]>()?;
+        let message: syn::Expr = input.parse()?;
+        input.parse::<syn::Token![;]>()?;
+        declared.push((name, message));
+    }
+    Ok(declared)
+}
+
+/// The messages of the module of messages `file`: each `NAME = Message {
+/// id: 0x.., name: "..", .. };` of its `messages!`, with its 128-bit
 /// identifier where it is one.
-fn messages(file: &syn::File) -> Vec<(Declared, Option<u128>)> {
-    statics(file, "Message")
-        .into_iter()
-        .filter_map(|(name, made)| {
-            let made = made?;
-            let number = match field(made, "id")? {
-                syn::Expr::Lit(syn::ExprLit {
-                    lit: syn::Lit::Int(number),
-                    ..
-                }) => number.base10_parse::<u128>().ok(),
+fn messages(file: &syn::File) -> Declarations {
+    let mut declarations = Declarations::default();
+    for item in &file.items {
+        let syn::Item::Macro(invocation) = item else {
+            continue;
+        };
+        if !invocation.mac.path.is_ident("messages") {
+            continue;
+        }
+        let Ok(declared) = invocation.mac.parse_body_with(parse_declarations) else {
+            declarations
+                .unparsed
+                .push(syntax::place(invocation.mac.bang_token.spans[0]).0);
+            continue;
+        };
+        for (name, message) in declared {
+            let line = syntax::place(name.span()).0;
+            let made = match &message {
+                syn::Expr::Struct(made) => {
+                    field(made, "name").and_then(string).map(|id| (made, id))
+                }
                 _ => None,
             };
-            Some((
+            let Some((made, id)) = made else {
+                declarations.unread.push((name.to_string(), line));
+                continue;
+            };
+            let number = match field(made, "id") {
+                Some(syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Int(number),
+                    ..
+                })) => number.base10_parse::<u128>().ok(),
+                _ => None,
+            };
+            declarations.read.push((
                 Declared {
                     name: name.to_string(),
-                    id: string(field(made, "name")?)?,
-                    line: syntax::place(name.span()).0,
+                    id,
+                    line,
                 },
                 number,
-            ))
-        })
-        .collect()
+            ));
+        }
+    }
+    declarations
+}
+
+/// The modules of messages the catalogue's `PROGRAMS` names, in its order:
+/// each `Program`'s module, where its messages are that module's
+/// `MESSAGES`, with the line of the `Program`; none where the file holds no
+/// `static PROGRAMS = &[..]`.
+fn programs(file: &syn::File) -> Option<Vec<(Option<String>, usize)>> {
+    let declared = file.items.iter().find_map(|item| match item {
+        syn::Item::Static(declared) if declared.ident == "PROGRAMS" => Some(declared),
+        _ => None,
+    })?;
+    let syn::Expr::Array(programs) = referenced(&declared.expr) else {
+        return None;
+    };
+    let named = programs.elems.iter().map(|program| {
+        let module = match program {
+            syn::Expr::Struct(made) => match field(made, "messages") {
+                Some(syn::Expr::Path(messages)) => {
+                    let segments: Vec<String> = messages
+                        .path
+                        .segments
+                        .iter()
+                        .map(|segment| segment.ident.to_string())
+                        .collect();
+                    match segments.as_slice() {
+                        [module, last] if last == "MESSAGES" => Some(module.clone()),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        (module, syntax::place(program.span()).0)
+    });
+    Some(named.collect())
+}
+
+/// A finding of C-WARNINGS-2's, at `line` of the file at `path`.
+fn raised_finding(path: &str, line: usize, message: String) -> Finding {
+    Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule: RAISED_ID,
+        message,
+    }
+}
+
+/// The journal's catalogue of messages, as the rule follows it.
+struct Journal {
+    /// Its modules of messages, in the order `PROGRAMS` names them, each
+    /// with its catalogue and what it declares.
+    modules: Vec<(Catalogue, Declarations)>,
+    /// What keeps the rule from following the catalogue whole.
+    findings: Vec<Finding>,
+}
+
+/// The journal's catalogue of messages in `tree`, read: the refusal alone
+/// where its `message/mod.rs` is no Rust.
+fn journal(tree: &Tree) -> Result<Journal, Finding> {
+    let Some(index) = parsed(tree, MESSAGES, RAISED_ID)? else {
+        let absent = "is not there: the journal's catalogue of messages is read from it";
+        return Ok(Journal {
+            modules: Vec::new(),
+            findings: vec![raised_finding(MESSAGES, 0, absent.to_owned())],
+        });
+    };
+    let Some(programs) = programs(&index) else {
+        let unnamed =
+            "names no module of messages in a `static PROGRAMS = &[..]` the rule can read";
+        return Ok(Journal {
+            modules: Vec::new(),
+            findings: vec![raised_finding(MESSAGES, 0, unnamed.to_owned())],
+        });
+    };
+    let mut modules = Vec::new();
+    let mut findings = Vec::new();
+    for (module, line) in programs {
+        let Some(module) = module else {
+            findings.push(raised_finding(
+                MESSAGES,
+                line,
+                "names a program whose messages are no module's `MESSAGES`, which the rule can \
+                 follow"
+                    .to_owned(),
+            ));
+            continue;
+        };
+        let read = [
+            format!("{MESSAGE_MODULES}{module}.rs"),
+            format!("{MESSAGE_MODULES}{module}/mod.rs"),
+        ]
+        .into_iter()
+        .find_map(|path| tree.file(&path).map(|bytes| (path, bytes)));
+        let Some((path, bytes)) = read else {
+            findings.push(raised_finding(
+                MESSAGES,
+                line,
+                format!("names the module of messages {module}, whose file is not there"),
+            ));
+            continue;
+        };
+        let declarations = match syntax::read(&path, bytes, RAISED_ID) {
+            Ok(file) => messages(&file),
+            Err(refused) => {
+                findings.push(refused);
+                continue;
+            }
+        };
+        if declarations.is_empty() {
+            findings.push(raised_finding(
+                &path,
+                0,
+                format!("declares no message in a `messages!`, though `PROGRAMS` names {module}"),
+            ));
+        }
+        modules.push((Catalogue::messages(&module, path), declarations));
+    }
+    Ok(Journal { modules, findings })
+}
+
+/// What of the catalogues the rule cannot follow, said rather than passed
+/// over: each runtime entry of `entries` and each message of `modules`
+/// made otherwise than in place, and each `messages!` that is no
+/// declarations.
+fn unread(entries: Option<&syn::File>, modules: &[(Catalogue, Declarations)]) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let unread = entries.map_or_else(Vec::new, |file| statics(file, "Entry"));
+    for (name, _) in unread.into_iter().filter(|(_, made)| made.is_none()) {
+        findings.push(raised_finding(
+            ENTRIES,
+            syntax::place(name.span()).0,
+            format!("{name} is no `Entry {{ .. }}` made in place, which the rule can read"),
+        ));
+    }
+    for (catalogue, declarations) in modules {
+        for (name, line) in &declarations.unread {
+            findings.push(raised_finding(
+                &catalogue.file,
+                *line,
+                format!(
+                    "{name} is no `Message {{ name: \"..\", .. }}` made in place, which the rule \
+                     can read"
+                ),
+            ));
+        }
+        for line in &declarations.unparsed {
+            findings.push(raised_finding(
+                &catalogue.file,
+                *line,
+                "holds a `messages!` that is no `NAME = Message { .. };` repeated, which the rule \
+                 can read"
+                    .to_owned(),
+            ));
+        }
+    }
+    findings
 }
 
 /// The file at `path` of `tree`, read, where it is there: a finding where
@@ -192,84 +428,112 @@ fn parsed(
 }
 
 /// A catalogue whose constants the rule follows: its file, its crate as
-/// Rust names it, and the module that declares them.
-#[derive(Debug, Clone, Copy)]
+/// Rust names it, and the path of the module that declares them.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Catalogue {
     /// Its file.
-    file: &'static str,
+    file: String,
     /// Its crate, as a path names it.
     krate: &'static str,
-    /// The module that declares its constants.
-    module: &'static str,
+    /// The path of the module that declares its constants, as far as the
+    /// rule reads it: the segments a path from the crate's root ends with.
+    module: Vec<String>,
 }
 
-/// The runtime entries, then the journal's messages.
-const CATALOGUES: [Catalogue; 2] = [
-    Catalogue {
-        file: ENTRIES,
-        krate: "atomos_catalogue",
-        module: "entries",
-    },
-    Catalogue {
-        file: MESSAGES,
-        krate: "atomos_journal",
-        module: "message",
-    },
-];
-
 impl Catalogue {
+    /// The runtime entries, of `atomos_catalogue`'s `entries`.
+    fn entries() -> Self {
+        Self {
+            file: ENTRIES.to_owned(),
+            krate: "atomos_catalogue",
+            module: vec!["entries".to_owned()],
+        }
+    }
+
+    /// The journal's module of messages `module`, `atomos_journal`'s
+    /// `message::<module>`, in the file at `file`.
+    fn messages(module: &str, file: String) -> Self {
+        Self {
+            file,
+            krate: "atomos_journal",
+            module: vec!["message".to_owned(), module.to_owned()],
+        }
+    }
+
     /// Whether the file at `path` lies in the catalogue's own crate.
-    fn holds(self, path: &str) -> bool {
+    fn holds(&self, path: &str) -> bool {
         path.strip_prefix("crates/")
             .and_then(|rest| rest.split_once('/'))
             .is_some_and(|(name, _)| name.replace('-', "_") == self.krate)
     }
 
     /// Whether `prefix`, a path written in the file at `path`, names the
-    /// catalogue's module: from its crate's root, or from the file's own
-    /// crate where that is the catalogue's.
-    fn is_reached_by(self, prefix: &[String], path: &str) -> bool {
-        prefix.len() > 1
-            && prefix.last().is_some_and(|last| last == self.module)
+    /// first `depth` segments of the catalogue's module: from its crate's
+    /// root, or from the file's own crate where that is the catalogue's.
+    fn is_reached_by(&self, prefix: &[String], depth: usize, path: &str) -> bool {
+        prefix.len() > depth
+            && self
+                .module
+                .get(..depth)
+                .is_some_and(|module| prefix.ends_with(module))
             && match prefix.first().map(String::as_str) {
                 Some("crate" | "super" | "self") => self.holds(path),
                 first => first == Some(self.krate),
             }
     }
+
+    /// The depth of the catalogue's module a `use` imports for `prefix` to
+    /// name the module: where `prefix` is the rest of the module's path
+    /// from the segment at that depth on -- 1 for the module's whole path,
+    /// its length for its last segment alone.
+    fn imported_depth(&self, prefix: &[String]) -> Option<usize> {
+        (1..=self.module.len()).find(|depth| self.module.get(depth - 1..) == Some(prefix))
+    }
 }
 
-/// A constant of a catalogue: the catalogue's place in [`CATALOGUES`],
-/// and its name.
+/// A constant of a catalogue: the catalogue's place among those the rule
+/// follows, and its name.
 type Constant = (usize, String);
+
+/// The constants the rule follows, by name: the places of the catalogues
+/// that declare each.
+type Followed = BTreeMap<String, Vec<usize>>;
 
 /// What one file raises: every path that names a constant followed, and
 /// what the file imports.
 struct Uses<'a> {
     /// The file.
     path: &'a str,
+    /// The catalogues followed, in their places.
+    catalogues: &'a [Catalogue],
     /// Each constant followed.
-    followed: &'a BTreeSet<Constant>,
+    followed: &'a Followed,
     /// Each constant a path names whole, with its line.
     named: Vec<(Constant, usize)>,
-    /// Each constant a path names by its module alone, with its line: a
-    /// use where the module is imported, or the file is of its crate.
-    by_module: Vec<(Constant, usize)>,
+    /// Each constant a path names by a part of its module's path, with the
+    /// depth of the module a `use` imports for it
+    /// ([`Catalogue::imported_depth`]) and its line: a use where that
+    /// module is imported, or the path is the module's whole and the file
+    /// is of its crate.
+    by_module: Vec<(Constant, usize, usize)>,
     /// Each name a path names alone, with its line.
     alone: Vec<(String, usize)>,
     /// The constants a `use` imports.
     imported: BTreeSet<Constant>,
     /// The catalogues whose every name a `use` imports.
     globbed: BTreeSet<usize>,
-    /// The catalogues whose module a `use` imports.
-    modules: BTreeSet<usize>,
+    /// The modules of the catalogues a `use` imports, each by its
+    /// catalogue's place and its depth.
+    modules: BTreeSet<(usize, usize)>,
 }
 
 impl<'a> Uses<'a> {
-    /// Nothing read yet of the file at `path`, which `followed` is looked
-    /// for in.
-    fn new(path: &'a str, followed: &'a BTreeSet<Constant>) -> Self {
+    /// Nothing read yet of the file at `path`, which the constants
+    /// `followed` of `catalogues` are looked for in.
+    fn new(path: &'a str, catalogues: &'a [Catalogue], followed: &'a Followed) -> Self {
         Self {
             path,
+            catalogues,
             followed,
             named: Vec::new(),
             by_module: Vec::new(),
@@ -289,16 +553,19 @@ impl<'a> Uses<'a> {
             self.alone.push((name.clone(), *line));
             return;
         }
+        let Some(indices) = self.followed.get(name) else {
+            return;
+        };
         let prefix: Vec<String> = before.iter().map(|(segment, _)| segment.clone()).collect();
-        for (index, catalogue) in CATALOGUES.iter().enumerate() {
-            let constant = (index, name.clone());
-            if !self.followed.contains(&constant) {
+        for &index in indices {
+            let Some(catalogue) = self.catalogues.get(index) else {
                 continue;
-            }
-            if catalogue.is_reached_by(&prefix, self.path) {
+            };
+            let constant = (index, name.clone());
+            if catalogue.is_reached_by(&prefix, catalogue.module.len(), self.path) {
                 self.named.push((constant, *line));
-            } else if prefix == [catalogue.module] {
-                self.by_module.push((constant, *line));
+            } else if let Some(depth) = catalogue.imported_depth(&prefix) {
+                self.by_module.push((constant, depth, *line));
             }
         }
     }
@@ -317,18 +584,31 @@ impl<'a> Uses<'a> {
                 if name != "self" {
                     whole.push(name.clone());
                 }
-                for (index, catalogue) in CATALOGUES.iter().enumerate() {
-                    if catalogue.is_reached_by(&whole, self.path) {
-                        self.modules.insert(index);
-                    } else if catalogue.is_reached_by(prefix, self.path) {
+                for (index, catalogue) in self.catalogues.iter().enumerate() {
+                    let deepest = catalogue.module.len();
+                    let modules: Vec<(usize, usize)> = (1..=deepest)
+                        .filter(|depth| catalogue.is_reached_by(&whole, *depth, self.path))
+                        .map(|depth| (index, depth))
+                        .collect();
+                    if !modules.is_empty() {
+                        self.modules.extend(modules);
+                    } else if catalogue.is_reached_by(prefix, deepest, self.path) {
                         self.imported.insert((index, name.clone()));
                     }
                 }
             }
+            // Every name of a module: the constants of the catalogue's own,
+            // or the module one segment deeper on its path.
             syn::UseTree::Glob(_) => {
-                for (index, catalogue) in CATALOGUES.iter().enumerate() {
-                    if catalogue.is_reached_by(prefix, self.path) {
+                for (index, catalogue) in self.catalogues.iter().enumerate() {
+                    let deepest = catalogue.module.len();
+                    if catalogue.is_reached_by(prefix, deepest, self.path) {
                         self.globbed.insert(index);
+                    }
+                    for depth in 1..deepest {
+                        if catalogue.is_reached_by(prefix, depth, self.path) {
+                            self.modules.insert((index, depth + 1));
+                        }
                     }
                 }
             }
@@ -380,6 +660,7 @@ impl<'a> Uses<'a> {
     fn raised(self) -> Vec<(Constant, usize)> {
         let Self {
             path,
+            catalogues,
             followed,
             mut named,
             by_module,
@@ -388,17 +669,23 @@ impl<'a> Uses<'a> {
             globbed,
             modules,
         } = self;
+        let reached = |index: usize, depth: usize| {
+            modules.contains(&(index, depth))
+                || (depth == 1
+                    && catalogues
+                        .get(index)
+                        .is_some_and(|catalogue| catalogue.holds(path)))
+        };
         named.extend(
-            by_module.into_iter().filter(|((index, _), _)| {
-                modules.contains(index) || CATALOGUES[*index].holds(path)
-            }),
+            by_module
+                .into_iter()
+                .filter(|((index, _), depth, _)| reached(*index, *depth))
+                .map(|(constant, _, line)| (constant, line)),
         );
         for (name, line) in alone {
-            for index in 0..CATALOGUES.len() {
+            for &index in followed.get(&name).into_iter().flatten() {
                 let constant = (index, name.clone());
-                if followed.contains(&constant)
-                    && (imported.contains(&constant) || globbed.contains(&index))
-                {
+                if imported.contains(&constant) || globbed.contains(&index) {
                     named.push((constant, line));
                 }
             }
@@ -445,29 +732,34 @@ impl<'ast> Visit<'ast> for Uses<'_> {
 }
 
 /// Every place of the crates' product, outside the catalogues' own files,
-/// that uses a constant of `followed`: by constant, each place's file and
-/// line, in their order.
+/// that uses a constant `followed` of `catalogues`: by constant, each
+/// place's file and line, in their order.
 fn raises(
     tree: &Tree,
-    followed: &BTreeSet<Constant>,
+    catalogues: &[Catalogue],
+    followed: &Followed,
 ) -> BTreeMap<Constant, BTreeSet<(String, usize)>> {
     let code = TestCode::of(tree);
     let mut raised: BTreeMap<Constant, BTreeSet<(String, usize)>> = BTreeMap::new();
     let sources = tree.under(&["crates/"]).filter(|(path, _)| {
-        code.is_product(path) && CATALOGUES.iter().all(|catalogue| catalogue.file != *path)
+        code.is_product(path) && catalogues.iter().all(|catalogue| catalogue.file != *path)
     });
-    // A file whose text names no constant followed raises none: it is not
-    // parsed at all, which spares the rule nearly every file of the tree.
-    let names: BTreeSet<&str> = followed.iter().map(|(_, name)| name.as_str()).collect();
+    // A file none of whose words names a constant followed raises none: it
+    // is not parsed at all, which spares the rule nearly every file of the
+    // tree. Its words are read once, in a pass over its text.
+    let is_word = |character: char| character.is_ascii_alphanumeric() || character == '_';
     for (path, bytes) in sources {
         let text = String::from_utf8_lossy(bytes);
-        if !names.iter().any(|name| text.contains(name)) {
+        if !text
+            .split(|character: char| !is_word(character))
+            .any(|word| followed.contains_key(word))
+        {
             continue;
         }
         let Ok(file) = syntax::read(path, bytes, RAISED_ID) else {
             continue;
         };
-        let mut uses = Uses::new(path, followed);
+        let mut uses = Uses::new(path, catalogues, followed);
         uses.visit_file(&file);
         for (constant, line) in uses.raised() {
             raised
@@ -489,15 +781,89 @@ pub(super) const RAISED: Rule = Rule {
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
-    places: &["crates/"],
+    // The catalogue of messages too, which the rule finds absent where the
+    // tree does not hold it.
+    places: &["crates/", MESSAGES],
     check: check_raised,
     breakers: &[
         Case {
             name: "a message raised nowhere",
-            files: &[(
-                MESSAGES,
-                "pub static A: Message = Message { id: 1, name: \"a\" };\n",
-            )],
+            files: &[(MESSAGES, PROGRAM_A), (MODULE_A, MESSAGE_A)],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice, by its whole path from its crate's root",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "fn f() { g(&atomos_journal::message::a::A); }\nfn h() { \
+                     g(&atomos_journal::message::a::A); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice, by its module's path where `message` is imported",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "use atomos_journal::message;\nfn f() { g(&message::a::A); }\nfn h() { \
+                     g(&message::a::A); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice, by its module where the module is imported",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "use atomos_journal::message::a;\nfn f() { g(&a::A); }\nfn h() { g(&a::A); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice, alone where its module's every name is imported",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "use atomos_journal::message::a::*;\nfn f() { g(&A); }\nfn h() { g(&A); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice within its crate",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-journal/src/system.rs",
+                    "fn f() { g(&crate::message::a::A); }\nfn h() { g(&message::a::A); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a message raised twice among a macro's tokens",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
+                (
+                    "crates/atomos-node/src/lib.rs",
+                    "use atomos_journal::message::a;\nfn f() { say!(a::A); }\nfn h() { \
+                     say!(level, atomos_journal::message::a::A); }\n",
+                ),
+            ],
             links: &[],
         },
         Case {
@@ -516,14 +882,15 @@ pub(super) const RAISED: Rule = Rule {
             name: "an identifier of a runtime entry that a message names too",
             files: &[
                 (ENTRIES, "pub static A: Entry = Entry { id: \"a\" };\n"),
+                (MESSAGES, PROGRAM_A),
                 (
-                    MESSAGES,
-                    "pub static B: Message = Message { id: 1, name: \"a\" };\n",
+                    MODULE_A,
+                    "messages! {\n    B = Message { id: 1, name: \"a\" };\n}\n",
                 ),
                 (
                     "crates/atomos-node/src/lib.rs",
                     "use atomos_catalogue::runtime::entries;\nuse atomos_journal::message;\nfn f() \
-                     { g(&entries::A, &message::B); }\n",
+                     { g(&entries::A, &message::a::B); }\n",
                 ),
             ],
             links: &[],
@@ -544,16 +911,21 @@ pub(super) const RAISED: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "two messages of one 128-bit identifier",
+            name: "two messages of one 128-bit identifier, in two modules",
             files: &[
+                (MESSAGES, PROGRAMS_A_B),
                 (
-                    MESSAGES,
-                    "pub static A: Message = Message { id: 0x7, name: \"a\" };\npub static B: \
-                     Message = Message { id: 7, name: \"b\" };\n",
+                    MODULE_A,
+                    "messages! {\n    A = Message { id: 0x7, name: \"a\" };\n}\n",
+                ),
+                (
+                    MODULE_B,
+                    "messages! {\n    B = Message { id: 7, name: \"b\" };\n}\n",
                 ),
                 (
                     "crates/atomos-node/src/lib.rs",
-                    "fn f() { g(&atomos_journal::message::A, &atomos_journal::message::B); }\n",
+                    "fn f() { g(&atomos_journal::message::a::A, &atomos_journal::message::b::B); \
+                     }\n",
                 ),
             ],
             links: &[],
@@ -564,158 +936,229 @@ pub(super) const RAISED: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "messages that are no Rust",
+            name: "a catalogue of messages that is no Rust",
             files: &[(MESSAGES, "pub static (\n")],
             links: &[],
         },
         Case {
-            name: "a message made otherwise than in place, and one whose identifier is no number",
+            name: "a module of messages that is no Rust",
+            files: &[(MESSAGES, PROGRAM_A), (MODULE_A, "messages! {\n")],
+            links: &[],
+        },
+        Case {
+            name: "a message made otherwise than in place, one without its name, and one whose \
+                   identifier is no number",
             files: &[
+                (MESSAGES, PROGRAM_A),
                 (
-                    MESSAGES,
-                    "pub static A: Message = Message::new();\npub static B: Message = Message { \
-                     id: ID, name: \"b\" };\n",
+                    MODULE_A,
+                    "messages! {\n    A = Message::new();\n    B = Message { id: ID, name: \"b\" \
+                     };\n    C = Message { id: 3, name: NAME };\n}\n",
                 ),
                 (
                     "crates/atomos-node/src/lib.rs",
-                    "use atomos_journal::message::{A, B};\nfn f() { g(&A, &B); }\n",
+                    "use atomos_journal::message::a::{A, B, C};\nfn f() { g(&A, &B, &C); }\n",
                 ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a `messages!` whose tokens are no declarations",
+            files: &[
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, "messages! {\n    A: Message;\n}\n"),
             ],
             links: &[],
         },
         Case {
             name: "a message raised only by another crate's module of its module's name",
             files: &[
-                (
-                    MESSAGES,
-                    "pub static A: Message = Message { id: 1, name: \"a\" };\n",
-                ),
+                (MESSAGES, PROGRAM_A),
+                (MODULE_A, MESSAGE_A),
                 (
                     "crates/atomos-node/src/lib.rs",
-                    "use atomos_ipp::message;\nfn f() { g(&atomos_ipp::message::A, &message::A); \
-                     }\n",
+                    "use atomos_ipp::message;\nfn f() { g(&atomos_ipp::message::a::A, \
+                     &message::a::A); }\n",
                 ),
             ],
             links: &[],
         },
+        Case {
+            name: "a catalogue of messages without its `PROGRAMS`",
+            files: &[(MESSAGES, "pub static OTHERS: &[Program] = &[];\n")],
+            links: &[],
+        },
+        Case {
+            name: "a module of messages whose file is not there, and a program whose messages are \
+                   no module's",
+            files: &[(
+                MESSAGES,
+                "pub static PROGRAMS: &[Program] = &[\n    Program { name: \"atomos-a\", \
+                 messages: a::MESSAGES },\n    Program { name: \"atomos-b\", messages: ALL \
+                 },\n];\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a module of messages that declares none",
+            files: &[(MESSAGES, PROGRAM_A), (MODULE_A, "messages! {}\n")],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "each raised once -- imported, by its module, whole in a macro, within its crate -- \
-               tests, uses and other modules' names aside",
+        name: "each raised once -- whole, by its module's path or its module where imported, \
+               alone where imported or its module's every name is, among a macro's tokens, \
+               within its crate -- tests, uses and other modules' names aside",
         files: &[
+            (MESSAGES, PROGRAMS_A_B),
             (
-                MESSAGES,
-                "pub static A: Message = Message { id: 1, name: \"a\" };\npub static B: Message \
-                 = Message { id: 2, name: \"b\" };\npub static E: Message = Message { id: 3, \
-                 name: \"e\" };\npub static MESSAGES: &[&Message] = &[&A, &B, &E];\n",
+                MODULE_A,
+                "messages! {\n    /// A.\n    A = Message { id: 0x1, name: \"a\", finding: None \
+                 };\n    B = Message { id: 2, name: \"b\" };\n    C = Message { id: 3, name: \
+                 \"c\" };\n    D = Message { id: 4, name: \"d\" };\n    E = Message { id: 5, \
+                 name: \"e\" };\n    F = Message { id: 6, name: \"f\" };\n}\n",
+            ),
+            (
+                MODULE_B,
+                "messages! {\n    G = Message { id: 7, name: \"g\" };\n    J = Message { id: 8, \
+                 name: \"j\" };\n}\n",
             ),
             (
                 ENTRIES,
-                "pub static C: Entry = Entry { id: \"c\" };\npub static D: Entry = Entry { id: \
-                 \"d\" };\n",
+                "pub static H: Entry = Entry { id: \"h\" };\npub static I: Entry = Entry { id: \
+                 \"i\" };\n",
             ),
             (
                 "crates/atomos-node/src/lib.rs",
-                "use atomos_journal::message::{self, A};\nuse \
-                 atomos_catalogue::runtime::entries::*;\n/// B and C.\nfn f() { g(&A); \
-                 h(&message::B); say!(C); i(&other::D); j(&atomos_ipp::message::A); \
-                 }\n#[cfg(test)]\nmod tests { fn t() { g(&A); } }\n",
+                "use atomos_journal::message::{self, a::B};\nuse atomos_journal::message::a;\nuse \
+                 atomos_catalogue::runtime::entries::*;\n/// A and C.\nfn f() { \
+                 g(&atomos_journal::message::a::A); h(&B); i(&a::C); say!(message::a::D); \
+                 j(&message::b::G); k(&other::a::A); l(&atomos_ipp::message::a::A); say!(H); \
+                 }\n#[cfg(test)]\nmod tests { fn t() { g(&B); } }\n",
             ),
             (
                 "crates/atomos-node/tests/raised.rs",
-                "fn t() { g(&entries::D); }\n",
+                "fn t() { g(&atomos_journal::message::a::E); }\n",
             ),
             (
                 "crates/atomos-node/src/tests.rs",
-                "#![cfg(test)]\nfn t() { g(&entries::C); }\n",
+                "#![cfg(test)]\nfn t() { g(&entries::I); }\n",
             ),
             (
                 "crates/atomos-node/src/probe.rs",
-                "use atomos_journal::message::B;\nimpl Probe {\n    #[test]\n    fn t() { g(&B); \
-                 }\n    fn u() {}\n}\n",
+                "use atomos_journal::message::a::B;\nimpl Probe {\n    #[test]\n    fn t() { \
+                 g(&B); }\n    fn u() {}\n}\n",
             ),
             ("crates/atomos-node/src/broken.rs", "fn A(\n"),
             (
                 "crates/atomos-power/src/lib.rs",
-                "fn f() { log!(level, x = atomos_catalogue::runtime::entries::D.id); }\n",
+                "use atomos_journal::message::*;\nfn f() { log!(level, x = \
+                 atomos_catalogue::runtime::entries::I.id); g(&a::E); }\n",
             ),
             (
                 "crates/atomos-journal/src/system.rs",
-                "use crate::message::E;\nfn f() { g(&E); }\n",
+                "use crate::message::a::F;\nfn f() { g(&F); h(&crate::message::b::J); }\n",
             ),
         ],
         links: &[],
     }],
 };
 
+/// The module of messages `a` of the breakers and the passer.
+const MODULE_A: &str = "crates/atomos-journal/src/message/a.rs";
+
+/// The module of messages `b` of the breakers and the passer.
+const MODULE_B: &str = "crates/atomos-journal/src/message/b.rs";
+
+/// A catalogue of messages whose `PROGRAMS` names the module `a`, as the
+/// breakers need it.
+const PROGRAM_A: &str = "pub static PROGRAMS: &[Program] = &[Program { name: \"atomos-a\", \
+                         messages: a::MESSAGES }];\n";
+
+/// A catalogue of messages whose `PROGRAMS` names the modules `a` and `b`.
+const PROGRAMS_A_B: &str = "pub static PROGRAMS: &[Program] = &[\n    Program { name: \
+                            \"atomos-a\", messages: a::MESSAGES },\n    Program { name: \
+                            \"atomos-b\", messages: b::MESSAGES },\n];\n";
+
+/// A module of messages that declares one, `A` named "a", on its third
+/// line, as the breakers need it.
+const MESSAGE_A: &str = "messages! {\n    /// A.\n    A = Message { id: 1, name: \"a\" };\n}\n";
+
 /// The rule's check: each identifier once, each runtime entry and message
 /// raised once.
 fn check_raised(tree: &Tree) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    let finding = |path: &str, line: usize, message: String| Finding {
-        path: path.to_owned(),
-        line,
-        column: 0,
-        rule: RAISED_ID,
-        message,
+    let entries = match parsed(tree, ENTRIES, RAISED_ID) {
+        Ok(entries) => entries,
+        Err(refused) => return vec![refused],
     };
-    let (entries, journal) = match (
-        parsed(tree, ENTRIES, RAISED_ID),
-        parsed(tree, MESSAGES, RAISED_ID),
-    ) {
-        (Ok(entries), Ok(journal)) => (entries, journal),
-        (Err(refused), _) | (_, Err(refused)) => return vec![refused],
+    let Journal {
+        modules,
+        mut findings,
+    } = match journal(tree) {
+        Ok(read) => read,
+        Err(refused) => return vec![refused],
     };
-    // A constant of a catalogue's type made otherwise than in place is one
-    // the rule cannot follow: said, never passed over.
-    for (path, file, ty) in [
-        (ENTRIES, entries.as_deref(), "Entry"),
-        (MESSAGES, journal.as_deref(), "Message"),
-    ] {
-        let unread = file.map_or_else(Vec::new, |file| statics(file, ty));
-        for (name, _) in unread.into_iter().filter(|(_, made)| made.is_none()) {
-            findings.push(finding(
-                path,
-                syntax::place(name.span()).0,
-                format!("{name} is no `{ty} {{ .. }}` made in place, which the rule can read"),
-            ));
-        }
-    }
+    findings.extend(unread(entries.as_deref(), &modules));
     let runtime = entries.as_deref().map_or_else(Vec::new, runtime_entries);
-    let journal = journal.as_deref().map_or_else(Vec::new, messages);
+    // The catalogues followed: the runtime entries, then each module of
+    // messages in the order `PROGRAMS` names them.
+    let (journal, declarations): (Vec<Catalogue>, Vec<Declarations>) = modules.into_iter().unzip();
+    let catalogues: Vec<Catalogue> = std::iter::once(Catalogue::entries())
+        .chain(journal)
+        .collect();
+    let messages: Vec<(usize, &Declared, Option<u128>)> = declarations
+        .iter()
+        .enumerate()
+        .flat_map(|(at, module)| {
+            module
+                .read
+                .iter()
+                .map(move |(message, number)| (at + 1, message, *number))
+        })
+        .collect();
     // The one space of identifiers: the findings', then the runtime
     // entries', then the messages' names.
     let mut seen: BTreeSet<String> = super::catalogue::identifiers(tree).into_iter().collect();
     let declared: Vec<(usize, &Declared)> = runtime
         .iter()
         .map(|entry| (0, entry))
-        .chain(journal.iter().map(|(message, _)| (1, message)))
+        .chain(
+            messages
+                .iter()
+                .map(|(index, message, _)| (*index, *message)),
+        )
         .collect();
-    let mut followed: BTreeSet<Constant> = BTreeSet::new();
+    let file_of = |index: usize| {
+        catalogues
+            .get(index)
+            .map_or("", |catalogue| catalogue.file.as_str())
+    };
+    let mut followed = Followed::new();
     for (index, one) in &declared {
         if !seen.insert(one.id.clone()) {
-            findings.push(finding(
-                CATALOGUES[*index].file,
+            findings.push(raised_finding(
+                file_of(*index),
                 one.line,
                 format!("\"{}\" names two entries of the one catalogue", one.id),
             ));
         }
-        followed.insert((*index, one.name.clone()));
+        followed.entry(one.name.clone()).or_default().push(*index);
     }
+    // The 128-bit identifiers, one space over every module of messages.
     let mut numbers = BTreeSet::new();
-    for (message, number) in &journal {
+    for (index, message, number) in &messages {
         let said = match number {
             Some(number) if numbers.insert(*number) => continue,
             Some(_) => "has the 128-bit identifier of another message",
             None => "has no 128-bit identifier written as a number",
         };
-        findings.push(finding(
-            MESSAGES,
+        findings.push(raised_finding(
+            file_of(*index),
             message.line,
             format!("\"{}\" ({}) {said}", message.id, message.name),
         ));
     }
-    let raised = raises(tree, &followed);
+    let raised = raises(tree, &catalogues, &followed);
     for (index, one) in declared {
         let places: Vec<String> = raised
             .get(&(index, one.name.clone()))
@@ -734,7 +1177,7 @@ fn check_raised(tree: &Tree) -> Vec<Finding> {
                 more.join(", ")
             ),
         };
-        findings.push(finding(CATALOGUES[index].file, one.line, said));
+        findings.push(raised_finding(file_of(index), one.line, said));
     }
     findings
 }
@@ -1099,43 +1542,123 @@ fn check_checks(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::BTreeMap;
 
-    use super::{CHECKS, Constant, ENTRIES, MESSAGES, RAISED, STATUS, Uses};
+    use super::{
+        CHECKS, Catalogue, ENTRIES, Followed, MESSAGES, MODULE_A, MODULE_B, RAISED, STATUS, Uses,
+    };
     use crate::Rule;
+
+    /// The catalogue of messages is not there.
+    const ABSENT: &str = "is not there: the journal's catalogue of messages is read from it";
 
     /// What each of RAISED's breakers is found for, in its order: each
     /// finding by its file, its line and words its message says.
     const RAISED_FINDS: &[&[(&str, usize, &str)]] = &[
-        &[(MESSAGES, 1, "\"a\" (A) is raised nowhere")],
+        &[(MODULE_A, 3, "\"a\" (A) is raised nowhere")],
         &[(
-            ENTRIES,
-            1,
-            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
-                       crates/atomos-node/src/lib.rs:3",
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:1, \
+             crates/atomos-node/src/lib.rs:2",
         )],
-        &[(MESSAGES, 1, "\"a\" names two entries of the one catalogue")],
-        &[(ENTRIES, 1, "\"a\" names two entries of the one catalogue")],
         &[(
-            MESSAGES,
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
+             crates/atomos-node/src/lib.rs:3",
+        )],
+        &[(
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
+             crates/atomos-node/src/lib.rs:3",
+        )],
+        &[(
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
+             crates/atomos-node/src/lib.rs:3",
+        )],
+        &[(
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-journal/src/system.rs:1, \
+             crates/atomos-journal/src/system.rs:2",
+        )],
+        &[(
+            MODULE_A,
+            3,
+            "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
+             crates/atomos-node/src/lib.rs:3",
+        )],
+        &[
+            (
+                ENTRIES,
+                1,
+                "\"a\" (A) is raised at 2 places: crates/atomos-node/src/lib.rs:2, \
+                 crates/atomos-node/src/lib.rs:3",
+            ),
+            (MESSAGES, 0, ABSENT),
+        ],
+        &[(MODULE_A, 2, "\"a\" names two entries of the one catalogue")],
+        &[
+            (ENTRIES, 1, "\"a\" names two entries of the one catalogue"),
+            (MESSAGES, 0, ABSENT),
+        ],
+        &[(
+            MODULE_B,
             2,
             "\"b\" (B) has the 128-bit identifier of another message",
         )],
         &[(ENTRIES, 0, "is no Rust the rule can read")],
         &[(MESSAGES, 0, "is no Rust the rule can read")],
+        &[(MODULE_A, 0, "is no Rust the rule can read")],
+        &[
+            (
+                MODULE_A,
+                2,
+                "A is no `Message { name: \"..\", .. }` made in place, which the rule can read",
+            ),
+            (
+                MODULE_A,
+                3,
+                "\"b\" (B) has no 128-bit identifier written as a number",
+            ),
+            (
+                MODULE_A,
+                4,
+                "C is no `Message { name: \"..\", .. }` made in place, which the rule can read",
+            ),
+        ],
+        &[(
+            MODULE_A,
+            1,
+            "holds a `messages!` that is no `NAME = Message { .. };` repeated",
+        )],
+        &[(MODULE_A, 3, "\"a\" (A) is raised nowhere")],
+        &[(
+            MESSAGES,
+            0,
+            "names no module of messages in a `static PROGRAMS = &[..]`",
+        )],
         &[
             (
                 MESSAGES,
-                1,
-                "A is no `Message { .. }` made in place, which the rule can read",
+                2,
+                "names the module of messages a, whose file is not there",
             ),
             (
                 MESSAGES,
-                2,
-                "\"b\" (B) has no 128-bit identifier written as a number",
+                3,
+                "names a program whose messages are no module's `MESSAGES`",
             ),
         ],
-        &[(MESSAGES, 1, "\"a\" (A) is raised nowhere")],
+        &[(
+            MODULE_A,
+            0,
+            "declares no message in a `messages!`, though `PROGRAMS` names a",
+        )],
     ];
 
     /// What each of CHECKS's breakers is found for, in its order: each
@@ -1235,8 +1758,9 @@ mod tests {
     /// specification -- a path of no segment names no constant.
     #[test]
     fn a_path_of_no_segment_names_nothing() {
-        let followed: BTreeSet<Constant> = BTreeSet::from([(0, "A".to_owned())]);
-        let mut uses = Uses::new("crates/atomos-node/src/lib.rs", &followed);
+        let catalogues = [Catalogue::entries()];
+        let followed: Followed = BTreeMap::from([("A".to_owned(), vec![0])]);
+        let mut uses = Uses::new("crates/atomos-node/src/lib.rs", &catalogues, &followed);
         uses.segments(&[]);
         assert_eq!(uses.raised(), Vec::new());
     }
