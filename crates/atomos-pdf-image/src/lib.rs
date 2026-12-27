@@ -10,7 +10,7 @@
 //! M22.192, is the code that will call it.
 //!
 //! - `DCTDecode`: JPEG, by atomos's one JPEG decoder, `atomos-jpeg`
-//!   (C-FORMATS-1), its Adobe `APP14` marker and `/ColorTransform` read,
+//!   (C-TECHNOLOGIES-1), its Adobe `APP14` marker and `/ColorTransform` read,
 //!   CMYK and YCCK kept as CMYK.
 //! - `JPXDecode`: JPEG 2000, by `atomos-jpeg2000`; its own colour space
 //!   and, with `/SMaskInData`, its opacity.
