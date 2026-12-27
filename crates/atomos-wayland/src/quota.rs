@@ -381,9 +381,10 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        atomos_shell, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
-        linux_dmabuf, presentation_time, primary_selection, security_context, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        atomos_shell, commit_timing, ext_idle_notify, ext_session_lock, fifo, fractional_scale,
+        input_method, linux_dmabuf, presentation_time, primary_selection, security_context,
+        tearing_control, text_input, viewporter, virtual_keyboard, wayland, xdg_activation,
+        xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -396,13 +397,17 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 59] = [
+    const INTERFACES: [&Interface; 69] = [
         &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
+        &commit_timing::interfaces::WP_COMMIT_TIMING_MANAGER_V1_INTERFACE,
+        &commit_timing::interfaces::WP_COMMIT_TIMER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFIER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFICATION_V1_INTERFACE,
         &ext_session_lock::interfaces::EXT_SESSION_LOCK_MANAGER_V1_INTERFACE,
         &ext_session_lock::interfaces::EXT_SESSION_LOCK_V1_INTERFACE,
         &ext_session_lock::interfaces::EXT_SESSION_LOCK_SURFACE_V1_INTERFACE,
+        &fifo::interfaces::WP_FIFO_MANAGER_V1_INTERFACE,
+        &fifo::interfaces::WP_FIFO_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_MANAGER_V1_INTERFACE,
         &fractional_scale::interfaces::WP_FRACTIONAL_SCALE_V1_INTERFACE,
         &input_method::interfaces::ZWP_INPUT_METHOD_V2_INTERFACE,
@@ -420,6 +425,8 @@ mod tests {
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
+        &tearing_control::interfaces::WP_TEARING_CONTROL_MANAGER_V1_INTERFACE,
+        &tearing_control::interfaces::WP_TEARING_CONTROL_V1_INTERFACE,
         &text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE,
         &text_input::interfaces::ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE,
         &viewporter::interfaces::WP_VIEWPORTER_INTERFACE,
@@ -451,11 +458,15 @@ mod tests {
         &wayland::interfaces::WL_FIXES_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE,
         &xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_SESSION_MANAGER_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_SESSION_V1_INTERFACE,
+        &xdg_session_management::interfaces::XDG_TOPLEVEL_SESSION_V1_INTERFACE,
         &xdg_shell::interfaces::XDG_WM_BASE_INTERFACE,
         &xdg_shell::interfaces::XDG_POSITIONER_INTERFACE,
         &xdg_shell::interfaces::XDG_SURFACE_INTERFACE,
         &xdg_shell::interfaces::XDG_TOPLEVEL_INTERFACE,
         &xdg_shell::interfaces::XDG_POPUP_INTERFACE,
+        &xdg_toplevel_tag::interfaces::XDG_TOPLEVEL_TAG_MANAGER_V1_INTERFACE,
     ];
 
     /// The fewest bytes `signature` takes on the wire, after the message's
