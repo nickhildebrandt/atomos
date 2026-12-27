@@ -1397,18 +1397,23 @@ mod tests {
 
         /// Verifies: REQ-CI-651. Technique: error guessing -- a row of
         /// another's list whose fields hold quotes, a line break and a
-        /// table's header. Oracle: specification -- read back, the lock
-        /// holds the one package with the very fields, nothing more.
+        /// table's header. Oracle: specification -- each field is written
+        /// as a TOML string of its own, and the one reader of a lock, which
+        /// reads only what cargo writes, refuses the lock rather than read
+        /// a package the declaration did not name.
         #[test]
         fn a_field_of_another_s_list_stays_its_own_value_in_the_lock() {
             let mut hostile = row("crates/a", "rug\" #", "1.0.0\"\n[[package]]\nname = \"x");
             hostile.checksum = "0\"".to_owned();
-            let read = crate::snapshot::adopted::packages(&lock(&[hostile])).expect("a lock");
-            assert_eq!(read.len(), 1, "{read:?}");
-            let ((name, _), pinned) = read.into_iter().next().expect("one");
-            assert_eq!(name, "rug\" #");
-            assert_eq!(pinned.version, "1.0.0\"\n[[package]]\nname = \"x");
-            assert_eq!(pinned.checksum.as_deref(), Some("0\""));
+            let written = lock(&[hostile]);
+            let read: toml::Table = written.parse().expect("TOML");
+            let packages = read["package"].as_array().expect("packages");
+            assert_eq!(packages.len(), 1, "{written}");
+            assert_eq!(packages[0]["name"].as_str(), Some("rug\" #"));
+            assert!(
+                crate::snapshot::adopted::packages(&written).is_err(),
+                "{written}"
+            );
             assert_eq!(super::super::quoted("rug"), "\"rug\"");
         }
     }
