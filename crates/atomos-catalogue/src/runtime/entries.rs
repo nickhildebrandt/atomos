@@ -9,7 +9,7 @@
 //! written from it.
 
 use super::rows;
-use super::{Check, Marked, Marks, Quantity, Rule, State, States, Unit};
+use super::{Check, Exact, Marked, Marks, Measure, Rule, State, States};
 use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
 use crate::{Category, Entry, Kind, Known};
 
@@ -329,8 +329,8 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
             unmarked: "its chip states no mark of its own and raised no alarm, so nothing says \
                        what is too hot for it: its reading is shown as a figure, never judged \
                        fine",
-            unit: Unit::Celsius,
-            least: Quantity::whole(1),
+            measure: Measure::Celsius,
+            least: Exact::whole(1),
             warning: "See that the machine's air can flow: vents free, fans turning, dust \
                       gone. The part slows itself to cool down until then.",
             fault: "The part is at the temperature its maker says harms it, and the machine \
@@ -339,52 +339,52 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
             vectors: &[
                 (
                     Marked {
-                        value: Quantity::whole(70),
-                        high: Some(Quantity::whole(80)),
-                        critical: Some(Quantity::whole(100)),
+                        value: Exact::whole(70),
+                        high: Some(Exact::whole(80)),
+                        critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
                     Fine,
                 ),
                 (
                     Marked {
-                        value: Quantity::whole(80),
-                        high: Some(Quantity::whole(80)),
-                        critical: Some(Quantity::whole(100)),
+                        value: Exact::whole(80),
+                        high: Some(Exact::whole(80)),
+                        critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
                     Warning,
                 ),
                 (
                     Marked {
-                        value: Quantity::decimal(999, 1),
-                        high: Some(Quantity::whole(80)),
-                        critical: Some(Quantity::whole(100)),
+                        value: Exact::decimal(999, 1),
+                        high: Some(Exact::whole(80)),
+                        critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
                     Warning,
                 ),
                 (
                     Marked {
-                        value: Quantity::whole(100),
-                        high: Some(Quantity::whole(80)),
-                        critical: Some(Quantity::whole(100)),
+                        value: Exact::whole(100),
+                        high: Some(Exact::whole(80)),
+                        critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
                     Fault,
                 ),
                 (
                     Marked {
-                        value: Quantity::whole(50),
-                        high: Some(Quantity::whole(80)),
-                        critical: Some(Quantity::whole(100)),
+                        value: Exact::whole(50),
+                        high: Some(Exact::whole(80)),
+                        critical: Some(Exact::whole(100)),
                         alarm: true,
                     },
                     Fault,
                 ),
                 (
                     Marked {
-                        value: Quantity::whole(90),
+                        value: Exact::whole(90),
                         high: None,
                         critical: None,
                         alarm: false,
@@ -393,9 +393,9 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 ),
                 (
                     Marked {
-                        value: Quantity::whole(90),
-                        high: Some(Quantity::whole(0)),
-                        critical: Some(Quantity::whole(0)),
+                        value: Exact::whole(90),
+                        high: Some(Exact::whole(0)),
+                        critical: Some(Exact::whole(0)),
                         alarm: false,
                     },
                     Unknown,

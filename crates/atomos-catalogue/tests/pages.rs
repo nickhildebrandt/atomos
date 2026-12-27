@@ -13,7 +13,7 @@ use std::path::Path;
 use atomos_catalogue::Entry;
 use atomos_catalogue::runtime::entries::ENTRIES;
 use atomos_catalogue::runtime::rows::THRESHOLDS;
-use atomos_catalogue::runtime::{Check, Observed, Rule, Threshold, Unit, Worse};
+use atomos_catalogue::runtime::{Check, Measure, Observed, Rule, Threshold, Worse};
 use atomos_catalogue::status::Verdict;
 
 /// The directory of the pages.
@@ -29,17 +29,17 @@ fn cell(text: &str) -> String {
 }
 
 /// What a reading says, in the unit it is of.
-fn observed(observed: &Observed<'_>, unit: Unit) -> String {
+fn observed(observed: &Observed<'_>, measure: Measure) -> String {
     match observed {
-        Observed::Quantity(quantity) => unit.said(*quantity),
+        Observed::Exact(quantity) => measure.said(*quantity),
         Observed::State("") => "an empty word".to_owned(),
         Observed::State(word) => format!("`{word}`"),
         Observed::Marked(marked) => {
             let mark =
-                |mark: Option<_>| mark.map_or_else(|| "none".to_owned(), |mark| unit.said(mark));
+                |mark: Option<_>| mark.map_or_else(|| "none".to_owned(), |mark| measure.said(mark));
             format!(
                 "{}, high mark {}, critical mark {}, alarm {}",
-                unit.said(marked.value),
+                measure.said(marked.value),
                 mark(marked.high),
                 mark(marked.critical),
                 if marked.alarm { "raised" } else { "not raised" }
@@ -50,11 +50,11 @@ fn observed(observed: &Observed<'_>, unit: Unit) -> String {
 }
 
 /// The unit a check's readings are in.
-fn unit(check: &Check) -> Unit {
+fn measure(check: &Check) -> Measure {
     match check.rule {
-        Rule::Bounds(row) => row.unit,
-        Rule::Marks(marks) => marks.unit,
-        Rule::States(_) => Unit::Count,
+        Rule::Bounds(row) => row.measure,
+        Rule::Marks(marks) => marks.measure,
+        Rule::States(_) => Measure::Count,
     }
 }
 
@@ -76,13 +76,18 @@ fn judged(page: &mut String, rule: &Rule) {
                  {}, in {} ({}), read {}; {}.\n\n| Verdict | From |\n| --- | --- |",
                 row.name,
                 row.quantity,
-                row.unit.word(),
+                row.measure.word(),
                 worse(row),
                 row.window,
                 row.source,
             );
             for (verdict, bound) in row.bounds() {
-                let _ = writeln!(page, "| {} | {} |", verdict.word(), row.unit.said(bound.at));
+                let _ = writeln!(
+                    page,
+                    "| {} | {} |",
+                    verdict.word(),
+                    row.measure.said(bound.at)
+                );
             }
         }
         Rule::States(states) => {
@@ -105,7 +110,7 @@ fn judged(page: &mut String, rule: &Rule) {
                  states |\n\nA mark below {} is none. A reading without a mark and without an \
                  alarm is absent, never fine: {}.",
                 marks.because,
-                marks.unit.said(marks.least),
+                marks.measure.said(marks.least),
                 marks.unmarked
             );
         }
@@ -171,7 +176,7 @@ fn page(entry: &Entry) -> String {
         let _ = writeln!(
             page,
             "| {} | {} |",
-            cell(&observed(&vector.observed, unit(check))),
+            cell(&observed(&vector.observed, measure(check))),
             if absent {
                 "absent"
             } else {
@@ -243,7 +248,7 @@ fn index() -> String {
             "| `{}` | {} | {} | {} | {} | {} | {} | {} | {judges} | {} |",
             row.name,
             cell(row.quantity),
-            row.unit.word(),
+            row.measure.word(),
             match row.worse {
                 Worse::Higher => "higher",
                 Worse::Lower => "lower",

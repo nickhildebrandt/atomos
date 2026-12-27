@@ -3,7 +3,7 @@
 //! How a reading is judged: a row of the one table of thresholds, a list
 //! of a source's states, or the marks a source states itself.
 
-use super::{Quantity, Unit};
+use super::{Exact, Measure};
 use crate::status::Verdict;
 
 /// Which way a quantity is worse.
@@ -20,7 +20,7 @@ pub enum Worse {
 pub struct Bound {
     /// The quantity at which the verdict begins: a reading at it, or past
     /// it the worse way, is given the verdict.
-    pub at: Quantity,
+    pub at: Exact,
     /// What to do from there, in English.
     pub remedy: &'static str,
 }
@@ -35,7 +35,7 @@ pub struct Threshold {
     /// The quantity it judges, in words.
     pub quantity: &'static str,
     /// The quantity's base unit.
-    pub unit: Unit,
+    pub measure: Measure,
     /// Which way the quantity is worse.
     pub worse: Worse,
     /// Where a notice begins, where it has one.
@@ -51,14 +51,14 @@ pub struct Threshold {
     pub source: &'static str,
     /// Readings below, at and above each bound, with the verdict each must
     /// be given.
-    pub vectors: &'static [(Quantity, Verdict)],
+    pub vectors: &'static [(Exact, Verdict)],
 }
 
 impl Threshold {
     /// `quantity` judged: the worst verdict whose bound it is at or past,
     /// else fine.
     #[must_use]
-    pub fn judge(&self, quantity: Quantity) -> Verdict {
+    pub fn judge(&self, quantity: Exact) -> Verdict {
         let past = |bound: &Option<Bound>| {
             bound.is_some_and(|bound| match self.worse {
                 Worse::Higher => quantity >= bound.at,
@@ -154,11 +154,11 @@ impl States {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Marked {
     /// The reading.
-    pub value: Quantity,
+    pub value: Exact,
     /// The mark at which it is too high, where the source states one.
-    pub high: Option<Quantity>,
+    pub high: Option<Exact>,
     /// The mark at which it is critical, where the source states one.
-    pub critical: Option<Quantity>,
+    pub critical: Option<Exact>,
     /// Whether the source raised its own alarm.
     pub alarm: bool,
 }
@@ -172,9 +172,9 @@ pub struct Marks {
     /// absent: no item is raised of it, and it is never said fine.
     pub unmarked: &'static str,
     /// The unit of the reading and its marks.
-    pub unit: Unit,
+    pub measure: Measure,
     /// The least a mark may be: a source's mark below it is none.
-    pub least: Quantity,
+    pub least: Exact,
     /// What to do at a warning: the reading at or above its high mark.
     pub warning: &'static str,
     /// What to do at a fault: the reading at or above its critical mark,
@@ -192,7 +192,7 @@ impl Marks {
     #[must_use]
     pub fn judge(&self, marked: &Marked) -> Verdict {
         let reached =
-            |mark: Option<Quantity>| self.mark(mark).is_some_and(|mark| marked.value >= mark);
+            |mark: Option<Exact>| self.mark(mark).is_some_and(|mark| marked.value >= mark);
         if marked.alarm || reached(marked.critical) {
             Verdict::Fault
         } else if reached(marked.high) {
@@ -212,7 +212,7 @@ impl Marks {
     }
 
     /// `mark`, where it is one: at least [`Marks::least`].
-    fn mark(&self, mark: Option<Quantity>) -> Option<Quantity> {
+    fn mark(&self, mark: Option<Exact>) -> Option<Exact> {
         mark.filter(|mark| *mark >= self.least)
     }
 

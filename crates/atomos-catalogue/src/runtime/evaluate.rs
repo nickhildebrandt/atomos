@@ -19,15 +19,15 @@ use super::entries::{
     BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
     MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
 };
-use super::{Judged, Marked, Observed, Quantity};
+use super::{Exact, Judged, Marked, Observed};
 use crate::status::Verdict;
 
 /// A share as a reading: unknown where there is none, or where the part
 /// is above its whole, which no share is.
 fn share(part: u64, whole: u64) -> Observed<'static> {
-    Quantity::ratio(part, whole)
-        .filter(|share| *share <= Quantity::whole(1))
-        .map_or(Observed::Unreadable, Observed::Quantity)
+    Exact::ratio(part, whole)
+        .filter(|share| *share <= Exact::whole(1))
+        .map_or(Observed::Unreadable, Observed::Exact)
 }
 
 /// The share of time stalled within a window, to the microsecond: unknown
@@ -48,7 +48,7 @@ fn seconds_between(earlier: SystemTime, later: SystemTime) -> Observed<'static> 
             .map(i64::wrapping_neg),
     };
     seconds.map_or(Observed::Unreadable, |seconds| {
-        Observed::Quantity(Quantity::whole(seconds))
+        Observed::Exact(Exact::whole(seconds))
     })
 }
 
@@ -112,7 +112,7 @@ pub fn backup_late(
 /// An age in periods: unknown for a period of nought. Unlike a share, it
 /// may pass one.
 fn share_of_periods(age: u64, every: u64) -> Observed<'static> {
-    Quantity::ratio(age, every).map_or(Observed::Unreadable, Observed::Quantity)
+    Exact::ratio(age, every).map_or(Observed::Unreadable, Observed::Exact)
 }
 
 /// `clock-offset`: the clock `offset` nanoseconds from its time sources,
@@ -122,9 +122,9 @@ pub fn clock_offset(offset: Option<i64>) -> Judged {
     let observed = offset
         .and_then(|offset| {
             let apart = i64::try_from(offset.unsigned_abs()).unwrap_or(i64::MAX);
-            Quantity::fraction(apart, 1_000_000_000)
+            Exact::fraction(apart, 1_000_000_000)
         })
-        .map_or(Observed::Unreadable, Observed::Quantity);
+        .map_or(Observed::Unreadable, Observed::Exact);
     Judged::of(&CLOCK_OFFSET, None, &observed)
 }
 
@@ -195,7 +195,7 @@ pub fn unit_failed(unit: &str, state: Option<&str>) -> Judged {
 #[must_use]
 pub fn unit_restarting(unit: &str, restarts: Option<u32>) -> Judged {
     let observed = restarts.map_or(Observed::Unreadable, |restarts| {
-        Observed::Quantity(Quantity::whole(i64::from(restarts)))
+        Observed::Exact(Exact::whole(i64::from(restarts)))
     });
     Judged::of(&UNIT_RESTARTING, Some(unit), &observed)
 }
@@ -211,7 +211,7 @@ mod tests {
     };
     use crate::runtime::Marked;
     use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
-    use crate::runtime::{Judged, Observed, Quantity, Rule};
+    use crate::runtime::{Exact, Judged, Observed, Rule};
     use crate::status::Verdict::{self, Fault, Fine, Unknown, Warning};
 
     /// A judged finding's entry, subject, item and verdict.
@@ -418,9 +418,9 @@ mod tests {
         // its own; a sensor that states no mark is absent, and one with an
         // alarm but no mark is judged by the alarm.
         let marked = |value: i64, alarm: bool| Marked {
-            value: Quantity::whole(value),
-            high: Some(Quantity::whole(80)),
-            critical: Some(Quantity::whole(100)),
+            value: Exact::whole(value),
+            high: Some(Exact::whole(80)),
+            critical: Some(Exact::whole(100)),
             alarm,
         };
         let verdict =
@@ -434,9 +434,9 @@ mod tests {
         assert_eq!(verdict(marked(100, false)), Some(Fault));
         assert_eq!(verdict(marked(20, true)), Some(Fault));
         let unmarked = |alarm: bool, mark: Option<i64>| Marked {
-            value: Quantity::whole(90),
-            high: mark.map(Quantity::whole),
-            critical: mark.map(Quantity::whole),
+            value: Exact::whole(90),
+            high: mark.map(Exact::whole),
+            critical: mark.map(Exact::whole),
             alarm,
         };
         assert_eq!(verdict(unmarked(false, None)), None);

@@ -11,7 +11,7 @@ use std::str::FromStr as _;
 
 use super::entries::ENTRIES;
 use super::rows::{THRESHOLDS, row};
-use super::{Bound, Check, Judged, Observed, Quantity, Rule, Threshold, Unit, Worse};
+use super::{Bound, Check, Exact, Judged, Measure, Observed, Rule, Threshold, Worse};
 use crate::status::{Category, Verdict};
 use crate::{Kind, Known};
 
@@ -168,7 +168,7 @@ fn every_row_s_bounds_lie_in_order_the_worse_way_and_its_vectors_hold() {
                 "{}",
                 row.name
             );
-            let read = |quantity: Quantity| {
+            let read = |quantity: Exact| {
                 row.vectors
                     .iter()
                     .find(|(read, _)| *read == quantity)
@@ -271,7 +271,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
         unit_restarting,
     };
     let (numerator, denominator) = match observed {
-        Observed::Quantity(quantity) => quantity.parts(),
+        Observed::Exact(quantity) => quantity.parts(),
         Observed::State(_) | Observed::Marked(_) | Observed::Unreadable => (0, 1),
     };
     let whole = || u64::try_from(numerator).expect("a reading of nought or more");
@@ -279,7 +279,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
     let seconds = |count: i64| Duration::from_secs(count.unsigned_abs());
     let word = match observed {
         Observed::State(word) => Some(*word),
-        Observed::Quantity(_) | Observed::Marked(_) | Observed::Unreadable => None,
+        Observed::Exact(_) | Observed::Marked(_) | Observed::Unreadable => None,
     };
     Some(match evaluator {
         "pool_room" => pool_room("tank", Some((whole(), denominator))),
@@ -322,7 +322,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
         }
         "temperature_high" => match observed {
             Observed::Marked(marked) => return temperature_high("sensor", Some(*marked)),
-            Observed::Quantity(_) | Observed::State(_) | Observed::Unreadable => {
+            Observed::Exact(_) | Observed::State(_) | Observed::Unreadable => {
                 return temperature_high("sensor", None);
             }
         },
@@ -339,10 +339,10 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
 fn a_reading_of_another_kind_than_the_rule_judges_is_unknown() {
     // Each rule kind meets each reading of another kind: none is ever
     // guessed fine.
-    let quantity = Observed::Quantity(Quantity::whole(0));
+    let quantity = Observed::Exact(Exact::whole(0));
     let state = Observed::State("ONLINE");
     let marked = Observed::Marked(super::Marked {
-        value: Quantity::whole(0),
+        value: Exact::whole(0),
         high: None,
         critical: None,
         alarm: false,
@@ -375,7 +375,7 @@ proptest::proptest! {
         denominator in 1..10_000_u64,
     ) {
         let row = THRESHOLDS[index];
-        let reading = Quantity::fraction(numerator, denominator).expect("a denominator");
+        let reading = Exact::fraction(numerator, denominator).expect("a denominator");
         let reached = |bound: &Bound| match row.worse {
             Worse::Higher => reading >= bound.at,
             Worse::Lower => reading <= bound.at,
@@ -397,7 +397,10 @@ fn a_row_is_found_by_its_name_and_no_other() {
     // Partitions: a name of the table, a name of none; and the monitor
     // strand's `some` row of memory pressure (§5.4: 10 % and 60 %),
     // a quantity of its own beside the `full` row.
-    assert_eq!(row("pool-allocated").map(|row| row.unit), Some(Unit::Ratio));
+    assert_eq!(
+        row("pool-allocated").map(|row| row.measure),
+        Some(Measure::Ratio)
+    );
     assert_eq!(row("pool-room"), None);
     let some = row("memory-some-stall-share").expect("the `some` row");
     assert_eq!(
@@ -406,8 +409,8 @@ fn a_row_is_found_by_its_name_and_no_other() {
             .map(|(verdict, bound)| (verdict, bound.at))
             .collect::<Vec<_>>(),
         [
-            (Verdict::Warning, Quantity::decimal(1, 1)),
-            (Verdict::Fault, Quantity::decimal(6, 1))
+            (Verdict::Warning, Exact::decimal(1, 1)),
+            (Verdict::Fault, Exact::decimal(6, 1))
         ]
     );
     assert_ne!(row("memory-stall-share"), Some(some));
@@ -439,14 +442,14 @@ fn an_entry_s_explanation_is_its_check_s() {
 fn made(worse: Worse, bounds: [Option<i64>; 3]) -> Threshold {
     let bound = |at: Option<i64>| {
         at.map(|at| Bound {
-            at: Quantity::whole(at),
+            at: Exact::whole(at),
             remedy: "what to do",
         })
     };
     Threshold {
         name: "made",
         quantity: "a quantity",
-        unit: Unit::Count,
+        measure: Measure::Count,
         worse,
         notice: bound(bounds[0]),
         warning: bound(bounds[1]),
@@ -465,7 +468,7 @@ fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
     // lower the worse; and the verdicts and remedies of a row without a
     // fault.
     let three = made(Worse::Higher, [Some(1), Some(2), Some(3)]);
-    let judged: Vec<Verdict> = (0..=4).map(|at| three.judge(Quantity::whole(at))).collect();
+    let judged: Vec<Verdict> = (0..=4).map(|at| three.judge(Exact::whole(at))).collect();
     assert_eq!(
         judged,
         [
@@ -478,7 +481,7 @@ fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
     );
     let lower = made(Worse::Lower, [None, Some(5), Some(2)]);
     let judged: Vec<Verdict> = [6, 5, 3, 2, -1]
-        .map(|at| lower.judge(Quantity::whole(at)))
+        .map(|at| lower.judge(Exact::whole(at)))
         .to_vec();
     assert_eq!(
         judged,
@@ -499,7 +502,7 @@ fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
             .collect::<Vec<_>>(),
         [Verdict::Warning]
     );
-    assert_eq!(rule.remedy(&Observed::Quantity(Quantity::whole(0))), None);
+    assert_eq!(rule.remedy(&Observed::Exact(Exact::whole(0))), None);
     assert_eq!(three.bound(Verdict::Fine), None);
     assert_eq!(three.bound(Verdict::Unknown), None);
     assert_eq!(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A quantity in its base unit, held exactly: what a threshold is written
-//! as and what a reading is judged as. Prometheus's base units
+//! An exact number, a quantity's value in its base unit: what a threshold
+//! is written as and what a reading is judged as. Prometheus's base units
 //! (<https://prometheus.io/docs/practices/naming/#base-units>): seconds,
 //! a ratio from 0 to 1, degrees Celsius, and a count.
 //!
@@ -14,17 +14,16 @@ use std::cmp::Ordering;
 use std::fmt;
 
 /// A rational number: `numerator / denominator`, the denominator never 0.
-/// Two quantities are equal where they are the same number, whatever their
-/// terms.
+/// Two are equal where they are the same number, whatever their terms.
 #[derive(Debug, Clone, Copy)]
-pub struct Quantity {
+pub struct Exact {
     /// The numerator.
     numerator: i64,
     /// The denominator, never 0.
     denominator: u64,
 }
 
-impl Quantity {
+impl Exact {
     /// `units` times 10^-`places`: `decimal(9, 1)` is 0.9. `places` is at most
     /// 19, the powers of ten a `u64` holds; a larger one is compiled as an
     /// error where a constant is made.
@@ -43,7 +42,7 @@ impl Quantity {
     }
 
     /// `part / whole`, as a share: none where `whole` is 0, or `part` more
-    /// than a quantity holds (2^63 - 1).
+    /// than an exact number holds (2^63 - 1).
     #[must_use]
     pub fn ratio(part: u64, whole: u64) -> Option<Self> {
         let numerator = i64::try_from(part).ok()?;
@@ -143,15 +142,15 @@ fn greatest_common_divisor(mut a: u64, mut b: u64) -> u64 {
     b
 }
 
-impl PartialEq for Quantity {
+impl PartialEq for Exact {
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == Ordering::Equal
     }
 }
 
-impl Eq for Quantity {}
+impl Eq for Exact {}
 
-impl PartialOrd for Quantity {
+impl PartialOrd for Exact {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
@@ -159,7 +158,7 @@ impl PartialOrd for Quantity {
 
 /// By cross-multiplication, exact: each product of an `i64` and a `u64`
 /// lies within an `i128`.
-impl Ord for Quantity {
+impl Ord for Exact {
     fn cmp(&self, other: &Self) -> Ordering {
         let left = i128::from(self.numerator) * i128::from(other.denominator);
         let right = i128::from(other.numerator) * i128::from(self.denominator);
@@ -168,15 +167,15 @@ impl Ord for Quantity {
 }
 
 /// As a decimal written in full where it has one, else as a fraction.
-impl fmt::Display for Quantity {
+impl fmt::Display for Exact {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.written())
     }
 }
 
-/// The base unit a quantity is in.
+/// The base unit a quantity is in: what its exact number measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Unit {
+pub enum Measure {
     /// A share, from 0 to 1.
     Ratio,
     /// Seconds.
@@ -187,7 +186,7 @@ pub enum Unit {
     Count,
 }
 
-impl Unit {
+impl Measure {
     /// Its name, as Prometheus's naming practice suffixes a metric with it;
     /// a count has none there and is named so here.
     #[must_use]
@@ -200,34 +199,34 @@ impl Unit {
         }
     }
 
-    /// `quantity` of this unit as a person reads it beside the base unit:
+    /// `value` in this measure as a person reads it beside the base unit:
     /// a share also as per cent, seconds also in the largest whole unit of
     /// days, hours, minutes and milliseconds that they are.
     #[must_use]
-    pub fn said(self, quantity: Quantity) -> String {
+    pub fn said(self, value: Exact) -> String {
         match self {
-            Self::Ratio => match quantity.times(100) {
-                Some(per_cent) => format!("{quantity} ({per_cent} %)"),
-                None => quantity.to_string(),
+            Self::Ratio => match value.times(100) {
+                Some(per_cent) => format!("{value} ({per_cent} %)"),
+                None => value.to_string(),
             },
             Self::Seconds => {
                 let named = [(86_400, "days"), (3_600, "hours"), (60, "minutes")]
                     .into_iter()
                     .find(|(seconds, _)| {
-                        quantity.numerator != 0
-                            && quantity.denominator == 1
-                            && quantity.numerator % seconds == 0
+                        value.numerator != 0
+                            && value.denominator == 1
+                            && value.numerator % seconds == 0
                     })
-                    .map(|(seconds, name)| format!(" ({} {name})", quantity.numerator / seconds));
-                let milliseconds = (quantity.denominator > 1)
-                    .then(|| quantity.times(1_000))
+                    .map(|(seconds, name)| format!(" ({} {name})", value.numerator / seconds));
+                let milliseconds = (value.denominator > 1)
+                    .then(|| value.times(1_000))
                     .flatten()
                     .map(|thousands| format!(" ({thousands} ms)"));
-                format!("{quantity} s{}", named.or(milliseconds).unwrap_or_default())
+                format!("{value} s{}", named.or(milliseconds).unwrap_or_default())
             }
-            Self::Celsius if quantity == Quantity::whole(1) => "1 degree Celsius".to_owned(),
-            Self::Celsius => format!("{quantity} degrees Celsius"),
-            Self::Count => quantity.to_string(),
+            Self::Celsius if value == Exact::whole(1) => "1 degree Celsius".to_owned(),
+            Self::Celsius => format!("{value} degrees Celsius"),
+            Self::Count => value.to_string(),
         }
     }
 }
@@ -236,7 +235,7 @@ impl Unit {
 mod tests {
     use std::cmp::Ordering;
 
-    use super::{Quantity, Unit};
+    use super::{Exact, Measure};
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
@@ -247,20 +246,20 @@ mod tests {
         /// the same fractions, and equality is equality of value, whatever
         /// the terms.
         #[test]
-        fn quantities_compare_as_the_numbers_they_are(
+        fn exact_numbers_compare_as_the_numbers_they_are(
             a in proptest::num::i64::ANY,
             b in 1..u64::MAX,
             c in proptest::num::i64::ANY,
             d in 1..u64::MAX,
             k in 1..1_000_u64,
         ) {
-            let left = Quantity::fraction(a, b).expect("a denominator");
-            let right = Quantity::fraction(c, d).expect("a denominator");
+            let left = Exact::fraction(a, b).expect("a denominator");
+            let right = Exact::fraction(c, d).expect("a denominator");
             let oracle = (i128::from(a) * i128::from(d)).cmp(&(i128::from(c) * i128::from(b)));
             proptest::prop_assert_eq!(left.cmp(&right), oracle);
             proptest::prop_assert_eq!(left == right, oracle == Ordering::Equal);
-            let scaled = Quantity::fraction(a / 1_000 * i64::try_from(k).expect("small"), (b / 1_000_000 + 1) * k);
-            proptest::prop_assert_eq!(scaled, Quantity::fraction(a / 1_000, b / 1_000_000 + 1));
+            let scaled = Exact::fraction(a / 1_000 * i64::try_from(k).expect("small"), (b / 1_000_000 + 1) * k);
+            proptest::prop_assert_eq!(scaled, Exact::fraction(a / 1_000, b / 1_000_000 + 1));
         }
 
         /// Verifies: REQ-OBSERVE-375. Technique: property. Oracle: invariant.
@@ -269,53 +268,53 @@ mod tests {
         /// from -- the oracle is the decimal's own digits.
         #[test]
         fn a_decimal_is_written_as_its_digits(units in -1_000_000_i64..1_000_000, places in 0..7_u32) {
-            let quantity = Quantity::decimal(units, places);
+            let quantity = Exact::decimal(units, places);
             let written: String = quantity.to_string();
             proptest::prop_assert!(!written.contains('/'), "{written}");
             let (whole, fraction) = written.split_once('.').unwrap_or((&written, ""));
             let digits: i64 = format!("{whole}{fraction}").parse().expect("digits");
             let places_written = u32::try_from(fraction.len()).expect("short");
-            proptest::prop_assert_eq!(Quantity::decimal(digits, places_written), quantity);
+            proptest::prop_assert_eq!(Exact::decimal(digits, places_written), quantity);
             proptest::prop_assert!(places_written <= places);
         }
     }
 
     /// Verifies: REQ-OBSERVE-375. Technique: partition. Oracle: specification.
     #[test]
-    fn a_quantity_is_written_in_lowest_terms_and_in_full() {
+    fn an_exact_number_is_written_in_lowest_terms_and_in_full() {
         // Partitions: a whole number, a decimal, one whose terms reduce, a
         // negative share, and a fraction without a decimal. Oracle:
         // arithmetic by hand.
-        assert_eq!(Quantity::whole(2_592_000).to_string(), "2592000");
-        assert_eq!(Quantity::decimal(9, 1).to_string(), "0.9");
-        assert_eq!(Quantity::decimal(50, 3).to_string(), "0.05");
-        assert_eq!(Quantity::decimal(-15, 1).to_string(), "-1.5");
+        assert_eq!(Exact::whole(2_592_000).to_string(), "2592000");
+        assert_eq!(Exact::decimal(9, 1).to_string(), "0.9");
+        assert_eq!(Exact::decimal(50, 3).to_string(), "0.05");
+        assert_eq!(Exact::decimal(-15, 1).to_string(), "-1.5");
         assert_eq!(
-            Quantity::ratio(3, 4).map(|q| q.to_string()),
+            Exact::ratio(3, 4).map(|q| q.to_string()),
             Some("0.75".to_owned())
         );
         assert_eq!(
-            Quantity::ratio(1, 3).map(|q| q.to_string()),
+            Exact::ratio(1, 3).map(|q| q.to_string()),
             Some("1/3".to_owned())
         );
         assert_eq!(
-            Quantity::fraction(-2, 6).map(|q| q.to_string()),
+            Exact::fraction(-2, 6).map(|q| q.to_string()),
             Some("-1/3".to_owned())
         );
-        assert_eq!(Quantity::whole(0).to_string(), "0");
+        assert_eq!(Exact::whole(0).to_string(), "0");
     }
 
     /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification.
     #[test]
-    fn a_share_of_nothing_or_of_more_than_a_quantity_holds_is_none() {
+    fn a_share_of_nothing_or_of_more_than_an_exact_number_holds_is_none() {
         // Boundaries of `ratio` and `fraction`: a whole of 0, a part one
         // past i64, the largest part that fits.
-        assert_eq!(Quantity::ratio(1, 0), None);
-        assert_eq!(Quantity::fraction(1, 0), None);
-        assert_eq!(Quantity::ratio(1 << 63, 1), None);
+        assert_eq!(Exact::ratio(1, 0), None);
+        assert_eq!(Exact::fraction(1, 0), None);
+        assert_eq!(Exact::ratio(1 << 63, 1), None);
         assert_eq!(
-            Quantity::ratio(u64::try_from(i64::MAX).expect("positive"), 1),
-            Some(Quantity::whole(i64::MAX))
+            Exact::ratio(u64::try_from(i64::MAX).expect("positive"), 1),
+            Some(Exact::whole(i64::MAX))
         );
     }
 
@@ -325,67 +324,70 @@ mod tests {
     fn hundredths_round_towards_zero() {
         // Boundaries: exact, just below a whole hundredth, negative, and at
         // the bound of i64.
-        assert_eq!(Quantity::decimal(2, 1).hundredths(), 20);
-        assert_eq!(
-            Quantity::ratio(199, 1_000).map(Quantity::hundredths),
-            Some(19)
-        );
-        assert_eq!(Quantity::decimal(-5, 2).hundredths(), -5);
-        assert_eq!(Quantity::whole(i64::MAX).hundredths(), i64::MAX);
-        assert_eq!(Quantity::whole(i64::MIN).hundredths(), i64::MIN);
+        assert_eq!(Exact::decimal(2, 1).hundredths(), 20);
+        assert_eq!(Exact::ratio(199, 1_000).map(Exact::hundredths), Some(19));
+        assert_eq!(Exact::decimal(-5, 2).hundredths(), -5);
+        assert_eq!(Exact::whole(i64::MAX).hundredths(), i64::MAX);
+        assert_eq!(Exact::whole(i64::MIN).hundredths(), i64::MIN);
     }
 
     /// Verifies: REQ-OBSERVE-375. Technique: partition. Oracle: specification.
     #[test]
-    fn a_unit_says_a_quantity_as_a_person_reads_it() {
-        // Every unit, and for seconds each named step and none. Oracle:
+    fn a_measure_says_a_value_as_a_person_reads_it() {
+        // Every measure, and for seconds each named step and none. Oracle:
         // the days, hours and milliseconds by hand.
-        assert_eq!(Unit::Ratio.said(Quantity::decimal(8, 1)), "0.8 (80 %)");
-        assert_eq!(Unit::Ratio.said(Quantity::decimal(5, 2)), "0.05 (5 %)");
+        assert_eq!(Measure::Ratio.said(Exact::decimal(8, 1)), "0.8 (80 %)");
+        assert_eq!(Measure::Ratio.said(Exact::decimal(5, 2)), "0.05 (5 %)");
         assert_eq!(
-            Unit::Seconds.said(Quantity::whole(604_800)),
+            Measure::Seconds.said(Exact::whole(604_800)),
             "604800 s (7 days)"
         );
         assert_eq!(
-            Unit::Seconds.said(Quantity::whole(7_200)),
+            Measure::Seconds.said(Exact::whole(7_200)),
             "7200 s (2 hours)"
         );
         assert_eq!(
-            Unit::Seconds.said(Quantity::whole(300)),
+            Measure::Seconds.said(Exact::whole(300)),
             "300 s (5 minutes)"
         );
-        assert_eq!(Unit::Seconds.said(Quantity::whole(7)), "7 s");
-        assert_eq!(Unit::Seconds.said(Quantity::whole(0)), "0 s");
+        assert_eq!(Measure::Seconds.said(Exact::whole(7)), "7 s");
+        assert_eq!(Measure::Seconds.said(Exact::whole(0)), "0 s");
         assert_eq!(
-            Unit::Seconds.said(Quantity::decimal(1, 1)),
+            Measure::Seconds.said(Exact::decimal(1, 1)),
             "0.1 s (100 ms)"
         );
         assert_eq!(
-            Unit::Celsius.said(Quantity::whole(85)),
+            Measure::Celsius.said(Exact::whole(85)),
             "85 degrees Celsius"
         );
-        assert_eq!(Unit::Celsius.said(Quantity::whole(1)), "1 degree Celsius");
+        assert_eq!(Measure::Celsius.said(Exact::whole(1)), "1 degree Celsius");
         assert_eq!(
-            Unit::Celsius.said(Quantity::decimal(10, 1)),
+            Measure::Celsius.said(Exact::decimal(10, 1)),
             "1 degree Celsius"
         );
-        assert_eq!(Unit::Count.said(Quantity::whole(3)), "3");
+        assert_eq!(Measure::Count.said(Exact::whole(3)), "3");
         // A share of a large whole, its terms not reduced, is per cent all
         // the same; one whose per cent no numerator holds is said alone.
         assert_eq!(
-            Quantity::ratio(1 << 61, 1 << 62).map(|share| Unit::Ratio.said(share)),
+            Exact::ratio(1 << 61, 1 << 62).map(|share| Measure::Ratio.said(share)),
             Some("0.5 (50 %)".to_owned())
         );
         assert_eq!(
-            Unit::Ratio.said(Quantity::whole(i64::MAX)),
-            Quantity::whole(i64::MAX).to_string()
+            Measure::Ratio.said(Exact::whole(i64::MAX)),
+            Exact::whole(i64::MAX).to_string()
         );
         assert_eq!(
-            Unit::Seconds.said(Quantity::fraction(i64::MAX, 3).expect("a fraction")),
-            format!("{} s", Quantity::fraction(i64::MAX, 3).expect("a fraction"))
+            Measure::Seconds.said(Exact::fraction(i64::MAX, 3).expect("a fraction")),
+            format!("{} s", Exact::fraction(i64::MAX, 3).expect("a fraction"))
         );
         assert_eq!(
-            [Unit::Ratio, Unit::Seconds, Unit::Celsius, Unit::Count].map(Unit::word),
+            [
+                Measure::Ratio,
+                Measure::Seconds,
+                Measure::Celsius,
+                Measure::Count
+            ]
+            .map(Measure::word),
             ["ratio", "seconds", "celsius", "count"]
         );
     }

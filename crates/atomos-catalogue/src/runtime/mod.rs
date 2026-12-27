@@ -40,14 +40,14 @@
 
 pub mod entries;
 pub mod evaluate;
-mod quantity;
+mod exact;
 pub mod rows;
 mod threshold;
 
 use crate::Entry;
 use crate::status::Verdict;
 
-pub use quantity::{Quantity, Unit};
+pub use exact::{Exact, Measure};
 pub use threshold::{Bound, Marked, Marks, State, States, Threshold, Worse};
 
 /// The runtime part of an entry: what a running machine judges, and how.
@@ -93,8 +93,8 @@ pub enum Rule {
 /// What a check judges: a reading of its source, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Observed<'a> {
-    /// A quantity in its base unit.
-    Quantity(Quantity),
+    /// An exact number, a quantity's value in its base unit.
+    Exact(Exact),
     /// A state, in its source's word.
     State(&'a str),
     /// A quantity with the marks its source states.
@@ -119,7 +119,7 @@ impl Rule {
     #[must_use]
     pub fn judge(&self, observed: &Observed<'_>) -> Verdict {
         match (self, observed) {
-            (Self::Bounds(threshold), Observed::Quantity(quantity)) => threshold.judge(*quantity),
+            (Self::Bounds(threshold), Observed::Exact(quantity)) => threshold.judge(*quantity),
             (Self::States(states), Observed::State(word)) => states.judge(word),
             (Self::Marks(marks), Observed::Marked(marked)) => marks.judge(marked),
             _ => Verdict::Unknown,
@@ -134,7 +134,7 @@ impl Rule {
                 .vectors
                 .iter()
                 .map(|(quantity, verdict)| Vector {
-                    observed: Observed::Quantity(*quantity),
+                    observed: Observed::Exact(*quantity),
                     verdict: *verdict,
                 })
                 .collect(),

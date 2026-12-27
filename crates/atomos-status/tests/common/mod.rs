@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use atomos_catalogue::runtime::{self, Bound, Check, Quantity, Threshold, Unit, Worse};
+use atomos_catalogue::runtime::{self, Bound, Check, Exact, Measure, Threshold, Worse};
 use atomos_catalogue::status::Verdict;
 use atomos_catalogue::{Category, Entry, Kind, Known};
 use atomos_status::table::{ItemId, Spec};
@@ -65,15 +65,15 @@ static CHECK: Check = Check {
 static BOUNDS: Threshold = Threshold {
     name: "test-told",
     quantity: "what a test tells",
-    unit: Unit::Count,
+    measure: Measure::Count,
     worse: Worse::Higher,
     notice: None,
     warning: Some(Bound {
-        at: Quantity::whole(1),
+        at: Exact::whole(1),
         remedy: REMEDY,
     }),
     fault: Some(Bound {
-        at: Quantity::whole(2),
+        at: Exact::whole(2),
         remedy: REMEDY,
     }),
     window: "as told",
