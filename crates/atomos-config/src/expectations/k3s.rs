@@ -247,7 +247,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     // Each claim of the field it comes of: the block, its members, or the
     // network they speak on.
-    let origin = |field: &str| Origin::in_the_project(field, Some(cluster.entered.line));
+    let origin = |field: &str| Origin::in_the_project(field, Some(cluster.entered));
+    // The network where the block writes it; the block where the network is
+    // the one every member shares.
+    let network = cluster.network_at.map_or_else(
+        || origin("sites.cluster"),
+        |at| Origin::in_the_project("sites.cluster.advertised_on", Some(at)),
+    );
     let name = config.name.value.host_name();
     vec![
         Expectation {
@@ -269,11 +275,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             id: "k3s:running".to_owned(),
             level: Level::Three,
             origin: origin("sites.cluster"),
-            check: Check::CommandSucceeds {
-                argv: ["systemctl", "is-active", "--quiet", K3S_UNIT]
-                    .map(str::to_owned)
-                    .to_vec(),
-            },
+            check: Check::unit_active(K3S_UNIT),
         },
         // Ready as the API server says it: etcd answering with its quorum,
         // and every check of the server's own.
@@ -302,7 +304,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 needle: "True".to_owned(),
             },
         },
-        voters(cluster, origin("sites.cluster.machines")),
+        voters(
+            cluster,
+            Origin::in_the_project("sites.cluster.machines", cluster.members_at),
+        ),
         // Its memory within what the image's requirements carry for it at
         // the least, k3s itself before anyone's applications: what a member
         // is sized by, measured on every run, so that a figure too low shows
@@ -339,7 +344,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     .chain(
         LISTENERS
             .iter()
-            .map(|listener| tls(cluster, listener, origin("sites.cluster.advertised_on"))),
+            .map(|listener| tls(cluster, listener, network.clone())),
     )
     .chain([
         pod_security(origin("sites.cluster")),
@@ -2746,7 +2751,7 @@ mod tests {
             &crate::project::Cluster {
                 name: "berlin".to_owned(),
                 network: "lan".to_owned(),
-                network_written: false,
+                network_at: None,
                 members: ["node1", "node2", "node3"]
                     .iter()
                     .map(|name| crate::project::ClusterMember {
@@ -2756,6 +2761,7 @@ mod tests {
                     .collect(),
                 address: "192.168.10.11".to_owned(),
                 entered: crate::error::Location { line: 9, column: 5 },
+                members_at: None,
                 objects: String::new(),
                 secrets: Vec::new(),
                 generations: crate::workload::projection::Generations::new(),
