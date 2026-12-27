@@ -1431,11 +1431,16 @@ fn every_journal_file_journald_keeps_rotates_on_the_full_pool() {
             std::fs::write(kept.join(file), "").expect("a journal file");
         }
         let tools = journald_stood_in(at, &kept, made_again, emptied);
+        // The holder, journald's stand-in, takes its files from the shell
+        // that opens them on the group before it forks: they are open once
+        // `$!` is known, before the claim reads its descriptors. Opened in
+        // the holder after the fork, a slow start (coverage's build) left
+        // the claim reading none.
         let ran = atomos_testkit::run::command("bash")
             .args([
                 "-c",
                 &format!(
-                    "cd {kept}; ( exec {held} sleep 30 ) & holder=$!; echo $holder > {pid}; \
+                    "cd {kept}; {{ sleep 30 & }} {held}; holder=$!; echo $holder > {pid}; \
                      cd /; fail() {{ echo \"$*\"; kill $holder; exit 1; }}; journaled={journaled}; \
                      {rotation}kill $holder",
                     kept = kept.display(),
