@@ -477,6 +477,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-ingress-definition",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-json",
  "atomos-jsonpath",
@@ -1048,6 +1049,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-installer",
  "atomos-intake",
  "atomos-ipp",
@@ -1352,11 +1354,20 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-image-names",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-init-interface"
+version = "0.1.0"
+dependencies = [
  "hex",
  "thiserror",
 ]
@@ -1769,7 +1780,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
- "atomos-init",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-metrics",
  "atomos-namespace",
@@ -2904,7 +2915,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-init",
+ "atomos-init-interface",
  "atomos-json",
  "atomos-monotonic",
  "atomos-secret",
