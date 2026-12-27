@@ -39,6 +39,7 @@
 # debt: crates/atomos-shell-model	the launcher's progress and the workspaces' widths (f64) -- roadmap M12.95
 # debt: crates/atomos-shell	the workspace dots' size (f64) -- roadmap M12.95
 # debt: crates/atomos-compositor	the overview's progress and the pointer's position (f64) -- roadmap M12.95
+# debt: crates/atomos-wayland	an alpha modifier's share and a single pixel's bytes (f64, u8) -- roadmap M12.95
 # debt: crates/atomos-node	the shipping's random draw (f64) -- roadmap M12.95
 crates/atomos-multiprecision	Float, Complex	the multiprecision numbers, MPFR's and MPC's, which every rounded result of the calculator is computed in
 crates/atomos-calculator-model	Number	the calculator's number, which every key's result is
