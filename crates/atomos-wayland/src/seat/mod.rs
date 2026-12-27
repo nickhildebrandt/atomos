@@ -38,14 +38,20 @@
 //!   compositor can move the focus and forget them; a drag goes to the
 //!   surface under the pointer the compositor names
 //!   ([`SeatState::drag_to`]).
+//! - **Keys resolved once** (`atomos_keys_v1`, [`ResolvedKey`]): a key the
+//!   compositor resolved and composed is told to a keyboard's
+//!   `atomos_keyboard_v1` immediately before its `wl_keyboard.key`, so that
+//!   a client reads keys without a keymap of its own.
 
 mod keyboard;
 mod pointer;
+mod resolved;
 mod touch;
 
 use std::sync::{Arc, Mutex};
 
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::AtomosKeyboardV1;
 use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
 use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
@@ -62,6 +68,7 @@ use crate::serial::{Serial, SerialCounter};
 
 pub use keyboard::{KeyboardData, KeymapFile, Modifiers, Repeat};
 pub use pointer::{AxisFrame, AxisValue, CursorImage, PointerData};
+pub use resolved::{KEYS_VERSION, KeysData, ResolvedKey, ResolvingData};
 
 /// The version of `wl_seat`, `wl_keyboard` and `wl_pointer` served: 9,
 /// which adds the direction a scroll's content moves in. Version 10 lets a
@@ -107,6 +114,8 @@ pub(crate) struct Inner {
     name: WireString,
     seats: Vec<WlSeat>,
     keyboards: Vec<WlKeyboard>,
+    /// The keyboards' `atomos_keyboard_v1`, one a keyboard at most.
+    resolving: Vec<AtomosKeyboardV1>,
     pointers: Vec<WlPointer>,
     keymap: Arc<KeymapFile>,
     repeat: Repeat,
@@ -132,6 +141,7 @@ impl Drop for SeatState {
         let mut inner = locked(&self.inner);
         inner.seats.clear();
         inner.keyboards.clear();
+        inner.resolving.clear();
         inner.pointers.clear();
         inner.selections.clear();
     }
@@ -163,6 +173,7 @@ impl SeatState {
             name,
             seats: Vec::new(),
             keyboards: Vec::new(),
+            resolving: Vec::new(),
             pointers: Vec::new(),
             keymap: Arc::new(keymap),
             repeat,
@@ -374,11 +385,15 @@ where
     }
 }
 
-/// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer` and `wl_touch` to
-/// [`SeatState`] for the compositor's state type `$state`.
+/// Delegates `wl_seat`, `wl_keyboard`, `wl_pointer`, `wl_touch`,
+/// `atomos_keys_v1` and `atomos_keyboard_v1` to [`SeatState`] for the
+/// compositor's state type `$state`.
 #[macro_export]
 macro_rules! delegate_seat {
     ($state:ty) => {
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1: $crate::seat::KeysData] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::AtomosKeyboardV1: $crate::seat::ResolvingData] => $crate::seat::SeatState);
         $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
