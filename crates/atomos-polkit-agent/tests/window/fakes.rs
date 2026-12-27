@@ -177,48 +177,28 @@ impl World {
     }
 }
 
-<<<<<<< HEAD
-/// A journal whose entries a test reads back: each its priority and its
-/// message, and each said on to the process's journal, where the harness
+/// The journal a test hands the agent, read back: one [`Recording`],
+/// each entry said on to the process's journal besides, where the harness
 /// keeps it for `atomos_desktop_testkit::journal::awaited`.
-struct Kept(Rc<RefCell<Vec<String>>>);
-
-impl atomos_journal::Journal for Kept {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        self.0
-            .borrow_mut()
-            .push(format!("{}{}", entry.priority, entry.message));
-        atomos_journal::record(entry);
-    }
-}
-
-/// The lines the journal was told, each with its priority.
-||||||| 342d21d3e4d
-/// A journal whose entries a test reads back: each its priority and its
-/// message.
-struct Kept(Rc<RefCell<Vec<String>>>);
-
-impl atomos_journal::Journal for Kept {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        self.0
-            .borrow_mut()
-            .push(format!("{}{}", entry.priority, entry.message));
-    }
-}
-
-/// The lines the journal was told, each with its priority.
-=======
-/// The journal a test hands the agent, read back: one [`Recording`].
->>>>>>> 6465ca1304e
 #[derive(Clone, Default)]
 pub(crate) struct Said {
     recording: Rc<RefCell<Recording>>,
 }
 
+/// What [`Said`] hands the agent: its recording, and the process's journal.
+struct Passed(Rc<RefCell<Recording>>);
+
+impl atomos_journal::Journal for Passed {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        atomos_journal::Journal::record(&mut *self.0.borrow_mut(), entry);
+        atomos_journal::record(entry);
+    }
+}
+
 impl Said {
-    /// The journal that keeps what it is told.
+    /// The journal that keeps what it is told and says it on.
     pub(crate) fn journal(&self) -> Journal {
-        self.recording.clone()
+        Rc::new(RefCell::new(Passed(Rc::clone(&self.recording))))
     }
 
     /// The text of every entry told so far, in order.
