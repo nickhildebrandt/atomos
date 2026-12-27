@@ -17,6 +17,7 @@ use atomos_desktop_testkit::activation::{self, App, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
 use atomos_shell::app_item::AppItem;
 use atomos_shell::connection::Request;
 use atomos_shell::launch::Error;
@@ -210,7 +211,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
     until_undrained("the launch's failure said", || {
         overview.launch_failure().is_visible()
     });
-    let refusal = journal::awaited(Sought::Failure("the app could not be launched"));
+    let refusal = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert_eq!(refusal.priority(), Priority::Warning);
     assert!(overview.is_visible());
     assert!(
@@ -259,7 +260,7 @@ fn a_failure_is_not_said_to_a_later_opening() {
     told_at_once(&state, &mut client, 0);
     told_at_once(&state, &mut client, 1);
     drained();
-    let failure = journal::awaited(Sought::Failure("the app could not be launched"));
+    let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert_eq!(failure.priority(), Priority::Warning);
     assert!(overview.is_visible());
     assert!(!overview.launch_failure().is_visible());
@@ -302,7 +303,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     until_undrained("the failure said", || {
         overview.launch_failure().is_visible()
     });
-    let failure = journal::awaited(Sought::Failure("the app could not be launched"));
+    let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
     assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
     assert!(app.activated().is_empty());

@@ -1298,6 +1298,9 @@ Slice=workload.slice\n\
 StandardInput=socket\n\
 StandardOutput=journal\n\
 StandardError=journal\n\
+# By its stream (decision 0256): each instance ends with its connection, perhaps before journald \
+has read its last lines.\n\
+UnsetEnvironment=JOURNAL_STREAM\n\
 ExecStart=/usr/lib/atomos/atomos-search-feed\n\
 Restart=no\n\
 User=atomos-search-feed\n\

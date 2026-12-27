@@ -40,6 +40,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{motion, picture};
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_BELL_NOT_RUNG;
 
 use crate::{
     MINUTE, START, act, advance, bus_drained, clock, dialog, engine, fresh_settings, looks,
@@ -1082,12 +1083,12 @@ fn bell_stream_failing() {
     );
     assert!(!bell.is_ringing(), "a failed bell rings no longer");
     assert_eq!(count.get(), 1, "the ringer is told when it fails");
-    let unrung = Sought::Failure("a bell could not ring");
+    let unrung = Sought::Message(&CLOCKS_BELL_NOT_RUNG);
     let failure = journal::awaited(unrung);
     assert_eq!(failure.priority(), Priority::Warning);
     assert_eq!(
         failure.message(),
-        "a bell could not ring: a planted failure"
+        "a sound could not be played: a planted failure"
     );
     // GTK keeps the first error; a second neither replaces it nor tells
     // the ringer again.
