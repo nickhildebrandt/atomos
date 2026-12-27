@@ -2034,11 +2034,9 @@ mod tests {
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let least = crate::manifest::needed(&config, b"").minimum.memory;
         let kept = atomos_config::memory::Shares::of(&config).kept();
-        let bound = atomos_config::layers::workload_tasks(
-            atomos_config::requirements::mem_total(least),
-            kept,
-        );
-        let installed = atomos_config::layers::workload_tasks(least, kept);
+        let bound =
+            atomos_layers_generator::of(atomos_config::requirements::mem_total(least), kept).tasks;
+        let installed = atomos_layers_generator::of(least, kept).tasks;
         assert!(installed > bound, "{installed} against {bound}");
         let units = |most: u64| {
             [

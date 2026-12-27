@@ -395,7 +395,7 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
         atomos_config::project::PODS_SLICE,
         format!(
             "{}/workload-kubepods.slice",
-            atomos_config::layers::WORKLOAD
+            atomos_layers_generator::WORKLOAD
         )
     );
 }

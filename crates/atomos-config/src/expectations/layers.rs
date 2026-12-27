@@ -19,14 +19,14 @@
 //! lay its drop-in over.
 
 use atomos_feeds::sets::TABLE;
+use atomos_layers_generator::{
+    BASE, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST,
+    SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
+};
 
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
-use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
-    PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
-    WORKLOAD_CPU,
-};
+use crate::layers::{BASE_CPU, PID_MAX, PID_MAX_CONF, WORKLOAD_CPU};
 
 /// The unit the claims start in the base to stand for its services.
 pub(super) const SENTINEL: &str = "atomos-layers-sentinel.service";
@@ -434,9 +434,16 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 /// (`TasksMax=0` is no bound to systemd), the
 /// image's slices beside the base and the workload keeping `kept` percent
 /// of it as their drop-ins under `units` say, and `page` rounding a number
-/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
+/// of bytes down to a page as the kernel keeps it: what `atomos-layers-generator`
 /// laid over the slices. A floor or a protection said other than as a share
-/// of the memory fails: `atomos-init` laid nothing then.
+/// of the memory fails: the generator laid nothing then. The arithmetic is
+/// the claim's own, the shell's, worked out apart from the generator's as
+/// its oracle; the constants are the one rule's (`atomos_layers_generator`).
+/// A claim is an independent oracle, so this second arithmetic stays -- a
+/// departure from archreview-r64 R64-11's "the claims use that one",
+/// accepted by the coordinator on 2026-12-27 -- and the modules' test
+/// `the_claims_work_out_on_any_machine_what_the_generator_lays_over_the_slices`
+/// holds it to the generator's to the byte.
 fn worked_out() -> String {
     format!(
         "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \
@@ -476,7 +483,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
     let origin = || Origin::defaulted("layers");
     vec![
         Expectation {
-            // Broken by a drop-in read after atomos-init's, which keeps none.
+            // Broken by a drop-in read after the generator's, which keeps none.
             breaker: dropped_in(BASE, Section::Slice, "MemoryMin=0\n"),
             id: "layers:floor".to_owned(),
             level: Level::Two,
@@ -497,7 +504,7 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
             },
         },
         Expectation {
-            // Broken by a drop-in read after atomos-init's, which throttles
+            // Broken by a drop-in read after the generator's, which throttles
             // nothing.
             breaker: dropped_in(WORKLOAD, Section::Slice, "MemoryHigh=infinity\n"),
             id: "layers:workload_bounded".to_owned(),

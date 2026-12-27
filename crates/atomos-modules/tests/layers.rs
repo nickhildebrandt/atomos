@@ -3,11 +3,13 @@
 //! The layers (decision 0152): every unit a module writes is placed in the
 //! slice of the layer the decision assigns it, the operator's services above
 //! the base; the
-//! numbers `atomos-init` lays over the slices are the ones the claims work
-//! out; and systemd reads the slices and the bounds laid over them as they
+//! numbers `atomos-layers-generator` lays over the slices are the ones the
+//! claims work out; and systemd reads the slices and the bounds laid over them as they
 //! are meant.
 
 mod common;
+
+use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 
@@ -228,72 +230,25 @@ fn an_operator_s_service_stands_above_the_base() {
     }
 }
 
+/// Requirement: decision 0152 §5 -- the workload's swap is a quarter of
+/// the compressed swap the memory module keeps in half of the memory, and
+/// the texts the generator fills in are the ones the module writes, each
+/// filled in whole. Technique: the image every machine gets, its texts
+/// filled for one machine. Oracle: the memory module's `zram-size` and
+/// systemd.resource-control(5)'s settings, each given a value.
 #[test]
-fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
-    use atomos_config::layers as claimed;
-    use atomos_init::layers as laid;
-    assert_eq!(laid::FLOOR_LEAST, claimed::FLOOR_LEAST);
-    assert_eq!(laid::FLOOR_MOST, claimed::FLOOR_MOST);
-    assert_eq!(laid::FLOOR_PARTS, claimed::FLOOR_PARTS);
-    assert_eq!(laid::HEADROOM_PARTS, claimed::HEADROOM_PARTS);
-    assert_eq!(laid::HEADROOM_LEAST, claimed::HEADROOM_LEAST);
-    assert_eq!(laid::SWAP_PARTS, claimed::SWAP_PARTS);
-    assert_eq!(laid::THROTTLE_PARTS, claimed::THROTTLE_PARTS);
-    assert_eq!(laid::PROCESS_COST, claimed::PROCESS_COST);
-    assert_eq!(laid::TASKS_OF_THE_THROTTLE, claimed::TASKS_OF_THE_THROTTLE);
-    assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
-    // The build's reckoning of the workload's bound, the requirements',
-    // is the one atomos-init lays, to the byte.
-    for total in [
-        0,
-        1,
-        300 << 20,
-        1_235_152_896,
-        4 << 30,
-        16 << 30,
-        1 << 40,
-        u64::MAX,
-    ] {
-        for kept in [0, 8, 38, 100] {
-            assert_eq!(
-                claimed::workload_most(total, kept),
-                laid::of(total, kept).most,
-                "{total}, {kept}%"
-            );
-            assert_eq!(
-                claimed::workload_tasks(total, kept),
-                laid::of(total, kept).tasks,
-                "{total}, {kept}%: tasks"
-            );
-        }
-    }
-    assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
-    assert_eq!(
-        format!("/{}", laid::WORKLOAD_MEMORY),
-        claimed::WORKLOAD_MEMORY
-    );
-    assert_eq!(
-        format!("/{}", laid::BASE_MEMORY_TEXT),
-        claimed::BASE_MEMORY_TEXT
-    );
-    assert_eq!(
-        format!("/{}", laid::WORKLOAD_MEMORY_TEXT),
-        claimed::WORKLOAD_MEMORY_TEXT
-    );
-    // The workload's swap is a quarter of the compressed swap the memory
-    // module keeps in half of the memory: an eighth of it.
+fn the_generator_fills_in_whole_the_texts_the_module_writes() {
+    use atomos_layers_generator as laid;
     assert!(
         built("")
             .text("/etc/systemd/zram-generator.conf")
             .contains("\nzram-size = ram / 2\n")
     );
-    assert_eq!(claimed::SWAP_PARTS, 2 * 4);
-    // And the texts it fills in are the ones the module writes, each of
-    // which it fills in whole.
+    assert_eq!(laid::SWAP_PARTS, 2 * 4);
     let built = built("");
     let memory = laid::of(4 << 30, 0);
     for text in [laid::BASE_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT] {
-        let written = built.text(&format!("/{text}"));
+        let written = built.text(text);
         assert!(written.contains("[Slice]\n"), "{text}: {written}");
         let filled = memory.filled(&written).expect("filled in");
         assert!(
@@ -301,12 +256,84 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
             "{text}: {filled}"
         );
     }
+    // And the generator is placed on every image, where systemd runs it.
+    assert_eq!(
+        built
+            .image
+            .entry("/etc/systemd/system-generators/atomos-layers-generator")
+            .map(|entry| entry.content.clone()),
+        Some(atomos_modulekit::rootfs::Content::Symlink(
+            atomos_programs::LAYERS_GENERATOR.path.to_owned()
+        ))
+    );
+}
+
+/// Verifies: REQ-BOOT-210. Requirement: decision 0152 §4 and §5 -- what the
+/// generator lays over the two slices, from the texts every image carries,
+/// on machines at each of the rule's boundaries of memory: the floor's
+/// quarter, its least and its most, the room's quarter and its twentieth,
+/// a kiosk's least and a large machine, with nothing kept beside and with
+/// a seat session's 38 %. Technique: boundary values, the drop-ins held to
+/// their golden file. Oracle: the golden, read against decision 0152's
+/// table when it was blessed.
+#[test]
+fn the_generator_lays_these_drop_ins_at_each_boundary_of_the_memory() {
+    let built = built("");
+    let mut out = String::new();
+    for kept in [0_u8, 38] {
+        for total in [
+            256_u64 << 20,
+            512 << 20,
+            1 << 30,
+            972_488_704,
+            4 << 30,
+            8 << 30,
+            16 << 30,
+            20 << 30,
+            256 << 30,
+        ] {
+            let root = units(if kept == 0 {
+                &[]
+            } else {
+                &[
+                    ("user.slice.d/20-atomos-logins.conf", "MemoryLow=30%\n"),
+                    ("system.slice.d/20-atomos-services.conf", "MemoryMin=8%\n"),
+                ]
+            });
+            for text in [
+                atomos_layers_generator::BASE_MEMORY_TEXT,
+                atomos_layers_generator::WORKLOAD_MEMORY_TEXT,
+            ] {
+                let path = root.path().join(text.trim_start_matches('/'));
+                std::fs::create_dir_all(path.parent().expect("its directory"))
+                    .and_then(|()| std::fs::write(&path, built.text(text)))
+                    .expect("the image's text");
+            }
+            let generated = root.path().join("run/systemd/generator");
+            let laid = atomos_layers_generator::lay(root.path(), &generated, Ok(total))
+                .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+            assert_eq!(laid, atomos_layers_generator::of(total, kept));
+            for slice in [
+                atomos_layers_generator::BASE,
+                atomos_layers_generator::WORKLOAD,
+            ] {
+                let drop_in = format!("{slice}.d/{}", atomos_layers_generator::DROP_IN);
+                let laid = std::fs::read_to_string(generated.join(&drop_in)).expect("laid");
+                let _ = writeln!(
+                    out,
+                    "== MemTotal {total}, kept {kept}%: /run/systemd/generator/{drop_in}"
+                );
+                out.push_str(&laid);
+            }
+        }
+    }
+    common::golden_text("layers/laid-at-each-boundary", &out);
 }
 
 #[test]
-fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
+fn the_claims_work_out_on_any_machine_what_the_generator_lays_over_the_slices() {
     // The claim's own arithmetic, run by bash on a machine of each size, and
-    // the numbers atomos-init lays: the same to the byte -- not merely the
+    // the numbers the generator lays: the same to the byte -- not merely the
     // same constants.
     let claims = atomos_config::expectations::derive(&common::alone(""));
     let Some(atomos_config::expectations::Check::CommandSucceeds { argv }) = claims
@@ -327,7 +354,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     let worked_out = &script[read..ended];
     // The image's units: none beside the base's and the workload's, and a
     // seat session's -- its logins' protection and its services' floor --
-    // read by atomos-init as by the claim.
+    // read by the generator as by the claim.
     let none = units(&[]);
     let seat = units(&[
         (
@@ -361,10 +388,12 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     ]);
     let mut kept = Vec::new();
     for root in [&none, &seat, &odd] {
-        let units = root.path().join(atomos_init::layers::UNITS);
+        let units = root
+            .path()
+            .join(atomos_layers_generator::UNITS.trim_start_matches('/'));
         let root = root.path();
         kept.push((
-            atomos_init::layers::kept(root).expect("what the slices keep"),
+            atomos_layers_generator::kept(root).expect("what the slices keep"),
             units,
         ));
     }
@@ -396,7 +425,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
                 ])
                 .output()
                 .expect("bash runs");
-            let memory = atomos_init::layers::of(total, *share);
+            let memory = atomos_layers_generator::of(total, *share);
             assert_eq!(
                 String::from_utf8_lossy(&said.stdout).trim(),
                 format!(
@@ -412,12 +441,13 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
 
 /// Requirement: decision 0152 as amended 2026-12-26 (the review of that
 /// day, finding 3) -- the slices whose size kept the build refuses
-/// (`atomos_config::layers::kept_beside`) are the slices whose size kept
-/// atomos-init refuses at every start, so no built image reaches that
-/// refusal. Technique: equivalence partitioning of unit names, a size kept
-/// over each. Oracle: atomos-init's one reader of the image's drop-ins.
+/// (`atomos_layers_generator::beside`) are the slices whose size kept
+/// the layers' generator refuses at every start, so no built image reaches
+/// that refusal. Technique: equivalence partitioning of unit names, a size
+/// kept over each. Oracle: the generator's one reader of the image's
+/// drop-ins.
 #[test]
-fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
+fn the_slices_whose_size_the_build_refuses_are_the_ones_the_generator_refuses() {
     for unit in [
         "user.slice",
         "system.slice",
@@ -431,8 +461,8 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
         "session-.scope",
     ] {
         let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);
-        let refused = atomos_init::layers::kept(image.path()).is_err();
-        assert_eq!(refused, atomos_config::layers::kept_beside(unit), "{unit}");
+        let refused = atomos_layers_generator::kept(image.path()).is_err();
+        assert_eq!(refused, atomos_layers_generator::beside(unit), "{unit}");
     }
 }
 
@@ -441,7 +471,10 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
 fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     for (path, text) in drop_ins {
-        let path = root.path().join(atomos_init::layers::UNITS).join(path);
+        let path = root
+            .path()
+            .join(atomos_layers_generator::UNITS.trim_start_matches('/'))
+            .join(path);
         std::fs::create_dir_all(path.parent().expect("its slice's"))
             .and_then(|()| std::fs::write(&path, text))
             .expect("written");
@@ -450,7 +483,7 @@ fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
 }
 
 /// The slices as the module writes them for every image, the bounds
-/// `atomos-init` lays over them on a machine of `total` bytes, and a
+/// `atomos-layers-generator` lays over them on a machine of `total` bytes, and a
 /// service of the network's placed beneath the base: all as systemd reads
 /// them from a directory of their own, what it shows of each slice.
 fn read_by_systemd(total: u64) -> (String, String, String) {
@@ -460,18 +493,17 @@ fn read_by_systemd(total: u64) -> (String, String, String) {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let built = built("");
-    let memory = atomos_init::layers::of(total, 0);
-    // The drop-ins as atomos-init lays them: the module's text, filled in.
-    let laid = |text: &str| {
-        memory
-            .filled(&built.text(&format!("/{text}")))
-            .expect("filled in")
-    };
+    let memory = atomos_layers_generator::of(total, 0);
+    // The drop-ins as the generator lays them: the module's text, filled in.
+    let laid = |text: &str| memory.filled(&built.text(text)).expect("filled in");
     for (slice, laid) in [
-        ("base.slice", laid(atomos_init::layers::BASE_MEMORY_TEXT)),
+        (
+            "base.slice",
+            laid(atomos_layers_generator::BASE_MEMORY_TEXT),
+        ),
         (
             "workload.slice",
-            laid(atomos_init::layers::WORKLOAD_MEMORY_TEXT),
+            laid(atomos_layers_generator::WORKLOAD_MEMORY_TEXT),
         ),
     ] {
         std::fs::write(
@@ -536,9 +568,9 @@ fn property(section: &str, name: &str) -> String {
 
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
-fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
+fn systemd_reads_the_layers_slices_and_the_bounds_the_generator_lays_over_them() {
     for total in [1_u64 << 30, 4 << 30, 64 << 30] {
-        let memory = atomos_init::layers::of(total, 0);
+        let memory = atomos_layers_generator::of(total, 0);
         let (base, workload, service) = read_by_systemd(total);
         assert_eq!(
             property(&base, "MemoryMin"),

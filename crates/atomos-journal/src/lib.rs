@@ -17,7 +17,9 @@
 //! to journald by its native protocol where the program's standard error is
 //! journald's stream, and as `<N>` text on standard error elsewhere -- a
 //! person's terminal, a test -- each line of the source held to a [`limit`].
-//! `atomos-init` alone writes the kernel's log, before journald runs. The
+//! What runs before journald -- `atomos-init`, and atomos's systemd
+//! generators -- writes the kernel's log, through its one writer
+//! ([`kernel_log`]). The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
 //! serving loop's failure is said by; besides the entries it writes only
 //! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
@@ -45,6 +47,7 @@ pub mod accepting;
 pub mod ending;
 pub mod entry;
 pub mod file;
+pub mod kernel_log;
 pub mod limit;
 pub mod message;
 pub mod notify;

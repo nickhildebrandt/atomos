@@ -1716,13 +1716,17 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, which every machine's modules run (decision
-        // 0207), read for each; said apart from those a condition brings.
-        assert!(
-            read.remove(atomos_programs::TIME.name).is_some(),
-            "{:?}",
-            read.keys()
-        );
+        // The time service and the layers' generator, which every machine's
+        // modules run (decisions 0207 and 0152), read for each; said apart
+        // from those a condition brings.
+        for every in [&atomos_programs::TIME, &atomos_programs::LAYERS_GENERATOR] {
+            assert!(
+                read.remove(every.name).is_some(),
+                "{}: {:?}",
+                every.name,
+                read.keys()
+            );
+        }
         // atomos Setup's install program, which every image carries
         // (roadmap M8.29): read for each machine as well.
         assert!(
@@ -1936,6 +1940,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::SETUP,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::LAYERS_GENERATOR,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];

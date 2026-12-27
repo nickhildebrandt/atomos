@@ -204,6 +204,9 @@ atomos-journal = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
+# Decision 0152's one arithmetic of the workload's bound of tasks, which a
+# test holds the build's refusal of declared ceilings to.
+atomos-layers-generator = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Indexes, packages and tarballs compressed as Debian and the upstreams

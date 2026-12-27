@@ -476,11 +476,12 @@ pub fn beside() -> Vec<&'static Program> {
 /// The programs of atomos's own every image carries, whatever its
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
-/// and atomos Setup's install program, which the setup module lays into
-/// every image (roadmap M8.29).
+/// atomos Setup's install program, which the setup module lays into
+/// every image (roadmap M8.29), and the generator of the layers' memory,
+/// whose module runs on every machine too (decision 0152).
 #[must_use]
-pub fn every_image() -> [&'static Program; 3] {
-    [&INIT, &TIME, &SETUP]
+pub fn every_image() -> [&'static Program; 4] {
+    [&INIT, &TIME, &SETUP, &LAYERS_GENERATOR]
 }
 
 #[cfg(test)]
