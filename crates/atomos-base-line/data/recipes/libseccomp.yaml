@@ -22,6 +22,7 @@
 # the line's toolchain (M24.5); the evidence build used GNU gperf 3.3,
 # signature verified, built into the scratch directory.
 name: libseccomp
+project: libseccomp
 version: 2.6.2
 tag: v2.6.2
 released: 2026-11-20T20:25:33Z

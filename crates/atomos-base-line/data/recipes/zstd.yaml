@@ -24,6 +24,7 @@
 # leaves out libzstd.a -- by target, as no variable does. The x86-64
 # Huffman decoder's assembly is built (ZSTD_NO_ASM ?= 0, lib/libzstd.mk:53).
 name: zstd
+project: zstd
 version: 1.6.0
 tag: v1.6.0
 released: 2026-11-23T23:11:55Z

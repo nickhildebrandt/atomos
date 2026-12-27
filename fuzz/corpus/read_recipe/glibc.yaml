@@ -26,6 +26,7 @@
 # Its record is read: its one configure records in config.log the output
 # variable or the definition each switch sets (`output`, `define` below).
 name: glibc
+project: glibc
 version: "2.44"
 # The commit itself, at which every citation is read: no tag names it.
 tag: 21db70be62061aceded28ef1aa62606fde934463

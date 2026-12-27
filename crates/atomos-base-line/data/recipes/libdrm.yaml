@@ -15,6 +15,7 @@
 # buildtype is debugoptimized (meson.build:32); the plan's is release, as
 # for every meson build (docs/build/recipes.md).
 name: libdrm
+project: libdrm
 version: 2.4.134
 tag: libdrm-2.4.134
 released: 2026-05-29T08:50:10Z

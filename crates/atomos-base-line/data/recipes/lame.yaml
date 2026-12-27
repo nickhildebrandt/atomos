@@ -41,6 +41,7 @@
 # directory on SourceForge holds the tarball alone. Its moment is
 # SourceForge's for the file ("released on 2026-12-09 12:51:40 UTC").
 name: lame
+project: lame
 version: "4.1"
 tag: "4.1"
 released: 2026-12-09T12:51:40Z

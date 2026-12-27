@@ -70,6 +70,7 @@
 # adds nothing. The other files a program compiles in are not traced one
 # by one.
 name: util-linux
+project: util-linux
 version: 2.42.4
 tag: v2.42.4
 released: 2026-09-21T10:47:11Z
