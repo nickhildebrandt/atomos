@@ -5,6 +5,8 @@
 //! decision 0361): any bytes read or refused, never a panic; a record read
 //! holds no more identities than its bound, and is written as bytes that
 //! read as a record written as those very bytes again.
+//!
+//! Checksums: none.
 
 use atomos_compositor::restoration::{MOST_IDENTITIES, Record};
 

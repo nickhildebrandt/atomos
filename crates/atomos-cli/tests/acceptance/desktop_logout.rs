@@ -141,7 +141,7 @@ fn lines_of(port: u16, root: &Path, cursor: &str, message: &Message) -> Vec<Stri
         &format!("--after-cursor='{cursor}' SYSLOG_IDENTIFIER={IDENTIFIER}"),
         &["_PID"],
     );
-    entries::of(&as_root(port, root, &asked), &[message])
+    entries::instances(&as_root(port, root, &asked), &[message])
         .iter()
         .map(entries::Said::short_unix)
         .collect()
@@ -629,7 +629,7 @@ impl Warnings {
             || panic!("the Camera has no app ID"),
             |identifier| atomos_peer::unit::app_unit(identifier.word()),
         );
-        let warnings = entries::of(
+        let warnings = entries::instances(
             &as_root(port, root, &entries::command("-b -p warning..warning", &[])),
             &[&CAMERA_PORTAL_ABSENT],
         );
@@ -838,7 +838,7 @@ fn not_logged_in_again(
     // bus, with the unit it was queued for.
     let stops = journal(port, root, cursor, "_PID=1 --grep='/stop|member=StopUnit'");
     let front = in_front(port, root);
-    let serving: Vec<String> = entries::of(
+    let serving: Vec<String> = entries::instances(
         &as_root(
             port,
             root,

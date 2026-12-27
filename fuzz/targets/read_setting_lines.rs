@@ -9,6 +9,8 @@
 //! as the same names and values in the same order. A setting asked for
 //! once is refused where a second line says it, and the lines no program
 //! asks for are refused at the first.
+//!
+//! Checksums: none.
 
 use atomos_setting_lines::{Error, Writer, read};
 
@@ -60,22 +62,7 @@ fn exercise(data: &[u8]) {
     assert_eq!(asked.end().is_err(), others);
 }
 
-/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_setting_lines: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

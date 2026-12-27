@@ -66,7 +66,7 @@ fn selection() -> String {
         COLLECTION.word(),
         LABEL_FIELD.word(),
         PROGRAM.word(),
-        entries::output(&[CONNECTION.word()]),
+        entries::json_options(&[CONNECTION.word()]),
     )
 }
 
