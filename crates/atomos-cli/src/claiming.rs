@@ -8,7 +8,7 @@
 //! kept for the machine (decision 0268), and the sockets its networks are
 //! bound to (Q-052) -- a VLAN its socket carries untagged is judged by no
 //! tag. So the commands that say a machine's claims or cells -- `atomos
-//! build`, `atomos validate`, `atomos protection show`, `atomos coverage
+//! build`, `atomos validate`, `atomos protection show`, `atomos reach
 //! show` -- derive them here, by [`bound`], once each has bound the
 //! configuration the one way: what one of them says of a machine, the
 //! others say of the same files, and an image built of them with no
@@ -61,7 +61,7 @@ impl<'a> Binding<'a> {
 
 /// The one binding of a configuration before its claims are derived, which
 /// `atomos build`, `atomos validate`, `atomos protection show` and `atomos
-/// coverage show` all make, so that the claims and the protection matrix
+/// reach show` all make, so that the claims and the protection matrix
 /// one of them says are those the others say of the same files: the
 /// project's CA root the machine trusts ([`reading::trusting`]), the project's SSH
 /// host authority and the certificate kept for the machine

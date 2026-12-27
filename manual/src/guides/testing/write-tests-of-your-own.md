@@ -103,7 +103,7 @@ tested](../../concepts/how-a-machine-is-tested.md).
 
 ## See what your tests reach
 
-`atomos coverage show` lists the surface each machine declares for its own
+`atomos reach show` lists the surface each machine declares for its own
 software -- each service's ports by every network that reaches it, its unit,
 the paths it reads and the datasets that hold them -- and beside each part
 the claims atomos derives and the tests of yours that ask it. atomos asks
@@ -139,7 +139,7 @@ unit, whose behaviour no kind asks yet; and a dataset that holds a path the
 service reads, which the path's test reaches as well.
 
 To count what a run saw as well, write a record with `atomos test --report
-coverage=run.json` and read it with `atomos coverage show --record
+reach=run.json` and read it with `atomos reach show --record
 run.json`: a port that took a connection while one of your tests was asked
 counts as reached by that test. [The test record and its
 reports](../../concepts/the-test-record.md#what-a-run-saw-of-the-surface)
@@ -154,7 +154,7 @@ machine elevated -- said `medium` -- high or critical: the internet
 reaches it, it serves a network to others, or it keeps data. `atomos
 validate` and `atomos build` stop at
 [`application-without-tests`](../../reference/warnings.md), once for each
-such service, with the tests `atomos coverage show` proposes for it. Copy
+such service, with the tests `atomos reach show` proposes for it. Copy
 one and write its open part, or, where the service is tested elsewhere,
 acknowledge the finding with that reason and the service as its
 `subject`. On a machine of low risk nothing is said.

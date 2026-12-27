@@ -254,7 +254,7 @@ pub(super) fn answers_of<'a>(
 /// by whoever asks it.
 pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let claim = report::answered(line, speaker)?;
-    let (outcome, why) = claim.given.told();
+    let (outcome, why) = claim.answer.told();
     let why = why.to_owned();
     Some(Told {
         what: format!("{} [{}]", claim.id, claim.origin),
@@ -390,7 +390,7 @@ mod tests {
         let listening = Some(crate::testing::record::Listening {
             recording: &recording,
             subject: &subject,
-            phase: crate::testing::record::Phase::First,
+            phase: &atomos_test_record::Phase::First,
             kinds: &kinds,
         });
         let mut telling = super::answers_of(&output, Speaker::Machine, (&counting, listening));
@@ -535,7 +535,7 @@ mod tests {
         let listening = Some(crate::testing::record::Listening {
             recording: &recording,
             subject: &subject,
-            phase: crate::testing::record::Phase::First,
+            phase: &atomos_test_record::Phase::First,
             kinds: &kinds,
         });
         let counting = super::Counting::said(&output, 3);

@@ -11,6 +11,7 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::traffic;
 use atomos_config::warnings::{self, Warning};
 use atomos_output::Output;
+use atomos_test_record::Phase;
 
 use super::booting::asked_by_both;
 use super::breaking::{broken_by, broken_summary, verdict};
@@ -19,7 +20,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::measuring::{recorded, services};
-use super::record::{Phase, Recorder};
+use super::record::Recorder;
 use super::report::Answer;
 use super::summary::summary;
 use super::{
@@ -183,7 +184,7 @@ fn asked_and_recorded(
                 (run, &mut windows),
                 (image, prober),
                 beside,
-                recorder.listening(Phase::First),
+                recorder.listening(&Phase::First),
             )?;
             Ok((said, begun.images))
         })?;
@@ -199,7 +200,7 @@ fn asked_and_recorded(
     let first = recorder.first(&claims)?;
     let failed = claims
         .iter()
-        .filter(|claim| matches!(claim.answer, Answer::Failed(_) | Answer::Unjudged(_)))
+        .filter(|claim| !claim.answer.verdict.passes())
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: what the run saw of the surface is
@@ -306,7 +307,7 @@ pub(super) const WIRES: &str = traffic::CLAIM;
 /// What the run of `display` saw of the surface its configuration
 /// declares -- the connections each of its ports took while a test of the
 /// project's was asked, read from the captures before a run that passes
-/// takes them away -- taken into the coverage record by `recorder`, where
+/// takes them away -- taken into the reach record by `recorder`, where
 /// one is asked for; said where the run kept no capture, or the machine
 /// makes its name at boot.
 fn seen(
@@ -320,14 +321,14 @@ fn seen(
     }
     if !windows.kept() {
         output.note(&format!(
-            "{display}: the run kept no capture of its cards, so the coverage record holds \
+            "{display}: the run kept no capture of its cards, so the reach record holds \
              nothing it saw of them"
         ));
     }
     let Some(machine) = carried.host_name() else {
         output.note(&format!(
-            "{display} is a class's device, which makes its name at boot: the coverage record \
-             holds nothing of it, as `atomos coverage show` finds a machine there by its name"
+            "{display} is a class's device, which makes its name at boot: the reach record \
+             holds nothing of it, as `atomos reach show` finds a machine there by its name"
         ));
         return Ok(());
     };
@@ -384,9 +385,9 @@ fn answered_here(
     let answered = traffic::answered(&cards, &carried.claims)?;
     std::fs::write(run.join("traffic.txt"), &answered.record).context("writing traffic.txt")?;
     let answer = if answered.findings.is_empty() {
-        Answer::Held
+        Answer::held()
     } else {
-        Answer::Failed(answered.findings.join("; "))
+        Answer::failed(answered.findings.join("; "))
     };
     Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
 }
@@ -505,7 +506,7 @@ fn broke(
             (boot.carried, boot.unbroken),
             &at,
             (image, prober),
-            recorder.listening(Phase::Breaking),
+            recorder.listening(&Phase::Breaking),
         )
     })?;
     let mut broken = report::every_broken(&said);
@@ -543,7 +544,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::Path;
 
-    use atomos_config::coverage::record::Connection;
+    use atomos_config::reach::record::Connection;
     use atomos_config::schema::firewall::Port;
     use atomos_config::schema::vault::Unlock;
     use atomos_output::Output;
@@ -910,14 +911,14 @@ mod tests {
         std::fs::write(&card, capture_of(&[])).expect("written");
         assert_eq!(
             answered(true).expect("read"),
-            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Failed(silent))])
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::failed(silent))])
         );
         // An ARP announcement of the card's: nothing in the clear but by its
         // row.
         std::fs::write(&card, capture_of(&[announced(&carried.wires[0].card)])).expect("written");
         assert_eq!(
             answered(true).expect("read"),
-            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Held)])
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::held())])
         );
         std::fs::write(&card, [0; 24]).expect("written");
         assert_eq!(
@@ -951,13 +952,17 @@ mod tests {
         );
         let carried = wired("", &claimed, Vec::new());
         let console = run.path().join(report::RUN_CONSOLE);
-        let mut daemons = vec![Claim::new("a:b", "a:1", Answer::Unasked("left".to_owned()))];
+        let mut daemons = vec![Claim::new(
+            "a:b",
+            "a:1",
+            Answer::not_asked("left".to_owned()),
+        )];
         super::told(&mut daemons, &carried, run.path(), "gw").expect("nothing to tell");
         assert!(!console.exists());
         std::fs::write(run.path().join("traffic.txt"), "lan: dns over tls\n").expect("written");
         let mut claims = vec![
-            Claim::new("output:built/uki", "target:2", Answer::Held),
-            Claim::new(super::WIRES, "traffic:-", Answer::Held),
+            Claim::new("output:built/uki", "target:2", Answer::held()),
+            Claim::new(super::WIRES, "traffic:-", Answer::held()),
         ];
         super::told(&mut claims, &carried, run.path(), "gw").expect("told");
         let told: Vec<Line> = std::fs::read_to_string(&console)
@@ -1034,14 +1039,14 @@ mod tests {
         // the machine's announcement by its radio, nothing is found.
         assert_eq!(
             captured(&[announced(radio), solicited(&card)]),
-            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::Held)])
+            BTreeMap::from([(super::WIRES.to_owned(), super::Answer::held())])
         );
         // The machine's, by its radio: judged.
         assert_eq!(
             captured(&[announced(radio), solicited(radio)]),
             BTreeMap::from([(
                 super::WIRES.to_owned(),
-                super::Answer::Failed(
+                super::Answer::failed(
                     "IPv6 next header 58 to ff02::2, which no row names".to_owned()
                 )
             )])
@@ -1052,7 +1057,7 @@ mod tests {
             captured(&[announced(&card)]),
             BTreeMap::from([(
                 super::WIRES.to_owned(),
-                super::Answer::Failed(format!(
+                super::Answer::failed(format!(
                     "the card {radio} said nothing on its wire: none of the machine's frames \
                      there was judged"
                 ))
@@ -1095,12 +1100,12 @@ mod tests {
     const NAMED: &str = "base:microcode/revision\t2\tbase\tfile-contains\t/proc/cpuinfo\tmicrocode\n\
         system:hostname/file\t1\tname:3\tfile-equals\t/etc/hostname\tgw\n";
 
-    /// A recording that asks for the coverage record at `file` alone, and a
+    /// A recording that asks for the reach record at `file` alone, and a
     /// subject of its run in `run`.
     fn surveying(file: &std::path::Path, run: &std::path::Path) -> (Recording, Subject) {
         let recording = Recording::new(
             &[Report {
-                format: ReportFormat::Coverage,
+                format: ReportFormat::Reach,
                 file: file.to_owned(),
             }],
             std::time::SystemTime::now(),
@@ -1111,15 +1116,15 @@ mod tests {
     }
 
     #[test]
-    fn a_coverage_record_gains_the_ports_a_run_saw_connected_while_a_test_was_asked() {
+    fn a_reach_record_gains_the_ports_a_run_saw_connected_while_a_test_was_asked() {
         // A state transition of the run's record: an earlier machine's
         // connections, then this one's taken in beside them -- the port the
         // prober's handshake reached while `tests:releases` was asked, read
         // from the run's capture of its one card. Oracle: pcap's and TCP's
         // formats (the capture built of them) and the record's documented
-        // form (atomos_config::coverage::record).
+        // form (atomos_config::reach::record).
         let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("coverage.json");
+        let file = directory.path().join("reach.json");
         let capture = directory.path().join("card0.pcap");
         std::fs::write(&capture, begun()).expect("written");
         let mut windows = Windows::of(directory.path(), 1, true);
@@ -1161,13 +1166,13 @@ mod tests {
 
     #[test]
     fn a_run_s_surface_is_read_only_where_a_record_asks_and_it_can_be_seen() {
-        // Technique: equivalence partitioning over the run -- no coverage
+        // Technique: equivalence partitioning over the run -- no reach
         // record asked, one that kept no capture, a class's device that
         // names itself at boot, and a capture that cannot be read. Oracle:
         // the record's documented empty form, unchanged, and the file the
         // error names.
         let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("coverage.json");
+        let file = directory.path().join("reach.json");
         let output = Output::new(false);
         let missing = Windows::of(directory.path(), 1, true);
         let carried = |claims: &str| {

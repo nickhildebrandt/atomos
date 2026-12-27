@@ -149,8 +149,8 @@ pub(super) fn at_or_below(path: &str, at: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{asks, at_or_below, audited_port, names, page_port};
-    use crate::coverage::Item;
     use crate::expectations::{Check, Speaks, TlsFrom};
+    use crate::reach::Item;
     use crate::schema::firewall::Port;
 
     #[test]

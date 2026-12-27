@@ -12,8 +12,9 @@
 //!   the one kind of entry this program writes, which `journalctl
 //!   MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f` lists whole and
 //!   `journalctl -x` explains;
-//! - `PRIORITY`: info for a claim that held or was recorded, warning for
-//!   one unmet or invalid, error for one that failed;
+//! - `PRIORITY`: info for a claim that held, was recorded or could not be
+//!   broken; warning for one unmet, not asked, not built or invalid; error
+//!   for one that failed or held while broken;
 //! - `SYSLOG_IDENTIFIER`, the program's name; `CODE_FILE` and `CODE_LINE`;
 //! - `ATOMOS_CLAIM`, `ATOMOS_VERDICT`, `ATOMOS_REQUIREMENTS` (the
 //!   requirements apart by spaces), and a field per measure,
@@ -37,8 +38,7 @@ use std::path::Path;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::hardware_harness::{HARDWARE_CLAIM, HARDWARE_STEP};
-
-use crate::record::{Record, Verdict};
+use atomos_test_record::{Conclusion, Verdict};
 
 /// The program's name in the journal.
 pub const IDENTIFIER: &str = "atomos-hardware-harness";
@@ -62,9 +62,14 @@ const RECORD: FieldName = FieldName::new("ATOMOS_RECORD");
 #[must_use]
 pub const fn priority(verdict: Verdict) -> Priority {
     match verdict {
-        Verdict::Held | Verdict::Recorded => Priority::Info,
-        Verdict::Unmet | Verdict::Invalid | Verdict::Undecided => Priority::Warning,
-        Verdict::Failed => Priority::Error,
+        Verdict::Held | Verdict::Recorded | Verdict::NotBreakable => Priority::Info,
+        Verdict::Unmet
+        | Verdict::NotAsked
+        | Verdict::NotBuilt
+        | Verdict::Invalid
+        | Verdict::Unjudged
+        | Verdict::Undecided => Priority::Warning,
+        Verdict::Failed | Verdict::HeldWhileBroken => Priority::Error,
     }
 }
 
@@ -72,7 +77,7 @@ pub const fn priority(verdict: Verdict) -> Priority {
 /// (`not applicable`, docs/cli/standard.md "Outcomes"; the record's own
 /// word is the VERDICT field's) and its measures.
 #[must_use]
-pub fn message(record: &Record) -> String {
+pub fn message(record: &Conclusion) -> String {
     let mut message = format!("hardware claim {} {}", record.claim, record.verdict.told());
     let measures: Vec<String> = record
         .measures
@@ -88,7 +93,7 @@ pub fn message(record: &Record) -> String {
 
 /// `record`'s entry, as the datagram journald reads.
 #[must_use]
-pub fn entry(record: &Record) -> Vec<u8> {
+pub fn entry(record: &Conclusion) -> Vec<u8> {
     let sentence = message(record);
     let requirements = record.requirements.join(" ");
     let line = record.line();
@@ -141,7 +146,7 @@ pub fn note(socket: &Path, message: &str) -> Result<(), std::io::Error> {
 ///
 /// Where the socket cannot be reached, or the journal refused the
 /// datagram.
-pub fn say(socket: &Path, record: &Record) -> Result<(), std::io::Error> {
+pub fn say(socket: &Path, record: &Conclusion) -> Result<(), std::io::Error> {
     let sender = UnixDatagram::unbound()?;
     sender.send_to(&entry(record), socket).map(drop)
 }
@@ -151,12 +156,12 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
 
     use atomos_journal::{Priority, identity};
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
     use super::{HARDWARE_CLAIM, HARDWARE_STEP, entry, message, note, priority, say, step_entry};
-    use crate::record::{Measure, Record, Unit, Verdict};
 
-    fn record() -> Record {
-        Record {
+    fn record() -> Conclusion {
+        Conclusion {
             claim: "suspend".to_owned(),
             requirements: vec!["R22.55".to_owned(), "M22.33".to_owned()],
             verdict: Verdict::Held,
@@ -258,12 +263,21 @@ mod tests {
 
     #[test]
     fn a_failure_is_an_error_and_what_says_nothing_of_the_machine_a_warning() {
-        assert_eq!(priority(Verdict::Held), Priority::Info);
-        assert_eq!(priority(Verdict::Recorded), Priority::Info);
-        assert_eq!(priority(Verdict::Unmet), Priority::Warning);
-        assert_eq!(priority(Verdict::Invalid), Priority::Warning);
-        assert_eq!(priority(Verdict::Undecided), Priority::Warning);
-        assert_eq!(priority(Verdict::Failed), Priority::Error);
+        // Technique: exhaustive partition over the one vocabulary. Oracle:
+        // a failure an error, what says nothing of the machine a warning.
+        for verdict in Verdict::ALL {
+            let expected = match verdict {
+                Verdict::Held | Verdict::Recorded | Verdict::NotBreakable => Priority::Info,
+                Verdict::Unmet
+                | Verdict::NotAsked
+                | Verdict::NotBuilt
+                | Verdict::Invalid
+                | Verdict::Unjudged
+                | Verdict::Undecided => Priority::Warning,
+                Verdict::Failed | Verdict::HeldWhileBroken => Priority::Error,
+            };
+            assert_eq!(priority(verdict), expected, "{verdict:?}");
+        }
         let mut bare = record();
         bare.measures.clear();
         assert_eq!(message(&bare), "hardware claim suspend held");

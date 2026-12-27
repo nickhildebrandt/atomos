@@ -50,11 +50,11 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, NODE,
 };
 use atomos_node::journal::file::Entry;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::journal_reader::{BATCH, BATCHES, Error, Journals};
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The claim's word.
@@ -119,7 +119,7 @@ pub struct Read {
 
 /// The claim asked of `machine`.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let pids = session::compositors(machine);
     if pids.is_empty() {
         return record(
@@ -210,7 +210,7 @@ fn drawn_as(said: &Said) -> Drawn {
 
 /// The claim judged from what the journal held of the compositors `pids`.
 #[must_use]
-pub fn judged(pids: &[u32], read: &Read) -> Record {
+pub fn judged(pids: &[u32], read: &Read) -> Conclusion {
     let mut drawn: BTreeMap<u32, Drawn> = pids.iter().map(|pid| (*pid, Drawn::Unsaid)).collect();
     let mut evidence = Vec::new();
     let mut cached = 0i64;
@@ -300,8 +300,8 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
 }
 
 /// The claim's record.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -317,13 +317,13 @@ mod tests {
         COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_SERVING,
     };
     use atomos_node::journal::file::File;
+    use atomos_test_record::{Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{NODE, Read, Said, judged, read, record, run};
     use crate::command::Settings;
     use crate::journal_reader::{BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, identity};
     use crate::machine::Machine;
-    use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;
 
     /// One entry: an instance of `message` -- none for a line of Mesa's --
