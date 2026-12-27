@@ -49,6 +49,7 @@ pub mod network_engines;
 pub mod networkmanager;
 pub mod networks;
 pub mod nss;
+pub mod openssl;
 pub mod packages;
 pub mod reflect;
 pub mod rooms;
@@ -101,6 +102,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(account::AccountModule),
             Box::new(signer::SignerModule),
             Box::new(apt::Apt),
+            Box::new(openssl::OpenSsl),
             Box::new(unbound::Unbound),
             Box::new(kea::Kea),
             Box::new(drivers::Drivers),
