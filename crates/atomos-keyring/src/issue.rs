@@ -233,10 +233,7 @@ pub fn issued_or_kept(
 /// given where a later one cannot be issued -- with the message each is said
 /// as.
 #[must_use]
-pub fn unkept(
-    issued: &str,
-    failure: &crate::device_vault::Failure,
-) -> (&'static Message, String) {
+pub fn unkept(issued: &str, failure: &crate::device_vault::Failure) -> (&'static Message, String) {
     let why = atomos_error::said(failure);
     if failure.is_kept() {
         (
