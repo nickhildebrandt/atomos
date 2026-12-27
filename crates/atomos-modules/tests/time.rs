@@ -1106,6 +1106,10 @@ fn the_places_the_claims_read_are_the_program_s_own() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
     // Decision 0207, Q-091: the steerer, the synchronising process and the
     // waiter, units of atomos's own under the baseline from the start, each

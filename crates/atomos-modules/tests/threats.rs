@@ -1060,6 +1060,10 @@ fn unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_rea
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
     // The ceilings the booted machine is held to
     // (`hardening:confined/atomos-feeds.service` and its loader's), asked

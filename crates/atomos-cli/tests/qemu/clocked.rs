@@ -205,6 +205,10 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// on the command line every test image is fitted with), and the journal
 /// it writes, read back -- the first what it was told, the second the
 /// step's record.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
@@ -394,6 +398,10 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
 /// names a file it put away -- stamped by a true clock, days before this
 /// run, and kept for as many days as it is old and thirty more, so that
 /// the keep never depends on the day the test runs.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     let whole = |when: &str| {
         let start = as_root(port, root, FROM_THE_START);
@@ -552,6 +560,10 @@ fn stepped_by_what_it_was_off(
 /// million, judged as 2). Read again over a second window, the control: no
 /// slew runs in either, and the two agree, either way, within what the
 /// readings tell apart and the least a slew is taken for.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn drift_while_kept(port: u16, key: &Path) -> Watched {
     let waited = Instant::now();
     let status = slewed_away(
@@ -597,6 +609,10 @@ fn drift_while_kept(port: u16, key: &Path) -> Watched {
 /// hypervisor's over [`SLEWING`], and that no step was asked for (decision
 /// 0207: a clock set is never stepped again), judged against the drift
 /// read before the pause ([`drift_while_kept`]).
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     let kept = drift_while_kept(port, root);
     let mut monitor = machine.monitor().expect("the machine's monitor");
@@ -854,6 +870,10 @@ const THE_DRIVER_S_UNIT: &str = "systemctl show --property=FragmentPath --proper
 /// 0) -- on KVM the driver loads -- and the unit's result a success. A
 /// one-shot unit without `RemainAfterExit=` ends `inactive (dead)` once it
 /// finished, so its state says no more than that.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_driver_is_loaded_by_systemd_s_own_unit(port: u16, key: &Path) {
     let shown = as_root(port, key, THE_DRIVER_S_UNIT);
     eprintln!("the driver's unit:\n{shown}");
@@ -1074,6 +1094,10 @@ fn a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_sl
 const ASKS_THE_CLOCK_UNSET: &str = "updates:clock_wait_unprivileged";
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
     // Requirement (clockclaimstep, 2026-12-26): a claim leaves the
     // machine's clock as it found it. `updates:clock_wait_unprivileged`
@@ -1321,6 +1345,10 @@ fn the_world_s(ahead: Duration) -> i128 {
 /// first authenticated time steps it once to the world's, by about how far
 /// the time saved was off. The whole boot's journal is read back in order
 /// with nothing missing ([`journal_whole`]), and every claim it makes holds.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started_again_with_its_battery_dead(saved: Off) {
     let workspace = workspace();
     let at = workspace.directory("machine");
@@ -1557,6 +1585,10 @@ fn raised_once(
 /// it before journald runs, to the kernel's log, which journald takes in
 /// under PID 1's name and number but with no `_PID` of a sender: the lines
 /// are found by the name and number they are shown with.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started_at_the_image_s_date_alone(port: u16, root: &Path) {
     let said = as_root(
         port,
@@ -1622,6 +1654,10 @@ struct Entry {
 /// image's date, `epoch`: the lines written on the clock before the step
 /// are kept, as are those after. Printed whole first, the wall clock as
 /// `--output=short-unix` writes it, the evidence of what was kept.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), epoch: i128) {
     eprintln!(
         "the boot's journal:\n{}",
@@ -2062,6 +2098,10 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
 /// Held by what was called, never by how long the boot took
 /// (CONTRIBUTING.md §5d rule 45): that moment, systemd's of
 /// `boot-complete.target`, is printed, a measurement.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn marked_good_without_waiting_for_the_clock(
     said: &str,
     (machine, port, root): (&Machine, u16, &Path),
@@ -2219,6 +2259,10 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a version's trial offline is in question (decision 0078, amended 2026-12-26)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
     // Requirement: the brief trialoffline -- a person whose laptop starts
     // offline three times, and stops it a minute after switching it on each
@@ -2340,6 +2384,10 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 /// clock `off`, the prober -- built in a directory of its own -- the network and the world
 /// beyond it: what the machine said until its claims' summary, the moment
 /// its clock started at, and the test's readings around its start.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTime, SystemTime)) {
     let workspace = workspace();
     let at = workspace.directory("machine");

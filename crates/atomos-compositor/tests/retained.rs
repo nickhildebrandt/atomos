@@ -119,6 +119,10 @@ impl Drop for Served {
         clippy::print_stderr,
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md \u{a7}6b)"
     )]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn drop(&mut self) {
         if std::thread::panicking()
             && let Some(pid) = Pid::from_child(self.child.0.id())

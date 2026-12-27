@@ -69,7 +69,6 @@ mod errors;
 mod examples;
 mod float_ranges;
 mod form;
-pub mod formats;
 pub mod generated;
 mod generated_code;
 mod gtk;
@@ -120,6 +119,7 @@ mod starters;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
+pub mod technologies;
 pub mod technology_register;
 mod temporary_code;
 mod test_code;
@@ -544,8 +544,8 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
-    formats::OWNERS,
-    formats::FUZZ,
+    technologies::OWNERS,
+    technologies::FUZZ,
     starters::RULE,
     transient::RULE,
     yaml_corpus::RULE,
@@ -658,7 +658,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     cryptography::fuzzing::FUZZING,
-    formats::versions::RULE,
+    technologies::versions::RULE,
     rule_ids::RULE,
     blessing::RULE,
 ];
@@ -902,7 +902,7 @@ mod tests {
         "C-FORM-3",
         "C-FORM-4",
         "C-OWNERS-1",
-        "C-FORMATS-1",
+        "C-TECHNOLOGIES-1",
         "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",

@@ -467,6 +467,10 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_table_s_unit_under_the_sizing_ceiling() {
     // Requirement: the table's unit holds root's rights only as far as
     // writing the two files it writes needs (measurement 0097, decision

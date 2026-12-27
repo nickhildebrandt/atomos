@@ -254,6 +254,10 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
         BACKEND_EXPOSURE, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE,
@@ -339,6 +343,10 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
     // Decision 0220, measurement 0157: PipeWire's three user units under
     // their drop-ins -- each over its ceiling as Debian ships it, so that a
@@ -680,6 +688,10 @@ fn a_daemon_runs_as_its_user_with_the_capabilities_its_hardening_keeps() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() {
     // A unit of atomos's own, written through the unit module and so under
     // its baseline from the start: the ceiling the booted machine is held to
@@ -717,6 +729,10 @@ fn systemd_analyze_scores_the_service_that_names_the_leases_under_its_ceiling() 
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_service_that_fills_the_firewall_s_sets_under_its_ceiling() {
     // The loader of the firewall's sets (decision 0092), a unit of atomos's
     // own under the baseline: the ceiling the booted machine is held to
