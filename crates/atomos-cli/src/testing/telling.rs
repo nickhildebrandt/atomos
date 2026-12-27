@@ -273,7 +273,7 @@ pub(super) fn broken_told(line: &str) -> Option<Told> {
     let claim = report::broken(line)?;
     let (outcome, why) = match claim.broken {
         Broken::Failed(why) => (Outcome::Held, why),
-        Broken::Held(why) | Broken::Unmended(why) => (Outcome::Failed, why),
+        Broken::Held(why) | Broken::Unmended(why) | Broken::Unheld(why) => (Outcome::Failed, why),
         Broken::None(why) => (Outcome::Unbuilt, why),
     };
     Some(Told {

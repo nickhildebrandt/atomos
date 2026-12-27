@@ -644,7 +644,7 @@ impl Subject {
         let (outcome, reason) = match came {
             Broken::Failed(why) => (Outcome::Held, why.clone()),
             Broken::Held(why) => (Outcome::HeldWhileBroken, why.clone()),
-            Broken::Unmended(why) => (Outcome::Failed, why.clone()),
+            Broken::Unmended(why) | Broken::Unheld(why) => (Outcome::Failed, why.clone()),
             Broken::None(why) => (Outcome::NotBreakable, why.clone()),
         };
         // The breaking run is the machine's own daemon's.

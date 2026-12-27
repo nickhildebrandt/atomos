@@ -95,7 +95,7 @@ pub(super) fn broken_by(
         }
         _ => prober_said,
     };
-    let (asked, counting) = to_break(
+    let (asked, counting, unheld) = to_break(
         output,
         from_the_networks.is_some(),
         (first, &prober_said, &image_said),
@@ -135,7 +135,92 @@ pub(super) fn broken_by(
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
     none_refused(&refusals(&mut running, carried)?, display)?;
-    Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
+    // The lines of what did not hold come last, so that a claim of them
+    // broken from the networks all the same is said by them -- each on a
+    // line of its own, whatever the console's last line was.
+    Ok(told_while_broken(output, display, said) + "\n" + &asked_from_the_networks + &unheld)
+}
+
+/// Each claim the breaking boot's daemons -- the image's, `image_said`, and
+/// the prober's, `prober_said` -- did not answer as holding, before anything
+/// was broken: failed, or not judged, as its last answer says. A line each,
+/// as the breaking run says a claim came out ([`Broken::Unheld`]), with the
+/// daemon's own words: a red of its own, never left out of the breaking run
+/// because only what held is broken (QA's effect of a474931de2 on
+/// 2026-12-27, whose `layers:lower_layers_serve` failed there unsaid, and
+/// left the workload frozen under every claim broken after it).
+fn unheld(image_said: &str, prober_said: &str) -> String {
+    let mut last = BTreeMap::new();
+    for (said, speaker) in [
+        (image_said, Speaker::Machine),
+        (prober_said, Speaker::Prober),
+    ] {
+        for claim in said
+            .lines()
+            .filter_map(|line| report::answered(line, speaker))
+        {
+            last.insert(claim.id.clone(), claim);
+        }
+    }
+    last.into_values()
+        .filter_map(|claim| match claim.given {
+            Given::Failed(why) | Given::Unjudged(why) => Some(report::broken_line(
+                &claim.id,
+                &claim.origin,
+                &Broken::Unheld(why),
+                Duration::ZERO,
+            )),
+            Given::Held | Given::Unbuilt(_) => None,
+        })
+        .fold(String::new(), |mut lines, line| {
+            lines.push_str(&line);
+            lines.push('\n');
+            lines
+        })
+}
+
+/// The breaking run's verdict on `display`, from how each of its claims
+/// came out, `broken`: a failure naming first what did not hold before
+/// anything was broken -- the reds after it may follow from it -- and then
+/// how many of the claims that held were not shown able to fail, both
+/// machines' words kept in `run`.
+///
+/// # Errors
+///
+/// Where any claim did not hold before it was broken, held while broken or
+/// did not hold again.
+pub(super) fn verdict(display: &str, broken: &[BrokenClaim], run: &Path) -> Result<(), Error> {
+    let unheld: Vec<&str> = broken
+        .iter()
+        .filter(|claim| matches!(claim.broken, Broken::Unheld(_)))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    let wrong = broken
+        .iter()
+        .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
+        .count();
+    let mut said = Vec::new();
+    if !unheld.is_empty() {
+        said.push(format!(
+            "{} of the claims about {display} did not hold as its breaking boot answered them, \
+             before anything was broken: {}",
+            unheld.len(),
+            unheld.join(", ")
+        ));
+    }
+    if wrong > 0 {
+        said.push(format!(
+            "{wrong} of the claims about {display} that held were not shown able to fail"
+        ));
+    }
+    if said.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "{}; what both machines said is kept in {}",
+        said.join("; "),
+        run.display()
+    )
 }
 
 /// `said`, the breaking run's console, once [`while_broken`]'s lines are
@@ -249,18 +334,25 @@ fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu:
 /// and the operator's tests as this boot's asked them, the later answer of
 /// a claim being its own. And how many are broken in all, with what held as
 /// the image answered it this boot: each counted as it is (round 15's 3.2).
+/// And what did not hold as this boot answered it ([`unheld`]), told as it
+/// is found -- a red of its own: nothing broke it, and the claims broken
+/// after it may fail for it.
 fn to_break(
     output: &Output,
     from_the_networks: bool,
     (first, prober_said, image_said): (&str, &str, &str),
-) -> (BTreeMap<String, String>, Counting) {
+) -> (BTreeMap<String, String>, Counting, String) {
+    let unheld = unheld(image_said, prober_said);
+    for told in unheld.lines().filter_map(broken_told) {
+        output.outcome(told.outcome, &told.what, &told.why);
+    }
     let asked = if from_the_networks {
         report::held(&format!("{first}{prober_said}"), Speaker::Prober)
     } else {
         BTreeMap::new()
     };
     let of = asked.len() + report::held(image_said, Speaker::Machine).len();
-    (asked, Counting::saying(output, of, "broken"))
+    (asked, Counting::saying(output, of, "broken"), unheld)
 }
 
 /// How long one claim's breaker or mender has: a service that takes half a
@@ -418,19 +510,22 @@ fn beyond(said: &str) -> Option<Broken> {
 
 /// The breaking run in a few rows (Q-239): how many claims failed while
 /// broken and held again once mended, as they should, and each that did not
-/// or that nothing broke, with why.
+/// or that nothing broke, with why -- first each that did not hold before
+/// anything was broken.
 pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
     let count = |kind: fn(&Broken) -> bool| claims.iter().filter(|c| kind(&c.broken)).count();
     let held = count(|broken| matches!(broken, Broken::Held(_)));
     let unmended = count(|broken| matches!(broken, Broken::Unmended(_)));
     let none = count(|broken| matches!(broken, Broken::None(_)));
-    let mut summary = Summary::new(if held + unmended == 0 {
+    let unheld = count(|broken| matches!(broken, Broken::Unheld(_)));
+    let mut summary = Summary::new(if held + unmended + unheld == 0 {
         "Breaking passed"
     } else {
         "Breaking FAILED"
     });
     summary.row(["Image", display]);
-    summary.row(["Broken", &(claims.len() - none).to_string()]);
+    summary.row(["Did not hold before", &unheld.to_string()]);
+    summary.row(["Broken", &(claims.len() - none - unheld).to_string()]);
     summary.row([
         "Failed and mended",
         &count(|broken| matches!(broken, Broken::Failed(_))).to_string(),
@@ -438,13 +533,22 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
     summary.row(["Held while broken", &held.to_string()]);
     summary.row(["Not mended", &unmended.to_string()]);
     summary.row(["Not broken", &none.to_string()]);
+    // What did not hold before anything was broken first: the reds after
+    // it may follow from it.
     for (heading, which) in [
         (
-            "Held while broken, or not mended",
+            "Did not hold before anything was broken",
             (|broken: &Broken| match broken {
-                Broken::Held(why) | Broken::Unmended(why) => Some(why.as_str()),
-                Broken::Failed(_) | Broken::None(_) => None,
+                Broken::Unheld(why) => Some(why.as_str()),
+                _ => None,
             }) as fn(&Broken) -> Option<&str>,
+        ),
+        (
+            "Held while broken, or not mended",
+            |broken: &Broken| match broken {
+                Broken::Held(why) | Broken::Unmended(why) => Some(why.as_str()),
+                Broken::Failed(_) | Broken::None(_) | Broken::Unheld(_) => None,
+            },
         ),
         ("Not broken", |broken: &Broken| match broken {
             Broken::None(why) => Some(why.as_str()),
@@ -515,6 +619,7 @@ mod tests {
         let mut expected = Summary::new("Breaking FAILED");
         expected
             .row(["Image", "gw.efi"])
+            .row(["Did not hold before", "0"])
             .row(["Broken", "3"])
             .row(["Failed and mended", "1"])
             .row(["Held while broken", "1"])
@@ -530,12 +635,121 @@ mod tests {
         let mut passed = Summary::new("Breaking passed");
         passed
             .row(["Image", "gw.efi"])
+            .row(["Did not hold before", "0"])
             .row(["Broken", "1"])
             .row(["Failed and mended", "1"])
             .row(["Held while broken", "0"])
             .row(["Not mended", "0"])
             .row(["Not broken", "0"]);
         assert_eq!(broken_summary("gw.efi", &claims[..1]), passed);
+    }
+
+    #[test]
+    fn a_claim_that_does_not_hold_in_the_breaking_boot_is_a_red_of_its_own_and_first() {
+        // QA's effect of a474931de2 on 2026-12-27: a cluster member's
+        // `layers:lower_layers_serve` failed as the breaking boot answered
+        // it, was left out of the breaking run unsaid -- 340 of 341 claims
+        // broken -- and the workload it left frozen failed nineteen claims
+        // broken after it, which were all the run said. Requirement (the
+        // coordinator's ruling of 08:15 that day): a claim that does not
+        // hold in the breaking boot is a red with its own name and its own
+        // words, first in the report and in the verdict. Technique:
+        // partition of the breaking boot's answers -- held, failed, not
+        // judged, not asked, not built, failed and then held, the prober's
+        // failed -- and of the run's outcomes beside it. Oracle: the
+        // daemon's answer lines (docs/boot/testd.md) and the summary's rows.
+        let image = "\
+[ 9.0] atomos-testd[7]: TESTD ok a:held [a:1]
+[ 9.1] atomos-testd[7]: TESTD failed layers:lower_layers_serve [layers:-]\tthe workload could not be frozen: workload.slice was not frozen in 10 tries: FreezerState running, cgroup.freeze 1
+[ 9.2] atomos-testd[7]: TESTD unjudged exhaustion:fork_bomb [exhaustion:-]\tnot judged: an attack before it outlived its kill
+[ 9.3] atomos-testd[7]: TESTD failed a:again [a:2]\tnot yet
+[ 9.4] atomos-testd[7]: TESTD ok a:again [a:2]
+[ 9.5] atomos-testd[7]: TESTD unbuilt a:unbuilt [a:3]\tno pool
+";
+        let prober = "TESTD probed failed ssh:closed/lab [ssh:-]\ttcp/22 answers\n";
+        let lines = super::unheld(image, prober);
+        let said: Vec<_> = crate::testing::report::every_broken(&lines)
+            .into_iter()
+            .map(|claim| (claim.id, claim.broken))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "exhaustion:fork_bomb".to_owned(),
+                    Broken::Unheld("not judged: an attack before it outlived its kill".to_owned())
+                ),
+                (
+                    "layers:lower_layers_serve".to_owned(),
+                    Broken::Unheld(
+                        "the workload could not be frozen: workload.slice was not frozen in 10 \
+                         tries: FreezerState running, cgroup.freeze 1"
+                            .to_owned()
+                    )
+                ),
+                (
+                    "ssh:closed/lab".to_owned(),
+                    Broken::Unheld("tcp/22 answers".to_owned())
+                ),
+            ]
+        );
+        // Said last, so that a claim broken from the networks all the same
+        // comes out as it did not hold.
+        let run = format!(
+            "{}\n{lines}",
+            crate::testing::report::broken_line(
+                "ssh:closed/lab",
+                "ssh:-",
+                &Broken::Failed("held".to_owned()),
+                Duration::ZERO
+            )
+        );
+        let broken = crate::testing::report::every_broken(&format!(
+            "{run}TESTD broken unmended k3s:running [k3s:1]\tit could not be broken: frozen\n"
+        ));
+        assert!(
+            broken
+                .iter()
+                .any(|claim| claim.id == "ssh:closed/lab"
+                    && matches!(claim.broken, Broken::Unheld(_)))
+        );
+        // First in the summary, and first in the verdict.
+        let summary = format!("{:?}", broken_summary("node2.efi", &broken));
+        let first = summary
+            .find("Did not hold before anything was broken")
+            .expect("its section");
+        assert!(
+            summary
+                .find("Held while broken, or not mended")
+                .is_some_and(|after| first < after)
+                && summary.contains("Breaking FAILED")
+                && summary.contains("cgroup.freeze 1"),
+            "{summary}"
+        );
+        let why =
+            super::verdict("node2.efi", &broken, std::path::Path::new("/kept")).expect_err("a red");
+        assert_eq!(
+            why.to_string(),
+            "3 of the claims about node2.efi did not hold as its breaking boot answered them, \
+             before anything was broken: exhaustion:fork_bomb, layers:lower_layers_serve, \
+             ssh:closed/lab; 1 of the claims about node2.efi that held were not shown able to \
+             fail; what both machines said is kept in /kept"
+        );
+        // Alone, it is the run's red all the same; and nothing of it, none.
+        let alone = crate::testing::report::every_broken(&lines);
+        assert!(super::verdict("node2.efi", &alone, std::path::Path::new("/kept")).is_err());
+        assert_eq!(super::unheld("TESTD ok a:held [a:1]\n", ""), "");
+        assert!(
+            super::verdict(
+                "node2.efi",
+                &[claim(
+                    "a:failed",
+                    Broken::Failed("it found nothing".to_owned())
+                )],
+                std::path::Path::new("/kept")
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -807,13 +1021,16 @@ mod tests {
         let first = "TESTD probed ok a:one [a:1]\nTESTD probed failed a:two [a:2]\tno\n";
         let prober = "TESTD probed ok tests:three [tests.three:3:5]\n";
         let image = "TESTD ok b:one [b:1]\nTESTD failed b:two [b:2]\tno\n";
-        let (asked, counting) = to_break(&output, true, (first, prober, image));
+        let (asked, counting, unheld) = to_break(&output, true, (first, prober, image));
         assert_eq!(
             asked.keys().map(String::as_str).collect::<Vec<_>>(),
             ["a:one", "tests:three"]
         );
         assert_eq!(counting.next("x"), "x 1 of 3");
-        let (asked, counting) = to_break(&output, false, (first, prober, image));
+        // What failed as this boot answered it is told, and its line kept.
+        assert_eq!(unheld, super::unheld(image, prober));
+        assert!(unheld.contains("b:two"), "{unheld}");
+        let (asked, counting, _) = to_break(&output, false, (first, prober, image));
         assert!(asked.is_empty());
         assert_eq!(counting.next("x"), "x 1 of 1");
     }
