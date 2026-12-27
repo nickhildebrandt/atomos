@@ -962,7 +962,10 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     let watched = machine.watched();
     assert_eq!(watched.said(), said);
     assert_eq!(
-        watched.until(&["serving wayland-1"], Duration::from_secs(5)),
+        watched.until(
+            &["serving wayland-1"],
+            crate::timeout::Timeout::Answer.duration()
+        ),
         said
     );
     assert_eq!(watched.pid(), machine.pid());
