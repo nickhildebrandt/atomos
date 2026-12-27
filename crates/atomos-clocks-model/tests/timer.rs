@@ -14,6 +14,7 @@ use atomos_clocks_model::timer::{
 };
 use proptest::prelude::*;
 
+use common::identifiers::new_id;
 use common::moments::boot;
 
 #[test]
@@ -26,7 +27,7 @@ fn a_quick_start_is_minutes_in_upstream_s_order() {
 
 #[test]
 fn a_timer_ends_once_and_is_whole_again() {
-    let mut timer = Timer::new(2, String::new());
+    let mut timer = Timer::new(new_id(), 2, String::new());
     timer.start(boot(10_000));
     assert!(!timer.ended(boot(11_999)));
     assert!(timer.ended(boot(12_000)));
@@ -59,7 +60,7 @@ proptest! {
         start in 0_u64..1_000_000_000,
         steps in proptest::collection::vec(0_u64..400_000, 1..30),
     ) {
-        let mut timer = Timer::new(duration, String::new());
+        let mut timer = Timer::new(new_id(), duration, String::new());
         timer.start(boot(start));
         let deadline = timer.deadline().unwrap_or_default();
         prop_assert_eq!(deadline, boot(start + u64::from(duration) * 1_000));
@@ -87,7 +88,7 @@ proptest! {
         run in 0_u64..400_000_000,
         rest in 0_u64..400_000_000,
     ) {
-        let mut timer = Timer::new(duration, String::new());
+        let mut timer = Timer::new(new_id(), duration, String::new());
         timer.start(boot(0));
         timer.pause(boot(run));
         let kept = timer.remaining(boot(run));
