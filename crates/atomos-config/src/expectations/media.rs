@@ -47,7 +47,7 @@ use crate::media::{
     SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs,
     framework, sound,
 };
-use crate::schema::Config;
+use crate::schema::{Config, at};
 
 /// `systemd-analyze security`'s offline measure of the person's unit
 /// `unit`, held under its ceiling: read as a person's service manager reads
@@ -217,7 +217,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(clock_and_silence(&origin));
     // The free plugins at the desktop session's line; the consented ones at
     // the consent's, which brings them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
+    let consent = Origin::in_the_project("proprietary", Some(at(&config.proprietary)));
     let free: &[(&str, &str)] = if framework(config) { FREE_PLUGINS } else { &[] };
     let consented: &[(&str, &str)] = if consented_codecs(config) {
         CONSENTED_PLUGINS
