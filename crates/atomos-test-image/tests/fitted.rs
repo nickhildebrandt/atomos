@@ -94,6 +94,7 @@ fn every_fitting() -> TestFitting<'static> {
             mode: 0o640,
             content: b"sensor,celsius\n",
         }],
+        sources: Some("directory\t/srv/import\t\t-\t-\n"),
         breaking: true,
         exclusive_module: ExclusiveModule::Selinux,
         short_periods: true,
@@ -540,6 +541,8 @@ fn specified_every(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
                 0o100_640,
                 Fitting::Fixtures,
             ),
+            // What the copies were copied from, root's alone (M3.227).
+            ("atomos/test/usr/lib/atomos/sources", 0o100_600, Fitting::Sources),
             // In a coverage run, the service measured told where its
             // runtime writes what of its code ran (decision 0277 §9).
             (
@@ -681,6 +684,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::Radios,
                     Fitting::SetupStandIn,
                     Fitting::Road,
+                    Fitting::Sources,
                     Fitting::Measured,
                 ],
                 specified_every(virtual_machine),

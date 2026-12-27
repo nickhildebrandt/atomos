@@ -160,7 +160,7 @@ fn asked_and_recorded(
     let laid = super::fixtures::noted(&carried.world, asked.sources, (&display, output))?;
     let made = Made {
         root: &root,
-        testd: super::fixtures::Daemon::of(&testd, &laid).measuring(services(asked.measured)),
+        testd: carried.daemon(&testd, &laid, services(asked.measured)),
         shadow: shadow.as_ref(),
         setup: setup.as_deref(),
         prober: prober.as_ref(),
