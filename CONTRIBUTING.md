@@ -1841,6 +1841,7 @@ can test.
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-portal-interface` | What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -2209,10 +2210,13 @@ inherited from the workspace, each by the crate it is:
   an error whole, on `atomos-palette`, whose libadwaita accent colours it
   tells apps the person's accent in, on `atomos-desktop-entry`, the one
   writer of a trashed file's record (decision 0342), and on
-  `atomos-journal` and `atomos-version`, as every program of atomos does;
+  `atomos-journal` and `atomos-version`, as every program of atomos does,
+  and on `atomos-portal-interface`, the window's controls it tells every
+  app, which the desktop's harness holds drawn by the same definition;
   of the libraries, on
   `hex`, which escapes a path, and `jiff`, the local time a trashed file's
-  record says (decision 0227). It runs on the target, a user service of
+  record says (decision 0227). `atomos-portal-interface` depends on
+  nothing: a pure leaf (§5d rule 4). It runs on the target, a user service of
   the person's in `session.slice`, and links no GLib: it reads dconf's
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
