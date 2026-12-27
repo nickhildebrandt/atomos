@@ -11,6 +11,8 @@ mod common;
 mod decoders;
 #[path = "common/language.rs"]
 mod language;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 #[path = "common/waiting.rs"]
@@ -96,6 +98,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// The program without preferences.
@@ -117,6 +120,7 @@ static TERMINAL: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Terminal",
     close: "win.close-tab",
     keyboard: Keyboard::Terminal,
+    command_line: &line::LINE,
     ..PROGRAM
 };
 

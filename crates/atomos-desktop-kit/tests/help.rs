@@ -6,6 +6,8 @@
 //! reads it -- with nothing said in the window.
 
 mod common;
+#[path = "common/line.rs"]
+mod line;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -42,6 +44,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 fn main() -> ExitCode {

@@ -28,9 +28,13 @@
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); its [`activation`], by which
-//! every launcher reaches it on the bus; and the [`properties`] it
-//! declares, each change of its live objects told once. Every app makes them all in one
-//! call, [`conformance`].
+//! every launcher reaches it on the bus; its [`command_line`], every start
+//! line of its read by its tree; and the [`properties`] it declares, each
+//! change of its live objects told once. Every app makes them all in one
+//! call, [`conformance`]. A program that reads its own words by its tree
+//! -- the shell today, every app once the own application library reads
+//! theirs (05-uiapplication1) -- is held to its answers to `--help`,
+//! `--version` and an unknown word as well ([`command_line::unanswered`]).
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
@@ -41,6 +45,7 @@
 pub mod accessibility;
 pub mod activation;
 pub mod colour;
+pub mod command_line;
 pub mod compiled;
 pub mod conformance;
 pub mod display;

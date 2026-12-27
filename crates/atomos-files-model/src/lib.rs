@@ -17,7 +17,8 @@
 //! - what Files keeps: the [`starred`] files;
 //! - which mounted [`drives`] the sidebar lists;
 //! - how a thumbnail is made: the [`thumbnail`]er's protocol, and the
-//!   helper started to decode an image Files must not trust.
+//!   helper started to decode an image Files must not trust;
+//! - what the program is started with: its [`command_line`].
 //!
 //! What a person reads is a message identifier of upstream's ([`messages`]),
 //! filled by `atomos_gettext::filled`; the program translates it. The
@@ -26,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod command_line;
 pub mod conflict;
 pub mod drives;
 pub mod listing;

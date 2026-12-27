@@ -30,6 +30,9 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The one reader of command lines, by whose tree an app's start lines are
+# read and its answers to its command line written (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
@@ -49,6 +52,9 @@ atomos-label-colour = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The one line a program says to `--version`, which an app's is held to
+# (decision 0068).
+atomos-version = { workspace = true }
 # An app's XML sources -- its interface definitions, metainfo and settings
 # schema -- read by atomos's one XML reader for the messages its
 # translations' template takes, each element with the comment before it,
