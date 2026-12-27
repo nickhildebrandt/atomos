@@ -133,6 +133,9 @@ atomos-password-policy = { workspace = true }
 # names, judged by the one reader of one (D-20261223-0652-4,
 # D-20261224-1413-11).
 atomos-pki = { workspace = true }
+# The print service's socket, the one place a program of the machine
+# prints through, named once by its interface (C-DEPS-3).
+atomos-printd-interface = { workspace = true }
 # One manifest per program (decision 0323): the facts a unit and its
 # claims share.
 atomos-program-manifest = { workspace = true }
