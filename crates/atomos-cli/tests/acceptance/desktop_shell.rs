@@ -1628,13 +1628,15 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
         .trim()
         .parse()
         .unwrap_or_else(|_| panic!("the machine's time: {mended}"));
-    let started = said_in_the_journal(
-        port,
-        root,
-        mended,
-        &format!("Started {unit}"),
-        Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2,
-    );
+    // The first start begun after the mend, never one begun before it: a
+    // start the unit began as the mend's reload came runs the failing
+    // command still, and its `Started` may follow the mend's time -- begun
+    // at 341.598 s, the reload at 341.611 s, started at 341.857 s and failed
+    // again (2026-12-26). A start begun once the reload is done runs the
+    // mended unit.
+    let within = Duration::from_secs_f64(LONGEST_WAIT + START_MARGIN) * 2;
+    let begun = said_in_the_journal(port, root, mended, &format!("Starting {unit}"), within);
+    let started = said_in_the_journal(port, root, begun, &format!("Started {unit}"), within);
     let restarts = property(port, root, &unit, "NRestarts");
     #[expect(
         clippy::disallowed_methods,
