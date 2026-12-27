@@ -36,31 +36,3 @@ pub mod printers;
 pub mod sending;
 pub mod service;
 pub mod serving;
-
-/// A journal a unit test hands the service and reads afterwards: one
-/// [`atomos_journal::Recording`], shared with the service's threads.
-#[cfg(test)]
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Shared(std::sync::Arc<std::sync::Mutex<atomos_journal::Recording>>);
-
-#[cfg(test)]
-impl Shared {
-    /// What was said until now.
-    pub(crate) fn recording(&self) -> atomos_journal::Recording {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-}
-
-#[cfg(test)]
-impl atomos_journal::Journal for Shared {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        let mut recording = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        atomos_journal::Journal::record(&mut *recording, entry);
-    }
-}
