@@ -120,6 +120,9 @@ xcursor = { workspace = true }
 xkbcommon = { workspace = true }
 
 [dev-dependencies]
+# Each program the clipboard's history keeps nothing of named by an app's
+# ID, held to the one type that tells an app (decision 0239).
+atomos-app-id = { workspace = true }
 # The shadow test's client styled as every app of the desktop is, by
 # libadwaita's stylesheet, so that its shadows are the ones people see.
 adw = { workspace = true }

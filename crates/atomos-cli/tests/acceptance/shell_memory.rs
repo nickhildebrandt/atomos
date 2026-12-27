@@ -79,7 +79,7 @@ const SECONDS: &str = "/org/gnome/desktop/interface/clock-show-seconds";
 
 /// The apps whose memory is read beside the shell's, by their application
 /// identifiers: their names on the session bus, which opens them, and
-/// their units' (`atomos_peer::unit::app_unit`).
+/// their units' (`atomos_app_id::app_unit`).
 const APPS: [&str; 2] = ["de.ts13.atomos.Calculator", "de.ts13.atomos.Files"];
 
 /// What the shell and the apps are drawn with for one run.
@@ -239,7 +239,7 @@ fn measured_processes(parts: &[String], uid: &str) -> Vec<(String, String)> {
             main("atomos-desktop.service"),
         )])
         .chain(APPS.iter().map(|app| {
-            let unit = atomos_peer::unit::app_unit(app);
+            let unit = atomos_app_id::app_unit(app);
             let pid = format!(
                 "$(head -n 1 /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/\
                  app.slice/{unit}/cgroup.procs 2>/dev/null)"
@@ -393,7 +393,7 @@ fn drawn_as(
         // that each starts in the environment set.
         let units: Vec<String> = APPS
             .iter()
-            .map(|app| atomos_peer::unit::app_unit(app))
+            .map(|app| atomos_app_id::app_unit(app))
             .collect();
         as_ada(
             port,
@@ -599,7 +599,7 @@ fn an_app_again_and_again(
     (drawing, processes): (&Drawing, &[(String, String)]),
 ) {
     let [identifier, _] = APPS;
-    let unit = atomos_peer::unit::app_unit(identifier);
+    let unit = atomos_app_id::app_unit(identifier);
     let app = unit.as_str();
     let app_process = processes
         .iter()
