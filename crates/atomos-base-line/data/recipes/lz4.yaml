@@ -31,6 +31,7 @@
 # which adds -mbranches-within-32B-boundaries where the compiler takes it
 # (Intel's JCC erratum mitigation, for speed).
 name: lz4
+project: lz4
 version: 1.11.1
 tag: v1.11.1
 # Unsigned: the GitHub release's publication time
