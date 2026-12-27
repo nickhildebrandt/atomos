@@ -324,7 +324,7 @@ mod tests {
             "user-.slice",
             "user-1000.slice",
             "-.slice",
-            "getty@.service",
+            "ssh.service",
             "session-.scope",
             "user.slice.d",
         ] {

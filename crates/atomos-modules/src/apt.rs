@@ -529,6 +529,34 @@ path-exclude /etc/cron.weekly/man-db
 path-exclude /usr/share/bug
 path-exclude /usr/share/bug/*
 
+# The text logins on a console, systemd's: no atomos machine has one on any
+# console -- a virtual terminal, a serial line, a hypervisor's console -- and
+# is administered by SSH (the owner, D-20261226-1715). The getty generator
+# that would start them is masked, logind starts none, and the units are
+# not unpacked: the login on a virtual terminal and its alias, the serial
+# line's, the console's and a container's, and Debian's that starts five
+# where the bus is missing, with its link.
+path-exclude /usr/lib/systemd/system/getty@.service
+path-exclude /usr/lib/systemd/system/autovt@.service
+path-exclude /usr/lib/systemd/system/serial-getty@.service
+path-exclude /usr/lib/systemd/system/console-getty.service
+path-exclude /usr/lib/systemd/system/container-getty@.service
+path-exclude /usr/lib/systemd/system/getty-static.service
+path-exclude /usr/lib/systemd/system/getty.target.wants/getty-static.service
+
+# And systemd's two other programs that would hold a console, which no atomos
+# machine runs (the coordinator, 2026-12-27, on D-20261226-1715): its
+# first-boot questions, which would ask for root's password on it were their
+# condition ever met, and its storage target mode, which exports every disk
+# over NVMe-TCP without authentication once anything reaches its target --
+# each program, its unit, its link and its target.
+path-exclude /usr/bin/systemd-firstboot
+path-exclude /usr/lib/systemd/system/systemd-firstboot.service
+path-exclude /usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.service
+path-exclude /usr/lib/systemd/systemd-storagetm
+path-exclude /usr/lib/systemd/system/systemd-storagetm.service
+path-exclude /usr/lib/systemd/system/storage-target-mode.target
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
@@ -1833,6 +1861,68 @@ mod tests {
         }
     }
 
+    /// Requirement: no text login on any console (the owner,
+    /// D-20261226-1715): every unit of systemd 257's that starts one is left
+    /// out, as are systemd's first-boot questions and storage target mode,
+    /// and the targets other units order themselves against, the password
+    /// agents and the emergency shell's unit are kept. Technique:
+    /// equivalence partitioning of systemd's units -- each login's, its
+    /// alias and link, and their neighbours by name. Oracle: the list of
+    /// files of Debian's `systemd` 257.13, read from its package, and
+    /// dpkg(1)'s filters.
+    #[test]
+    fn every_text_login_s_unit_is_left_out_and_the_console_s_other_units_kept() {
+        for (path, out) in [
+            ("/usr/lib/systemd/system/getty@.service", true),
+            ("/usr/lib/systemd/system/autovt@.service", true),
+            ("/usr/lib/systemd/system/serial-getty@.service", true),
+            ("/usr/lib/systemd/system/console-getty.service", true),
+            ("/usr/lib/systemd/system/container-getty@.service", true),
+            ("/usr/lib/systemd/system/getty-static.service", true),
+            (
+                "/usr/lib/systemd/system/getty.target.wants/getty-static.service",
+                true,
+            ),
+            ("/usr/lib/systemd/system/getty.target", false),
+            ("/usr/lib/systemd/system/getty-pre.target", false),
+            ("/usr/lib/systemd/system/getty.target.wants", false),
+            (
+                "/usr/lib/systemd/system/multi-user.target.wants/getty.target",
+                false,
+            ),
+            ("/usr/lib/systemd/system/emergency.service", false),
+            (
+                "/usr/lib/systemd/system/systemd-ask-password-console.service",
+                false,
+            ),
+            (
+                "/usr/lib/systemd/system-generators/systemd-getty-generator",
+                false,
+            ),
+            ("/usr/sbin/agetty", false),
+            // systemd's two other programs on a console, which no atomos
+            // machine runs, and their neighbours kept.
+            ("/usr/bin/systemd-firstboot", true),
+            ("/usr/lib/systemd/system/systemd-firstboot.service", true),
+            (
+                "/usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.service",
+                true,
+            ),
+            ("/usr/lib/systemd/systemd-storagetm", true),
+            ("/usr/lib/systemd/system/systemd-storagetm.service", true),
+            ("/usr/lib/systemd/system/storage-target-mode.target", true),
+            ("/usr/lib/systemd/system/sysinit.target.wants", false),
+            (
+                "/usr/lib/systemd/system/sysinit.target.wants/systemd-sysusers.service",
+                false,
+            ),
+            ("/usr/bin/systemd-sysusers", false),
+            ("/usr/lib/systemd/systemd-sulogin-shell", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
     /// The scripts no atomos machine runs (the owner, D-20261223-0745),
     /// pattern by pattern: a path inside each is left out, the directory
     /// above it kept -- but the message of the day's, whose being there is
@@ -2086,14 +2176,15 @@ mod tests {
             false,
         ),
         // systemd's debug shell; the generator that would ask for it, which
-        // the hardening masks, its manual page and the gettys kept.
+        // the hardening masks, and its manual page kept. The gettys beside
+        // it are left out with every text login (D-20261226-1715).
         ("/usr/lib/systemd/system/debug-shell.service", true),
         (
             "/usr/lib/systemd/system-generators/systemd-debug-generator",
             false,
         ),
         ("/usr/share/man/man8/systemd-debug-generator.8.gz", false),
-        ("/usr/lib/systemd/system/getty@.service", false),
+        ("/usr/lib/systemd/system/getty@.service", true),
         ("/usr/lib/systemd/system/debug-shell.service.d", false),
         // The example scripts of the packages' documentation; the rest
         // of it kept, its other examples too.

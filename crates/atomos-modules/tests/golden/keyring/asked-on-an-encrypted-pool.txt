@@ -117,9 +117,9 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
-Wants=getty-pre.target var-lib-atomos\x2dkeyring-vault.mount
+Wants=var-lib-atomos\x2dkeyring-vault.mount
 After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
-Before=getty-pre.target systemd-ask-password-wall.service
+Before=systemd-ask-password-wall.service
 
 [Service]
 Type=notify
@@ -227,7 +227,6 @@ enable zfs-zed.service
 enable zfs.target
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

@@ -50,10 +50,11 @@
 //! - **No way out by keys.** Every key reaches the program: no switch of
 //!   the console, no window switcher, no closing shortcut -- but the
 //!   administrator's chord, where the block names one, which switches to
-//!   the second console and its login prompt.
+//!   the second console -- which carries no login since no image starts
+//!   one on any console (D-20261226-1715; roadmap M22.623).
 //! - **The first console.** logind hands a session the screen only while its
-//!   console is the one in front, and nothing would switch to another; its
-//!   getty makes way.
+//!   console is the one in front, and nothing would switch to another; no
+//!   console has a getty (D-20261226-1715).
 //! - **A screen that never blanks**, unless `blank_after` says how long it
 //!   stays lit; the machine's own sleep is `sleep`'s.
 //! - **Nothing that wanders off.** Chromium has no developer tools,

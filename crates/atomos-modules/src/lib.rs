@@ -261,7 +261,7 @@ mod tests {
         for (unit, module) in [
             ("NetworkManager.service", "networks"),
             ("fstrim.timer", "apt"),
-            ("getty@tty1.service", "systemd-unit"),
+            ("remote-fs.target", "systemd-unit"),
             ("wpa_supplicant.service", "drivers"),
             ("zfs-zed.service", "storage"),
             ("zfs.target", "storage"),

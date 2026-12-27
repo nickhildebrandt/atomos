@@ -384,50 +384,13 @@ fn reported(arguments: &[String], machine: &Machine) -> Result<(), String> {
         text.push_str(line);
         text.push('\n');
     }
-    written(
-        || {
-            std::fs::OpenOptions::new()
-                .append(true)
-                .create(true)
-                .open(&asked.report)
-        },
-        text.as_bytes(),
-    )
-    .map_err(|error| format!("{}: {}", asked.report.display(), said(&error)))
+    std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(&asked.report)
+        .and_then(|mut report| std::io::Write::write_all(&mut report, text.as_bytes()))
+        .map_err(|error| format!("{}: {}", asked.report.display(), said(&error)))
 }
-
-/// How often the report is opened again after a hangup.
-const REOPENINGS: u32 = 3;
-
-/// `text` written whole to what `open` opens, opened again where a write
-/// fails with `EIO`: a getty starting on the serial line hangs up every
-/// description of the console open before it (`vhangup(2)`), and one
-/// opened after it writes. A failed write wrote nothing, so the text goes
-/// on where it stopped, in one piece on the line.
-fn written<W: std::io::Write>(
-    mut open: impl FnMut() -> Result<W, std::io::Error>,
-    text: &[u8],
-) -> Result<(), std::io::Error> {
-    let mut at = 0;
-    let mut reopened = 0;
-    let mut file = open()?;
-    while at < text.len() {
-        match file.write(&text[at..]) {
-            Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
-            Ok(wrote) => at += wrote,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) if error.raw_os_error() == Some(EIO) && reopened < REOPENINGS => {
-                reopened += 1;
-                file = open()?;
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    file.flush()
-}
-
-/// `EIO`, what a write to a hung-up terminal fails with.
-const EIO: i32 = 5;
 
 /// What reading the system costs the machine, as [`MARK`]'s lines say it,
 /// without the mark.
@@ -775,7 +738,7 @@ mod tests {
 
     use super::{
         Asked, MARK, Machine, PAGE, SPAN, difference, drawn, maps_paths, meminfo, of_the_system,
-        pages, reached, regular_files, reported, stat, summary, written,
+        pages, reached, regular_files, reported, stat, summary,
     };
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
@@ -1299,94 +1262,5 @@ mod tests {
         assert!(
             super::started(&[], 1, &machine).is_err_and(|why| why.contains("named by nothing"))
         );
-    }
-
-    /// A console as a getty leaves it: each write's outcome scripted --
-    /// how many bytes it takes, or the error it fails with -- and what it
-    /// took kept in `line`, shared by every opening.
-    struct Console<'a> {
-        line: &'a std::cell::RefCell<Vec<u8>>,
-        outcomes: &'a std::cell::RefCell<std::collections::VecDeque<Result<usize, i32>>>,
-    }
-
-    impl std::io::Write for Console<'_> {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            match self.outcomes.borrow_mut().pop_front() {
-                Some(Ok(most)) => {
-                    let took = most.min(bytes.len());
-                    self.line.borrow_mut().extend_from_slice(&bytes[..took]);
-                    Ok(took)
-                }
-                Some(Err(errno)) => Err(std::io::Error::from_raw_os_error(errno)),
-                None => {
-                    self.line.borrow_mut().extend_from_slice(bytes);
-                    Ok(bytes.len())
-                }
-            }
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    /// What `written` makes of `outcomes`: the line, how often it opened,
-    /// and its result; an opening past `openable` fails.
-    fn written_through(
-        outcomes: &[Result<usize, i32>],
-        openable: u32,
-    ) -> (String, u32, std::io::Result<()>) {
-        let line = std::cell::RefCell::new(Vec::new());
-        let outcomes = std::cell::RefCell::new(outcomes.iter().copied().collect());
-        let mut opened = 0;
-        let result = written(
-            || {
-                opened += 1;
-                if opened > openable {
-                    return Err(std::io::Error::from_raw_os_error(6));
-                }
-                Ok(Console {
-                    line: &line,
-                    outcomes: &outcomes,
-                })
-            },
-            b"SLOT-READS\tend\n",
-        );
-        (
-            String::from_utf8_lossy(&line.into_inner()).into_owned(),
-            opened,
-            result,
-        )
-    }
-
-    // Requirement: the report reaches the serial line whole although a
-    // getty hangs the console up while it is written. Technique: fault
-    // injection over a scripted console (partial writes, an interrupted
-    // write, hangups, a refused opening, other errors). Oracle: the line
-    // holds the text exactly once, in order, wherever a hangup came; what
-    // cannot be written is an error, never a partial report taken for a
-    // whole one.
-    #[test]
-    fn the_report_survives_a_hangup_and_says_what_it_cannot_survive() {
-        let whole = "SLOT-READS\tend\n";
-        let (line, opened, result) = written_through(&[Ok(3), Err(4), Err(5), Ok(4)], 9);
-        assert!(result.is_ok());
-        assert_eq!((line.as_str(), opened), (whole, 2));
-
-        let (line, opened, result) = written_through(&[Err(5), Err(5), Err(5), Err(5)], 9);
-        assert_eq!(result.map_err(|error| error.raw_os_error()), Err(Some(5)));
-        assert_eq!((line.as_str(), opened), ("", 4));
-
-        let (_, _, result) = written_through(&[Ok(2), Err(5)], 1);
-        assert_eq!(result.map_err(|error| error.raw_os_error()), Err(Some(6)));
-        let (_, _, result) = written_through(&[Err(28)], 9);
-        assert_eq!(result.map_err(|error| error.raw_os_error()), Err(Some(28)));
-        let (_, _, result) = written_through(&[Ok(0)], 9);
-        assert_eq!(
-            result.map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::WriteZero)
-        );
-        let (_, opened, result) = written_through(&[], 0);
-        assert!(result.is_err() && opened == 1);
     }
 }

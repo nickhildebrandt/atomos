@@ -103,8 +103,6 @@ kiosk:!:::::::
 [Unit]
 Description=Hold tty1 for the session of atomos-kiosk
 PartOf=atomos-kiosk.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service
 
 [Service]
 Type=exec
@@ -223,8 +221,7 @@ X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
 Description=The kiosk's screen, in its own session
 StartLimitIntervalSec=0
 Wants=atomos-kiosk-program.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service systemd-user-sessions.service
+After=systemd-user-sessions.service
 BindsTo=atomos-kiosk-console.service
 After=atomos-kiosk-console.service
 
@@ -356,7 +353,6 @@ enable NetworkManager.service
 enable atomos-setup.service
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

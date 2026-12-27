@@ -493,23 +493,12 @@ fn the_person_s_claim_holds_whether_or_not_they_are_signed_in() {
 fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() {
     let asked = claims(DESKTOP);
     let check = script(&asked, "memory:services/survivors");
-    // Each unit, and each running instance of a template's, by the bytes
-    // the kernel keeps for it.
+    // Each unit running, by the bytes the kernel keeps for it.
     for survivor in SURVIVORS {
-        let asked_for = format!("'{}'", survivor.unit.replace("@.", "@*."));
+        let asked_for = format!("'{}'", survivor.unit);
         assert!(check.contains(&asked_for), "{asked_for}: {check}");
         let bytes = format!("= {} ]", u64::from(survivor.mebibytes) << 20);
         assert!(check.contains(&bytes), "{bytes}: {check}");
-        // And a template's slice, as much for each instance at once -- its
-        // backslash, `\x2d`, doubled as the check prints.
-        if let Some(slice) = survivor.slice {
-            let slice = slice.replace('\\', "\\\\");
-            let kept = format!(
-                "/sys/fs/cgroup/system.slice/{slice}/memory.min')\\\" = {} ]",
-                (u64::from(survivor.mebibytes) << 20) * u64::from(survivor.instances)
-            );
-            assert!(check.contains(&kept), "{kept}: {check}");
-        }
     }
     assert_eq!(
         claim(&asked, "memory:services/survivors").origin.line,
@@ -519,13 +508,12 @@ fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() 
 
 #[test]
 fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare() {
-    // Measurement 0193, run 5: what each held at most, `memory.peak` in MiB
-    // -- the console's getty as the serial console's, the same program --
+    // Measurement 0193, run 5: what each held at most, `memory.peak` in MiB,
     // rounded up to a power of two with at least a quarter to spare.
     // The time service's two processes are not measured yet: each is held
     // to what chrony, which did both, held (4.0 MiB), until a run measures
     // them.
-    let peaks = [2.6, 11.2, 11.1, 4.0, 4.0, 2.1, 2.1];
+    let peaks = [2.6, 11.2, 11.1, 4.0, 4.0];
     assert_eq!(peaks.len(), SURVIVORS.len());
     for (survivor, peak) in SURVIVORS.iter().zip(peaks) {
         let kept = f64::from(survivor.mebibytes);
@@ -539,12 +527,9 @@ fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare()
             "{survivor:?} keeps twice what it needs"
         );
     }
-    // Together, every instance at once, a part of the services' guarantee
-    // on the smallest machine a desktop runs on, 2 GiB.
-    let together: u32 = SURVIVORS
-        .iter()
-        .map(|survivor| survivor.mebibytes * survivor.instances)
-        .sum();
+    // Together, a part of the services' guarantee on the smallest machine a
+    // desktop runs on, 2 GiB.
+    let together: u32 = SURVIVORS.iter().map(|survivor| survivor.mebibytes).sum();
     assert!(
         u64::from(together) * 100 < 2048 * u64::from(Shares::WITH_SEAT_SESSION.services_guaranteed),
         "{together} MiB"

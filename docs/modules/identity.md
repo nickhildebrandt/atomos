@@ -7,7 +7,8 @@ somebody inherits, or finds in a rack, has no configuration file beside it;
 what it has is `/usr/lib/os-release`, which every tool on a Linux system reads
 and a boot menu shows. This module says there that the system is **atomos,
 with the release of atomos that built it**, and which image of it this is;
-says the same above a console's login; gives the machine its `description` as
+says the same where a console's login would show it (no console has one since
+D-20261226-1715; the file leaves with roadmap M4.235); gives the machine its `description` as
 its name for a person; writes down how the image reaches its machine; and
 takes away the one identity an image must **not** have: a machine ID.
 
@@ -28,7 +29,7 @@ What it decides without a field:
 | Path | What it becomes | Why |
 | --- | --- | --- |
 | `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>`, `HOME_URL`, the project's home page, and `BUG_REPORT_URL`, `mailto:` the project's one contact address (Q-420). The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
-| `/etc/issue` | `\S \n \l`: the system's name, the host name and the terminal | What `agetty` shows above a console's login. `\S` is `PRETTY_NAME`, read from `os-release` as the login is shown, so the two cannot say different things |
+| `/etc/issue` | `\S \n \l`: the system's name, the host name and the terminal | What `agetty` would show above a console's login. `\S` is `PRETTY_NAME`, read from `os-release` as the login is shown, so the two cannot say different things. Since D-20261226-1715 no console has a login to show it above; the file and `agetty` leave the image with roadmap M4.235 |
 | `/etc/issue.net` | `atomos <release>` | What a remote login's server shows where it is told to; it takes no escape, so it says the name itself |
 | `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
@@ -103,7 +104,8 @@ lease, in a journal, and to anything else that asks systemd who this machine is.
 An empty `/etc/machine-id` is also why no boot of an atomos image is a first
 boot to systemd: an empty file is rule 4 of `machine-id(5)`, "not the first
 boot", and `ConditionFirstBoot=yes` is never met — every booted image shows
-`systemd-firstboot.service` skipped on it. So nothing a machine needs may wait
+`systemd-firstboot.service` skipped on it, and since 2026-12-27 the unit is not
+in the image at all (D-20261226-1715). So nothing a machine needs may wait
 for a first boot: the unit that makes the SSH host key asks whether the vault
 holds one instead ([ssh](ssh.md)), and the units Debian's packages ship on that
 condition — the first-boot wizard among them — do not run, which is meant: an
@@ -121,7 +123,7 @@ and a system file is `0644` with no argument to say otherwise.
 | `identity:image_id` | L1 | `/usr/lib/os-release` contains `IMAGE_ID=<name>` | The operating system's own statement of what it is names this build. Level one, because only this file says it |
 | `identity:named` | L2 | `/etc/os-release` sourced by `sh`, as `os-release(5)` allows a shell to read it, says `NAME=atomos ID=atomos VERSION_ID=<release>` | The running machine names itself atomos with the release that built it -- the image's own file through its link, read as its readers read it. Broken by an `os-release` naming Debian bound over it |
 | `identity:hostnamectl` | L3 | `hostnamectl` shows `Operating System: atomos <release>` | What systemd says the operating system is, asked over the bus as every tool that shows it asks. Broken by the same file bound over it, and `systemd-hostnamed`, which keeps what it read, stopped |
-| `identity:issue` | L2 | `agetty --show-issue`, on a terminal of `script`'s, shows `atomos <release>` | A console's login names the system as `os-release` does. Broken by the same file: `\S` reads it. Not claimed where a copy replaces `/etc/issue` (`replaces_atomos`) |
+| `identity:issue` | L2 | `agetty --show-issue`, on a terminal of `script`'s, shows `atomos <release>` | What a console's login would show names the system as `os-release` does -- no console has a login since D-20261226-1715, and the claim leaves with the file (roadmap M4.235). Broken by the same file: `\S` reads it. Not claimed where a copy replaces `/etc/issue` (`replaces_atomos`) |
 | `identity:pretty_hostname` | L1 | `/etc/machine-info` contains `PRETTY_HOSTNAME="<description>"`, escaped the way the module writes it | The machine's name for a person is the description. Derived only with a `description` |
 | `identity:os_release` | L1 | `/etc/os-release` is a symbolic link whose target ends in `usr/lib/os-release` | What every tool reads is the signed image's own statement, the version among it -- which the build stamps there and into the UKI's `.osrel`, and nothing writes at start ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)). Broken by the link pointed elsewhere |
 | `target:recorded` | L1 | `/etc/atomos/target` equals the target | That the file says it |
