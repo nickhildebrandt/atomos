@@ -12,7 +12,7 @@ says why: only what atomos can neither know, derive nor guess safely is
 types** (roadmap M3.59,
 [decision 0320](../decisions/0320-the-schema-registry-described-beside-the-reader-s-types.md)):
 the schema registry, `atomos_config::schema::registry`, which the JSON
-Schema of each file ([a machine's](machine.schema.json), [the
+Schema of each file ([a machine's](image.schema.json), [the
 project's](project.schema.json)) comes from too. Beside each type the
 reader reads a block into stands its description in Rust -- each field's
 key, kind, help and what its absence means, of the rulebook's classes, and
