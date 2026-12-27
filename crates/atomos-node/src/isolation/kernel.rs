@@ -107,6 +107,10 @@ fn refused(call: &'static str) -> impl FnOnce(Errno) -> Error {
 /// # Errors
 ///
 /// [`Error`]: what the kernel refused, or an answer it did not end.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "asks the kernel's route family for its neighbour table, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
     dumped(
         || RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),

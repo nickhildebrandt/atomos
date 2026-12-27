@@ -23,7 +23,7 @@ kind = "own"
 # Debian's zlib, as every other reader of a compressed file in atomos.
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # A feed's JSON packed with gzip before it is kept, by the one encoder,
-# which decodes nothing (C-FORMATS-1).
+# which decodes nothing (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
