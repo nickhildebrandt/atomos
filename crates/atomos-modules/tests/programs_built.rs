@@ -135,6 +135,7 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
 }
 
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"

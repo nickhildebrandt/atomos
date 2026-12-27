@@ -850,6 +850,10 @@ impl Cards {
     /// queues the first part of a dump within the `sendto` that asks for it
     /// and each further part within the receive before it, so no receive
     /// waits for more than the kernel queued.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asks the kernel's route family for the links to browse on, a netlink request (ci/raw-datagram-senders.tsv)"
+    )]
     fn dumped(&mut self) -> Result<(Vec<KernelLink>, Answer), std::io::Error> {
         let request = self.requests.framed(
             RouteNetlinkMessage::GetLink(LinkMessage::default()),

@@ -73,6 +73,10 @@ pub fn run_with<S: 'static>(prepare: fn() -> S, exercise: fn(&S, &[u8])) {
 /// The process's stack limited to `bytes`, soft and hard, so that nothing
 /// the target runs raises it again; a limit the process may not set ends
 /// it, rather than run an input on another stack.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn bound(bytes: usize) {
     let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
     let limit = Rlimit {
