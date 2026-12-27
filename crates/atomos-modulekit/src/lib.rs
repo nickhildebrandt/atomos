@@ -25,5 +25,6 @@ pub mod rootfs;
 pub mod sandbox;
 pub mod sources;
 pub mod step;
+pub mod unit_file;
 pub mod upstream;
 pub mod written;

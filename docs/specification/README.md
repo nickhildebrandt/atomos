@@ -1460,6 +1460,7 @@ at the rates that measurement assumes.
 | crates/atomos-modulekit/src/sandbox.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | a module's view of the sandbox; what a sandbox is belongs to the engine |
 | crates/atomos-modulekit/src/sources.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); REQ-PERM-31; REQ-PERM-32; REQ-PERM-35 | the one place Git's mode rule lives; a privilege bit by inheritance would reach the image |
 | crates/atomos-modulekit/src/step.rs | critical | CONTRIBUTING §13 | everything that decides whether a step comes from the cache; an input left out serves a result its inputs would not produce |
+| crates/atomos-modulekit/src/unit_file.rs | critical | REQ-BOOT-215; Q-398 | the one reader of a unit file's assignments, as systemd reads them, for the engine's units, the presets' `[Install]` and the hardening drop-ins; a misread leaves a unit's start bound below what it holds, or a package's unit enabled unhardened |
 | crates/atomos-modulekit/src/upstream.rs | major | Q-079 | what a build depends on outside it that can change |
 | crates/atomos-modulekit/src/written.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | who wrote what, so that a package cannot replace a module's file unnoticed; a fault lets a package silently undo a hardening |
 | crates/atomos-modules/ | major | CONTRIBUTING §5a; CONTRIBUTING §12 | the module standard library; most modules fail a build or a service visibly |
