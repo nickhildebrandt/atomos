@@ -67,13 +67,6 @@ headers of the files ported name Red Hat, Inc. (2010), William Jon McCann
   economy filter of white noise.
 - `panels/system/users/cc-user-page.c` -> `users`: the person's name and
   picture.
-- `panels/bluetooth/cc-bluetooth-panel.c` -> `bluetooth`: the radio's
-  switch, upstream's words for no adapter and for the radio off, and the
-  devices' group, made of the settings daemon's `de.ts13.atomos.Bluetooth` in
-  place of gnome-bluetooth's client of BlueZ; the devices' rows and their
-  states follow gnome-bluetooth's `bluetooth-settings-widget.c`, whose
-  words are listed as the port's, since their catalogues are not
-  upstream's.
 - `panels/background/cc-background-panel.c` and `.blp`,
   `cc-background-chooser.c`, `bg-recent-source.c` and
   `gnome-background-panel.desktop.in` -> `appearance` and the panel's

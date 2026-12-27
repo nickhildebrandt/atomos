@@ -7,9 +7,9 @@
 use atomos_unit_file::written::Line;
 
 use crate::{
-    AddressFamily, BASELINE, BluetoothAccess, Capability, ClockAccess, Device, Exception,
-    GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids,
-    ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
+    AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, GroupAccess, Helpers,
+    Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids, ProgramManifest,
+    REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -115,13 +115,11 @@ impl Walls<'_> {
     /// udev's uevents, and no netlink; a local socket for a program of a
     /// person's session ([`crate::PersonsOwn`]), which the person's bus is
     /// -- the sound stack's session manager, which hears udev in the
-    /// machine's namespace by [`Network::Kernel`], talks on it;
-    /// Bluetooth's for one that opens a controller's sockets
-    /// ([`crate::ProgramManifest::bluetooth`]), which no network gives; and a
-    /// local socket for one that says its act done ([`Kind::Act`]), which
-    /// reaches no network and tells systemd over the one socket its `/run`
-    /// shows it. Any other program that tells systemd says what it reaches by
-    /// its network, the socket among it.
+    /// machine's namespace by [`Network::Kernel`], talks on it; and a local
+    /// socket for one that says its act done ([`Kind::Act`]), which reaches
+    /// no network and tells systemd over the one socket its `/run` shows it.
+    /// Any other program that tells systemd says what it reaches by its
+    /// network, the socket among it.
     fn also(self) -> Vec<AddressFamily> {
         let mut also = match (self.program.session.is_some(), self.program.netlink) {
             (true, _) => vec![AddressFamily::Unix, AddressFamily::Netlink],
@@ -136,9 +134,6 @@ impl Walls<'_> {
             && !also.contains(&AddressFamily::Unix)
         {
             also.push(AddressFamily::Unix);
-        }
-        if self.program.bluetooth == BluetoothAccess::Sockets {
-            also.push(AddressFamily::Bluetooth);
         }
         also
     }

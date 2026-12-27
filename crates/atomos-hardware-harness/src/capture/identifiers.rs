@@ -323,7 +323,9 @@ fn firmware(machine: &Machine, gathered: &mut Gathered) {
 
 /// Each network interface's and radio's hardware address, a Bluetooth
 /// adapter's, the IPv6 interface identifier made of each, and the global
-/// IPv6 addresses.
+/// IPv6 addresses. An atomos machine has no Bluetooth (decision 0406), but a
+/// capture may be taken under another system on the same hardware: an
+/// adapter's address is still a machine's identifier, and kept out.
 fn addresses(machine: &Machine, gathered: &mut Gathered) {
     let mut sources: Vec<String> = gathered
         .names(machine, Kind::Mac, "/sys/class/net")

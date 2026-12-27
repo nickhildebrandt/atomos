@@ -99,7 +99,7 @@ const SERVERS: [(&str, &str, &str, Option<&str>); 9] = [
     (
         "bluez-alsa-utils",
         "Bluetooth audio server",
-        "name `bluetooth` beside `audio` in the machine's `hardware`",
+        "atomos 1.0 has no Bluetooth (decision 0406)",
         None,
     ),
     (

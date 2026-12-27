@@ -13,10 +13,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
-    AddressFamily, BASELINE, BluetoothAccess, COMPOSITOR_OWN, COMPOSITOR_TOLD, Capability,
-    ClockAccess, Command, Device, Exception, Group, GroupAccess, HANDED_BACK, Helpers, Input, Kind,
-    Mounting, Network, PersonBus, PersonsOwn, ProgramManifest, Restart, Root, Screen, Session,
-    SessionEnvironment, Stopped, SystemCalls, User, facts,
+    AddressFamily, BASELINE, COMPOSITOR_OWN, COMPOSITOR_TOLD, Capability, ClockAccess, Command,
+    Device, Exception, Group, GroupAccess, HANDED_BACK, Helpers, Input, Kind, Mounting, Network,
+    PersonBus, PersonsOwn, ProgramManifest, Restart, Root, Screen, Session, SessionEnvironment,
+    Stopped, SystemCalls, User, facts,
 };
 
 use common::plain;
@@ -251,49 +251,6 @@ fn netlink_is_added_to_what_the_network_opens_and_said_once() {
         values(&asking.walls().reach(), "RestrictAddressFamilies"),
         ["AF_NETLINK"]
     );
-}
-
-/// Requirement: a program that opens Bluetooth's sockets -- the sound
-/// stack's session manager, where the image lays PipeWire's Bluetooth
-/// plugin -- is granted their family beside what its network opens, and no
-/// program without it is. Technique: partition by the field, over a network
-/// that opens a family and one that opens none. Oracle: the kernel's name
-/// and number of the family (`AF_BLUETOOTH`, 31), in its order.
-#[test]
-fn bluetooth_is_added_to_what_the_network_opens_and_only_where_asked() {
-    let opening = |network| ProgramManifest {
-        network,
-        bluetooth: BluetoothAccess::Sockets,
-        ..plain()
-    };
-    assert_eq!(
-        opening(Network::Kernel).walls().families(),
-        [AddressFamily::Netlink, AddressFamily::Bluetooth]
-    );
-    assert_eq!(
-        values(
-            &opening(Network::Kernel).walls().reach(),
-            "RestrictAddressFamilies"
-        ),
-        ["AF_NETLINK AF_BLUETOOTH"]
-    );
-    assert_eq!(
-        values(
-            &opening(Network::None).walls().reach(),
-            "RestrictAddressFamilies"
-        ),
-        ["AF_BLUETOOTH"]
-    );
-    for network in [Network::None, Network::Kernel, Network::Internet] {
-        let closed = ProgramManifest { network, ..plain() };
-        assert!(
-            !closed
-                .walls()
-                .families()
-                .contains(&AddressFamily::Bluetooth),
-            "{network:?}"
-        );
-    }
 }
 
 /// Requirement (decision 0220, D-20261223-0822): a program of a person's
@@ -563,8 +520,6 @@ fn every_address_family_is_named_and_numbered_as_the_kernel_does() {
         ("AF_NETLINK", 16),
         ("AF_PACKET", 17),
         ("AF_PPPOX", 24),
-        ("AF_BLUETOOTH", 31),
-        ("AF_ALG", 38),
     ];
     let said: Vec<(&str, u32)> = AddressFamily::ALL
         .iter()

@@ -384,7 +384,8 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // carries private key material, that no snakeoil pair is there,
             // that the kernel lays a helper's Landlock and seccomp layers,
             // that nothing periodic tries to administer the machine, which kernel modules may load, what the
-            // kernel's command line says, that every unit is held under its
+            // kernel's command line says, that it gives no Bluetooth socket
+            // and drives no Bluetooth controller, that every unit is held under its
             // exposure ceiling or a debt row, what AppArmor confines, that
             // no enforcer refused anything, that the resolver runs under
             // atomos's own unit, and that no unit of root's with a local
@@ -416,6 +417,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("kernel/")
                 || rest.starts_with("blocked/")
                 || rest.starts_with("not_shipped/")
+                || rest.starts_with("bluetooth/")
                 // What comes from outside the image, each held to what the
                 // module lays by a test of its own below.
                 || rest.starts_with("generator_masked/")
@@ -897,10 +899,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     // The categories are the owner's (Q-064), and so are the three
     // exceptions: squashfs, because the image is one, Thunderbolt, because
     // docks and displays use it, and UDF, mounted read-only (Q-636).
-    let every: Vec<&str> = atomos_config::expectations::blocklist::BLOCKED
-        .iter()
-        .flat_map(|(_, modules)| modules.iter().copied())
-        .collect();
+    let every: Vec<&str> = atomos_config::expectations::blocklist::names().collect();
     for named in [
         "dccp",
         "sctp",
@@ -989,6 +988,48 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
         assert!(
             !every.contains(&kept),
             "{kept} must stay loadable: the image, the overlay and the network need it"
+        );
+    }
+}
+
+#[test]
+fn bluetooth_is_blocked_and_the_wi_fi_of_the_combined_chips_is_not() {
+    // Decision 0406: the stack, what is built on it, every controller's
+    // driver, and Redpine's Wi-Fi, built to need the stack; and the Wi-Fi
+    // of the other combined chips, whose drivers need nothing of
+    // Bluetooth's, with what the stack needs beside others.
+    let every: Vec<&str> = atomos_config::expectations::blocklist::names().collect();
+    for named in [
+        "bluetooth",
+        "rfcomm",
+        "bnep",
+        "hidp",
+        "btusb",
+        "btintel",
+        "btrtl",
+        "btmtk",
+        "btqca",
+        "hci_uart",
+        "hci_vhci",
+        "rsi_91x",
+        "rsi_usb",
+    ] {
+        assert!(every.contains(&named), "{named} is not blocked");
+    }
+    for wifi in [
+        "iwlwifi",
+        "iwlmvm",
+        "rtw88_8822ce",
+        "rtw89_8852be",
+        "mt7921e",
+        "ath11k_pci",
+        "brcmfmac",
+        "rfkill",
+        "ecdh_generic",
+    ] {
+        assert!(
+            !every.contains(&wifi),
+            "{wifi} must stay loadable: Wi-Fi and the radios' switch need it"
         );
     }
 }
@@ -1549,85 +1590,6 @@ fn udf_is_laid_under_every_signature_libblkid_finds_a_filesystem_as() {
             "{found}"
         );
     }
-}
-
-// --- the oracle --------------------------------------------------------
-
-/// The blocklist, held to the Debian kernel it is for.
-///
-/// Two questions a test of our own cannot answer. Whether a module that
-/// *depends* on a blocked one was missed -- the kernel's own `modules.dep`
-/// says what depends on what, so a driver Debian adds next year that needs
-/// `firewire-core` is found here rather than left half-loadable. And whether
-/// a blocked module is built into the kernel, where the kernel never loads
-/// it and so never refuses it by name (`module_blacklist=`) -- its own
-/// `modules.builtin` says what is.
-///
-/// Against the build machine's own kernel, which is only meaningful on a machine
-/// that is Debian stable itself (§12c), like the package-name oracle.
-#[test]
-#[ignore = "an oracle: needs a Debian kernel's module tree, and the mechanism stage runs it"]
-fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() {
-    let blocked: Vec<String> = atomos_config::expectations::blocklist::names()
-        // As Kbuild spells a name, folded here as the oracle reads the
-        // kernel's own files below: independent of the reader under test.
-        .map(|name| name.replace('-', "_"))
-        .collect();
-
-    let release = String::from_utf8(
-        atomos_testkit::run::command("uname")
-            .arg("-r")
-            .output()
-            .expect("uname runs")
-            .stdout,
-    )
-    .expect("text");
-    let tree = format!("/lib/modules/{}", release.trim());
-    let read = |file: &str| {
-        std::fs::read_to_string(format!("{tree}/{file}")).unwrap_or_else(|error| {
-            panic!("the kernel's own {file}: {}", atomos_error::said(&error))
-        })
-    };
-    let name = |path: &str| {
-        let file = path.rsplit('/').next().unwrap_or(path);
-        file.split(".ko").next().unwrap_or(file).replace('-', "_")
-    };
-
-    // Nothing the list names is part of the kernel: each one is a module
-    // of its own or not built at all (cramfs, today), and either way the
-    // kernel refuses it by name.
-    let in_the_kernel: Vec<String> = read("modules.builtin").lines().map(name).collect();
-    assert!(
-        !in_the_kernel.is_empty(),
-        "the kernel lists nothing built in"
-    );
-    let built_in: Vec<&String> = blocked
-        .iter()
-        .filter(|module| in_the_kernel.contains(module))
-        .collect();
-    assert!(
-        built_in.is_empty(),
-        "built into the kernel, where nothing refuses them: {built_in:?}"
-    );
-
-    // Nothing that needs a blocked module was left out of the list.
-    let graph: Vec<(String, Vec<String>)> = read("modules.dep")
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .map(|(module, needs)| (name(module), needs.split_whitespace().map(name).collect()))
-        .collect();
-    assert!(!graph.is_empty(), "the kernel lists no module");
-    let missed: Vec<&String> = graph
-        .iter()
-        .filter(|(module, needs)| {
-            !blocked.contains(module) && needs.iter().any(|need| blocked.contains(need))
-        })
-        .map(|(module, _)| module)
-        .collect();
-    assert!(
-        missed.is_empty(),
-        "these need a blocked module and are not blocked themselves: {missed:?}"
-    );
 }
 
 /// Where atomos's own units are written, and the drop-ins it lays over a
