@@ -2,6 +2,7 @@
 
 //! The ssh block: who may log in, from where, and with which key.
 
+use atomos_config::error::Location;
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
@@ -362,8 +363,8 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
 fn where_said(claim: &atomos_config::expectations::Expectation) -> (String, &str, Option<u64>) {
     (
         claim.origin.file(),
-        claim.origin.field.as_str(),
-        claim.origin.line,
+        claim.origin.field(),
+        claim.origin.line(),
     )
 }
 
@@ -1275,13 +1276,19 @@ fn bound(trusting: bool, certified: bool, revoked: &[&str]) -> atomos_config::sc
     let hosts = &mut machine.ssh_hosts;
     hosts.authority = trusting.then(|| atomos_vault::ssh::host_key(AUTHORITY).expect("a key"));
     hosts.principals = vec!["gw".to_owned(), "gw.home.arpa".to_owned()];
-    hosts.recorded_at = Some(30);
+    hosts.recorded_at = Some(Location {
+        line: 30,
+        column: 5,
+    });
     hosts.certificate = certified.then(|| "ssh-ed25519-cert-v01@openssh.com AAAA".to_owned());
     hosts.revoked = revoked
         .iter()
         .map(|key| atomos_vault::ssh::host_key(key).expect("a key"))
         .collect();
-    hosts.revoked_at = Some(40);
+    hosts.revoked_at = Some(Location {
+        line: 40,
+        column: 3,
+    });
     machine
 }
 
@@ -1343,13 +1350,10 @@ fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_on
     let uncertified = bound(true, false, &[]);
     let expectations = derive(&uncertified);
     let refused_claim = claim(&expectations, "ssh:host_uncertified_refused");
+    // Its key is written nowhere yet: said as a default, of no file.
     assert_eq!(
         where_said(refused_claim),
-        (
-            "atomos.project.yaml: ".to_owned(),
-            "host_keys.machine",
-            None
-        )
+        (String::new(), "host_keys.machine", None)
     );
     let Breaker::Commands { breaks, mends } = &refused_claim.breaker else {
         panic!("the module's breaker");
