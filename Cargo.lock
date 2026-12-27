@@ -150,13 +150,16 @@ dependencies = [
 name = "atomos-activation"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
+ "atomos-namespace",
  "atomos-testkit",
  "gio",
  "gio-unix",
  "glib",
  "proptest",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1700,6 +1703,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-activation",
  "atomos-archive",
  "atomos-archive-read",
  "atomos-cryptography",
