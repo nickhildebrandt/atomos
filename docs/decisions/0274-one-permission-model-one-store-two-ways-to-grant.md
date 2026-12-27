@@ -20,7 +20,8 @@ the kinds `session:` and `terminal:` for `program:` and `unlinked:`, the
 account's identifier, containment, the verdict of `atomos-access`);
 [0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
 (2026-12-31: section 1's resource `operate` for AI clients, in two grades,
-and the grants of a foreign window's picture and of reading the clipboard)
+and the grants of a foreign window's picture and of reading the clipboard);
+[0406](0406-bluetooth-leaves-atomos-1-0.md) (2026-12-27: no `bluetooth` resource)
 
 > **Amended 2026-12-31** by [decision 0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
 > (the owner's D-20261231-1818: one optional AI interface serves the whole
@@ -48,6 +49,12 @@ and the grants of a foreign window's picture and of reading the clipboard)
 > confirmation of `destroys`, `sends`, `grants` and `pays` each time wait
 > for the owner (ai-1; 0457's N2 and N3): no amendment of section 2 is
 > made before he has answered.
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the resource `bluetooth` is gone with
+> Bluetooth -- nothing can be granted that no machine has -- and with it
+> the row of what Bluetooth had today; admitting a device stands on Q-594
+> alone, 0226 superseded.
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
 > point 2 (accepted; the coordinator's ruling of 2026-12-24 04:10 on C1,
@@ -167,7 +174,7 @@ patched. An in-use indicator in the top bar, and an access history.
 | Screen | The compositor's `Screenshot` interface accepts the portal's unit alone and flashes each capture (0219, R22.37) | No consent, no ScreenCast (M22.44) |
 | Background, autostart | Nothing; the kit apps are restarted by their units | The Background portal (M22.45) |
 | Notifications | `atomos-notifications`, the app by its own word; Do Not Disturb; per-app switches decided (R21.2) in the daemon's own state | Not in any image; a second store if built as R21.2 says |
-| Bluetooth | Pairing at the person's word (0226, worktree bluetooth1) | Who of the person's programs may use BlueZ (M22.105) |
+| Bluetooth | Nothing: atomos 1.0 has no Bluetooth (0406) | Nothing (M22.105 not in 1.0) |
 | Devices | Nothing | The Usb portal (M22.45) |
 | Files | The Trash portal by descriptor (0227) | The document store (M22.43), the file chooser (M22.98) |
 | Secrets | The person's Secret Service in worktree secretservice (0242, proposed) waits for "the one store" | Per-app access |
@@ -206,7 +213,6 @@ indicator, and keep seven days of history.
 | `screen` | MediaProjection; ReplayKit | portal `Screenshot`, `ScreenCast` | the portal, the compositor behind it (0219) |
 | `background` | background start, foreground services; Background App Refresh | portal `Background` | the portal |
 | `notifications` | POST_NOTIFICATIONS; Notifications | `org.freedesktop.Notifications`, `org.gtk.Notifications` | `atomos-notifications` |
-| `bluetooth` | Nearby devices; Bluetooth | BlueZ over D-Bus | the bus's policy for BlueZ (M22.105) |
 | `devices` (per device) | USB host permission; AccessorySetupKit | portal `Usb` | the portal |
 | `files` (per document) | Photos and videos (partial); Photos (limited) | document portal, file chooser | the document store (M22.43) |
 | `secrets` (per owner) | Keystore per app; keychain access groups | Secret Service, portal `Secret` | the person's Secret Service (0242) |
@@ -220,7 +226,8 @@ is declared in its profile (Q-595), a fixed declaration, not consent.
 Wallpaper, inhibit, realtime (0253): no privacy at stake, refused only by
 the profile. The clipboard: Wayland gives it to the focused window alone,
 and it is emptied on lock (the owner, 2026-12-22 ~09:00). Admitting a new
-device to the machine is no app's grant: Q-594 and 0226 stand, and
+device to the machine is no app's grant: Q-594 stands (0226, which said
+the same of Bluetooth's pairing, went with Bluetooth, decision 0406), and
 `devices` is an app's use of a device the machine already has.
 
 ### 2. Two ways to grant, and no third

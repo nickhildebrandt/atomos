@@ -45,11 +45,13 @@ permission store is replaced by the one permission service (decision 0274),
 so the module would ask a store no image has, and the script needs the
 module; WirePlumber's own mixin for an instance without a person's session
 bus, `mixin.systemwide-session`, turns off the same two -- and
-`hardware.bluetooth` where the image
-lays no Bluetooth plugin of PipeWire's (`libspa-0.2-bluetooth`, laid by the
-[`drivers`](drivers.md) for a sound card and Bluetooth both), so that its
-Bluetooth monitors, the MIDI server's among them, make no node they have no
-plugin for (it said `can't create node` at warning at every start).
+`hardware.bluetooth` on every machine, as atomos 1.0 has no Bluetooth
+(decision 0406) and no image lays PipeWire's Bluetooth plugin
+(`libspa-0.2-bluetooth`, refused with the other sound servers wherever it
+is asked for or needed, `atomos_config::media::OTHER_SERVERS`), so that
+its Bluetooth monitors, the MIDI server's
+among them, make no node they have no plugin for (it said `can't create
+node` at warning at every start).
 
 ## Parameters
 
@@ -135,10 +137,7 @@ person's before the first login. PipeWire and its PulseAudio server speak
 unix sockets alone and get an empty network of their own
 (`PrivateNetwork=yes`); WirePlumber hears udev's announcements in the
 machine's network namespace (`AF_NETLINK`, and `AF_UNIX` for the bus and
-PipeWire's socket), and, where the image lays PipeWire's Bluetooth plugin,
-opens Bluetooth's sockets (`AF_BLUETOOTH`): its Bluetooth monitor makes the
-plugin's enumerator in its own process, whose headset backend listens on a
-controller's audio channel (SCO). Beside the baseline, each keeps the walls the same
+PipeWire's socket). Beside the baseline, each keeps the walls the same
 program had as a unit of the person's own manager (archreview-r129
 R129-2): System V's IPC and POSIX message queues of its own
 (`PrivateIPC=yes`), and the calls that need a capability refused
@@ -343,8 +342,8 @@ patent pools with it, each person's sound units as described
 (the slice, the user, the binds, the devices, the start with the person's
 login), the place of WirePlumber's state made before it, the decoders
 R22.18 refuses ranked NONE in the session's environment, WirePlumber's
-fragment for a sound card alone, with Bluetooth and for a desktop session,
-and the step pointing at the line that brought the stack.
+fragment for a sound card alone and for a desktop session, and the step
+pointing at the line that brought the stack.
 `crates/atomos-config/tests/expectations/media.rs` holds the claims: each
 pointed at the line that brought it -- the desktop session's, the codecs
 under patent pools among it, and the sound card's.

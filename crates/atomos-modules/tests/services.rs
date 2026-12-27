@@ -1232,9 +1232,7 @@ fn check_of_family(granted: GrantedFamily) -> &'static str {
     match granted {
         GrantedFamily::Netlink => "RestrictAddressFamilies_AF_NETLINK",
         GrantedFamily::Packet => "RestrictAddressFamilies_AF_PACKET",
-        GrantedFamily::Pppox | GrantedFamily::Bluetooth | GrantedFamily::Alg => {
-            "RestrictAddressFamilies_OTHER"
-        }
+        GrantedFamily::Pppox | GrantedFamily::Alg => "RestrictAddressFamilies_OTHER",
     }
 }
 

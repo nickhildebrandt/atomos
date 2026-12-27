@@ -270,13 +270,6 @@ pub const SUPPLICANT: Own = Own {
     module: "drivers",
 };
 
-/// BlueZ's `bluetoothd`, on a machine with a Bluetooth controller
-/// (roadmap M22.104).
-pub const BLUETOOTH: Own = Own {
-    name: crate::schema::hardware::BLUETOOTH_ACCOUNT,
-    module: "drivers",
-};
-
 /// The grant of realtime scheduling's service, on a machine with the
 /// desktop (decision 0253).
 pub const REALTIME: Own = Own {
@@ -365,7 +358,6 @@ pub const ATOMOS: &[Own] = &[
     TIME_SERVER,
     RESOLVER_FRONT,
     SUPPLICANT,
-    BLUETOOTH,
     REALTIME,
     SEARCH_FEED,
     DRAWING,

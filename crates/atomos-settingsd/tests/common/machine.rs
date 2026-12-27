@@ -89,10 +89,6 @@ pub(crate) struct Setup {
     /// How long systemd waits to hear the daemon is alive, where it
     /// watches.
     pub(crate) watchdog: Option<Duration>,
-    /// Whether Bluetooth is served, at [`BLUETOOTH`] in the machine's
-    /// directory, its callers' control groups read under [`PROCESSES`]
-    /// there.
-    pub(crate) bluetooth: bool,
     /// The sound server.
     pub(crate) sound: Sounding,
     /// Who holds the compositor's name and says the lock.
@@ -131,13 +127,6 @@ pub(crate) enum Sounding {
 /// directory.
 pub(crate) const SOUND: &str = "runtime";
 
-/// Where Bluetooth is served, in the machine's directory.
-pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";
-
-/// Where the callers' control groups are read, in the machine's
-/// directory: `/proc`'s place.
-pub(crate) const PROCESSES: &str = "processes";
-
 impl Setup {
     /// A laptop's: one firmware backlight of 1000 levels at 505, half way
     /// above its floor of 10, the power
@@ -157,7 +146,6 @@ impl Setup {
             session_reachable: true,
             compositor_gone: false,
             watchdog: None,
-            bluetooth: false,
             sound: Sounding::Unnamed,
             lock: Holder::Leader,
         }
@@ -254,8 +242,8 @@ impl Machine {
     /// and not waited for.
     pub(crate) fn start(mut setup: Setup) -> Self {
         // The kit's directory (§5d rule 31), whose path is short wherever
-        // it lies: the power service's, the sound server's and Bluetooth's
-        // sockets are bound below it.
+        // it lies: the power service's and the sound server's sockets are
+        // bound below it.
         let directory = atomos_testkit::shallow::directory("settingsd-machine")
             .expect("a directory of the test's own");
         let classes = directory.path().join("classes");
@@ -307,10 +295,6 @@ impl Machine {
             power: power_place,
             backlights,
             compositor: Some(stream),
-            bluetooth: setup.bluetooth.then(|| atomos_settingsd::bluetooth::Place {
-                socket: directory.path().join(BLUETOOTH),
-                processes: directory.path().join(PROCESSES),
-            }),
             sound: sound_named,
             uid: UID,
             users: people(directory.path(), &setup.said),

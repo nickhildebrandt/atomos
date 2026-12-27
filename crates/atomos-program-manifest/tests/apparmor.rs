@@ -1257,7 +1257,6 @@ fn every_family_s_word_is_the_kernel_s_name_and_its_types_are_its_protocols() {
         (AddressFamily::Netlink, "netlink"),
         (AddressFamily::Packet, "packet"),
         (AddressFamily::Pppox, "pppox"),
-        (AddressFamily::Bluetooth, "bluetooth"),
         (AddressFamily::Alg, "alg"),
     ] {
         let profile = Profile {
@@ -1295,15 +1294,6 @@ fn every_family_s_word_is_the_kernel_s_name_and_its_types_are_its_protocols() {
     }
     assert_eq!(types(AddressFamily::Pppox), [SocketType::Stream]);
     assert_eq!(types(AddressFamily::Alg), [SocketType::Seqpacket]);
-    assert_eq!(
-        types(AddressFamily::Bluetooth),
-        [
-            SocketType::Stream,
-            SocketType::Dgram,
-            SocketType::Seqpacket,
-            SocketType::Raw
-        ]
-    );
     let words: Vec<&str> = [
         SocketType::Stream,
         SocketType::Dgram,

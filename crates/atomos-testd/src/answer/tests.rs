@@ -2683,6 +2683,31 @@ fn what_came_before_an_answer_is_said_after_its_reason() {
     assert_eq!(reason(&Answer::Measured("7 ms".to_owned()), ""), "7 ms");
 }
 
+/// Verifies: REQ-PERIPHERAL-133. Technique: example. Oracle:
+/// specification -- the daemon asks the machine's own filesystem and
+/// kernel, by the kinds' fields as `docs/boot/testd.md` writes them.
+#[test]
+fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
+    assert_eq!(
+        about(&claim("path-absent", &["/atomos-no-such-path"])),
+        Answer::Ok(value("no such file or directory"))
+    );
+    assert!(matches!(
+        about(&claim("path-absent", &["/"])),
+        Answer::Failed(why) if why == "/ is there, a directory"
+    ));
+    // The local family, which every kernel has.
+    assert!(matches!(
+        about(&claim("address-family-unsupported", &["1"])),
+        Answer::Failed(why) if why.contains(" family 1 ")
+    ));
+    // A family that is no number is no claim of the kind.
+    assert!(matches!(
+        about(&claim("address-family-unsupported", &["bluetooth"])),
+        Answer::Failed(why) if why.starts_with("this daemon does not understand")
+    ));
+}
+
 #[test]
 fn a_clock_that_hears_and_never_answers_is_no_answer() {
     // Requirement: M3.226 -- a question nothing answers within

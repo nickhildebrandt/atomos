@@ -165,14 +165,15 @@ const NO_SOUND_SERVER: &[(&str, &[&str])] = &[
 /// daemon is one of them or judged none ([`NO_SOUND_SERVER`]), so that a
 /// server the release adds fails here until it is judged; PipeWire with all
 /// its layers installs none of the servers, while a package that needs one
-/// -- JACK's control panel, PulseAudio's Bluetooth module -- installs one
-/// of them, which is why the build holds what a package needs to the list
+/// -- JACK's control panel, PulseAudio's Bluetooth module, PipeWire's
+/// `pipewire-audio`, which brings its Bluetooth plugin -- installs one of
+/// them, which is why the build holds what a package needs to the list
 /// and `validate` alone does not suffice.
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
 fn every_other_sound_server_is_one_debian_has() {
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let layers = ["pipewire-jack", "libspa-0.2-bluetooth"];
+    let layers = ["pipewire-jack"];
     let named: Vec<&str> = OTHER_SERVERS
         .iter()
         .map(|server| server.package)
@@ -219,7 +220,7 @@ fn every_other_sound_server_is_one_debian_has() {
         .filter(|name| other_server(name).is_some())
         .collect();
     assert!(servers.is_empty(), "PipeWire's layers bring {servers:?}");
-    for needing in ["qjackctl", "pulseaudio-module-bluetooth"] {
+    for needing in ["qjackctl", "pulseaudio-module-bluetooth", "pipewire-audio"] {
         let installed = index.installed(&[needing]);
         assert!(
             installed.iter().any(|name| other_server(name).is_some()),

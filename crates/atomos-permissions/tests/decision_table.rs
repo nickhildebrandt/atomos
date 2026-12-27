@@ -36,14 +36,13 @@ const SUBJECTS: [&str; 7] = [
 ];
 
 /// The resources, in [`Resource::ALL`]'s order (REQ-PERM-220).
-const RESOURCES: [&str; 11] = [
+const RESOURCES: [&str; 10] = [
     "location",
     "camera",
     "microphone",
     "screen",
     "background",
     "notifications",
-    "bluetooth",
     "devices",
     "files",
     "secrets",
@@ -589,7 +588,7 @@ fn allowed(answered: &Decided<Why>, expected: &Decided<Reasons>) -> bool {
 fn the_first_grant_that_answers_decides_and_no_project_grants_a_sensor_where_persons_are() {
     let judged = judge_by(&CONDITIONS, verdict, specification, allowed)
         .unwrap_or_else(|disagreement| panic!("{}", atomos_error::said(&disagreement)));
-    assert_eq!(judged.rules(), 323_400);
+    assert_eq!(judged.rules(), 294_000);
     // Every condition turns a pair of rules, in the code's answer and
     // the specification's outcome both.
     if let Err(undecided) = judged.pairs() {
