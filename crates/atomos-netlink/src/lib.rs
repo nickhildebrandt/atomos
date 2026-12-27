@@ -132,12 +132,10 @@ pub use netlink_packet_route::address::AddressMessage;
 // A link's message, read by `route::link`, and the operational state the
 // kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
 pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
-// A link's attributes, and its data as the port of a bond or a bridge,
-// which a caller reads of a link the kernel says beyond `route::link`'s
-// object: the address a bond holds a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
-pub use netlink_packet_route::link::{
-    InfoBondPort, InfoPortData, InfoPortKind, LinkAttribute, LinkInfo,
-};
+// A link's attributes, which a caller reads of a link the kernel says
+// beyond `route::link`'s object, and the test daemon's tests write into the
+// requests it answers.
+pub use netlink_packet_route::link::LinkAttribute;
 // A link's kind, its flags and a virtual Ethernet pair's data, which a
 // caller writes a link it asks the kernel to make with.
 pub use netlink_packet_route::link::{InfoData, InfoKind, InfoVeth, LinkFlags};
