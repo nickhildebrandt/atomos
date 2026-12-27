@@ -323,7 +323,7 @@ pub(crate) enum Opened<'a> {
 const ASKED: &str = "Starting password query on /dev/ttyS0";
 
 /// How long after it asked the console agent reads the line: a second.
-const READ_AFTER: Duration = Duration::from_secs(1);
+pub(super) const READ_AFTER: Duration = Duration::from_secs(1);
 
 /// A passphrase typed at a machine's console when it asks for one.
 struct Typing {

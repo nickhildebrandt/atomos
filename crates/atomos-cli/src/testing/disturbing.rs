@@ -1227,7 +1227,7 @@ pub(super) mod tests {
     use super::super::impairment::Impairment;
     use super::{Disturbance, Disturbed, Held, Hypervised, LeftOut, Meanwhile, World, summary};
     use crate::testing::failing_over::Wire;
-    use crate::testing::qemu::Asked;
+    use crate::testing::qemu::{Asked, READ_AFTER};
 
     /// The stand-in of every machine the harness asks ([`Asked`]): its
     /// daemon says, at each line it is told, the next of what it was given
@@ -1387,11 +1387,10 @@ pub(super) mod tests {
         // ending where what it said is enough, its time its own.
         // Technique: state transition over its script. Oracle: `Asked`'s
         // own contract, as `Running` keeps it.
-        let answering = Duration::from_secs(1);
         let mut machine =
             Scripted::saying(&["TESTD summary 1\n", "TESTD ok a:b", "TESTD summary 2"])
                 .within(|_| Timeout::Answer.duration())
-                .answering_in(answering);
+                .answering_in(READ_AFTER);
         machine.tell("ask").expect("said");
         assert_eq!(
             machine
@@ -1422,7 +1421,7 @@ pub(super) mod tests {
                 "reset"
             ]
         );
-        assert_eq!(machine.passed, answering + Timeout::Start.duration());
+        assert_eq!(machine.passed, READ_AFTER + Timeout::Start.duration());
         assert_eq!(machine.now() - machine.started, machine.passed);
         // Nothing left to say: a line told is answered by nothing, and a
         // wait for what it did not say ends at once.
