@@ -234,7 +234,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md), [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-11, REQ-NAMESPACE-12, REQ-NAMESPACE-15, REQ-KUBERNETES-7 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
-| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8; owed: BUILD |
+| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8, REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14; owed: BUILD |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
@@ -561,7 +561,7 @@ entered by the block that adds it.
 | Q-304 | - | superseded by Q-375 | owed: BUILD, SYSCALL |
 | Q-305 | amended by Q-375 | in force | REQ-PERM-49, REQ-PERM-51; owed: IMAGE, BUILD |
 | Q-306 | - | superseded by Q-375 | owed: BUILD |
-| Q-307 | - | in force | REQ-SIGN-29, REQ-ECOSYSTEM-6; owed: BUILD |
+| Q-307 | - | in force | REQ-SIGN-29, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-13; owed: BUILD |
 | Q-308 | - | in force | owed: BUILD |
 | Q-309 | amended 2026-12-20 | superseded by [0069](../decisions/0069-a-debian-package-for-debian-13.md) | REQ-CI-522; owed: RELEASE |
 | Q-310 | - | superseded by M24.69 | REQ-PERM-43; owed: BUILD |
@@ -1978,6 +1978,7 @@ entered by the block that adds it.
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | owed: BUILD |
 | M15.132 | - | in force | REQ-SIGN-43; owed: BUILD, CONTAINER |
 | M15.133 | - | in force | REQ-IMAGE-325 |
+| M15.137 | - | in force | REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
 | M17.1 | amended 2026-12-20 | in force | none: a market comparison written into the documentation |
 | M17.2 | amended 2026-12-22 | in force | owed: FLEET, IDENTITY |
 | M17.3 | amended 2026-12-20 | in force | owed: FLEET, OBSERVE |
