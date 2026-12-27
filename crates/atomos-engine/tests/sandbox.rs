@@ -95,6 +95,9 @@ const UNMAPPED: &str = "__probe_unmapped";
 /// set to none before the probe.
 const LIMITED: &str = "limited";
 
+/// The word the hanging programs say once they run, before they hang.
+const STARTED: &str = "started";
+
 /// What a program of systemd-networkd's package leaves in an image, made
 /// as the package makes it: a directory of its account's, which the tree
 /// kept from run to run keeps as an id of the range (QA, 2026-12-22, uid

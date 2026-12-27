@@ -11,7 +11,7 @@ use std::path::Path;
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::Recipe;
 
-use super::{ROOM, path_only, pool_of, shell, with_a_shell};
+use super::{ROOM, SENTINEL, STARTED, path_only, pool_of, shell, with_a_shell};
 
 /// A maintainer script that hangs, run past its stage's limit: the watchdog
 /// ends it, names the package and the script, and the sandbox runs the next
@@ -42,9 +42,6 @@ const PASSED: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::s
 /// build counts it, its span on the clock grows with the machine's load, and
 /// a minute is far beyond what load draws a build of milliseconds out to.
 const KEPT: atomos_modulekit::limit::Limit = atomos_modulekit::limit::Limit::minutes(1);
-
-/// The word the hanging programs say once they run, before they hang.
-const STARTED: &str = "started";
 
 /// `run`, whose program says [`STARTED`] and then hangs, with its stage
 /// begun once the program has said it: the limit counts the program's time
