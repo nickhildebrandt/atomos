@@ -145,6 +145,6 @@ fn the_program_serves_the_socket_it_is_handed_and_ends_at_sigterm() {
     assert_eq!(status, Some(0), "{said}");
     assert_eq!(
         said,
-        format!("{FOUND}<6>atomos-power: systemd asked it to stop\n")
+        format!("{FOUND}<5>atomos-power: stopping, as SIGTERM asked\n")
     );
 }

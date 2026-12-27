@@ -616,7 +616,7 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
 
 /// A line for the journal, through the process's journal (decision 0256),
 /// from the line that calls it: what a server the prober runs itself as
-/// could not accept, as [`atomos_journal::accepting`] says it, and what
+/// could not accept, as [`atomos_serving::accepting`] says it, and what
 /// placing a test's files did ([`fixtures`]).
 #[track_caller]
 #[expect(
@@ -629,7 +629,7 @@ fn say(priority: atomos_journal::Priority, line: &str) {
 
 /// What a server the prober runs itself as could not accept, and its
 /// accepting again, said in `journal` as the messages
-/// [`atomos_journal::accepting`] names: the callback its `serve` takes.
+/// [`atomos_serving::accepting`] names: the callback its `serve` takes.
 fn said_accepting(
     journal: &mut dyn atomos_journal::Journal,
 ) -> impl FnMut(atomos_journal::Priority, &'static atomos_journal::message::Message, &str) + '_ {

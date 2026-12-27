@@ -113,9 +113,6 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         manager: "unix:path=/nonexistent/dbus/system_bus_socket".to_owned(),
     };
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
-    // systemd's word to stop, never said: the service ends with the
-    // kernel's announcements.
-    let (_stopping, stop) = UnixStream::pair().expect("systemd's word to stop");
     let told = Told::default();
     let mut telling = told.clone();
     // Looked at again every twentieth of a second on battery, not every
@@ -130,8 +127,9 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = Kernel::over(OwnedFd::from(heard), OwnedFd::from(stop))
+        let kernel = Kernel::over(OwnedFd::from(heard))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // No signal stops it: it ends when the kernel's announcements do.
         let code = serve(
             &places,
             Ok(socket),
@@ -139,6 +137,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
             Ok(kernel),
             &mut journal,
             pace,
+            &[],
         );
         (code, String::from_utf8_lossy(&journal).into_owned())
     });

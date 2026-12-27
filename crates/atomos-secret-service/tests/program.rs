@@ -30,13 +30,15 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
+use atomos_journal::message::journal::CONNECTION_CLOSED_AS_IT_CAME;
 use atomos_journal::message::secret_service::{
     APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
-    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_CONNECTION_REFUSED,
-    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_PORTAL_REFUSED,
-    SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
-    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT, SECRET_SERVICE_SERVING,
+    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
+    SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
+    SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
+    SECRET_SERVICE_SERVING,
 };
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
@@ -208,7 +210,12 @@ impl Provider {
         let socket = places.runtime.join(SOCKET);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = sender.send(serve(&places, &processes, &mut journal));
+            let _ = sender.send(serve(
+                &places,
+                &processes,
+                &mut Systemd::default(),
+                &mut journal,
+            ));
         });
         monitor.provider_named();
         let mut client = connected(bus);
@@ -583,7 +590,15 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         // A second provider on the same bus starts not.
         let other = directory.path().join("other");
         let mut journal = Recording::default();
-        assert_eq!(serve(&places(&other, &bus), &machine(), &mut journal), 1);
+        assert_eq!(
+            serve(
+                &places(&other, &bus),
+                &machine(),
+                &mut Systemd::default(),
+                &mut journal
+            ),
+            1
+        );
         assert_eq!(
             journal.said(),
             [SECRET_SERVICE_NOT_STARTED.name],
@@ -720,7 +735,9 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
     raw.write_all(b"B\x01\0\x01garbage that is no message")
         .expect("written");
     hung_up(raw);
-    let mut held: Vec<PeerConnection> = (0..MOST_CONNECTIONS).map(|_| provider.direct()).collect();
+    let mut held: Vec<PeerConnection> = (0..MOST_CONNECTIONS.get())
+        .map(|_| provider.direct())
+        .collect();
     for connection in &mut held {
         on_the_socket(connection, &ping);
     }
@@ -735,17 +752,20 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
                 .all(|entry| entry.priority == Priority::Warning),
         "{recording:?}"
     );
-    // The one past the most there may be, refused for that reason: the
-    // reason as the program gives it.
-    let uid = own_uid();
-    let full = refusal(Ok(uid), uid, MOST_CONNECTIONS).expect("refused");
+    // The one past the most there may be, closed as it came for that
+    // reason: the reason as the serving loop gives it.
+    let full = format!(
+        "a connection was closed as it came, 1 time(s) in a row: the service holds its most \
+         connections, {MOST_CONNECTIONS} (user {})",
+        own_uid()
+    );
     let recording = provider.said.recording();
-    let refused = recording.of(&SECRET_SERVICE_CONNECTION_REFUSED);
+    let closed = recording.of(&CONNECTION_CLOSED_AS_IT_CAME);
     assert!(
-        refused
+        closed
             .iter()
             .any(|entry| entry.priority == Priority::Warning && entry.text.ends_with(&full)),
-        "{refused:?}"
+        "{closed:?}"
     );
 }
 
@@ -803,6 +823,51 @@ fn a_caller_s_sessions_close_on_the_bus_s_word_alone() {
         Vec::new(),
     );
     assert_eq!(on_the_bus(&mut caller, &close), Vec::<Value>::new());
+}
+
+/// Two calls of a caller new to the provider, written to the bus at once:
+/// the bus routes both before it reads the provider's question who the
+/// caller is, so the provider's connection holds the second while the
+/// question waits, and its socket shows nothing more. Both are answered:
+/// the loop waits only once nothing is held.
+#[test]
+fn a_call_the_bus_brought_while_the_provider_asked_is_answered() {
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let _provider = Provider::start(
+        places(directory.path(), &bus),
+        machine(),
+        &bus,
+        &mut monitor,
+    );
+    let mut caller = connected(&bus);
+    let ping = |serial: u32| {
+        method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
+            .encode(NonZeroU32::new(serial).expect("a serial"))
+            .expect("encoded")
+    };
+    // Serials far past the few the connection took to say hello.
+    let mut stream = UnixStream::from(caller.as_fd().try_clone_to_owned().expect("a copy"));
+    stream.set_nonblocking(false).expect("blocking");
+    stream
+        .write_all(&[ping(1000), ping(1001)].concat())
+        .expect("written");
+    stream.set_nonblocking(true).expect("as it was");
+    let mut answered = Vec::new();
+    while answered.len() < 2 {
+        let message = caller
+            .receive(PATIENCE)
+            .expect("a message")
+            .expect("within the patience");
+        // The bus's own word to a new connection, its name acquired.
+        if message.kind() == Kind::Signal {
+            continue;
+        }
+        assert_eq!(message.kind(), Kind::MethodReturn);
+        answered.push(message.reply_serial().map(NonZeroU32::get));
+    }
+    assert_eq!(answered, [Some(1000), Some(1001)]);
 }
 
 /// A blocking copy of `connection`'s socket, to write raw bytes into.
@@ -1025,10 +1090,11 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
 /// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
 ///
 /// A connection to the provider's own socket is admitted by atomos-peer's
-/// rule of the person's user alone: another user, a peer the kernel cannot
-/// name and a full socket are refused, each said.
+/// rule of the person's user alone: another user and a peer the kernel
+/// cannot name are refused, each said -- a full socket is the socket's
+/// caps', which the provider's own test of a flood holds it to.
 #[test]
-fn a_connection_is_refused_to_a_stranger_an_untold_user_and_a_full_socket() {
+fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let caller = atomos_peer::Caller::of(&ours).expect("named");
     let uid = own_uid();
@@ -1036,21 +1102,17 @@ fn a_connection_is_refused_to_a_stranger_an_untold_user_and_a_full_socket() {
     assert_eq!(admitted(uid), [atomos_peer::Rule::User(uid)]);
     // The test's own user, as another person's provider sees it.
     assert_eq!(
-        refusal(Ok(&caller), stranger, 0),
+        refusal(Ok(&caller), stranger),
         Some(format!(
             "a process of user {uid} is admitted by none of the rules: not user {stranger}"
         ))
     );
     let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
     assert_eq!(
-        refusal(Err(&untold), uid, 0).as_deref(),
+        refusal(Err(&untold), uid).as_deref(),
         Some("the kernel could not say who connected: no peer")
     );
-    assert_eq!(
-        refusal(Ok(&caller), uid, MOST_CONNECTIONS).as_deref(),
-        Some("64 are open, the most there may be")
-    );
-    assert_eq!(refusal(Ok(&caller), uid, MOST_CONNECTIONS - 1), None);
+    assert_eq!(refusal(Ok(&caller), uid), None);
 }
 
 #[test]
@@ -1060,7 +1122,10 @@ fn a_start_that_cannot_be_says_why() {
     // Each said once, as the start's failure, naming what failed.
     let started = |places: &Places| {
         let mut journal = Recording::default();
-        assert_eq!(serve(places, &machine(), &mut journal), 1);
+        assert_eq!(
+            serve(places, &machine(), &mut Systemd::default(), &mut journal),
+            1
+        );
         assert_eq!(
             journal.said(),
             [SECRET_SERVICE_NOT_STARTED.name],

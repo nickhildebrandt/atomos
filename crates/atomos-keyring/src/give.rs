@@ -76,12 +76,12 @@ pub const ROOT: u32 = 0;
 ///
 /// What it gives is said in `journal` as an audit record, and what it
 /// refuses as a warning; a connection that could not be accepted is waited
-/// out and said as [`atomos_journal::accepting`] has it.
+/// out and said as [`atomos_serving::accepting`] has it.
 pub fn serve(listener: &UnixListener, giver: &Giver, journal: &mut dyn Journal) {
     let journal = RefCell::new(journal);
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
@@ -113,7 +113,7 @@ fn serve_from<S>(
     pause: impl FnMut(std::time::Duration),
     journal: &RefCell<&mut dyn Journal>,
 ) {
-    atomos_journal::accepting::serve(
+    atomos_serving::accepting::serve(
         connections,
         SOCKET,
         answer,

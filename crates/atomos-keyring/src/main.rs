@@ -484,7 +484,7 @@ fn degraded(
         "The vault did not open at this start: {cause}; the machine runs without its secrets"
     );
     let why = cause.to_string();
-    std::thread::spawn(move || keep::refuse(&keeping, &why, &mut atomos_journal::Process));
+    std::thread::spawn(move || keep::refuse(keeping, why, &mut atomos_journal::Process));
     systemd.tell(&format!("READY=1\nSTATUS={status}"));
     Ok(status)
 }

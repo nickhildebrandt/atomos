@@ -174,14 +174,14 @@ impl Giving {
 /// given by then is said, and wiped with `giving`. What it gives is said in
 /// `journal` as an audit record, and a connection given nothing as a
 /// warning; a connection that could not be accepted is waited out, until
-/// `until` at the latest, and said as [`atomos_journal::accepting`] has it.
+/// `until` at the latest, and said as [`atomos_serving::accepting`] has it.
 ///
 /// # Errors
 ///
 /// What the listener said where it could not be waited on.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38); and a failed accept's backoff (atomos_journal::accepting): the descriptor or the memory it wanted comes back when something is closed, which no event says"
+    reason = "a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left (CONTRIBUTING.md §5d rule 38); and a failed accept's backoff (atomos_serving::accepting): the descriptor or the memory it wanted comes back when something is closed, which no event says"
 )]
 pub fn serve(
     listener: &UnixListener,
@@ -226,7 +226,7 @@ fn serve_from(
     mut pause: impl FnMut(Duration),
     journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
-    let mut backoff = atomos_journal::accepting::Backoff::default();
+    let mut backoff = atomos_serving::accepting::Failures::default();
     while !giving.is_done() {
         let Some(left) = until
             .checked_duration_since(Instant::now())

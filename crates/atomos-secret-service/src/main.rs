@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_ARGUMENTS_REFUSED, SECRET_SERVICE_NOT_STARTED,
 };
+use atomos_journal::notify::Systemd;
 use atomos_journal::{Journal, Priority};
 use atomos_secret_service::program::{Places, serve};
 
@@ -36,7 +37,12 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     match Places::of_the_session(&|name| std::env::var(name).ok()) {
-        Ok(places) => ExitCode::from(serve(&places, Path::new("/proc"), journal)),
+        Ok(places) => ExitCode::from(serve(
+            &places,
+            Path::new("/proc"),
+            &mut Systemd::of_the_process(),
+            journal,
+        )),
         Err(error) => {
             journal.say(Priority::Error, &SECRET_SERVICE_NOT_STARTED, error);
             ExitCode::from(1)
