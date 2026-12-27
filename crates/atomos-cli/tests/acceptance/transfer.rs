@@ -250,7 +250,7 @@ fn a_copy_outlives_the_program_that_made_it(
     drafted(
         machine,
         port,
-        key,
+        (key, root),
         held.saturating_sub(1),
         "the copy of the closed Text Editor pasted",
     );

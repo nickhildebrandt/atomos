@@ -256,7 +256,7 @@ fn the_debug_detail_of_the_end_goes_to_the_journal_and_its_steps_through_say() {
     first_asked(&asked);
     let journal = String::from_utf8(journal).expect("the journal's text");
     assert!(journal.contains("ended its connection"), "{journal}");
-    let debug = Priority::Debug.to_string();
+    let debug = format!("<{}>", Priority::Debug.level());
     assert!(
         journal.lines().all(|line| line.starts_with(&debug)),
         "{journal}"
