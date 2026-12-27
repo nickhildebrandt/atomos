@@ -152,8 +152,11 @@ pub const IMPORT_PERIOD: Duration = Duration::from_hours(6);
 /// a state Debian published a moment ago: a pause of [`Patience::FIRST`]
 /// before the second question, twice the last before each later one, and
 /// [`Patience::MOST`] in all, over every wait of the build -- copies share
-/// the bound. Each wait is said, with its reason, in the running step's
-/// line, and as a line of its own with `--verbose`.
+/// the bound. Each wait is said, with its reason and the moment the wait
+/// ends by at the latest, in the running step's line, and as a line of its
+/// own with `--verbose`. A build's phases that can wait are bounded to hold
+/// all of it besides their own work ([`crate::progress`]): the wait may
+/// fall into any one of them.
 #[derive(Debug, Clone)]
 pub struct Patience {
     first: Duration,
@@ -214,10 +217,14 @@ impl Patience {
         // What the running step is doing, said in its running line and laid
         // out with `--verbose`: a wait is progress, no finding about the
         // build -- no catalogue warning (decision 0042). Where it ends in
-        // vain, the error says how long was waited and why.
+        // vain, the error says how long was waited and why. When the wait
+        // ends at the latest is said as the time of day, which a person
+        // watching reads beside the clock.
         tracing::info!(
-            "{what}: asked again in {pause:.0?}, {spent:.0?} of at most {:.0?} waited",
-            self.most
+            "{what}: asked again in {pause:.0?}, {spent:.0?} of at most {:.0?} waited -- the wait \
+             ends by {} at the latest",
+            self.most,
+            crate::moment::recorded((self.now)() + left)
         );
         #[expect(
             clippy::disallowed_methods,
@@ -855,11 +862,13 @@ mod tests {
             .map(|(_, line)| line)
             .collect();
         assert_eq!(waits.len(), 2, "{waits:?}");
-        assert!(
-            waits[0].starts_with(
-                "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:15 UTC \
-                 yet: asked again in 1ms, 0ns of at most 60s waited"
-            ),
+        // What it waits for, and until when at the latest: the hour after
+        // the release file was signed, and the minute of patience.
+        assert_eq!(
+            waits[0],
+            "snapshot.debian.org has not imported debian as signed at 2026-11-21 09:15 UTC yet: \
+             asked again in 1ms, 0ns of at most 60s waited -- the wait ends by \
+             2026-11-21T10:16:44Z at the latest",
             "{waits:?}"
         );
         assert!(waits[1].contains(": asked again in 2ms, "), "{waits:?}");
