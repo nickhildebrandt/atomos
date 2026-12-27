@@ -1346,7 +1346,7 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
                 remaining administrator's computer"
             .to_owned();
     }
-    if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
+    if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
         return format!(
             "put in by a person: change it where it is used, then `atomos vault set {entry}`"
         );
