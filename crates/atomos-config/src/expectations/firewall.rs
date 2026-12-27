@@ -105,7 +105,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             id: super::traffic::CLAIM.to_owned(),
             level: Level::Four,
-            origin: Origin::declared("networks.name", first.name.defined.line()),
+            origin: Origin::placed("networks.name", &first.name),
             check: Check::WiresEncrypted(declared_traffic(config)),
         });
     }
@@ -152,7 +152,7 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                     opening.port()
                 ),
                 level: Level::Two,
-                origin: Origin::declared("networks.name", network.name.defined.line()),
+                origin: Origin::placed("networks.name", &network.name),
                 check: Check::CommandSucceeds {
                     argv: vec![
                         "sh".to_owned(),
@@ -343,7 +343,7 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             },
             id: "firewall:blocked/off".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("threats", threats.defined.line()),
+            origin: Origin::placed("threats", threats),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
@@ -687,7 +687,7 @@ fn answered_afar(config: &Config) -> Vec<Expectation> {
                 breaker: marked_as_another(name, *next),
                 id: format!("networks:way_back/{name}"),
                 level: Level::Four,
-                origin: Origin::declared("networks.priority", priority.defined.line()),
+                origin: Origin::placed("networks.priority", priority),
                 check: Check::AnsweredAfar {
                     network: name.clone(),
                     port: Port::tcp(opening.port),
@@ -965,7 +965,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::OfItsKind,
                 id: format!("firewall:answers/{name}"),
                 level: Level::Four,
-                origin: Origin::declared("networks.name", network.name.defined.line()),
+                origin: Origin::placed("networks.name", &network.name),
                 check: Check::Exposed {
                     network: name.clone(),
                     on: name.clone(),
@@ -1028,7 +1028,7 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
     let origin = route.map_or_else(
         // No entry at all: the claim comes from the default, which is closed.
         || Origin::defaulted("firewall.routes"),
-        |r| Origin::declared("firewall.routes.from", r.from.defined.line()),
+        |r| Origin::placed("firewall.routes.from", &r.from),
     );
 
     Expectation {
@@ -1070,7 +1070,7 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: format!("firewall:port/{pair}/{}", declared.value),
             level: Level::Four,
-            origin: Origin::declared("firewall.routes.ports", declared.defined.line()),
+            origin: Origin::placed("firewall.routes.ports", declared),
             // Forwarded: approached from one network, answered by a host on
             // the other.
             check: Check::ForwardsPort {
@@ -1119,8 +1119,7 @@ fn limited(
             (None, Way::Egress) => upload,
             (None, Way::Ingress) => download,
         };
-        let line = rate.defined.line();
-        let origin = Origin::declared(field, line);
+        let origin = Origin::placed(field, rate);
         let name = name(way);
         let way = way.word();
         out.push(Expectation {
@@ -1227,7 +1226,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
         if let Some(concurrent) = &connections.value.concurrent {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/concurrent"),
-                Origin::declared("networks.connections.concurrent", concurrent.defined.line()),
+                Origin::placed("networks.connections.concurrent", concurrent),
                 format!(
                     "add @{} {{ ip saddr ct count over {} }}",
                     network_concurrent_set(name),
@@ -1240,7 +1239,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
         {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/new"),
-                Origin::declared("networks.connections.new", new.defined.line()),
+                Origin::placed("networks.connections.new", new),
                 format!(
                     "add @{} {{ ip saddr limit rate over {per_second}/second burst {} packets }}",
                     network_new_set(name),
@@ -1283,7 +1282,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 breaker: Breaker::OfItsKind,
                 id: format!("services:dhcp/{target}"),
                 level: Level::Four,
-                origin: Origin::declared("networks.dhcp", dhcp.range.defined.line()),
+                origin: Origin::placed("networks.dhcp", &dhcp.range),
                 check: Check::PortReachableFrom {
                     network: target.clone(),
                     on: target.clone(),
@@ -1321,7 +1320,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                         breaker: Breaker::OfItsKind,
                         id: format!("services:{service}/{target}"),
                         level: Level::Four,
-                        origin: Origin::declared("networks.role", served.role.defined.line()),
+                        origin: Origin::placed("networks.role", &served.role),
                         check: Check::PortReachableFrom {
                             network: target.clone(),
                             on: target.clone(),
@@ -1379,10 +1378,8 @@ fn echoes(config: &Config) -> Vec<Expectation> {
                 ),
                 level: Level::Four,
                 origin: match network.reaches_internet() {
-                    _ if answered => Origin::declared("networks.role", network.role.defined.line()),
-                    Some(internet) => {
-                        Origin::declared("networks.internet", internet.defined.line())
-                    }
+                    _ if answered => Origin::placed("networks.role", &network.role),
+                    Some(internet) => Origin::placed("networks.internet", internet),
                     None => Origin::defaulted("firewall"),
                 },
                 check: Check::EchoAnswered {
@@ -1402,7 +1399,7 @@ fn echoes(config: &Config) -> Vec<Expectation> {
                 if answered { "echoes" } else { "no_echoes" }
             ),
             level: Level::Four,
-            origin: Origin::declared("firewall.routes.from", route.from.defined.line()),
+            origin: Origin::placed("firewall.routes.from", &route.from),
             check: Check::Echoed {
                 from: from.clone(),
                 to: to.clone(),
@@ -1432,8 +1429,8 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
         // The line its subnet is said on: the range, or the fixed address
         // whose prefix length says it.
         let origin = network.range.as_ref().map_or_else(
-            || Origin::declared("networks.address", network.address.defined.line()),
-            |range| Origin::declared("networks.range", range.defined.line()),
+            || Origin::placed("networks.address", &network.address),
+            |range| Origin::placed("networks.range", range),
         );
         for opening in openings.iter().filter(|opening| opening.network() == name) {
             let (protocol, port) = (opening.protocol().word(), opening.port());
@@ -1485,7 +1482,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                 },
                 id: format!("firewall:not_beyond/{name}/{protocol}/{port}"),
                 level: Level::Two,
-                origin: Origin::declared("networks.internet", internet.defined.line()),
+                origin: Origin::placed("networks.internet", internet),
                 check: Check::CommandOutputExcludes {
                     argv: nft_ruleset(),
                     needle: unnarrowed,
@@ -1516,7 +1513,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
         let isolation = network.isolation_or_default();
         let origin = network.isolation.as_ref().map_or_else(
             || Origin::defaulted("networks.isolation"),
-            |isolation| Origin::declared("networks.isolation", isolation.defined.line()),
+            |isolation| Origin::placed("networks.isolation", isolation),
         );
         out.push(Expectation {
             // Together: the accept taken away with the ruleset. Apart: the
@@ -1562,7 +1559,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
                 .neighbours
                 .iter()
                 .find(|neighbour| neighbour.name == hairpin.machine)
-                .map(|neighbour| neighbour.entered.line);
+                .map(|neighbour| neighbour.entered);
             out.push(Expectation {
                 breaker: flushed(),
                 id: hairpin.claim(),
@@ -1622,7 +1619,7 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
                 },
                 id: format!("networks:reached_apart/{from}/tcp/{port}"),
                 level: Level::Four,
-                origin: Origin::declared("networks.network", network.name.defined.line()),
+                origin: Origin::placed("networks.network", &network.name),
                 check: Check::ReachedApart {
                     network: from,
                     port: Port::tcp(port),
@@ -1701,7 +1698,11 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
         breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
         id: "firewall:resolver_walled".to_owned(),
         level: Level::Four,
-        origin: Origin::declared("dns.upstream", block.defined.line()),
+        // The block has no line of its own; the list it holds does.
+        origin: Origin::written(
+            "dns.upstream",
+            block.value.upstream.first().map(crate::schema::at),
+        ),
         check: Check::CommandSucceeds {
             // Bounded as a whole, a name at a time by `dig`'s own wait: the
             // daemon gives the command what its `timeout` gives it.
