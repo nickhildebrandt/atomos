@@ -47,11 +47,11 @@ use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::WaitIdOptions;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "storm";
@@ -147,7 +147,7 @@ pub trait Storming {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let storms = settings.cycles.unwrap_or(STORMS);
     let seconds = settings.seconds.unwrap_or(SECONDS);
     let missing: Vec<String> = [SYSTEMD_RUN, SYSTEMCTL, TRUE]
@@ -172,7 +172,7 @@ fn carried<S: Storming>(
     pace: &mut dyn Pace,
     storms: u32,
     seconds: u32,
-) -> Record {
+) -> Conclusion {
     match ready {
         Ok(mut machine) => asked(&mut machine, pace, storms, seconds),
         Err(why) => unasked(&why),
@@ -221,8 +221,8 @@ fn stormable(
 }
 
 /// The record of a claim not asked, and `why`.
-fn unasked(why: &Unasked) -> Record {
-    Record {
+fn unasked(why: &Unasked) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Unmet,
@@ -239,7 +239,7 @@ pub fn asked(
     pace: &mut dyn Pace,
     storms: u32,
     seconds: u32,
-) -> Record {
+) -> Conclusion {
     let mut starts = Vec::new();
     let mut failures = Vec::new();
     for storm in 1..=storms {
@@ -292,7 +292,7 @@ pub fn asked(
 /// The record of `starts` in `storms` storms, where `failures` say what of
 /// the storms could not be done.
 #[must_use]
-pub fn judged(starts: &[Start], storms: u32, failures: &[String]) -> Record {
+pub fn judged(starts: &[Start], storms: u32, failures: &[String]) -> Conclusion {
     let millis = |took: Duration| i64::try_from(took.as_millis()).unwrap_or(i64::MAX);
     let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     let past = |bound: Duration| {
@@ -344,7 +344,7 @@ pub fn judged(starts: &[Start], storms: u32, failures: &[String]) -> Record {
     } else {
         Verdict::Recorded
     };
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -707,6 +707,7 @@ mod tests {
     use atomos_syscall::process::ChildStatus;
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::Signal;
+    use atomos_test_record::Verdict;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -718,7 +719,6 @@ mod tests {
     use crate::command::{Settings, WRONG};
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::Verdict;
 
     /// The machine stood in for: each start taking what `took` says in
     /// turn, a start of [`Duration::MAX`] one that never began; the storm
