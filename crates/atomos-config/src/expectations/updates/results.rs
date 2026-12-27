@@ -396,6 +396,10 @@ mod tests {
     /// byte for byte, and the image it names), and ends 0 saying nothing
     /// otherwise: whether it held, and what it said. `mount` is a stand-in
     /// too, which mounts nothing (CONTRIBUTING §7).
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn marked_asked(status: u8, said: &str) -> (bool, String) {
         const RUNNING: &str = "20261201t0800z";
         let directory = tempfile::tempdir().expect("a directory of the test's own");
