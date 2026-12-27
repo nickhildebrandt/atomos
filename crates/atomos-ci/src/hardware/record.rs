@@ -1,160 +1,60 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the hardware harness says of a claim, read by the driver's own copy
-//! of its format, and the trend row the driver keeps it in (decision 0263).
+//! What the hardware harness says of a claim, read as the one record of a
+//! claim's verdict, and the trend row the driver keeps it in (decision
+//! 0263).
 //!
-//! The harness writes a record as one JSON line
-//! (`atomos_hardware_harness::record`); the driver links nothing of the
-//! product, the harness's program among it, so it reads the record by this
-//! copy, which refuses a field the format does not have and a word it does
-//! not know, and is held to records the harness wrote on the test laptop,
-//! which the harness keeps in its `data/records.jsonl` (§5d rules 4 and
-//! 7). A trend row is a record with
-//! what the driver knows of the run: when, on which machine, in which boot
-//! of which image, by which version of the harness, and what drew the
-//! machine's frames ([`renderer`]). A claim that judges what a GPU draws is
-//! judged by that too ([`judged`]): drawn in software it fails, and where
-//! nothing says what drew it, a figure it measured is invalid -- never
-//! taken for a GPU's.
+//! The harness writes its conclusion as one JSON line
+//! ([`atomos_test_record::Conclusion::line`]); the driver links nothing of
+//! the product, the harness's program among it, and reads the line by the
+//! same type, a leaf both link, which refuses a field the format does not
+//! have and a word it does not know and is held to the lines the harness
+//! wrote on the test laptop (`atomos-test-record`'s golden test). A trend
+//! row is a conclusion with what the driver knows of the run: when, on
+//! which machine, in which boot of which image, by which version of the
+//! harness, and what drew the machine's frames ([`renderer`]). A claim that
+//! judges what a GPU draws is judged by that too ([`judged`]): drawn in
+//! software it fails, and where nothing says what drew it, a figure it
+//! measured is invalid -- never taken for a GPU's.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_output::Outcome;
+use atomos_test_record::{Conclusion, Verdict};
 use serde::{Deserialize, Serialize};
 
 use crate::json::Unparsed;
 
-/// What a claim concluded, in the harness's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Verdict {
-    /// The machine did what the claim says.
-    Held,
-    /// It did not.
-    Failed,
-    /// What the claim needs is not there, so it was not asked.
-    Unmet,
-    /// The measurement could not be trusted.
-    Invalid,
-    /// Measured and kept, with no bound yet.
-    Recorded,
-}
-
-impl Verdict {
-    /// The word the record writes.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Held => "held",
-            Self::Failed => "failed",
-            Self::Unmet => "unmet",
-            Self::Invalid => "invalid",
-            Self::Recorded => "recorded",
-        }
-    }
-
-    /// What the harness's program ends with for it: 1 failed, 75 invalid,
-    /// and 0 for every other (`atomos_hardware_harness::record::status`).
-    #[must_use]
-    pub const fn harness_status(self) -> u8 {
-        match self {
-            Self::Failed => 1,
-            Self::Invalid => 75,
-            Self::Held | Self::Recorded | Self::Unmet => 0,
-        }
-    }
-
-    /// What `cargo xtask hardware` ends with for it: 0 held or recorded, 1
-    /// failed, 2 unmet -- a skip, as the CI's 2 is -- and 75
-    /// (`EX_TEMPFAIL`) invalid, to be run again.
-    #[must_use]
-    pub const fn status(self) -> u8 {
-        match self {
-            Self::Held | Self::Recorded => 0,
-            Self::Failed => 1,
-            Self::Unmet => 2,
-            Self::Invalid => 75,
-        }
+/// What `cargo xtask hardware` ends with for a claim's verdict: 0 held or
+/// recorded, 1 failed or not judged, 2 unmet, not asked, not built or not
+/// breakable -- a skip, as the CI's 2 is -- and 75 (`EX_TEMPFAIL`)
+/// invalid, to be run again: a pass, 0 or 2, where the verdict lets a run
+/// pass ([`Verdict::passes`]).
+#[must_use]
+pub const fn status(verdict: Verdict) -> u8 {
+    match verdict {
+        Verdict::Held | Verdict::Recorded => 0,
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => 1,
+        Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::NotBreakable => 2,
+        Verdict::Invalid => 75,
     }
 }
 
-/// The unit a measure is counted in, in the harness's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Unit {
-    /// Nanoseconds.
-    Nanoseconds,
-    /// Microseconds.
-    Microseconds,
-    /// Milliseconds.
-    Milliseconds,
-    /// Milliwatts.
-    Milliwatts,
-    /// Thousandths of a degree Celsius.
-    Millicelsius,
-    /// Thousandths of a whole.
-    PerMille,
-    /// A count.
-    Count,
-    /// Bytes.
-    Bytes,
-}
-
-impl Unit {
-    /// The word the record writes.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Nanoseconds => "nanoseconds",
-            Self::Microseconds => "microseconds",
-            Self::Milliseconds => "milliseconds",
-            Self::Milliwatts => "milliwatts",
-            Self::Millicelsius => "millicelsius",
-            Self::PerMille => "per-mille",
-            Self::Count => "count",
-            Self::Bytes => "bytes",
+/// How `cargo xtask hardware` shows a claim of `verdict`, as every step's
+/// outcome is shown: held where it held or was recorded, failed where it
+/// failed or was not judged -- no pass -- unbuilt where it is about what is not built yet, and unchecked
+/// -- neither, said why -- where it was not asked, could not be, or its
+/// measurement proves nothing.
+#[must_use]
+pub const fn shown(verdict: Verdict) -> Outcome {
+    match verdict {
+        Verdict::Held | Verdict::Recorded => Outcome::Held,
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => Outcome::Failed,
+        Verdict::NotBuilt => Outcome::Unbuilt,
+        Verdict::Unmet | Verdict::NotAsked | Verdict::NotBreakable | Verdict::Invalid => {
+            Outcome::Unchecked
         }
-    }
-}
-
-/// One number a claim measured.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Measure {
-    /// What it is.
-    pub name: String,
-    /// Its value, in `unit`.
-    pub value: i64,
-    /// What it is counted in.
-    pub unit: Unit,
-}
-
-/// What one claim found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Record {
-    /// The claim.
-    pub claim: String,
-    /// The requirements it traces to.
-    pub requirements: Vec<String>,
-    /// What it concluded.
-    pub verdict: Verdict,
-    /// Every number it measured.
-    pub measures: Vec<Measure>,
-    /// Why it concluded what it did, a sentence each.
-    pub evidence: Vec<String>,
-}
-
-impl Record {
-    /// Its measures as a person reads them: `resume-p95 812000
-    /// microseconds, ...`.
-    #[must_use]
-    pub fn measured(&self) -> String {
-        self.measures
-            .iter()
-            .map(|measure| format!("{} {} {}", measure.name, measure.value, measure.unit.word()))
-            .collect::<Vec<_>>()
-            .join(", ")
     }
 }
 
@@ -181,13 +81,13 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`] where there is none, or it is no record of the format.
-pub fn read(said: &str) -> Result<Record, Error> {
+pub fn read(said: &str) -> Result<Conclusion, Error> {
     let line = said
         .lines()
         .rev()
         .find(|line| !line.trim().is_empty())
         .ok_or(Error::Silent)?;
-    serde_json::from_str(line).map_err(|source| Error::Malformed {
+    Conclusion::read(line).map_err(|source| Error::Malformed {
         line: line.to_owned(),
         source: Unparsed::of(&source),
     })
@@ -216,8 +116,8 @@ pub struct Row {
     /// `, on the GPU` or `, in software`; [`UNKNOWN`] where it said nothing
     /// that names one.
     pub renderer: String,
-    /// The record.
-    pub record: Record,
+    /// What the claim concluded.
+    pub record: Conclusion,
 }
 
 impl Row {
@@ -307,7 +207,7 @@ pub fn drawn(renderer: &str) -> Drawn {
 /// invalid, to be run again where the compositor names its renderer. Every
 /// other record is as the harness wrote it.
 #[must_use]
-pub fn judged(mut record: Record, renderer: &str) -> Record {
+pub fn judged(mut record: Conclusion, renderer: &str) -> Conclusion {
     if !ON_A_GPU.contains(&record.claim.as_str()) {
         return record;
     }
@@ -368,45 +268,16 @@ pub fn trend(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<Pa
     machine_state(state, home, host).map(|place| place.join("trend.jsonl"))
 }
 
-/// `seconds` after the epoch in UTC, as RFC 3339 writes it:
-/// `2026-12-22T05:48:06Z`.
-#[must_use]
-pub fn utc(seconds: u64) -> String {
-    let days = seconds / 86_400;
-    let rest = seconds % 86_400;
-    // Days to a civil date in the proleptic Gregorian calendar (Howard
-    // Hinnant's `civil_from_days`), for days from the epoch on.
-    let shifted = days + 719_468;
-    let era = shifted / 146_097;
-    let day_of_era = shifted % 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3_600,
-        rest % 3_600 / 60,
-        rest % 60
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
+    use atomos_output::Outcome;
+    use atomos_test_record::{Conclusion, Verdict, utc};
     use proptest::prelude::*;
 
     use super::{
-        Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
-        trend, utc,
+        Drawn, Error, Row, UNKNOWN, append, drawn, judged, read, renderer, shown, status, trend,
     };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
@@ -414,12 +285,15 @@ mod tests {
     const WRITTEN: &str = include_str!("../../../atomos-hardware-harness/data/records.jsonl");
 
     #[test]
-    fn every_record_the_harness_wrote_reads_and_writes_back_as_it_was() {
+    fn every_line_the_harness_recorded_is_read_by_the_driver_as_the_one_type_writes_it() {
+        // Requirement: archreview-r19 R19-10 -- the driver reads the
+        // harness's line by the one record's type. Technique: golden file.
+        // Oracle: the lines as the harness wrote them on the test laptop.
         let mut verdicts = Vec::new();
         for line in WRITTEN.lines() {
             let record =
                 read(line).unwrap_or_else(|error| panic!("{line}: {}", atomos_error::said(&error)));
-            assert_eq!(serde_json::to_string(&record).expect("written"), line);
+            assert_eq!(record.line(), line);
             verdicts.push(record.verdict);
         }
         assert_eq!(
@@ -455,43 +329,37 @@ mod tests {
     }
 
     #[test]
-    fn every_word_is_the_one_the_harness_writes_and_ends_the_run_so() {
-        for (verdict, status) in [
-            (Verdict::Held, 0),
-            (Verdict::Failed, 1),
-            (Verdict::Unmet, 2),
-            (Verdict::Invalid, 75),
-            (Verdict::Recorded, 0),
-        ] {
-            assert_eq!(
-                serde_json::to_string(&verdict).expect("a word"),
-                format!("\"{}\"", verdict.word())
-            );
-            assert_eq!(verdict.status(), status, "{verdict:?}");
-            assert_eq!(
-                verdict.harness_status(),
-                match verdict {
-                    Verdict::Failed => 1,
-                    Verdict::Invalid => 75,
-                    _ => 0,
-                },
-                "{verdict:?}"
-            );
+    fn every_verdict_ends_the_driver_as_a_pass_a_failure_a_skip_or_a_run_to_make_again() {
+        // Technique: exhaustive partition over the one vocabulary. Oracle:
+        // the CI's statuses -- 0 passed, 1 failed, 2 skipped, 75 again.
+        for verdict in Verdict::ALL {
+            let expected = match verdict {
+                Verdict::Held | Verdict::Recorded => 0,
+                Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => 1,
+                Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::NotBreakable => 2,
+                Verdict::Invalid => 75,
+            };
+            assert_eq!(status(verdict), expected, "{verdict:?}");
+            // A pass of the CI's, 0 or 2, where the record's one answer
+            // lets a run pass.
+            assert_eq!(matches!(expected, 0 | 2), verdict.passes(), "{verdict:?}");
         }
-        for unit in [
-            Unit::Nanoseconds,
-            Unit::Microseconds,
-            Unit::Milliseconds,
-            Unit::Milliwatts,
-            Unit::Millicelsius,
-            Unit::PerMille,
-            Unit::Count,
-            Unit::Bytes,
-        ] {
-            assert_eq!(
-                serde_json::to_string(&unit).expect("a word"),
-                format!("\"{}\"", unit.word())
-            );
+    }
+
+    #[test]
+    fn every_verdict_is_shown_as_one_outcome_of_a_step() {
+        // Technique: exhaustive partition over the one vocabulary. Oracle:
+        // atomos-output's outcomes, by what each says of a step.
+        for verdict in Verdict::ALL {
+            let expected = match verdict {
+                Verdict::Held | Verdict::Recorded => Outcome::Held,
+                Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => Outcome::Failed,
+                Verdict::NotBuilt => Outcome::Unbuilt,
+                Verdict::Unmet | Verdict::NotAsked | Verdict::NotBreakable | Verdict::Invalid => {
+                    Outcome::Unchecked
+                }
+            };
+            assert_eq!(shown(verdict), expected, "{verdict:?}");
         }
     }
 
@@ -550,7 +418,7 @@ mod tests {
     fn a_claim_on_a_gpu_fails_in_software_and_is_invalid_where_its_renderer_is_unknown() {
         let gpu = renderer(GPU);
         let software = renderer(SOFTWARE);
-        let record = |claim: &str, verdict| Record {
+        let record = |claim: &str, verdict| Conclusion {
             claim: claim.to_owned(),
             requirements: vec!["0289".to_owned()],
             verdict,
@@ -688,24 +556,8 @@ mod tests {
         assert_eq!(trend(None, None, "laptop"), None);
     }
 
-    #[test]
-    fn a_time_is_written_as_rfc_3339_writes_it_in_utc() {
-        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
-        assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
-        assert_eq!(utc(1_797_914_383), "2026-12-22T04:39:43Z");
-        assert_eq!(utc(4_107_542_399), "2100-02-28T23:59:59Z");
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn a_time_written_has_its_form_and_its_seconds(seconds in 0_u64..253_402_300_800) {
-            let written = utc(seconds);
-            prop_assert_eq!(written.len(), 20);
-            prop_assert!(written.ends_with('Z'));
-            prop_assert_eq!(&written[17..19], format!("{:02}", seconds % 60));
-        }
-
         #[test]
         fn a_record_read_from_any_text_was_written_in_its_last_line(text in "[\\PC\n]{0,200}") {
             if let Ok(record) = read(&text) {
@@ -716,7 +568,7 @@ mod tests {
 
     #[test]
     fn a_record_carries_what_it_was_written_with() {
-        let record = Record {
+        let record = Conclusion {
             claim: "reboot".to_owned(),
             requirements: vec!["Q-320".to_owned()],
             verdict: Verdict::Held,
@@ -724,9 +576,6 @@ mod tests {
             evidence: Vec::new(),
         };
         assert_eq!(record.measured(), "");
-        assert_eq!(
-            read(&serde_json::to_string(&record).expect("written")).expect("read"),
-            record
-        );
+        assert_eq!(read(&record.line()).expect("read"), record);
     }
 }

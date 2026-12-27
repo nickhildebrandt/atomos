@@ -61,6 +61,10 @@ atomos-secret-patterns = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# The one record of a claim's verdict, which the hardware harness's line
+# is read as and the judging's classes of a red are words of: a leaf the
+# driver links without the product (decision 0263).
+atomos-test-record = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin --

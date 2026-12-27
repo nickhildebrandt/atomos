@@ -47,11 +47,12 @@ pub mod wifi;
 
 use std::str::FromStr;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use self::archive::Archive;
 use self::privacy::{Check, Finding, Kind};
 use crate::command::Settings;
 use crate::machine::{DIRECTORY, Machine};
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// What a capture traces to.
 pub const REQUIREMENTS: [&str; 3] = ["M22.186", "M22.33", "0263"];
@@ -199,7 +200,7 @@ pub struct Captured {
 /// to the check of every identifier that can be searched for, and one that
 /// would say an identifier says only that it was withheld.
 #[must_use]
-pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Conclusion {
     let path = machine.path(&topic.archive());
     let gathered = identifiers::gathered(machine);
     let record = recorded(topic, machine, settings, &gathered);
@@ -208,7 +209,7 @@ pub fn run(topic: Topic, machine: &Machine, settings: &Settings) -> Record {
         return record;
     };
     let _ = std::fs::remove_file(&path);
-    Record {
+    Conclusion {
         verdict: if record.verdict == Verdict::Recorded {
             Verdict::Failed
         } else {
@@ -231,8 +232,8 @@ fn recorded(
     machine: &Machine,
     settings: &Settings,
     gathered: &identifiers::Gathered,
-) -> Record {
-    let mut record = Record {
+) -> Conclusion {
+    let mut record = Conclusion {
         claim: topic.claim(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict: Verdict::Invalid,
@@ -427,6 +428,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use atomos_syscall_process::replacement::STAGING_PREFIX;
+    use atomos_test_record::{Unit, Verdict};
 
     use super::archive::Archive;
     use super::privacy::{Check, Kind};
@@ -434,7 +436,6 @@ mod tests {
     use crate::command::Settings;
     use crate::machine::DIRECTORY;
     use crate::machine::Machine;
-    use crate::record::{Unit, Verdict};
 
     /// A machine under `directory` with `files` laid out, and the
     /// harness's directory to write into.
