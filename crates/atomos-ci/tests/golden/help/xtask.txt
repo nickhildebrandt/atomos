@@ -40,6 +40,7 @@ Commands:
   fold                        A batch of blocks folded onto a line
   frame                       The compositor's frame records
   history                     A machine's history of the stages' times
+  icons                       The icon theme the icon pack is drawn from
   intrusion-rules             The pinned rule set the intrusion detection's
                               tests read
   landing                     A tree moved onto develop, by the runs that prove
@@ -607,7 +608,8 @@ address, a build dated by no day and one without an Impressum.
                               of Rust; build site's, the directory of a build
                               offered for download -- its files, SHA256SUMS and
                               both signatures; component confirm's, the
-                              upstream's version the watch's item is of
+                              upstream's version the watch's item is of; icons
+                              update's, the icon theme's, as GNOME numbers it
       --url=URL               write every address beneath URL, where the site
                               is published: https:// and ending in / (default:
                               https://atomos.invalid/)
@@ -1213,7 +1215,8 @@ not hold.
                               of Rust; build site's, the directory of a build
                               offered for download -- its files, SHA256SUMS and
                               both signatures; component confirm's, the
-                              upstream's version the watch's item is of
+                              upstream's version the watch's item is of; icons
+                              update's, the icon theme's, as GNOME numbers it
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -1624,7 +1627,8 @@ where, is said, and nothing is run.
                               of Rust; build site's, the directory of a build
                               offered for download -- its files, SHA256SUMS and
                               both signatures; component confirm's, the
-                              upstream's version the watch's item is of
+                              upstream's version the watch's item is of; icons
+                              update's, the icon theme's, as GNOME numbers it
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -1991,6 +1995,45 @@ Judge a history's times as each of its runs was judged
 
 Operands:
   HISTORY                     the machine's history of the stages' times
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask icons <==
+Usage: cargo xtask icons [OPTION]... COMMAND [ARGUMENT]...
+The icon theme the icon pack is drawn from
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  update                      Take a release of the icon theme the pack is
+                              drawn from into the tree
+
+==> cargo xtask icons update <==
+Usage: cargo xtask icons update [OPTION]...
+Take a release of the icon theme the pack is drawn from into the tree
+
+Fetches the release --release names of the Adwaita icon theme from
+download.gnome.org, refuses a tarball --sha256 does not hold, and writes its
+icons, its licence, its links and every file's SHA-256 to
+crates/atomos-icon-pack/theme; build generated icons then draws the pack from
+it.
+
+      --release=RELEASE       the release meant: validate schedule's, a version
+                              of Rust; build site's, the directory of a build
+                              offered for download -- its files, SHA256SUMS and
+                              both signatures; component confirm's, the
+                              upstream's version the watch's item is of; icons
+                              update's, the icon theme's, as GNOME numbers it
+      --sha256=SHA256         the SHA-256 the release's tarball is held to, as
+                              its publisher says it beside the tarball
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
 
 Exit status:
  0  if what was asked was done and holds

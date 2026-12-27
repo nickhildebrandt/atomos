@@ -2814,6 +2814,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-icon-pack"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-identity"
 version = "0.1.0"
 dependencies = [
@@ -3563,6 +3575,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
+ "atomos-icon-pack",
  "atomos-jinja",
  "atomos-journal",
  "atomos-json",
@@ -3592,11 +3605,13 @@ dependencies = [
  "atomos-tsv",
  "atomos-uri",
  "atomos-wayland-scanner",
+ "atomos-xml",
  "atomos-yaml",
  "clap",
  "html5ever",
  "image-webp",
  "jiff",
+ "kurbo",
  "mdbook-driver",
  "mdbook-markdown",
  "mdbook-preprocessor",
