@@ -18,7 +18,6 @@ use std::marker::PhantomData;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
-use atomos_brake::kept::is_name;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 use crate::schema::registry::{Shape, Shaped, Value};
@@ -769,7 +768,9 @@ impl<'de> Deserialize<'de> for Program {
 /// The longest name of a network: what an interface name holds.
 pub const NETWORK_NAME: usize = 15;
 
-/// What a name is, for a message that says what was expected.
+/// What a name is by the one grammar every name the operator gives follows
+/// ([`atomos_dns::name::is_name`]), for a message that says what was
+/// expected.
 #[must_use]
 pub fn name_expected(longest: usize) -> String {
     format!(
@@ -801,7 +802,7 @@ pub fn is_mail(text: &str) -> bool {
     text.len() <= MAIL
         && local.len() <= 64
         && local.split('.').all(atom)
-        && super::lower_case_host(domain).is_some_and(|name| name.label_count() >= 2)
+        && atomos_dns::name::lower_case_host(domain).is_ok_and(|name| name.label_count() >= 2)
 }
 
 /// The longest name of an account: what `useradd` takes.
@@ -820,7 +821,7 @@ pub fn named(
     longest: usize,
     becomes: &str,
 ) -> Result<(), crate::error::Error> {
-    if is_name(&name.value, longest) {
+    if atomos_dns::name::is_name(&name.value, longest) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -884,8 +885,8 @@ mod tests {
     use atomos_brake::kept::NAME;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Program, Rate,
-        Share, Size, Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, Per, Program, Rate, Share, Size,
+        Speed, TimeOfDay, is_mail,
     };
 
     #[test]
@@ -1354,28 +1355,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(3, 30), (22, 0)]
         );
-    }
-
-    #[test]
-    fn a_name_is_one_grammar_for_everything_the_operator_names() {
-        for name in ["lan", "gw-berlin", "a", "app2", "x-1-y"] {
-            assert!(is_name(name, NAME), "{name}");
-        }
-        for refused in [
-            "",
-            "Lan",
-            "1lan",
-            "-lan",
-            "lan-",
-            "lan_2",
-            "l.an",
-            "l\u{e4}den",
-            "a b",
-        ] {
-            assert!(!is_name(refused, NAME), "{refused}");
-        }
-        assert!(is_name(&"a".repeat(NAME), NAME));
-        assert!(!is_name(&"a".repeat(NAME + 1), NAME));
-        assert!(!is_name("sixteen-letters1", NETWORK_NAME));
     }
 }

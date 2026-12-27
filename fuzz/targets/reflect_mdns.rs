@@ -46,8 +46,9 @@ use std::time::{Duration, Instant};
 
 use atomos_dns::message::{Data, Flag, Message, Record};
 use atomos_dns::name::Name;
+use atomos_mdns::browse::PORT;
 use atomos_mdns::link::{Datagram, Link, Way, conforming};
-use atomos_reflect::mdns::{Ignored, LEGACY_TTL, PORT, Reflector, Sent};
+use atomos_reflect::mdns::{Ignored, LEGACY_TTL, Reflector, Sent};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 
 /// The network of devices: the announcer of the route's pair.

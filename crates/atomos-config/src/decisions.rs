@@ -828,7 +828,7 @@ fn upstream(config: &Config) -> Option<Decision> {
     if let Some(clear) = dns.in_the_clear() {
         return Some(Decision {
             about: "upstream",
-            decided: "asked in the clear, on port 53".to_owned(),
+            decided: format!("asked in the clear, on port {}", atomos_dns::PORT),
             because: format!(
                 "`dns.tls_name: none` at line {} says so",
                 clear.defined.line()
@@ -846,7 +846,11 @@ fn upstream(config: &Config) -> Option<Decision> {
     };
     Some(Decision {
         about: "upstream",
-        decided: format!("asked over TLS on port 853, as {}", name.value),
+        decided: format!(
+            "asked over TLS on port {}, as {}",
+            atomos_dns::TLS_PORT,
+            name.value
+        ),
         because,
     })
 }
