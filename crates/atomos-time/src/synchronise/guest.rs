@@ -577,6 +577,48 @@ mod tests {
         );
     }
 
+    /// Verifies: M5.250. Technique: state-transition. Oracle: specification.
+    ///
+    /// The machine's device awaited through whole rounds, and another name
+    /// made in its directory: the watch wakes the next round's wait -- not
+    /// its longest -- the round after reads it again and finds it still
+    /// unnamed, awaits it on, and says the wait no second time.
+    #[test]
+    fn a_round_woken_by_another_name_says_the_wait_for_the_hypervisor_s_clock_no_second_time() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (dev, clocks) = (directory.path().join("dev"), directory.path().join("ptp"));
+        std::fs::create_dir(&dev).expect("made");
+        std::fs::create_dir_all(clocks.join("ptp0")).expect("made");
+        std::fs::write(
+            clocks.join("ptp0").join("clock_name"),
+            format!("{KVM_CLOCK}\n"),
+        )
+        .expect("written");
+        let mut device = Device::at(&dev.join("ptp_kvm"), &clocks);
+        let mut synchroniser = synchroniser(&[], true, directory.path());
+        let mut journal = Vec::new();
+        synchroniser.round(&mut device, Duration::ZERO, &mut journal);
+        let awaited = "<6>atomos-time: the hypervisor's clock is awaited: the kernel holds it, and \
+                       udev has not named it yet\n";
+        assert_eq!(said(&journal), awaited);
+        std::fs::write(dev.join("tty1"), "").expect("made");
+        let longest = Timeout::Answer.duration();
+        let waited = Instant::now();
+        synchroniser.round(&mut device, longest, &mut journal);
+        assert!(waited.elapsed() < longest);
+        synchroniser.round(&mut device, Duration::ZERO, &mut journal);
+        // Read again, still unnamed: awaited on, its reason kept, and its
+        // wait said only as it began.
+        assert!(device.awaited().is_some());
+        let guest = synchroniser.guest.as_ref().expect("a guest");
+        assert_eq!(guest.next, None);
+        assert_eq!(
+            guest.reason.as_deref(),
+            Some("the kernel holds it, and udev has not named it yet")
+        );
+        assert_eq!(said(&journal), awaited);
+    }
+
     /// Verifies: M5.189, M5.250. Technique: state-transition. Oracle: specification.
     ///
     /// The waiters' second marker: never while the clock may still come,
