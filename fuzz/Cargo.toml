@@ -54,6 +54,8 @@ atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features =
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { path = "../crates/atomos-archive-methods", features = ["brotli", "bzip2", "deflate", "xz", "zstd"] }
+# A crate's tar compressed as Cargo compresses one (`unpack_crate`).
+atomos-archive-encoder = { path = "../crates/atomos-archive-encoder", features = ["deflate"] }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
@@ -100,9 +102,12 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # A person's dashboard file, read as hostile input and rewritten
 # (`read_grafana_dashboard`, roadmap M5.167).
 atomos-grafana = { path = "../crates/atomos-grafana" }
-# A project's lock, npm's package-lock.json, read and pinned before atomos
-# fetches anything for the project's command (`read_npm_lock`, decision
-# 0326 point 21).
+# A project's lock -- npm's package-lock.json, Cargo's Cargo.lock, Go's
+# go.sum with go.mod -- read and pinned before atomos fetches anything for
+# the project's command, a crate's `.crate` unpacked as Cargo's directory
+# source reads it, and a Go module's zip hashed as its h1:
+# (`read_npm_lock`, `read_cargo_pins`, `unpack_crate`, `read_go_lock`,
+# `hash_go_module`, decision 0326 point 21).
 atomos-ecosystem = { path = "../crates/atomos-ecosystem" }
 # A font program's metrics, read through the one reader of TrueType and
 # OpenType (decision 0314 section 5; `read_font`).
@@ -245,11 +250,13 @@ atomos-forecasts-interface = { path = "../crates/atomos-forecasts-interface" }
 # What cargo resolves, as the cache epochs read the features
 # (`read_resolved_features`), and the workspace's `.cargo/config.toml`,
 # read by the one reader of Cargo's configuration
-# (`read_cargo_configuration`).
+# (`read_cargo_configuration`), and a lock, read by its one strict reader as
+# the cache epochs and a project's pinned crates read it (`read_cargo_lock`,
+# decision 0159).
 atomos-cargo = { path = "../crates/atomos-cargo" }
-# A Cargo manifest and a lock, as the cache epochs read what they link
-# (`read_cargo_manifest`, `read_cargo_lock`, decision 0159), and a crate's
-# origin as its manifest declares it (`read_cargo_origin`).
+# A Cargo manifest, as the cache epochs read what they link
+# (`read_cargo_manifest`, decision 0159), and a crate's origin as its
+# manifest declares it (`read_cargo_origin`).
 atomos-cargo-workspace = { path = "../crates/atomos-cargo-workspace" }
 # A source file, as the cache epochs read what it reaches
 # (`read_rust_reach`).
@@ -1251,6 +1258,22 @@ path = "targets/read_npm_lock.rs"
 [[bin]]
 name = "read_font"
 path = "targets/read_font.rs"
+
+[[bin]]
+name = "read_cargo_pins"
+path = "targets/read_cargo_pins.rs"
+
+[[bin]]
+name = "unpack_crate"
+path = "targets/unpack_crate.rs"
+
+[[bin]]
+name = "read_go_lock"
+path = "targets/read_go_lock.rs"
+
+[[bin]]
+name = "hash_go_module"
+path = "targets/hash_go_module.rs"
 
 [[bin]]
 name = "read_cmdline"

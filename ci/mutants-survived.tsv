@@ -457,14 +457,12 @@ crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std:
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in place_making	1	2181:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::WouldBlock with true in <impl std::io::Read for Waiting<'_>>::read	1	899:31	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace take_the_system_away -> Result<(), Error> with Ok(())	1	1638:5	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with & in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in parent_in_the_tree	5	1840:34 1840:66 1847:34 1847:66 1849:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in runner	2	1522:13 1523:13	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::enter	1	661:52	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::run	2	812:40 812:71	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in mount_the_system	1	1925:55	2026-12-11	e2f31700
