@@ -335,12 +335,17 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
   the front stays on hold by A-10.)*
 - **The responder's set names are provisional** (`respond.destinations`,
   `respond.quarantined`): the ruleset of M5.58 names them, and the table
-  follows it.
+  follows it. *(Amended 2026-12-27, block stopgapwords, D-20261226-1701:
+  "provisional" labels no interim form: these are the names the table has,
+  and the ruleset's own are not built until M5.58.)*
 - **`Snapshot` is root's full form only**; the pseudonymised support
   document of research section 4.17 is M21.23.
 - **Protection, for now, is membership.** T3's XDP attachment comes with
   M21.20, and a bridge port's flags with M5.42; until then "protected"
-  means a card is in its master before it goes up.
+  means a card is in its master before it goes up. *(Amended 2026-12-27,
+  block stopgapwords, D-20261226-1701: "for now" labels the present
+  structure, no interim: protection is membership, and T3's XDP attachment
+  is not built until M21.20, a bridge port's flags not until M5.42.)*
 - **Facts of other kinds** -- VRRP state (M21.11), carrier for static ways
   out (M21.10), PPP sessions, 802.1X sessions -- come with their engines,
   each a kind added to the closed schema.

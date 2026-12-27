@@ -46,6 +46,11 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 >   one client of one protocol (the brief uiportmicrophones). The
 >   reasons below for `pulsedeviceprovider` fall: no recording loads
 >   libpulse any more.
+> **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): the
+> interim the first note names has ended with that record, decision 0330
+> (dated 2026-12-23), which the block cameraencode built: item 2's video
+> formats are superseded by it, as the note above says, and stand no
+> more.
 
 ## Context
 
