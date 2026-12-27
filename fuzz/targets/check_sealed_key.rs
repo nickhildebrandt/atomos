@@ -21,14 +21,14 @@ fn exercise(data: &[u8]) {
         None => (data, &data[..0]),
     };
     for kept in [
-        &atomos_init::sealed_key::HOST_KEY,
-        &atomos_init::sealed_key::VAULT,
+        &atomos_init_interface::sealed_key::HOST_KEY,
+        &atomos_init_interface::sealed_key::VAULT,
     ] {
-        if let Err(refusal) = atomos_init::sealed_key::check(file, key, kept) {
+        if let Err(refusal) = atomos_init_interface::sealed_key::check(file, key, kept) {
             let _ = refusal.to_string();
         }
     }
-    let _ = atomos_init::sealed_key::base64(file);
+    let _ = atomos_init_interface::sealed_key::base64(file);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
