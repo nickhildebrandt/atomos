@@ -509,6 +509,10 @@ fn own_on_lan(members: &[(Config, Rootfs); 2]) -> [String; 2] {
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox and nft, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary_is_gone() {
     // Both reach hot standby over TLS with the certificates the keyring
     // issues; a client leased from the primary is in the standby's lease
@@ -575,6 +579,10 @@ fn two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox and nft, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_pair_whose_channel_is_cut_is_served_by_its_primary_alone() {
     // Split brain: both alive, the channel between them dropped both ways.
     // Two new clients ask for longer than the standby waits for one: the
@@ -636,6 +644,10 @@ fn a_pair_whose_channel_is_cut_is_served_by_its_primary_alone() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox and openssl, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_but_the_failover() {
     // Kea checks no name of its partner's: whatever chains to its trust
     // anchor is the partner. So the anchor is the pair's own authority, and
@@ -753,6 +765,10 @@ fn no_credentials(at: &std::path::Path) {
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip and busybox, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby() {
     // A keyring or a vault that failed (F11): systemd gives the member's
     // Kea its credentials' default, `NOT_GIVEN`, and the script its unit
@@ -828,6 +844,10 @@ fn with_their_rulesets(members: &[(Config, Rootfs); 2], at: &std::path::Path) ->
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox, nft and openssl, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {
     // Each member's own ruleset loaded where it runs, and every connection
     // begun to the failover's port counted beside it: the two reach hot
@@ -933,6 +953,10 @@ fn the_failover_lives_within_the_firewall_s_ceiling_on_its_port() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox and nft, and nsenter and unshare, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets() {
     // Split brain at the start: both members start while the channel
     // between them is cut -- a switch that comes up after the routers, a
