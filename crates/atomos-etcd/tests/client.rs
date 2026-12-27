@@ -21,6 +21,9 @@ use atomos_vault::authority::Root;
 /// An address nothing on the loopback listens at.
 const REFUSING: &str = "https://127.0.0.1:1";
 
+/// One byte past the most of an answer of the gateway's read.
+const LONGER_THAN_AN_ANSWER: usize = (64 << 10) + 1;
+
 /// The member's server: the members it lists, and every body posted to it.
 struct Member {
     tls: Arc<Server>,
@@ -58,6 +61,10 @@ impl Origin for Member {
             ("GET", "/metrics") => Answer::new(200).with_body(corpus("metrics.txt")),
             ("POST", "/v3/lease/grant") => Answer::new(200).with_body(corpus("granted.json")),
             ("POST", "/v3/kv/txn") => Answer::new(200).with_body(corpus("held.json")),
+            // A member list longer than any etcd answers, past its bound.
+            ("POST", "/long/v3/cluster/member/list") => {
+                Answer::new(200).with_body(vec![b' '; LONGER_THAN_AN_ANSWER])
+            }
             // An answer of no text, which no reading takes.
             ("GET", "/garbled/metrics") => Answer::new(200).with_body(vec![0xff, 0xfe]),
             // etcd refusing a request: its gateway's error, as JSON.
@@ -169,10 +176,10 @@ fn said<T>(asked: Result<T, atomos_etcd::Error>) -> Result<T, String> {
 fn etcd_is_asked_its_members_and_the_members_it_reaches_showing_a_certificate() {
     // Technique: an integration over the loopback: the client made of the
     // files k3s keeps, the member list and the metrics asked of the member
-    // on the machine, a refusal of the question, and the member taking no
-    // connection. Oracle: etcd's gateway and its metrics, and the server's
-    // demand for a client certificate (a client without one completes no
-    // handshake).
+    // on the machine, a refusal of the question, an answer past its bound,
+    // and the member taking no connection. Oracle: etcd's gateway and its
+    // metrics, and the server's demand for a client certificate (a client
+    // without one completes no handshake).
     let lab = lab();
     let etcd = lab.client(&lab.at(), REFUSING);
     let members = etcd.members().expect("its members").expect("answered");
@@ -224,6 +231,15 @@ fn etcd_is_asked_its_members_and_the_members_it_reaches_showing_a_certificate() 
     assert_eq!(
         said(garbled.reached()),
         Err("the answer is no UTF-8 text".to_owned())
+    );
+    // An answer longer than its bound: refused unread, never taken whole.
+    let long = lab.client(&format!("{}/long", lab.at()), REFUSING);
+    assert_eq!(
+        said(long.members()),
+        Err(format!(
+            "the answer is longer than the {} bytes it may be",
+            atomos_etcd::answers::LONGEST
+        ))
     );
     // This server's etcd taking no connection at either port: none, its
     // voter down.
