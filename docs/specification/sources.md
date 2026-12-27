@@ -365,7 +365,7 @@ entered by the block that adds it.
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |
 | Q-118 | - | superseded by Q-370 | owed: STORAGE, VM, FORMAT |
-| Q-119 | amended 2026-12-20 | in force | owed: NET, INSTALL |
+| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709; owed: NET, INSTALL |
 | Q-120 | amended 2026-12-20 | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md), Q-405 | REQ-VAULT-135; owed: BUS, VM |
 | Q-121 | - | in force | owed: NET |
 | Q-122 | - | in force | REQ-VAULT-33, REQ-VAULT-248; owed: CONFIG, BUILD |
