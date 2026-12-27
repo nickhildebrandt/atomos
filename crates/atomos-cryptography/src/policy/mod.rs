@@ -760,15 +760,8 @@ pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
 /// `HelloRetryRequest` where the client shared no key in the first.
 pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
     groups: "SecP384r1MLKEM1024/X25519MLKEM768",
-    tls13_suites: TLS13_SUITES,
+    tls13_suites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256",
 };
-
-/// The suites of TLS 1.3 the standard takes, in both directions, as
-/// OpenSSL's list says them (the row [`Purpose::TlsVersionsAndSuites`]):
-/// the two of 256 bits, AES-256-GCM first. What a server of atomos's
-/// agrees ([`TLS_SERVER`]), and what the machine's own OpenSSL
-/// configuration holds every other program to ([`crate::tls::system`]).
-pub const TLS13_SUITES: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
 
 /// How atomos speaks Network Time Security (RFC 8915), whose peer dictates
 /// its cipher (EX-5): the authenticated ciphers its key exchange offers,

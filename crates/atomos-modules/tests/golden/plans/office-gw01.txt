@@ -34,6 +34,5 @@ users	Create user account: nick
 files	Copy file: ./motd to /etc/motd
 users	Authorize SSH keys for nick: 2 keys
 layers	Place the base and the workload in slices of their own
-openssl	Hold every program's TLS to the cryptography standard
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring
