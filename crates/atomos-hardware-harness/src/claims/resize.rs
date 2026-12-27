@@ -111,6 +111,7 @@ use atomos_frametrace::batch::{self, Judgement, Policy};
 use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::{self, Invalidity, Run};
 use atomos_frametrace::trace::{self, Kind, Trace};
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{self, AtFlags, Mode, OFlags, ResolveFlags};
 use atomos_syscall::uinput::{
     KEY_2, KEY_D, KEY_E, KEY_ENTER, KEY_F, KEY_G, KEY_HOME, KEY_I, KEY_L, KEY_LEFT, KEY_LEFT_CTRL,
@@ -810,6 +811,14 @@ const LOGIND: &str = "org.freedesktop.login1";
 /// logind's manager's object.
 const LOGIND_PATH: &str = "/org/freedesktop/login1";
 
+/// logind's manager's interface.
+const MANAGER: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Manager");
+
+/// A session's interface of logind's.
+const SESSION: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
+
 /// How long the bus and logind are given to answer, on a machine.
 pub const ANSWER: Duration = Duration::from_secs(2);
 
@@ -823,13 +832,12 @@ pub fn standing(machine: &Machine, pid: u32, patience: Duration) -> Front {
     let address = format!("unix:path={}", machine.path(identifiers::BUS).display());
     let asked = Connection::open(&address, patience).and_then(|mut bus| {
         let get = Message::method_call(LOGIND_PATH, "GetSessionByPID")
-            .and_then(|get| get.with_interface(&format!("{LOGIND}.Manager")))
+            .and_then(|get| get.with_interface(MANAGER))
             .and_then(|get| get.with_destination(LOGIND))
             .and_then(|get| get.with_body(vec![pid.into()]))?;
         let session = session_of(&bus.call(&get, patience)?)?;
-        let interface = format!("{LOGIND}.Session");
         let mut truth = |property: &'static str| {
-            bus.property(LOGIND, &session, &interface, property, patience)
+            bus.property(LOGIND, &session, SESSION, property, patience)
                 .and_then(|value| {
                     value
                         .boolean()
