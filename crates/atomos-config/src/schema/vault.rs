@@ -137,12 +137,12 @@ pub fn receiver_public_file(machine: &str) -> String {
 /// one of its own, the one place on the ESP the unit that seals may write.
 pub const SEALED_DIRECTORY: &str = "/efi/EFI/atomos/vault";
 
-/// Where the vault's passphrase is kept sealed to the TPM (decision 0258):
-/// a systemd credential named [`CREDENTIAL`], in base64, sealed to the
-/// image's signed PCR policy for PCR 11 and to PCR 7 and PCR 12 by their
-/// values -- or, as atomos Setup stages it at installation, to PCR 7 alone
-/// beside the signed policy. `atomos_init::sealed_key::VAULT`'s place, as
-/// the running machine reaches it.
+/// Where the vault's passphrase is kept sealed to the TPM (decision 0258): a
+/// systemd credential named [`CREDENTIAL`], in base64, sealed to the image's
+/// signed PCR policy for PCR 11 and to PCR 7 and PCR 12 by their values --
+/// or, as atomos Setup stages it at installation, to PCR 7 alone beside the
+/// signed policy. `atomos_init_interface::sealed_key::VAULT`'s place, as the
+/// running machine reaches it.
 pub const SEALED: &str = "/efi/EFI/atomos/vault/vault.tpm";
 
 /// Where the unit that seals writes the new seal before it takes

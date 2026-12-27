@@ -25,10 +25,10 @@ boot, from the stub until `sysinit`. Its policy is the one `systemd-creds`
    configuration as it is, and PCR 12 at noughts -- no add-on's command
    line.
 
-The PCRs are `atomos_init::sealed_key`'s `POLICED` (11) and `BOUND` (7 and
-12), not written anywhere else; PCR 7's value is a parameter, so that atomos
-Setup can work out the policy for the next Secure Boot configuration with
-the same code. The digest is held equal, byte for byte, to the one in the
+The PCRs are `atomos_init_interface::sealed_key`'s `POLICED` (11) and
+`BOUND` (7 and 12), not written anywhere else; PCR 7's value is a
+parameter, so that atomos Setup can work out the policy for the next Secure
+Boot configuration with the same code. The digest is held equal, byte for byte, to the one in the
 header of a credential `systemd-creds` sealed to the same key and values, by
 an oracle in the mechanism stage (`crates/atomos-tpm/tests/tpm.rs`, with
 `swtpm` and `systemd-creds`).

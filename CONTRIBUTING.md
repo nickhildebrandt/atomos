@@ -1649,6 +1649,7 @@ can test.
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
+| `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory |
 | `atomos-pools` | The members of a pool the machine creates at its first start (Q-370): found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, and the GUID it was created with kept on the ESP; and the ARC's most, a share of the machine's memory, written to OpenZFS at every start (decision 0054) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
 | `atomos-trial-generator` | The systemd generator that, on a boot systemd-boot counts, lays the image's drop-in over each unit of atomos's that stops the machine when it fails, and over emergency and rescue mode, so that a version on trial starts the machine again where it would stop (decision 0067) |
@@ -1940,7 +1941,8 @@ inherited from the workspace, each by the crate it is:
   not reach. `atomos-clocks-interface`, `atomos-shell-interface`,
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
-- `atomos-init`, `atomos-pools`, `atomos-connection-table`,
+- `atomos-init`, `atomos-init-interface`, `atomos-pools`,
+  `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-settingsd`,
@@ -1954,6 +1956,18 @@ inherited from the workspace, each by the crate it is:
   side.
   They run on the target
   system and must stay small and independently auditable.
+- `atomos-init-interface` depends on nothing of this project: what PID 1
+  shares with the programs after it -- where it hands systemd the image's
+  signed PCR policy, the form of a credential sealed to the TPM it holds the
+  ESP's to, and decision 0152's arithmetic of the layers' bounds -- held
+  once, so that `atomos-tpm`, `atomos-device-signer`, `atomos-node`,
+  `atomos-config` and `atomos-modules` link nothing of PID 1's library for
+  it (§5d rule 4). It writes nothing, reading only an image's tree for what
+  its slices keep, and links no cryptography library, as PID 1 links it: its
+  reader of a credential's base64 is its own, held by its tests to
+  `atomos_cryptography::base64` (Q-205, decision 0074). What PID 1 does with
+  them -- the copies it hands on, the verdicts it leaves, the drop-ins it
+  lays -- stays `atomos-init`'s.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, on `atomos-hardware`, whose one definition of
   what carries a disk it holds a member to (decision 0099) and whose share
@@ -2319,8 +2333,9 @@ inherited from the workspace, each by the crate it is:
   certificate and its key, on `atomos-journal`, whose reader of journald's
   files it reads the journal with, on `atomos-version`, on `atomos-vault`,
   whose reader of the project's vault reads the cluster's entry, and on
-  `atomos-init`'s library, whose arithmetic of the layers' bounds (decision
-  0152) the kubelet's reservation of a cluster member is worked out by. It
+  `atomos-init-interface`, whose arithmetic of the layers' bounds (decision
+  0152), the one PID 1 lays them by, the kubelet's reservation of a cluster
+  member is worked out by. It
   runs on the target, as the unit of the `telemetry` module asks it
   (roadmap M7.5) and as k3s's units ask it on a member of a cluster
   (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
@@ -2377,7 +2392,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-tpm` depends on `atomos-cryptography`, whose module `tpm` --
   behind the feature of that name -- is the one binding of the TPM
   Software Stack (decision 0074 as amended 2026-12-23), and on
-  `atomos-init`, whose `sealed_key` names the PCRs the moment binds. It
+  `atomos-init-interface`, whose `sealed_key` names the PCRs the moment
+  binds, as PID 1 holds a sealed secret to them. It
   does no cryptography itself and hands no type of the binding's on.
 - `atomos-signer` depends on `atomos-cryptography` and `atomos-syscall`
   alone: the device signer's protocol, its admissions and a caller's
@@ -2385,8 +2401,9 @@ inherited from the workspace, each by the crate it is:
   as the signer reads them and a caller asks it by the same records,
   neither depending on the signer's program (§5d rule 4).
   `atomos-device-signer` depends on it, on `atomos-tpm`, on `atomos-peer`,
-  by which it judges a caller (decision 0216), on `atomos-init`, which
-  says where PID 1 hands on the image's PCR policy, and on
+  by which it judges a caller (decision 0216), on `atomos-init-interface`,
+  which says where PID 1 hands on the image's PCR policy and the PCR it is
+  for, and on
   `atomos-journal`, `atomos-error`, `atomos-version`, `atomos-syscall` and
   `atomos-cryptography`. It runs on the target as the one unit given the
   TPM through a role (roadmap M4.69), in an image whose modules ask it.
@@ -2876,7 +2893,8 @@ inherited from the workspace, each by the crate it is:
   rule 39), and `atomos-openssl`, OpenSSL's binding, which depends on
   nothing of this project and which no other crate may depend on (decision
   0261). Every crate but
-  `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
+  `atomos-init` and `atomos-init-interface`, which PID 1 links, may reach
+  it in its build -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is its
   `tls::audit`, behind its feature `audit`, which `atomos-testd` alone

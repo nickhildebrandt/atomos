@@ -307,6 +307,9 @@ atomos-cyclonedx = { workspace = true }
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
+# Where an ESP keeps a machine's sealed SSH host key, which the QEMU tests
+# plant and take away (decision 0065).
+atomos-init-interface = { workspace = true }
 # The catalogue's identifier of the keyring's start entry, which the long
 # run asks of the router's journal (REQ-VAULT-147).
 atomos-journal = { workspace = true }

@@ -7,7 +7,7 @@
 //! busy processor. The drop-ins `atomos-init` lays are this module's text as
 //! well, which the image carries with their numbers left out: the machine's
 //! memory says them, and `atomos-init` fills them in
-//! (`atomos_init::layers`), writing no unit's text of its own.
+//! (`atomos_init_interface::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
     BASE, BASE_CPU, BASE_MEMORY_TEXT, WORKLOAD, WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
