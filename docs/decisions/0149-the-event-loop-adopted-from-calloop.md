@@ -11,7 +11,8 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 2026-12-24 (what adopted means, and the origin a crate declares);
 [decision 0381](0381-atomos-reactor-the-one-i-o-engine.md) (2026-12-25:
 the loop is atomos-reactor's too, given a `Duplex` source and a vacant
-place taken from a list)
+place taken from a list); block
+filewatch, 2026-12-27 (the file system watched)
 
 ## Context
 
@@ -356,3 +357,63 @@ tests:
 Requirements REQ-SERVING-1, REQ-SERVING-6, REQ-SERVING-8 and
 REQ-SERVING-9 (`docs/specification/serving.md`).
 
+## Amendment of 2026-12-27 (block filewatch; roadmap M22.622): the file system watched
+
+Every program that waited for a file, a directory or a mount wrote its own
+watch over inotify(7) or took GLib's `GFileMonitor` and
+`GUnixMountMonitor` (the GLib exit's gap G1); the owner's rule of
+D-20261226-2153 asks for each core technology once. The loop, which every
+program of atomos without GLib runs on, gains the one watch, as general
+sources with their own tests and every line covered, in a module of their
+own (`watch`), atomos's own code beside the adopted:
+
+- **`FileWatch`**: a directory's names, or one file through its
+  directory, by inotify(7), told as typed changes -- made, contents
+  changed, metadata changed, a write closed, moved, removed, a file
+  renamed over the watched one, changes lost to the queue's overflow, the
+  watch's end. A rename's two halves are paired by their cookie; where a
+  read falls between them, reading the watched directory's entries waits
+  the rename out under the lock it holds until both are queued
+  ([measurement 0448](../measurements/0448-a-rename-s-two-events-split-by-a-read.md)),
+  never a while. A dispatch reads a bounded share of the kernel's queue
+  and waits at most once; what it cannot settle yet it holds back, and
+  wakes itself by a `Ping` of its own to settle it at the next, so that a
+  stream of renames keeps no other source waiting. A burst of a file's
+  writes read at once is told once. A watched file is known by its device
+  and inode numbers and the time it was made (`statx(2)`'s `STATX_BTIME`,
+  added to atomos-syscall's `Statx`): the events that make, remove or move
+  its name are the cue to look it up, and a change is told only where its
+  name came to hold another file than the one told -- once, however far the
+  look ran ahead of the events. The directory is held by its path, which
+  each look checks still names it, never by a descriptor, whose reference
+  would keep the kernel from telling its removal. A look or a wait the
+  kernel refuses is told as changes lost; only a refused read of the
+  inotify descriptor itself is the loop's error.
+- **One inotify instance a thread.** The kernel allows a user
+  `max_user_instances` instances (128 by default) across all of the
+  user's programs, and 125 test buses once used them up (measurement
+  0170). So a thread's `FileWatch`es share one, made by the first and
+  closed with the last; each waits on a duplicate descriptor of it, and
+  the one that reads the queue hands each event to the watches of its
+  directory and wakes them. Two watches of one directory are the
+  kernel's one watch of it, taken away by `inotify_rm_watch(2)` -- a
+  call added to `atomos-syscall` for it (the coordinator, 2026-12-27) --
+  with the last of them.
+- **`MountWatch`**: the mount table, told whole by `atomos-mounts`' one
+  reader each time the kernel marks `proc_pid_mountinfo(5)` changed, or
+  why it could not be read then (a `Result` to the callback: the change
+  is consumed as epoll reports it, and the loop goes on). The
+  kernel says a change as `POLLPRI` and `POLLERR` together, and epoll
+  tells a failure unasked, so the table is a `Generic` waited for its
+  hang-up or failure alone: no interest of its own in the loop's `Poll`.
+
+The crate depends on `atomos-mounts` for the table's reader; its
+specification is the area WATCH (`docs/specification/watch.md`). The
+rule that a program watches the file system through these alone, never
+an inotify descriptor or a poll of its own, becomes a check in coretech's
+hard-check block; the programs that hold their own still are named with
+their blocks in roadmap M22.622. The watch came after servingloop and is
+on its `EventSource` (the coordinator, 2026-12-27): each watch says its
+failure as its own error type, is told what its descriptor was ready for,
+and the mount table is a `Generic` made by `Generic::hang_up`
+(`Interest::HANG_UP`).
