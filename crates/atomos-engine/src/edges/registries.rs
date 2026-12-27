@@ -50,7 +50,7 @@ use atomos_composition::{Builder, Component, Derivation, Family, File, Interface
 use atomos_composition::{PluginRole, Reason, Slot, Tree, TreePath};
 use atomos_graph::{Relation, Strength};
 use atomos_image::elf::Loader;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_plugin_registries::{egl, gconv, gio, nss, p11, pam, pipewire, pixbuf, vulkan};
 use atomos_plugin_registries::{wireplumber, wireplumber::Kind};
 use atomos_recipe::line::BASE;
@@ -114,17 +114,18 @@ const PROFILE: &str = "main";
 /// module in (`impl-module.c:45-83`).
 const DEEPEST: usize = 8;
 
-/// Draws the edges of every registry of `entries`, a tree of the
+/// Draws the edges of every registry of `rootfs`, a tree of the
 /// composition `tree`, into `builder`; what is not drawn into `undrawn`.
 pub(super) fn draw(
-    entries: &BTreeMap<String, Entry>,
+    rootfs: &Rootfs,
     tree: &Tree,
     owner: &dyn Fn(&str) -> Option<Component>,
     builder: &mut Builder,
     undrawn: &mut Vec<Undrawn>,
 ) {
     let mut drawing = Registries {
-        entries,
+        rootfs,
+        entries: rootfs.entries(),
         tree,
         owner,
         builder,
@@ -212,6 +213,7 @@ struct Named<'n> {
 
 /// The registries of a tree being drawn.
 struct Registries<'a> {
+    rootfs: &'a Rootfs,
     entries: &'a BTreeMap<String, Entry>,
     tree: &'a Tree,
     owner: &'a dyn Fn(&str) -> Option<Component>,
@@ -237,15 +239,25 @@ impl<'a> Registries<'a> {
             .collect()
     }
 
+    /// The file at `key`, every link on the way followed by the one walk
+    /// ([`crate::deliver::file`]): where it really is, and its bytes. None
+    /// where the tree holds no file there, or its links go round.
+    fn followed(&self, key: &str) -> Option<(String, &'a [u8])> {
+        crate::deliver::file(self.rootfs, &format!("/{key}"))
+            .ok()
+            .flatten()
+            .map(|(resolved, bytes)| (resolved.key, bytes))
+    }
+
     /// The bytes of the file at `key`, followed through its links.
     fn contents(&self, key: &str) -> Option<&'a [u8]> {
-        crate::deliver::followed(self.entries, &format!("/{key}")).map(|(_, bytes, _)| bytes)
+        self.followed(key).map(|(_, bytes)| bytes)
     }
 
     /// Where the file at `key` really is, every link followed; none where
     /// the tree holds no file there.
     fn real(&self, key: &str) -> Option<String> {
-        crate::deliver::followed(self.entries, &format!("/{key}")).map(|(real, ..)| real)
+        self.followed(key).map(|(real, _)| real)
     }
 
     /// The text of the registry at `key`; none, said, where it is no text.
@@ -575,10 +587,7 @@ impl<'a> Registries<'a> {
             .iter()
             .flat_map(|directory| self.children(directory))
             .filter(|key| key.as_bytes().ends_with(b".json"))
-            .filter_map(|key| {
-                crate::deliver::followed(self.entries, &format!("/{key}"))
-                    .map(|(real, bytes, _)| (key, real, bytes))
-            })
+            .filter_map(|key| self.followed(&key).map(|(real, bytes)| (key, real, bytes)))
             .collect()
     }
 

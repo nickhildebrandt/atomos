@@ -553,7 +553,7 @@ pub fn draw(
             drawing.unit(rootfs, &String::from_utf8_lossy(contents));
         }
     }
-    registries::draw(entries, tree, owner, builder, &mut undrawn);
+    registries::draw(rootfs, tree, owner, builder, &mut undrawn);
     undrawn
 }
 
