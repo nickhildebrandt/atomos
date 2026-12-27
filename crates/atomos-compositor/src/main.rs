@@ -389,6 +389,8 @@ fn run() -> Result<(), Error> {
             };
             let screen = Headless::new(size, Scale::ONE, FALLBACK_REFRESH_MILLIHERTZ, Monotonic)
                 .map_err(Error::Headless)?;
+            let (priority, line) = screen.said();
+            say(priority, &line);
             serve(screen, serving, None)
         }
         Screen::Device(path) => {
