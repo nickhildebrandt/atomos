@@ -251,7 +251,7 @@ fn commit(root: &Path, revision: &str) -> Result<String, Error> {
 /// Whether `older` is `newer` or one of its ancestors.
 fn ancestor(root: &Path, older: &str, newer: &str) -> Result<bool, Error> {
     let arguments = ["merge-base", "--is-ancestor", older, newer];
-    let (said, asked) = repository::said(root, &arguments, None, Git::Alone(None))?;
+    let (said, asked) = repository::said(root, &arguments, Git::Alone(None))?;
     match said.exit.status() {
         0 => Ok(true),
         1 => Ok(false),

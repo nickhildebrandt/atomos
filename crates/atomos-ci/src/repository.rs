@@ -91,8 +91,8 @@ pub(crate) enum Git<'a> {
     Alone(Option<&'a Path>),
 }
 
-/// What Git said, asked in `directory` with `arguments` and `input`, of
-/// `git`, however it ended; and the question, as a person types it.
+/// What Git said, asked in `directory` with `arguments` of `git`, however
+/// it ended; and the question, as a person types it.
 ///
 /// # Errors
 ///
@@ -100,13 +100,9 @@ pub(crate) enum Git<'a> {
 pub(crate) fn said(
     directory: &Path,
     arguments: &[&str],
-    input: Option<Vec<u8>>,
     git: Git<'_>,
 ) -> Result<(process::Said, String), Error> {
-    let mut program = git_of(directory, arguments, git);
-    if let Some(input) = input {
-        program = program.input(input);
-    }
+    let program = git_of(directory, arguments, git);
     let said = program.output(WITHIN)?;
     Ok((said, program.said()))
 }
