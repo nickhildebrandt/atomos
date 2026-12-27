@@ -795,7 +795,8 @@ mod tests {
                 "contract/legacy",
                 "docbuild/legacy",
                 "affected/legacy",
-                "coverage/legacy"
+                "coverage/legacy",
+                "flakes/rounds"
             ]
         );
         let release = of(Tier::Release);
@@ -817,7 +818,7 @@ mod tests {
             title,
             format!(
                 "2 test(s) left out by {LIST}, of contract/legacy, docbuild/legacy, \
-                 affected/legacy, coverage/legacy"
+                 affected/legacy, coverage/legacy, flakes/rounds"
             )
         );
         assert_eq!(
@@ -830,7 +831,7 @@ mod tests {
         assert_eq!(section(&feature, &[]), None);
         assert_eq!(section(&commit, &left), None);
         let said = events(&feature, &left);
-        assert_eq!(said.len(), 8, "two tests, four jobs");
+        assert_eq!(said.len(), 10, "two tests, five jobs");
         let first: serde_json::Value = serde_json::from_str(&said[0]).expect("JSON");
         assert_eq!(
             first,
@@ -846,8 +847,8 @@ mod tests {
                 "until": "2027-01-07",
             })
         );
-        let last: serde_json::Value = serde_json::from_str(&said[7]).expect("JSON");
-        assert_eq!(last["job"], "coverage/legacy");
+        let last: serde_json::Value = serde_json::from_str(&said[9]).expect("JSON");
+        assert_eq!(last["job"], "flakes/rounds");
         assert_eq!(last["number"], 2);
         assert_eq!(events(&commit, &left), Vec::<String>::new());
     }
