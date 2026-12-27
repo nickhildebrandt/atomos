@@ -6,8 +6,13 @@
 //! their macro definitions and the binding's own words ([`Binding`]):
 //!
 //! 1. the file's header ([`header`]) above its first line;
-//! 2. before every item a `///` naming the C declaration and the header
-//!    that holds it ([`Places::doc`]);
+//! 2. before every item but a `pub use` alias a `///` naming the C
+//!    declaration and the header that holds it ([`Places::doc`]), a header
+//!    named as a C file includes it from the binding's directories
+//!    ([`Directories`]: a sysroot's before the system's), and a constant of
+//!    an enumeration named after the enumeration whose constant it is -- one
+//!    C leaves unnamed as an anonymous enumeration --, whether bindgen names
+//!    it after the enumeration or by its own name ([`super::Enumerators`]);
 //! 3. bindgen's `allow` on a layout assertion becomes an `expect` of
 //!    exactly the lint that fires there, with its reason, or goes;
 //! 4. a C parameter named `e` or `err` is named by its type, as the
@@ -16,16 +21,18 @@
 //!    every file to: bindgen derives std's traits alone, and writes `Copy`
 //!    before `Clone`;
 //! 6. the binding's link attributes and `SAFETY:` comment above the one
-//!    `unsafe extern "C"` block, and the callback line above each
-//!    `unsafe extern "C" fn` type.
+//!    `unsafe extern "C"` block -- the comment alone where the crate's
+//!    build script links the sysroot's library ([`super::Source`]) -- and
+//!    the callback line above each `unsafe extern "C" fn` type.
 //!
 //! rustfmt runs on the result afterwards ([`super::generator`]). A
 //! construct no step places stops the generation, naming it: nothing is
 //! written that the steps do not account for.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use super::Binding;
+use super::{Binding, Headers, Source};
 
 /// The traits std derives, in the order std documents them (§5d rule 24).
 const STD: [&str; 9] = [
@@ -53,15 +60,18 @@ const EXTERN_BLOCK: &str = "unsafe extern \"C\" {";
 /// A callback's type, as bindgen writes it.
 const CALLBACK: &str = "unsafe extern \"C\" fn";
 
+/// What bindgen names an enumeration C leaves unnamed, its number after.
+const ANONYMOUS: &str = "_bindgen_ty_";
+
 /// The directories the C headers are under, the architecture's first.
-const INCLUDES: [&str; 2] = ["/usr/include/x86_64-linux-gnu/", "/usr/include/"];
+const INCLUDES: [&str; 2] = ["/usr/include/x86_64-linux-gnu", "/usr/include"];
 
 /// Why bindgen's output could not be made the binding: a construct none of
 /// the steps places, named.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unannotated {
-    /// A header outside the system's include directories.
-    #[error("{path} is outside /usr/include")]
+    /// A header outside every directory a header is included from.
+    #[error("{path} is outside every directory a header is included from")]
     Outside {
         /// The header's path.
         path: String,
@@ -113,9 +123,86 @@ pub enum Unannotated {
     },
 }
 
+/// Where a binding's headers are: the directories that hold the library's
+/// own, and every directory a header is included from, in the order the
+/// compiler searches them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Directories {
+    /// The directories of the library's own headers; a header outside
+    /// them is the C library's.
+    own: Vec<String>,
+    /// Every directory a header is included from, searched first to last.
+    included: Vec<String>,
+}
+
+impl Directories {
+    /// `binding`'s, a sysroot's headers laid below `root`: for a package,
+    /// its directory of the library's headers, and the system's include
+    /// directories; for a component of the sysroot, its directories below
+    /// `root`, searched before the system's, as clang is handed them
+    /// ([`super::generator::arguments`]).
+    #[must_use]
+    pub fn of(binding: &Binding, root: &Path) -> Self {
+        let system = INCLUDES.iter().map(|directory| (*directory).to_owned());
+        match binding.source {
+            Source::Package { headers, .. } => Self {
+                own: vec![headers.to_owned()],
+                included: system.collect(),
+            },
+            Source::Sysroot { include, .. } => {
+                let root = root.to_string_lossy();
+                let own: Vec<String> = include
+                    .iter()
+                    .map(|directory| format!("{}/{directory}", root.trim_end_matches('/')))
+                    .collect();
+                Self {
+                    included: own.iter().cloned().chain(system).collect(),
+                    own,
+                }
+            }
+        }
+    }
+
+    /// Whose declaration a header at `path` holds: `library`'s, where it
+    /// is under one of its own directories, and the C library's otherwise.
+    #[must_use]
+    pub fn owner(&self, library: &str, path: &str) -> String {
+        if self
+            .own
+            .iter()
+            .any(|directory| below(path, directory).is_some())
+        {
+            format!("{library}'s")
+        } else {
+            "The C library's".to_owned()
+        }
+    }
+
+    /// A header's path as a C file includes it: `<openssl/ssl.h>`, from
+    /// the first directory it is under.
+    ///
+    /// # Errors
+    ///
+    /// [`Unannotated::Outside`] for a path under none of them.
+    pub fn include(&self, path: &str) -> Result<String, Unannotated> {
+        self.included
+            .iter()
+            .find_map(|directory| below(path, directory))
+            .map(|relative| format!("<{relative}>"))
+            .ok_or_else(|| Unannotated::Outside {
+                path: path.to_owned(),
+            })
+    }
+}
+
+/// `path` below `directory`, where it is under it.
+fn below<'a>(path: &'a str, directory: &str) -> Option<&'a str> {
+    path.strip_prefix(directory)?.strip_prefix('/')
+}
+
 /// Where the headers place each C name: what the index declares, and what
 /// the preprocessor defines.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     /// Each declared name: its header, and whether that is its definition.
     declared: BTreeMap<String, (String, bool)>,
@@ -125,6 +212,10 @@ pub struct Places {
     opaque: Vec<String>,
     /// Each tag a typedef of bindgen's output names, the first typedef's.
     aliases: BTreeMap<String, String>,
+    /// Each constant of bindgen's output whose type is a name: that name.
+    typed: BTreeMap<String, String>,
+    /// Where the headers are.
+    directories: Directories,
 }
 
 /// The value of `key` among the ` | `-separated `key: value` parts of a
@@ -241,13 +332,25 @@ pub fn item(line: &str) -> Option<(&str, &str, &str)> {
 }
 
 impl Places {
-    /// Where the headers place each name, as `index` and `defines` say,
-    /// and what of bindgen's output `lines` is opaque or a typedef's.
+    /// Where the headers under `directories` place each name, as `index`
+    /// and `defines` say, and what of bindgen's output `lines` is opaque, a
+    /// typedef's or a constant of a named type.
     #[must_use]
-    pub fn of(index: &str, defines: &str, lines: &[&str]) -> Self {
+    pub fn of(index: &str, defines: &str, lines: &[&str], directories: &Directories) -> Self {
         let mut aliases = BTreeMap::new();
         let mut opaque = Vec::new();
+        let mut typed = BTreeMap::new();
         for (number, line) in lines.iter().enumerate() {
+            if let Some((name, kind)) = line
+                .trim_start()
+                .strip_prefix("pub const ")
+                .and_then(|rest| rest.split_once(": "))
+                .and_then(|(name, rest)| Some((name, rest.split_once(" = ")?.0)))
+                && identifier(kind) == kind
+                && !kind.is_empty()
+            {
+                typed.insert(name.to_owned(), kind.to_owned());
+            }
             if let Some((alias, tag)) = line
                 .strip_prefix("pub type ")
                 .and_then(|rest| rest.strip_suffix(';'))
@@ -274,6 +377,8 @@ impl Places {
             defined: defined(defines),
             opaque,
             aliases,
+            typed,
+            directories: directories.clone(),
         }
     }
 
@@ -283,10 +388,13 @@ impl Places {
     /// # Errors
     ///
     /// [`Unannotated`], where no header places it or a header is outside
-    /// the system's include directories.
+    /// every directory a header is included from.
     pub fn doc(&self, binding: &Binding, kind: &str, name: &str) -> Result<String, Unannotated> {
         let owner = |path: &str| -> Result<(String, String), Unannotated> {
-            Ok((binding.owner_of(path), include(path)?))
+            Ok((
+                self.directories.owner(binding.library, path),
+                self.directories.include(path)?,
+            ))
         };
         if let Some(align) = name.strip_prefix("__BindgenOpaqueArray") {
             return Ok(format!(
@@ -297,6 +405,25 @@ impl Places {
             if let Some(path) = self.defined.get(name) {
                 let (owner, include) = owner(path)?;
                 return Ok(format!("{owner} `{name}`, defined in `{include}`."));
+            }
+            // An enumerator under its own name, as bindgen names it where
+            // it prepends no enum's name, typed by its enum:
+            // `ZFS_TYPE_FILESYSTEM` of `zfs_type_t`. A C name the index
+            // declares that bindgen writes as a `const` is an enumerator:
+            // a variable is a `static`.
+            // An enumeration with no name of its own bindgen names
+            // `_bindgen_ty_<n>`, which is no C name to say.
+            if let (Some((path, _)), Some(parent)) = (self.declared.get(name), self.typed.get(name))
+            {
+                let (owner, include) = owner(path)?;
+                let enumeration = if parent.starts_with(ANONYMOUS) {
+                    "an anonymous enumeration".to_owned()
+                } else {
+                    format!("`{parent}`")
+                };
+                return Ok(format!(
+                    "{owner} `{name}`, an enumerator of {enumeration}, defined in `{include}`."
+                ));
             }
             // An enumerator, which bindgen names after its enum's typedef:
             // `point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED`.
@@ -369,21 +496,6 @@ fn unplaced(kind: &str, name: &str) -> Unannotated {
         kind: kind.to_owned(),
         name: name.to_owned(),
     }
-}
-
-/// A header's path as a C file includes it: `<openssl/ssl.h>`.
-///
-/// # Errors
-///
-/// [`Unannotated::Outside`] for a path outside the include directories.
-pub fn include(path: &str) -> Result<String, Unannotated> {
-    INCLUDES
-        .iter()
-        .find_map(|prefix| path.strip_prefix(prefix))
-        .map(|relative| format!("<{relative}>"))
-        .ok_or_else(|| Unannotated::Outside {
-            path: path.to_owned(),
-        })
 }
 
 /// `line` with each parameter named `e` or `err` named by its type, as
@@ -490,15 +602,17 @@ pub fn derived(line: &str) -> Result<String, Unannotated> {
 }
 
 /// The binding's file before rustfmt: `header`, then bindgen's output
-/// `body` with every change of this module's made, `places` saying where
-/// each C name is and `safety` the link attributes and `SAFETY:` comment
-/// of the binding's one block of foreign declarations.
+/// `body` with every change of this module's made, `index` and `defines`
+/// saying where each C name is under `directories`, and `safety` the link
+/// attributes and `SAFETY:` comment of the binding's one block of foreign
+/// declarations.
 ///
 /// # Errors
 ///
 /// [`Unannotated`], for a construct none of the steps places.
 pub fn annotated(
     binding: &Binding,
+    directories: &Directories,
     body: &str,
     index: &str,
     defines: &str,
@@ -506,7 +620,7 @@ pub fn annotated(
     safety: &str,
 ) -> Result<String, Unannotated> {
     let lines: Vec<&str> = body.split('\n').collect();
-    let places = Places::of(index, defines, &lines);
+    let places = Places::of(index, defines, &lines, directories);
     let callback = format!(
         "// SAFETY: {}: a function {} calls back, typed as its header declares it.",
         binding.precondition, binding.library
@@ -588,24 +702,73 @@ pub struct Made {
 
 /// The lines a binding's `src/raw/ffi.rs` starts with: what generated it,
 /// with which tools as `made` names them, from what and how, over the
-/// headers of `package` `version`, and the module's `//!`.
+/// `headers` its source says -- a package's version, or a sysroot's
+/// component, its release and its pin's SHA-256 --, and the module's
+/// `//!`. No line names a path of the machine that generated it: the
+/// sysroot is named by its variable ([`super::generator::SYSROOT`]).
 #[must_use]
-pub fn header(binding: &Binding, version: &str, made: &Made) -> String {
+pub fn header(binding: &Binding, headers: &Headers, made: &Made) -> String {
+    let release = match binding.source {
+        Source::Package { release, .. } => release.to_owned(),
+        Source::Sysroot { .. } => format!("{} {}", binding.library, headers.version),
+    };
     let mut lines = vec![
         "// SPDX-License-Identifier: Apache-2.0".to_owned(),
         "//".to_owned(),
         format!(
-            "// Generated by bindgen {} from {}'s headers,",
+            "// Generated by bindgen {} from {release}'s headers,",
             super::generator::BINDGEN,
-            binding.release
         ),
         format!("// {},", binding.licence),
         format!(
             "// with libclang {} and rustfmt {},",
             made.libclang, made.rustfmt
         ),
-        "// from the headers this package installs:".to_owned(),
-        format!("// {} {version}, {}", binding.package, binding.headers),
+    ];
+    lines.extend(source(binding, headers));
+    let clang = super::generator::arguments(binding, super::generator::SYSROOT);
+    lines.extend(command(binding, &clang));
+    lines.extend(steps(binding, !clang.is_empty()));
+    lines.extend([
+        String::new(),
+        format!(
+            "//! {}'s C interface as the safe layer calls it: the declarations of",
+            binding.library
+        ),
+        "//! exactly the symbols of `bindings.list`, generated (see the header).".to_owned(),
+        String::new(),
+        String::new(),
+    ]);
+    lines.join("\n")
+}
+
+/// The header's lines naming the headers a binding is generated from, as
+/// its source says them: a package and its version, or a component of the
+/// sysroot, its release, its directories and its pin's SHA-256.
+fn source(binding: &Binding, headers: &Headers) -> Vec<String> {
+    match binding.source {
+        Source::Package {
+            package,
+            headers: directory,
+            ..
+        } => vec![
+            "// from the headers this package installs:".to_owned(),
+            format!("// {package} {}, {directory}", headers.version),
+        ],
+        Source::Sysroot { component, include } => vec![
+            "// from the headers this component of the project's sysroot lays, held".to_owned(),
+            "// to its pin by atomos-sysroot, and its pin's SHA-256:".to_owned(),
+            format!("// {component} {}, {}", headers.version, include.join(" ")),
+            format!("// {}", headers.pin.as_deref().unwrap_or_default()),
+        ],
+    }
+}
+
+/// The header's lines saying what the generator runs: bindgen with the
+/// binding's options and, after `--`, `clang`, the arguments the headers
+/// are read with.
+fn command(binding: &Binding, clang: &[String]) -> Vec<String> {
+    let mut lines = vec![
         "//".to_owned(),
         format!(
             "// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding {}`",
@@ -616,16 +779,30 @@ pub fn header(binding: &Binding, version: &str, made: &Made) -> String {
         "//".to_owned(),
         "//   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \\".to_owned(),
     ];
-    let options = super::generator::options(
+    let mut shown: Vec<String> = super::generator::options(
         binding,
         "\"^(<the symbols of bindings.list, joined by |>)$\"",
-    );
-    let last = options.len().saturating_sub(1);
-    lines.extend(options.iter().enumerate().map(|(at, option)| {
+    )
+    .iter()
+    .map(|option| option.join(" "))
+    .collect();
+    if !clang.is_empty() {
+        shown.push("--".to_owned());
+        shown.extend(clang.iter().cloned());
+    }
+    let last = shown.len().saturating_sub(1);
+    lines.extend(shown.iter().enumerate().map(|(at, option)| {
         let more = if at == last { "" } else { " \\" };
-        format!("//     {}{more}", option.join(" "))
+        format!("//     {option}{more}")
     }));
-    lines.push("//".to_owned());
+    lines
+}
+
+/// The header's lines saying the changes the generator makes to bindgen's
+/// output, step 2's programs said with the arguments after bindgen's `--`
+/// where `argued`.
+fn steps(binding: &Binding, argued: bool) -> Vec<String> {
+    let mut lines = vec!["//".to_owned()];
     lines.extend(
         [
             "and makes the changes to bindgen's output that are all this file holds",
@@ -636,13 +813,21 @@ pub fn header(binding: &Binding, version: &str, made: &Made) -> String {
             "   that holds it, as `c-index-test -index-file bindings.h` places a",
             "   declaration (a definition before a mere declaration; an opaque struct",
             "   where the typedef naming it is) and `clang -E -dD bindings.h` a macro;",
+        ]
+        .map(|line| format!("// {line}").trim_end().to_owned()),
+    );
+    if argued {
+        lines.push("//    each of the two with the arguments after bindgen's `--`;".to_owned());
+    }
+    lines.extend(
+        [
             "3. the attribute bindgen writes on a layout assertion, an `allow` of",
             "   clippy's unnecessary_operation and identity_op, becomes an `expect`",
             "   of identity_op alone, with its reason, where the assertion subtracts",
             "   `0usize`, and goes where it does not;",
             "4. a C parameter named `e` or `err` is named by its type:",
         ]
-        .map(|line| format!("// {line}").trim_end().to_owned()),
+        .map(|line| format!("// {line}")),
     );
     if binding.renamed.is_empty() {
         lines.push("//    none in this binding;".to_owned());
@@ -653,47 +838,76 @@ pub fn header(binding: &Binding, version: &str, made: &Made) -> String {
             .iter()
             .map(|(kind, name)| format!("//    `{name}` for `{kind}`;")),
     );
-    lines.extend(
-        [
-            "5. each derive's traits in std's documented order (section 5d rule 24);",
+    let linked: &[&str] = match binding.source {
+        Source::Package { .. } => &[
             "6. directly above its one `unsafe extern \"C\"` block, the link attributes",
             "   and the `SAFETY:` comment of `generate/safety.txt`, and, directly",
             "   above each callback's `unsafe extern \"C\" fn` type, the line",
-        ]
-        .map(|line| format!("// {line}")),
+        ],
+        Source::Sysroot { .. } => &[
+            "6. directly above its one `unsafe extern \"C\"` block, the `SAFETY:`",
+            "   comment of `generate/safety.txt` and no link attribute -- the crate's",
+            "   build script links the libraries from the sysroot, through",
+            "   `atomos_sysroot::link` --, and, directly above each callback's",
+            "   `unsafe extern \"C\" fn` type, the line",
+        ],
+    };
+    lines.push(
+        "// 5. each derive's traits in std's documented order (section 5d rule 24);".to_owned(),
     );
+    lines.extend(linked.iter().map(|line| format!("// {line}")));
     lines.push(format!(
         "//    `// SAFETY: {}: a function {} calls back, typed as its header",
         binding.precondition, binding.library
     ));
     lines.push("//    declares it.`".to_owned());
-    lines.push(String::new());
-    lines.push(format!(
-        "//! {}'s C interface as the safe layer calls it: the declarations of",
-        binding.library
-    ));
     lines
-        .push("//! exactly the symbols of `bindings.list`, generated (see the header).".to_owned());
-    lines.push(String::new());
-    lines.push(String::new());
-    lines.join("\n")
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+
     use proptest::strategy::Strategy as _;
 
     use super::{
-        Made, Places, Unannotated, annotated, declared, defined, derived, header, include, item,
-        renamed,
+        Directories, Made, Places, Unannotated, annotated, declared, defined, derived, header,
+        item, renamed,
     };
-    use crate::binding::{BINDINGS, Binding};
+    use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
 
     /// OpenSSL's binding: renames, opaque types.
     const OPENSSL: Binding = BINDINGS[0];
 
     /// Linux-PAM's binding: neither.
     const PAM: Binding = BINDINGS[1];
+
+    /// A binding of a component's headers of the sysroot, as OpenZFS's
+    /// is: two directories of its own, a macro, its enumerations' constants
+    /// by their own names, no link attribute.
+    const LAID: Binding = Binding {
+        path: "crates/atomos-z",
+        library: "Z",
+        licence: "under the Z licence",
+        source: Source::Sysroot {
+            component: "z",
+            include: &["usr/include/libz", "usr/include/libspl"],
+        },
+        defines: &["_GNU_SOURCE"],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Unprefixed,
+        macros: Macros::Unsigned,
+        precondition: "Z-1",
+    };
+
+    /// Where the tests' sysroot is.
+    const SYSROOT: &str = "/work/target/sysroot";
+
+    /// The directories of a package's binding.
+    fn system(binding: &Binding) -> Directories {
+        Directories::of(binding, Path::new("/"))
+    }
 
     /// A line of `c-index-test -index-file`, as it writes one.
     fn indexed(name: &str, location: &str, definition: bool) -> String {
@@ -828,8 +1042,9 @@ mod tests {
             "}",
             "pub struct pam_message {",
         ];
-        let places = Places::of(&index(), DEFINES, &lines);
-        let said = |binding: &Binding, kind: &str, name: &str| places.doc(binding, kind, name);
+        let said = |binding: &Binding, kind: &str, name: &str| {
+            Places::of(&index(), DEFINES, &lines, &system(binding)).doc(binding, kind, name)
+        };
         let cases = [
             (
                 PAM,
@@ -918,7 +1133,7 @@ mod tests {
     #[test]
     fn an_item_no_header_places_is_refused_by_name() {
         let lines = ["pub struct lost {", "    _unused: [u8; 0],", "}"];
-        let places = Places::of(&index(), DEFINES, &lines);
+        let places = Places::of(&index(), DEFINES, &lines, &system(&PAM));
         let said = |kind: &str, name: &str| places.doc(&PAM, kind, name);
         for (kind, name) in [
             ("const", "PAM_NOWHERE"),
@@ -944,9 +1159,147 @@ mod tests {
             })
         );
         assert_eq!(
-            include("/usr/include/x86_64-linux-gnu/bits/types.h").as_deref(),
+            system(&PAM)
+                .include("/usr/include/x86_64-linux-gnu/bits/types.h")
+                .as_deref(),
             Ok("<bits/types.h>")
         );
+    }
+
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning, a
+    /// header of each directory, and boundary values (a directory's own
+    /// path, a sibling sharing its prefix, a sysroot named with a closing
+    /// slash). Oracle: the header's step 2 and clang's search order --
+    /// the sysroot's directories, as the binding names them, before the
+    /// system's; the library's own headers its directories alone.
+    #[test]
+    fn a_header_is_named_from_the_first_directory_that_holds_it_and_owned_by_its_library() {
+        let pam = system(&PAM);
+        assert_eq!(
+            pam.owner("Linux-PAM", "/usr/include/security/pam_appl.h"),
+            "Linux-PAM's"
+        );
+        for other in [
+            "/usr/include/securityx/a.h",
+            "/usr/include/security",
+            "/usr/include/stdio.h",
+        ] {
+            assert_eq!(pam.owner("Linux-PAM", other), "The C library's", "{other}");
+        }
+        let laid = Directories::of(&LAID, Path::new(SYSROOT));
+        assert_eq!(
+            laid,
+            Directories::of(&LAID, Path::new("/work/target/sysroot/"))
+        );
+        for (path, owner, included) in [
+            (
+                "/work/target/sysroot/usr/include/libz/sys/fs/z.h",
+                "Z's",
+                "<sys/fs/z.h>",
+            ),
+            (
+                "/work/target/sysroot/usr/include/libspl/sys/types.h",
+                "Z's",
+                "<sys/types.h>",
+            ),
+            ("/usr/include/stdlib.h", "The C library's", "<stdlib.h>"),
+            (
+                "/usr/include/x86_64-linux-gnu/bits/types.h",
+                "The C library's",
+                "<bits/types.h>",
+            ),
+        ] {
+            assert_eq!(laid.owner("Z", path), owner, "{path}");
+            assert_eq!(laid.include(path).as_deref(), Ok(included), "{path}");
+        }
+        for outside in [
+            "/work/target/sysroot/usr/include/libzx/z.h",
+            "/work/target/sysroot/usr/include/libz",
+            "/opt/z.h",
+        ] {
+            assert_eq!(
+                laid.include(outside).map_err(|error| error.to_string()),
+                Err(format!(
+                    "{outside} is outside every directory a header is included from"
+                )),
+                "{outside}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning, a
+    /// constant of each kind under its own name. Oracle: the header's step
+    /// 2 and bindgen's `--no-prepend-enum-name` -- an enumerator under its
+    /// own C name is said with the enumeration its type names; a macro
+    /// stays a macro; a constant the index does not declare, or whose type
+    /// names nothing, is placed nowhere.
+    #[test]
+    fn an_enumerator_under_its_own_name_is_said_with_its_enumeration() {
+        let index = [
+            indexed(
+                "Z_TYPE_FILESYSTEM",
+                "/work/target/sysroot/usr/include/libz/sys/fs/z.h:60:2",
+                true,
+            ),
+            indexed(
+                "Z_UNTYPED",
+                "/work/target/sysroot/usr/include/libz/sys/fs/z.h:61:2",
+                true,
+            ),
+            indexed(
+                "B_TRUE",
+                "/work/target/sysroot/usr/include/libspl/sys/stdtypes.h:30:2",
+                true,
+            ),
+            indexed(
+                "Z_ANY",
+                "/work/target/sysroot/usr/include/libz/sys/fs/z.h:70:2",
+                true,
+            ),
+        ]
+        .join("\n");
+        let defines = "# 1 \"/work/target/sysroot/usr/include/libz/libz.h\" 1\n\
+                       #define Z_IMPORT_NORMAL 0\n";
+        let lines = [
+            "pub const Z_TYPE_FILESYSTEM: z_type_t = 1;",
+            "    pub const B_TRUE: boolean_t = 1;",
+            "pub const Z_IMPORT_NORMAL: u32 = 0;",
+            "pub const Z_UNTYPED: ::std::os::raw::c_uint = 2;",
+            "pub const Z_UNDECLARED: z_type_t = 3;",
+            "pub const Z_ANY: _bindgen_ty_1 = 4;",
+        ];
+        let directories = Directories::of(&LAID, Path::new(SYSROOT));
+        let places = Places::of(&index, defines, &lines, &directories);
+        let said = |name: &str| places.doc(&LAID, "const", name);
+        assert_eq!(
+            said("Z_TYPE_FILESYSTEM").as_deref(),
+            Ok("Z's `Z_TYPE_FILESYSTEM`, an enumerator of `z_type_t`, defined in `<sys/fs/z.h>`.")
+        );
+        assert_eq!(
+            said("B_TRUE").as_deref(),
+            Ok("Z's `B_TRUE`, an enumerator of `boolean_t`, defined in `<sys/stdtypes.h>`.")
+        );
+        assert_eq!(
+            said("Z_IMPORT_NORMAL").as_deref(),
+            Ok("Z's `Z_IMPORT_NORMAL`, defined in `<libz.h>`.")
+        );
+        assert_eq!(
+            said("Z_ANY").as_deref(),
+            Ok(
+                "Z's `Z_ANY`, an enumerator of an anonymous enumeration, defined in `<sys/fs/z.h>`."
+            ),
+            "bindgen's name of an enumeration C leaves unnamed"
+        );
+        for unplaced in ["Z_UNTYPED", "Z_UNDECLARED"] {
+            assert_eq!(
+                said(unplaced),
+                Err(Unannotated::Unplaced {
+                    kind: "const".to_owned(),
+                    name: unplaced.to_owned(),
+                }),
+                "{unplaced}"
+            );
+        }
     }
 
     /// Verifies: REQ-CI-640. Technique: equivalence partitioning and
@@ -1058,7 +1411,15 @@ mod tests {
             indexed("pam_end", "/usr/include/security/pam_appl.h:33:12", false),
         ]
         .join("\n");
-        let written = annotated(&PAM, BODY, &index, DEFINES, "HEADER\n", "SAFETY\n");
+        let written = annotated(
+            &PAM,
+            &system(&PAM),
+            BODY,
+            &index,
+            DEFINES,
+            "HEADER\n",
+            "SAFETY\n",
+        );
         let expected = "HEADER\n\
              /// Linux-PAM's `struct pam_handle`, declared (opaque) in `<security/_pam_types.h>`.\n\
              #[repr(C)]\n\
@@ -1095,13 +1456,76 @@ mod tests {
         assert_eq!(written.as_deref(), Ok(expected));
     }
 
+    /// Verifies: REQ-CI-640. Technique: a worked example of a binding of
+    /// the sysroot's. Oracle: the module's specification, steps 2 and 6,
+    /// written out by hand -- each item said from the sysroot's
+    /// directories, an enumerator under its own name with its enumeration,
+    /// the name a typedef gives an enumeration taken in as it is, and the
+    /// `SAFETY:` comment alone, no link attribute, directly above the one
+    /// block.
+    #[test]
+    fn a_binding_of_the_sysroot_s_carries_its_safety_comment_and_no_link_attribute() {
+        let index = [
+            indexed(
+                "z_error",
+                "/work/target/sysroot/usr/include/libz/libz.h:40:6",
+                true,
+            ),
+            indexed(
+                "EZ_NOMEM",
+                "/work/target/sysroot/usr/include/libz/libz.h:41:2",
+                true,
+            ),
+            indexed(
+                "z_init",
+                "/work/target/sysroot/usr/include/libz/libz.h:90:12",
+                false,
+            ),
+            indexed("free", "/usr/include/stdlib.h:687:13", false),
+        ]
+        .join("\n");
+        let body = "pub type z_error = ::std::os::raw::c_uint;\n\
+                    pub const EZ_NOMEM: z_error = 2000;\n\
+                    pub use self::z_error as z_error_t;\n\
+                    unsafe extern \"C\" {\n\
+                    \x20   pub fn free(__ptr: *mut ::std::os::raw::c_void);\n\
+                    \x20   pub fn z_init() -> z_error_t;\n\
+                    }\n";
+        let safety = "// SAFETY: Z-1: the declarations are Z's, from the sysroot.\n";
+        let written = annotated(
+            &LAID,
+            &Directories::of(&LAID, Path::new(SYSROOT)),
+            body,
+            &index,
+            "",
+            "HEADER\n",
+            safety,
+        );
+        let expected = "HEADER\n\
+             /// Z's `z_error`, declared in `<libz.h>`.\n\
+             pub type z_error = ::std::os::raw::c_uint;\n\
+             /// Z's `EZ_NOMEM`, an enumerator of `z_error`, defined in `<libz.h>`.\n\
+             pub const EZ_NOMEM: z_error = 2000;\n\
+             pub use self::z_error as z_error_t;\n\
+             // SAFETY: Z-1: the declarations are Z's, from the sysroot.\n\
+             unsafe extern \"C\" {\n\
+             \x20   /// The C library's `free`, declared in `<stdlib.h>`.\n\
+             \x20   pub fn free(__ptr: *mut ::std::os::raw::c_void);\n\
+             \x20   /// Z's `z_init`, declared in `<libz.h>`.\n\
+             \x20   pub fn z_init() -> z_error_t;\n\
+             }\n";
+        assert_eq!(written.as_deref(), Ok(expected));
+        assert!(!expected.contains("#[link("), "no link attribute");
+    }
+
     /// Verifies: REQ-CI-640. Technique: error guessing, one construct a
     /// case that no change places. Oracle: the module's rule that nothing
     /// is written the changes do not account for.
     #[test]
     fn what_no_change_places_stops_the_generation_naming_it() {
         let index = indexed("pam_end", "/usr/include/security/pam_appl.h:33:12", false);
-        let refused = |body: &str| annotated(&PAM, body, &index, "", "", "");
+        let directories = system(&PAM);
+        let refused = |body: &str| annotated(&PAM, &directories, body, &index, "", "", "");
         let allow = "#[allow(clippy::unnecessary_operation, clippy::identity_op)]";
         for (body, expected) in [
             (
@@ -1178,7 +1602,12 @@ mod tests {
             libclang: "19.1.7".to_owned(),
             rustfmt: "1.8.0-stable (ded5c06cf2 2025-08-04)".to_owned(),
         };
-        let pam = header(&PAM, "1.7.0-5", &made);
+        let package = |version: &str| Headers {
+            version: version.to_owned(),
+            pin: None,
+            root: PathBuf::from("/"),
+        };
+        let pam = header(&PAM, &package("1.7.0-5"), &made);
         let lines: Vec<&str> = pam.lines().collect();
         assert_eq!(lines[0], "// SPDX-License-Identifier: Apache-2.0");
         assert!(
@@ -1208,11 +1637,12 @@ mod tests {
             ),
             "{pam}"
         );
-        let openssl = header(&OPENSSL, "3.5.10-1~deb13u1", &made);
+        let openssl = header(&OPENSSL, &package("3.5.10-1~deb13u1"), &made);
         for line in [
             "//     --opaque-type conf_method_st \\",
             "//     --opaque-type v3_ext_ctx \\",
             "//    `engine` for `ENGINE`;",
+            "//     --default-macro-constant-type signed \\",
             "//     --disable-header-comment",
         ] {
             assert!(
@@ -1220,7 +1650,50 @@ mod tests {
                 "{line}: {openssl}"
             );
         }
-        for written in [&pam, &openssl] {
+        assert!(!openssl.contains("--no-prepend-enum-name"), "{openssl}");
+
+        // A binding of the sysroot's: its component, release and pin, the
+        // arguments clang is handed with the sysroot named by its
+        // variable, and no link attribute.
+        let pin = "d".repeat(64);
+        let laid = header(
+            &LAID,
+            &Headers {
+                version: "2.4.5".to_owned(),
+                pin: Some(pin.clone()),
+                root: PathBuf::from(SYSROOT),
+            },
+            &made,
+        );
+        let tail = [
+            "//     --sort-semantically \\",
+            "//     --no-prepend-enum-name \\",
+            "//     --disable-header-comment \\",
+            "//     -- \\",
+            "//     -I$ATOMOS_SYSROOT/usr/include/libz \\",
+            "//     -I$ATOMOS_SYSROOT/usr/include/libspl \\",
+            "//     -D_GNU_SOURCE",
+            "//",
+        ]
+        .join("\n");
+        for part in [
+            "// Generated by bindgen 0.73.2 from Z 2.4.5's headers,\n// under the Z licence,\n",
+            "// from the headers this component of the project's sysroot lays, held\n\
+             // to its pin by atomos-sysroot, and its pin's SHA-256:\n\
+             // z 2.4.5, usr/include/libz usr/include/libspl\n",
+            &format!("// {pin}\n//\n"),
+            &tail,
+            "//    each of the two with the arguments after bindgen's `--`;\n",
+            "// 6. directly above its one `unsafe extern \"C\"` block, the `SAFETY:`\n\
+             //    comment of `generate/safety.txt` and no link attribute",
+            "//    `// SAFETY: Z-1: a function Z calls back, typed as its header",
+        ] {
+            assert!(laid.contains(part), "{part}\n---\n{laid}");
+        }
+        assert!(!laid.contains(SYSROOT), "no path of the machine: {laid}");
+        assert!(!laid.contains("--default-macro-constant-type"), "{laid}");
+        assert!(!laid.contains("the link attributes"), "{laid}");
+        for written in [&pam, &openssl, &laid] {
             for line in written.lines() {
                 assert!(line.len() <= 100, "a line of at most 100 bytes: {line}");
                 assert_eq!(line, line.trim_end(), "no trailing blank: {line:?}");
@@ -1245,7 +1718,9 @@ mod tests {
             let _ = declared(&text);
             let _ = defined(&text);
             let _ = item(&text);
-            let _ = annotated(&PAM, &text, &text, &text, "", "");
+            let _ = annotated(&PAM, &system(&PAM), &text, &text, &text, "", "");
+            let laid = Directories::of(&LAID, Path::new(SYSROOT));
+            let _ = annotated(&LAID, &laid, &text, &text, &text, "", "");
         }
 
         /// Verifies: REQ-CI-640. Technique: property. Oracle: §5d rule 24
