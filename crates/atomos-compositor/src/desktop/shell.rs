@@ -755,6 +755,9 @@ mod tests {
             &display.handle(),
             vec![output],
             keymap,
+            crate::input::keyboard::Keyboard::new(&crate::input::layout::Layout::default())
+                .expect("us")
+                .typing(),
             Err(cursor::Error::Missing),
         );
         let _no_cursor = desktop.take_said();
