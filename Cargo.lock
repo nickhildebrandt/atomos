@@ -209,6 +209,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
  "atomos-matching",
@@ -484,6 +485,7 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
  "atomos-gettext",
@@ -533,6 +535,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
@@ -833,6 +836,7 @@ dependencies = [
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -1131,6 +1135,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
  "atomos-systemd-client",
  "atomos-testkit",
@@ -1216,6 +1221,7 @@ name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -1244,6 +1250,7 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-display-scale",
@@ -1257,6 +1264,7 @@ dependencies = [
  "atomos-portal-interface",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-version",
  "atomos-xml",
  "gtk4",
  "libadwaita",
@@ -1417,6 +1425,7 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-testkit",
@@ -1727,6 +1736,7 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-confinement",
  "atomos-desktop-entry",
@@ -4171,6 +4181,7 @@ name = "atomos-shell"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -4182,6 +4193,7 @@ dependencies = [
  "atomos-notifications",
  "atomos-palette",
  "atomos-peer",
+ "atomos-programs",
  "atomos-settingsd",
  "atomos-shell-interface",
  "atomos-shell-model",
@@ -4283,6 +4295,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -4420,6 +4433,7 @@ name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
@@ -4470,6 +4484,7 @@ dependencies = [
 name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-gettext",
  "atomos-json",
@@ -4740,6 +4755,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-json",
  "atomos-matching",
@@ -5130,6 +5146,7 @@ dependencies = [
 name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-forecasts-interface",
  "atomos-gettext",
