@@ -105,7 +105,7 @@ fn the_sealed_seed_opens_under_the_target_s_key() {
         }
         let answer = plugin
             .answer(Method::Decrypt, request)
-            .map_err(|refused| format!("it does not open: {refused}"))?;
+            .map_err(|refused| format!("it does not open: {}", atomos_error::said(&refused)))?;
         if answer.expose_secret().as_slice() == [&[0x0a, 0x20][..], &[0x5e; SEED]].concat() {
             Ok(())
         } else {
