@@ -494,7 +494,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/publish/link.rs | critical | REQ-UPDATE-120; REQ-SIGN-119 | the two admitted conversations with a machine |
 | crates/atomos-cli/src/publish/mod.rs | critical | REQ-SIGN-70; REQ-SIGN-98; REQ-SIGN-119; REQ-UPDATE-113; REQ-UPDATE-120; REQ-UPDATE-125; REQ-UPDATE-126; REQ-UPDATE-127; REQ-UPDATE-128; REQ-UPDATE-144 | signs each hop and issues each admission |
 | crates/atomos-cli/src/publish/receiver.rs | critical | REQ-SIGN-122; REQ-SIGN-152; REQ-UPDATE-122 | the client side of the pinned receiver |
-| crates/atomos-cli/src/publish/store.rs | major | REQ-UPDATE-125; REQ-UPDATE-132; REQ-UPDATE-133; REQ-UPDATE-134 | the published versions, barriers and their prune |
+| crates/atomos-cli/src/publish/store.rs | major | REQ-UPDATE-125; REQ-UPDATE-132; REQ-UPDATE-133; REQ-UPDATE-134; REQ-UPDATE-240 | the published versions, barriers and their prune |
 | crates/atomos-cli/src/reading.rs | major | [0102](../decisions/0102-the-image-s-own-command-line.md) | reads a configuration the one way validate and build share; a fault refuses it, visibly |
 | crates/atomos-cli/src/recipes.rs | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | a configuration's recipes built alone; a fault fails the build, visibly |
 | crates/atomos-cli/src/register.rs | critical | [0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md); D-20261225-0852 | the admission register of a project without a plane, written by the administrator's command line and read before every push; a fault pushes to a revoked machine or logs an act the rule refuses |

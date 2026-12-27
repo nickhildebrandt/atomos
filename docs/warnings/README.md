@@ -426,6 +426,7 @@ space of the identifiers here.
 | [`sandbox-leftover`](sandbox-leftover.md) | the run | What a killed build left beside the sandbox could not be taken away | operational | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
+| [`version-passed-over`](version-passed-over.md) | the run | A version the publication store keeps was passed over: its generation does not read | operational | -- |
 | [`install-scripts-off`](install-scripts-off.md) | the run | Packages of the project's lock have install scripts, which stay off | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |

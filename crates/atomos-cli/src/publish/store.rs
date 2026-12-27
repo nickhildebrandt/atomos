@@ -176,32 +176,46 @@ impl Store {
 
     /// The version kept under `name`: a directory whose record names it,
     /// and its generation. A directory still being filled, or anything
-    /// else, is none.
-    fn recorded(&self, name: &str) -> Option<Kept> {
-        let record = std::fs::read_to_string(self.at.join(name).join(RECORD)).ok()?;
+    /// else, is none; a version whose generation does not read is what was
+    /// said of it, naming its directory.
+    fn recorded(&self, name: &str) -> Option<Result<Kept, Error>> {
+        let at = self.at.join(name);
+        let record = std::fs::read_to_string(at.join(RECORD)).ok()?;
         let version = atomos_engine::manifest::version(&record)?;
-        let generation = generation(&record).ok()?;
-        (version == name).then_some(Kept {
-            version,
-            generation,
+        (version == name).then(|| {
+            let generation = generation(&record).with_context(|| {
+                format!(
+                    "{} keeps the version {version}, and its record's generation does not read",
+                    at.display()
+                )
+            })?;
+            Ok(Kept {
+                version,
+                generation,
+            })
         })
     }
 
     /// Every version kept, oldest first: each directory whose record names
     /// it and its generation, in the order of their names, which versions
     /// sort as. A directory still being filled or taken away, or anything
-    /// else there, is passed over.
+    /// else there, is passed over; so is a version whose generation does not
+    /// read, which is answered beside, said naming its directory and why
+    /// ([`passed_over`]), as no chain can know where it stands.
     ///
     /// # Errors
     ///
     /// The directory cannot be listed.
-    pub(crate) fn kept(&self) -> Result<Vec<Kept>, Error> {
-        Ok(self
-            .listing()?
-            .rest
-            .iter()
-            .filter_map(|name| self.recorded(name))
-            .collect())
+    pub(crate) fn kept(&self) -> Result<(Vec<Kept>, Vec<Error>), Error> {
+        let (mut kept, mut passed) = (Vec::new(), Vec::new());
+        for name in &self.listing()?.rest {
+            match self.recorded(name) {
+                Some(Ok(one)) => kept.push(one),
+                Some(Err(unread)) => passed.push(unread),
+                None => {}
+            }
+        }
+        Ok((kept, passed))
     }
 
     /// The finished build at `uki` kept: its three files and its record,
@@ -289,7 +303,7 @@ impl Store {
         let kept: Vec<Kept> = listing
             .rest
             .iter()
-            .filter_map(|name| self.recorded(name))
+            .filter_map(|name| self.recorded(name)?.ok())
             .collect();
         let mut unpruned = std::collections::BTreeMap::new();
         let left = listing
@@ -510,6 +524,21 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
              and the store could not be pruned of what it no longer keeps: {}; every later \
              publication tries again",
             atomos_error::said(refused)
+        ),
+    )
+}
+
+/// The warning of a version kept whose generation does not read,
+/// `unread` ([`Store::kept`]): passed over by the chain -- no hop is it,
+/// and where it is a barrier, the chain does not know it -- and by the
+/// prune, which never takes it away.
+pub(crate) fn passed_over(unread: &dyn std::error::Error) -> Warning {
+    Warning::new(
+        &warnings::VERSION_PASSED_OVER,
+        format!(
+            "{}: passed over -- no hop is pushed from it and no prune takes it away; take it \
+             away and publish a build of the version again",
+            atomos_error::said(unread)
         ),
     )
 }
@@ -1148,6 +1177,56 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-240. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_version_whose_generation_does_not_read_is_passed_over_and_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        // One whose record carries no base-files, one of another version,
+        // and one that reads.
+        for (name, written) in [
+            ("20240201T0000Z", record("20240201T0000Z", None)),
+            ("20240301T0000Z", record("20240401T0000Z", None)),
+            ("20240501T0000Z", record("20240501T0000Z", Some("13.8"))),
+        ] {
+            std::fs::create_dir(at.join(name)).expect("made");
+            std::fs::write(at.join(name).join(super::RECORD), written).expect("written");
+        }
+        let (kept, passed) = store.kept().expect("listed");
+        assert_eq!(
+            kept.iter()
+                .map(|kept| kept.version.as_str())
+                .collect::<Vec<_>>(),
+            ["20240501T0000Z"]
+        );
+        // The one whose generation does not read is said, naming its
+        // directory and why; the record of another version is no version.
+        let said: Vec<(&str, String)> = passed
+            .iter()
+            .map(|unread| {
+                let warning = super::passed_over(unread.as_ref());
+                (warning.id(), warning.text)
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [(
+                "version-passed-over",
+                format!(
+                    "{} keeps the version 20240201T0000Z, and its record's generation does \
+                     not read: the build carries no base-files, which atomos's release is \
+                     read from: passed over -- no hop is pushed from it and no prune takes \
+                     it away; take it away and publish a build of the version again",
+                    at.join("20240201T0000Z").display()
+                )
+            )]
+        );
+        // And no prune takes it away.
+        assert!(store.pruned("20240501T0000Z").is_empty());
+        assert!(at.join("20240201T0000Z").is_dir());
+    }
+
     #[test]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -1179,7 +1258,7 @@ mod tests {
             }
         }
         assert_eq!(
-            store.kept().expect("listed"),
+            store.kept().expect("listed").0,
             [super::Kept {
                 version: "20240501T0000Z".to_owned(),
                 generation: release(13)
@@ -1336,7 +1415,7 @@ mod tests {
             generation: release(12),
         });
         assert_eq!(
-            (entries(&at), store.kept().expect("listed")),
+            (entries(&at), store.kept().expect("listed").0),
             (
                 vec![
                     barrier.to_owned(),
