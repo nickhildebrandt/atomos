@@ -768,6 +768,17 @@ fn admitted_with(at: &Path, machine: &str, file: &str, more: &[&str]) -> (bool, 
     run(at, &arguments, &[PHRASE])
 }
 
+/// The phone's `phone.key` asked to be admitted as a foreign subject at
+/// the site berlin.
+fn admitted_as_foreign_phone(at: &Path) -> (bool, String) {
+    admitted_with(
+        at,
+        "phone",
+        "phone.key",
+        &["--subject", "foreign", "--site", "berlin"],
+    )
+}
+
 #[test]
 fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
     let at = administered("identities", SITED);
@@ -812,20 +823,15 @@ fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
     // file does not name.
     let phone = at.join("phone.key");
     std::fs::write(&phone, "not a key\n").expect("written");
-    let (ok, said) = admitted_with(
-        &at,
-        "phone",
-        "phone.key",
-        &["--subject", "foreign", "--site", "berlin"],
-    );
+    let (ok, said) = admitted_as_foreign_phone(&at);
+    assert!(!ok && said.contains("holds no WireGuard key"), "{said}");
+    // 32 bytes a lenient reader would take, in a text that is not their one
+    // writing: the last character's bits past the key set.
+    std::fs::write(&phone, format!("{}B=\n", "A".repeat(42))).expect("written");
+    let (ok, said) = admitted_as_foreign_phone(&at);
     assert!(!ok && said.contains("holds no WireGuard key"), "{said}");
     std::fs::write(&phone, format!("{}=\n", "A".repeat(43))).expect("written");
-    let (ok, said) = admitted_with(
-        &at,
-        "phone",
-        "phone.key",
-        &["--subject", "foreign", "--site", "berlin"],
-    );
+    let (ok, said) = admitted_as_foreign_phone(&at);
     assert!(ok, "{said}");
     let guest = identity(&at, "vm");
     let (ok, said) = admitted_with(&at, "vm", &guest, &["--subject", "guest"]);
