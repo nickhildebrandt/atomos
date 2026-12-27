@@ -1,0 +1,10 @@
+| M2.1 | a | 1 | 0 | x |
+## Dropped or changed (amended 2026-12-26)
+| Was | Now | Why |
+| --- | --- | --- |
+| M0.9 | merged into M0.28 | why |
+| M15.1, M15.2, and M15.3 owners | gone | why |
+| M6.1-M6.4 Kanidm; M3.70 to M3.74 runs | gone | why |
+| M22.5's layer protocol, and its grant (M22.240, withdrawn) | gone | why |
+| keepalived (decision 0047, M5.5): not shipped since M15.57 | gone | why |
+| M6.0-M6.99999999999999999999999 wide, M06.007 | gone | why |
