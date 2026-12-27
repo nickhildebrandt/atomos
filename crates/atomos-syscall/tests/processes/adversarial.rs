@@ -91,6 +91,10 @@ fn bound(directory: &std::path::Path) -> Result<(OwnedFd, OwnedFd, SocketAddrUni
 /// oracle: unix(7) and recvmsg(2) -- `MSG_TRUNC` in the message's flags
 /// where a datagram was longer than the buffer, and with `MSG_TRUNC` asked
 /// the datagram's whole length returned (archreview-r28 Q2-1, r20 H-1).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+)]
 fn a_datagram_cut_to_the_buffer_is_said_cut_with_and_without_asking_its_length()
 -> Result<(), Failed> {
     let directory = tempfile::tempdir().map_err(|error| said(&error))?;
