@@ -1600,7 +1600,7 @@ fn systemd_analyze_scores_the_admission_units_just_under_their_ceilings() {
     let image = build(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
          users: [ada]\n",
-        &Recording::default(),
+        &common::sandboxes::Recording::default(),
     );
     for (unit, ceiling) in [
         (ADMISSION_UNIT, ADMISSION_EXPOSURE),
