@@ -774,7 +774,7 @@ msgstr "_Απόρριψη όλων"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_More Actions"
-msgstr "Πε_ρισσότερες ενέργειες"
+msgstr "Περ_ισσότερες ενέργειες"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document

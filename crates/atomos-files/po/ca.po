@@ -100,7 +100,7 @@ msgid "New _Folder"
 msgstr "_Carpeta nova"
 
 msgid "_Paste"
-msgstr "E_nganxa"
+msgstr "En_ganxa"
 
 msgid "Select _All"
 msgstr "Selecciona-ho _tot"

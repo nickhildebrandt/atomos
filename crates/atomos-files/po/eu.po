@@ -81,7 +81,7 @@ msgid "_Restore From Trash"
 msgstr "Berreskuratu _zakarrontzitik"
 
 msgid "_Delete Permanently"
-msgstr "_Ezabatu behin betiko"
+msgstr "Ezabat_u behin betiko"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"

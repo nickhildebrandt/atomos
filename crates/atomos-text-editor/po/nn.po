@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Ulagra dokument er blitt gjenoppretta."
 
 msgid "Save _As"
-msgstr "L_agre som"
+msgstr "La_gre som"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"

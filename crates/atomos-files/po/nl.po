@@ -97,7 +97,7 @@ msgid "Restore to Current _Folder"
 msgstr ""
 
 msgid "New _Folder"
-msgstr "Nieuwe _map"
+msgstr "_Nieuwe map"
 
 msgid "_Paste"
 msgstr "P_lakken"

@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Documentul nesalvat a fost recuperat."
 
 msgid "Save _As"
-msgstr "Sa_lvează cu nume"
+msgstr "Sal_vează cu nume"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"

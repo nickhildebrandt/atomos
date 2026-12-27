@@ -106,7 +106,7 @@ msgid "Unsaved document has been restored."
 msgstr "Neuložený dokument byl obnoven."
 
 msgid "Save _As"
-msgstr "U_ložit jako"
+msgstr "Ulo_žit jako"
 
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"

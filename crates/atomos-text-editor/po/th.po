@@ -330,7 +330,7 @@ msgid "_New Empty File"
 msgstr "ไฟล์เปล่าใ_หม่"
 
 msgid "_New Window"
-msgstr "หน้_าต่างใหม่"
+msgstr "หน้าต่า_งใหม่"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"

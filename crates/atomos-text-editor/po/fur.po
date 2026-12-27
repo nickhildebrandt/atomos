@@ -338,7 +338,7 @@ msgid "New _Tab"
 msgstr "Gn_ove schede"
 
 msgid "_Discard Changes"
-msgstr "Sca_rte modifichis"
+msgstr "Scart_e modifichis"
 
 msgid "_Find/Replace"
 msgstr "_Cjate/Sostituìs"

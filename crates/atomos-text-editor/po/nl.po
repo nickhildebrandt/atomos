@@ -546,7 +546,7 @@ msgid "%u of %u"
 msgstr "%u van %u"
 
 msgid "A_bout Text Editor"
-msgstr "_Over Tekstbewerker"
+msgstr "Ov_er Tekstbewerker"
 
 #. translators: %u is the number of years
 msgid "About %u year ago"

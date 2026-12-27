@@ -104,7 +104,7 @@ msgid "_Paste"
 msgstr "_Prilepi"
 
 msgid "Select _All"
-msgstr "Izberi _vse"
+msgstr "_Izberi vse"
 
 msgid "Empty _Trash"
 msgstr "Izprazni _smeti"

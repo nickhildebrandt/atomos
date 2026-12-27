@@ -333,7 +333,7 @@ msgstr "No_vo okno"
 
 # Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr "N_ov zavihek"
+msgstr "Nov zav_ihek"
 
 msgid "_Discard Changes"
 msgstr "_Zavrzi spremembe"

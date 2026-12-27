@@ -87,7 +87,7 @@ msgstr "Ad_icionar aos favoritos"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Unstar"
-msgstr "Re_mover dos favoritos"
+msgstr "Rem_over dos favoritos"
 
 msgid "_Earlier Versions"
 msgstr ""

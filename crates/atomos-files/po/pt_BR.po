@@ -82,7 +82,7 @@ msgstr "E_xcluir permanentemente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr "Ad_icionar aos favoritos"
+msgstr "Adici_onar aos favoritos"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
