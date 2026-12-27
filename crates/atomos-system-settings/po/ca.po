@@ -127,6 +127,15 @@ msgstr "Detalls del maquinari i versions de programari"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "dispositiu;sistema;informació;amfitrió;memòria;processador;versió;per defecte;aplicació;preferit;cd;dvd;usb;àudio;vídeo;disc;extraïble;medis;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Aparença"
+
+msgid "Change your background image or the UI colors"
+msgstr "Canvieu la imatge de fons o els colors de la interfície"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Fons;Fons de pantalla;Pantalla;Escriptori;Estil;Clar;Fosc;Aparença;"
+
 msgid "Battery Level"
 msgstr "Nivell de la bateria"
 
@@ -451,6 +460,39 @@ msgstr "Desconnectat"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "No configurat"
+
+msgid "Style"
+msgstr "Estil"
+
+msgid "_Default"
+msgstr "Per _defecte"
+
+msgid "Da_rk"
+msgstr "_Fosc"
+
+msgid "Background"
+msgstr "Fons"
+
+msgid "_Add Picture…"
+msgstr "_Afegeix una imatge…"
+
+msgid "Select Picture"
+msgstr "Selecciona una imatge"
+
+msgid "Remove Background"
+msgstr "Elimina el fons"
+
+msgid "Background removed"
+msgstr "Fons suprimit"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fons suprimit"
+msgstr[1] "%d fons suprimits"
+
+msgid "_Undo"
+msgstr "_Desfés"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
