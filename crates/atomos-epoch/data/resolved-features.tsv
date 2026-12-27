@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	a92e142319b1e534
+inputs	028604ef30c758c8
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1147,6 +1147,7 @@ atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
+atomos-cli	atomos-bus 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
@@ -1154,6 +1155,7 @@ atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
+atomos-cli	atomos-confinement 0.1.0	-
 atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
@@ -1323,6 +1325,7 @@ atomos-manual-build	atomos-archive-decoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
+atomos-manual-build	atomos-bus 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-

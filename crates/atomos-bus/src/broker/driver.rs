@@ -44,9 +44,9 @@
 //!   `dbus-broker` answers it once its launcher has: a call made after the
 //!   answer meets the new policy. A connection holds at most as many
 //!   waiting as it may wait for replies ([`super::Limits::pending_replies`]).
-//! - `RequestName` is held to the bus's ownership policy
-//!   ([`super::Ownership`]), refused with `AccessDenied`, as `dbus-daemon`
-//!   holds it to its configuration's `own` rules; and `RequestName`,
+//! - `RequestName` is held to the bus's policy's `own` rules
+//!   ([`crate::policy`]), refused with `AccessDenied`, as `dbus-daemon`
+//!   holds it to its configuration's; and `RequestName`,
 //!   `AddMatch` and `BecomeMonitor` to the connection's budget
 //!   ([`super::Limits`]), refused with `LimitsExceeded`, as both references
 //!   refuse a name or a rule too many.
@@ -66,6 +66,7 @@ use super::outbox::{Charge, Frame};
 use super::peer::{Peer, State};
 use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
 use crate::names::Flags;
+use crate::policy::{Groups, Principal};
 
 /// What the bus says of itself when introspected.
 const INTROSPECTION: &str = include_str!("../../data/org.freedesktop.DBus.xml");
@@ -499,8 +500,8 @@ impl Broker {
         }
     }
 
-    /// Whether `peer` may ask for `name`: its user one the bus's ownership
-    /// policy lets own it, and the names it holds fewer than its budget,
+    /// Whether `peer` may ask for `name`: one the bus's policy lets own
+    /// it, and the names it holds fewer than its budget,
     /// or `name` among them already.
     ///
     /// # Errors
@@ -508,16 +509,21 @@ impl Broker {
     /// `AccessDenied` for a name the policy keeps from its user,
     /// `LimitsExceeded` for a name too many.
     fn may_own(&self, peer: PeerId, name: &str) -> Result<(), Refusal> {
-        let uid = self
+        let none = Groups::default();
+        let (uid, groups) = self
             .peers
             .get(&peer)
-            .map_or(u32::MAX, |connection| connection.credentials.uid);
-        if !self.options.ownership.permits(name, uid) {
+            .map_or((u32::MAX, &none), |connection| {
+                (connection.credentials.uid, &connection.credentials.gids)
+            });
+        let principal = Principal { uid, groups };
+        let decision = self.options.policy.own(principal, name);
+        if !decision.allows() {
             return Err(Refusal::new(
                 "org.freedesktop.DBus.Error.AccessDenied",
                 format!(
-                    "the connection {} of the user {uid} may not own the name {name}: the bus's \
-                     ownership policy does not let it",
+                    "the connection {} of {principal} may not own the name {name}: the bus's \
+                     policy denies it, by {decision}",
                     peer.unique_name()
                 ),
             ));
@@ -597,6 +603,7 @@ impl Broker {
                 entry("UnixUserID", Value::Uint32(credentials.uid));
                 let groups = credentials
                     .gids
+                    .as_slice()
                     .iter()
                     .copied()
                     .map(Value::Uint32)

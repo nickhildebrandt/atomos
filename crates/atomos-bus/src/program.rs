@@ -221,12 +221,12 @@ fn started(controller: OwnedFd) -> Result<(PeerConnection, EventLoop), Error> {
         listener,
         guid,
         machine_id,
-        policy,
+        configuration,
     } = Command::read(first).map_err(Error::Foreign)?
     else {
         return Err(Error::Unstarted);
     };
-    let options = policy.options(Instance {
+    let options = configuration.options(Instance {
         guid,
         machine_id,
         own_uid: atomos_syscall::process::getuid().as_raw(),
@@ -314,10 +314,14 @@ impl<'a> Controlled<'a> {
     /// goes on.
     fn command(&mut self, broker: &mut Broker, command: Command) -> ControlFlow<()> {
         match command {
-            Command::Configure(policy) => {
+            Command::Configure(configuration) => {
                 self.reloading = false;
-                let options = policy.applied(broker.options().clone());
+                let options = configuration.applied(broker.options().clone());
                 broker.configure(options);
+            }
+            Command::Unconfigured(why) => {
+                self.reloading = false;
+                broker.unconfigured(&why);
             }
             Command::Identified { peer, identity } => {
                 if let Some(known) = self.known.get_mut(&peer) {

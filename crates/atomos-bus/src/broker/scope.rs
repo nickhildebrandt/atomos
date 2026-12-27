@@ -7,13 +7,13 @@
 //! runs -- its policy compiled by the same code, never written a second
 //! time in a test.
 //!
-//! What each bus is given, until the policy's compiler reads the image's
-//! files (M22.37, its second part):
+//! What each bus is given before its files are compiled into its policy
+//! ([`crate::policy`]):
 //!
 //! | | the system bus | a person's session bus |
 //! |---|---|---|
 //! | who may monitor it (the coordinator's P2) | the superuser alone | nobody |
-//! | a name its policy does not list (decision 0240) | refused | permitted |
+//! | its policy's defaults ([`Policy::of`]) | `dbus-daemon`'s `system.conf`'s | `session.conf`'s |
 //! | each connection's budget | [`Limits::system`] | [`Limits::session`] |
 //! | the names it may start (activation) | none, until 07-busimages1 | none; the launcher's compiled from the image's service files |
 //!
@@ -21,11 +21,12 @@
 //! (P2): [`Options::monitored`], which the launcher's `--monitored` and the
 //! testkit's monitored bus both ask for.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use atomos_dbus::authentication::Guid;
 
-use super::{Limits, Ownership, Unlisted};
+use super::Limits;
+use crate::policy::Policy;
 
 /// Who may watch every message on the bus (`BecomeMonitor`): the
 /// coordinator's P2 of 2026-12-20 -- nobody on a session bus, the
@@ -55,8 +56,8 @@ pub struct Options {
     pub machine_id: Option<String>,
     /// Who may monitor the bus.
     pub monitoring: Monitoring,
-    /// Who may own which well-known name.
-    pub ownership: Ownership,
+    /// Who may own which name, and send and receive which message.
+    pub policy: Policy,
     /// What each connection may hold of the bus.
     pub limits: Limits,
     /// The well-known names the bus may start ("Message Bus Starting
@@ -115,21 +116,19 @@ pub struct Instance {
 
 impl Options {
     /// The options of the bus `scope` names, as an image runs it, for the
-    /// bus `instance`.
+    /// bus `instance`, its policy `policy` -- compiled for the bus
+    /// ([`crate::policy::compile`]), or its defaults alone ([`Policy::of`]).
     #[must_use]
-    pub fn of(scope: Scope, instance: Instance) -> Self {
-        let (monitoring, unlisted, limits) = match scope {
-            Scope::System => (Monitoring::Superuser, Unlisted::Refused, Limits::system()),
-            Scope::Session => (Monitoring::Refused, Unlisted::Permitted, Limits::session()),
+    pub fn of(scope: Scope, instance: Instance, policy: Policy) -> Self {
+        let (monitoring, limits) = match scope {
+            Scope::System => (Monitoring::Superuser, Limits::system()),
+            Scope::Session => (Monitoring::Refused, Limits::session()),
         };
         Self {
             guid: instance.guid,
             machine_id: instance.machine_id,
             monitoring,
-            ownership: Ownership {
-                unlisted,
-                grants: BTreeMap::new(),
-            },
+            policy,
             limits,
             activatable: BTreeSet::new(),
             own_uid: instance.own_uid,
@@ -150,7 +149,8 @@ mod tests {
     use atomos_dbus::authentication::Guid;
 
     use super::{Instance, Scope};
-    use crate::broker::{Limits, Monitoring, Options, Unlisted};
+    use crate::broker::{Limits, Monitoring, Options};
+    use crate::policy::Policy;
 
     /// An instance of the tests'.
     fn instance() -> Instance {
@@ -167,14 +167,13 @@ mod tests {
     /// table.
     #[test]
     fn each_bus_is_given_what_p2_and_decision_0240_say_of_its_kind() {
-        let system = Options::of(Scope::System, instance());
+        let system = Options::of(Scope::System, instance(), Policy::of(Scope::System));
         assert_eq!(system.monitoring, Monitoring::Superuser);
-        assert_eq!(system.ownership.unlisted, Unlisted::Refused);
-        assert!(system.ownership.grants.is_empty());
+        assert_eq!(system.policy, Policy::of(Scope::System));
         assert_eq!(system.limits, Limits::system());
-        let session = Options::of(Scope::Session, instance());
+        let session = Options::of(Scope::Session, instance(), Policy::of(Scope::Session));
         assert_eq!(session.monitoring, Monitoring::Refused);
-        assert_eq!(session.ownership.unlisted, Unlisted::Permitted);
+        assert_eq!(session.policy, Policy::of(Scope::Session));
         assert_eq!(session.limits, Limits::session());
         // Neither starts a name of itself: the launcher compiles them.
         assert!(system.activatable.is_empty() && session.activatable.is_empty());
@@ -192,7 +191,7 @@ mod tests {
     #[test]
     fn a_test_image_s_bus_is_monitored_by_anybody_and_nothing_else_changes() {
         for scope in [Scope::System, Scope::Session] {
-            let plain = Options::of(scope, instance());
+            let plain = Options::of(scope, instance(), Policy::of(scope));
             let monitored = plain.clone().monitored();
             assert_eq!(monitored.monitoring, Monitoring::Permitted);
             assert_eq!(

@@ -20,9 +20,10 @@ use proptest::prelude::*;
 
 use super::{
     BUS_NAME, BUS_PATH, Broker, Credentials, Ending, FRAME_COST, Limits, Monitoring, Options,
-    Ownership, PeerId, Unlisted, Violation,
+    PeerId, Scope, Violation,
 };
 use crate::identity::{Identity, Unidentified};
+use crate::policy::{Groups, Policy};
 
 /// The bus's GUID in the tests.
 const GUID: Guid = Guid::new([0x5a; 16]);
@@ -37,10 +38,7 @@ fn options(monitoring: Monitoring, machine: bool) -> Options {
         guid: GUID,
         machine_id: machine.then(|| MACHINE.to_owned()),
         monitoring,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: std::collections::BTreeMap::new(),
-        },
+        policy: Policy::of(Scope::Session),
         limits: Limits::default(),
         activatable: std::collections::BTreeSet::new(),
         own_uid: 0,
@@ -52,7 +50,7 @@ fn options(monitoring: Monitoring, machine: bool) -> Options {
 fn credentials(uid: u32) -> Credentials {
     Credentials {
         uid,
-        gids: vec![uid, 27],
+        gids: Groups::of([uid, 27]),
         pid: Some(4000 + uid),
         pidfd: None,
     }
@@ -1252,7 +1250,8 @@ fn credentials_are_the_socket_s_and_the_bus_s_own() {
     assert_eq!(entry("ProcessID"), Some(Value::Uint32(5000)));
     assert_eq!(
         entry("UnixGroupIDs").and_then(|groups| groups.array().map(|array| array.items().to_vec())),
-        Some(vec![Value::Uint32(1000), Value::Uint32(27)])
+        // In ascending order, as the kernel gives them and `Groups` keeps them.
+        Some(vec![Value::Uint32(27), Value::Uint32(1000)])
     );
     assert_eq!(entry("ProcessFD"), None);
     let own = bus.ask(a, "GetConnectionCredentials", vec![BUS_NAME.into()]);
@@ -1297,7 +1296,7 @@ fn a_process_s_descriptor_goes_to_who_takes_descriptors() {
     .expect("a pidfd");
     let peer = bus.connected(Credentials {
         uid: 1000,
-        gids: Vec::new(),
+        gids: Groups::default(),
         pid: None,
         pidfd: Some(Rc::new(own)),
     });
@@ -1964,10 +1963,7 @@ fn a_reload_is_answered_once_the_policy_is_handed_in_and_the_next_request_meets_
     let quiet = bus_call("ReloadConfig", Vec::new()).with_flags(Flags::NO_REPLY_EXPECTED);
     bus.send(peer, quiet).expect("ReloadConfig without a reply");
     bus.broker.configure(Options {
-        ownership: Ownership {
-            unlisted: Unlisted::Refused,
-            grants: BTreeMap::new(),
-        },
+        policy: Policy::of(Scope::System),
         monitoring: Monitoring::Superuser,
         ..options(Monitoring::Refused, false)
     });
@@ -1992,6 +1988,67 @@ fn a_reload_is_answered_once_the_policy_is_handed_in_and_the_next_request_meets_
         "the refusal is said"
     );
     assert!(bus.broker.refused().is_empty(), "said once");
+}
+
+/// Verifies: REQ-PERM-115. Technique: state transition, a reload whose policy does not compile. Oracle: dbus-daemon(1), `ReloadConfig`, which keeps the configuration it has where the new one cannot be read.
+/// A reload whose policy does not compile is refused `Failed` with why,
+/// the quiet one answered nothing, and the bus keeps the policy it has.
+#[test]
+fn a_reload_whose_policy_does_not_compile_is_refused_and_the_policy_kept() {
+    let mut bus = Bus::new(Monitoring::Refused);
+    let peer = bus.join(1000);
+    let serial = bus
+        .send(peer, bus_call("ReloadConfig", Vec::new()))
+        .expect("ReloadConfig");
+    let quiet = bus_call("ReloadConfig", Vec::new()).with_flags(Flags::NO_REPLY_EXPECTED);
+    bus.send(peer, quiet).expect("ReloadConfig without a reply");
+    bus.broker
+        .unconfigured("its policy does not compile: /etc/dbus-1/session.d/x.conf, line 2");
+    let answered = bus.take(peer);
+    assert_eq!(
+        answered.len(),
+        1,
+        "one answer, the quiet one none: {answered:?}"
+    );
+    assert_eq!(answered[0].reply_serial(), Some(serial));
+    assert_eq!(error(&answered[0]), "org.freedesktop.DBus.Error.Failed");
+    assert_eq!(
+        first_text(&answered[0]),
+        "the bus keeps the policy it has: its policy does not compile: \
+         /etc/dbus-1/session.d/x.conf, line 2"
+    );
+    assert_eq!(bus.broker.options().policy, Policy::of(Scope::Session));
+}
+
+/// Verifies: REQ-PERM-274. Technique: error guessing, a policy of no rule. Oracle: dbus-daemon(1), "the default is to deny" where no rule matches.
+/// A bus handed a policy of no rule at all denies every call, and says
+/// that no rule allows it.
+#[test]
+fn a_policy_of_no_rule_denies_every_call_and_says_so() {
+    let mut bus = Bus::new(Monitoring::Refused);
+    let asker = bus.join(1000);
+    let callee = bus.join(1001);
+    bus.broker.configure(Options {
+        policy: Policy::default(),
+        ..options(Monitoring::Refused, true)
+    });
+    bus.send(asker, call_to(&callee.unique_name(), "Do"))
+        .expect("sent");
+    let refused = bus.take(asker);
+    assert_eq!(refused.len(), 1);
+    assert_eq!(
+        error(&refused[0]),
+        "org.freedesktop.DBus.Error.AccessDenied"
+    );
+    assert!(
+        first_text(&refused[0]).ends_with(
+            "may not send the method_call org.example.Do to :1.2: \
+             the bus's policy denies it, as no rule allows it"
+        ),
+        "{}",
+        first_text(&refused[0])
+    );
+    assert!(bus.take(callee).is_empty(), "nothing arrived");
 }
 
 /// Requirement: `ReloadConfig` takes none and costs a pending reply.

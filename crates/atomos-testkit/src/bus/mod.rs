@@ -8,15 +8,17 @@
 //!
 //! **What it is configured as.** A [`Configuration`] says which bus it
 //! stands for: a person's [`Configuration::session`] bus, where every
-//! connection may own every name, or the machine's
-//! [`Configuration::system`] bus, where a name is owned only by the users
-//! the policy lists ([decision
-//! 0240](../../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md))
-//! -- a stand-in for logind, NetworkManager or polkit is listed by
-//! [`Configuration::owning`], as an image's policy lists the service it
-//! stands in for. Each is compiled by the constructor the bus's launcher
-//! compiles an image's bus with (`atomos_bus::broker::Options::of`, roadmap
-//! M22.37), so that it has the limits of its kind (`Limits::session`,
+//! connection may own every name and send every message, or the machine's
+//! [`Configuration::system`] bus, which `dbus-daemon`'s `system.conf`
+//! locks down -- nobody owns a name, nor calls a method, that a policy
+//! does not allow ([`atomos_bus::policy`]) -- where a stand-in for logind,
+//! NetworkManager or polkit is given its name and its callers by
+//! [`Configuration::owning`], as the service's package's policy file gives
+//! them, or by the file itself ([`Configuration::policy`]), compiled by the
+//! compiler the launcher compiles an image's files with. Each is made by
+//! the constructor the bus's launcher makes an image's bus with
+//! (`atomos_bus::broker::Options::of`, roadmap M22.37), so that it has the
+//! limits of its kind (`Limits::session`,
 //! `Limits::system`) and its monitoring as the coordinator's P2 says:
 //! watching every message (`BecomeMonitor`) is nobody's on a session bus
 //! and the superuser's alone on the system bus, unless the test asks for
@@ -66,6 +68,7 @@ use std::sync::{Mutex, PoisonError, mpsc};
 
 use atomos_bus::broker::{Broker, Ending, Instance, Options, PeerId, Scope};
 use atomos_bus::event_loop::{self, EventLoop, Local};
+use atomos_bus::policy::{self, Accounts, Policy};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 
@@ -122,9 +125,10 @@ impl Configuration {
         Self::of(Scope::Session)
     }
 
-    /// The machine's system bus: a name is owned only by a user the
-    /// configuration lists for it ([`Configuration::owning`]), every other
-    /// request refused (`AccessDenied`), with a system bus's limits.
+    /// The machine's system bus: a name is owned, and a method called, only
+    /// where the policy allows it ([`Configuration::owning`],
+    /// [`Configuration::policy`]), every other request refused
+    /// (`AccessDenied`), with a system bus's limits.
     ///
     /// # Panics
     ///
@@ -134,17 +138,46 @@ impl Configuration {
         Self::of(Scope::System)
     }
 
-    /// `name` owned only by the test's own user, whom every connection of
-    /// the test is: a service the test stands in for, as an image's policy
-    /// lists the service's user.
+    /// `name` owned by the test's own user, whom every connection of the
+    /// test is, and called by every connection: a service the test stands
+    /// in for, as its package's policy file gives its user the name and
+    /// lets anybody call it (`<allow own=.../>` in a `<policy user=...>`,
+    /// `<allow send_destination=.../>` in the default context).
+    ///
+    /// # Panics
+    ///
+    /// Where `name` is no well-known name: the test's own fault.
     #[must_use]
-    pub fn owning(mut self, name: &str) -> Self {
-        self.options
-            .ownership
-            .grants
-            .entry(name.to_owned())
-            .or_default()
-            .insert(self.options.own_uid);
+    pub fn owning(self, name: &str) -> Self {
+        let uid = self.options.own_uid;
+        self.policy(&format!(
+            "<busconfig>\n  <policy user=\"{uid}\">\n    <allow own=\"{name}\"/>\n  </policy>\n  \
+             <policy context=\"default\">\n    <allow send_destination=\"{name}\"/>\n  \
+             </policy>\n</busconfig>\n"
+        ))
+    }
+
+    /// `text`, a policy file as a package ships it, compiled after what the
+    /// bus's policy holds, as a file of the machine's is. It names users
+    /// and groups by number -- the test's own user is its process's uid -- since
+    /// the test's bus reads no account database: a user or group named
+    /// otherwise is set aside, as `dbus-daemon` sets aside one it does not
+    /// know.
+    ///
+    /// # Panics
+    ///
+    /// Where the file does not compile, saying why: the test's own fault.
+    #[must_use]
+    pub fn policy(mut self, text: &str) -> Self {
+        let accounts = Accounts::default();
+        let compiled = policy::compile_text(
+            std::mem::take(&mut self.options.policy),
+            "<the test's policy>",
+            text,
+            &accounts,
+        )
+        .unwrap_or_else(|error| panic!("the test's policy: {}", atomos_error::said(&error)));
+        self.options.policy = compiled.policy;
         self
     }
 
@@ -183,6 +216,7 @@ impl Configuration {
                     own_uid: atomos_syscall::process::getuid().as_raw(),
                     own_pid: std::process::id(),
                 },
+                Policy::of(scope),
             ),
         }
     }
@@ -593,6 +627,15 @@ mod tests {
         let mut bus = Bus::start("bus-test");
         bus.stop();
         let _ = bus.connect();
+    }
+
+    /// Verifies: M22.37. Technique: error guessing, a policy the compiler refuses. Oracle: the panic's text.
+    /// A test's policy that does not compile fails the test, saying why.
+    #[test]
+    #[should_panic(expected = "the test's policy: <the test's policy>, line 1")]
+    fn a_test_s_policy_that_does_not_compile_fails_the_test_saying_why() {
+        let _ =
+            Configuration::system().policy("<busconfig><policy at_console=\"true\"/></busconfig>");
     }
 
     #[test]

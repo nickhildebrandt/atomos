@@ -1580,3 +1580,61 @@ fn the_name_the_bus_lets_the_grant_own_is_the_one_it_takes() {
     );
     assert_eq!(atomos_modules::desktop::REALTIME_SERVICE, "atomos-realtime");
 }
+
+/// Verifies: M22.37, REQ-PERM-110. Technique: decision table, act by principal. Oracle: dbus-daemon(1)'s semantics as the compiled policy judges them, and decision 0253.
+/// The realtime grant's bus policy, as the desktop module writes it, compiles
+/// by the bus's own compiler, and grants what its doc comment says: its account
+/// alone owns the grant's name, and every account may call it -- who is granted
+/// anything is the service's to judge (decision 0253).
+#[test]
+fn the_realtime_grant_s_bus_policy_compiles_and_lets_its_account_alone_own_the_name() {
+    use atomos_bus::broker::Scope;
+    use atomos_bus::policy::{Accounts, Groups, Policy, Principal, compile_text};
+    use atomos_modules::desktop::{REALTIME_POLICY, REALTIME_SERVICE};
+    use atomos_realtime::service::NAME;
+
+    let image = build(&desktop(""), &Recording::default());
+    let accounts = Accounts::of(&text(&image, "/etc/passwd"), &text(&image, "/etc/group"));
+    let compiled = compile_text(
+        Policy::of(Scope::System),
+        REALTIME_POLICY,
+        &text(&image, REALTIME_POLICY),
+        &accounts,
+    )
+    .unwrap_or_else(|error| panic!("it compiles: {}", atomos_error::said(&error)));
+    assert!(compiled.set_aside.is_empty(), "{:?}", compiled.set_aside);
+    let policy = compiled.policy;
+    let id = |table: &std::collections::BTreeMap<String, u32>| {
+        *table.get(REALTIME_SERVICE).expect("the grant's account")
+    };
+    let groups = Groups::of([id(&accounts.groups)]);
+    let grant = Principal {
+        uid: id(&accounts.users),
+        groups: &groups,
+    };
+    let roots = Groups::of([0]);
+    let root = Principal {
+        uid: 0,
+        groups: &roots,
+    };
+    let people = Groups::of([1000]);
+    let person = Principal {
+        uid: 1000,
+        groups: &people,
+    };
+    assert!(policy.own(grant, NAME).allows());
+    for other in [root, person] {
+        let decision = policy.own(other, NAME);
+        assert!(!decision.allows(), "{other} owns it by {decision}");
+    }
+    let ask = atomos_dbus::message::Message::method_call(
+        "/org/freedesktop/RealtimeKit1",
+        "MakeThreadRealtimeWithPID",
+    )
+    .and_then(|call| call.with_interface(NAME))
+    .expect("a call");
+    for caller in [root, person] {
+        let decision = policy.send(caller, &ask, &[":1.3", NAME]);
+        assert!(decision.allows(), "{caller}: {decision}");
+    }
+}
