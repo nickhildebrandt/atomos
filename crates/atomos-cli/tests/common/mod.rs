@@ -35,6 +35,16 @@ pub(crate) const RESOLVERS: [Resolver; 3] = [
     Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))),
 ];
 
+/// A time to the microsecond as bash's `EPOCHREALTIME` and `stat(1)`'s
+/// `%.6Y` write it, `1766443200.123456`, in microseconds since 1970.
+pub(crate) fn microseconds(read: &str) -> Option<i128> {
+    let (seconds, fraction) = read.split_once('.')?;
+    if fraction.len() != 6 {
+        return None;
+    }
+    Some(seconds.parse::<i128>().ok()? * 1_000_000 + fraction.parse::<i128>().ok()?)
+}
+
 /// A directory of one test's own, gone when the test is.
 ///
 /// Its name ends in letters of chance, so that two runs of the suite at once

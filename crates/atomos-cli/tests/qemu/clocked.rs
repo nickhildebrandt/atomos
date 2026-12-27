@@ -71,6 +71,7 @@ use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
+use crate::common::microseconds;
 
 /// What the steerer says of each step it makes: the step follows, in
 /// nanoseconds.
@@ -1010,15 +1011,6 @@ fn read_beside_the_log(port: u16, key: &Path, n: u32) -> (i128, i128, i128) {
         i128::from(logged) * 1000,
         (after - before) * 500 + 1000,
     )
-}
-
-/// bash's `EPOCHREALTIME`, `1766443200.123456`, in microseconds.
-fn microseconds(read: &str) -> Option<i128> {
-    let (seconds, fraction) = read.split_once('.')?;
-    if fraction.len() != 6 {
-        return None;
-    }
-    Some(seconds.parse::<i128>().ok()? * 1_000_000 + fraction.parse::<i128>().ok()?)
 }
 
 /// The monotonic time a line is stamped with, `[   12.345678]`, in

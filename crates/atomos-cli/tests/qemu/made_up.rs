@@ -36,18 +36,36 @@
 //!
 //! Each start is read back over the system bus and from the journal the
 //! pool keeps, and every reading is printed before anything is held to it,
-//! so that a run shows what each start found. A run made up is told by
-//! when its start job began: within moments of the timer's own start, where
-//! the claim `storage:scrubs/data` starts the service minutes later. Every
-//! claim the machine makes about itself is held once, on the first start;
-//! the starts after it are read as soon as their timers have started.
+//! so that a run shows what each start found. **A run is counted by who
+//! started it, never by when.** The claim `storage:scrubs/data` starts the
+//! service too, at every start, and as early as three seconds after the
+//! timer (the effect run of 2026-12-27: its run began 3.1 s after the
+//! timer's start, inside the claim's 123 ms, and was taken for one made
+//! up). systemd 257.13 keeps no trigger of a finished run: a job's
+//! `ActivationDetails` go with the job; the unit's are those of the first
+//! start that had any since the manager loaded it ("older details object
+//! wins", `unit_start`), never reset, and lost at every `daemon-reload`,
+//! which claims' breakers make (`unit-serialize.c` keeps none); and a
+//! run's `$TRIGGER_UNIT` is read from those: set on the timer's own run,
+//! and on every run after it until a reload, unset on a run before it.
+//! What a timer keeps of each trigger is its last one, `LastTriggerUSec`,
+//! and its record's time, which it writes as it queues the run
+//! (`timer_enter_running`) -- and, where there is no record yet, writes
+//! as the timer starts, the moment of its start (`timer_start`), no
+//! trigger. So each run says, as it begins (a step laid before it,
+//! [`SET_ASIDE`]), the record's time it found and its `$TRIGGER_UNIT`: a
+//! run that names the timer and finds the record moved since the run
+//! before it -- or, for the first, since the start began -- is the
+//! timer's; one that finds the record where it was, or that no timer
+//! started, is another's, the claim's. Every claim the machine makes about
+//! itself is held once, on the first start; the starts after it are read
+//! as soon as their timers have started.
 //!
 //! Technique: a scenario test across two power cycles. Oracle: systemd's own
 //! account of the timer (`LastTriggerUSec`, `NextElapseUSecRealtime` over
-//! D-Bus) and the journal's start jobs of the service (the catalogue's
-//! message `7d4958e842da4a758f6c1cdc7b36dcc5`, "A start job for unit has begun
-//! execution"), held to systemd.timer(5): exactly one run after moments
-//! missed, none without one, the last trigger kept across a start.
+//! D-Bus, and the record's time it writes with each trigger, as each run of
+//! the service found it), held to systemd.timer(5): exactly one run after
+//! moments missed, none without one, the last trigger kept across a start.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -60,6 +78,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
+use crate::common::microseconds;
 
 /// The timer: the pool `data`'s monthly scrub.
 const TIMER: &str = "atomos-scrub-data.timer";
@@ -101,9 +120,19 @@ const THIRD: &str = "2027-06-15T13:00:00";
 /// 1970.
 const JULY: u64 = 1_814_400_000;
 
-/// How soon after its timer elapses a run's start job begins, at most, in
-/// microseconds: PID 1 queues it as the timer elapses.
-const PROMPTLY: u64 = 5_000_000;
+/// The timer's record, whose time systemd sets to each trigger's as it
+/// queues the run (`Persistent=`).
+const RECORD: &str = "/var/lib/systemd/timers/stamp-atomos-scrub-data.timer";
+
+/// What a run of the service says as it begins: `trigger`, the record's
+/// time in seconds to the microsecond, and after [`BY`] the unit that
+/// started it as systemd hands it the run (`$TRIGGER_UNIT`, empty where
+/// none) -- or, where there is no record, stat's own refusal, which
+/// [`readings`] reads as `none`.
+const FOUND: &str = "trigger ";
+
+/// What parts the record's time from the unit in what a run says.
+const BY: &str = " by:";
 
 /// The claims that fail where atomos-time is not started, each with why:
 /// told the daemon as failing, so that it does not wait for them, and held
@@ -189,8 +218,9 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     eprintln!("the first start, once the scrub fired:\n{fired}");
     let first = TimerState::of(&fired);
     assert!(
-        first.last / 1_000_000 >= APRIL && first.fired() == 1 && first.made_up() == 0,
-        "the scrub did not fire once at its moment, and only then, on the first start:\n{fired}"
+        first.fired_once_at_april(),
+        "the timer did not start the scrub once at its moment, and only then, on the first \
+         start:\n{fired}"
     );
     powered_off(&mut machine);
 
@@ -201,13 +231,13 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     eprintln!("the second start, after two moments missed:\n{said}");
     let second = TimerState::of(&said);
     assert!(
-        second.made_up() == 1 && second.fired() == 1,
-        "the run missed while the machine was off was not made up once, as the timer \
-         started:\n{said}"
+        second.made_up_once_after(first.last),
+        "the timer did not make up the runs missed while the machine was off once, on this \
+         start:\n{said}"
     );
     assert!(
-        second.last / 1_000_000 >= JUNE && second.next / 1_000_000 >= JULY,
-        "the make-up run is not this start's, or the next is before July:\n{said}"
+        second.next / 1_000_000 >= JULY,
+        "the next run is before July:\n{said}"
     );
     assert_eq!(
         second.stamp,
@@ -240,9 +270,9 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
         "the last trigger was not kept across the start:\n{said}"
     );
     assert_eq!(
-        third.made_up(),
-        0,
-        "a run was made up with none missed:\n{said}"
+        third.timer_s_runs(Some(second.last)),
+        Vec::<u64>::new(),
+        "the timer started a run with none missed:\n{said}"
     );
     assert!(
         third.next / 1_000_000 >= JULY,
@@ -256,11 +286,21 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
 const SET_ASIDE: &str = "96-atomos-test-set-aside.conf";
 
 /// What the test image lays over the root of every start: the scrub's
-/// timer with no random delay, and atomos-time and its wait not started,
-/// each a drop-in ([`SET_ASIDE`]) beside the image's units.
+/// timer with no random delay; a step before each run of the scrub that
+/// says the timer's record as the run found it and the unit systemd says
+/// started it ([`FOUND`]) -- `stat(1)`, within the service's own
+/// confinement, which reads a file anybody may, the unit expanded by
+/// systemd from the run's environment, its failure where there is no
+/// record let pass (`-`); and atomos-time
+/// and its wait not started; each a drop-in ([`SET_ASIDE`]) beside the
+/// image's units.
 fn set_aside() -> Vec<Laid> {
+    let found = format!(
+        "[Service]\nExecStartPre=-/usr/bin/stat -c '{FOUND}%%.6Y{BY}${{TRIGGER_UNIT}}' {RECORD}\n"
+    );
     [
         (TIMER, "[Timer]\nRandomizedDelaySec=0\n"),
+        (SERVICE, found.as_str()),
         (
             "atomos-time.service",
             "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
@@ -393,6 +433,9 @@ fn readings() -> String {
          org.freedesktop.systemd1.Unit ActiveEnterTimestamp | cut -d' ' -f2)\"; \
          echo \"starts $(journalctl -b -q --no-pager -o export _PID=1 UNIT={SERVICE} \
          MESSAGE_ID={STARTING} | sed -n 's/^__REALTIME_TIMESTAMP=//p' | tr '\\n' ' ')\"; \
+         echo \"found $(journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={SERVICE} \
+         SYSLOG_IDENTIFIER=stat | sed -n 's/^{FOUND}//; s/{BY}/:/p; s/.*No such file.*/none/p' \
+         | tr '\\n' ' ')\"; \
          echo \"stamp $(stat -c %Y /var/lib/systemd/timers/stamp-{TIMER} 2>/dev/null || echo none)\"; \
          echo \"holds $(findmnt -n -o SOURCE,FSTYPE -T /var/lib/systemd/timers)\"; \
          echo \"requires $(systemctl show -P Requires {TIMER})\"; \
@@ -440,12 +483,10 @@ struct TimerState {
     last: u64,
     /// The timer's next moment, in microseconds since 1970.
     next: u64,
-    /// When the timer started this start, in microseconds since 1970.
-    activated: u64,
-    /// When each start job of the service this start began, in
-    /// microseconds since 1970: the timer's runs, and the one the claim
+    /// What each run of the service this start found as it began, in the
+    /// order of the runs: the timer's runs, and the one the claim
     /// `storage:scrubs/data` asks for at every start.
-    starts: Vec<u64>,
+    found: Vec<Found>,
     /// The record's time, in seconds since 1970, where there is one.
     stamp: Option<u64>,
     /// What holds the records' directory: its source and file system type.
@@ -476,14 +517,9 @@ impl TimerState {
         Self {
             last: number("last"),
             next: number("next"),
-            activated: number("activated"),
-            starts: value("starts")
+            found: value("found")
                 .split_whitespace()
-                .map(|start| {
-                    start
-                        .parse()
-                        .unwrap_or_else(|why| panic!("starts: {why}\n{said}"))
-                })
+                .map(|found| Found::of(found).unwrap_or_else(|| panic!("found: {found}\n{said}")))
                 .collect(),
             stamp: value("stamp").parse().ok(),
             holds: value("holds")
@@ -496,28 +532,147 @@ impl TimerState {
         }
     }
 
-    /// The runs of the service the timer started this start: start jobs
-    /// begun within [`PROMPTLY`] of its last trigger, which systemd begins
-    /// as the timer elapses -- none where the last trigger was a start's
-    /// before.
-    fn fired(&self) -> usize {
-        self.within(self.last)
+    /// The runs of the service the timer started this start, each by the
+    /// record's time it found: a run that names the timer as what started
+    /// it and found the record moved -- from the time the run before it
+    /// found, or for the first run, from `before`, the last trigger the
+    /// start began with -- is the timer's, whose trigger moved the record as
+    /// it queued the run; one that found the record where it was, or that
+    /// no timer started -- the record the timer wrote as it started, before
+    /// any trigger, among them -- is another's, the claim's.
+    fn timer_s_runs(&self, before: Option<u64>) -> Vec<u64> {
+        let mut last = before;
+        let mut runs = Vec::new();
+        for found in &self.found {
+            if found.by_the_timer && found.record != last {
+                runs.extend(found.record);
+            }
+            last = found.record;
+        }
+        runs
     }
 
-    /// The runs of the service made up as the timer started this start:
-    /// start jobs begun within [`PROMPTLY`] of the timer's start, which
-    /// systemd begins at once where a moment passed since the last trigger
-    /// -- never the claim's, which comes minutes later.
-    fn made_up(&self) -> usize {
-        self.within(self.activated)
+    /// Whether, on the first start -- no record before it -- the timer
+    /// started the scrub once, at its moment of 1 April, and no run before
+    /// it: none made up as it started.
+    fn fired_once_at_april(&self) -> bool {
+        self.timer_s_runs(None) == [self.last] && self.last / 1_000_000 >= APRIL
     }
 
-    /// The start jobs of the service begun within [`PROMPTLY`] after
-    /// `moment`, in microseconds since 1970.
-    fn within(&self, moment: u64) -> usize {
-        self.starts
-            .iter()
-            .filter(|&&start| (moment..=moment + PROMPTLY).contains(&start))
-            .count()
+    /// Whether, on a start after moments missed, the timer started the
+    /// scrub once, the run made up on this start -- its trigger after the
+    /// start's clock began and before the scrub's next moment, 1 July, so
+    /// that no moment of its calendar fired it -- the last trigger the
+    /// start began with `before`.
+    fn made_up_once_after(&self, before: u64) -> bool {
+        self.timer_s_runs(Some(before)) == [self.last]
+            && (JUNE..JULY).contains(&(self.last / 1_000_000))
+    }
+}
+
+/// What one run of the service found as it began.
+#[derive(Debug)]
+struct Found {
+    /// The record's time, in microseconds since 1970; none where there was
+    /// no record.
+    record: Option<u64>,
+    /// Whether systemd says the timer started the run (`$TRIGGER_UNIT`),
+    /// which it says of every run after the timer's own until a reload.
+    by_the_timer: bool,
+}
+
+impl Found {
+    /// What [`readings`] wrote of one run: `none`, or the record's time and
+    /// the unit that started the run, `1806537600.108105:<unit>`, the unit
+    /// [`TIMER`] or empty. None where it is neither.
+    fn of(said: &str) -> Option<Self> {
+        if said == "none" {
+            return Some(Self {
+                record: None,
+                by_the_timer: false,
+            });
+        }
+        let (record, by) = said.split_once(':')?;
+        let by_the_timer = match by {
+            TIMER => true,
+            "" => false,
+            _ => return None,
+        };
+        Some(Self {
+            record: Some(u64::try_from(microseconds(record)?).ok()?),
+            by_the_timer,
+        })
+    }
+}
+
+/// The timer's runs told from the claim's by the trigger each found, never
+/// by when it began: the red cases are the run the timer made up at the
+/// first start, the claim's run that came after it, and a second trigger;
+/// the green cases the claim's run before the timer's first and the start
+/// with nothing missed.
+#[cfg(test)]
+mod counted {
+    use super::{APRIL, JUNE, TimerState};
+
+    /// A reading of the start whose last trigger is `last` microseconds
+    /// and whose runs found `found`.
+    fn reading(last: u64, found: &str) -> TimerState {
+        TimerState::of(&format!(
+            "now 0\nlast {last}\nnext 1809129600000000\nfound {found}\nstamp none\n\
+             holds data/atomos-timers zfs\nrequires sysinit.target\nmounted 1\nstarted 2\n"
+        ))
+    }
+
+    const APRIL_TRIGGER: u64 = APRIL * 1_000_000 + 108_105;
+
+    #[test]
+    fn the_claim_s_run_before_the_timer_s_at_its_moment_is_not_the_timer_s() {
+        // The QEMU run of 2026-12-27 06:09: the claim's run at 23:55:14,
+        // finding the record the timer wrote as it started, then the
+        // timer's at 1 April.
+        let first = reading(
+            APRIL_TRIGGER,
+            "1806537311.216000: 1806537600.108105:atomos-scrub-data.timer",
+        );
+        assert_eq!(first.timer_s_runs(None), [APRIL_TRIGGER]);
+        assert!(first.fired_once_at_april());
+    }
+
+    #[test]
+    fn a_run_the_timer_made_up_at_the_first_start_is_red_and_the_claim_s_beside_it_is_not() {
+        // The timer's run at its start, 23:55:11, the claim's after it
+        // finding the same trigger, then the timer's at 1 April.
+        let made_up = 1_806_537_311_884_617;
+        let first = reading(
+            APRIL_TRIGGER,
+            "1806537311.884617:atomos-scrub-data.timer 1806537311.884617:atomos-scrub-data.timer \
+             1806537600.108105:atomos-scrub-data.timer",
+        );
+        assert_eq!(first.timer_s_runs(None), [made_up, APRIL_TRIGGER]);
+        assert!(!first.fired_once_at_april());
+    }
+
+    #[test]
+    fn the_run_made_up_on_a_later_start_is_one_and_the_claim_s_after_it_none() {
+        let june = JUNE * 1_000_000 + 9_833_000;
+        let second = reading(
+            june,
+            "1813060809.833000:atomos-scrub-data.timer 1813060809.833000:atomos-scrub-data.timer",
+        );
+        assert_eq!(second.timer_s_runs(Some(APRIL_TRIGGER)), [june]);
+        assert!(second.made_up_once_after(APRIL_TRIGGER));
+        // Two triggers on one start are no run made up once.
+        let twice = reading(
+            june,
+            "1813060801.000000:atomos-scrub-data.timer 1813060809.833000:atomos-scrub-data.timer",
+        );
+        assert!(!twice.made_up_once_after(APRIL_TRIGGER));
+        // A start with nothing missed: the claim's run alone.
+        let third = reading(june, "1813060809.833000:");
+        assert_eq!(third.timer_s_runs(Some(june)), Vec::<u64>::new());
+        // What is no run's word is no reading.
+        for said in ["1813060809.833000:other.timer", "1813060809:", "nothing"] {
+            assert!(super::Found::of(said).is_none(), "{said}");
+        }
     }
 }
