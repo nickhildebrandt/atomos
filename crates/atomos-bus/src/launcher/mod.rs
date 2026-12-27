@@ -55,6 +55,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_bus_policy::Scope;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
@@ -68,7 +69,7 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
-use crate::broker::{Instance, Options, Scope};
+use crate::broker::{Instance, Options};
 use crate::controller::{Command, Policy, Report};
 use crate::identity;
 use crate::program::{CONTROLLER, PATIENCE, say};

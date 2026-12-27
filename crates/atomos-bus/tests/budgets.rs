@@ -16,8 +16,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Credentials, Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, Ownership, PeerId, Unlisted, Usage,
+    Credentials, Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, PeerId, Usage,
 };
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::MONITORING;

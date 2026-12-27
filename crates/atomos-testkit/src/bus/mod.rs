@@ -64,8 +64,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, mpsc};
 
-use atomos_bus::broker::{Broker, Ending, Instance, Options, PeerId, Scope};
+use atomos_bus::broker::{Broker, Ending, Instance, Options, PeerId};
 use atomos_bus::event_loop::{self, EventLoop, Local};
+use atomos_bus_policy::Scope;
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 

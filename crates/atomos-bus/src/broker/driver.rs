@@ -45,7 +45,7 @@
 //!   answer meets the new policy. A connection holds at most as many
 //!   waiting as it may wait for replies ([`super::Limits::pending_replies`]).
 //! - `RequestName` is held to the bus's ownership policy
-//!   ([`super::Ownership`]), refused with `AccessDenied`, as `dbus-daemon`
+//!   ([`atomos_bus_policy::Ownership`]), refused with `AccessDenied`, as `dbus-daemon`
 //!   holds it to its configuration's `own` rules; and `RequestName`,
 //!   `AddMatch` and `BecomeMonitor` to the connection's budget
 //!   ([`super::Limits`]), refused with `LimitsExceeded`, as both references
