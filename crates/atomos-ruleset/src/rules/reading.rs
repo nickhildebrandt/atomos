@@ -778,6 +778,17 @@ impl<'t> Reader<'t> {
                 self.keyword("flags")?;
                 Term::Match(self.flags()?)
             }
+            "tcp" if self.peek_words(&["window", "set"]) => {
+                self.keyword("window")?;
+                self.keyword("set")?;
+                let (written, line) = self.word("a window")?;
+                let window = written.parse::<u16>().map_err(|_| Error::Value {
+                    line,
+                    value: written.clone(),
+                    what: "window",
+                })?;
+                Term::Statement(Statement::Window(window))
+            }
             "tcp" if self.peek_word("option") => {
                 for word in ["option", "maxseg", "size", "set", "rt", "mtu"] {
                     self.keyword(word)?;
@@ -813,8 +824,16 @@ impl<'t> Reader<'t> {
 
     /// Whether the next token is the word `word`, not taken.
     fn peek_word(&self, word: &str) -> bool {
-        self.peek()
-            .is_some_and(|token| token.kind == Kind::Word(word.to_owned()))
+        self.peek_words(&[word])
+    }
+
+    /// Whether the next tokens are the words `words`, in order, none taken.
+    fn peek_words(&self, words: &[&str]) -> bool {
+        words.iter().enumerate().all(|(ahead, word)| {
+            self.tokens
+                .get(self.at + ahead)
+                .is_some_and(|token| token.kind == Kind::Word((*word).to_owned()))
+        })
     }
 
     /// `synproxy`'s options, its keyword taken.
