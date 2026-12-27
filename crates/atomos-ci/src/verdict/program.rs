@@ -59,9 +59,10 @@ pub struct Judgement {
     /// quarantined by them.
     pub quarantined: Option<Vec<String>>,
     /// The tests whose failure fails the job, in the order they were
-    /// judged: every test its program lists that failed in the stage's own
+    /// judged: every test the log reads as its program's own -- a test's
+    /// child's word aside ([`super::log`]) -- that failed in the stage's own
     /// run, but one judged quarantined, and every program that failed
-    /// naming no test.
+    /// naming no test or with its run unfinished.
     pub failed: Vec<Failed>,
     /// The failed tests that are the base's red, each said with its
     /// evidence: said and counted, the job failed all the same.
@@ -70,7 +71,8 @@ pub struct Judgement {
 
 /// A test whose failure fails its job, by its names alone: what a reader
 /// of a red run names it by -- the record of the test's run, its class,
-/// signature and runs, is 02-testrecord's (archreview-r48 R48-6).
+/// signature and runs, is 02-testrecord's (archreview-r48 R48-6) -- and,
+/// where it could not be run again, why (archreview-r76 R76-7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Failed {
     /// Its package, where the log says it.
@@ -79,9 +81,13 @@ pub struct Failed {
     /// Its program's target, by its name, as the runner recorded it; its
     /// program's file where the run kept no start of it.
     pub program: String,
-    /// Its name, as libtest says it (`---- <test> stdout ----`); none for
-    /// a program that failed naming no test.
+    /// Its name, as libtest says it (`---- <test> stdout ----`,
+    /// libtest-mimic `---- <test> ----`); none for a program that failed
+    /// naming no test, or with its run unfinished.
     pub test: Option<String>,
+    /// Why it was not run again, where it could not be, as its keyword
+    /// ([`super::Unrepeatable`]): it fails its job as a broken test does.
+    pub unrepeated: Option<super::Unrepeatable>,
 }
 
 /// What the judging was asked.
@@ -435,7 +441,7 @@ pub(crate) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
-    use crate::verdict::{Class, Verdict};
+    use crate::verdict::{Class, Unrepeatable, Verdict};
 
     /// A test program of the test's own: it lists `closes` as libtest
     /// does; it fails, panicking as the stage's log says `closes` did,
@@ -808,6 +814,7 @@ echo 'test closes ... ok'
                     krate: Some("atomos-files".to_owned()),
                     program: "window".to_owned(),
                     test: Some("closes".to_owned()),
+                    unrepeated: None,
                 }],
                 foreign: Vec::new(),
             })
@@ -824,15 +831,17 @@ printf '%s\n' "test closes ... FAILED" "---- closes stdout ----" \
 exit 101
 "#;
 
-    /// Verifies: REQ-CI-653. Technique: scenario through the task -- a
-    /// stage's log of one test that passed, one ignored, one that failed,
-    /// and a failure printed by a test's own child beside them, of a name
-    /// the program does not list. Oracle: the test harness's own list --
-    /// the verdict file names the one failed test the program lists, by
-    /// its crate, program and name, and nothing of its record (its class,
-    /// signature or runs; archreview-r48 R48-6).
+    /// Verifies: REQ-CI-653, REQ-CI-606. Technique: scenario through the
+    /// task -- a stage's log of one test that passed, one ignored, one that
+    /// failed, a failure of a name the program does not list, and a run a
+    /// test's own child said inside the program's, its test failing.
+    /// Oracle: libtest's frames and the harness's own list -- the verdict
+    /// file names each failure of the program's own run, by its crate,
+    /// program and name, the one its program does not list with why it was
+    /// not run again, nothing of the child's, and nothing of a test's
+    /// record (its class, signature or runs; archreview-r48 R48-6).
     #[test]
-    fn the_verdict_file_names_the_failed_tests_the_program_lists_and_no_other() {
+    fn the_verdict_file_names_every_failure_of_the_program_s_own_run_and_no_child_s() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path().join("repository");
         std::fs::create_dir_all(&root).expect("made");
@@ -842,7 +851,7 @@ exit 101
         std::fs::write(
             run.join("affected-legacy.log"),
             format!(
-                "     Running {program}\ntest opens ... ok\ntest waits ... ignored\ntest closes ... FAILED\ntest stand_in::refuses ... FAILED\n---- closes stdout ----\nthread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:\nassertion failed: 3 windows\nerror: test failed: {program} of atomos-files ended with status 101\n  FAIL  affected failed\n  1 finding(s) in stage affected\n",
+                "     Running {program}\n\nrunning 4 tests\ntest opens ... ok\ntest waits ... ignored\ntest closes ... FAILED\n\nrunning 1 test\ntest stand_in::refuses ... FAILED\n\ntest result: FAILED. 0 passed; 1 failed\ntest moves     ... FAILED\n\nfailures:\n\n---- closes stdout ----\nthread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:\nassertion failed: 3 windows\n\nfailures:\n    closes\n    moves\n\ntest result: FAILED. 2 passed; 2 failed\nerror: test failed: {program} of atomos-files ended with status 101\n  FAIL  affected failed\n  1 finding(s) in stage affected\n",
                 program = program.display()
             ),
         )
@@ -850,19 +859,25 @@ exit 101
         let (status, written) = task(&root, &run);
         assert_eq!(status, format!("{:?}", ExitCode::SUCCESS));
         let written = written.expect("written");
+        let failed = |test: &str, unrepeated: Option<Unrepeatable>| Failed {
+            krate: Some("atomos-files".to_owned()),
+            program: "window".to_owned(),
+            test: Some(test.to_owned()),
+            unrepeated,
+        };
         assert_eq!(
             written.failed,
-            [Failed {
-                krate: Some("atomos-files".to_owned()),
-                program: "window".to_owned(),
-                test: Some("closes".to_owned()),
-            }]
+            [
+                failed("closes", None),
+                failed("moves", Some(Unrepeatable::Unlisted))
+            ]
         );
+        // Why, as data: its keyword, never the words the job's log says.
         let text = std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
             .expect("written");
         assert_eq!(
             text,
-            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}],"foreign":[]}"#
+            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes","unrepeated":null},{"crate":"atomos-files","program":"window","test":"moves","unrepeated":"unlisted"}],"foreign":[]}"#
         );
     }
 
