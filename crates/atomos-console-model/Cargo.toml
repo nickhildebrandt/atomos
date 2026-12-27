@@ -22,6 +22,9 @@ source = "git+https://gitlab.gnome.org/GNOME/console"
 version = "51.0"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }

@@ -216,6 +216,12 @@ pub struct Program {
     pub keyboard: Keyboard,
     /// Where its main windows keep their size and maximised state (R23.13).
     pub window_state: WindowState,
+    /// Its command line: the tree in `atomos-arguments`' model, declared in
+    /// its model crate (D-20261223-0659-4), which every start line of its
+    /// desktop entry and D-Bus service files is held to; GLib reads the
+    /// words themselves until the own application library takes the
+    /// hand-over to the app's one instance (05-uiapplication1).
+    pub command_line: &'static atomos_arguments::Program,
 }
 
 /// Where an app's main windows keep their size and maximised state across
