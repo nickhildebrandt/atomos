@@ -15,8 +15,9 @@
 //!
 //! Each protocol is a module of the name its pin gives it -- `wayland`,
 //! `xdg_shell`, `ext_idle_notify`, `atomos_shell` for atomos's own
-//! `atomos_shell_v1`, whose XML is written in `protocols/` and names no
-//! upstream release, the input method's, and the protocols the compositor
+//! `atomos_shell_v1` and `atomos_keys` for its `atomos_keys_v1`, whose XML
+//! is written in `protocols/` and names no upstream release, the input
+//! method's, and the protocols the compositor
 //! serves beyond them: `viewporter`, `presentation_time`,
 //! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
 //! `security_context` and `primary_selection` -- the selection a middle

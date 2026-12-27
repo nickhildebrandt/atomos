@@ -13,7 +13,8 @@
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
 //! [`shm`] buffers in shared memory, [`linux_dmabuf`] buffers a client
 //! draws on its GPU, [`output`] the screens, [`xdg`]
-//! windows and popups, [`seat`] the keyboard and the pointer,
+//! windows and popups, [`seat`] the keyboard and the pointer -- and with
+//! `atomos_keys_v1` each key as the compositor resolved and composed it --,
 //! [`data_device`] copy and paste through the clipboard and drag and drop,
 //! [`primary_selection`] the selection a middle click pastes, both served
 //! by the one implementation of a selection in [`selection`] -- offered to

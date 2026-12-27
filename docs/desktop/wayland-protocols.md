@@ -16,7 +16,8 @@ crates/atomos-wayland-protocols/
   protocols/pins.yaml          what is generated, from which release, each file's SHA-256
   protocols/*.xml              upstream's XML, byte for byte as the release ships it --
                                wayland's, wayland-protocols' and wlroots';
-                               and atomos's own, atomos-shell-v1.xml, written here
+                               and atomos's own, atomos-shell-v1.xml and
+                               atomos-keys-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
   src/generated/               the code: never edited by hand
 
@@ -35,10 +36,11 @@ ci/generated.tsv               its row: the code, the generator and the XML it i
 ```
 
 A protocol of atomos's own -- `atomos_shell_v1`, between the compositor
-and its shell's components -- is pinned the same way but names no
-release: its XML is written in `protocols/` and held to its SHA-256 like
-upstream's, and its code, both sides, is generated and checked with the
-rest (module `atomos_shell`). Nothing of atomos generates protocol code
+and its shell's components, and `atomos_keys_v1`, keys resolved once for
+every client ([keys resolved once](atomos-keys.md)) -- is pinned the same
+way but names no release: its XML is written in `protocols/` and held to
+its SHA-256 like upstream's, and its code, both sides, is generated and
+checked with the rest (modules `atomos_shell` and `atomos_keys`). Nothing of atomos generates protocol code
 at build time, its own protocol included.
 
 ### The version generated

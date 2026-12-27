@@ -98,3 +98,7 @@ protocols:
     upstream: wayland-protocols
     path: unstable/primary-selection/primary-selection-unstable-v1.xml
     sha256: d568482ba84df6e531698b1f531810860995ca24d69495427fe43aee6017f52c
+  - module: atomos_keys
+    sides: [server, client]
+    path: atomos-keys-v1.xml
+    sha256: f8cd25b00d97ec70ddd4f127003a4394d6a72daf89c57c849566bdb58f6a3148

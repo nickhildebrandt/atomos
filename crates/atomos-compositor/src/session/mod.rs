@@ -713,7 +713,8 @@ impl<S: Screen> Session<S> {
         let readbacks = Readbacks::new(screen.renderer())?;
         let (heads, outputs, untold) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
-        let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
+        let typing = keyboard.typing();
+        let desktop = Desktop::new(&display.handle(), outputs, keymap, typing, cursor::load());
         let mut session = Self {
             display,
             clients: Clients::new()?,
@@ -1409,6 +1410,7 @@ impl<S: Screen> Session<S> {
             Event::Motion { time_us, .. } | Event::Position { time_us, .. } => Some(*time_us),
             _ => None,
         };
+        self.desktop.input_us = now_us;
         if let Some(request) = self.input.handle(event, &mut self.desktop) {
             self.request(request, now_us);
         }
@@ -1691,6 +1693,12 @@ impl<S: Screen> Session<S> {
         self.clients.await_room(&self.desktop.shell_waiting());
     }
 
+    /// When the input method's watchdog is due (one of [`Self::deadline`]'s).
+    #[must_use]
+    pub fn input_method_deadline(&self) -> Option<i64> {
+        self.desktop.input_method_deadline()
+    }
+
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
     /// global gone, the switcher's list shown, a window asked to close
@@ -1723,6 +1731,7 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(self.desktop.answer_deadline())
+            .chain(self.desktop.input_method_deadline())
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
@@ -1798,7 +1807,8 @@ impl<S: Screen> Session<S> {
 
     /// Does what is due at `now_us`, once the loop read every client: the
     /// clients whose ping reached its bound marked, a component of the
-    /// shell among them ended -- so that no client is marked whose answer
+    /// shell among them ended, the presses an input method left unanswered
+    /// past its bound sent on -- so that no client is marked whose answer
     /// only waited to be read --; then draws again a screen let go for a
     /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
@@ -1810,6 +1820,7 @@ impl<S: Screen> Session<S> {
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
+        self.desktop.expire_input_method(now_us);
         self.step(now_us)
     }
 

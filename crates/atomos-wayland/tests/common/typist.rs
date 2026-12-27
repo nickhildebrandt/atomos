@@ -60,6 +60,8 @@ pub(crate) struct Typist {
     pub(crate) inputs_destroyed: usize,
     /// What the input method committed, in order.
     pub(crate) sent: Vec<Sent>,
+    /// How many of its commits answered late, after a `supersede`.
+    pub(crate) late: usize,
     /// How often an input method came, took the keyboard, and left or let
     /// it go.
     pub(crate) arrived: usize,
@@ -117,6 +119,7 @@ impl Typist {
             arrived: 0,
             grabbed: 0,
             left: 0,
+            late: 0,
             keys: Vec::new(),
             modifiers: Vec::new(),
             refused: 0,
@@ -183,6 +186,10 @@ impl TextInputHandler for Typist {
 impl InputMethodHandler for Typist {
     fn input_method_committed(&mut self, sent: Sent) {
         self.sent.push(sent);
+    }
+
+    fn input_method_answered_late(&mut self) {
+        self.late += 1;
     }
 
     fn input_method_arrived(&mut self) {

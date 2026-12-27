@@ -22,6 +22,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
+use super::resolved::{self, ResolvedKey};
 use super::{Inner, SeatState, of_client};
 use crate::locking::locked;
 use crate::quota;
@@ -206,9 +207,17 @@ impl SeatState {
 
     /// The key `key` -- the kernel's code, as evdev numbers it -- pressed or
     /// released at `time`, in milliseconds, told to the client with the
-    /// focus. Returns its serial, where a client was told.
+    /// focus: to each of its keyboards that resolves keys first as
+    /// `resolved` says ([`ResolvedKey`]), then to each of its keyboards.
+    /// Returns its serial, where a client was told.
     #[must_use = "the serial is what a popup's grab is asked for with"]
-    pub fn key(&self, time: u32, key: u32, pressed: bool) -> Option<Serial> {
+    pub fn key(
+        &self,
+        time: u32,
+        key: u32,
+        pressed: bool,
+        resolved: &ResolvedKey,
+    ) -> Option<Serial> {
         let mut inner = locked(&self.inner);
         let held = &mut inner.keyboard.pressed;
         if pressed {
@@ -226,6 +235,7 @@ impl SeatState {
             KeyState::Released
         };
         for keyboard in of_client(&inner.keyboards, &client) {
+            resolved::tell(&inner, keyboard, key, resolved);
             keyboard.key(serial.into(), time, key, state);
         }
         Some(serial)
@@ -268,7 +278,7 @@ impl SeatState {
 }
 
 /// The client of the surface with the keyboard's focus, where it is alive.
-fn focused_client(inner: &Inner) -> Option<ClientId> {
+pub(super) fn focused_client(inner: &Inner) -> Option<ClientId> {
     inner
         .keyboard
         .surface
@@ -295,9 +305,9 @@ where
     }
 
     fn destroyed(_state: &mut D, _client: ClientId, keyboard: &WlKeyboard, data: &KeyboardData) {
-        locked(&data.inner)
-            .keyboards
-            .retain(|held| held.id() != keyboard.id());
+        let mut inner = locked(&data.inner);
+        inner.keyboards.retain(|held| held.id() != keyboard.id());
+        resolved::forget(&mut inner, keyboard);
     }
 }
 

@@ -73,6 +73,10 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "primary_selection",
         &protocols::primary_selection::interfaces::INTERFACES,
     ),
+    (
+        "atomos_keys",
+        &protocols::atomos_keys::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -171,8 +175,9 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
     // the 12 messages its tables held away. The shell's close dialog adds
     // three requests: its window shown to the close dialog, the wait for it
-    // and its forced quit.
-    assert_eq!((sources.len(), interfaces, messages), (15, 59, 326));
+    // and its forced quit. The keys resolved once, `atomos_keys_v1`
+    // (M22.488), add one protocol of 2 interfaces and 5 messages.
+    assert_eq!((sources.len(), interfaces, messages), (16, 61, 331));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -217,6 +222,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
     // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
     // takes its 4 side files away, with 10 of those fields and 5 of those
-    // parameters.
-    assert_eq!((files, typed), (90, 91));
+    // parameters. `atomos_keys_v1` (M22.488) adds 4 side files, with 6 of
+    // those fields and 3 of those parameters: its key event's modifiers,
+    // consumed modifiers and handling.
+    assert_eq!((files, typed), (94, 100));
 }
