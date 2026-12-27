@@ -18,7 +18,7 @@
 //! );
 //! ```
 
-use std::ffi::{c_int, c_uint};
+use std::ffi::{c_int, c_uint, c_ulong};
 use std::ops::Deref;
 use std::{fmt, ptr};
 
@@ -93,6 +93,22 @@ impl MessageDigest {
         MessageDigest(unsafe { ffi::EVP_sha512() })
     }
 
+    /// SHA3-256 (`EVP_sha3_256`, FIPS 202): the hybrid KEMs' combiner
+    /// (draft-irtf-cfrg-hybrid-kems).
+    #[must_use]
+    pub fn sha3_256() -> MessageDigest {
+        // SAFETY: OS-1: the call takes nothing and answers a static object.
+        MessageDigest(unsafe { ffi::EVP_sha3_256() })
+    }
+
+    /// SHAKE256 (`EVP_shake256`, FIPS 202), the extendable-output function:
+    /// as many bytes as are asked of it, through [`Hasher::finish_xof`].
+    #[must_use]
+    pub fn shake_256() -> MessageDigest {
+        // SAFETY: OS-1: the call takes nothing and answers a static object.
+        MessageDigest(unsafe { ffi::EVP_shake256() })
+    }
+
     /// The object, for a call that takes the algorithm.
     #[must_use]
     pub fn as_ptr(self) -> *const ffi::EVP_MD {
@@ -106,6 +122,16 @@ impl MessageDigest {
         let size = unsafe { ffi::EVP_MD_size(self.0) };
         // A digest's size is never negative; were it, it is none.
         usize::try_from(size).unwrap_or(0)
+    }
+
+    /// Whether the algorithm is an extendable-output function, whose
+    /// output is as long as it is asked to be (`EVP_MD_FLAG_XOF` of
+    /// `EVP_MD_get_flags`): SHAKE256's.
+    #[must_use]
+    pub fn extendable(self) -> bool {
+        // SAFETY: OS-3: the object is static, live for the program.
+        let flags = unsafe { ffi::EVP_MD_get_flags(self.0) };
+        flags & ffi::EVP_MD_FLAG_XOF as c_ulong != 0
     }
 
     /// OpenSSL's number of the algorithm (`EVP_MD_get_type`).
@@ -207,6 +233,9 @@ pub fn hash(algorithm: MessageDigest, data: &[u8]) -> Result<DigestBytes, ErrorS
 pub struct Hasher {
     /// The digest context, owned: made by [`Hasher::new`], freed on drop.
     context: *mut ffi::EVP_MD_CTX,
+    /// The algorithm the context computes, whose length
+    /// [`Hasher::finish_into`] holds its buffer to.
+    algorithm: MessageDigest,
 }
 
 // SAFETY: OS-9: OpenSSL's digest contexts may be used from any thread, and
@@ -241,7 +270,7 @@ impl Hasher {
         // null, and `new` hands its one reference to the hasher at once,
         // which frees it on every way out (OS-5).
         let context = cvt_p(unsafe { ffi::EVP_MD_CTX_new() })?;
-        let hasher = Hasher { context };
+        let hasher = Hasher { context, algorithm };
         // SAFETY: OS-3: the context is live, made above; the algorithm is a
         // static object; a null engine asks for the default.
         cvt(unsafe {
@@ -275,6 +304,57 @@ impl Hasher {
             // many in `length`.
             cvt(unsafe { ffi::EVP_DigestFinal_ex(self.context, buffer, length) })
         })
+    }
+
+    /// The digest of everything fed in, written into `out`
+    /// (`EVP_DigestFinal_ex`): a digest that is a secret, in a buffer the
+    /// caller wipes, never copied onto the stack in a [`DigestBytes`].
+    ///
+    /// # Errors
+    ///
+    /// Where `out` is not the algorithm's own length, the algorithm is an
+    /// extendable-output function (read through [`Hasher::finish_xof`]),
+    /// or OpenSSL cannot finish the digest.
+    pub fn finish_into(self, out: &mut [u8]) -> Result<(), ErrorStack> {
+        if self.algorithm.extendable() {
+            return Err(ErrorStack::internal_error(
+                "a fixed digest of an extendable-output function",
+            ));
+        }
+        if out.len() != self.algorithm.size() {
+            return Err(ErrorStack::internal_error(
+                "a buffer of another length than the digest's",
+            ));
+        }
+        let mut length: c_uint = 0;
+        // SAFETY: OS-3: the context is live, owned by `self`. OS-6: OpenSSL
+        // writes the digest's length of bytes -- an algorithm of a length
+        // of its own, held above, whose length is `out`'s own -- and says
+        // how many in `length`.
+        cvt(unsafe { ffi::EVP_DigestFinal_ex(self.context, out.as_mut_ptr(), &raw mut length) })?;
+        Ok(())
+    }
+
+    /// `out` filled with an extendable-output function's output of
+    /// everything fed in (`EVP_DigestFinalXOF`): SHAKE256's, as many bytes
+    /// as `out` holds.
+    ///
+    /// # Errors
+    ///
+    /// Where the algorithm is no extendable-output function, or OpenSSL
+    /// cannot finish.
+    pub fn finish_xof(self, out: &mut [u8]) -> Result<(), ErrorStack> {
+        // OpenSSL 3.5 hands a digest of fixed length its own length of the
+        // buffer, and leaves the rest as it was: refused here instead.
+        if !self.algorithm.extendable() {
+            return Err(ErrorStack::internal_error(
+                "an extendable output of a digest that has a length of its own",
+            ));
+        }
+        // SAFETY: OS-3: the context is live, owned by `self`. OS-6: OpenSSL
+        // writes `out.len()` bytes, the buffer's own length.
+        cvt(unsafe { ffi::EVP_DigestFinalXOF(self.context, out.as_mut_ptr(), out.len()) })?;
+        Ok(())
     }
 }
 
@@ -433,6 +513,119 @@ mod tests {
                 "{algorithm:?}"
             );
         }
+    }
+
+    #[test]
+    fn sha3_256_and_shake256_answer_fips_202_s_known_answers() {
+        // Technique: known answer; oracle: NIST's FIPS 202 examples, the
+        // empty message and "abc" -- SHA3-256's 32 bytes, SHAKE256's first
+        // 256 and 512 bits -- fed in pieces as at once.
+        assert_eq!(MessageDigest::sha3_256().size(), 32);
+        for (data, expected) in [
+            (
+                &b""[..],
+                "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+            ),
+            (
+                b"abc",
+                "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+            ),
+        ] {
+            assert_eq!(
+                hex::encode(&*hash(MessageDigest::sha3_256(), data).expect("a digest")),
+                expected
+            );
+            let mut hasher = Hasher::new(MessageDigest::sha3_256()).expect("a hasher");
+            for piece in data.chunks(2) {
+                hasher.update(piece).expect("fed");
+            }
+            let mut out = [0u8; 32];
+            hasher.finish_into(&mut out).expect("a digest");
+            assert_eq!(hex::encode(out), expected);
+        }
+        for (data, expected) in [
+            (
+                &b""[..],
+                "46b9dd2b0ba88d13233b3feb743eeb243fcd52ea62b81b82b50c27646ed5762f",
+            ),
+            (
+                b"abc",
+                "483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739\
+                 d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e4",
+            ),
+        ] {
+            let mut hasher = Hasher::new(MessageDigest::shake_256()).expect("a hasher");
+            for piece in data.chunks(1) {
+                hasher.update(piece).expect("fed");
+            }
+            let mut out = vec![0u8; expected.len() / 2];
+            hasher.finish_xof(&mut out).expect("an output");
+            assert_eq!(hex::encode(out), expected);
+        }
+    }
+
+    #[test]
+    fn a_buffer_of_another_length_or_a_digest_of_the_other_kind_is_refused() {
+        // Technique: boundary and partition; oracle: the digest's length
+        // (FIPS 202: SHA3-256's 32 bytes) and EVP_DigestFinalXOF(3), which
+        // takes an extendable-output function alone.
+        for length in [31, 33, 0] {
+            let mut out = vec![0u8; length];
+            let refused = Hasher::new(MessageDigest::sha3_256())
+                .expect("a hasher")
+                .finish_into(&mut out)
+                .expect_err("refused");
+            assert!(
+                refused
+                    .to_string()
+                    .ends_with(":a buffer of another length than the digest's"),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            assert!(out.iter().all(|byte| *byte == 0), "nothing written");
+        }
+        // SHA-256 is no extendable-output function, which OpenSSL 3.5's
+        // EVP_DigestFinalXOF would answer with 32 bytes and the rest of the
+        // buffer left as it was.
+        assert!(MessageDigest::shake_256().extendable());
+        assert!(!MessageDigest::sha256().extendable() && !MessageDigest::sha3_256().extendable());
+        let mut out = [0u8; 48];
+        let refused = Hasher::new(MessageDigest::sha256())
+            .expect("a hasher")
+            .finish_xof(&mut out)
+            .expect_err("refused");
+        assert!(
+            refused
+                .to_string()
+                .ends_with(":an extendable output of a digest that has a length of its own"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(out, [0u8; 48], "nothing written");
+        // And SHAKE256 has no length of its own to write into a buffer.
+        let mut out = [0u8; 64];
+        let refused = Hasher::new(MessageDigest::shake_256())
+            .expect("a hasher")
+            .finish_into(&mut out)
+            .expect_err("refused");
+        assert!(
+            refused
+                .to_string()
+                .ends_with(":a fixed digest of an extendable-output function"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(out, [0u8; 64], "nothing written");
+        let mut out = [0u8; 32];
+        // The same function, a fixed digest's own way: SHA-256 of nothing.
+        Hasher::new(MessageDigest::sha256())
+            .expect("a hasher")
+            .finish_into(&mut out)
+            .expect("a digest");
+        assert_eq!(
+            hex::encode(out),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
     }
 
     #[test]
