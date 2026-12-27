@@ -45,6 +45,7 @@ error[finding-not-acknowledged]: docs/listings/refused/one-feed/web.atomos.yaml:
                                             subject: room berlin/server-room
                                             digest: 948bf7012b7f23d97215e37f0a10eddac3871540c2bbdd57b8d3e1fa9b4c0285
                                             because: <why it is right anyway>
+error: refused: 2 refusals above, each of them to mend
 ```
 
 How many independent feeds supply a machine is two facts atomos cannot
