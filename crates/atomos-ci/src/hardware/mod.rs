@@ -130,12 +130,13 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         app-starts-uncached (the same with Mesa's shader cache off, set in the
         person's manager for the run alone), app-searches (five apps opened by
         name through the search, what it started before Return; --samples: the
-        starts counted of each, 5, at most 15), storm, seal-opening (how this start
-        opened what the TPM seals: run once after each start), restore-rate (a scratch
-        file of /srv/work written for --seconds, at most --samples MiB, and read back
-        past the cache), and rollback, which judges a trial reboot --rollback left on
-        the machine and takes it away; the firmware's and the TPM's: boot-authority,
-        unlock-policy, tpm-parameters
+        starts counted of each, 5, at most 15), storm, undriven-graphics (an NVIDIA
+        card no driver takes asleep and cut from its power), seal-opening (how this
+        start opened what the TPM seals: run once after each start), restore-rate (a
+        scratch file of /srv/work written for --seconds, at most --samples MiB, and
+        read back past the cache), and rollback, which judges a trial reboot
+        --rollback left on the machine and takes it away; the firmware's and the
+        TPM's: boot-authority, unlock-policy, tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -159,7 +160,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 35] = [
+pub const CLAIMS: [&str; 36] = [
     "suspend",
     "power",
     "thermal",
@@ -193,6 +194,7 @@ pub const CLAIMS: [&str; 35] = [
     "app-starts-uncached",
     "app-searches",
     "storm",
+    "undriven-graphics",
     "seal-opening",
     "restore-rate",
 ];
@@ -552,7 +554,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, undriven-graphics, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
