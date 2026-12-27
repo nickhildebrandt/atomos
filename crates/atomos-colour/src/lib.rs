@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! ICC profiles and the colour transforms made of them: the one reader of
-//! the format (ci/formats.tsv, "ICC profiles"), by `moxcms`, for every
+//! the format (ci/technologies.tsv, "ICC profiles"), by `moxcms`, for every
 //! program that manages colours -- the decode helper, which converts a
 //! picture's pixels (decision 0247 §7), and the PDF engine's display list,
 //! which converts an `ICCBased` colour into sRGB (decision 0254 §3). No
