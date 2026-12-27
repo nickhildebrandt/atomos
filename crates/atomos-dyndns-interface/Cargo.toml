@@ -1,0 +1,18 @@
+[package]
+name = "atomos-dyndns-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the dynamic DNS client and the build that sets it up share (decision 0367): where the build writes its settings, and the name of the credential the keyring gives its unit"
+
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true

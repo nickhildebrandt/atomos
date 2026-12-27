@@ -969,7 +969,7 @@ dependencies = [
  "atomos-debian",
  "atomos-dns",
  "atomos-doc-model",
- "atomos-dyndns",
+ "atomos-dyndns-interface",
  "atomos-error",
  "atomos-feeds",
  "atomos-gettext",
@@ -994,10 +994,11 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
- "atomos-time",
+ "atomos-time-interface",
  "atomos-tsv",
  "atomos-uri",
  "atomos-vault",
@@ -1442,6 +1443,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dyndns-interface",
  "atomos-error",
  "atomos-http",
  "atomos-http-agent",
@@ -1461,6 +1463,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-dyndns-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-ecosystem"
@@ -4749,6 +4755,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-time-interface",
  "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
@@ -4759,6 +4766,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-time-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-time-record"
