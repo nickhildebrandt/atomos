@@ -240,6 +240,18 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
 }
 
 #[test]
+fn a_name_asked_anew_is_the_name_and_then_what_its_answer_holds() {
+    let written = write(&[claim(Check::AnswersAnew {
+        name: "reached.example".to_owned(),
+        answer: "192.0.2.7".to_owned(),
+    })]);
+    assert_eq!(
+        written,
+        "area:facet\t2\thostname:17\tanswers-anew\treached.example\t192.0.2.7\n"
+    );
+}
+
+#[test]
 fn the_networks_are_a_line_each_as_the_document_shows() {
     let config = on(
         "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
@@ -1685,6 +1697,10 @@ fn asked_of_a_command() -> Vec<Check> {
         Check::CommandRefused {
             argv: Vec::new(),
             needle: String::new(),
+        },
+        Check::AnswersAnew {
+            name: String::new(),
+            answer: String::new(),
         },
     ]
 }
