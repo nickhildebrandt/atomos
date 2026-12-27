@@ -1473,7 +1473,10 @@ pub fn alarms_entry() -> Result<String, Error> {
         ("X-GNOME-UsesNotifications", string("true")),
         (
             "Implements",
-            Value::from_list(&[atomos_namespace::reverse_domain!("DesktopShell", "LiveItems1")]),
+            Value::from_list(&[atomos_namespace::reverse_domain!(
+                "DesktopShell",
+                "LiveItems1"
+            )]),
         ),
     ])
 }
