@@ -29,10 +29,11 @@
 //! 0099). One floor is derived instead, and holds from the day its rule is
 //! written as well: a workload that declares what it needs -- k3s on a
 //! member of a site's cluster, as measured -- holds the machine to the least
-//! memory whose workload's bound holds it, by the rule `atomos-init` bounds the workload by, the
-//! image's other slices keeping what they keep (decision 0152 as amended
-//! 2026-12-26): the sum of the base's floor, the room, the workload's need
-//! and every share an image's slices keep, checked when the image is built.
+//! memory whose workload's bound holds it, by the rule the layers' generator
+//! bounds the workload by, the image's other slices keeping what they keep
+//! (decision 0152 as amended 2026-12-26): the sum of the base's floor, the
+//! room, the workload's need and every share an image's slices keep,
+//! checked when the image is built.
 //!
 //! A machine below the recommended level raises a held finding of the
 //! catalogue's `below-recommended-*` (decision 0154): the installer writes
@@ -210,8 +211,8 @@ pub static FLOORS: &[Floor] = &[
                 compress, and the floors and protections the image's other slices keep leave \
                 the workload a bound, and one that holds what its workload declares it needs -- \
                 k3s on a member of a site's cluster, as measured (measurement 0136) -- by the \
-                rule `atomos-init` bounds the workload by at every start (decision 0152 §5 as \
-                amended 2026-12-27): below it, the machine's own and its workload together \
+                rule the layers' generator bounds the workload by at every start (decision 0152 \
+                §5 as amended 2026-12-27): below it, the machine's own and its workload together \
                 would hold more than the memory, and the kernel's killer, which weighs a \
                 process and not its slice, would take the base's services for a workload \
                 that filled its bound. Every image is held so to a bound at all; a workload \
@@ -247,8 +248,8 @@ fn declared_workload(config: &Config) -> u64 {
 /// workload or beside a push -- less what its workload declares, which is
 /// the workload's; the shares
 /// of the memory they keep; and what the rest of the machine holds above
-/// 2 GiB and the kernel keeps before `MemTotal`, by which `atomos-init`
-/// reckons it within a machine's `MemTotal` (decision 0152 §5, amended
+/// 2 GiB and the kernel keeps before `MemTotal`, by which
+/// `atomos-layers-generator` reckons it within a machine's `MemTotal` (decision 0152 §5, amended
 /// 2026-12-27).
 #[must_use]
 pub fn own(config: &Config) -> Own {
@@ -354,7 +355,7 @@ pub const BEFORE_MEM_TOTAL_PARTS: u64 = 35;
 pub const BOUNCE_BUFFERS: u64 = 64 << 20;
 
 /// The `MemTotal` of a machine of `installed` bytes, at the least: what the
-/// kernel counts as its memory, and what `atomos-init` works the layers'
+/// kernel counts as its memory, and what the layers' generator works their
 /// bounds out of at every start -- the memory less what the kernel keeps
 /// before it ([`BEFORE_MEM_TOTAL`], [`BEFORE_MEM_TOTAL_PARTS`],
 /// [`BOUNCE_BUFFERS`]). Never above what measurement 0240 read: within 1.1
@@ -376,7 +377,7 @@ pub fn mem_total(installed: u64) -> u64 {
 /// summed, are more than the workload's bound of tasks
 /// ([`atomos_init_interface::layers::of`]) on a machine of the image's
 /// least memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
-/// `atomos-init` works it out, the image's other slices keeping `kept`
+/// the layers' generator works it out, the image's other slices keeping `kept`
 /// percent of it and its own holding `own` ([`own`]), as
 /// `own_beside_the_workload` holds the workload's memory: each unit named with its
 /// ceiling, the bound, and the least memory at which the sum fits; and each
@@ -2615,7 +2616,7 @@ mod tests {
     /// least memory its own leave a bound beside (as amended 2026-12-27).
     /// Technique: boundary value, a
     /// quarter of a gibibyte below the least, each at its `MemTotal`, as
-    /// atomos-init reads it. Oracle: the rule worked out apart for k3s,
+    /// the layers' generator reads it. Oracle: the rule worked out apart for k3s,
     /// 836 MiB with its quarter, at 1.75 GiB, a `MemTotal` of 1,763,049,472
     /// bytes: a floor of 220,381,184, a room of 440,762,368, as much swap
     /// as the floor, 881,524,736 left; with a seat session from 5.25 GiB;
@@ -2779,7 +2780,8 @@ mod tests {
             measured >= 595_343_892 && measured < spared,
             "{measured} of {spared}"
         );
-        // And the image carries it as atomos-init reads it, word for word.
+        // And the image carries it as the layers' generator reads it, word
+        // for word.
         assert_eq!(
             own.text(),
             "held 700000000\nkept 39 0\nabove 2147483648 148897792\nbefore 83886080 35 67108864\n"
@@ -2917,7 +2919,7 @@ mod tests {
         // The seated desktop's own units, 264 tasks: within the 988 its
         // bound holds at a shipped desktop's 5 GiB, beyond the 247 at
         // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
-        // at each machine's `MemTotal`, as `atomos-init` works it out
+        // at each machine's `MemTotal`, as the layers' generator works it out
         // (measurement 0432's table, measurement 0240's `MemTotal`). A unit
         // that declares no ceiling is named as sharing what is left, never
         // counted; a sum no machine holds is said so.
