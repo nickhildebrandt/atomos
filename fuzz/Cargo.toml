@@ -289,6 +289,9 @@ atomos-fat = { path = "../crates/atomos-fat" }
 atomos-append = { path = "../crates/atomos-append" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
+# What PID 1 shares with the programs after it: the credential sealed to
+# the TPM it holds the ESP's to (`check_sealed_key`).
+atomos-init-interface = { path = "../crates/atomos-init-interface" }
 # What an image declares its installation lays out, which atomos Setup's
 # install program reads (`read_installation`, roadmap M8.29), and what a
 # disk holds before it is written over (`read_disk_holding`, roadmap M8.50).

@@ -20,10 +20,10 @@ fn exercise(data: &[u8]) {
         Some(at) => (&data[..at], &data[at + 1..]),
         None => (data, &data[..0]),
     };
-    if let Err(refusal) = atomos_init::sealed_key::check(file, key) {
+    if let Err(refusal) = atomos_init_interface::sealed_key::check(file, key) {
         let _ = refusal.to_string();
     }
-    let _ = atomos_init::sealed_key::base64(file);
+    let _ = atomos_init_interface::sealed_key::base64(file);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
