@@ -60,45 +60,20 @@ pub struct Shared {
 
 /// The processor time of a process and of the children it waited for --
 /// `utime`, `stime`, `cutime` and `cstime` -- from its `/proc/<pid>/stat`'s
-/// text, in seconds: fields 14 to 17, counted after the command's name,
-/// which is in parentheses and may hold spaces.
+/// text, in seconds, as the driver's one reader of it says them
+/// ([`crate::processor_time::process`]).
 #[must_use]
 pub fn own_of(stat: &str) -> Option<f64> {
-    let after = &stat[stat.rfind(')')? + 1..];
-    // After the name: state is field 3, so utime (14) is the 12th word.
-    let words: Vec<&str> = after.split_whitespace().collect();
-    let ticks = words
-        .get(11..15)?
-        .iter()
-        .map(|word| word.parse::<u64>().ok())
-        .collect::<Option<Vec<u64>>>()?;
-    Some(tick_seconds(
-        ticks.into_iter().try_fold(0, u64::checked_add)?,
-    ))
+    let process = crate::processor_time::process(stat)?;
+    Some(tick_seconds(process.own.checked_add(process.children)?))
 }
 
-/// Every processor's busy time from `/proc/stat`'s text, in seconds: the
-/// first line's user, nice, system, irq, softirq and steal -- all but idle
-/// and iowait; guest time is in user already.
+/// Every processor's busy time from `/proc/stat`'s text, in seconds: all
+/// but idle and the wait for input and output, as the driver's one reader
+/// of it says them ([`crate::processor_time::machine`]).
 #[must_use]
 pub fn busy_of(stat: &str) -> Option<f64> {
-    let line = stat.lines().next()?;
-    let mut words = line.split_whitespace();
-    if words.next()? != "cpu" {
-        return None;
-    }
-    let fields: Vec<u64> = words
-        .take(8)
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let [user, nice, system, _idle, _iowait, irq, softirq, steal] = fields[..] else {
-        return None;
-    };
-    let busy = [nice, system, irq, softirq, steal]
-        .into_iter()
-        .try_fold(user, u64::checked_add)?;
-    Some(tick_seconds(busy))
+    Some(tick_seconds(crate::processor_time::machine(stat)?.busy))
 }
 
 /// The one-minute load average from `/proc/loadavg`'s text: a count of
