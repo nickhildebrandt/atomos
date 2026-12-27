@@ -335,6 +335,7 @@ name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-metrics",
  "atomos-namespace",
@@ -657,6 +658,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-directories",
+ "atomos-dns",
  "atomos-doc-model",
  "atomos-elf",
  "atomos-engine",
@@ -986,6 +988,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-debian",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
@@ -1399,7 +1402,18 @@ name = "atomos-dns"
 version = "0.1.0"
 dependencies = [
  "atomos-testkit",
+ "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-dns-exchange"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
+ "atomos-testkit",
  "thiserror",
 ]
 
@@ -1466,6 +1480,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-error",
  "atomos-http",
  "atomos-http-agent",
@@ -1713,6 +1728,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-error",
  "atomos-http-agent",
  "atomos-https",
@@ -2107,6 +2123,7 @@ dependencies = [
  "atomos-error",
  "atomos-http",
  "atomos-http-agent",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3684,6 +3701,7 @@ dependencies = [
 name = "atomos-publicsuffix"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "atomos-error",
  "atomos-testkit",
  "proptest",
@@ -3952,6 +3970,7 @@ name = "atomos-rollout"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-testkit",
  "atomos-update-interface",
  "hex",
@@ -3974,6 +3993,7 @@ name = "atomos-s3"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-secret",
  "atomos-testkit",
@@ -4273,6 +4293,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-network-plan",
  "atomos-testkit",
@@ -4962,6 +4983,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-error",
  "atomos-journal",
  "atomos-ntp",
@@ -5130,6 +5152,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-etcd",
  "atomos-hardware",
