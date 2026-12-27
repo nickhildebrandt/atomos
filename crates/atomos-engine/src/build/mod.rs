@@ -1335,7 +1335,6 @@ fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Re
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
-
 /// The Debian the image's packages are, out of what `base-files` says in
 /// [`atomos_config::debian::VERSION_FILE`]: the one this atomos builds on,
 /// by its codename, or refused, naming what the file says (round 15's 3.5,
@@ -2700,7 +2699,10 @@ mod tests {
                         }
                     })
                     .collect(),
-                costs: vec![crate::accounting::Cost::default(); from_cache.len()],
+                costs: from_cache
+                    .iter()
+                    .map(|&cached| (!cached).then(crate::accounting::Cost::default))
+                    .collect(),
                 ..Report::default()
             }
         }
