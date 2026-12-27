@@ -48,8 +48,9 @@
 //! was answered, the moment and the processor time the machine had spent,
 //! and the memory each unit holds -- which the bench's image scenarios
 //! compare ([`measured`]). A breaker that sets a zone in a network's view of
-//! the resolver, and takes it away again, runs it as `view-local-zone` and
-//! `view-local-zone-remove`, and the claim that nothing leaves in the clear
+//! the resolver, gives it a name's address, and takes it away again, runs
+//! it as `view-local-zone`, `view-local-data` and `view-local-zone-remove`,
+//! and the claim that nothing leaves in the clear
 //! has the resolver forget the servers it found out of reach and list its
 //! authority zones as `flush-infra` and `list-auth-zones` -- each over
 //! Unbound's control socket by atomos's own client ([`resolver`], decision
@@ -602,11 +603,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
         // The machine's resolver told over its control socket by atomos's
-        // own client: a breaker's zone of a network's view set and taken
-        // away, and what the claim that nothing leaves in the clear asks of
+        // own client: a breaker's zone of a network's view set, given a
+        // name's address and taken away, and what the claim that nothing leaves in the clear asks of
         // it (`dns:nothing_in_the_clear`, decision 0313).
         Some(
             verb @ ("view-local-zone"
+            | "view-local-data"
             | "view-local-zone-remove"
             | "flush-infra"
             | "list-auth-zones"),
@@ -1753,6 +1755,7 @@ mod tests {
             "weighed",
             "grant-device",
             "view-local-zone",
+            "view-local-data",
             "view-local-zone-remove",
             "flush-infra",
             "read-credentials",
