@@ -267,9 +267,11 @@ impl<'source> Instructions<'source> {
         self.code.get(usize::try_from(index).ok()?)
     }
 
-    /// Returns an instruction by index mutably
-    pub(crate) fn get_mut(&mut self, index: u32) -> Option<&mut Instruction<'source>> {
-        self.code.get_mut(usize::try_from(index).ok()?)
+    /// Puts `instr` in place of the instruction at `index`: a jump the code
+    /// generator added before it knew its target, at the index adding it
+    /// gave, which the code, never shortened, still holds.
+    pub(crate) fn replace(&mut self, index: u32, instr: Instruction<'source>) {
+        self.code[index as usize] = instr;
     }
 
     /// The index the next instruction added gets.
@@ -340,17 +342,16 @@ impl<'source> Instructions<'source> {
         rv
     }
 
-    /// Looks up the line for an instruction
-    pub(crate) fn get_line(&self, index: u32) -> Option<usize> {
-        let loc = match self
+    /// The line of the instruction at `index`: that of the last run of
+    /// instructions on one line that begins at or before it, and 0, which an
+    /// [`Error`](crate::Error) holds as no line, before the first run.
+    pub(crate) fn get_line(&self, index: u32) -> usize {
+        let runs = self
             .line_infos
-            .binary_search_by_key(&index, |x| x.first_instruction)
-        {
-            Ok(index) => &self.line_infos[index],
-            Err(0) => return None,
-            Err(index) => &self.line_infos[index - 1],
-        };
-        Some(loc.line as usize)
+            .partition_point(|run| run.first_instruction <= index);
+        runs.checked_sub(1)
+            .and_then(|last| self.line_infos.get(last))
+            .map_or(0, |run| run.line as usize)
     }
 
     /// Looks up a span for an instruction.
@@ -371,7 +372,28 @@ impl<'source> Instructions<'source> {
 
 #[cfg(test)]
 mod tests {
-    use super::Instruction;
+    use super::{Instruction, Instructions};
+
+    /// An instruction's line is that of the run of instructions on one line
+    /// it falls in, and none -- 0, as an error holds it -- before the first
+    /// run; a jump put in place of an instruction is there.
+    ///
+    /// Technique: partition (before, at and after a run's first). Oracle:
+    /// specification.
+    #[test]
+    fn an_instruction_s_line_is_that_of_its_run() {
+        let mut code = Instructions::new("lines");
+        code.add(Instruction::Swap);
+        code.add_with_line(Instruction::Swap, 3);
+        code.add_with_line(Instruction::Swap, 3);
+        code.add_with_line(Instruction::Swap, 5);
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(|index| code.get_line(index)),
+            [0, 3, 3, 5, 5]
+        );
+        code.replace(0, Instruction::Jump(3));
+        assert!(matches!(code.get(0), Some(Instruction::Jump(3))));
+    }
 
     #[test]
     fn an_instruction_stays_32_bytes() {
