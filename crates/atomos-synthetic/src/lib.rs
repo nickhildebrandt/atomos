@@ -229,7 +229,7 @@ pub fn fingerprint(tree: &BTreeMap<String, String>) -> u64 {
 }
 
 /// The steps the plans `atomos validate --plan` printed hold together: the
-/// sum of every machine's `Build steps <n>` line (docs/cli.md, `atomos
+/// sum of every machine's `Build steps <n>` line (the command reference, `atomos
 /// validate`).
 #[must_use]
 pub fn steps_planned(printed: &str) -> usize {
@@ -402,7 +402,7 @@ mod tests {
     }
 
     // Technique: example-based, the plan's frame as validate prints it,
-    // and lines that only look like it. Oracle: docs/cli.md, `Build steps`
+    // and lines that only look like it. Oracle: the command reference, `Build steps`
     // once a machine.
     #[test]
     fn the_steps_of_every_plan_printed_are_summed() {

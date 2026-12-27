@@ -125,9 +125,9 @@ settles the answer:
    serves or reaches, each list's own host and where it takes its updates
    and its time from are said with what each is. So is every name below
    one of them.
-3. **Does an allowance let it through?** A name that `dns.allowances` lets
-   through for every client, in the machine's file or the project's, or a
-   name below it, is said with the allowance's reason and the line it is
+3. **Does an allowance let it through?** A name that the project's
+   `allowances` lets through for every client, or a name below it, is said
+   with the allowance's reason and the line of the project's file it is
    written on. An allowance for the clients of some networks only is said
    too, and the machine is still asked, for everybody else.
 4. **What does the machine answer?** Its resolver is asked the name as a
@@ -165,11 +165,12 @@ cannot be asked, that journal line is the only record of a refusal.
 ### The lines that let it through
 
 Where the machine refuses the name, or might, the lines that let it
-through follow the summary, on standard output as they are. They go under
-the machine's `dns` block, with the reason in your own words, or under the
-project's, to let the name through on every machine of the project. The
-networks the machine serves follow as a comment, to let the name through
-for their clients alone. `atomos dns why` exits with 0 wherever it could
+through follow the summary, on standard output as they are. They go into
+the project's `allowances`, the one place a name is let through, with the
+reason in your own words. They let it through on the machine asked about
+alone; delete their `machines` line to let it through on every machine of
+the project. The networks the machine serves follow as a comment, to let
+the name through for their clients alone. `atomos dns why` exits with 0 wherever it could
 answer, and with 1 where the name or the configuration cannot be read.
 
 ## Where DNS filtering does not help
