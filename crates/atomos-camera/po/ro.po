@@ -85,18 +85,6 @@ msgstr "Nu s-a putut reda fluxul camerei"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Cod detectat"
-
-msgid "Contents"
-msgstr "Conținut"
-
-msgid "Copy to Clipboard"
-msgstr "Copiat"
-
-msgid "Open Link"
-msgstr "Deschide legătura"
-
 msgid "Picture Mode"
 msgstr "Fotografie"
 
@@ -121,6 +109,18 @@ msgstr "Schimbă camera"
 
 msgid "Select Camera"
 msgstr "Alege camera"
+
+msgid "Code Detected"
+msgstr "Cod detectat"
+
+msgid "Contents"
+msgstr "Conținut"
+
+msgid "Copy to Clipboard"
+msgstr "Copiat"
+
+msgid "Open Link"
+msgstr "Deschide legătura"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

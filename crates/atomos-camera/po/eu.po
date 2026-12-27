@@ -84,18 +84,6 @@ msgstr "Ezin da kameraren korrontea erreproduzitu"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kodea detektatu da"
-
-msgid "Contents"
-msgstr "Edukia"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiatu arbelean"
-
-msgid "Open Link"
-msgstr "Ireki esteka"
-
 msgid "Picture Mode"
 msgstr "Irudien modua"
 
@@ -120,6 +108,18 @@ msgstr "Aldatu kamera"
 
 msgid "Select Camera"
 msgstr "Hautatu kamera"
+
+msgid "Code Detected"
+msgstr "Kodea detektatu da"
+
+msgid "Contents"
+msgstr "Edukia"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiatu arbelean"
+
+msgid "Open Link"
+msgstr "Ireki esteka"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

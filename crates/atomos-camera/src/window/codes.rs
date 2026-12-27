@@ -28,9 +28,15 @@ impl Window {
             pipeline.read_codes(on);
         }
         if !on {
-            self.imp().code_sheet.set_open(false);
-            self.imp().code.take();
+            self.forget_code();
         }
+    }
+
+    /// The code read last forgotten and its sheet closed: nothing copies
+    /// or opens it any more, and the next code read is shown anew.
+    pub(super) fn forget_code(&self) {
+        self.imp().code_sheet.set_open(false);
+        self.imp().code.take();
     }
 
     /// A code was read, its bytes `payload`: shown, where the code mode is

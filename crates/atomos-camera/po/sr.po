@@ -85,18 +85,6 @@ msgstr "Не могу пустити ток са камере"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Код је откривен"
-
-msgid "Contents"
-msgstr "Садржај"
-
-msgid "Copy to Clipboard"
-msgstr "Копирано у клипборд"
-
-msgid "Open Link"
-msgstr "Отвори линк"
-
 msgid "Picture Mode"
 msgstr "Режим слике"
 
@@ -121,6 +109,18 @@ msgstr "Промени камеру"
 
 msgid "Select Camera"
 msgstr "Изабери камеру"
+
+msgid "Code Detected"
+msgstr "Код је откривен"
+
+msgid "Contents"
+msgstr "Садржај"
+
+msgid "Copy to Clipboard"
+msgstr "Копирано у клипборд"
+
+msgid "Open Link"
+msgstr "Отвори линк"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

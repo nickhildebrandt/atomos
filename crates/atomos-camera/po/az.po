@@ -85,18 +85,6 @@ msgstr "Kamera axınını oxutmaq mümkün olmadı"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kod aşkarlandı"
-
-msgid "Contents"
-msgstr "Məzmun"
-
-msgid "Copy to Clipboard"
-msgstr "Mübadilə buferinə köçür"
-
-msgid "Open Link"
-msgstr "Keçidi aç"
-
 msgid "Picture Mode"
 msgstr "Şəkil rejimi"
 
@@ -121,6 +109,18 @@ msgstr "Kameranı dəyiş"
 
 msgid "Select Camera"
 msgstr "Kamera seçin"
+
+msgid "Code Detected"
+msgstr "Kod aşkarlandı"
+
+msgid "Contents"
+msgstr "Məzmun"
+
+msgid "Copy to Clipboard"
+msgstr "Mübadilə buferinə köçür"
+
+msgid "Open Link"
+msgstr "Keçidi aç"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

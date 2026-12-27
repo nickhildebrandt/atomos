@@ -84,18 +84,6 @@ msgstr ""
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "Mode Panlarawan"
 
@@ -120,6 +108,18 @@ msgstr "Lumipat ng Kamera"
 
 msgid "Select Camera"
 msgstr "Pumili ng Kamera"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

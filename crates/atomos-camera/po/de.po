@@ -85,18 +85,6 @@ msgstr "Kamera-Stream konnte nicht wiedergegeben werden"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Code erkannt"
-
-msgid "Contents"
-msgstr "Inhalte"
-
-msgid "Copy to Clipboard"
-msgstr "In die Zwischenablage kopieren"
-
-msgid "Open Link"
-msgstr "Verweis öffnen"
-
 msgid "Picture Mode"
 msgstr "Bildmodus"
 
@@ -121,6 +109,18 @@ msgstr "Kamera wechseln"
 
 msgid "Select Camera"
 msgstr "Kamera auswählen"
+
+msgid "Code Detected"
+msgstr "Code erkannt"
+
+msgid "Contents"
+msgstr "Inhalte"
+
+msgid "Copy to Clipboard"
+msgstr "In die Zwischenablage kopieren"
+
+msgid "Open Link"
+msgstr "Verweis öffnen"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

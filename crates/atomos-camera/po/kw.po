@@ -85,18 +85,6 @@ msgstr "Ny yllir gwari strem kamera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kod Helerghys"
-
-msgid "Contents"
-msgstr "Synsas"
-
-msgid "Copy to Clipboard"
-msgstr "Kopia war Astel Glypp"
-
-msgid "Open Link"
-msgstr "Ygeri Gorgevren"
-
 msgid "Picture Mode"
 msgstr "Fordh Skeusennow"
 
@@ -121,6 +109,18 @@ msgstr "Skwychella Kamera"
 
 msgid "Select Camera"
 msgstr "Dewis Kamera"
+
+msgid "Code Detected"
+msgstr "Kod Helerghys"
+
+msgid "Contents"
+msgstr "Synsas"
+
+msgid "Copy to Clipboard"
+msgstr "Kopia war Astel Glypp"
+
+msgid "Open Link"
+msgstr "Ygeri Gorgevren"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

@@ -85,18 +85,6 @@ msgstr "카메라 스트림을 재생할 수 없습니다"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "코드 감지함"
-
-msgid "Contents"
-msgstr "콘텐츠"
-
-msgid "Copy to Clipboard"
-msgstr "클립보드로 복사"
-
-msgid "Open Link"
-msgstr "링크 열기"
-
 msgid "Picture Mode"
 msgstr "사진 모드"
 
@@ -121,6 +109,18 @@ msgstr "카메라 전환"
 
 msgid "Select Camera"
 msgstr "카메라 선택"
+
+msgid "Code Detected"
+msgstr "코드 감지함"
+
+msgid "Contents"
+msgstr "콘텐츠"
+
+msgid "Copy to Clipboard"
+msgstr "클립보드로 복사"
+
+msgid "Open Link"
+msgstr "링크 열기"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

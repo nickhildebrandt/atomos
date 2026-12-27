@@ -85,18 +85,6 @@ msgstr "Predvajanje toka kamere ni bilo mogoče"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Zaznana koda"
-
-msgid "Contents"
-msgstr "Vsebina"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiraj v odložišče"
-
-msgid "Open Link"
-msgstr "Odpri povezavo"
-
 msgid "Picture Mode"
 msgstr "Način slikanja"
 
@@ -121,6 +109,18 @@ msgstr "Preklopi kamero"
 
 msgid "Select Camera"
 msgstr "Izbor kamere"
+
+msgid "Code Detected"
+msgstr "Zaznana koda"
+
+msgid "Contents"
+msgstr "Vsebina"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiraj v odložišče"
+
+msgid "Open Link"
+msgstr "Odpri povezavo"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

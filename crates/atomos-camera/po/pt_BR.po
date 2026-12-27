@@ -85,18 +85,6 @@ msgstr "Não foi possível reproduzir stream da câmera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Código detectado"
-
-msgid "Contents"
-msgstr "Conteúdo"
-
-msgid "Copy to Clipboard"
-msgstr "Copiar para a área de transferência"
-
-msgid "Open Link"
-msgstr "Abrir link"
-
 msgid "Picture Mode"
 msgstr "Modo foto"
 
@@ -121,6 +109,18 @@ msgstr "Trocar de câmera"
 
 msgid "Select Camera"
 msgstr "Selecionar câmera"
+
+msgid "Code Detected"
+msgstr "Código detectado"
+
+msgid "Contents"
+msgstr "Conteúdo"
+
+msgid "Copy to Clipboard"
+msgstr "Copiar para a área de transferência"
+
+msgid "Open Link"
+msgstr "Abrir link"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

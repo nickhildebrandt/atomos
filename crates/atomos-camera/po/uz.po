@@ -84,18 +84,6 @@ msgstr "Kamera oqimini o‘ynatib bo‘lmadi"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kod aniqlandi"
-
-msgid "Contents"
-msgstr "Kontentlar"
-
-msgid "Copy to Clipboard"
-msgstr "Clipboardga ko'chirish"
-
-msgid "Open Link"
-msgstr "Havolani oching"
-
 msgid "Picture Mode"
 msgstr "Rasm rejimi"
 
@@ -120,6 +108,18 @@ msgstr "Kamerani almashtirish"
 
 msgid "Select Camera"
 msgstr "Kamera-ni tanlang"
+
+msgid "Code Detected"
+msgstr "Kod aniqlandi"
+
+msgid "Contents"
+msgstr "Kontentlar"
+
+msgid "Copy to Clipboard"
+msgstr "Clipboardga ko'chirish"
+
+msgid "Open Link"
+msgstr "Havolani oching"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

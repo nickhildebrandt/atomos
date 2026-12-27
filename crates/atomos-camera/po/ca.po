@@ -84,18 +84,6 @@ msgstr "No s'ha pogut reproduir el flux de la càmera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "S'ha detectat un codi"
-
-msgid "Contents"
-msgstr "Contingut"
-
-msgid "Copy to Clipboard"
-msgstr "Copia al porta-retalls"
-
-msgid "Open Link"
-msgstr "Obre l'enllaç"
-
 msgid "Picture Mode"
 msgstr "Mode imatge"
 
@@ -120,6 +108,18 @@ msgstr "Canvia de càmera"
 
 msgid "Select Camera"
 msgstr "Selecciona la càmera"
+
+msgid "Code Detected"
+msgstr "S'ha detectat un codi"
+
+msgid "Contents"
+msgstr "Contingut"
+
+msgid "Copy to Clipboard"
+msgstr "Copia al porta-retalls"
+
+msgid "Open Link"
+msgstr "Obre l'enllaç"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

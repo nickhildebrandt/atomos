@@ -84,18 +84,6 @@ msgstr "Tidak dapat memutar streaming kamera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kode Terdeteksi"
-
-msgid "Contents"
-msgstr "Isi"
-
-msgid "Copy to Clipboard"
-msgstr "Salin ke Papan Klip"
-
-msgid "Open Link"
-msgstr "Buka Tautan"
-
 msgid "Picture Mode"
 msgstr "Mode Gambar"
 
@@ -120,6 +108,18 @@ msgstr "Ganti Kamera"
 
 msgid "Select Camera"
 msgstr "Pilih Kamera"
+
+msgid "Code Detected"
+msgstr "Kode Terdeteksi"
+
+msgid "Contents"
+msgstr "Isi"
+
+msgid "Copy to Clipboard"
+msgstr "Salin ke Papan Klip"
+
+msgid "Open Link"
+msgstr "Buka Tautan"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

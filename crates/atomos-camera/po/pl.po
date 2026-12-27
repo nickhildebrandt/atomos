@@ -85,18 +85,6 @@ msgstr "Nie można odtworzyć strumienia aparatu"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Wykryto kod"
-
-msgid "Contents"
-msgstr "Treść"
-
-msgid "Copy to Clipboard"
-msgstr "Skopiuj do schowka"
-
-msgid "Open Link"
-msgstr "Otwórz odnośnik"
-
 msgid "Picture Mode"
 msgstr "Tryb zdjęcia"
 
@@ -121,6 +109,18 @@ msgstr "Przełącz aparat"
 
 msgid "Select Camera"
 msgstr "Wybierz aparat"
+
+msgid "Code Detected"
+msgstr "Wykryto kod"
+
+msgid "Contents"
+msgstr "Treść"
+
+msgid "Copy to Clipboard"
+msgstr "Skopiuj do schowka"
+
+msgid "Open Link"
+msgstr "Otwórz odnośnik"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

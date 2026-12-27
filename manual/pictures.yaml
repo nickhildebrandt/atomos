@@ -380,6 +380,22 @@ pictures:
     source: crates/atomos-camera/tests/golden/unserved/window.png
     alt: "Camera with no picture, a crossed-out camera icon and the words No Camera Portal, This system has no service that gives apps access to cameras."
     caption: "Where the system has no camera portal, the window says so, and shows the camera once one starts."
+  - id: camera-last-capture
+    source: crates/atomos-camera/tests/golden/last-capture/window.png
+    alt: "Camera after a picture was taken: the test pattern, a small round picture of it at the bottom left, the round shutter in the middle."
+    caption: "The picture just taken shows round at the bottom left, the size of a button, and the round button is ready for the next."
+  - id: camera-recording
+    source: crates/atomos-camera/tests/golden/recording/window.png
+    alt: "Camera recording: the time 0:00 in a dark rounded box over the picture, the mode buttons greyed out, the round button showing a red stop square."
+    caption: "While a video records, its time shows over the picture, clear of the controls, and the round button stops it; the modes wait until it ends."
+  - id: camera-code
+    source: crates/atomos-camera/tests/golden/code/window.png
+    alt: "Camera showing a QR code, dimmed, a panel over the controls: Code Detected, https://example.org/atomos, a copy and an open-link button."
+    caption: "A code read: the panel shows what it says, with a button that copies it and, for a web address, one that opens it."
+  - id: camera-last-capture-unopened
+    source: crates/atomos-camera/tests/golden/last-capture-unopened/window.png
+    alt: "Camera with a small round picture at the bottom left and a note at the bottom: Could not open the last capture, with a close button."
+    caption: "Where no app opens the last capture, a note at the bottom of the window says so."
   - id: sound-recorder-list
     source: crates/atomos-sound-recorder/tests/golden/list/window.png
     alt: "Sound Recorder listing three recordings, newest first: Interview, 3 days ago; Lecture, last month; Recording 1, last year; each with its length."

@@ -85,18 +85,6 @@ msgstr "Could not play camera stream"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Code Detected"
-
-msgid "Contents"
-msgstr "Contents"
-
-msgid "Copy to Clipboard"
-msgstr "Copy to Clipboard"
-
-msgid "Open Link"
-msgstr "Open Link"
-
 msgid "Picture Mode"
 msgstr "Picture Mode"
 
@@ -121,6 +109,18 @@ msgstr "Switch Camera"
 
 msgid "Select Camera"
 msgstr "Select Camera"
+
+msgid "Code Detected"
+msgstr "Code Detected"
+
+msgid "Contents"
+msgstr "Contents"
+
+msgid "Copy to Clipboard"
+msgstr "Copy to Clipboard"
+
+msgid "Open Link"
+msgstr "Open Link"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

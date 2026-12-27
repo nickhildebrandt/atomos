@@ -81,18 +81,6 @@ msgstr ""
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr ""
 
@@ -116,6 +104,18 @@ msgid "Switch Camera"
 msgstr ""
 
 msgid "Select Camera"
+msgstr ""
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
 msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled

@@ -85,18 +85,6 @@ msgstr "Не ўдалося прайграць струмень з камеры"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Код выяўлены"
-
-msgid "Contents"
-msgstr "Змесціва"
-
-msgid "Copy to Clipboard"
-msgstr "Скапіяваць у буфер абмену"
-
-msgid "Open Link"
-msgstr "Адкрыць спасылку"
-
 msgid "Picture Mode"
 msgstr "Рэжым фотаздымкі"
 
@@ -121,6 +109,18 @@ msgstr "Пераключыць камеру"
 
 msgid "Select Camera"
 msgstr "Выберыце камеру"
+
+msgid "Code Detected"
+msgstr "Код выяўлены"
+
+msgid "Contents"
+msgstr "Змесціва"
+
+msgid "Copy to Clipboard"
+msgstr "Скапіяваць у буфер абмену"
+
+msgid "Open Link"
+msgstr "Адкрыць спасылку"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

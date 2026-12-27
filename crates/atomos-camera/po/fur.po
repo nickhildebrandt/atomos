@@ -84,18 +84,6 @@ msgstr "Impussibil riprodusi il flus de fotocjamare"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Codiç cjatât"
-
-msgid "Contents"
-msgstr "Contignûts"
-
-msgid "Copy to Clipboard"
-msgstr "Copie intes notis"
-
-msgid "Open Link"
-msgstr "Vierç colegament"
-
 msgid "Picture Mode"
 msgstr "Modalitât imagjin"
 
@@ -120,6 +108,18 @@ msgstr "Cambie fotocjamare"
 
 msgid "Select Camera"
 msgstr "Selezione fotocjamare"
+
+msgid "Code Detected"
+msgstr "Codiç cjatât"
+
+msgid "Contents"
+msgstr "Contignûts"
+
+msgid "Copy to Clipboard"
+msgstr "Copie intes notis"
+
+msgid "Open Link"
+msgstr "Vierç colegament"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

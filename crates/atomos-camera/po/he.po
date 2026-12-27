@@ -85,18 +85,6 @@ msgstr "לא ניתן לקבל תזרים תמונות מהמצלמה"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "קוד זוהה"
-
-msgid "Contents"
-msgstr "תוכן"
-
-msgid "Copy to Clipboard"
-msgstr "העתקה ללוח הגזירים"
-
-msgid "Open Link"
-msgstr "פתיחת הקישור"
-
 msgid "Picture Mode"
 msgstr "מצב תמונה"
 
@@ -121,6 +109,18 @@ msgstr "החלפת מצלמה"
 
 msgid "Select Camera"
 msgstr "בחירת מצלמה"
+
+msgid "Code Detected"
+msgstr "קוד זוהה"
+
+msgid "Contents"
+msgstr "תוכן"
+
+msgid "Copy to Clipboard"
+msgstr "העתקה ללוח הגזירים"
+
+msgid "Open Link"
+msgstr "פתיחת הקישור"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

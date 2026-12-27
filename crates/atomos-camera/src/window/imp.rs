@@ -86,10 +86,10 @@ pub struct Window {
     /// The gallery's button.
     #[template_child]
     pub(super) gallery_button: TemplateChild<gtk::Button>,
-    /// The last capture's frame, or its kind's icon, in the gallery's
-    /// button.
+    /// The last capture's thumbnail, or its kind's icon, in the gallery's
+    /// button, at the button's size.
     #[template_child]
-    pub(super) gallery_picture: TemplateChild<gtk::Picture>,
+    pub(super) gallery_thumbnail: TemplateChild<gtk::Image>,
     /// The shutter.
     #[template_child]
     pub(super) shutter: TemplateChild<gtk::Button>,
@@ -170,9 +170,9 @@ pub struct Window {
     pub(super) sound: RefCell<Option<Sound>>,
     /// The capture the gallery opens.
     pub(super) gallery: RefCell<Option<Capture>>,
-    /// The frame the viewfinder showed as the capture under way began: the
-    /// gallery's once it is written.
-    pub(super) thumbnail: RefCell<Option<gtk::gdk::Paintable>>,
+    /// The thumbnail of the frame the viewfinder showed as the capture
+    /// under way began: the gallery's once it is written.
+    pub(super) thumbnail: RefCell<Option<gtk::gdk::Texture>>,
     /// The code read last, shown in the sheet.
     pub(super) code: RefCell<Option<Content>>,
 }
@@ -214,6 +214,10 @@ impl ObjectImpl for Window {
         // Asking, unserved, refused, absent, failed and the camera are states of
         // one view: one crossfades into another.
         atomos_desktop_kit::motion::content(&self.stack);
+        // The gallery's thumbnail and icon at the button's size, whatever
+        // the size of what they show.
+        self.gallery_thumbnail
+            .set_pixel_size(i32::from(atomos_camera_model::thumbnail::SIDE));
     }
 
     /// A window destroyed rather than closed awaits no portal, and gives

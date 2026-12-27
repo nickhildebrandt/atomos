@@ -85,18 +85,6 @@ msgstr "Не удалось воспроизвести потоковые дан
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Обнаружен код"
-
-msgid "Contents"
-msgstr "Содержимое"
-
-msgid "Copy to Clipboard"
-msgstr "Копировать в буфер обмена"
-
-msgid "Open Link"
-msgstr "Открыть ссылку"
-
 msgid "Picture Mode"
 msgstr "Режим фотосъемки"
 
@@ -121,6 +109,18 @@ msgstr "Переключить камеру"
 
 msgid "Select Camera"
 msgstr "Выбрать камеру"
+
+msgid "Code Detected"
+msgstr "Обнаружен код"
+
+msgid "Contents"
+msgstr "Содержимое"
+
+msgid "Copy to Clipboard"
+msgstr "Копировать в буфер обмена"
+
+msgid "Open Link"
+msgstr "Открыть ссылку"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

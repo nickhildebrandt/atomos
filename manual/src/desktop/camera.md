@@ -2,11 +2,6 @@
 type: reference
 area: desktop
 offscreen: [How the picture reaches the screen, Keys, What is not there yet]
-awaiting:
-  Take a picture: M22.412
-  Record a video: M22.412
-  Scan a QR code: M22.412
-  The last capture: M22.412
 ---
 
 # Camera
@@ -44,6 +39,8 @@ such as `Photo from 2026-12-21 09-05-59.123456.jpeg`. A picture never
 replaces another file. The picture taken then shows in the small picture
 at the bottom left.
 
+{{#picture camera-last-capture}}
+
 Pictures are JPEG files, small and read everywhere; PNG, which loses
 nothing of the picture but takes several times the space, can be chosen in
 the preferences.
@@ -66,6 +63,8 @@ recorded shows over the picture, and the round button becomes a stop
 button; press it again to stop. The video is saved in the folder
 **Camera** of your videos folder, usually `~/Videos/Camera`. The file's
 name is also the video's title.
+
+{{#picture camera-recording}}
 
 Camera records a video with the best encoder your computer has, and on
 the graphics processor wherever it can, which spends far less power than
@@ -134,6 +133,8 @@ English is offered to copy only, since such letters can imitate another
 site's name; characters that would hide or reorder the text are shown as a
 replacement mark.
 
+{{#picture camera-code}}
+
 ## The last capture
 
 The small picture at the bottom left is the last picture or video taken.
@@ -142,6 +143,8 @@ file with. The atomos Desktop's Image Viewer and Video Player are not
 there yet, and no other app opens a file this way yet, so for now the
 window says **Could not open the last capture**; your pictures and videos
 are in the **Camera** folders of your pictures and videos folders.
+
+{{#picture camera-last-capture-unopened}}
 
 ## Preferences
 

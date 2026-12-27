@@ -24,8 +24,10 @@ use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
 use atomos_camera_model::profile::{self, PictureFormat};
+use atomos_camera_model::thumbnail;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use gtk::graphene;
 
 use super::Window;
 use crate::gallery::{self, Capture};
@@ -275,8 +277,8 @@ impl Window {
 
     /// Starts a capture of `kind` in a format of `extension` with `start`
     /// on a file reserved for it: whether it started. Where it did not,
-    /// `message` is said, and the file given back. The viewfinder's frame
-    /// as it starts is kept for the gallery.
+    /// `message` is said, and the file given back. The thumbnail of the
+    /// viewfinder's frame as it starts is kept for the gallery.
     fn captured(
         &self,
         kind: Kind,
@@ -293,12 +295,8 @@ impl Window {
         };
         match start(&path) {
             Ok(()) => {
-                let frame = self
-                    .imp()
-                    .viewfinder
-                    .paintable()
-                    .map(|paintable| paintable.current_image());
-                self.imp().thumbnail.replace(frame);
+                let thumbnail = self.thumbnail();
+                self.imp().thumbnail.replace(thumbnail);
                 true
             }
             Err(error) => {
@@ -500,11 +498,38 @@ impl Window {
         }
     }
 
-    /// `capture` is written: the gallery's from now on, shown by the frame
-    /// it began with.
+    /// `capture` is written: the gallery's from now on, shown by the
+    /// thumbnail of the frame it began with.
     fn written(&self, capture: Capture) {
-        let frame = self.imp().thumbnail.take();
-        self.show_gallery(capture, frame);
+        let thumbnail = self.imp().thumbnail.take();
+        self.show_gallery(capture, thumbnail);
+    }
+
+    /// The thumbnail of the frame the viewfinder shows now: its middle,
+    /// cut to the gallery's button ([`thumbnail::cover`]) and drawn at the
+    /// window's scale by the window's own renderer. A texture of the
+    /// button's pixels alone is kept, never the frame: the frame at its
+    /// size made the button grow with it, and a frame kept would hold a
+    /// buffer of the camera's. None where the viewfinder shows no frame or
+    /// the window has no renderer: the capture's icon is shown then.
+    fn thumbnail(&self) -> Option<gtk::gdk::Texture> {
+        let frame = self.imp().viewfinder.paintable()?.current_image();
+        let side = u16::try_from(self.scale_factor())
+            .ok()
+            .and_then(|scale| thumbnail::SIDE.checked_mul(scale))?;
+        let cover = thumbnail::cover(
+            u16::try_from(frame.intrinsic_width()).ok()?,
+            u16::try_from(frame.intrinsic_height()).ok()?,
+            side,
+        )?;
+        let renderer = self.renderer()?;
+        let snapshot = gtk::Snapshot::new();
+        snapshot.translate(&graphene::Point::new(-cover.left, -cover.top));
+        frame.snapshot(&snapshot, f64::from(cover.width), f64::from(cover.height));
+        let square = f32::from(side);
+        snapshot.to_node().map(|node| {
+            renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, square, square)))
+        })
     }
 
     /// The gallery at the window's start: the newest capture of the
@@ -516,23 +541,14 @@ impl Window {
         }
     }
 
-    /// Makes `capture` the gallery's, shown by `frame`, or by its kind's
-    /// icon where there is none.
-    fn show_gallery(&self, capture: Capture, frame: Option<gtk::gdk::Paintable>) {
+    /// Makes `capture` the gallery's, shown by `thumbnail`, or by its
+    /// kind's icon where there is none.
+    fn show_gallery(&self, capture: Capture, thumbnail: Option<gtk::gdk::Texture>) {
         let imp = self.imp();
-        let shown = frame.or_else(|| {
-            let display = gtk::prelude::WidgetExt::display(self);
-            let icon = gtk::IconTheme::for_display(&display).lookup_icon(
-                capture.icon(),
-                &[],
-                48,
-                self.scale_factor(),
-                gtk::TextDirection::None,
-                gtk::IconLookupFlags::empty(),
-            );
-            Some(icon.upcast())
-        });
-        imp.gallery_picture.set_paintable(shown.as_ref());
+        match thumbnail {
+            Some(thumbnail) => imp.gallery_thumbnail.set_paintable(Some(&thumbnail)),
+            None => imp.gallery_thumbnail.set_icon_name(Some(capture.icon())),
+        }
         imp.gallery_button.set_visible(true);
         imp.gallery.replace(Some(capture));
         self.shown();

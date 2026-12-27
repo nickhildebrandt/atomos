@@ -31,6 +31,7 @@ use atomos_camera_model::countdown::Countdown;
 use atomos_camera_model::mode::{Rate, Wanted};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::profile::{self, Codec};
+use atomos_camera_model::thumbnail::SIDE;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
@@ -41,9 +42,10 @@ use gstreamer::prelude::PluginFeatureExtManual as _;
 
 use super::capture::{Image, LIBVPX, discovered, draws_on};
 use super::{
-    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, closed, drawn_and_named,
-    files, fresh_settings, opened, opened_with, part, places, provider, recorded_for, running,
-    said, scratch, settled, streaming, toasted, turn, until,
+    Answers, BACK, FRONT, Plugged, Sends, TESTED, USB, act, asked_turn, bounds, closed,
+    drawn_and_named, files, fresh_settings, opened, opened_with, part, pictured, places,
+    pressed_at, provider, reached, recorded_for, running, said, scratch, settled, streaming,
+    toasted, turn, until,
 };
 
 /// The tests of the encoder the machine records a video with: the first
@@ -97,22 +99,6 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "the_guidelines_and_the_mirror_follow_their_settings",
             guidelines_and_mirror,
-        ),
-        Test::new(
-            "the_gallery_shows_the_last_capture_and_says_where_it_cannot_open_it",
-            gallery,
-        ),
-        Test::new(
-            "the_gallery_at_the_start_is_the_newest_capture_of_the_folders",
-            gallery_at_start,
-        ),
-        Test::new(
-            "a_picture_taken_shows_at_the_bottom_left_as_the_last_capture",
-            last_capture_shown,
-        ),
-        Test::new(
-            "a_last_capture_no_app_opens_is_said_in_a_toast",
-            unopened_said,
         ),
         Test::new(
             "a_qr_code_of_a_link_is_offered_to_open_and_copied_as_it_is",
@@ -174,6 +160,32 @@ pub(crate) fn features_tests() -> Vec<Test> {
         Test::new(
             "a_shutter_key_held_down_is_one_press_until_it_is_released",
             held_keys,
+        ),
+    ]
+}
+
+/// The tests of the gallery: the last capture at the bottom left.
+pub(crate) fn gallery_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_gallery_shows_the_last_capture_and_says_where_it_cannot_open_it",
+            gallery,
+        ),
+        Test::new(
+            "the_gallery_at_the_start_is_the_newest_capture_of_the_folders",
+            gallery_at_start,
+        ),
+        Test::new(
+            "a_picture_taken_shows_at_the_bottom_left_as_the_last_capture",
+            last_capture_shown,
+        ),
+        Test::new(
+            "a_last_capture_no_app_opens_is_said_in_a_toast",
+            unopened_said,
+        ),
+        Test::new(
+            "a_capture_begun_on_a_frame_of_no_size_shows_its_kind_s_icon",
+            unsized_frame,
         ),
     ]
 }
@@ -752,7 +764,7 @@ fn gallery() {
     assert!(button.is_visible());
     assert_eq!(window.gallery().map(|capture| capture.path), Some(picture));
     assert!(
-        part::<gtk::Picture>(&window, "gallery_picture")
+        part::<gtk::Image>(&window, "gallery_thumbnail")
             .paintable()
             .is_some()
     );
@@ -799,10 +811,15 @@ fn gallery_at_start() {
     );
     assert_eq!(window.gallery().map(|capture| capture.path), Some(newer));
     assert!(part::<gtk::Button>(&window, "gallery_button").get_visible());
-    // Each kind's icon.
+    // Each kind's icon, shown at the button's size.
     assert_eq!(
         window.gallery().map(|capture| capture.icon()),
         Some("video-x-generic-symbolic")
+    );
+    let shown: gtk::Image = part(&window, "gallery_thumbnail");
+    assert_eq!(
+        (shown.icon_name().as_deref(), shown.pixel_size()),
+        (Some("video-x-generic-symbolic"), i32::from(SIDE))
     );
     assert_eq!(
         Capture::of(&older).map(|capture| capture.icon()),
@@ -812,34 +829,73 @@ fn gallery_at_start() {
     settled();
 }
 
-/// A picture taken: the small picture at the bottom left shows it as the
-/// last capture, the round button ready for the next. Its picture waits
-/// for M22.412, which mends the last capture's size and the button's shape.
+/// Verifies: R15.3. Technique: partition. Oracle: specification.
+///
+/// A picture taken: the small round picture at the bottom left shows the
+/// middle of its frame as the last capture, at the button's size, and the
+/// round button is ready for the next, the bottom bar as high as before --
+/// the camera's frame of 640 by 480, far larger than the button.
 fn last_capture_shown() {
     let root = scratch("taken-");
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(window.mode(), Mode::Picture);
+    let toolbar: adw::ToolbarView = part(&window, "toolbar");
+    let shutter: gtk::Button = part(&window, "shutter");
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let bar = toolbar.bottom_bar_height();
     let taken = super::capture::photographed(&window, &root.path().join("Pictures"));
     assert_eq!(window.gallery().map(|capture| capture.path), Some(taken));
     let button: gtk::Button = part(&window, "gallery_button");
     assert!(button.is_visible() && button.is_sensitive());
-    assert!(
-        part::<gtk::Picture>(&window, "gallery_picture")
-            .paintable()
-            .is_some()
-    );
+    // The thumbnail is the button's square in the window's pixels, never
+    // the frame.
+    let thumbnail = part::<gtk::Image>(&window, "gallery_thumbnail")
+        .paintable()
+        .and_downcast::<gtk::gdk::Texture>()
+        .unwrap_or_else(|| panic!("the last capture shows no thumbnail"));
+    let pixels = i32::from(SIDE) * window.scale_factor();
+    assert_eq!((thumbnail.width(), thumbnail.height()), (pixels, pixels));
+    // Laid out, the button is 48 by 48, the shutter its round 64 by 64,
+    // and the bar keeps its height.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let side = f32::from(SIDE);
+    let gallery = bounds(&button, &window);
+    assert_eq!((gallery.width(), gallery.height()), (side, side));
+    let round = bounds(&shutter, &window);
+    assert_eq!((round.width(), round.height()), (64.0, 64.0));
+    assert_eq!(toolbar.bottom_bar_height(), bar);
     assert_eq!(
-        part::<gtk::Button>(&window, "shutter")
-            .tooltip_text()
-            .as_deref(),
+        shutter.tooltip_text().as_deref(),
         Some(translated(messages::TAKE_PICTURE).as_str())
+    );
+    drawn_and_named(&window, "last-capture");
+    closed(&window);
+}
+
+/// Verifies: R13.2. Technique: fault-injection. Oracle: observation.
+///
+/// Verifies: R13.2. Technique: fault-injection. Oracle: specification.
+///
+/// A picture taken while the viewfinder shows a frame of no size -- a
+/// camera's stream before its first frame -- has no thumbnail to draw:
+/// the last capture shows its kind's icon, at the button's size.
+fn unsized_frame() {
+    let root = scratch("unsized-");
+    let window = opened(places(root.path()), &[FRONT]);
+    part::<gtk::Picture>(&window, "viewfinder")
+        .set_paintable(Some(&gtk::gdk::Paintable::new_empty(0, 0)));
+    let taken = super::capture::photographed(&window, &root.path().join("Pictures"));
+    assert_eq!(window.gallery().map(|capture| capture.path), Some(taken));
+    let shown: gtk::Image = part(&window, "gallery_thumbnail");
+    assert_eq!(
+        (shown.icon_name().as_deref(), shown.pixel_size()),
+        (Some("image-x-generic-symbolic"), i32::from(SIDE))
     );
     closed(&window);
 }
 
 /// The last capture pressed where no app opens a picture: a toast at the
-/// bottom of the window says it could not be opened. Its picture waits for
-/// M22.412, as the last capture's does.
+/// bottom of the window says it could not be opened.
 fn unopened_said() {
     let root = scratch("unopened-");
     assert_eq!(default_app("image/jpeg"), None);
@@ -849,6 +905,10 @@ fn unopened_said() {
     act(&window, "win.gallery", None);
     toasted(&window, &translated(messages::GALLERY_FAILED));
     assert!(part::<gtk::Button>(&window, "gallery_button").is_visible());
+    // The picture and the tree alone: the toast's close button is
+    // libadwaita's own, which gives it no accessible name (the UI library's
+    // toast names it; roadmap M22.412).
+    pictured(&window, "last-capture-unopened");
     closed(&window);
 }
 
@@ -930,9 +990,11 @@ fn text_code() {
     closed(&window);
 }
 
+/// Verifies: R15.3. Technique: scenario. Oracle: approved.
+///
 /// A QR code of a link read in the code mode: the sheet at the bottom shows
-/// its text, with the buttons that copy it and open the link. Its picture
-/// waits for M22.412, which moves the mode buttons off the sheet.
+/// its text, with the buttons that copy it and open the link, over the
+/// bottom bar and its mode buttons, which a press there no longer reaches.
 fn code_shown() {
     let root = scratch("code-drawn-");
     let settings = fresh_settings();
@@ -956,7 +1018,56 @@ fn code_shown() {
     );
     assert!(part::<gtk::Button>(&window, "open_code_button").is_visible());
     assert!(!part::<gtk::Button>(&window, "shutter").is_visible());
+    // The sheet lies over the bottom bar: its buttons take the press at
+    // their middle, and the mode buttons' middle is one of the two parts
+    // libadwaita lays over a modal bottom sheet's content, its CSS nodes
+    // `sheet` and `dimming`.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let sheet: adw::BottomSheet = part(&window, "code_sheet");
+    for button in ["copy_code_button", "open_code_button"] {
+        assert!(
+            reached(&part::<gtk::Button>(&window, button), &window),
+            "{button}"
+        );
+    }
+    let toggles: adw::ToggleGroup = part(&window, "mode_toggles");
+    let over = sheet_part(&sheet, pressed_at(&toggles, &window));
+    assert!(
+        ["sheet", "dimming"].contains(&over.css_name().as_str()),
+        "{}",
+        over.css_name()
+    );
+    drawn_and_named(&window, "code");
+    // Closed as a person closes it, by a press on the dimmed window outside
+    // the sheet -- the `dimming`'s own click gesture, given the press and
+    // its release -- the mode buttons take a press again.
+    let dimming = sheet
+        .first_child()
+        .into_iter()
+        .flat_map(|first| std::iter::successors(Some(first), gtk::Widget::next_sibling))
+        .find(|widget| widget.css_name() == "dimming")
+        .unwrap_or_else(|| panic!("the modal sheet lays no dimming over the window"));
+    let click = dimming
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+        .find_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
+        .unwrap_or_else(|| panic!("the dimming takes no click"));
+    for signal in ["pressed", "released"] {
+        click.emit_by_name::<()>(signal, &[&1_i32, &1.0_f64, &1.0_f64]);
+    }
+    until("the sheet closes", || !sheet.is_open());
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(reached(&toggles, &window));
     closed(&window);
+}
+
+/// The part of `sheet`, a child of it, that `pressed` lies in: what the
+/// bottom sheet lays at the place pressed.
+fn sheet_part(sheet: &adw::BottomSheet, pressed: gtk::Widget) -> gtk::Widget {
+    std::iter::successors(Some(pressed), gtk::Widget::parent)
+        .find(|widget| widget.parent().as_ref() == Some(sheet.upcast_ref()))
+        .unwrap_or_else(|| panic!("the place pressed is not the sheet's"))
 }
 
 /// The session holds the screen on for the Camera while it shows a camera

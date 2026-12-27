@@ -245,7 +245,7 @@ privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay`, `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `unserved`, `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (an `AdwBottomSheet` whose content is `GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time, the countdown's seconds, the flash, and whose sheet is a code read with Copy to Clipboard and Open Link), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button, the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
+| Window | `AdwApplicationWindow` 360 by 294 at the smallest, `AdwToastOverlay` over an `AdwBottomSheet` whose sheet, over the whole window, its bottom bar too, is a code read with Copy to Clipboard and Open Link, and whose content is an `AdwToolbarView` with a header bar over the viewfinder (the countdown's menu at the start, the main menu, `primary`, F10, at the end), a `GtkStack` of `asking` (`AdwSpinner`), `unserved`, `refused`, `absent`, `failed` (`AdwStatusPage`s) and `camera` (`GtkGraphicsOffload` over a `GtkPicture`, the composition guidelines, the recording's time above the bottom bar by the bar's height, the countdown's seconds, the flash), a bottom bar of the mode toggles (`AdwToggleGroup`: picture, video, QR code) over the gallery's button (the last capture's thumbnail, 48 by 48 whatever the frame's size), the shutter, and the camera's switch (two cameras) or menu (three or more) | `win.shutter` T and Space, `win.mode::picture` P, `win.mode::video` R, `win.switch-camera`, `win.camera` (stateful), `win.countdown` (stateful), `win.show-composition-guidelines` C, `win.gallery` Ctrl+G, `win.copy-code`, `win.open-code`; `app.preferences` Ctrl+,; the kit's `app.quit` Ctrl+Q, `app.shortcuts` Ctrl+?, `app.help` F1, `app.about`, `window.close` Ctrl+W |
 | Preferences | `AdwPreferencesDialog`, one page: General (Shutter Sound, Composition Guidelines, Mirror Viewfinder), the camera's (Resolution, Frame Rate, as it offers them), Pictures (Picture Format), Video Recording (Record Audio, Microphone); no video format, the machine's best encoder taken by itself (decision 0330) | Ctrl+, |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
@@ -492,8 +492,10 @@ left as upstream has it until it is decided. Issues are
     can be switched under it: the shutter cancels it, and while it counts
     nothing else changes what will be captured (model `capture`).
 12. **F** The gallery reads every capture back from disk and decodes it
-    (glycin) to draw its thumbnail: the frame shown as the capture began
-    is kept in memory.
+    (glycin) to draw its thumbnail: the middle of the frame shown as the
+    capture began is drawn once at the button's size, 48 by 48 times the
+    window's scale (model `thumbnail`), and that square alone is kept in
+    memory, no frame and no camera buffer.
 13. **F** The pipeline is set playing on the main thread, so a camera
     slow to answer holds the window (decision 0223): `GStreamer`'s own
     thread starts and stops it.

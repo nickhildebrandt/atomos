@@ -85,18 +85,6 @@ msgstr "Kunne ikke afspille kamerastrøm"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kode registreret"
-
-msgid "Contents"
-msgstr "Indhold"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiér til udklipsholder"
-
-msgid "Open Link"
-msgstr "Åbn link"
-
 msgid "Picture Mode"
 msgstr "Billedtilstand"
 
@@ -121,6 +109,18 @@ msgstr "Skift kamera"
 
 msgid "Select Camera"
 msgstr "Vælg kamera"
+
+msgid "Code Detected"
+msgstr "Kode registreret"
+
+msgid "Contents"
+msgstr "Indhold"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiér til udklipsholder"
+
+msgid "Open Link"
+msgstr "Åbn link"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

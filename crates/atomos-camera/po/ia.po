@@ -85,18 +85,6 @@ msgstr "Non poteva aperir le fluxo de camera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Codice detegite"
-
-msgid "Contents"
-msgstr "Contentos"
-
-msgid "Copy to Clipboard"
-msgstr "Copiar al area de transferentia"
-
-msgid "Open Link"
-msgstr "Aperir ligamine"
-
 msgid "Picture Mode"
 msgstr "Modo de imagine"
 
@@ -121,6 +109,18 @@ msgstr "Cambiar camera"
 
 msgid "Select Camera"
 msgstr "Seliger camera"
+
+msgid "Code Detected"
+msgstr "Codice detegite"
+
+msgid "Contents"
+msgstr "Contentos"
+
+msgid "Copy to Clipboard"
+msgstr "Copiar al area de transferentia"
+
+msgid "Open Link"
+msgstr "Aperir ligamine"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

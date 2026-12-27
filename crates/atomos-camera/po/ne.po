@@ -84,18 +84,6 @@ msgstr "क्यामेरा स्ट्रिम प्ले गर्न
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "कोड पत्ता लाग्यो"
-
-msgid "Contents"
-msgstr "सामग्रीहरू"
-
-msgid "Copy to Clipboard"
-msgstr "क्लिपबोर्डमा प्रतिलिपि बनाउनुहोस्"
-
-msgid "Open Link"
-msgstr "लिङ्क खोल्नुहोस्"
-
 msgid "Picture Mode"
 msgstr "तस्वीर शैलि"
 
@@ -120,6 +108,18 @@ msgstr "क्यामेरा बदल्नुहोस्"
 
 msgid "Select Camera"
 msgstr "क्यामेरा छान्नुहोस्"
+
+msgid "Code Detected"
+msgstr "कोड पत्ता लाग्यो"
+
+msgid "Contents"
+msgstr "सामग्रीहरू"
+
+msgid "Copy to Clipboard"
+msgstr "क्लिपबोर्डमा प्रतिलिपि बनाउनुहोस्"
+
+msgid "Open Link"
+msgstr "लिङ्क खोल्नुहोस्"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
