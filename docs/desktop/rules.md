@@ -1988,12 +1988,15 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   SP-13).
 - **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
   day it is written; atomos writes no media parser of its own (ST-21,
-  ME-17) -- for pixels: a picture's metadata structure is read by the one
-  reader of decision 0233, `atomos-metadata`, run in the decode helper
-  and in Files's thumbnailer; a project file's PNG structure -- its
-  chunks, walked by the one reader of a PNG's framing (decision 0251), its
-  header and their order, no pixel -- by `atomos-openraster` before
-  decoding (decision 0248).
+  ME-17) -- for pixels and samples: the metadata structure of every format
+  (a picture's segments, chunks, directories and boxes, a sound file's
+  tags, a video's boxes and EBML tags, a document's properties) is read
+  and written by `atomos-metadata` alone (decision 0315, amending 0233),
+  on the one reader of each framing (decision 0251 for PNG, `atomos-xml`,
+  `atomos-archive`'s ZIP, the PDF crates of 0254); a project file's PNG
+  structure -- its chunks, walked by the one reader of a PNG's framing
+  (decision 0251), its header and their order, no pixel -- by
+  `atomos-openraster` before decoding (decision 0248).
 - **R22.7** [A] Every performance budget is a gate with a stated noise
   model; a change of a budget carries its measurement (SP-23).
 
