@@ -15,6 +15,12 @@
 name: meridian
 description: Meridian Instruments, in Berlin, Vienna and Zurich
 
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Meridian Instruments
+title: The three countries' sites, their gateways and the file server
+language: en
+
 # One name, inside and out: each site's network has a subdomain below it.
 domain: meridian.example.com
 
@@ -23,16 +29,16 @@ domain: meridian.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
-    people: 120
     power_feeds: 2
+    people: 120
   - name: vienna
     timezone: Europe/Vienna
-    people: 40
     power_feeds: 2
+    people: 40
   - name: zurich
     timezone: Europe/Zurich
-    people: 25
     power_feeds: 2
+    people: 25
 
 # Every network once. Each site's own, handed out by its gateway; and each
 # site's line, its provider's, the internet behind it.
@@ -59,16 +65,46 @@ networks:
   - name: zurich-line
     internet: exposed
 
+# Each machine once: its name is its host name, its file named after it.
+# Each gateway and the file server draw through two power supplies of
+# their own, one on each of their site's feeds: a fact of the machine.
+machines:
+  - name: gw-berlin
+    instances: one
+    site: berlin
+    power_supplies: 2
+  - name: gw-vienna
+    instances: one
+    site: vienna
+    power_supplies: 2
+  - name: gw-zurich
+    instances: one
+    site: zurich
+    power_supplies: 2
+  - name: files
+    instances: one
+    site: berlin
+    power_supplies: 2
+  - name: laptop
+    instances: many
+    site: berlin
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+
 # A name the threat feeds never block, once for every machine of the
 # company: its one home, as the networks it is for are the project's.
 allowances:
   - name: firmware.meridian-instruments.example.net
     because: the instruments' firmware server, which a feed listed once by mistake
     networks: [berlin-office, vienna-office, zurich-office]
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: files  # where the atomos Management Plane runs, whole
 
 # The sites joined: a WireGuard tunnel from each branch's gateway to the
 # head office's, declared once and carried by both ends.
@@ -78,39 +114,3 @@ links:
   - name: berlin-zurich
     between: [gw-berlin, gw-zurich]
     port: 51821
-
-# Each machine once: its name is its host name, its file named after it.
-# Each gateway and the file server draw through two power supplies of
-# their own, one on each of their site's feeds: a fact of the machine.
-machines:
-  - name: gw-berlin
-    site: berlin
-    instances: one
-    power_supplies: 2
-  - name: gw-vienna
-    site: vienna
-    instances: one
-    power_supplies: 2
-  - name: gw-zurich
-    site: zurich
-    instances: one
-    power_supplies: 2
-  - name: files
-    site: berlin
-    instances: one
-    power_supplies: 2
-  - name: laptop
-    site: berlin
-    instances: many
-plane: files  # where the atomos Management Plane runs, whole
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
-threats:
-  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
-  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
-
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
-organisation: Meridian Instruments
-title: The three countries' sites, their gateways and the file server
-language: en
