@@ -157,7 +157,9 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// a recipe takes off it cannot come back unseen. Two fewer than the 25
 /// the list counted on develop: gmp and zstd are recipes of this line and
 /// ship `libgmp.so.10` and `libzstd.so.1`. jemalloc's recipe takes none
-/// off: no shipped program needs `libjemalloc.so.2` by its `DT_NEEDED`.
+/// off: its `libjemalloc.so.2` is the `atomos` command's allocator
+/// (crates/atomos-cli/build.rs), a program no image carries, and no shipped
+/// program needs it by its `DT_NEEDED`.
 pub const UNBUILT: usize = 23;
 
 /// Every key the recipes name, by its file's name.

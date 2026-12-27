@@ -57,6 +57,9 @@ expat:
 gmp:
   recipe: [gmp]
   development: [libgmp-dev]
+# jemalloc's library is the `atomos` command's allocator, linked by
+# crates/atomos-cli/build.rs: a program of a person's machine, which no
+# image carries, so the effect stage's shipped programs never need it.
 jemalloc:
   recipe: [jemalloc]
   development: [libjemalloc-dev]
