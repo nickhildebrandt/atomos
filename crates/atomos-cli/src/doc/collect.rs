@@ -362,13 +362,10 @@ fn software_inventory(
 
 /// The model's entry of the bill of the machine `name`.
 fn inventoried(name: &str, bill: &Bill) -> Result<atomos_doc_model::Bill, Error> {
-    // A bill read by the CycloneDX reader is of no other format.
-    let atomos_security_documents::evidence::Format::CycloneDx { version } =
-        &bill.document.origin.format;
     let components = u64::try_from(bill.document.components.len()).unwrap_or(u64::MAX);
     Ok(atomos_doc_model::Bill {
         machine: text(name, "a machine's name")?,
-        format: text(&format!("CycloneDX {version}"), "a bill's format")?,
+        format: text(&bill.document.origin.format.to_string(), "a bill's format")?,
         components: count(components)?,
         sha512: Sha512::new(bill.sha512.as_str()).context("a bill's digest")?,
     })

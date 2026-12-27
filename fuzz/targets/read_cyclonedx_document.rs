@@ -4,7 +4,8 @@
 //! every parser boundary): its JSON, bounded; attributed to atomos -- its
 //! own namespace of properties read -- and to a third party, that
 //! namespace stripped and every reference held to the document; each
-//! component's package URL, ancestors and statements; what a vulnerability
+//! component's package URL, read within its bounds of segments and
+//! qualifiers, ancestors and statements; what a vulnerability
 //! affects by a BOM-Link; and the source packages a scan matches in an
 //! image's bill. A bill is handed over by whoever built the image, and a
 //! document by a supplier or a tool: the reading ends in a document or in a
@@ -28,7 +29,13 @@ fn exercise(data: &[u8]) {
         }
     }
     if let Ok(text) = std::str::from_utf8(data) {
-        let _ = atomos_security_documents::purl::read(text);
+        if let Ok(purl) = atomos_security_documents::purl::read(text) {
+            assert!(
+                purl.namespace.len() <= atomos_security_documents::purl::SEGMENTS
+                    && purl.qualifiers.len() <= atomos_security_documents::purl::QUALIFIERS,
+                "a package URL is read within its bounds"
+            );
+        }
         if let Ok(link) = text.parse::<cyclonedx::Link>() {
             assert_eq!(link.to_string(), text, "a link reads back as written");
         }
