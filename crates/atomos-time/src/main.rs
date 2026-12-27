@@ -115,6 +115,7 @@ fn serve(record: &Path) -> ExitCode {
 
 /// The usage, said, and the exit code of a call that is not one.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "the usage goes to standard error, which the unit that runs the program reads (CONTRIBUTING.md §6b)"
 )]
