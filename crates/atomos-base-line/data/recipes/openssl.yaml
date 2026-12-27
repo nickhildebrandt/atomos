@@ -10,6 +10,7 @@
 # the deprecated API, which OpenSSH 10.6 still calls; and the thread pool,
 # on whose threads Argon2id computes its lanes at once (M4.245).
 name: openssl
+project: openssl
 version: 3.5.10
 tag: openssl-3.5.10
 released: 2026-12-01T14:25:36Z
