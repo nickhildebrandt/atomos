@@ -1,0 +1,132 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `crh`:
+# 127 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	%d unsurnı _keri avuştır
+360,890	%d unsurnı kene _avuştır
+360,890	%d unsurnıñ egiz_lenmesini kene yap
+360,890	%d unsurnıñ kopiyalanmasını ke_ne yap
+360,890	%d unsurnıñ kopiyalanmasını ke_ri yap
+360,890	%d unsurnıñ egizlenmesini _lâğu et
+360,890	Afu etiñiz, “%s” ismi “%s” olaraq deñiştirilamadı: %s
+360,890	Aman! Bir şey yañlış ketti.
+360,980	Arqazemin
+360,980	Ayarlar
+360,980	Bağlanğan
+360,980	Bağlanıla
+360,980	Bağlantı muvaffaqiyetsiz
+360,980	Bağlanğan monitorlar ve proyektorlarnıñ nasıl qullanılacağını sayla
+360,980	Bilinmegen
+360,890	Bir klasörü kendi üzerine kopiyalayamazsınız.
+360,890	Bir klasörü kendi üzerine taşıyamazsınız.
+360,980	Bluetooth
+360,890	Boş Cilbentni Ke_ne İcat Et
+360,890	Bu %d ayrı ilmek açar.
+360,890	Bu %d ayrı pencere açar.
+360,890	Bu qonumda “%s” yoqtır. Belki şimdiçik avuştırılğan yaki silingen?
+360,890	Bu tür qonum qollanalmay.
+360,980	Cihazlar
+360,890	Çöplemeni Ke_ne Yap
+360,980	Davuş
+360,980	Davuş seviyelerini, kirdilerni, çıqtılarnı ve iqaz davuşlarını deñiştir
+360,890	Deñiştirilgen
+360,980	Doluyor
+360,890	Dosyalar çöpe taşınırken hata.
+360,890	Dosyeler
+360,890	Dosyeler _Haqqında
+360,890	Dosyelerge iriş ve olarnı tertiple
+360,890	Dosyelerniñ hepsini açmağa istegeniñizden eminsiñizmi?
+360,980	Durum bilinmiyor
+360,890	Eki_lemeni Kene Yap
+360,890	Ekilemeni _Keri Yap
+360,980	Ekranlar
+360,890	Ev
+360,980	Faydalanışsız
+360,980	Giriş
+360,890	Hedef klasör kaynak klasörünün içerisinde.
+360,890	İcat Etilgen Boş Cilbentni _Keri Sil
+360,890	İsimni Ke_ne Deñiştir
+360,980	Kabelli
+360,980	Kablo takılı değil
+360,890	Ke_ne Yap
+360,890	Kene _adlandır
+360,890	Keri Yap
+360,980	Kirdi Qaynaqları
+360,980	Klavye
+360,890,980	Klavye Qısqayolları
+360,980	Konum
+360,890	Kopiyalarken hata oluştu.
+360,890	Kopiyanı Kene _Yap
+360,890	Kopiyanı _Keri Yap
+360,980	Kösterilecek panel
+360,890	Liste Körünimi
+360,980	Pil
+360,890	Programnıñ sürümini köster.
+360,890	Qollanmağan hata mesajı: %s
+360,890	Qonum
+360,980	Qudret
+360,980	Qullanıcılar
+360,980	Qıdır
+360,890	Qıdıruv
+360,890	Qıdırıla…
+360,890	Reşat SABIQ <tilde.birlik@gmail.com>
+360,980	Saat;Saat Tilimi;Qonum;
+360,890	Seyrüsefer penceresiniñ ögbelgilengen olaraq azamiyleştirilgen olıp olmaycağı.
+360,890	Silinirken hata oluştu.
+360,980	Sistem
+360,980	Subwoofer
+360,980	Şebeke
+360,980	Tamamen yükletilgen
+360,980	Tarih & Saat
+360,890	Taşınırken hata oluştu.
+360,980	Telsiz-Vefa
+360,980	Tercihler;Ayarlar;
+360,980	Vazgeç
+360,890	Vazgeç
+360,890	Yañı _Pencere
+360,890	Yañı _İlmek
+360,890	Yeni pencerelerde ters sıralama düzeni
+360,980	Yönetilmeyen
+360,890	Yüklene…
+360,980	Yüksüzlene
+360,890	_Aç
+360,890	_Gizli Dosyelerni Köster
+360,890	_Hepsini Sayla
+360,890	_Kene Avuştır
+360,890	_Keri
+360,890	_Keri Avuştır
+360,890	_Keri Yap
+360,890	_Qapat
+360,890	_Sil
+360,890	_Yardım
+360,890	_Yañı Pencerede Aç
+360,890	_Yañı İlmekte Aç
+360,980	_Öntanımlı
+360,890	cilbent;idareci;araştır;disk;dosyesistemi;
+360,890	Çöp
+360,890	Çöp Boşatıla
+360,890	Çöpke _Avuştır
+360,890	Çöplemeni _Keri Yap
+360,890	Çöpni _Boşat
+360,980	Çıktı
+360,890	Ölçü
+360,890	Öntanımlı klasör görüntüleyici
+360,890	Öntanımlı sıralama düzeni
+360,890	Örneklenecek olan resmin azami büyüklüğü
+360,890	Öğe yeniden adlandırılamadı.
+360,890	Öğe çöpten geri getirilemedi
+360,980	Ğayrıqabilleştirilgen
+360,980	İ_sim
+360,980	İnternet'ke nasıl bağlanğanıñıznı muraqabe etiñiz
+360,890	İsim
+360,890	İsim “%s” bu qonumda endi qullanıla. Lütfen başqa bir isim qullanıñız.
+360,890	İsimni _Keri Deñiştir
+360,890	İstengen dosye tapılalmay. Lütfen imlânı teşkerip yañıdan deñeñiz.
+360,890	İçerik Görünümü
+360,890	“%s” adı fazla uzundır. Lütfen başqa bir isimni qullanıñız.
+360,890	“%s” adı keçerli degildir. Lütfen başqa bir isimni qullanıñız.
+360,890	“%s” irişilalmay
+360,890	“%s” qonumları desteklenmey.
+360,890	“%s” unsurını kene adlandırmaq içün kerekli ruhsetlerge sahip degilsiñiz.
+360,890	“%s” özgün konumu belirlenemedi\u{20}

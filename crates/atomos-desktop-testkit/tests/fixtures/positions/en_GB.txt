@@ -1,0 +1,2051 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `en_GB`:
+# 2046 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d %B %Y
+360,1024	%-e %b_%R
+360	%-e %b_%R:%S
+360	%-e %b_%l:%M %p
+360	%-e %b_%l:%M:%S %p
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %-e %b_%R
+360	%a %-e %b_%R:%S
+360	%a %-e %b_%l:%M %p
+360	%a %-e %b_%l:%M:%S %p
+360,800	%a %H:%M
+360	%a %R
+360	%a %R∶%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,980	%d %%
+360,800	%d %b %H:%M
+360,800	%d %b %Y
+360,980	%d background removed
+360,980	%d backgrounds removed
+360,780	%d day ago
+360,780	%d days ago
+360,800	%d dpi
+360,800	%d dpi (default)
+360,800	%d dpi (draft)
+360,800	%d dpi (high resolution)
+360,890	%d file moved to the wastebasket
+360,890	%d file unstarred
+360,890	%d files moved to the wastebasket
+360,890	%d files unstarred
+360,780	%d month ago
+360,780	%d months ago
+360,780	%d week ago
+360,780	%d weeks ago
+360,780	%d year ago
+360,780	%d years ago
+360	%d-bit
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Text Editor
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (new)
+360,1050	%s / %s
+360,870	%s day
+360,870	%s days
+360,870	%s hour
+360,870	%s hour ahead
+360,870	%s hour behind
+360,870	%s hours
+360,870	%s hours ahead
+360,870	%s hours behind
+360,870	%s minute
+360,870	%s minutes
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Snoozed until %s
+360	%u of %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minute
+360,870	10 minutes
+360,800	10s
+360,870	15 m
+360,870	15 minutes
+360	16-bit
+360,870	2 m
+360,870	20 minutes
+360,870	3 m
+360,870	30 m
+360,870	30 minutes
+360	32-bit
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutes
+360	64-bit
+360	8-bit
+360,720	<b>Failed to start</b> — %s
+360,720	<b>Read Only</b> — Command exited
+360,720	<b>Read Only</b> — Command exited with code %i
+360	=
+360,720	A command is still running, closing this tab will kill it and may lead to unexpected outcomes
+360,720	A command is still running, closing this window will kill it and may lead to unexpected outcomes
+360	A custom font to use in the editor.
+360,890	A file cannot be called “.” or “..”
+360,960	A file named “%s” already exists.\n\n%s
+360,800,960	A file named “%s” already exists.  Do you want to replace it?
+360,890	A file with that name already exists
+360,890	A folder cannot be called “.” or “..”
+360,960	A folder named “%s” already exists.\n\n%s
+360,890	A folder with that name already exists
+360,870	A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers.
+360,720	A simple user-friendly terminal emulator for the GNOME desktop.
+360,1050	A small application that allows you to monitor the current weather conditions for your city, or anywhere in the world.
+360,980	AM / _PM
+360,960	ARCHIVE
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_bout Calculator
+360	A_bout Text Editor
+360	A_uto Indentation
+360,800	Abigail Brady\nBastien Nocera\nGareth Owen\nDavid Lodge\nJames Ogley\nBruce Cowan\nDavid King\nZander Brown\nAndi Chandler
+360,960	Abigail Brady\nBastien Nocera\nGareth Owen\nDavid Lodge\nPhilip Withnall\nBruce Cowan\nDavid King\nZander Brown\nAndi Chandler
+360	Abigail Brady\nBastien Nocera\nGareth Owen\nPhilip Withnall\nBruce Cowan\nDavid King\nZander Brown\nAndi Chandler
+360,890	Abigail Brady <morwen@evilmagic.org>\nBastien Nocera <hadess@hadess.net>\nGareth Owen <gowen72@yahoo.com>\nDavid Lodge <dave@cirt.net>\nPhilip Withnall <philip@tecnocode.co.uk>\nBruce Cowan <bruce@bcowan.me.uk>\nChris Leonard <cjl@laptop.org>\nDavid King <amigadave@amigadave.com>\nWaldo Luís Ribeiro <waldoribeiro@sapo.pt>\nZander Brown <zbrown@gnome.org>\nAndi Chandler <andi@gowling.com>
+360,980	About
+360	About %u year ago
+360	About %u years ago
+360	About a year ago
+360	Absolute Value
+360	Absolute Value [||]
+360,800	Ac_tive Processes
+360,890	Access and organise files
+360,1024	Accessibility
+360	Accuracy value
+360	Acres
+360,890	Actions
+360	Activities
+360,960	Add
+360,870	Add A_larm
+360,960	Add Files
+360,780	Add Recordings
+360,870	Add World Clock
+360	Add [+]
+360,870	Add a World Clock
+360,870	Add an Alarm
+360,960	Add files asking the name of the archive and quit the program
+360,960	Add files to the archive
+360,960	Add files to the specified archive and quit the program
+360	Add function
+360,960	Adding the files to “%s”
+360	Additional Functions
+360	Administrator
+360,1050	Afternoon
+360,870	Ala_rms
+360,870	Alarm
+360,870	Alarm %s was missed
+360,870	Alarm Ringing
+360,870	Alarm Sound
+360,870	Alarm set for %s from now
+360,870	Alarm was missed
+360,800	Alert Before Ending or _Force Stopping Processes
+360	All Characters
+360,800	All Pages From _Feeder
+360,800	All Pro_cesses
+360,960	All archives
+360,960	All files
+360,890	All items in the Wastebasket will be permanently deleted
+360,800	Allow camera usage in Settings
+360,800	An ID representing the last used camera
+360,960	An error occurred while deleting files from the archive.
+360,960	An error occurred while extracting files.
+360,960	An error occurred while testing archive.
+360,960	An error occurred.
+360	An hour ago
+360	Angle
+360	Angle Unit: %s
+360,960	Another file with the same name already exists in “%s”.
+360,980	Appearance
+360,720	Application
+360	Apply settings using modelines, editorconfig, or sensible defaults
+360,960	Archive
+360,960	Archive Manager
+360,960	Archive not found
+360,960	Archive type not supported.
+360,890	Are you sure you want to open all files?
+360	Area
+360	Argument not defined for zero
+360	Astronomical Units
+360	Atomic & Nuclear
+360	Atomic Mass Unit
+360,780	Audio;Application;Record;
+360	Authenticate
+360	Authentication Required
+360,1024	Authentication error
+360	Auto Indent
+360	Auto Save Delay
+360,800	Automatic
+360,980	Automatic _Date &amp; Time
+360	Automatically indent new lines copying the previous line's indentation.
+360,800	Available
+360,780	Available channels
+360	Average
+360	Avogadro’s Number
+360,980	Ba_lanced
+360,890,960	Back
+360,980	Background
+360,980	Background removed
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;
+360	Backspace
+360,980	Balance
+360	Bar,bar
+360	Bars
+360	Base-10 Exponential
+360	Base-2 Exponential
+360	Basic
+360,980	Battery
+360,980	Battery Level
+360,870	Beep-Beep
+360,720,800	Behaviour
+360	Binary
+360	Binary Logarithm
+360,870	Bird
+360	Bits
+360	Bitwise AND
+360	Bitwise AND is only defined for non-negative integers
+360	Bitwise Exclusive NOR
+360	Bitwise Exclusive OR
+360	Bitwise NAND
+360	Bitwise NAND is only defined for non-negative integers
+360	Bitwise NOR
+360	Bitwise NOR is only defined for non-negative integers
+360	Bitwise NOT
+360	Bitwise NOT is only defined for non-negative integers
+360	Bitwise OR
+360	Bitwise OR is only defined for non-negative integers
+360	Bitwise XNOR is only defined for non-negative integers
+360	Bitwise XOR is only defined for non-negative integers
+360,980	Bluetooth
+360,980	Bluetooth Turned Off
+360	Boltzmann Constant
+360,870	Bonfire
+360,870	Boudoir
+360,870	Bouncing
+360	Brightness
+360	British Gallons
+360	British Pints
+360	British Thermal Units
+360	Browse to open document
+360,800	Bruce Cowan\nAndi Chandler
+360,870	Bruce Cowan\nChris Leonard\nDavid King\nZander Brown\nAndi Chandler
+360,780	Bruce Cowan\nWaldo Luís Ribeiro\nZander Brown
+360	Bruce Cowan <bruce@bcowan.me.uk>\nAndi Chandler <andi@gowling.com>
+360,1050	Bruce Cowan <bruce@bcowan.me.uk>\nZander Brown <zbrown@gnome.org>\nAndi Chandler <andi@gowling.com>
+360,800	Bruce Cowan <bruce@bcowan.me.uk>\nZander Brown <zbrown@gnome.org>\nAndi Chandler <andi@gowling.com>\n\nLaunchpad Contributions:\n  Alex Denvir https://launchpad.net/~coldfff\n  Andi Chandler https://launchpad.net/~bing\n  Anthony Harrington 😁 https://launchpad.net/~untaintableangel\n  GeorgeB https://launchpad.net/~solar.george-deactivatedaccount\n  James Thorrold https://launchpad.net/~jthorrold\n  Jonathon Hodges https://launchpad.net/~jonblondie\n  Kaustav Das Modak https://launchpad.net/~kaustav-dasmodak\n  Malcolm Parsons https://launchpad.net/~malcolm-parsons\n  Tomasz Chabowski https://launchpad.net/~tomasz-chabowski-googlemail
+360	Built-in Keywords
+360	Bytes
+360,720	COMMAND
+360,800	CPU
+360,800	CPU Time
+360,800	CPU colours
+360,800	CPU%d
+360	C_alculate
+360,720	C_lose
+360,960	C_reate
+360,980	Cable unplugged
+360	Cables
+360,800	Cache %s
+360	Calculate Result
+360	Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period.
+360	Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated.
+360	Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method.
+360	Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term.
+360	Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period.
+360	Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate.
+360	Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods.
+360	Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term.
+360	Calculates the resale price of a product, based on the product cost and the wanted gross profit margin.
+360	Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated.
+360	Calculating
+360	Calculator
+360	Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities.
+360	Calories
+360,800	Camera
+360	Can not use built-in function or operator names
+360	Can not use built-in variable or constant names
+360	Can not use defined function or operator names
+360	Can not use defined variable or constant names
+360,800,890,980,1024	Cancel
+360,980	Cancel search
+360,890	Cancelled
+360,800	Cannot Kill Process
+360,890	Cannot paste files into Recent
+360,890	Cannot paste files into Starred
+360,890	Cannot paste files into Wastebasket
+360,720	Cannot use both --command and positional parameters
+360,800	Capture mode
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;
+360,870	Cautious Steps
+360	Ceiling
+360	Ceiling (⌈⌉)
+360	Ceiling [Ctrl+[]]
+360	Ceiling is only defined for real numbers
+360	Celsius
+360	Centimetres
+360	Centuries
+360	Change Base
+360	Change Document Type
+360	Change Encoding
+360	Change Sign
+360	Change Word Size
+360	Change _Encoding
+360,980	Change keyboard shortcuts and set your typing preferences, keyboard layouts and input sources
+360,980	Change sound levels, inputs, outputs, and alert sounds
+360,980	Change your background image or the UI colours
+360	Character
+360	Characters, No Spaces
+360,980	Charging
+360,870	Chirping
+360,870	Class Act
+360	Clear Display
+360	Clear Display [Escape]
+360	Clear Entry
+360	Clear File History?
+360	Clear History
+360,870	Clock
+360,980	Clock;Timezone;Location;
+360,870	Clocks
+360,870	Clocks for world times, plus alarms, stopwatch and a timer
+360	Close Search
+360,720,780,800,870,890,960,980,1050	Close Tab
+360,720	Close Tab?
+360,720,780,800,870,980,1050	Close Window
+360,890	Close Window or Tab
+360,720	Close Window?
+360,890	Close _Other Tabs
+360	Close document
+360,960	Close window
+360,800	Code Detected
+360	Col
+360	Combination
+360	Combination is only defined for non-negative integers
+360	Combination is undefined if n is less than r
+360,800	Combine sides
+360,800	Combine sides (reverse)
+360,800	Command Line
+360,960	Common
+360	Common Logarithm
+360	Comparison (Kronecker Delta)
+360	Complex
+360	Complex Argument
+360	Complex Conjugate
+360	Compounding Term
+360,960	Compressed Size
+360,800	Compression
+360,960	Compression Ratio
+360,960	Compression level
+360,960	Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum.
+360,980	Con_figuration
+360,1050	Configured cities to show weather for
+360,870	Configured world clocks
+360,800	Connect a camera device
+360,980	Connected
+360,980	Connecting
+360,980	Connection failed
+360,720	Console
+360	Constants
+360,890	Content View
+360,800	Contents
+360,800	Control Group
+360,720	Control how alerts are indicated
+360,980	Control how you connect to Wi-Fi networks
+360,980	Control how you connect to the Internet
+360	Conversion
+360	Convert to
+360,800	Copied to clipboard
+360,720,890	Copy
+360,890	Copy %zu
+360,720	Copy _Link Address
+360	Copy all to clipboard
+360	Copy and Paste
+360	Copy selected text to clipboard
+360,800	Copy to Clipboard
+360,890	Copying %'d file to “%s”
+360,890	Copying %'d files to “%s”
+360,890	Copying “%s” to “%s”
+360	Cosine
+360	Cost
+360,890	Could Not Display “%s”
+360	Could Not Open File
+360,960	Could not add the files to the archive
+360,960	Could not create the archive
+360,960	Could not create the destination folder: %s.
+360,890	Could not determine original location of “%s”\u{20}
+360,960	Could not open “%s”
+360,960	Could not perform the operation
+360,800	Could not play camera stream
+360,800	Could not record video
+360,960	Could not rename the file
+360,960	Could not rename the folder
+360,890	Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it.
+360,960	Could not save the archive “%s”
+360,800	Could not take picture
+360,720	Couldn't Open Folder
+360,720	Couldn't Open Link
+360,720	Couldn't Paste Text
+360,800	Countdown
+360,800	Countdown timer
+360,890	Create Folder
+360,960	Create _Folder
+360	Create a new document (Ctrl+N), or open an existing one (Ctrl+O)
+360,960	Create and modify an archive
+360,960	Create destination folder without asking confirmation
+360,960	Create new archive
+360,960	Creating “%s”
+360,800	Crop Selected Page
+360,870	Crossing Bell
+360,720	Ctrl-click to open:\n%s
+360	Ctrm
+360,890	Cu_t
+360	Cubic Metres
+360,870	Current clock panel.
+360,870	Current timezone
+360	Custom Font
+360,720	Custom _Font
+360,890	Cut
+360	Cut selected text to clipboard
+360,720	DIRNAME
+360,980	Da_rk
+360,1050	Daily Forecast
+360	Dash
+360,980	Date & Time
+360,980	Date &amp; _Time
+360,870	Daydreaming
+360	Days
+360	Ddb
+360	Decades
+360	Decimal
+360	Decrement number at cursor
+360,960	Default folder to use for the “--add” and “--extract” commands
+360,890	Default folder viewer
+360,800	Default graph disk read colour
+360,800	Default graph disk write colour
+360,800	Default graph incoming network traffic colour
+360,800	Default graph memory colour
+360,800	Default graph outgoing network traffic colour
+360,800	Default graph swap colour
+360,890	Default sort order
+360	Defined Functions
+360	Defined Variables
+360	Degree (°)
+360	Degrees
+360	Degrees (Decimal)
+360	Degrees (D°M′S″)
+360	Degrees, Minutes, Seconds
+360,800	Delay in millisecond between pages
+360,780,870,960	Delete
+360,800	Delete Page
+360,800	Delete Selected Page
+360,960	Delete files or folders from an archive
+360	Delete from cursor to paragraph end
+360	Delete from cursor to paragraph start
+360	Delete from cursor to word end
+360	Delete from cursor to word start
+360	Delete the current line
+360,890	Deleting %'d file
+360,890	Deleting %'d files
+360,960	Deleting the files from “%s”
+360,890	Deleting “%s”
+360	Deletion
+360,800	Dependencies
+360,960	Deselect all
+360	Desktop Publishing Points
+360,960	Destination folder “%s” does not exist.\n\nDo you want to create it?
+360,800	Details
+360,800	Determines which processes to show.
+360,800	Device
+360,800	Device to scan from
+360,980	Devices
+360,870	Difference
+360	Digital Storage
+360,870	Digitone
+360,800	Directory
+360,800	Directory to save files to
+360,980	Disabled
+360	Discard Changes to “%s”?
+360,980	Discharging
+360	Discover File Settings
+360,800	Disk
+360,800	Disk Read
+360,800	Disk Read Total
+360,800	Disk Write
+360,800	Disk Write Total
+360,800	Disk view columns order
+360,800	Disk view sort column
+360,800	Disk view sort order
+360	Display _Line Numbers
+360	Display _Overview Map
+360,960	Display path
+360,960	Display size
+360,960	Display the path column in the main window.
+360,960	Display the size column in the main window.
+360,960	Display the time column in the main window.
+360,960	Display the tree view of the folders in the side pane
+360,960	Display the type column in the main window.
+360,960	Display time
+360,960	Display type
+360,980	Display version number
+360,980	Displays
+360	Divide (÷)
+360	Divide [/]
+360	Division by zero is undefined
+360	Do Not Disturb
+360,960	Do not _overwrite newer files
+360,960	Do not overwrite newer files
+360	Do not restore session at startup
+360,800	Document Management
+360,800	Document Modification
+360	Document Properties
+360	Document Restored
+360,800	Document Saved
+360,800	Document Scanner
+360	Document Type
+360,800	Document feeder empty
+360	Documents
+360,890	Don’t have permission to access the requested location.
+360	Double-Declining Depreciation
+360	Draft
+360	Draft Changes Restored
+360	Draft: %s
+360,800	Draw Charts as S_mooth Graphs
+360	Draw Spaces
+360	Duration
+360	Earth Acceleration
+360	Edit
+360,870	Edit Alarm
+360	Edit text files
+360	Editing
+360	Electromagnetism
+360	Electron Mass
+360	Electron Volts
+360	Elementary Charge
+360,890	Empty Was_tebasket
+360,890	Empty Wastebasket?
+360,890	Emptying Wastebasket
+360,870	Enable Alarm
+360	Enable Snippets
+360,800	Enable _Smooth Refresh
+360,800	Enable audio recording
+360	Enable the use of snippets registered with GtkSourceView from within the editor.
+360,800	Enable/Disable smooth refresh
+360	Enabled completions
+360,870	Enchanting
+360,800	End %d Selected Processes?
+360,800	End %s?
+360,800	End Selected Process?
+360,800	Ending processes can result in data loss, crashes, and system failures
+360	Energy
+360,720	Enlarge Text
+360,890	Enter Location
+360	Enter Numbers in Scientific Format
+360	Enter Subscript Numbers
+360	Enter Superscript Minus Sign
+360	Enter Superscript Numbers
+360	Equation
+360	Ergs
+360,800	Error communicating with scanner
+360,890	Error while copying.
+360,890	Error while creating directory “%s”.
+360,890	Error while deleting.
+360,890	Error while moving files to the wastebasket.
+360,890	Error while moving.
+360	Error: the number of periods must be positive
+360	Euler’s Number
+360,1050	Evening
+360,870	Every Day
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360,720	Execute the argument to this option inside the terminal
+360	Exponent [^ or **]
+360	Exponent is too large
+360,800	Export
+360,960	Extension
+360,960	Extract
+360,960	Extract Files
+360,960	Extract archives asking the destination folder and quit the program
+360,960	Extract archives to the specified folder and quit the program
+360,960	Extract files from the archive
+360,960	Extract the contents of the archives in the archive folder and quit the program
+360,960	Extracting the files from “%s”
+360,960	Extraction completed successfully
+360,960	Extraction not performed
+360,870	F
+360,800	FD
+360,780	FLAC
+360,960	FOLDER
+360	Factorial [!]
+360	Factorial is too large
+360	Factorial is undefined for negative integers
+360	Factorial of complex numbers is not supported
+360	Factorise
+360	Factorise [Ctrl+F]
+360,980	Fad_e
+360,980	Fade
+360	Fahrenheit
+360	Failed to launch “%s”
+360	Failed to save document
+360,800	Failed to save file
+360,800	Failed to scan
+360	Fathoms
+360,1050	Feels like %.0f°
+360	Feet
+360	Feet per Second
+360,870	Fifteen minutes
+360,960	File
+360	File Has Changed on Disk
+360	File Name
+360,800	File Systems
+360,800	File format that is used for saving image files
+360,890	File name is too long
+360,890	File names cannot contain “/”
+360	File: %s
+360,800	Filename
+360,890	Files
+360,890	Files with “.” at the beginning of their name are hidden
+360	Financial
+360	Financial Term
+360	Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others.
+360,720,960	Find
+360	Find document by name
+360,720	Find in Terminal
+360,720	Find text
+360	Find/Replace
+360	Fine-Structure Constant
+360,870	Five minutes
+360,800	Flags
+360,800	Flip even pages upside-down
+360,800	Flip odd pages upside-down
+360	Floor
+360	Floor (⌊⌋)
+360	Floor [Alt+[]]
+360	Floor is only defined for real numbers
+360,960	Focus the location
+360,960	Folder
+360,890	Folder is Empty
+360,890	Folder name is too long
+360,890	Folder names cannot contain “/”
+360,960	Folders
+360,890	Folders with “.” at the beginning of their name are hidden
+360,720	Font
+360	Foot-Pounds
+360	Force Quit
+360,800	Force Stop %d Selected Processes?
+360,800	Force Stop %s?
+360,800	Force Stop Selected Process?
+360,800	Force stopping processes can result in data loss, crashes, and system failures
+360,870	Forty-five minutes
+360,890,960	Forward
+360	Fractional Component
+360,800	Free
+360	Frequency
+360,870	Fridays
+360,800	Full detail
+360,720	Fullscreen
+360,980	Fully charged
+360	Function name
+360	Function name can not start with a digit
+360	Function name can only contain digits, letters and underscores
+360	Function “%s” is missing arguments
+360	Function “%s” is not defined
+360	Function “%s” takes %d argument
+360	Function “%s” takes %d arguments
+360	Function “%s” takes 1 argument
+360	Function “%s” takes 1 or 2 arguments
+360	Function “%s” takes at least 2 arguments
+360	Future Value
+360	Fv
+360,800	Gallery
+360,720,780,800,870,890,960,980,1050	General
+360,960	Getting the file list
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360	Gigahertz
+360,870	Glass Bell
+360	Go
+360,890	Go Back
+360,890	Go Forward
+360,890	Go Up
+360,980	Go back to previous panel
+360,890	Go to Home Folder
+360	Go to Line
+360,890	Go to Next Tab
+360,890	Go to Previous Tab
+360	Go to line
+360,870	Go to the Alarms Section
+360,870	Go to the Next Section
+360,870	Go to the Previous Section
+360,870	Go to the Stopwatch Section
+360,870	Go to the Timer Section
+360,870	Go to the World Section
+360	Golden Ratio
+360	Gpm
+360	Gradians
+360	Grams
+360	Gravitation
+360	Gravitational Constant
+360	Greatest Common Divisor
+360	Greatest common divisor is only defined for integers
+360,890	Grid View
+360	Gross Profit Margin
+360	Group [()]
+360	Group digits
+360,870	Guitar
+360,980	Hardware details and software versions
+360	Hectares
+360	Hectopascal,hectopascal,hPa
+360	Hectopascals
+360,800	Height of paper (in tenths of a mm)
+360,800	Help
+360	Hertz
+360	Hexadecimal
+360,800	High
+360,1024	High Contrast
+360,980	High performance and power usage
+360	Highlight Matching Brackets
+360	Highlight current line
+360	Highlight matching brackets and braces.
+360,890,960	Home
+360,1050	Hourly Forecast
+360,870	Hours
+360,960	How to sort files
+360	Hyperbolic Cosine
+360	Hyperbolic Sine
+360	Hyperbolic Tangent
+360,800	ID
+360,800	IPv4 network connection
+360,800	IPv6 network connection
+360,980	I_nput Volume
+360	Identity
+360,800	If TRUE, system-monitor operates in “Solaris mode” where a task’s CPU usage is divided by the total number of CPUs. Otherwise, it operates in “IRIX mode”.
+360,800	If TRUE, system-monitor shows the CPU chart as a stacked area chart instead of a line chart.
+360,800	If TRUE, system-monitor shows the CPU, Memory, Network, and Disk charts as smoothed graphs, otherwise as line charts.
+360	If enabled, an overview map of the file will be displayed to the side of the editor.
+360	If enabled, the current line will be highlighted.
+360	If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults.
+360,890	If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally.
+360,800	If you don’t save, changes will be permanently lost.
+360,890	Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory.
+360	Imaginary Component
+360	Imaginary Unit
+360	Impedance of Vacuum
+360	Inch of Mercury,inch of mercury,inHg
+360	Inches
+360	Inches of Mercury
+360	Increment number at cursor
+360	Indent Width
+360	Indentation
+360	Indentation Style
+360	Indicates whether any trailing zeroes after the numeric point should be shown in the display value.
+360	Indicates whether digits are grouped in large numbers.
+360,800	Information Fields
+360,800	Inode
+360,980	Input
+360,980	Input Device
+360,980	Input Sources
+360	Insert Character Code
+360	Insert emoji into document
+360	Integer Component
+360	Internal precision
+360,800	Interval to scan multiple pages
+360	Invalid Characters Detected
+360	Inverse (⁻¹)
+360	Inverse Cosine
+360	Inverse Hyperbolic Cosine
+360	Inverse Hyperbolic Sine
+360	Inverse Hyperbolic Tangent
+360	Inverse Modifier [Shift]
+360	Inverse Sine
+360	Inverse Tangent
+360	Inverse [Ctrl+I]
+360	Inverse cosine is undefined for values outside [-1, 1]
+360	Inverse hyperbolic cosine is undefined for values less than one
+360	Inverse hyperbolic tangent is undefined for values outside [-1, 1]
+360	Inverse sine is undefined for values outside [-1, 1]
+360	Inverse tangent is undefined for values i and -i
+360,800	JPEG (compressed)
+360,870	Jolly
+360	Joule,J,joule,joules
+360	Joules
+360	Just now
+360	KJ,kilojoules,kilojoule
+360,870	Keep track of time
+360	Kelvin
+360	Keybindings
+360,980	Keyboard
+360	Keyboard Entry
+360,720,780,800,870,980,1050	Keyboard Shortcuts
+360,960,980	Keyboard shortcuts
+360	Kibibits
+360	Kibibytes
+360,800	Kill failed on %i: %s
+360	Kilobits
+360	Kilobytes
+360	Kilocalories
+360	Kilograms
+360	Kilohertz
+360	Kilojoules
+360	Kilometres
+360	Kilometres per Hour
+360	Kilopascal,kilopascal,kPa
+360	Kilopascals
+360	Kilowatt-Hours
+360	Knots
+360,870	Lap %i
+360,980	Lap detected: performance mode temporarily unavailable. Move the device to a stable surface to restore.
+360,1024	Large Text
+360,800	Last Camera Used ID
+360,960	Last Modified
+360	Last Save Directory
+360,890	Last _Modified
+360,780	Last month
+360,780	Last week
+360,780	Last year
+360,800	Le_gal
+360	Least Common Multiple
+360	Least common multiple is only defined for integers
+360	Leave Fullscreen
+360,720	Leave _Fullscreen
+360	Left Shift [<<]
+360	Length
+360	Life
+360	Light Speed
+360	Light Years
+360	Line Height
+360	Line Wrap
+360	Lines
+360,960	List Mode
+360,890	List View
+360,870	List of world clocks to show.
+360,980	List possible panel names and exit
+360	Litres
+360	Ln
+360	Ln %u, Col %u
+360,960	Loading “%s”
+360,890	Loading…
+360,960,980	Location
+360,890	Location Bar With Home Location
+360,890	Location Bar With Root Location
+360	Log Out…
+360	Logarithm
+360	Logarithm of zero is undefined
+360	Logarithm with base 0 or 1 is undefined
+360,1024	Login Window
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;
+360,800	Low
+360,870	M
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	Mac OS Classic (CR)
+360,720,780,800,870,890,960,980,1050	Main Menu
+360,800	Make a digital copy of your photos and documents
+360,720	Make sure you know what the command does:\n%s
+360	Malformed expression
+360,780	Maps media types to audio encoder preset names.
+360,780	Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used.
+360	Margin
+360	Mass
+360	Match Whole _Word Only
+360	Mathematics
+360	Maximum Value
+360,890	Maximum image size for thumbnailing
+360	Maximum value is only defined for real numbers
+360,870	Measure elapsed time with an accurate stopwatch
+360	Mebibits
+360	Mebibytes
+360	Median
+360	Median is only defined for real numbers
+360	Megabits
+360	Megabytes
+360	Megahertz
+360	Megajoules
+360,800	Memory
+360,800	Memory Maps
+360,800	Memory and Swap
+360	Metres
+360	Metres per Second
+360	Metric Cups
+360	Micrograms
+360	Microlitres
+360	Micrometres
+360	Microphone
+360	Microseconds
+360	Miles
+360	Miles per Hour
+360	Milligrams
+360	Millilitres
+360	Millimetre of Mercury,millimetre of mercury,Millimeter of Mercury,millimeter of mercury,mmHg
+360	Millimetres
+360	Millimetres of Mercury
+360	Milliseconds
+360	Minimum Value
+360,800	Minimum size
+360	Minimum value is only defined for real numbers
+360,870	Minutes
+360,800	Missing Camera Permission
+360,720	Missing argument for --command
+360	Missing digits after decimal point
+360	Missing digits after minus sign
+360	Missing minute symbol (′)
+360	Missing second symbol (″)
+360,890	Mo_ve to the Wastebasket
+360,890,960	Modified
+360	Modular Exponentiation
+360	Modular exponent is too large
+360	Modulus Divide
+360	Modulus division is only defined for real numbers
+360	Molar Gas Constant
+360,870	Mondays
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;
+360,780	Mono
+360	Months
+360,800	More Actions
+360,1050	Morning
+360,800	Move Page Left
+360,800	Move Page Right
+360,720,890	Move Tab Left
+360,720,890	Move Tab Right
+360	Move current or selected lines down
+360	Move current or selected lines up
+360	Move document to new window
+360	Move to beginning of document
+360	Move to end of document
+360	Move to end of next paragraph
+360	Move to next tab
+360	Move to previous tab
+360	Move to start of previous paragraph
+360,890	Move to the Wastebasket
+360	Movements
+360,890	Moving %'d file to Wastebasket
+360,890	Moving %'d file to “%s”
+360,890	Moving %'d files to Wastebasket
+360,890	Moving %'d files to “%s”
+360,890	Moving “%s” to Wastebasket
+360,890	Moving “%s” to “%s”
+360	Multiply (×)
+360	Multiply [*]
+360,980	Mute
+360,870	Mystery\u{20}
+360,800,870,890,960	Name
+360,960	Name column width
+360,960	Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name.
+360	Nanometres
+360	Nanoseconds
+360	Natural Exponential
+360	Natural Logarithm
+360	Nautical Miles
+360,890	Navigation
+360	Need an integer to factorise
+360,800,980	Network
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;
+360,870	New Alarm
+360,960	New Archive
+360	New Document
+360,890	New Filename
+360,890	New Folder
+360,720,890	New Tab
+360,870	New Timer
+360,720,890	New Window
+360,890	New _Folder
+360,890	New _Tab
+360,890	New _Window
+360	New document
+360,960	New name is the same as old one, please type other name.
+360,960	New name is void, please type a name.
+360	New window
+360	Next Equation
+360,720	Next Match
+360,720	Next Tab
+360	Next month
+360	Nibbles
+360,800	Nice
+360,1050	Night
+360,960	No Archive Opened
+360,980	No Bluetooth Found
+360,800	No Camera Found
+360,720	No Font Set
+360,980	No Input Devices
+360,980	No Output Devices
+360	No Recent Documents
+360,890	No Recent Files
+360,870,890	No Results Found
+360,800	No Scanners Detected
+360,980	No Sound Playing
+360,890	No Starred Files
+360	No redo history
+360	No results
+360	No sane value to store
+360	No undo history
+360,800	None
+360,800	Normal
+360,980	Not charging
+360,1024	Not listed?
+360,1050	Now
+360	Nth Root
+360	Number Base
+360	Number format
+360,960	Number of Files
+360	Number of Periods
+360	Number of _Decimals
+360,980	O_utput Volume
+360,800	Object
+360	Octal
+360,870	One hour
+360,870	One minute
+360,890	Oops! Something went wrong.
+360,890,960	Open
+360	Open As _Administrator
+360,890	Open Context Menu
+360,800	Open Files
+360,800	Open Link
+360,800,870	Open Menu
+360	Open New Document
+360,890	Open Personal Folder
+360,800	Open Preferences
+360,890	Open Tab
+360,890	Open Wastebasket
+360,960	Open _Item Location
+360	Open a Document
+360	Open a New Window
+360,960	Open an archive
+360,960	Open an archive or create a new one.
+360	Open document properties
+360	Open documents contain unsaved changes. Changes which are not saved will be permanently lost.
+360,720	Open in Console
+360	Open in File Manager
+360,890	Open in New Tab
+360,890	Open in New Window
+360,890	Open in New _Tab
+360,890	Open in New _Window
+360	Open menu
+360	Open provided files in a new window
+360,960	Open, modify and create compressed archive files
+360,890	Operating System
+360,980	Operating System Build
+360,980	Operating System Name
+360,780	Opus
+360	Other Document Types
+360	Ounces
+360,980	Output
+360,980	Output Device
+360	Overflow error
+360	Overflow. Try a bigger word size
+360	Overview
+360,800	PDF (multi-page document)
+360,800	PNG (lossless)
+360,980	P_erformance
+360,980	P_ower Saver
+360	Page %N of %Q
+360,800	Page side to scan
+360,870	Panel state
+360,980	Panel to display
+360,980	Panels
+360	Parsecs
+360	Pascal,pascal,Pa
+360	Pascals
+360,1024	Password
+360,720,890	Paste
+360	Paste text from clipboard
+360,780,870	Pause
+360,870	Pause All
+360	Payment Period
+360	Pebibits
+360	Pebibytes
+360	Percentage [%]
+360,870	Perform a Search
+360	Perform arithmetic, scientific or financial calculations
+360,980	Performance mode activated by “%s”
+360,980	Performance mode temporarily disabled
+360,980	Performance mode temporarily disabled due to high operating temperature
+360	Period
+360	Periodic Interest Rate
+360	Periodic Payment
+360,890	Permanently Delete %'d Selected Item?
+360,890	Permanently Delete %'d Selected Items?
+360,890	Permanently Delete “%s”?
+360,890	Permanently deleted items can not be restored
+360	Permeability of Vacuum
+360	Permittivity of Vacuum
+360	Permutation
+360	Permutation is only defined for non-negative integers
+360	Permutation is too large
+360	Permutation is undefined if n is less than r
+360	Petabits
+360	Petabytes
+360,800	Photo from {date}
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,800	Pick a Colour for “%s”
+360,800	Picture Mode
+360,800	Picture format
+360,870	Ping Ping
+360,1050	Places
+360	Plain Text
+360	Planck’s Constant
+360,780	Play
+360,720	Play _Sound
+360,800	Play shutter sound
+360,800	Please check your scanner is connected and powered on
+360,960	Please use a different name.
+360,980	Plug in a dongle to use Bluetooth
+360	Pmt
+360	Population Standard Deviation
+360	Population Variance
+360	Pound per Square Inch,pound per square inch,psi
+360	Pounds
+360	Pounds per Square Inch
+360,980	Power
+360,980	Power Mode
+360,1024	Power Off
+360,1024	Power Off Menu
+360	Power Off…
+360,980	Power Saver mode activated by “%s”
+360,980	Power saver enabled due to low battery. Previous mode will be restored when battery is charged.
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;
+360,800	Preferences
+360,980	Preferences;Settings;
+360	Present Value
+360	Pressure
+360	Previous Equation
+360,720	Previous Match
+360,720	Previous Tab
+360	Previous month
+360	Principal
+360,720,780,800,870,1050	Print version information and exit
+360,800	Priority
+360,800	Private Clean
+360,800	Private Dirty
+360,800	Process ID
+360,720	Process list
+360,800	Process view columns order
+360,800	Process view sort column
+360,800	Process view sort order
+360,800	Processes
+360	Programming
+360	Programming Mode
+360	Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion and more.
+360,800,960	Properties
+360	Proton Mass
+360	Pv
+360,800	QR Code Scanning Mode
+360,800	Quality
+360,800	Quality value to use for JPEG compression
+360,800	Quality value to use for JPEG compression.
+360,870	Quick Start
+360,720,780,800,870,890,960,980,1050	Quit
+360	Quit the Application
+360,870	R_emove Alarm
+360,870	R_esume
+360	Rack Units
+360	Radians
+360	Rankine
+360	Rate
+360	Re_gular Expressions
+360,800	Reading
+360,800	Ready to Scan
+360	Real Component
+360,800	Receiving
+360,890	Recent
+360,890	Recent Files
+360	Recently Used Documents
+360,780	Record
+360,780	Record sound via the microphone and play it back
+360,800	Recording Mode
+360,800	Recording from {date}
+360,960	Recreate the folders stored in the archive
+360,890	Redo
+360	Redo previous command
+360,980	Reduced performance and power usage
+360,800,960,1050	Refresh
+360,800	Refresh Device List
+360,890	Refresh View
+360	Remove
+360,980	Remove Background
+360,890	Rena_me
+360,890,960	Rename
+360,890	Rename File
+360,890	Rename Folder
+360,960	Rename file or folder in an archive
+360,960	Renaming the files in “%s”
+360,800	Reorder Pages
+360	Reorder after next tab
+360	Reorder before previous tab
+360,870	Repeat
+360,870	Repeats
+360	Replace
+360,960	Replace _All
+360,960	Replace _Nothing
+360,960	Replace file “%s”?
+360,870	Reset
+360,720	Reset Size
+360	Reset Zoom
+360,800	Resident Memory
+360,800	Resolution for image scans
+360,800	Resolution for text scans
+360,800	Resources
+360,1024	Restart
+360	Restart…
+360,890	Restore Closed Tab
+360	Restore previously closed tab
+360	Restore session
+360	Result Format
+360	Return to your previous session when Text Editor is started
+360,800	Reverse
+360,890	Reverse sort order in new windows
+360	Right Margin Position
+360	Right Shift [>>]
+360,870	Ring Duration
+360,980	Robert Brady <rwb197@ecs.soton.ac.uk>\nGareth Owen <gowen72@yahoo.com>\nDavid Lodge <dave@cirt.net>\nPhilip Withnall <philip@tecnocode.co.uk>\nChris Leonard <cjl@laptop.org>\nZander Brown <zbrown@gnome.org>\nBruce Cowan <bruce@bcowan.me.uk>\nAndi Chandler <andi@gowling.com>
+360	Root is too large
+360,800	Rotate Left (anti-clockwise)
+360,800	Rotate Page to the Left (Anti-Clockwise)
+360,800	Rotate Page to the Right (Clockwise)
+360,800	Rotate Right (clockwise)
+360	Round
+360	Round [[]]
+360	Round is only defined for real numbers
+360	Rounding
+360	Run a new instance of Text Editor (implies --ignore-session)
+360,800	Running
+360,870	S
+360,870	S_nooze
+360,800	S_top
+360	Salvage
+360	Sample Standard Deviation
+360	Sample Variance
+360,870	Saturdays
+360,960	Save
+360,800	Save As
+360	Save Changes to “%s”?
+360	Save Changes?
+360,800	Save Scanned Document
+360	Save _As
+360,800	Save current document?
+360,800	Save document before quitting?
+360,960	Save with another name
+360,800	Saves the currently viewed tab
+360,960	Saving “%s”
+360,800	Scan Continuously From Flatbed Scanner
+360,800	Scan Multiple Pages
+360,800	Scan Options
+360,800	Scan _Sides
+360,800	Scan a Single Page
+360,800	Scan all Pages From Document Feeder
+360,800	Scanned Document
+360,800	Scanning
+360,870	School Bell
+360,800,890,960,980	Search
+360	Search & Replace
+360,890	Search Current Folder
+360	Search Options
+360	Search and replace within the document
+360,870	Search cities
+360	Search documents
+360	Search encodings
+360,1050	Search for a city
+360,1050	Search for a city or country
+360,980	Search for the string
+360,800	Search processes and users
+360,980	Search settings
+360	Search within the document
+360,800	Searching for Scanners…
+360,890	Searching…
+360,870	Seconds
+360,800	Security Context
+360,890	Select
+360,890	Select All
+360,800	Select Camera
+360,980	Select Picture
+360,890	Select _All
+360,980	Select a Speaker
+360,960	Select all
+360	Select current line
+360	Select no. of arguments
+360	Selections
+360,800	Send Continue (Resume) Signal
+360,800	Send Kill (Force Stop) Signal
+360,800	Send Stop (Pause) Signal
+360,800	Send Terminate (End Process) Signal
+360,800	Sending
+360,870	Set Timer
+360,870	Set alarms to wake you up
+360,720	Set the initial window title
+360,720	Set the working directory
+360,870	Set timers to properly cook your food
+360,980	Settings
+360,980	Settings is the primary interface for configuring your system.
+360,800	Shared Clean
+360,800	Shared Dirty
+360,800	Shared Memory
+360	Shift is only possible on integers
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;
+360,890	Shortcuts
+360,890	Show All Ta_bs
+360,720,890	Show All Tabs
+360,800	Show CPU chart as stacked area chart
+360,800	Show CPU, Memory, Network, and Disk charts as smooth graphs using Bezier curves
+360,720,780,800,870,890,1050	Show Help
+360	Show Line Numbers
+360,800	Show Memory and Swap in IEC
+360,800	Show Memory in IEC
+360,800	Show Memory in Logarithmic Scale
+360,800	Show Network _Totals in Bits
+360	Show Overview Map
+360,720,780,800,870,890,960,980,1050	Show Preferences
+360	Show Right Margin
+360,800	Show Shortcuts
+360,890	Show Sidebar
+360,800	Show _All File Systems
+360,800	Show _Dependencies
+360,890	Show _Hidden Files
+360	Show _Right Margin
+360,800	Show composition guidelines
+360,960,980	Show help
+360,720	Show in _Files
+360	Show keyboard shortcuts
+360,800	Show memory and swap in IEC
+360,800	Show memory in IEC
+360,800	Show memory in logarithmic scale
+360,800	Show network totals in bits
+360,800	Show network traffic in bits
+360	Show preferences
+360,800	Show process dependencies in tree form
+360,800	Show release version
+360,800	Show the File Systems tab
+360,800	Show the Processes tab
+360,800	Show the Resources tab
+360,870	Show the time in different cities around the world
+360,890	Show the version of the program.
+360	Show trailing zeroes
+360,960	Show version
+360,800	Show warning dialogue when killing processes
+360,1050	Show weather conditions and forecast
+360,800	Show/Hide Composition Guidelines
+360,890	Show/Hide Hidden Files
+360,890	Show/Hide Sidebar
+360,720	Shrink Text
+360	Signum
+360,870	Silent
+360	Sine
+360,890,960	Size
+360,800	Sleeping
+360	Sln
+360,870	Snooze
+360,870	Snooze Duration
+360,870	Snoozed until %s
+360,980	Software Information
+360,800	Solaris mode for CPU percentage
+360	Solve given equation
+360,720	Some commands are still running, closing this tab will kill them and may lead to unexpected outcomes
+360,720	Some commands are still running, closing this window will kill them and may lead to unexpected outcomes
+360,870	Sonar
+360,890	Sorry, could not rename “%s” to “%s”: %s
+360,1024	Sorry, that didn’t work. Please try again.
+360,890	Sort
+360,960	Sort type
+360,980	Sound
+360	Sound Input
+360	Sound Output
+360,780	Sound Recorder
+360,780	Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording.
+360	Space
+360	Spaces Per _Indent
+360	Spaces Per _Tab
+360,870	Sparkling
+360	Speed
+360	Square (²)
+360	Square Centimetres
+360	Square Feet
+360	Square Kilometres
+360	Square Metres
+360	Square Miles
+360	Square Millimetres
+360	Square Root
+360	Square Root (√)
+360	Square Root [Ctrl+R]
+360	Square [Ctrl+2]
+360,870	St_art
+360	Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm
+360	Standard Atmospheres
+360	Standard input was requested multiple times. Ignoring request.
+360,980	Standard performance and power usage
+360,890	Starred
+360,890	Starred Files
+360,870	Start
+360,800	Start Recording
+360,800	Start new Document
+360	Start with given equation
+360,800	Started
+360	Statistics
+360,800	Status
+360,980	Status unknown
+360	Stefan-Boltzmann Constant
+360,780	Stereo
+360	Stone
+360,800,870	Stop
+360,800	Stop Recording
+360,800	Stop Scan in Progress
+360,800	Stopped
+360,800	Stopping (pausing) processes can result in data loss, crashes, and system failures
+360,870	Stopwatch
+360	Store value into existing or new variable
+360	Straight-Line Depreciation
+360,980	Style
+360	Subscript Mode [Alt]
+360	Subtract [-]
+360,980	Subwoofer
+360	Sum
+360	Sum of Squares
+360	Sum-of-the-Years' Digits Depreciation
+360	Sum-of-the-Years’-Digits Depreciation
+360,870	Sundays
+360	Sundry
+360,870	Sunrise
+360,870	Sunset
+360	Superscript Mode [Ctrl]
+360,780	Supported audio formats:
+360	Suspend
+360,800	Swap
+360	Swap Endianness
+360	Swap endianness is only possible on integers
+360,800	Switch Camera
+360	Switch Conversion Units
+360	Switch to Binary
+360	Switch to Decimal
+360,800	Switch to File Systems
+360	Switch to Hexadecimal
+360	Switch to Octal
+360,800	Switch to Processes
+360,800	Switch to Resources
+360,720	Switch to Tab 10
+360,720	Switch to Tab 1–9
+360	Syd
+360,980	System
+360,800	System Monitor
+360,800	System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface.
+360,870	T
+360,720	TITLE
+360	Tab
+360,720	Tab %i
+360	Tab Width
+360,720	Tabs
+360,800	Take Picture
+360,800	Take Picture or Start Recording
+360,800	Take pictures and videos
+360,800	Take pictures and videos on your computer, tablet, or phone.
+360	Tangent
+360	Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)
+360	Tau
+360	Tebibits
+360	Tebibytes
+360	Temperature
+360,800	Temporarily Stop %d Selected Processes?
+360,800	Temporarily Stop %s?
+360,800	Temporarily Stop Selected Process?
+360	Terabits
+360	Terabytes
+360	Terahertz
+360	Term
+360,720	Terminal
+360,720	Terminal Bell
+360,720	Terminal Emulator
+360,960	Test Result
+360,980	Test Speakers
+360,960	Testing “%s”
+360	Text Editor
+360	Text Wrapping
+360	The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorisation.
+360,960	The default width of the name column in the file list.
+360	The delay in seconds to wait before auto-saving a draft.
+360,890	The destination folder is inside the source folder.
+360	The directory last used in a save or save-as dialogue.
+360,800	The duration of the countdown for taking photos, in seconds
+360,960	The file already exists in “%s”.  Replacing it will overwrite its contents.
+360	The file has been changed by another program.
+360,800	The folder where files are saved. Default is the Documents folder.
+360	The format to display numbers in
+360,1050	The height of the main window.
+360,800	The height of the paper in tenths of a mm (or 0 for automatic paper detection).
+360,980	The identifier for the last Settings panel to be opened
+360	The internal precision used with the MPFR library
+360,890	The item cannot be restored from the wastebasket
+360,890	The item could not be renamed.
+360	The keybindings to use within Text Editor.
+360	The line height to use for the selected font.
+360,890	The name “%s” is already used in this location. Please use a different name.
+360,890	The name “%s” is not valid. Please use a different name.
+360,890	The name “%s” is too long. Please use a different name.
+360	The number of digits displayed after the numeric point
+360	The number of spaces represented by a tab.
+360	The number of spaces to indent or -1 to use tab-width.
+360,800	The page side to scan.
+360	The position in characters at which the right margin should be displayed.
+360	The power of zero is undefined for a negative exponent
+360,800	The resolution in dots-per-inch to use when scanning images.
+360,800	The resolution in dots-per-inch to use when scanning text.
+360,800	The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage.
+360	The result is too long to display in fixed format. Try other result formats
+360,870	The search results will appear here
+360	The types of completion proposals to be shown in the auto-completion list.
+360	The various types of spaces to draw in the editor.
+360,1050	The width of the main window.
+360,800	The width of the paper in tenths of a mm (or 0 for automatic paper detection).
+360	The zeroth root of a number is undefined
+360	There are unsaved documents
+360,890	There is no app installed for “%s” files
+360,890	There is no “%s” in this location. Perhaps it was just moved or deleted?
+360	There was an encoding conversion error so a fallback character was used.
+360,890	There was an error copying the file into %s.
+360,890	There was an error creating the directory in %s.
+360,890	There was an error moving the file into %s.
+360	Thermodynamics
+360,870	Thirty minutes
+360	This action cannot be undone
+360,960	This archive type cannot be modified
+360,890	This location doesn’t appear to be a folder.
+360,890	This will open %d separate tab and window.
+360,890	This will open %d separate tab.
+360,890	This will open %d separate tabs and windows.
+360,890	This will open %d separate tabs.
+360,890	This will open %d separate window.
+360,890	This will open %d separate windows.
+360,870	Three minutes
+360,870	Thursdays
+360,870	Time
+360,980	Time Z_one
+360,980	Time _Format
+360,800	Time amount of data points in the resource graphs
+360,800	Time in milliseconds between updates of the devices list
+360,800	Time in milliseconds between updates of the graphs
+360,800	Time in milliseconds between updates of the process view
+360,870	Time is up!
+360,980	Time zone and clock settings
+360,870	Timer
+360,870	Timer countdown finished
+360,870	Tingling
+360,1050	To get started, select a location.
+360,800	Today %H:%M
+360	Toggle overwrite
+360	Toggle text wrapping
+360	Toggle visibility of insertion caret
+360,870	Tomorrow
+360	Tonnes
+360	Top Bar
+360,800	Total
+360,800	Total Read
+360,800	Total Received
+360,800	Total Sent
+360,800	Total Written
+360,870	Toys
+360	Trailing _Zeroes
+360	Trigonometry
+360	Troy Ounces
+360	Troy ounce,Troy ounces,ozt
+360,870	Try a different search
+360,870	Tuesdays
+360,980	Turn Bluetooth on and off and connect your devices
+360,870	Two minutes
+360	Two’s Complement
+360	Two’s complement is only defined for non-negative integers
+360,800,960	Type
+360,800	Type of document being scanned
+360	Type to search
+360	U
+360	US Gallons
+360	US Pints
+360	US Quarts
+360	UTF-16 Encoding
+360	UTF-8 Encoding
+360,890	Unable to access “%s”
+360,800	Unable to connect to scanner
+360,800	Unable to encode page %i
+360,890	Unable to find the requested file. Please check the spelling and try again.
+360,890	Unable to find “%s”. Please check the spelling and try again.
+360,890	Unable to handle this kind of location.
+360,800	Unable to start scan
+360,980	Unavailable
+360,960	Uncompressed Size
+360	Underflow error
+360,890	Undo
+360	Undo and Redo
+360	Undo previous command
+360,890	Unhandled error message: %s
+360	Unicode Code Point
+360,800	Uninterruptible
+360	Unix/Linux (LF)
+360,980	Unknown
+360	Unknown conversion
+360	Unknown unit “%s”
+360	Unknown variable “%s”
+360,980	Unmanaged
+360,980	Unmute
+360	Unsaved changes to the document have been restored.
+360	Unsaved changes will be permanently lost.
+360	Unsaved document has been restored.
+360	Unsigned Right Shift [>>>]
+360,960	Up
+360,1050	Updated %d day ago.
+360,1050	Updated %d days ago.
+360,1050	Updated %d hour ago.
+360,1050	Updated %d hours ago.
+360,1050	Updated %d minute ago.
+360,1050	Updated %d minutes ago.
+360,1050	Updated %d month ago.
+360,1050	Updated %d months ago.
+360,1050	Updated %d week ago.
+360,1050	Updated %d weeks ago.
+360,1050	Updated just now.
+360,800	Usage
+360	Use System Font
+360,720	Use _System Default
+360,780	Use the <b>Record</b> button to make sound recordings
+360,960	Use the notification system to notify the operation completion
+360,960	Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder.
+360,800	Used
+360,800	User
+360,1024	Username
+360,980	Users
+360,800	VM End
+360,800	VM Offset
+360,800	VM Size
+360,800	VM Start
+360	Variable name
+360	Variable name can not start with a digit
+360	Variable name can only contain digits, letters and underscores
+360	Variables and Constants
+360,800	Very High
+360,800	Very Low
+360,800	Video Recording
+360,890,960	View
+360,960	View All _Files
+360,890	View Options
+360	View and edit text files
+360,800	View and manage system resources
+360,960	View archive properties
+360,960	View as a F_older
+360,800	View current processes and monitor system state
+360,980	View information about your system
+360,960	View the content of an archive as a folder structure
+360,960	View the content of an archive as a list of files
+360,960	View the sidebar
+360,980	View your battery status and change power saving settings
+360,800	Views
+360,800	Virtual Memory
+360,980	Volume
+360,980	Volume Levels
+360,870	W
+360	Wait
+360,800	Waiting Channel
+360,890	Wastebasket
+360,890	Wastebasket is Empty
+360,1050	Weather
+360,1050	Weather;Forecast;
+360,870	Wednesdays
+360	Week %V
+360,870	Weekdays
+360,870	Weekends
+360	Weeks
+360,1050	Welcome to Weather!
+360,960	What criteria must be used to arrange files. Possible values: name, size, type, time, path.
+360	When Text Editor is running, restore the previous session.
+360,890	When a folder is visited this viewer is used. Possible values are “list-view”, and “icon-view”.
+360	Whether a margin line should be displayed on the right of the editor.
+360,800	Whether information about all file systems should be displayed
+360	Whether line numbers should be displayed next to each line.
+360,1050	Whether or not the window is maximised.
+360	Whether text should be wrapped.
+360	Whether the default system monospace font should be used.
+360	Whether the editor should insert multiple spaces characters instead of tabs.
+360,890	Whether the navigation window should be maximised
+360,890	Whether the navigation window should be maximised by default.
+360,870	Whether the window is maximised.
+360,800	Whether to display information about all file systems (including types like “autofs” and “procfs”). Useful for getting a list of all currently mounted file systems.
+360,960	Whether to display the sidebar.
+360,800	Whether to play a shutter sound when taking pictures
+360,800	Whether to record audio when recording video
+360,800	Whether to save pictures as png or jpeg
+360,800	Whether to show composition guidelines when using the camera
+360,960	Whether to sort in ascending or descending direction. Possible values: ascending, descending.
+360,800	Whether to take pictures or videos
+360,980	Wi-Fi
+360,800	Width of paper (in tenths of a mm)
+360,720	Window
+360,870,1050	Window maximised
+360	Windows
+360,890	Windows & Tabs
+360	Windows (CR+LF)
+360,980	Wired
+360	Words
+360,870	World Clocks
+360,1050	World view
+360,800	Writeable Memory
+360,800	Writing
+360	Yards
+360	Years
+360,780,870	Yesterday
+360,800	Yesterday %H:%M
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360,870	You already have an alarm for this time
+360,720	You are pasting a command that runs as an administrator
+360,890	You cannot copy a folder into itself.
+360,890	You cannot move a folder into itself.
+360,960	You can’t add an archive to itself.
+360,890	You do not have the permissions necessary to rename “%s”.
+360,960	You don’t have permission to create an archive in this folder
+360,960	You don’t have the right permissions.
+360,960	You have to specify an archive name.
+360	You may choose to wait a short while for it to continue or force the app to quit entirely
+360,980	Your Account
+360,720	Zander Brown\nBruce Cowan\nAndi Chandler
+360	Zebibits
+360	Zebibytes
+360	Zero raised to zero is undefined
+360	Zettabits
+360	Zettabytes
+360,800	Zombie
+360	Zoom
+360	Zoom In
+360	Zoom Out
+360	Zoom in
+360	Zoom out
+360	[FILES…]
+360,890	[URI…]
+360,960	[read only]
+360,980	_24-hour
+360,890	_A-Z
+360,980	_About
+360,800	_About Camera
+360,870	_About Clocks
+360,720	_About Console
+360,800	_About Document Scanner
+360,890	_About Files
+360,980	_About Settings
+360,800	_About System Monitor
+360,1050	_About Weather
+360,870	_Add
+360,980	_Add Picture…
+360,870	_Add World Clock
+360,960	_All files
+360	_Automatic
+360,980	_Balance
+360,720,800,870,890,960	_Cancel
+360	_Case Sensitive
+360	_Character
+360,800	_Chart Data Points
+360,870	_Clear
+360	_Clear All
+360	_Clear History
+360,720,800,890,960	_Close
+360,800	_Composition Guidelines
+360,980	_Configuration
+360,720,890	_Copy
+360,890	_Create
+360,800	_Custom
+360,1050	_Daily
+360,980	_Date &amp; Time
+360,980	_Default
+360,800	_Delay in Seconds
+360,890,960	_Delete
+360,890	_Delete Permanently
+360	_Discard
+360	_Discard All
+360,800	_Discard Changes
+360	_Discard Changes and Reload
+360	_Discover Document Settings
+360,800	_Divide CPU Usage by CPU Count
+360	_Document Type
+360,870	_Done
+360,800	_Draw CPU Chart as Stacked Area Chart
+360,890	_Empty Wastebasket
+360	_Encoding
+360,800	_End
+360,800	_End Process
+360	_Engineering
+360,960	_Extract
+360,800	_File Systems
+360,960	_Files:
+360	_Find/Replace
+360,890	_First Modified
+360	_Fixed
+360,890	_Folder Name
+360,800	_Force Stop
+360,720	_Fullscreen
+360	_Group Digits
+360,800,870,890,960,980	_Help
+360	_Highlight Current Line
+360,1050	_Hourly
+360,800	_Image
+360,800	_Image Resolution
+360,980	_Input Device
+360	_Insert
+360,960	_Keep directory structure
+360,720,800,870,890,960,980	_Keyboard Shortcuts
+360,870	_Lap
+360,800	_Letter
+360	_Line Feed
+360	_Margin Position
+360,800	_Memory Maps
+360,890	_Move to New Window
+360,800	_Multiple Pages From Flatbed
+360,800	_My Processes
+360,980	_Name
+360,960	_New Archive
+360	_New Empty File
+360,720	_New Window
+360,960	_New file name:
+360,960	_New folder name:
+360,800	_None
+360,890,960	_Open
+360,890	_Open All
+360,800	_Open Files
+360,720	_Open Link
+360,960	_Open With
+360,960	_Open the Archive
+360,980	_Output Device
+360,800	_Page Size
+360,720,890	_Paste
+360,800,870	_Pause
+360,720,800,890	_Preferences
+360	_Print
+360,800	_Processes
+360,800,960	_Properties
+360,800	_Quit without Saving
+360,800	_Record Audio
+360,890	_Redo
+360,890	_Redo Copy
+360,890	_Redo Copy %d item
+360,890	_Redo Copy %d items
+360,890	_Redo Create Folder
+360,890	_Redo Duplicate
+360,890	_Redo Duplicate %d item
+360,890	_Redo Duplicate %d items
+360,890	_Redo Move
+360,890	_Redo Move %d item
+360,890	_Redo Move %d items
+360,890	_Redo Move to Wastebasket
+360,890	_Redo Rename
+360,800	_Refresh
+360,890,960	_Rename
+360,800	_Reorder Pages
+360,800,960	_Replace
+360,800	_Resources
+360,890	_Restore From Wastebasket
+360	_Restore Session
+360,800	_Resume
+360	_Retry
+360,800	_Rotate Crop
+360,800	_Save
+360,960	_Save As
+360,800	_Scan
+360	_Scientific
+360,720	_Scrollback Lines
+360,720	_Select All
+360,960	_Selected files
+360,720	_Show All Tabs
+360,800	_Show Network Speed in Bits
+360,960	_Show the Files
+360,800	_Shutter Sound
+360,800	_Single Page
+360,890	_Size
+360,960	_Skip
+360,870	_Stop
+360,870	_Stopwatch
+360,980	_Subwoofer
+360,980	_Test
+360,960	_Test Integrity
+360,800	_Text
+360,800	_Text Resolution
+360,870	_Timer
+360,890	_Type
+360,890,980	_Undo
+360,890	_Undo Copy
+360,890	_Undo Copy %d item
+360,890	_Undo Copy %d items
+360,890	_Undo Create Folder
+360,890	_Undo Duplicate
+360,890	_Undo Duplicate %d item
+360,890	_Undo Duplicate %d items
+360,890	_Undo Move
+360,890	_Undo Move %d item
+360,890	_Undo Move %d items
+360,890	_Undo Move to Wastebasket
+360,890	_Undo Rename
+360,720	_Unlimited Scrollback
+360,800	_Update Interval in Seconds
+360,980	_Users
+360,720	_Visual Effects
+360,870	_World
+360	_Wrap Lines Automatically (Alt+W)
+360,890	_Z-A
+360	acre,acres
+360	au
+360	bit,bits,b
+360	btu,BTU
+360	byte,bytes,B
+360	cable,cables,cb
+360	calculation;arithmetic;scientific;financial;
+360	calories,calorie,cal
+360	centimetre,centimetres,centimeter,centimeters,cm,cms
+360	century,centuries
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;
+360	cup,cups,cp
+360	day,days
+360	decade,decades
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	degree,degrees,deg
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;medium;autorun;winver;
+360	electronvolt,electronvolts,ev
+360	ergs,erg
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360	fathom,fathoms,ftm
+360,800	file
+360	foot,feet,ft
+360	foot-pound,foot-pounds,ft-lb,ft-lbs
+360	fps,feet per second,feetps
+360	ft²
+360	gallon,gallons,gal
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360	gradian,gradians,grad
+360	gram,grams,gramme,grammes,g
+360,960	gzip archives (.tar.gz, .tgz)
+360	hectare,hectares,ha
+360	hertz,Hz
+360	hour,hours
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360,870	in
+360	inch,inches,in
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	kilocalories,kilocalorie,kcal
+360	kilogram,kilograms,kilogramme,kilogrammes,kg,kgs
+360	kilohertz,kHz
+360	kilometre,kilometres,kilometer,kilometers,km,kms
+360	kilometres per hour,kilometers per hour,kmph,kmh,kph
+360	km²
+360	kt,kn,nd,knot,knots
+360	kwh,kWh,kilowatt-hour,kilowatthour
+360	lightyear,lightyears,ly
+360	litre,litres,liter,liters,L
+360,800	local socket
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	metre,metres,meter,meters,m
+360	metres per second,meters per second,mps
+360	microgram,micrograms,microgramme,microgrammes,μg,ug
+360	micrometre,micrometres,micrometer,micrometers,um
+360	microsecond,microseconds,us,µs
+360	mile,miles,mi
+360	milesph,miles per hour,mi/h,miph,mph
+360	milligram,milligrams,milligramme,milligrammes,mg
+360	millilitre,millilitres,milliliter,milliliters,mL,cm³
+360	millimetre,millimetres,millimeter,millimeters,mm
+360	millisecond,milliseconds,ms
+360	minute,minutes
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	month,months
+360	m²
+360	m³
+360	nanometre,nanometres,nanometer,nanometers,nm
+360	nanosecond,nanoseconds,ns
+360	nibble,nibbles
+360	nmi
+360,800	not available
+360	ounce,ounces,oz
+360	parsec,parsecs,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360,800	picture;photos;camera;webcam;snapshot;
+360	pint,pints,pt
+360,800	pipe
+360	point,pt,points,pts
+360	pound,pounds,lb,lbs
+360	quart,quarts,qt
+360	radian,radians,rad
+360	second,seconds,s
+360,980	share;sharing;bluetooth;obex;
+360	stone,st,stones
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360,870	time;timer;alarm;world clock;stopwatch;time zone;
+360	to
+360	tonne,tonnes
+360,800	unknown type
+360	week,weeks
+360	write;notepad;
+360	x
+360,960	xz archives (.tar.xz)
+360	yard,yards,yd
+360	year,years
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip archives (.zip)
+360,960	zip;tar;extract;unpack;
+360	“%s” Is Not Responding
+360,960	“%s” created successfully
+360,890	“%s” locations are not supported.
+360,890	“%s” moved to wastebasket
+360,890	“%s” unstarred

@@ -1,0 +1,42 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `gv`:
+# 37 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	Bee shoh foashley %d ayns uinnag elley.
+360,890	Bee shoh foashley %d ayns uinnagyn elley.
+360,890	Cha nel oo abyl dy gleashaghey ny coodagh stiagh ayns eh hene.
+360,890	Cha nel oo abyl dy jannoo coip jeh coodagh as cur eh stiagh ayns eh hene.
+360,890	Cha noddym yn ennym jeh'n nhee.
+360,890	Cur ass
+360,890	Doll magh
+360,890	Dooiney
+360,890	Ennym
+360,890	Foashlay ayns _Uinnag Noa
+360,890	Foashley ayns Tab_Noa
+360,890	Geddyn reh lesh yn trustyr
+360,890	Geddyn rey lesh yn tru_styr
+360,890	Jeaghydeyr coodagh cadjin
+360,890	Launchpad Contributions:\n  Edmund Potts https://launchpad.net/~edpotts\n  Reuben Potts https://launchpad.net/~reuben03
+360,890	Moodys
+360,890	Oardagh reaghydys  cadjin
+360,890	Reayrt Cummal
+360,890	Reayrt Rolley
+360,890	Reih oilley
+360,890	Shirrey
+360,890	Soilshaghey ny coadanyn _Follaghit
+360,890	Soilshaghey yn sorçh jeh'n claa.
+360,890	Trustyr
+360,890	Uinnag_noa
+360,890	Va Doilleid chouds v'eh doll magh.
+360,890	Va doilleid choud's v'eh gleashaghey.
+360,890	Va doilleid chouds va eh jannoo coip.
+360,890	Va doilleid gleashaghey ny coadanyn dys yn trustyr.
+360,890	Vel oo shickyr tow gearree foashley oilley ny coadanyn
+360,890	Yn Moodys jalloo cooid smoo son inaganyn ordaag
+360,890	Ynnyd
+360,890	_Cooney
+360,890	_Erash
+360,890	_Feaysley
+360,890	_Foashley
+360,890	_Gleashaghey dys trustyr
