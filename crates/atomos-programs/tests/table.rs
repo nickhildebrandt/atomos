@@ -622,23 +622,7 @@ fn written(derived: &Derived) -> String {
     for declared in programs.values() {
         let _ = writeln!(text, "    {},", constant(&declared.name));
     }
-    text.push_str(
-        "];\n\n\
-         /// The applications a desktop's configuration names, in the table's\n\
-         /// order: every app an image carries in the atomos Desktop Utilities,\n\
-         /// by its word and with its help -- the one list of them.\n\
-         pub const APPLICATIONS: &[Application] = &[\n",
-    );
-    for declared in programs.values().filter(|declared| nameable(declared)) {
-        let _ = writeln!(
-            text,
-            "    Application {{\n        word: {:?},\n        help: {:?},\n        \
-             program: &{},\n    }},",
-            word(declared),
-            declared.help.as_deref().unwrap_or_default(),
-            constant(&declared.name)
-        );
-    }
+    applications_written(&mut text, programs);
     text.push_str(
         "];\n\n\
          /// Every program a release ships -- the command line, and every\n\
@@ -658,6 +642,29 @@ fn written(derived: &Derived) -> String {
     }
     text.push_str("];\n");
     text
+}
+
+/// The list of the applications a desktop's configuration names, after
+/// `text`'s list of every program: each of `programs` a project names
+/// ([`nameable`]), by its word and with its help.
+fn applications_written(text: &mut String, programs: &BTreeMap<String, Declared>) {
+    text.push_str(
+        "];\n\n\
+         /// The applications a desktop's configuration names, in the table's\n\
+         /// order: every app an image carries in the atomos Desktop Utilities,\n\
+         /// by its word and with its help -- the one list of them.\n\
+         pub const APPLICATIONS: &[Application] = &[\n",
+    );
+    for declared in programs.values().filter(|declared| nameable(declared)) {
+        let _ = writeln!(
+            text,
+            "    Application {{\n        word: {:?},\n        help: {:?},\n        \
+             program: &{},\n    }},",
+            word(declared),
+            declared.help.as_deref().unwrap_or_default(),
+            constant(&declared.name)
+        );
+    }
 }
 
 /// The set each program is in, by the roots that reach it, computed here
@@ -880,7 +887,7 @@ const REFUSALS: [(&str, bool, &str); 19] = [
         "`needs`, which is strings",
     ),
     (
-        "role = \"app\"\nset = \"utilities\"\nneeds = [\"atomos-b\"]\nlibraries = [\"libc.so.6\"]\n",
+        "role = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\ndata = [\"entry\"]\nneeds = [\"atomos-b\"]\nlibraries = [\"libc.so.6\"]\n",
         true,
         "needs atomos-b, no program",
     ),
@@ -1051,7 +1058,7 @@ fn a_shipped_program_declares_its_libraries_and_no_other_program_does() {
     let libraries = vec!["libc.so.6".to_owned(), "libgcc_s.so.1".to_owned()];
     // Written over lines, as the manifests write it.
     let app = tempfile_workspace(
-        "role = \"app\"\nset = \"utilities\"\nlibraries = [\n    \"libc.so.6\",\n    \"libgcc_s.so.1\",\n]\n",
+        "role = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\ndata = [\"entry\"]\nlibraries = [\n    \"libc.so.6\",\n    \"libgcc_s.so.1\",\n]\n",
         true,
     );
     let derived_app = derived(app.path()).unwrap_or_else(|why| panic!("{why}"));
@@ -1162,7 +1169,7 @@ fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
         })
     );
     let app = tempfile_workspace(
-        "libraries = [\"libc.so.6\"]\nlicence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\n",
+        "libraries = [\"libc.so.6\"]\nlicence = \"GPL-3.0-or-later\"\nrole = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\ndata = [\"entry\"]\n",
         true,
     );
     let table = derived(app.path()).expect("an app conveyed under the GPL");
@@ -1199,7 +1206,7 @@ fn a_set_is_an_application_s_and_one_known() {
         assert!(why.contains(refused), "{why}");
     }
     let utilities = tempfile_workspace(
-        "role = \"app\"\nset = \"utilities\"\nlibraries = [\"libc.so.6\"]\n",
+        "role = \"app\"\nset = \"utilities\"\nidentifier = \"de.ts13.atomos.A\"\ndata = [\"entry\"]\nlibraries = [\"libc.so.6\"]\n",
         true,
     );
     let programs = derived(utilities.path())
@@ -1239,13 +1246,6 @@ fn an_application_a_project_cannot_name_is_left_out_by_its_manifest() {
          set = \"utilities\"\nlibraries = [\"libc.so.6\"]\n",
         true,
     );
-    let data = named.path().join("crates/atomos-a/data");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    std::fs::write(
-        data.join("de.ts13.atomos.A.desktop.in"),
-        "[Desktop Entry]\nName=A\nComment=Do a thing\n\n[Desktop Action new]\nName=New\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let made = derived(named.path()).unwrap_or_else(|why| panic!("{why}"));
     let text = written(&made);
     assert!(
@@ -1264,8 +1264,8 @@ fn an_application_a_project_cannot_name_is_left_out_by_its_manifest() {
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in
-/// `[package.metadata.atomos]`, and building `src/main.rs` where `binary`
-/// says so.
+/// `[package.metadata.atomos]`, with the desktop entry of
+/// `de.ts13.atomos.A`, and building `src/main.rs` where `binary` says so.
 fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
     let scratch = Scratch::new();
     let member = scratch.path().join("crates/atomos-a");
@@ -1279,6 +1279,15 @@ fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
     std::fs::write(
         member.join("Cargo.toml"),
         format!("[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\n{declared}\n"),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The desktop entry an application a project names says what it is by:
+    // read where the manifest declares the identifier and the entry.
+    std::fs::create_dir_all(member.join("data"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::fs::write(
+        member.join("data/de.ts13.atomos.A.desktop.in"),
+        "[Desktop Entry]\nName=A\nComment=Do a thing\n\n[Desktop Action new]\nName=New\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     if binary {
