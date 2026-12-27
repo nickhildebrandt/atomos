@@ -28,13 +28,13 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{
-    about, help, layout, menu, settings, shortcuts, toast, translation, window_state,
+    about, help, layout, menu, pointer, settings, shortcuts, toast, translation, window_state,
 };
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
 use atomos_desktop_testkit::window_state as reopening;
-use atomos_desktop_testkit::{accessibility, keys, picture, translations};
+use atomos_desktop_testkit::{accessibility, keys, picture, translations, warnings};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
@@ -164,6 +164,10 @@ fn main() -> ExitCode {
             "the_shortcuts_dialog_shows_the_keys_the_application_has",
             shortcuts_dialog,
         ),
+        Test::new(
+            "the_shortcuts_dialog_shows_headings_and_rows_as_written",
+            shortcuts_written,
+        ),
         Test::new("the_stylesheets_are_on_the_display", stylesheets),
         Test::new(
             "settings_open_an_installed_schema_and_say_a_missing_one",
@@ -205,6 +209,7 @@ fn main() -> ExitCode {
             "quitting_closes_every_window_through_its_close_request",
             quitting,
         ),
+        Test::new("every_window_stops_gtk_s_made_up_motion", motion_stopped),
         Test::new(
             "a_window_s_size_is_remembered_when_it_closes",
             window_remembered,
@@ -597,6 +602,47 @@ fn shortcuts_dialog() {
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     picture::compare(&drawn, &golden("shortcuts", "dialog.png"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(dialog.close());
+    window.destroy();
+}
+
+/// A heading and a row are plain text, shown as written, whatever
+/// characters markup would read otherwise -- `&` and `<` -- and nothing is
+/// warned of (an `AdwPreferencesGroup`'s title and an `AdwActionRow`'s are
+/// markup unless the kit says otherwise).
+fn shortcuts_written() {
+    let application = registered();
+    // What was logged before is another step's.
+    let _ = warnings::taken();
+    let heading = "Windows & <Tabs>";
+    let row = "Open & <Close>";
+    let sections = [shortcuts::Section {
+        title: heading.to_owned(),
+        items: vec![shortcuts::Item {
+            title: row.to_owned(),
+            keys: shortcuts::Keys::Written(vec!["<Control>t".to_owned()]),
+        }],
+    }];
+    let window = window(&application);
+    let dialog = shortcuts::dialog("Keys", &sections, &application);
+    // A dialog builds what it shows as it is presented.
+    dialog.present(Some(&window));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut texts = Vec::new();
+    let mut unseen: Vec<gtk::Widget> = vec![dialog.clone().upcast()];
+    while let Some(widget) = unseen.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            texts.push(label.text().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            unseen.push(next);
+        }
+    }
+    assert!(texts.iter().any(|text| text == heading), "{texts:?}");
+    assert!(texts.iter().any(|text| text == row), "{texts:?}");
+    assert_eq!(warnings::taken(), Vec::<String>::new());
     assert!(dialog.close());
     window.destroy();
 }
@@ -1100,12 +1146,16 @@ fn help_missing() {
 #[track_caller]
 fn unshown_help(cause: &str) {
     let entry = journal::awaited(Sought::Failure("help"));
-    assert_eq!(entry.priority(), Priority::Warning);
+    assert_eq!(entry.priority, Priority::Warning);
     let page = entry
-        .message()
+        .text
         .strip_prefix("help: the manual's page ")
-        .unwrap_or_else(|| panic!("the entry names the page: {entry}"));
-    assert!(page.contains(&format!(" {cause}: ")), "{entry}");
+        .unwrap_or_else(|| panic!("the entry names the page: {}", journal::said(&entry)));
+    assert!(
+        page.contains(&format!(" {cause}: ")),
+        "{}",
+        journal::said(&entry)
+    );
 }
 
 fn help_unopened() {
@@ -1208,6 +1258,30 @@ fn quitting() {
     // A window that refuses to close keeps itself, and the application.
     assert!(refusing.is_visible());
     refusing.destroy();
+}
+
+/// Verifies: M22.426, R22.11. Technique: example, an app's window and a
+/// plain GTK window of it. Oracle: the window's own list of controllers.
+/// That the controller stops GTK's own motion is the compositor's test
+/// `a_page_whose_values_change_under_a_resting_pointer_shows_no_scrollbar`,
+/// which has a pointer to rest.
+fn motion_stopped() {
+    let application = registered();
+    let shown = window(&application);
+    let plain = gtk::Window::builder().application(&application).build();
+    for window in [shown.upcast_ref::<gtk::Window>(), &plain] {
+        let stoppers: Vec<gtk::PropagationPhase> = window
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .flatten()
+            .filter_map(|object| object.downcast::<gtk::EventController>().ok())
+            .filter(|controller| controller.name().as_deref() == Some(pointer::CONTROLLER))
+            .map(|controller| controller.propagation_phase())
+            .collect();
+        assert_eq!(stoppers, [gtk::PropagationPhase::Capture]);
+    }
+    shown.destroy();
+    plain.destroy();
 }
 
 fn window_remembered() {

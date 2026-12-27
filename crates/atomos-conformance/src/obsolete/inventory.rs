@@ -137,8 +137,8 @@ impl Inventory {
 
     /// Each program whose tests the source does not name, said as
     /// `<crate>/<target>`, whose text holds the last segment of `test`'s
-    /// full name: a test there might be named so that libtest's or
-    /// libtest-mimic's `--skip` of `test` leaves it out too.
+    /// full name: a test there might be named so that libtest's or the test
+    /// harness's `--skip` of `test` leaves it out too.
     #[must_use]
     pub fn unseen(&self, test: &str) -> Vec<String> {
         let last = test.rsplit("::").next().unwrap_or(test);

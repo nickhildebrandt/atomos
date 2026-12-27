@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The client's side of `atomos_shell_v1`, the private protocol between the
+//! The client's side of `atomos_desktop_shell_v1`, the private protocol between the
 //! compositor and the shell's components
-//! (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`): the
+//! (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`): the
 //! events of a group held as pending, and applied together at `done`, as
 //! the protocol asks. What a component draws is derived from the applied [`Desktop`]
 //! alone: the running applications, the focused one, the windows of a
@@ -297,27 +297,17 @@ impl Desktop {
 
     /// Whether a window of `app_id` is open.
     #[must_use]
-    pub fn is_running(&self, app_id: &str) -> bool {
+    pub(crate) fn is_running(&self, app_id: &str) -> bool {
         !app_id.is_empty() && self.windows.values().any(|window| window.app_id == app_id)
     }
 
     /// The application of the window with the focus, where it names one.
     #[must_use]
-    pub fn focused_application(&self) -> Option<&str> {
+    pub(crate) fn focused_application(&self) -> Option<&str> {
         self.focus()
             .and_then(|window| self.windows.get(&window))
             .map(|window| window.app_id.as_str())
             .filter(|app_id| !app_id.is_empty())
-    }
-
-    /// The windows on the workspace `index`, by their numbers.
-    #[must_use]
-    pub fn windows_on(&self, index: u32) -> Vec<u32> {
-        self.windows
-            .iter()
-            .filter(|(_, window)| window.workspace == index)
-            .map(|(number, _)| *number)
-            .collect()
     }
 
     /// The switcher's entries, in the order shown: empty where it is not
@@ -615,8 +605,14 @@ mod tests {
         assert_eq!(desktop.workspace_count(), 3);
         assert_eq!(desktop.active_workspace(), 1);
         assert!(desktop.overview());
-        assert_eq!(desktop.windows_on(1), vec![9]);
-        assert_eq!(desktop.windows_on(2), Vec::<u32>::new());
+        assert_eq!(
+            desktop
+                .windows()
+                .iter()
+                .map(|(number, window)| (*number, window.workspace))
+                .collect::<Vec<_>>(),
+            vec![(7, 0), (9, 1)]
+        );
         assert_eq!(desktop.applications(), vec!["de.ts13.atomos.Clocks"]);
         assert_eq!(
             desktop.switcher(),

@@ -19,7 +19,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 /// The characters of a boot's identity: a UUID in its text form.
-pub const BOOT_LENGTH: usize = 36;
+pub(crate) const BOOT_LENGTH: usize = 36;
 
 /// A moment on both clocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,7 +48,7 @@ impl Moment {
     /// How long until `then`, read now (`self`): by the boot clock where
     /// both are of one boot, else by the wall clock; none once it passed.
     #[must_use]
-    pub fn until(&self, then: &Moment) -> Duration {
+    pub(crate) fn until(&self, then: &Moment) -> Duration {
         if self.boot == then.boot {
             then.since_boot.saturating_sub(self.since_boot)
         } else {
@@ -61,7 +61,7 @@ impl Moment {
     /// later by the span between them; the first or last instant jiff
     /// counts at most.
     #[must_use]
-    pub fn at(&self, since_boot: Duration) -> Moment {
+    pub(crate) fn at(&self, since_boot: Duration) -> Moment {
         let later = jiff::SignedDuration::try_from(since_boot.saturating_sub(self.since_boot))
             .ok()
             .and_then(|span| self.wall.checked_add(span).ok());
@@ -89,20 +89,6 @@ impl Moment {
             then.since_boot
         } else {
             self.since_boot.saturating_add(self.until(then))
-        }
-    }
-
-    /// The moment `span` after this one, on both clocks; the last instant
-    /// either counts at most.
-    #[must_use]
-    pub fn later(&self, span: Duration) -> Moment {
-        Moment {
-            boot: self.boot.clone(),
-            since_boot: self.since_boot.saturating_add(span),
-            wall: jiff::SignedDuration::try_from(span)
-                .ok()
-                .and_then(|span| self.wall.checked_add(span).ok())
-                .unwrap_or(Timestamp::MAX),
         }
     }
 }
@@ -182,15 +168,6 @@ mod tests {
         let earlier = at(OTHER, 30, 9_000);
         assert_eq!(earlier.since(&then), Duration::ZERO);
         assert_eq!(earlier.until(&at(ONE, 0, 8_000)), Duration::ZERO);
-    }
-
-    #[test]
-    fn a_later_moment_moves_both_clocks_and_stops_at_their_ends() {
-        let then = at(ONE, 100, 10_000);
-        assert_eq!(then.later(5 * SECOND), at(ONE, 105, 10_005));
-        let last = then.later(Duration::MAX);
-        assert_eq!(last.since_boot, Duration::MAX);
-        assert_eq!(last.wall, Timestamp::MAX);
     }
 
     #[test]

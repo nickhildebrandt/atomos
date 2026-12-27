@@ -26,6 +26,7 @@ use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::wait::{drained, until};
 use atomos_desktop_testkit::{accessibility, picture};
 use atomos_files::application::Machine;
+use atomos_files::browser::Browser;
 use atomos_files::history::History;
 use atomos_files::item::Item;
 use atomos_files::settings;
@@ -47,6 +48,8 @@ mod file_actions;
 mod grid;
 #[path = "window/operations.rs"]
 mod operations;
+#[path = "window/tabs.rs"]
+mod tabs;
 #[path = "window/versions.rs"]
 mod versions;
 
@@ -68,6 +71,7 @@ fn main() -> ExitCode {
     tests.extend(application::application_tests());
     tests.extend(file_actions::file_action_tests());
     tests.extend(versions::version_tests());
+    tests.extend(tabs::tab_tests());
     // After the command line's one run, whose settings a window an action
     // opens is made with.
     tests.extend(actions::action_tests());
@@ -210,12 +214,20 @@ fn window_in(folder: &Path) -> Window {
     window_at(Location::Folder(folder.to_path_buf()), |_| ())
 }
 
+/// The place the window's tab shown shows, its items and its history.
+#[track_caller]
+fn browser_of(window: &Window) -> Browser {
+    window
+        .browser()
+        .unwrap_or_else(|| panic!("the window shows no tab"))
+}
+
 /// Runs the main context until the window's place is read.
 #[track_caller]
 fn loaded(window: &Window) {
-    let place = window.browser().place();
+    let place = browser_of(window).place();
     until(&format!("{place:?} read"), || {
-        window.browser().state() != atomos_files::browser::State::Loading
+        browser_of(window).state() != atomos_files::browser::State::Loading
     });
 }
 
@@ -441,7 +453,7 @@ fn image(path: &Path, width: i32, height: i32) {
 
 /// The names the view shows, in its order.
 fn names(window: &Window) -> Vec<String> {
-    let items = window.browser().items();
+    let items = browser_of(window).items();
     (0..items.n_items())
         .filter_map(|position| items.item(position).and_downcast::<Item>())
         .map(|item| item.name())
@@ -451,7 +463,7 @@ fn names(window: &Window) -> Vec<String> {
 /// Selects the items named `chosen`, and only them.
 #[track_caller]
 fn select(window: &Window, chosen: &[&str]) {
-    let items = window.browser().items();
+    let items = browser_of(window).items();
     let paths: Vec<PathBuf> = (0..items.n_items())
         .filter_map(|position| items.item(position).and_downcast::<Item>())
         .filter(|item| chosen.contains(&item.name().as_str()))
@@ -470,7 +482,7 @@ fn select(window: &Window, chosen: &[&str]) {
 /// Goes to `place` and waits until it is read.
 #[track_caller]
 fn went(window: &Window, place: Location) {
-    window.browser().go(place);
+    browser_of(window).go(place);
     drained();
     loaded(window);
 }

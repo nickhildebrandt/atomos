@@ -264,6 +264,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | crates/atomos-cli/ | minor | CONTRIBUTING §5 | the program |\n\
          | crates/atomos-epoch/ | minor | CONTRIBUTING §5 | the epochs |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
+         | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
          | crates/atomos-xtask/ | minor | CONTRIBUTING §5 | the tasks |\n",
     ),
     (
@@ -312,6 +313,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-settings | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-testkit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-wayland | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),

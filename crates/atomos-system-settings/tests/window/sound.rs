@@ -130,8 +130,15 @@ fn devices() {
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Scale>().ok())
         .collect();
-    assert_eq!(scales.len(), 2);
+    // The output's volume and balance -- a stereo sink leans left and
+    // right, not back and forth -- and the input's volume.
+    assert_eq!(scales.len(), 3);
     assert!((scales[0].value() - 100.0).abs() < f64::EPSILON);
+    assert!(scales[1].value().abs() < f64::EPSILON, "balanced");
+    assert!(
+        shown.iter().any(|text| text == "No Sound Playing"),
+        "{shown:?}"
+    );
     drawn_and_named(&window, "sound");
     window.destroy();
 }
@@ -229,7 +236,7 @@ fn changed() {
     until("the refusal is said", || refusals() > 0);
     assert_eq!(refusals(), 1, "only the last change was refused");
     let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     // The page shows the server's word again: without a session manager,
     // which would make the chosen device the default, the server's
     // default stays the speakers.
@@ -277,7 +284,7 @@ fn server_absent() {
         "a setting's service could not be followed: the sound server could not be followed: \
          the sound server's socket failed",
     ));
-    assert_eq!(absent.priority(), Priority::Notice);
+    assert_eq!(absent.priority, Priority::Notice);
     window.destroy();
     daemon.resume();
     let window = window_on(served_by(&directory, &daemon));
@@ -295,12 +302,12 @@ fn server_absent() {
             .any(|text| text == "The service that owns this setting does not answer.")
     });
     let gone = journal::awaited(Sought::Failure("a setting's service could not be followed"));
-    assert_eq!(gone.priority(), Priority::Notice);
+    assert_eq!(gone.priority, Priority::Notice);
     window.destroy();
 }
 
 /// A packet of `words`, each a 32-bit number, as a server writes one.
-fn packet(words: &[u32]) -> Vec<u8> {
+pub(super) fn packet(words: &[u32]) -> Vec<u8> {
     let mut values = Vec::new();
     for word in words {
         values.push(b'L');
@@ -315,7 +322,7 @@ fn packet(words: &[u32]) -> Vec<u8> {
 }
 
 /// A reply to `tag`, of `words`.
-fn answer_to(tag: u32, words: &[u32]) -> Vec<u8> {
+pub(super) fn answer_to(tag: u32, words: &[u32]) -> Vec<u8> {
     packet(&[[pulse::command::REPLY, tag].as_slice(), words].concat())
 }
 
@@ -412,13 +419,11 @@ fn server_breaking() {
     ];
     // What each server's breach is said as, in the order of the servers.
     let said = [
-        Sought::Field(
-            "MESSAGE",
+        Sought::Text(
             "a setting's service could not be followed: the sound server could not be followed: \
              the sound server answered tag 7, not the command waited for",
         ),
-        Sought::Field(
-            "MESSAGE",
+        Sought::Text(
             "a setting's service could not be followed: the sound server could not be followed: \
              the sound server answered error 5",
         ),
@@ -426,8 +431,7 @@ fn server_breaking() {
             "a setting's service could not be followed: the sound server could not be followed: \
              the sound server's packet breaks the protocol",
         ),
-        Sought::Field(
-            "MESSAGE",
+        Sought::Text(
             "a setting's service could not be followed: the sound server could not be followed: \
              the sound server answered tag 103, not the command waited for",
         ),
@@ -445,7 +449,7 @@ fn server_breaking() {
                 .any(|text| text == "The service that owns this setting does not answer.")
         });
         let broken = journal::awaited(breach);
-        assert_eq!(broken.priority(), Priority::Notice);
+        assert_eq!(broken.priority, Priority::Notice);
         window.destroy();
         drained();
         drop(server);
@@ -493,12 +497,11 @@ fn server_denying() {
         "{:?}",
         texts(&page)
     );
-    let denied = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let denied = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the sound server could not be followed: \
          the sound server answered error 1",
     ));
-    assert_eq!(denied.priority(), Priority::Notice);
+    assert_eq!(denied.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -516,12 +519,11 @@ fn server_silent() {
         "{:?}",
         texts(&page)
     );
-    let silent = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let silent = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
-    assert_eq!(silent.priority(), Priority::Notice);
+    assert_eq!(silent.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -538,12 +540,11 @@ fn server_falling_silent() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
-    let silent = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let silent = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
-    assert_eq!(silent.priority(), Priority::Notice);
+    assert_eq!(silent.priority, Priority::Notice);
     window.destroy();
     drained();
     drop(server);
@@ -579,12 +580,11 @@ fn server_halted() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
-    let hung = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let hung = journal::awaited(Sought::Text(
         "a setting's service could not be followed: the sound server could not be followed: \
          the sound server did not answer within 5s",
     ));
-    assert_eq!(hung.priority(), Priority::Notice);
+    assert_eq!(hung.priority, Priority::Notice);
     daemon.go_on();
     until("the devices are shown once the server goes on", || {
         texts(&page).iter().any(|text| text == "Test Speakers")
@@ -599,6 +599,7 @@ fn shown_at(level: u8, muted: bool) -> View {
             key: "output",
             title: None,
             description: None,
+            header: Vec::new(),
             rows: vec![
                 Row::new(
                     "volume",

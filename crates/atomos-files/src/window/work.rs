@@ -32,9 +32,10 @@ use atomos_gettext::Message;
 use atomos_journal::Priority;
 
 use super::Window;
-use crate::browser::starred_file;
+use crate::browser::{Browser, starred_file};
 use crate::item::Item;
 use crate::messages::{self, counted, filled, said, translated};
+use crate::slot::Slot;
 
 /// The response of a question that declines.
 const CANCEL: &str = "cancel";
@@ -50,6 +51,15 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 const CUT_FILES: &str = "x-special/gnome-copied-files";
 
 impl Window {
+    /// The tab shown, held weakly by work it asks for: what the work did is
+    /// selected there, or read again, where the tab is still open, also
+    /// after another tab was selected or the tab moved to another window.
+    pub(crate) fn asking(&self) -> glib::WeakRef<Slot> {
+        let asking = glib::WeakRef::new();
+        asking.set(self.slot().as_ref());
+        asking
+    }
+
     /// Puts the selection on the clipboard, `cut` or copied.
     pub(super) fn clip(&self, cut: bool) {
         let paths = self.selected_paths();
@@ -72,10 +82,9 @@ impl Window {
         let _ = self.clipboard().set_content(Some(&provider));
     }
 
-    /// Pastes the clipboard's files into the folder shown: moved where
-    /// they were cut, copied otherwise.
-    pub(super) fn paste(&self) {
-        let browser = self.browser();
+    /// Pastes the clipboard's files into the folder `browser` shows, the
+    /// tab shown's: moved where they were cut, copied otherwise.
+    pub(super) fn paste(&self, browser: &Browser) {
         let Some(folder) = browser.folder() else {
             let reason = match browser.place() {
                 Location::Starred => messages::PASTE_INTO_STARRED,
@@ -86,6 +95,9 @@ impl Window {
             return;
         };
         let clipboard = self.clipboard();
+        // The tab pasted in, taken before the clipboard is read: the
+        // person may show another while it is.
+        let asking = self.asking();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -103,14 +115,21 @@ impl Window {
                         list.files().iter().filter_map(gio::File::path).collect()
                     });
                 if !sources.is_empty() {
-                    window.transfer(sources, folder, cut);
+                    window.transfer(sources, folder, cut, asking);
                 }
             }
         ));
     }
 
-    /// Copies or moves `sources` into `destination`, as an operation.
-    pub(crate) fn transfer(&self, sources: Vec<PathBuf>, destination: PathBuf, cut: bool) {
+    /// Copies or moves `sources` into `destination`, as an operation, for
+    /// the tab `asking`, whose selection shows what arrived.
+    pub(crate) fn transfer(
+        &self,
+        sources: Vec<PathBuf>,
+        destination: PathBuf,
+        cut: bool,
+        asking: glib::WeakRef<Slot>,
+    ) {
         let target = display_name(&destination);
         let title = match sources.as_slice() {
             [one] => filled(
@@ -185,7 +204,7 @@ impl Window {
                     }
                 }
             },
-            move |window, outcome| {
+            move |_, outcome| {
                 if outcome.placed.is_empty() {
                     return;
                 }
@@ -199,8 +218,8 @@ impl Window {
                 } else {
                     Record::Copied(outcome.placed)
                 });
-                if let Some(window) = window {
-                    window.select_paths(&placed);
+                if let Some(slot) = asking.upgrade() {
+                    slot.select_paths(&placed);
                 }
             },
         );
@@ -265,6 +284,7 @@ impl Window {
             [one] => filled(messages::RESTORING, &[&display_name(one)]),
             many => counted(messages::RESTORING_COUNTED, count(many.len()), &[]),
         };
+        let asking = self.asking();
         self.run(
             &title,
             Scope::Write,
@@ -292,7 +312,7 @@ impl Window {
                 }
                 Finished::whole(restored)
             },
-            |window, _| reread(window.as_ref()),
+            move |_, _| reread(&asking),
         );
     }
 
@@ -303,6 +323,7 @@ impl Window {
     pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf) {
         let title = filled(messages::REPLACING, &[&display_name(&present)]);
         let history = self.history();
+        let asking = self.asking();
         let trash = Trash::home(&glib::user_data_dir());
         self.run(
             &title,
@@ -344,7 +365,7 @@ impl Window {
                     }
                 }
             },
-            move |window, (trashed, copied)| {
+            move |_, (trashed, copied)| {
                 if let Some(trashed) = trashed {
                     history.record(Record::Trashed(vec![trashed]));
                 }
@@ -357,8 +378,8 @@ impl Window {
                     .map(|placed| placed.to.clone())
                     .collect();
                 history.record(Record::Copied(copied.placed));
-                if let Some(window) = window {
-                    window.select_paths(&placed);
+                if let Some(slot) = asking.upgrade() {
+                    slot.select_paths(&placed);
                 }
             },
         );
@@ -376,6 +397,7 @@ impl Window {
             [one] => filled(messages::DELETING, &[one]),
             many => counted(messages::DELETING_COUNTED, count(many.len()), &[]),
         };
+        let asking = self.asking();
         let then = move |window: &Self| {
             let trash = Trash::home(&glib::user_data_dir());
             window.run(
@@ -403,7 +425,7 @@ impl Window {
                     }
                     Finished::whole(())
                 },
-                |window, ()| reread(window.as_ref()),
+                move |_, ()| reread(&asking),
             );
         };
         self.confirmed(
@@ -419,7 +441,8 @@ impl Window {
     /// no longer be undone.
     pub(super) fn empty_trash(&self) {
         let heading = translated(messages::EMPTY_TRASH_HEADING);
-        let then = |window: &Self| {
+        let asking = self.asking();
+        let then = move |window: &Self| {
             let trash = Trash::home(&glib::user_data_dir());
             let history = window.history();
             // What was put in the trash can no longer be undone once the
@@ -432,11 +455,11 @@ impl Window {
                     Ok(_) => Finished::whole(true),
                     Err(error) => Finished::short(false, said(&error.text())),
                 },
-                move |window, emptied| {
+                move |_, emptied| {
                     if emptied {
                         history.trash_emptied();
                     }
-                    reread(window.as_ref());
+                    reread(&asking);
                 },
             );
         };
@@ -492,6 +515,7 @@ impl Window {
     /// Renames the file at `path` to `name`, kept in the history.
     pub(crate) fn rename_to(&self, path: PathBuf, name: String) {
         let history = self.history();
+        let asking = self.asking();
         let title = display_name(&path);
         self.run(
             &title.clone(),
@@ -516,14 +540,14 @@ impl Window {
                     )
                 }
             },
-            move |window, placed| {
+            move |_, placed| {
                 let Some(placed) = placed else {
                     return;
                 };
                 let to = placed.to.clone();
                 history.record(Record::Renamed(placed));
-                if let Some(window) = window {
-                    window.select_paths(&[to]);
+                if let Some(slot) = asking.upgrade() {
+                    slot.select_paths(&[to]);
                 }
             },
         );
@@ -531,10 +555,11 @@ impl Window {
 
     /// Makes the folder `name` in the folder shown, kept in the history.
     pub(crate) fn create_folder(&self, name: String) {
-        let Some(parent) = self.browser().folder() else {
+        let Some(parent) = self.browser().and_then(|browser| browser.folder()) else {
             return;
         };
         let history = self.history();
+        let asking = self.asking();
         self.run(
             &name.clone(),
             Scope::Write,
@@ -554,13 +579,13 @@ impl Window {
                     )
                 }
             },
-            move |window, made| {
+            move |_, made| {
                 let Some(made) = made else {
                     return;
                 };
                 history.record(Record::CreatedFolder(made.clone()));
-                if let Some(window) = window {
-                    window.select_paths(&[made]);
+                if let Some(slot) = asking.upgrade() {
+                    slot.select_paths(&[made]);
                 }
             },
         );
@@ -572,7 +597,10 @@ impl Window {
         let items = self.selected();
         let file = starred_file();
         let paths: Vec<PathBuf> = items.iter().map(Item::path).collect();
-        let in_starred = matches!(self.browser().place(), Location::Starred);
+        let in_starred = self
+            .browser()
+            .is_some_and(|browser| browser.place() == Location::Starred);
+        let asking = self.asking();
         let toast = match items.as_slice() {
             [one] => filled(messages::UNSTARRED, &[&one.name()]),
             many => counted(messages::UNSTARRED_COUNTED, count(many.len()), &[]),
@@ -601,7 +629,7 @@ impl Window {
                         super::actions::enabled(&window);
                         if in_starred && !starred {
                             window.toast(&toast, None);
-                            window.browser().reload();
+                            reread(&asking);
                         }
                     }
                     Some(why) => window.toast(&why, None),
@@ -799,10 +827,11 @@ pub(crate) fn stars_moved(placed: &[Placed]) {
     }
 }
 
-/// Reads the place `window` shows again, where it is still open.
-fn reread(window: Option<&Window>) {
-    if let Some(window) = window {
-        window.browser().reload();
+/// Reads the place of the tab `asking` again, where it is still open:
+/// the tab the work was asked in.
+fn reread(asking: &glib::WeakRef<Slot>) {
+    if let Some(slot) = asking.upgrade() {
+        slot.browser().reload();
     }
 }
 

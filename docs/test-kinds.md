@@ -61,6 +61,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
 | atomos-catalogue | yes | yes | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
+| atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-operations | yes | yes | yes | yes |
@@ -75,6 +76,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
+| atomos-name-order | no -- one function and its key held through its public interface, by the tests of `tests/`, as Files's and the Image Viewer's models use them | yes | yes | no -- it reads no input of a format: a name is any text, and its property test holds the order total over the characters the key weighs |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; the secrets stage and the test kit's records that read through it hold it in theirs | yes | yes |
@@ -141,7 +143,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
 | atomos-giac | yes | yes | yes | yes |
-| atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
+| atomos-hardware | yes | yes | yes | yes |
 | atomos-http | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-etcd | yes | yes | yes | yes |
@@ -300,3 +302,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ecosystem | yes | yes | yes | yes |
 | atomos-font | yes | yes | yes | yes |
 | atomos-diagram | yes | yes | yes | no -- it reads no bytes: a drawing is made of the caller's typed model, held whole by the check's property tests, and the one parser beneath it, a font's metrics, is atomos-font's, fuzzed there (`read_font`) |
+| atomos-test-harness | yes | yes | yes | no -- it parses nothing of its own: a test program's words are read by atomos-arguments' reader, which `read_command_line` fuzzes, and the harness takes what it read |
+| atomos-identity | yes | yes | yes | no -- it reads no serialized form: an act, a name and a published configuration are typed values its callers make, the names by the configuration's reader of names (fuzzed there); the management API's reader of a request is roadmap M9.17's |

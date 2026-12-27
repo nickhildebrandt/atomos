@@ -31,6 +31,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::written::Written;
 use atomos_modules::deb::{self, Control, Scripts};
+use atomos_test_harness::{Threads, Trial};
 
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
@@ -67,11 +68,13 @@ invoke-rc.d daemon start
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -89,17 +92,23 @@ fn main() -> ExitCode {
         eprintln!("{BUSYBOX} is not installed, and the root is made of it: run ci/host-setup.sh");
         return ExitCode::FAILURE;
     }
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-policy-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let (passed, failed) = every_claim(temporary.path());
-    println!("test result: ok. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test(
+            "no_service_starts_while_dpkg_installs_and_no_image_forbids_one",
+            || {
+                let temporary = tempfile::Builder::new()
+                    .prefix("atomos-policy-")
+                    .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                    .expect("a directory of the test's own");
+                let (passed, failed) = every_claim(temporary.path());
+                if failed == 0 {
+                    Ok(())
+                } else {
+                    Err(format!("{failed} of {} claims above failed", passed + failed).into())
+                }
+            },
+        )]
+    })
 }
 
 /// A package of `name`, holding `tree`, with `postinst` if any.

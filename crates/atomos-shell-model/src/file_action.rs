@@ -62,7 +62,7 @@ pub const NAME_CHARACTERS: usize = 64;
 pub const TYPES: usize = 32;
 
 /// The most bytes of each half of a type, RFC 6838's bound (section 4.2).
-pub const PART_BYTES: usize = 127;
+pub(crate) const PART_BYTES: usize = 127;
 
 /// The most files an action is handed at once: more than a person chooses
 /// one by one, few enough for one call on the bus.
@@ -79,21 +79,21 @@ pub const FOLDER: &str = "inode/directory";
 pub const ANY_FILE: &str = "application/octet-stream";
 
 /// The group's keys.
-pub mod keys {
+pub(crate) mod keys {
     /// What the menu says.
-    pub const NAME: &str = "Name";
+    pub(crate) const NAME: &str = "Name";
     /// A themed icon's name.
-    pub const ICON: &str = "Icon";
+    pub(crate) const ICON: &str = "Icon";
     /// The app's action.
-    pub const ACTION: &str = "Action";
+    pub(crate) const ACTION: &str = "Action";
     /// The types it takes.
-    pub const MIME_TYPE: &str = "MimeType";
+    pub(crate) const MIME_TYPE: &str = "MimeType";
     /// How many files it takes at once.
-    pub const COUNT: &str = "Count";
+    pub(crate) const COUNT: &str = "Count";
     /// Whether it writes the files.
-    pub const CHANGES: &str = "Changes";
+    pub(crate) const CHANGES: &str = "Changes";
     /// Every key, in the order a group is read.
-    pub const ALL: [&str; 6] = [NAME, ICON, ACTION, MIME_TYPE, COUNT, CHANGES];
+    pub(crate) const ALL: [&str; 6] = [NAME, ICON, ACTION, MIME_TYPE, COUNT, CHANGES];
 }
 
 /// Why an action's declaration was refused.
@@ -203,7 +203,7 @@ impl Count {
 
     /// Whether `files` files are a number it takes.
     #[must_use]
-    pub const fn holds(self, files: usize) -> bool {
+    pub(crate) const fn holds(self, files: usize) -> bool {
         self.least <= files && files <= self.most
     }
 }
@@ -344,7 +344,11 @@ impl FileAction {
     /// its closest type's fit. `is_a` says whether a type is of another
     /// (GIO's `g_content_type_is_a`).
     #[must_use]
-    pub fn fit(&self, content_type: &str, is_a: &impl Fn(&str, &str) -> bool) -> Option<Fit> {
+    pub(crate) fn fit(
+        &self,
+        content_type: &str,
+        is_a: &impl Fn(&str, &str) -> bool,
+    ) -> Option<Fit> {
         self.types
             .iter()
             .filter_map(|declared| {

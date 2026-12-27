@@ -180,7 +180,9 @@
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, WHOLE_PROC};
-use atomos_config::expectations::CONSOLES;
+use atomos_config::expectations::{
+    CONSOLES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
+};
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_dbus::service::{self, Activation};
 use atomos_debian::status;
@@ -600,6 +602,18 @@ pub enum Carries {
         declared: &'static [&'static str],
     },
 
+    /// The login screen's session where it could log somebody in.
+    #[error(
+        "{unit:?} in the finished image is the login screen's session, which may log nobody in \
+         (D-20261226-1715, the coordinator's ruling of 2026-12-27): {why}"
+    )]
+    GreeterLogsIn {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// What it does that it may not.
+        why: String,
+    },
+
     /// One of systemd's own consoles every image has, not in it.
     #[error(
         "the finished image has no {unit} holding a terminal, which every image has from systemd \
@@ -858,8 +872,10 @@ const SYSTEMD: &str = "/usr/lib/systemd/systemd";
 ///
 /// [`Carries::Undeclared`], naming the first other such unit in the order
 /// of their names; [`Carries::ConsoleChanged`], naming the first declared
-/// one that runs something else; or [`Carries::ConsoleMissing`], naming the
-/// first of systemd's declared ones the image lacks.
+/// one that runs something else; [`Carries::GreeterLogsIn`], naming the
+/// login screen's session where it could log somebody in; or
+/// [`Carries::ConsoleMissing`], naming the first of systemd's declared ones
+/// the image lacks.
 pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
     let holding: Vec<Loaded> = services(image)
         .into_iter()
@@ -867,6 +883,11 @@ pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
         .collect();
     for unit in &holding {
         if unit.is_a_builder_s_session() {
+            if console_session(unit.name())
+                .is_some_and(|session| session.kind == SessionKind::Greeter)
+            {
+                the_login_screen_s_logs_nobody_in(image, unit)?;
+            }
             continue;
         }
         let Some(console) = CONSOLES.iter().find(|console| console.unit == unit.name()) else {
@@ -897,6 +918,78 @@ pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
         }),
         None => Ok(()),
     }
+}
+
+/// What a shell of no login is: an account whose shell is one of these
+/// runs no command a person types (nologin(8), false(1)).
+const NO_SHELL: &[&str] = &[
+    "/usr/sbin/nologin",
+    "/sbin/nologin",
+    "/bin/false",
+    "/usr/bin/false",
+];
+
+/// The login screen's session, held to what makes it log nobody in (the
+/// coordinator's ruling of 2026-12-27 on D-20261226-1715): a session of
+/// logind's greeter class ([`GREETER_SESSION_CLASS`]); running the
+/// compositor in greeter mode and nothing else ([`GREETER_SESSION_RUNS`]),
+/// which serves the login screen's unit alone; as an account of its own,
+/// not root's, whose shell is none ([`NO_SHELL`]); through a PAM service
+/// that authenticates nobody -- no `auth` line and nothing included, so
+/// the login daemon alone authenticates. That no getty or login holds a
+/// console beside it is [`every_console_is_declared`]'s own rule.
+fn the_login_screen_s_logs_nobody_in(image: &Rootfs, unit: &Loaded) -> Result<(), Carries> {
+    let refused = |why: String| {
+        Err(Carries::GreeterLogsIn {
+            unit: unit.path.clone(),
+            why,
+        })
+    };
+    let class = format!("XDG_SESSION_CLASS={GREETER_SESSION_CLASS}");
+    if !unit.service.listed("Environment").contains(&class) {
+        return refused(format!(
+            "its session is not said to be of the class {class}"
+        ));
+    }
+    let runs = unit.service.listed("ExecStart");
+    if runs != GREETER_SESSION_RUNS {
+        return refused(format!(
+            "it runs {runs:?}, not {GREETER_SESSION_RUNS:?} alone"
+        ));
+    }
+    let user = unit.service.last("User").unwrap_or("root").trim();
+    let shell = table(image, Database::Passwd).and_then(|text| {
+        passwd::entries(&text)
+            .find(|entry| entry.name == user)
+            .map(|entry| (entry.uid, entry.shell.to_owned()))
+    });
+    match shell {
+        Some((uid, shell)) if uid != 0 && NO_SHELL.contains(&shell.as_str()) => {}
+        Some((uid, shell)) => {
+            return refused(format!(
+                "its account {user}, id {uid}, has the shell {shell:?}: it must be an account of \
+                 its own, not root's, with none"
+            ));
+        }
+        None => return refused(format!("its account {user} is not in /etc/passwd")),
+    }
+    let service = unit.service.last("PAMName").unwrap_or_default().trim();
+    let path = format!("etc/pam.d/{service}");
+    let Some(Content::File(contents)) = image.entries().get(&path).map(|entry| &entry.content)
+    else {
+        return refused(format!("its PAM service /{path} is no file"));
+    };
+    let text = String::from_utf8_lossy(contents);
+    if let Some(line) = text.lines().map(str::trim).find(|line| {
+        let first = line.split_whitespace().next().unwrap_or_default();
+        first.trim_start_matches('-') == "auth" || first.starts_with('@')
+    }) {
+        return refused(format!(
+            "its PAM service /{path} says {line:?}: it may authenticate nobody, the login \
+             daemon alone does"
+        ));
+    }
+    Ok(())
 }
 
 /// The rule of a file that raises a privilege, alone: no file of `image`

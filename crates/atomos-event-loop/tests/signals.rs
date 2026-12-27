@@ -6,19 +6,17 @@
 //! its main thread to take the signal's default action -- the end of the
 //! process, for `SIGTERM`.
 
+use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_event_loop::{Error, EventLoop, Signals};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, kill_process};
+use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Trial};
 
-fn main() {
-    let mut arguments = Arguments::from_args();
-    // Every case on this, the program's one thread (the module's reason).
-    arguments.test_threads = Some(1);
+fn main() -> ExitCode {
     let cases = vec![
         Trial::test(
             "a_signal_sent_to_the_process_is_handed_to_the_callback_and_never_acted_on",
@@ -39,7 +37,8 @@ fn main() {
             },
         ),
     ];
-    libtest_mimic::run(&arguments, cases).exit();
+    // Every case on this, the program's one thread (the module's reason).
+    atomos_test_harness::main(Threads::Main, |_| cases)
 }
 
 /// The signals the calling thread blocks, as the kernel says them: bit

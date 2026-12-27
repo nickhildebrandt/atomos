@@ -9,6 +9,8 @@
 //! desktop holds it, and as the screen shows it, against golden pictures.
 
 mod common;
+#[path = "windows/costly.rs"]
+mod costly;
 
 use std::path::PathBuf;
 
@@ -16,23 +18,24 @@ use atomos_compositor::desktop::{
     ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US, ShellChange,
     ShownAgain, Side, Snap, Suspension, WindowNumber,
 };
-use atomos_compositor::headless::Headless;
-use atomos_compositor::session::{Head, Rendered, Screen, Session};
+use atomos_compositor::session::Screen;
 use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
-use common::clock::Stepped;
 use common::desktop::{active, held, server_id};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
 use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
+use costly::with_costly_screen;
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -61,6 +64,9 @@ const TILED_LEFT: u32 = 5;
 const TILED_RIGHT: u32 = 6;
 const TILED_TOP: u32 = 7;
 const TILED_BOTTOM: u32 = 8;
+
+#[path = "windows/records.rs"]
+mod records;
 
 /// The windows' colours, ARGB, and as the screen reads them back, RGBA.
 const RED: u32 = 0xffff_0000;
@@ -478,6 +484,199 @@ fn a_frame_asked_for_as_the_window_is_suspended_is_answered_with_it() {
         "the callback answered with the suspension",
     );
     assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
+}
+
+/// The attribution of frames (roadmap M22.426, the diagnostics standard of
+/// decision 0256), switched on: a window that draws is named, by the
+/// application's id its client gave, with the frame its damage was drawn
+/// in, and seen; a hidden one that only asks for a frame callback with the
+/// frame dispatched for it, which changed nothing, and not seen; each
+/// commit counted. Said once its interval ran, the attribution wakes the
+/// session for nothing more while nothing commits and nothing is drawn.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: specification.
+#[test]
+fn the_attribution_names_the_window_that_drew_and_the_hidden_one_that_only_asked() {
+    let mut world = World::new(60_000);
+    let hidden = world.window();
+    hidden
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Hidden"));
+    world.show(&hidden.surface, 100, 80, RED);
+    let drawing = world.window();
+    drawing
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Drawing"));
+    world.show(&drawing.surface, 100, 80, RED);
+    let id = server_id(&world, &hidden);
+    world.session.desktop_mut().minimise(&id);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| matches!(held.suspension, Suspension::Hidden { .. }))
+        },
+        "the window hidden",
+    );
+    world.session.set_attributing(true);
+    assert!(world.session.desktop().is_attributing());
+    assert_eq!(world.session.desktop().attribution_deadline(), None);
+    // The drawing window draws; the hidden one asks for a frame.
+    world.committed(&drawing.surface, 100, 80, BLUE);
+    let handle = world.handle();
+    let _frame = hidden.surface.frame(&handle, ());
+    hidden.surface.commit();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 1,
+        "the hidden window's callback held",
+    );
+    let due = world
+        .session
+        .desktop()
+        .attribution_deadline()
+        .expect("an interval counted");
+    world.reach(due);
+    world.pump();
+    let said = world.session.take_attributed();
+    let [summary] = said.as_slice() else {
+        panic!("one summary at the interval's end: {said:?}");
+    };
+    let line = |client: &str| {
+        summary
+            .surfaces
+            .iter()
+            .find(|counted| counted.surface.client.to_string() == client)
+            .unwrap_or_else(|| panic!("{client} counted: {summary:?}"))
+    };
+    let drew = line(r#"claimed="org.example.Drawing""#);
+    assert!(drew.seen, "{summary:?}");
+    assert!(drew.surface.surface.starts_with("xdg_toplevel wl_surface@"));
+    assert_eq!(
+        (drew.counts.commits, drew.counts.damage_drawn),
+        (1, 1),
+        "{summary:?}"
+    );
+    let asked = line(r#"claimed="org.example.Hidden""#);
+    assert!(!asked.seen, "{summary:?}");
+    assert_eq!(asked.counts.commits, 1, "{summary:?}");
+    assert_eq!(
+        asked.counts.callback_drawn + asked.counts.callback_unchanged,
+        1,
+        "{summary:?}"
+    );
+    assert_eq!(
+        asked.counts.damage_drawn + asked.counts.damage_unchanged,
+        0,
+        "{summary:?}"
+    );
+    assert!(summary.drawn >= 1, "{summary:?}");
+    // At rest: what is still due -- the hidden window told it is suspended,
+    // the frame that answers its callback -- is done, and then the
+    // attribution names no time to wake at.
+    world.until_session(
+        |session| {
+            session.desktop().attribution_deadline().is_none() && session.deadline().is_none()
+        },
+        "the session at rest",
+    );
+    let at_rest: Vec<_> = world.session.take_attributed();
+    assert!(
+        at_rest.iter().all(|summary| summary.drawn == 0),
+        "frames drawn at rest: {at_rest:?}"
+    );
+    world.session.set_attributing(false);
+    assert!(!world.session.desktop().is_attributing());
+}
+
+/// The attribution names a component of the shell by the role it was
+/// granted, under the word `role`, and an app by the id its window claims,
+/// under `claimed`, so that an app whose window's id is a role's word or
+/// the role's whole name is never taken for it; a subsurface by the window
+/// its tree's root is, a surface of no role by another window of its
+/// client, and a client without a window by the empty claim; each surface
+/// by its role. Switched off, what it counted is said at once.
+///
+/// Verifies: M22.426, REQ-COMPOSITOR-4. Technique: partition by how a
+/// client is named. Oracle: specification.
+#[test]
+fn the_attribution_names_a_shell_part_by_its_role_and_any_other_surface_by_its_client_s_window() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    window
+        .toplevel
+        .set_app_id(WireString::literal("org.example.Drawing"));
+    world.show(&window.surface, 100, 80, RED);
+    let (part, _subsurface) = world.subsurface(&window.surface, 10, 10);
+    let bare = world.bare();
+    let mut panel = world.shell(ShellRole::Panel);
+    let mut stranger = world.guest();
+    // Two apps that give their windows the bar's role's word and the
+    // name the bar was once said by.
+    let mut impostor = world.guest();
+    let posing = world.as_guest(&mut impostor, |world| {
+        let posing = world.window();
+        posing.toplevel.set_app_id(WireString::literal("panel"));
+        world.pump();
+        posing
+    });
+    let mut prefixed = world.guest();
+    let prefixing = world.as_guest(&mut prefixed, |world| {
+        let prefixing = world.window();
+        prefixing
+            .toplevel
+            .set_app_id(WireString::literal("shell:panel"));
+        world.pump();
+        prefixing
+    });
+    world.session.set_attributing(true);
+    part.commit();
+    bare.commit();
+    world.pump();
+    world.as_guest(&mut panel, |world| {
+        let _window = world.window();
+    });
+    world.as_guest(&mut stranger, |world| {
+        world.bare().commit();
+        world.pump();
+    });
+    world.as_guest(&mut impostor, |world| {
+        posing.surface.commit();
+        world.pump();
+    });
+    world.as_guest(&mut prefixed, |world| {
+        prefixing.surface.commit();
+        world.pump();
+    });
+    world.pump();
+    world.session.set_attributing(false);
+    let said = world.session.take_attributed();
+    let named: Vec<(String, &str)> = said
+        .iter()
+        .flat_map(|summary| &summary.surfaces)
+        .map(|counted| {
+            let role = counted
+                .surface
+                .surface
+                .split(' ')
+                .next()
+                .unwrap_or_default();
+            (counted.surface.client.to_string(), role)
+        })
+        .collect();
+    for wanted in [
+        (r#"claimed="org.example.Drawing""#, "wl_subsurface"),
+        (r#"claimed="org.example.Drawing""#, "no_role"),
+        ("role=panel", "xdg_toplevel"),
+        (r#"claimed="panel""#, "xdg_toplevel"),
+        (r#"claimed="shell:panel""#, "xdg_toplevel"),
+        (r#"claimed="""#, "no_role"),
+    ] {
+        let wanted = (wanted.0.to_owned(), wanted.1);
+        assert!(named.contains(&wanted), "{wanted:?} in {said:?}");
+    }
+    assert_eq!(said.len(), 1, "{said:?}");
 }
 
 #[test]
@@ -1808,199 +2007,75 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
     assert_eq!(progress(&leaving), passage(1.0, 0.0));
 }
 
-/// A headless screen on a stepped clock whose drawing of a frame takes the
-/// time `costs` names, frame by frame -- none once they are used up --,
-/// as a GPU slower than a refresh draws: each frame is presented at the
-/// first vertical blank after its drawing ends, as the headless screen
-/// presents, and kept.
-#[derive(Debug)]
-struct Costly {
-    inner: Headless,
-    clock: Stepped,
-    costs: std::collections::VecDeque<i64>,
-    /// When each frame drawn was presented.
-    shown: Vec<i64>,
-    /// Each frame the session asked it to draw -- the overview's progress
-    /// in it and the time it was drawn for -- and when it was presented,
-    /// none where it changed nothing: two frames in one step of the clock,
-    /// which a reading of the desktop after each step misses, are read
-    /// here.
-    asked: Vec<(Frame, Option<i64>)>,
-}
-
-impl Screen for Costly {
-    fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.inner.now_us()
-    }
-
-    fn heads(&self) -> Vec<Head> {
-        self.inner.heads()
-    }
-
-    fn renderer(&mut self) -> &mut atomos_graphics::Renderer {
-        self.inner.renderer()
-    }
-
-    fn render(
-        &mut self,
-        head: usize,
-        desktop: &mut atomos_compositor::desktop::Desktop,
-        view: &atomos_compositor::paint::View,
-        interval_us: i64,
-        presentation_us: Option<i64>,
-    ) -> Result<Rendered, atomos_compositor::session::Error> {
-        let frame = Frame {
-            progress: desktop.overview_progress(),
-            at_us: desktop.frame_time_us(),
-            lit: false,
-        };
-        self.clock
-            .advance(self.costs.pop_front().unwrap_or_default());
-        let rendered = self
-            .inner
-            .render(head, desktop, view, interval_us, presentation_us)?;
-        let shown = match rendered {
-            Rendered::Shown(at_us) => Some(at_us),
-            Rendered::Flipping | Rendered::Unchanged => None,
-        };
-        self.shown.extend(shown);
-        self.asked.push((frame, shown));
-        Ok(rendered)
-    }
-
-    fn painted(&self, head: usize) -> atomos_compositor::scene::Painted {
-        self.inner.painted(head)
-    }
-
-    fn is_busy(&self, head: usize) -> bool {
-        self.inner.is_busy(head)
-    }
-
-    fn blank(&mut self) -> Result<(), atomos_compositor::session::Error> {
-        self.inner.blank()
-    }
-
-    fn unblank(&mut self) {
-        self.inner.unblank();
-    }
-}
-
-/// A world as [`with_seat`] makes it on a monitor refreshing at
-/// `refresh_millihertz`, whose screen draws at `costs` ([`Costly`]) from
-/// the frame after the window's first on.
-fn with_costly_screen(refresh_millihertz: u32, costs: &[i64]) -> (World<Costly>, WlSeat, Window) {
-    let (inner, clock) = common::world::stepped_headless(WIDTH, HEIGHT, refresh_millihertz);
-    let screen = Costly {
-        inner,
-        clock: clock.clone(),
-        costs: std::collections::VecDeque::new(),
-        shown: Vec::new(),
-        asked: Vec::new(),
-    };
-    let session = Session::new(screen, common::keyboard::us(), None).expect("a session");
-    let mut world = World::serving_stepped(session, clock);
-    let (seat, _keyboard, _pointer) = world.seat();
-    let window = world.shown(100, 80, RED);
-    settled(&mut world);
-    world.told.take_heard();
-    world.session.screen().costs = costs.iter().copied().collect();
-    world.session.screen().shown.clear();
-    world.session.screen().asked.clear();
-    (world, seat, window)
-}
-
-/// The overview opened on a monitor refreshing at `refresh_millihertz`
-/// whose first frame drawn takes `cost_us` to draw, every other none:
-/// asserts that each blank from that frame's presentation on shows the
-/// passage a refresh further than the blank before -- the very passage of
-/// a session whose frames all came in time -- each frame shown at the
-/// blank it was drawn for, none early and none late; answers each frame
-/// asked and when it was presented, for the caller's own reading.
-fn a_late_first_frame_s_passage(
-    refresh_millihertz: u32,
-    cost_us: i64,
-) -> Vec<(Frame, Option<i64>)> {
-    let (mut world, _seat, _window) = with_costly_screen(refresh_millihertz, &[0, cost_us]);
-    let refresh_us = world.session.clock().refresh_interval_us();
-    super_alone(&mut world);
-    passage_alone(&mut world, 1.0, None);
-    let asked = world.session.screen().asked.clone();
-    let case = format!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
-    let [(start, None), (late, Some(late_shown_us)), after @ ..] = asked.as_slice() else {
-        panic!("a first frame that drew nothing, then one presented: {case}");
-    };
-    // The first frame drawn, a refresh into the passage, was presented
-    // where its drawing ended, as late as that is.
-    assert_eq!(late.at_us - start.at_us, refresh_us, "{case}");
-    assert!(*late_shown_us >= late.at_us, "{case}");
-    // Every frame after it was drawn for the blank after the one before,
-    // and shown there; only the last may change nothing, where the end
-    // looks as the frame before it.
-    let mut blank_us = *late_shown_us;
-    for (index, (frame, shown)) in after.iter().enumerate() {
-        blank_us += refresh_us;
-        assert_eq!(frame.at_us, blank_us, "{case}");
-        assert!(
-            *shown == Some(blank_us) || (shown.is_none() && index + 1 == after.len()),
-            "{case}"
-        );
-    }
-    // So the passage the screen shows is the one of frames all in time:
-    // the late frame's lateness counted out, each blank after it a refresh
-    // further, to its end.
-    let opening: Vec<Frame> = asked.iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(
-        progress(&opening),
-        passage_every(refresh_us, 0.0, 1.0),
-        "{case}"
-    );
-    asked
-}
-
+/// Verifies: FL-15, M22.401. Technique: scenario on the test's clock, the
+/// records read back by the fluidity harness's reader. Oracle: the frames
+/// the passage drew, by their predicted presentations.
+///
+/// The GNOME comparison night (2026-12-25) opened the overview over ten
+/// windows: what the compositor's frame records say of such a passage.
 #[test]
-fn after_a_first_frame_drawn_late_each_blank_shows_the_passage_a_refresh_further() {
-    // The passage's first frame shows its start, which the screen shows
-    // already: it changes nothing. The next draws the overview anew, the
-    // costliest of its frames: here in half a refresh, one and a half, two
-    // and a half and four, at 60 and 144 Hz. Before roadmap M22.358 the
-    // frame clock took that one frame for the minimum an update takes and
-    // aimed the frames after it two refreshes past the blank the screen
-    // showed them at: the overview at 0.2297 at the late frame's
-    // presentation and at 0.7037 a refresh later. Technique: boundary
-    // values on the test's clock; oracle: the passage of frames all in
-    // time, each frame shown at the blank it was drawn for.
-    for refresh_millihertz in [60_000, 144_000] {
-        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
-        for cost_us in [
-            refresh_us / 2,
-            3 * refresh_us / 2,
-            5 * refresh_us / 2,
-            4 * refresh_us,
-        ] {
-            let asked = a_late_first_frame_s_passage(refresh_millihertz, cost_us);
-            println!("{refresh_millihertz} mHz, {cost_us} us: {asked:?}");
-        }
-    }
-}
-
-proptest! {
-    #![proptest_config(atomos_testkit::properties::with_cases(
-        16,
-        "Each case is a session of its own; sixteen reach every rate below and costs across five \
-        refreshes."
-    ))]
-
-    /// Whatever the first frame drawn costs, up to five refreshes, on any
-    /// of the monitors' common rates, each blank from its presentation on
-    /// shows the passage a refresh further (M22.358).
-    #[test]
-    fn whatever_a_first_frame_costs_each_blank_after_it_shows_a_refresh_more(
-        refresh_millihertz in proptest::sample::select(vec![50_000_u32, 60_000, 75_000, 120_000, 144_000]),
-        share in 1_i64..5000,
-    ) {
-        let refresh_us = atomos_compositor::frame_clock::interval_of(refresh_millihertz);
-        a_late_first_frame_s_passage(refresh_millihertz, refresh_us * share / 1000);
-    }
+fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() {
+    let (mut world, _seat) = with_seat();
+    let _windows: Vec<Window> = (0..10_u32)
+        .map(|index| {
+            let grow = i32::try_from(index).expect("small") * 6;
+            world.shown(60 + grow, 40 + grow, 0xff00_0000 | (index * 0x0019_1919))
+        })
+        .collect();
+    settled(&mut world);
+    world.session.set_debug_detail(true);
+    let _ = world.session.take_said();
+    super_alone(&mut world);
+    let opening = passage_alone(&mut world, 1.0, None);
+    // Below the bound, the passage is said as the records are switched
+    // off: one line.
+    world.session.set_debug_detail(false);
+    let said: Vec<(atomos_journal::Priority, String)> = world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, line)| {
+            // The frame records, not the diagnosis said beside them.
+            *priority == atomos_journal::Priority::Debug && line.starts_with('{')
+        })
+        .collect();
+    println!("the overview opening: {opening:?}, said: {said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    let records =
+        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+    // A record for every frame the passage drew, each aimed at the
+    // presentation the passage was drawn for, its count the next.
+    assert_eq!(
+        records
+            .iter()
+            .map(|record| record.target_us)
+            .collect::<Vec<_>>(),
+        opening
+            .iter()
+            .map(|frame| Some(frame.at_us))
+            .collect::<Vec<_>>(),
+        "{records:?}"
+    );
+    assert!(
+        records
+            .windows(2)
+            .all(|pair| pair[1].frame == pair[0].frame + 1),
+        "{records:?}"
+    );
+    // Its first frame shows its start, which the screen shows already:
+    // nothing changed and nothing was committed. Every later frame, to
+    // the passage's end, changed the screen and was committed: no frame
+    // within it moved the windows by less than shows.
+    let (first, moving) = records.split_first().expect("frames");
+    assert_eq!(
+        (first.submit_us, first.presented),
+        (None, None),
+        "{first:?}"
+    );
+    assert!(
+        moving.iter().all(|record| record.submit_us.is_some()),
+        "{records:?}"
+    );
 }
 
 /// The capture's flash in each frame from the capture on, its time and
@@ -2827,131 +2902,4 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     let record = held(&world, &window);
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
-}
-
-/// The causes, and the application named, of the `frame-rate-fell`
-/// records `world`'s session said.
-fn rates_fallen(world: &mut World) -> Vec<(String, Option<String>)> {
-    world
-        .session
-        .take_records()
-        .into_iter()
-        .filter(|record| record.message == &atomos_journal::message::FRAME_RATE_FELL)
-        .map(|record| {
-            (
-                record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),
-                record.field("ATOMOS_APP_ID").map(str::to_owned),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn a_window_that_gives_its_frames_slower_is_named_by_its_application_as_the_rate_s_fall() {
-    // A game's window draws at the refresh for two seconds: each frame
-    // committed as the one before is shown. That is no drop -- the breaker
-    // of what follows.
-    let mut world = World::new(60_000);
-    let game = world.window();
-    game.toplevel.set_app_id(common::wire("org.example.Game"));
-    let start = world.now_us();
-    let mut frame = 0_u32;
-    while world.now_us() < start + 2_000_000 {
-        world.show(
-            &game.surface,
-            64,
-            48,
-            if frame % 2 == 0 { RED } else { GREEN },
-        );
-        frame += 1;
-    }
-    assert!(frame > 100, "{frame} frames drawn");
-    assert_eq!(rates_fallen(&mut world), []);
-    // Then a frame every 50 ms: 20 a second, while the compositor shows
-    // each at its first blank.
-    let slowed = world.now_us();
-    let mut said = Vec::new();
-    while said.is_empty() && world.now_us() < slowed + 2_000_000 {
-        world.reach(world.now_us() + 50_000);
-        world.show(
-            &game.surface,
-            64,
-            48,
-            if frame % 2 == 0 { RED } else { GREEN },
-        );
-        frame += 1;
-        said = rates_fallen(&mut world);
-    }
-    assert_eq!(
-        said,
-        [(
-            String::from("client"),
-            Some(String::from("org.example.Game"))
-        )]
-    );
-    // Found within the second the rate fell in.
-    assert!(
-        world.now_us() - slowed <= 1_100_000,
-        "{} us",
-        world.now_us() - slowed
-    );
-}
-
-/// Verifies: M7.75. Technique: state-transition. Oracle: specification --
-/// the coordinator's ruling of 2026-12-26: what the frame record keeps of
-/// a window lives as long as the window, and of a client as long as the
-/// client.
-///
-/// A window destroyed, and a client gone with its window alive as one that
-/// crashed, leave the frame record in the dispatch that ends them.
-#[test]
-fn a_window_destroyed_or_gone_with_its_client_leaves_the_frame_record_at_once() {
-    let mut world = World::new(60_000);
-    let ours = world.shown(64, 48, RED);
-    world.show(&ours.surface, 64, 48, GREEN);
-    let our_number = held(&world, &ours).number;
-    let mut guest = world.guest();
-    let theirs = world.as_guest(&mut guest, |world| {
-        let theirs = world.shown(48, 32, GREEN);
-        world.show(&theirs.surface, 48, 32, RED);
-        theirs
-    });
-    let numbers = |world: &World| -> Vec<WindowNumber> {
-        let mut numbers: Vec<WindowNumber> = world
-            .session
-            .desktop()
-            .windows()
-            .iter()
-            .map(|window| window.number)
-            .collect();
-        numbers.sort_unstable();
-        numbers
-    };
-    let both = numbers(&world);
-    assert_eq!(both.len(), 2, "{both:?}");
-    assert!(both.contains(&our_number), "{both:?}");
-    assert_eq!(world.session.frame_record().windows_held(), both);
-    // Ours destroyed by its client: the record holds the guest's alone.
-    ours.toplevel.destroy();
-    ours.xdg_surface.destroy();
-    ours.surface.destroy();
-    world.until_session(
-        |session| session.desktop().windows().len() == 1,
-        "our window destroyed",
-    );
-    let theirs_number: Vec<WindowNumber> = both
-        .iter()
-        .copied()
-        .filter(|number| *number != our_number)
-        .collect();
-    assert_eq!(numbers(&world), theirs_number);
-    assert_eq!(world.session.frame_record().windows_held(), theirs_number);
-    // The guest's client goes with its window alive.
-    drop(theirs);
-    drop(guest);
-    world.until_session(
-        |session| session.desktop().windows().is_empty(),
-        "the guest's window gone with its client",
-    );
-    assert_eq!(world.session.frame_record().windows_held(), []);
 }

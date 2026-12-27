@@ -6,12 +6,14 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run"
+description = "What the desktop shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run"
 
 [package.metadata.atomos]
 # GPL: what the shell serves its providers -- the Clocks, the Weather --
-# stays with the shell (decision 0103), and they reach it there.
+# stays with the shell (decision 0103), and they reach it there. Its name
+# from the repository's move says the desktop shell (roadmap M22.262).
 domain = "desktop/session/shell"
+renamed = "atomos-desktop-shell-interface"
 
 [package.metadata.atomos.origin]
 kind = "studied"

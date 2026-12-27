@@ -13,13 +13,16 @@
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
 //! [`shm`] buffers in shared memory, [`linux_dmabuf`] buffers a client
 //! draws on its GPU, [`descriptors`] the one count of what both keep of a
-//! client's, [`output`] the screens, [`xdg`]
+//! client's, [`retained`] the one count of the bytes of what a client says
+//! that the compositor keeps, [`output`] the screens, [`xdg`]
 //! windows and popups, [`seat`] the keyboard and the pointer,
 //! [`data_device`] copy and paste through the clipboard and drag and drop,
 //! [`primary_selection`] the selection a middle click pastes, both served
 //! by the one implementation of a selection in [`selection`] -- offered to
 //! the client with the keyboard's focus alone, never held by the
-//! compositor --, [`text_input`] a
+//! compositor --, [`data_control`] the clipboard history's view of both,
+//! [`clipboard_history`] the history's keeping of a copy past its program,
+//! [`text_input`] a
 //! client's text field and [`input_method`] the input method that writes
 //! into it, with the [`virtual_keyboard`] it types keys it did not take
 //! with, [`shell`] atomos's private protocol with its own shell's
@@ -32,6 +35,9 @@
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
+//! [`naming`] names a client in the compositor's journal by who gave the
+//! name -- the role it granted, a sandbox's id, an app's own claim --, a
+//! name another gave quoted whole (roadmap M22.616).
 //! The compositor's state type implements each module's handler trait and
 //! delegates the protocol's dispatch to the module with its `delegate_*`
 //! macro, as Smithay does.
@@ -57,7 +63,9 @@
 pub mod access;
 pub mod activation;
 pub mod clients;
+pub mod clipboard_history;
 pub mod compositor;
+pub mod data_control;
 pub mod data_device;
 pub mod descriptors;
 pub mod fractional_scale;
@@ -67,10 +75,12 @@ pub mod harness;
 pub mod input_method;
 pub mod linux_dmabuf;
 mod locking;
+pub mod naming;
 pub mod output;
 pub mod presentation;
 pub mod primary_selection;
 pub mod quota;
+pub mod retained;
 pub mod seat;
 pub mod security_context;
 pub mod selection;

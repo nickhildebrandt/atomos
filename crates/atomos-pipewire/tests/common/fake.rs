@@ -14,8 +14,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use atomos_pipewire::connection::Connection;
 use atomos_pipewire::message::{self, Footer, Message};
 use atomos_pipewire::pod::{Text, Value};
+use atomos_pipewire::properties::Properties;
 use atomos_testkit::timeout::Timeout;
 
 /// The global of the client's own client, as the fake daemon tells it.
@@ -235,6 +237,21 @@ pub(crate) fn graph() -> Vec<Message> {
     ]
 }
 
+/// `Core::Error` of the object `id` for the message of `sequence`, said
+/// as `text`.
+pub(crate) fn refusal_of(id: u32, sequence: u32, result: i32, text: &str) -> Message {
+    event(
+        0,
+        3,
+        vec![
+            Value::Int(word(id)),
+            Value::Int(word(sequence)),
+            Value::Int(result),
+            string(text),
+        ],
+    )
+}
+
 /// A fake daemon: where its socket is, and what its script ended with.
 pub(crate) struct Fake {
     /// The directory of its socket, held open.
@@ -280,6 +297,12 @@ impl Fake {
     /// The directory of its socket.
     pub(crate) fn directory(&self) -> BorrowedFd<'_> {
         self.directory.as_fd()
+    }
+
+    /// A client of the fake, its handshake answered by the script.
+    pub(crate) fn opened(&self) -> Connection {
+        Connection::open(self.directory(), SOCKET, &Properties::new(), ANSWER)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// Waits for the script's end, and fails the test where it failed.

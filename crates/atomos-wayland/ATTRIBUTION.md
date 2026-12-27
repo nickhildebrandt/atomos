@@ -86,11 +86,12 @@ rather than Smithay's.
 
 So is what has no counterpart in Smithay: which client sees which
 privileged global, each client dispatched on its own within a processor
-budget, the bounds themselves, atomos's private protocol with its shell,
-the one implementation of a selection that the clipboard and the primary
-selection share, and the reference compositor the fuzz targets drive the
-protocols with. The protocols' code is generated from their pinned XML
-and checked in, in `atomos-wayland-protocols` (decision 0112).
+budget, the bounds themselves, how the journal names a client, atomos's
+private protocol with its shell, the one implementation of a selection
+that the clipboard and the primary selection share, and the reference
+compositor the fuzz targets drive the protocols with. The protocols'
+code is generated from their pinned XML and checked in, in
+`atomos-wayland-protocols` (decision 0112).
 
 ## Not taken
 
@@ -203,6 +204,8 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/clients/mod.rs`
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
 - own -> `src/clients/spent.rs`
+- own -> `src/clipboard_history.rs` -- the clipboard history's stand-in for a copy whose program has closed, its role alone
+- own -> `src/data_control.rs` -- the clipboard history's view of the seat's two selections, its role alone
 - own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
 - own -> `src/fractional_scale.rs`
 - own -> `src/harness/lock.rs`
@@ -213,13 +216,15 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
 - own -> `src/locking.rs`
+- own -> `src/naming.rs` -- how the compositor's journal names a client, by who gave the name, a name another gave quoted whole
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
+- own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`
-- own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_shell_v1`
+- own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_desktop_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
 - own -> `src/text_input.rs`
 - own -> `src/viewporter.rs`

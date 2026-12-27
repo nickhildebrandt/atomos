@@ -295,8 +295,38 @@ msgstr "Đầu ra"
 msgid "_Output Device"
 msgstr "Thiết bị xuất"
 
+msgid "_Configuration"
+msgstr "Cấu hình"
+
 msgid "O_utput Volume"
 msgstr "Âm lượng đầu ra"
+
+msgid "_Balance"
+msgstr "Cân bằng"
+
+msgid "Fad_e"
+msgstr "Nhỏ _dần"
+
+msgid "_Subwoofer"
+msgstr "_Siêu trầm"
+
+msgid "Balance"
+msgstr "Cân bằng"
+
+msgid "Fade"
+msgstr "Làm mờ dần"
+
+msgid "Subwoofer"
+msgstr "Siêu trầm"
+
+msgid "_Test"
+msgstr "Thử"
+
+msgid "Test Speakers"
+msgstr "Thử các Loa"
+
+msgid "Select a Speaker"
+msgstr "Chọn một Loa"
 
 msgid "Output Device"
 msgstr "Thiết bị xuất"
@@ -309,6 +339,9 @@ msgstr "Đầu vào"
 
 msgid "_Input Device"
 msgstr "Thiết bị đầu vào"
+
+msgid "Con_figuration"
+msgstr "Cấu hình"
 
 msgid "I_nput Volume"
 msgstr "Âm lượng đầu vào"
@@ -327,6 +360,51 @@ msgstr "Bật"
 
 msgid "Volume"
 msgstr "Âm lượng"
+
+msgid "Volume Levels"
+msgstr "Mức âm lượng"
+
+msgid "No Sound Playing"
+msgstr "Chưa Phát Âm thanh"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "Tê_n"

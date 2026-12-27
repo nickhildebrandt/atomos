@@ -151,14 +151,19 @@
 //!   and nothing warns of it yet: whether the risk analysis warns of an
 //!   automatic login, by the machine's physical security, is the owner's
 //!   open question (F49.1, Q-338).
-//! - **Apps started on use** (M22.124): the dock starts an app by
-//!   D-Bus activation, and the session still starts every app it carries
-//!   and starts one again two seconds after it is closed, until the block
-//!   that lays every program of the session in the person's slice takes
-//!   that out.
-//! - **The notifications** (M22.12, the shell's notification daemon): no
-//!   notification server runs in the session yet, so the notification an
-//!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
+//! - **Apps started on use** (M22.430, rulebook R22.63): no app starts
+//!   at login. The dock, a file opened in an app, or another program starts
+//!   an app by D-Bus activation, its unit running it as a `GApplication`
+//!   service, which shows the window its call asks and no other; an app the
+//!   person closed stays closed, and one that ended by a fault is said in
+//!   the journal and not started again, until the session's one restart
+//!   form is decided (an open question of the owner's). The apps' units stay
+//!   units of the person's service manager until the block that lays every
+//!   program of the session in the person's slice moves them.
+//! - **The notifications** (M22.382: the shell's notification daemon,
+//!   `atomos-notifications`, is built, and its unit in the session is not
+//!   built until that row): no notification server runs in the session,
+//!   so the notification an alarm or a timer sends reaches nobody. For a ringing alarm, which asks
 //!   the person to Stop or Snooze it, the alarm service opens the Clocks
 //!   instead -- by their name on the session bus, which their
 //!   [`bus_file`] starts them for by their unit -- whose ringing page has
@@ -276,6 +281,44 @@ const SESSION_MANAGER_BUS: &str = "/run/atomos-session-manager/bus";
 /// that is new at every start, which the apps connect to by its path.
 pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 
+/// The login screen's compositor's unit (roadmap M22.366): a session of
+/// the greeter class on the first console, as the login screen's account,
+/// the compositor in it serving the login screen's unit alone
+/// (`--greeter`). Installed, not started at boot: what boots to the login
+/// screen is the login daemon's block's (M22.16).
+pub const GREETER_SESSION: &str = "atomos-greeter-session";
+
+/// The login screen: its account, its PAM service, and its unit's name
+/// without `.service` -- the greeter's program's name, by which the login
+/// daemon and the greeter's compositor know its unit
+/// (`atomos_peer::unit::session_program`; Q-652 answered 2026-12-25).
+pub const GREETER: &str = atomos_programs::GREETER.name;
+
+/// The login screen's PAM service's file.
+const GREETER_PAM_FILE: &str = "/etc/pam.d/atomos-greeter";
+
+/// The greeter's compositor's socket: the first name it binds in its
+/// unit's runtime directory, the login screen's to connect to by its path.
+pub const GREETER_SOCKET: &str = "/run/atomos-greeter-session/wayland-1";
+
+/// The login daemon's socket, which the login screen connects to itself
+/// (`atomos_login::protocol::SOCKET`).
+const LOGIN_SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Login");
+
+/// How long after its failure the login screen is started again: longer
+/// than the 100 ms after which its compositor is (systemd's default
+/// `RestartSec=`), so that a crash of the compositor, which ends the login
+/// screen too, starts the compositor first.
+const GREETER_RESTARTED_AFTER: &str = "1s";
+
+/// How often the login screen may start: three times in a minute, its own
+/// restarts among them, then failed (DQ-18) -- what follows its failure,
+/// the consoles, is the login daemon's block's to say (`OnFailure=`).
+const GREETER_STARTS: Starts = Starts::AtMost {
+    starts: 3,
+    seconds: 60,
+};
+
 /// The person's service manager's environment, from the image: what every
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
@@ -286,9 +329,10 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 /// Serif` beside the Noto faces.
 pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
 
-/// The name of the person's session's target, which starts every app the
-/// image carries and binds `graphical-session.target`, and which the
-/// compositor starts once it serves and its first frame is on every monitor.
+/// The name of the person's session's target, which binds
+/// `graphical-session.target` -- and so starts the session's
+/// infrastructure, never an app -- and which the compositor starts once it
+/// serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
 
 /// The descriptors the compositor opens of its own, beside those its
@@ -320,9 +364,6 @@ const COMPOSITOR_FILES: u32 = {
     assert!(files <= u32::MAX as usize, "a limit systemd can read");
     files as u32
 };
-
-/// What an app is started again after, once it was closed or ended.
-const RESTARTED_AFTER: &str = "2s";
 
 /// How many descriptors systemd keeps for the compositor across a restart:
 /// one, its lock's record (`atomos_compositor::lock_record`), a byte the
@@ -527,21 +568,10 @@ pub const FEEDS: u32 = 64;
 /// bytes, under 6 MiB together.
 const FEED_MEMORY: &str = "32M";
 
-/// The power service's unit and socket, without `.service` and
-/// `.socket` (decision 0202).
-pub const POWER_SERVICE: &str = "atomos-power";
-
-/// Of `/sys`, what the power service writes (decision 0202), a path a line
-/// below its comments: the program's own file, which its tests hold every
-/// place a row writes below, read as it is -- no crate but the program's
-/// names a power setting's file, and the build does not link the program.
-const POWER_WRITABLE: &str = include_str!("../../atomos-power/data/writable");
-
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
-/// service, the drawing unit's step, the step of the search, the power
-/// service's step and the
-/// account's step, among the module's.
+/// service, the drawing unit's step, the step of the search, the login
+/// screen's step and the account's step, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -568,8 +598,9 @@ const SEARCH_PART: &str = "search";
 /// The step of the drawing unit and its account.
 const DRAWING_PART: &str = "drawing";
 
-/// The step of the power service.
-const POWER_PART: &str = "power";
+/// The step of the login screen: its account, its PAM service and its two
+/// units.
+const GREETER_PART: &str = "greeter";
 
 /// The module.
 #[derive(Debug)]
@@ -664,7 +695,7 @@ impl Legacy for Desktop {
             Some(SEARCH_PART) => return search_laid(build, person),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
-            Some(POWER_PART) => return systemd::install(build.image, ID, &power()),
+            Some(GREETER_PART) => return greeter_laid(build),
             _ => {}
         }
         for file in files(&programs) {
@@ -711,9 +742,9 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
 /// the account's share: the session's own, and each service's that a
 /// program of `programs` needs. The alarm service and the broker that wakes
 /// the machine are the Clocks' needs (decision 0138), the realtime grant
-/// the sound server's, the scan service its own program's, and the power
-/// service its own: each laid where the root takes its program, and
-/// nowhere else.
+/// the sound server's, the scan service its own program's, and the login
+/// screen and the search their own: each laid where the root takes its
+/// program, and nowhere else.
 fn persons_steps(
     person: &str,
     declared: Location,
@@ -727,8 +758,8 @@ fn persons_steps(
         taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
         taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
         Some(drawing_step(person, declared)),
+        taken(&atomos_programs::GREETER).then(|| greeter_step(person, declared)),
         taken(&atomos_programs::SEARCH).then(|| search_step(person, declared)),
-        taken(&atomos_programs::POWER).then(|| power_step(person, declared)),
         Some(opened_step(person, declared)),
     ]
     .into_iter()
@@ -776,7 +807,7 @@ fn opened_step(person: &str, declared: Location) -> Step {
     systemd::written_by(&unit(person, None))
         .into_iter()
         .chain(
-            shell_units(person, None)
+            session_services(person, None)
                 .iter()
                 .flat_map(systemd::written_by),
         )
@@ -807,7 +838,7 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
     })?;
     systemd::install(build.image, ID, &session_manager(person, Some(uid)))?;
     systemd::install(build.image, ID, &unit(person, Some(uid)))?;
-    for part in shell_units(person, Some(uid)) {
+    for part in session_services(person, Some(uid)) {
         systemd::install(build.image, ID, &part)?;
     }
     Ok(())
@@ -1028,23 +1059,49 @@ fn search_step(person: &str, declared: Location) -> Step {
         .with(PART, SEARCH_PART)
 }
 
-/// The step that installs the power service, declared by the block at
-/// `declared`: its unit and its socket's. `person` names the step as the
-/// session's does; the service is the machine's, whoever is at its screen.
-fn power_step(person: &str, declared: Location) -> Step {
-    systemd::written_by(&power())
+/// The step that lays the login screen, declared by the block at
+/// `declared`: its account -- the four account files read to choose its
+/// ids, and written with its lines --, its PAM service, and the units of
+/// its compositor and of itself. `person` names the step as the session's
+/// does; the login screen is the machine's, whoever logs in.
+fn greeter_step(person: &str, declared: Location) -> Step {
+    let step = Step::new(
+        ID,
+        "Install the login screen: its account, its PAM service, its compositor's unit and its own",
+        crate::limits::WRITES,
+    );
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&greeter_session())
         .into_iter()
-        .fold(
-            Step::new(
-                ID,
-                "Install the power service: the power profiles and the empty battery's power-off",
-                crate::limits::INSTALLS,
-            ),
-            Step::writes,
-        )
+        .chain(systemd::written_by(&login_screen(None)))
+        .chain([Place::path(GREETER_PAM_FILE)])
+        .fold(step, Step::writes)
         .declared("desktop", declared)
         .with("person", person.to_owned())
-        .with(PART, POWER_PART)
+        .with(PART, GREETER_PART)
+}
+
+/// The login screen laid into the image: its account, then its PAM
+/// service, and the units -- the login screen's in the session slice of
+/// the id its account was made with.
+fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
+    let made = account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::GREETER),
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: GREETER_PAM_FILE.to_owned(),
+            contents: pam(),
+            because: "the login screen's session, opened by its compositor's unit (desktop)"
+                .to_owned(),
+        },
+    )?;
+    systemd::install(build.image, ID, &greeter_session())?;
+    systemd::install(build.image, ID, &login_screen(Some(made.uid)))
 }
 
 /// What the desktop of `programs` installs: the browser, the compositor's
@@ -1281,74 +1338,6 @@ pub fn realtime() -> Service {
     })
 }
 
-/// The power service (decision 0202, roadmap M12.50, M22.73): the power
-/// profiles written to the processors' and the firmware's knobs, the low
-/// battery's hold of power-saver, and the empty battery's power-off, served
-/// as `de.ts13.atomos.Power` to the Settings and the settings daemon, which
-/// need it.
-///
-/// **Its socket is systemd's.** `atomos-power.socket` listens on
-/// [`atomos_config::expectations::POWER_SOCKET`] from `sockets.target` on, a stream
-/// socket for Varlink's messages (decision 0136), everybody's to connect
-/// to -- the service judges each caller by the user the kernel names --
-/// and hands it to the service as its standard input. A connection made
-/// while the service is not running waits in the socket's queue until it
-/// is, and starts it where it is stopped: no caller tries again
-/// (D-20261223-0720-2). Started at boot all the same, before the session's
-/// unit: its row is the boot's, written before the desktop starts, and
-/// the empty battery's guard runs whether anyone asks or not.
-///
-/// **As root, without a capability** ([`Root::Power`]): the knobs are
-/// root's files under `/sys`, read-only under `ProtectKernelTunables=` but
-/// the processors' directory and the platform profile, where a machine has
-/// one; systemd's manager takes the power-off from root alone. Local
-/// sockets and netlink -- the kernel's announcements of a power supply --
-/// and no network. Watched by systemd: the loop that reads the battery says
-/// it is alive each round, at least each minute, and a hang is a restart;
-/// a failure is one too, within systemd's start limit, past which the
-/// socket fails and its callers say the service is not there. It keeps the
-/// profile a person chose under `/var/lib/atomos-power`, a gap of the state
-/// model ([`atomos_config::state::GAPS`]): lost at a start, the machine is
-/// balanced.
-#[must_use]
-pub fn power() -> Service {
-    let mut service = Service::declared(ProgramManifest {
-        kind: Kind::Notify,
-        user: User::Root(Root::Power),
-        restart: Restart::OnFailure,
-        netlink: true,
-        // No device of any kind: its knobs and batteries are sysfs files.
-        private_devices: true,
-        writable: POWER_WRITABLE
-            .lines()
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(str::to_owned)
-            .collect(),
-        directories: atomos_program_manifest::Directories {
-            state: vec![POWER_SERVICE.to_owned()],
-            ..atomos_program_manifest::Directories::default()
-        },
-        watchdog: Some("120s".to_owned()),
-        ..ProgramManifest::new(
-            POWER_SERVICE,
-            "The power profiles and the empty battery's power-off",
-        )
-        .program(&atomos_programs::POWER, &[])
-        .reaching(Network::Unix)
-    })
-    .wanted_by("multi-user.target");
-    service.listening = Some(Listening {
-        path: atomos_config::expectations::POWER_SOCKET.to_owned(),
-        framing: Framing::Stream,
-        mode: 0o666,
-        owner: None,
-    });
-    // The kept profile's row written before the desktop starts (roadmap
-    // M5.27, M12.50).
-    service.before = vec![format!("{SESSION}.service")];
-    service
-}
-
 /// The waits before the grant is started again after a failure: from a
 /// second to a minute.
 const REALTIME_RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
@@ -1448,12 +1437,12 @@ pub fn alarms_bus_file() -> String {
 /// The session bus's file that starts the app `identifier` for its name
 /// (decision 0239): by systemd, through the app's own unit,
 /// `app-<identifier>.service` as `atomos_peer::unit::app_unit` names it,
-/// which the session starts it by too -- never
-/// by the bus itself, whose `Exec=` the specification asks for and nothing
-/// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
-/// app by it where it does not run; so does the alarm service, which opens
-/// the Clocks for a ringing alarm where no notification server runs (the
-/// stand-in for M22.12).
+/// the one way an app is started -- never by the bus itself, whose `Exec=`
+/// the specification asks for and nothing runs. A launcher's `Activate`,
+/// `Open` or `ActivateAction` reaches the app by it where it does not run;
+/// so does the alarm service, which opens the Clocks for a ringing alarm
+/// where no notification server runs in the session (the stand-in until
+/// M22.382).
 #[must_use]
 pub fn bus_file(identifier: &str) -> String {
     format!(
@@ -1487,7 +1476,10 @@ pub fn alarms_entry() -> Result<String, Error> {
         ("X-GNOME-UsesNotifications", string("true")),
         (
             "Implements",
-            Value::from_list(&[atomos_namespace::reverse_domain!("Shell", "LiveItems1")]),
+            Value::from_list(&[atomos_namespace::reverse_domain!(
+                "DesktopShell",
+                "LiveItems1"
+            )]),
         ),
     ])
 }
@@ -1681,7 +1673,7 @@ pub fn search_unit() -> Unit {
         excepted: Some(person::Exception::NamesIndex),
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
-            "shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
+            "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),
         ],
     }
 }
@@ -1743,7 +1735,8 @@ fn search_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         (
             SEARCH_ENTRY,
             search_entry(),
-            "the search service, the shell's provider of the overview's file results (desktop)",
+            "the search service, the desktop shell's provider of the overview's file results \
+             (desktop)",
         ),
     ] {
         systemfile::install(
@@ -1805,8 +1798,8 @@ fn font_order() -> SystemFile {
     }
 }
 
-/// The apps of `programs`, in the table's order: each a unit the session
-/// starts.
+/// The apps of `programs`, in the table's order: each a unit the bus starts
+/// when it is used.
 fn apps(programs: &[&'static atomos_programs::Program]) -> Vec<&'static atomos_programs::Program> {
     programs
         .iter()
@@ -1817,11 +1810,10 @@ fn apps(programs: &[&'static atomos_programs::Program]) -> Vec<&'static atomos_p
 
 /// The person's units of the session of `programs`: the target, which the
 /// compositor starts once it serves and its first frame is on every
-/// monitor, which starts every app it carries and binds the graphical
-/// session; each app, started again two seconds after it ended -- the
-/// stand-in for apps started on use alone (M22.124); and the Console's
-/// host-spawn service where `programs` take it, which the bus starts by its
-/// name.
+/// monitor, and which binds the graphical session; each app, which the bus
+/// starts when it is used and nothing starts at login (M22.430); and the
+/// Console's host-spawn service where `programs` take it, which the bus
+/// starts by its name.
 fn units(programs: &[&'static atomos_programs::Program]) -> Vec<Unit> {
     let apps = apps(programs).into_iter().map(|app| Unit::App {
         identifier: app
@@ -1829,12 +1821,10 @@ fn units(programs: &[&'static atomos_programs::Program]) -> Vec<Unit> {
             .map_or_else(String::new, |identifier| identifier.word().to_owned()),
         description: format!("{}, an app of the atomos Desktop", app.name),
         program: app.path.to_owned(),
-        restarted_after: RESTARTED_AFTER.to_owned(),
     });
     let session = Unit::Session {
         name: UNITS.to_owned(),
         description: "The atomos Desktop's session".to_owned(),
-        wants: apps.clone().map(|app| app.file()).collect(),
     };
     std::iter::once(session)
         .chain(apps)
@@ -1880,6 +1870,60 @@ fn shell_units(person: &str, uid: Option<u32>) -> Vec<Service> {
         .collect()
 }
 
+/// The services the session upholds for `person`, of the id `uid` where
+/// the account is made: each of the shell's parts ([`shell_units`]) and
+/// the clipboard history ([`clipboard_history_unit`]).
+fn session_services(person: &str, uid: Option<u32>) -> Vec<Service> {
+    shell_units(person, uid)
+        .into_iter()
+        .chain([clipboard_history_unit(person, uid)])
+        .collect()
+}
+
+/// The clipboard history's unit for `person`, of the id `uid` where the
+/// account is made: `atomos-clipboard-history.service`, run as the person
+/// in the person's session slice and started by the system's service
+/// manager with the session, as each part of the shell's is, so that the
+/// compositor grants it the history's role by that unit's name in that
+/// slice (its `shell::grant`); it keeps what was copied after its program
+/// closed (D-20261224-1413-13). It reaches the compositor's socket alone:
+/// no device, no settings of the person's, no file; and none of its memory
+/// leaves it -- no swap, no core -- as what it holds is what the person
+/// copied ("held in memory").
+fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
+    let own = &atomos_programs::CLIPBOARD_HISTORY;
+    let unit = atomos_peer::unit::session_program(own.name);
+    let session = format!("{SESSION}.service");
+    let mut program = ProgramManifest::new(
+        unit.strip_suffix(".service").unwrap_or(&unit),
+        "The atomos Desktop's clipboard history: what was copied kept after its program closed",
+    )
+    .reaching(Network::Unix);
+    program.start = vec![own.path.to_owned()];
+    program.kind = Kind::Exec;
+    program.user = User::Fixed(person.to_owned());
+    // Started again after the shell's waits whenever it ends by itself,
+    // and stopped with the session.
+    program.restart = Restart::Recovering(SHELL_RECOVERY);
+    program.environment = [("WAYLAND_DISPLAY".to_owned(), SOCKET.to_owned())]
+        .into_iter()
+        .collect();
+    program.limits.unswapped = true;
+    if let Some(uid) = uid {
+        program.slice = Slice::Session(uid);
+        program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    }
+    let mut service = Service::declared(program);
+    service.bound_to.push(session.clone());
+    service.after.push(session);
+    if let Some(uid) = uid {
+        let runtime = format!("user-runtime-dir@{uid}.service");
+        service.bound_to.push(runtime.clone());
+        service.after.push(runtime);
+    }
+    service
+}
+
 /// How much the kernel weighs the session's own processes -- the
 /// compositor's and the shell's parts' -- when it picks what to kill for
 /// memory, in thousandths of the bound met (`OOMScoreAdjust=`): the system
@@ -1897,11 +1941,8 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     let name = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
     let session = format!("{SESSION}.service");
     // Its sockets are local ones alone: the compositor's and the bus.
-    let mut program = ProgramManifest::new(
-        name.clone(),
-        format!("The atomos Desktop's shell, its {part}"),
-    )
-    .reaching(Network::Unix);
+    let mut program = ProgramManifest::new(name.clone(), format!("The desktop shell, its {part}"))
+        .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
     program.kind = Kind::Exec;
     program.user = User::Fixed(person.to_owned());
@@ -2026,13 +2067,149 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // the screen, with systemd's word of the failure on them, rather than
     // the firmware's logo left standing (decision 0269).
     service.on_failure = vec![CONSOLES_UNIT.to_owned()];
+    // After the power service, which every image runs (the sleep module's):
+    // the row of the boot -- the profile kept, or balanced's on battery --
+    // is written before the desktop's first frame (roadmap M5.27, M12.50),
+    // and the Settings and the settings daemon find it answering.
+    service
+        .after
+        .push(format!("{}.service", crate::sleep::power::SERVICE));
     // The shell's parts, each a unit of its own, started with the session
     // -- again with each start of it, and again whenever one is found
     // ended while it serves -- and stopped with it.
-    service.upholds = shell_units(person, uid)
+    service.upholds = session_services(person, uid)
         .iter()
         .map(|part| format!("{}.service", part.program.name))
         .collect();
+    service
+}
+
+/// The login screen's compositor's unit: a session of the greeter class on
+/// the first console, as the login screen's account and through its PAM
+/// service, and the compositor in it serving the login screen's unit alone
+/// (`--greeter`), which it starts and ends with -- each bound to the other
+/// (`BindsTo=`): the login screen's end, or its failure past its start
+/// limit, stops the compositor, and the compositor's stop stops the login
+/// screen. A login screen that crashed is started again alone, its
+/// compositor kept. A compositor that crashed is started again directly
+/// (`RestartMode=direct`, as it starts others on its failure), which
+/// systemd passes to no unit bound to it: the login screen ends of itself,
+/// its display gone -- GTK exits at a lost connection --, and is started
+/// again after the compositor, a start of its three; one that cannot start
+/// puts the consoles back on the screen, as the person's session does
+/// (decision 0269). It starts no program of its own: the system manager
+/// starts both (Q-652 answered 2026-12-25).
+fn greeter_session() -> Service {
+    let mut program = ProgramManifest::new(
+        GREETER_SESSION,
+        "The atomos Desktop's login screen, its compositor in a session of its own",
+    )
+    // No network: the login screen reaches it by its socket, and udev says
+    // over netlink that a screen or a keyboard came or went.
+    .reaching(Network::Kernel);
+    program.start = vec![
+        atomos_programs::COMPOSITOR.path.to_owned(),
+        "--greeter".to_owned(),
+    ];
+    // Up once it serves (`READY=1`): the login screen, ordered after it,
+    // finds its socket there.
+    program.kind = Kind::Notify;
+    program.limits.files = Some(COMPOSITOR_FILES);
+    program.user = User::Fixed(GREETER.to_owned());
+    program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    program.restart = Restart::OnFailure;
+    program.session = Some(Session {
+        pam: GREETER.to_owned(),
+        console: CONSOLE,
+        screen: Screen::NodesFromLogind,
+    });
+    program.directories.runtime.push(GREETER_SESSION.to_owned());
+    program.environment = [
+        // A session of the login screen's on the seat: logind's greeter
+        // class, which no person's account is.
+        ("XDG_SESSION_CLASS", "greeter"),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("XDG_SESSION_DESKTOP", "atomos"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    // What it draws with, as the person's session's compositor finds it.
+    program.environment_file = Some(DRAWING_FILE.to_owned());
+    let mut service = Service::declared(program);
+    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
+    let screen = format!("{GREETER}.service");
+    service.wants.push(screen.clone());
+    service.bound_to.push(screen);
+    let drawing = format!("{DRAWING}.service");
+    service.requires.push(drawing.clone());
+    service.after.push(drawing);
+    service
+}
+
+/// The login screen's unit, for its account of the id `uid` where the
+/// account is made: the greeter, as that account, in the account's session
+/// slice -- the place by which the login daemon and the greeter's
+/// compositor know it (`atomos_peer::Caller::judged_in_session`), which
+/// no other process of the account's is in. A client of its compositor by
+/// the compositor's socket, and of the login daemon by the daemon's;
+/// started again when it failed, three times in a minute at most, and
+/// failed then (DQ-18); started and stopped with its compositor.
+fn login_screen(uid: Option<u32>) -> Service {
+    let mut program = ProgramManifest::new(GREETER, "The atomos Desktop's login screen")
+        // Its sockets are local ones alone: its compositor's and the login
+        // daemon's.
+        .reaching(Network::Unix);
+    program.start = vec![
+        atomos_programs::GREETER.path.to_owned(),
+        "--login-socket".to_owned(),
+        LOGIN_SOCKET.to_owned(),
+    ];
+    program.kind = Kind::Exec;
+    program.user = User::Fixed(GREETER.to_owned());
+    // Started again a second after it failed: a compositor that crashed,
+    // which ends it too, is started again directly after 100 ms, and the
+    // login screen's start, ordered after its compositor's, then waits for
+    // it rather than finding no socket and spending another of its starts.
+    // And alone (`RestartMode=direct`): its compositor, bound to it, keeps
+    // its session -- in systemd's normal mode a restart of the login screen
+    // would restart every unit bound to it.
+    program.restart = Restart::OnFailureAfter(GREETER_RESTARTED_AFTER);
+    program.directories.runtime.push(GREETER.to_owned());
+    program.directories.private_runtime = true;
+    // It draws on the GPU's render node, where the machine has one.
+    program.devices.push(Device::GraphicsCompute);
+    // Its runtime directory its own, where GTK keeps what it keeps for a
+    // run; its compositor's socket named by its path.
+    let runtime = format!("/run/{GREETER}");
+    program.environment = [
+        ("WAYLAND_DISPLAY", GREETER_SOCKET),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("XDG_RUNTIME_DIR", runtime.as_str()),
+        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+    ]
+    .into_iter()
+    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .collect();
+    program.environment_file = Some(DRAWING_FILE.to_owned());
+    if let Some(uid) = uid {
+        program.slice = Slice::Session(uid);
+        program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    }
+    let mut service = Service::declared(program);
+    service.starts = GREETER_STARTS;
+    let compositor = format!("{GREETER_SESSION}.service");
+    service.bound_to.push(compositor.clone());
+    service.after.push(compositor);
+    // And after the login daemon, which says it is ready once its socket is
+    // bound and served (`Type=notify`): started together, the login screen
+    // connects to a socket there, rather than finding none and spending its
+    // starts. An order alone -- the daemon's unit and its start are the login
+    // wiring's -- and one on a unit not installed orders nothing.
+    service
+        .after
+        .push(format!("{}.service", atomos_programs::LOGIN.name));
+    service.after.push(format!("{DRAWING}.service"));
     service
 }
 
@@ -2170,14 +2347,16 @@ mod tests {
     //! `tests/desktop.rs`'s.
 
     use atomos_desktop_entry::keyfile::{Unwritable, Value};
+    use atomos_modulekit::effects::Place;
     use atomos_modulekit::module::Error;
     use atomos_program_manifest::{Kind, PersonsOwn, Restart, Slice, User};
 
     use super::{
-        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of,
-        environment, persons_steps, scans_step, session_manager, shell_units, unit, units,
+        BUS, BUS_ADDRESS, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry,
+        clipboard_history_unit, entry_of, environment, persons_steps, scans_step, session_manager,
+        shell_units, unit, units,
     };
-    use crate::systemd::person::Unit;
+    use crate::systemd::person::{self, Unit};
 
     #[test]
     fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {
@@ -2251,7 +2430,7 @@ mod tests {
         for (part, word) in parts.iter().zip(atomos_programs::SHELL_PARTS) {
             assert_eq!(
                 format!("{}.service", part.program.name),
-                atomos_peer::unit::session_part("atomos-shell", word)
+                atomos_peer::unit::session_part(atomos_programs::SHELL.name, word)
             );
             assert_eq!(part.program.start, [atomos_programs::SHELL.path, word]);
             assert_eq!(part.program.user, User::Fixed("ada".to_owned()));
@@ -2292,7 +2471,7 @@ mod tests {
                 session.upholds
             );
         }
-        assert_eq!(session.upholds.len(), parts.len());
+        assert_eq!(session.upholds.len(), parts.len() + 1);
         // As the plan writes them, before the account's id is known: the
         // same units, by the same names.
         let planned = shell_units("ada", None);
@@ -2313,6 +2492,51 @@ mod tests {
         );
     }
 
+    /// Verifies: D-20261224-1413-13 (copied text stays after its program
+    /// is closed, held in memory) and decision 0303, item 6 (the history's
+    /// role granted by its unit). Technique: specification-based, the unit
+    /// as written with and without the account's id. Oracle: the one name
+    /// and slice atomos-peer writes, which the compositor grants by, and the
+    /// decision's "held in memory".
+    #[test]
+    fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_leaves_it() {
+        let session = unit("ada", Some(1000));
+        let history = clipboard_history_unit("ada", Some(1000));
+        assert_eq!(
+            format!("{}.service", history.program.name),
+            atomos_peer::unit::session_program("atomos-clipboard-history")
+        );
+        assert!(
+            session
+                .upholds
+                .contains(&"atomos-clipboard-history.service".to_owned())
+        );
+        assert_eq!(
+            history.program.start,
+            [atomos_programs::CLIPBOARD_HISTORY.path]
+        );
+        assert_eq!(history.program.user, User::Fixed("ada".to_owned()));
+        assert_eq!(history.program.slice, Slice::Session(1000));
+        assert_eq!(history.program.restart, Restart::Recovering(SHELL_RECOVERY));
+        assert_eq!(
+            history.bound_to,
+            ["atomos-desktop.service", "user-runtime-dir@1000.service"]
+        );
+        assert_eq!(history.program.environment["WAYLAND_DISPLAY"], SOCKET);
+        assert_eq!(history.program.environment.len(), 1);
+        // No swap, no compressed swap, no core: what it holds stays in
+        // memory.
+        assert!(history.program.limits.unswapped);
+        // It draws nothing and reads none of the person's places.
+        assert_eq!(history.program.devices, []);
+        assert_eq!(history.program.persons_own, None);
+        assert_eq!(history.program.environment_file, None);
+        // As the plan writes it, before the account's id is known.
+        let planned = clipboard_history_unit("ada", None);
+        assert_eq!(planned.program.name, history.program.name);
+        assert_eq!(planned.program.slice, Slice::Layer);
+    }
+
     /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
     #[test]
     fn a_desktop_entry_it_writes_is_the_one_writer_s_or_refused() {
@@ -2322,7 +2546,7 @@ mod tests {
             read.key_file()
                 .value("Desktop Entry", "Implements")
                 .map(Value::raw),
-            Some("de.ts13.atomos.Shell.LiveItems1;")
+            Some("de.ts13.atomos.DesktopShell.LiveItems1;")
         );
         for refused in [
             entry_of(&[("Name", Value::from_string("a\u{7}"))]),
@@ -2340,8 +2564,11 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.63. Technique: partition. Oracle: specification -- the
+    /// session's units write their files alone, so that no target starts
+    /// an app.
     #[test]
-    fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
+    fn the_session_s_target_starts_the_graphical_session_and_no_app() {
         let units = units(&atomos_programs::desktop());
         let [session, rest @ ..] = units.as_slice() else {
             panic!("{units:?}");
@@ -2358,14 +2585,20 @@ mod tests {
                 .start
                 .ends_with(&["--session-target".to_owned(), session.file()])
         );
-        let Unit::Session { wants, .. } = session else {
-            panic!("{session:?}");
-        };
         assert_eq!(apps.len(), super::apps(&atomos_programs::desktop()).len());
+        // What the session's units write is each one's file alone: no link
+        // has a target start any of them, so the session starts the
+        // graphical session it binds, and with it the infrastructure's
+        // services alone; each app is started when it is used.
         assert_eq!(
-            *wants,
-            apps.iter().map(|app| app.file()).collect::<Vec<_>>(),
-            "{session:?}"
+            units
+                .iter()
+                .flat_map(person::written_by)
+                .collect::<Vec<_>>(),
+            units
+                .iter()
+                .map(|unit| Place::path(format!("{}/{}", person::DIRECTORY, unit.file())))
+                .collect::<Vec<_>>()
         );
         assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
     }

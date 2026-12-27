@@ -69,7 +69,7 @@
 //!
 //! Each window's caption -- its application's icon and its title, which
 //! the shell's overview draws into two surfaces of its own and hands over
-//! (`atomos_shell_v1.set_caption`) -- is drawn here with the window, in the
+//! (`atomos_desktop_shell_v1.set_caption`) -- is drawn here with the window, in the
 //! same frame and from the same rectangle, so that it moves with the window
 //! at every frame: opening and leaving, closing a window and laying the
 //! others out anew (the owner, 2026-12-24 14:50: "the icons move with their
@@ -1421,8 +1421,10 @@ impl Desktop {
     /// the frames after it at the median, up to 3.5 ms, on the test laptop,
     /// and it missed its blank where the frame clock's estimate, measured
     /// on the frames before, left it less (roadmap M22.459, ESC-5 of the
-    /// escape ledger). The overview closed, none is read here.
-    pub(super) fn icons_to_read(&self) -> Vec<ObjectId> {
+    /// escape ledger). The overview closed, none is read here. Tree by
+    /// tree, as [`Desktop::upload`] reads what a frame shows: each icon's
+    /// surface with its subsurfaces, which commit as one.
+    pub(super) fn icons_to_read(&self) -> Vec<Vec<ObjectId>> {
         if !self.management.overview.shown {
             return Vec::new();
         }
@@ -1431,8 +1433,12 @@ impl Desktop {
             .slots
             .iter()
             .filter_map(|(id, _)| self.windows[self.index_of(id)?].caption.as_ref())
-            .flat_map(|caption| surface_tree(&caption.icon))
-            .map(|(surface, _)| surface.id())
+            .map(|caption| {
+                surface_tree(&caption.icon)
+                    .into_iter()
+                    .map(|(surface, _)| surface.id())
+                    .collect()
+            })
             .collect()
     }
 

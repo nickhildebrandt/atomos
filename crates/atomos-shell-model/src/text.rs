@@ -12,7 +12,7 @@ use atomos_gettext::Message;
 /// order [`crate::clock::Format::message`] indexes them: 24 hours, then 12;
 /// within each, date and weekday, date, weekday, neither; within each, with
 /// seconds, then without.
-pub const CLOCK_FORMATS: [Message; 16] = [
+pub(crate) const CLOCK_FORMATS: [Message; 16] = [
     Message::new("%a %b %-e_%R:%S"),
     Message::new("%a %b %-e_%R"),
     Message::new("%b %-e_%R:%S"),
@@ -33,7 +33,7 @@ pub const CLOCK_FORMATS: [Message; 16] = [
 
 /// The calendar grid's one-letter weekdays, Sunday first
 /// (`js/ui/calendar.js`, `_getCalendarDayAbbreviation`).
-pub const GRID_DAYS: [Message; 7] = [
+pub(crate) const GRID_DAYS: [Message; 7] = [
     Message::in_context("grid sunday", "S"),
     Message::in_context("grid monday", "M"),
     Message::in_context("grid tuesday", "T"),
@@ -48,10 +48,10 @@ pub const DAYS_OFF: Message = Message::in_context("calendar-no-work", "06");
 
 /// The calendar's heading of a month of this year (`Calendar`'s
 /// `_headerFormatWithoutYear`).
-pub const MONTH: Message = Message::new("%OB");
+pub(crate) const MONTH: Message = Message::new("%OB");
 
 /// The calendar's heading of a month of another year (`_headerFormat`).
-pub const MONTH_YEAR: Message = Message::new("%OB %Y");
+pub(crate) const MONTH_YEAR: Message = Message::new("%OB %Y");
 
 /// The date under the weekday at the top of the date menu
 /// (`js/ui/dateMenu.js`, `TodayButton.setDate`).

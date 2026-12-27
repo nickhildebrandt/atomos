@@ -8,8 +8,9 @@ straight into that person's session, the compositor drawing on the screen
 and the Settings and the applications it takes in it -- every one by
 default, the atomos Desktop Utilities whole: Text Editor, Calculator,
 Clocks, Sound Recorder, Archive Manager, Files, System Monitor, Console and
-Camera -- with **the atomos Manual**, which every app's Help opens, and
-**the browser** it opens in, offline.
+Camera, each there to be opened and none started before it is used
+(rulebook R22.63) -- with **the atomos Manual**, which every app's Help
+opens, and **the browser** it opens in, offline.
 
 - **The applications chosen, and what each needs, nothing else** (the
   owner, 2026-12-22: the desktop in sensible blocks; roadmap M22.298).
@@ -46,10 +47,11 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   `atomos-wake`, the Clocks' alarm service, `atomos-clocks-alarms`, the
   Secret Service, `atomos-secret-service`, the grant of realtime
   scheduling, `atomos-realtime`, the session manager,
-  `atomos-session-manager`, the power service, `atomos-power`, the search
-  service, `atomos-search`, the feed of a home's changes,
-  `atomos-search-feed`, and the scan service, `atomos-scand`, once the
-  Desktop root takes it, roadmap M22.130),
+  `atomos-session-manager`, the search service, `atomos-search`, the feed
+  of a home's changes, `atomos-search-feed`, and the scan service,
+  `atomos-scand`, once the Desktop root takes it, roadmap M22.130 -- the
+  power service the Settings and the settings daemon ask, `atomos-power`,
+  is every machine's, the [`sleep`](sleep.md) module's),
   under `/usr/libexec/atomos`
   the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
   and the Archive Manager's archive reader, `atomos-archive-reader`), each
@@ -109,13 +111,13 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   to the person's runtime directory the baseline hides, and systemd takes
   both out again once PAM's environment is merged (`UnsetEnvironment=`,
   applied after PAM: measured on systemd 257, the sessionpaths block's
-  report). The shell's components are handed the same two places as
+  report). The desktop shell's components are handed the same two places as
   `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
 - **What of the person's a session's unit is handed, judged by the
   object** (the coordinator's ruling on block shellinimage, 2026-12-25):
   systemd binds a unit's places as root and follows every link on the path
   it binds from (systemd 257's `namespace.c`). The bus's socket the
-  session's unit binds, and the settings' directory each part of the
+  session's unit binds, and the settings' directory each part of the desktop
   shell's binds read-only (`~/.config/dconf`, from
   `atomos_programs::SHELL_HOME_PLACES`), lie below directories of the
   person's, where she may lay a link at any time -- between any check of
@@ -130,8 +132,8 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   that are not hers are not read -- the part runs on their defaults,
   said in one line --, and a bus that is not hers is not reached: the
   compositor serves its privileged interfaces on no bus and starts no
-  session's target over it, so that none of the session's apps starts,
-  and says both as an error. Handing the directory over
+  session's target over it, so that the person's graphical session does
+  not start, and says both as an error. Handing the directory over
   by a descriptor a process of hers opened was the other way: it would
   carry her right to write it, so that read-only would rest on the part's
   own discipline rather than on a mount; and a place of root's to bind it
@@ -148,6 +150,36 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   the environment would withhold, a call Rust 2024 makes `unsafe`; and
   judged as the part starts, the socket her service manager has not made
   yet would count as foreign.
+- **The login screen** (roadmap M22.366; Q-652, answered 2026-12-25):
+  two units, installed and not started at boot -- what boots to the login
+  screen, the login daemon's unit and the getty that follows the login
+  screen's failure are the login's wiring's (M22.16). Its compositor's,
+  `atomos-greeter-session.service`, opens a logind session of the
+  greeter class on the first console as the account `atomos-greeter`,
+  through its PAM service `/etc/pam.d/atomos-greeter` (the session's three
+  lines), and runs `atomos-compositor --greeter` in it, which binds
+  `/run/atomos-greeter-session/wayland-1` and serves the login screen's
+  unit alone. The login screen's, `atomos-greeter.service`, runs
+  `atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login`
+  as the same account in that account's session slice,
+  `user-<uid>-session.slice` -- the place by which its compositor and the
+  login daemon know it. The compositor's unit wants the login screen's, and
+  each is bound to the other (`BindsTo=`): a stop of either stops the
+  other. The login screen is ordered after its compositor and after the
+  login daemon's unit, `atomos-login.service` (an order alone: started
+  together, it finds the daemon's socket bound). It is started again alone a second after a failure
+  (`RestartMode=direct`, its compositor kept), three times in a minute at
+  most (`StartLimitBurst=3`, `StartLimitIntervalSec=60`, DQ-18), and is
+  failed then, which stops its compositor. The compositor is started again
+  directly on a failure, which systemd passes to no unit bound to it: the
+  login screen ends of itself as its display goes -- GTK exits at a lost
+  connection -- and is started again behind the new compositor, whose
+  start, 100 ms after its crash, comes before the login screen's second:
+  one start of its three. A compositor that cannot start puts the consoles back on the
+  screen, as the person's session does. The greeter's program and the
+  login daemon's are the Desktop root's. A step of its own makes the
+  account, writes the PAM service and the units, the login screen's once
+  the account's id is known.
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -155,7 +187,7 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   at the same time and may refuse the call below, and no test measures
   that path yet. logind's scope of the session sends the compositor
   SIGTERM and, at once, SIGHUP; it takes either as the request to stop.
-  The shell's components, its own children, are stopped first. It removes
+  The desktop shell's components, its own children, are stopped first. It removes
   its public socket, so that nothing connects through it and nothing
   starts the graphical session again by it; then, as the session's
   display server -- the compositor that holds its seat through logind --
@@ -177,17 +209,17 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
     desktop does not have yet, so that unsaved work is lost at a logout
     or a shutdown today (roadmap M0.208).
   - GNOME ends a session in another order: gnome-session ends the apps,
-    and gnome-shell goes last. Here the shell's components leave before
-    the apps, and are counted among the clients waited for; the shell is
+    and gnome-shell goes last. Here the desktop shell's components leave before
+    the apps, and are counted among the clients waited for; the desktop shell is
     to be stopped after the wait, its clients left out of the count
     (roadmap M0.209).
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-seat-account.conf`, holds it to what every
   login together may -- three fifths of the memory, three twentieths more in
   swap, three tenths protected -- and the same over its session slice,
-  `user-<uid>-session.slice`, where the shell's parts run, which an
+  `user-<uid>-session.slice`, where the desktop shell's parts run, which an
   account's own quarter over `user-.slice` would otherwise reach by the
-  prefix of its name: the shell shares the person's budget with the apps,
+  prefix of its name: the desktop shell shares the person's budget with the apps,
   where every other account holds a quarter, as it holds a kiosk's account:
   a desktop session is a seat session, with one memory model for both
   ([memory](memory.md), [measurement
@@ -233,7 +265,7 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   Each app's unit is a D-Bus service of the app's identifier
   (`Type=dbus`, `BusName=`), and each app has a file of the session bus,
   `/usr/share/dbus-1/services/<identifier>.service`, whose `SystemdService=`
-  names that unit: a launcher -- Files, and the dock and the shell when
+  names that unit: a launcher -- Files, and the dock and the desktop shell when
   they come -- asks an app to show itself or to open files by D-Bus
   activation (`org.freedesktop.Application`), and the bus starts the app by
   its own unit where it does not run, with no unit, command line or
@@ -294,9 +326,9 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
     manager alone (`ConditionUser=`), as the apps' units are. A hidden
     desktop entry,
     `de.ts13.atomos.Clocks.Alarms.desktop` (`NoDisplay=true`), gives its
-    notifications the Clocks' name and icon, and declares the service the
+    notifications the Clocks' name and icon, and declares the service the desktop
     shell's provider of the timers', the ringing alarms' and the next alarm's live items
-    (`Implements=de.ts13.atomos.Shell.LiveItems1;`, decision 0262). It links GLib, GIO and
+    (`Implements=de.ts13.atomos.DesktopShell.LiveItems1;`, decision 0262). It links GLib, GIO and
     GStreamer: the module installs `libglib2.0-0t64`, `libgstreamer1.0-0`,
     `libgstreamer-plugins-base1.0-0`, `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good` -- the bell
     is Ogg Vorbis, played by `autoaudiosink` -- and `dbus-user-session`, the
@@ -372,17 +404,25 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
 - **The apps' inhibitions and the session's end** ([decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md),
   roadmap M22.94): atomos's own session manager, `atomos-session-manager`,
   serves on the person's session bus the part of GNOME's
-  `org.gnome.SessionManager` that GTK and the shell ask -- `Inhibit` and
-  its kin, `Logout`, `Shutdown`, `Reboot`, `CanShutdown`, `CanReboot` --
-  and no more of gnome-session. Every inhibition an app asks through GTK
+  `org.gnome.SessionManager` that GTK and the desktop shell ask -- `Inhibit` and
+  its kin, `Logout`, `Shutdown`, `Reboot`, `Suspend`, and `CanShutdown`,
+  `CanReboot`, `CanSuspend` answering gnome-session main's
+  `ActionAvailability` -- and no more of gnome-session. The shell's power
+  menu asks it alone, as gnome-shell main does, and makes no call on the
+  system bus (roadmap M22.377). Where logind refuses one of the `Can`
+  questions, the session manager refuses the question with logind's own
+  error, where gnome-session answers "unavailable", so that the menu
+  shows the entry greyed with why rather than hiding it; where logind
+  does not answer, or the bus answers for it, with gnome-session's
+  general error. Every inhibition an app asks through GTK
   (the kit's `inhibit::Inhibitor`) is held for the session for as long as
   the app holds it, and asked of logind as a `block` inhibitor in the
   app's name, with atomos's own mapping (decision 0209's table) -- the
   session's end to `shutdown`, suspend to `sleep`, idle to `idle` --, so
   that
   `systemd-inhibit --list` names the app and the machine's sleep and idle
-  honour it. A logout, power-off or restart is asked of the person in the
-  shell's end-session dialog, as gnome-session asks it: always, where the
+  honour it. A logout, power-off or restart is asked of the person in the desktop
+  shell's end-session dialog, as gnome-session asks it: always, where the desktop
   shell's menu asks in gnome-session's `normal` mode, and where an app
   holds the session's end off, the busy apps listed; a question not
   answered within a minute and a half is closed and the session goes on,
@@ -397,32 +437,13 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   runtime directory and shown their session bus alone of it; it is ready
   once it holds its name, and the session's unit starts after it: GTK
   looks for the session manager once, as each app starts up.
-- **The power service** ([decision 0202](../decisions/0202-atomos-s-own-power-service.md),
-  roadmap M12.50, M22.73) -- the power profiles written to the
-  processors' and the firmware's knobs, the low battery's hold of
-  power-saver and the empty battery's power-off, served as
-  `de.ts13.atomos.Power` -- is laid wherever the Desktop root takes a program
-  that needs it (the Settings, the settings daemon), by the need edges of
-  the table of programs:
-  - its socket, `/etc/systemd/system/atomos-power.socket`, listens at
-    `/run/atomos-power/de.ts13.atomos.Power` (`SOCK_STREAM`, Varlink's, mode
-    0666) from `sockets.target` on, and hands it to the service as its
-    standard input; a connection made while the service is not running
-    waits in the socket's queue and starts it, so that no caller waits
-    and asks again (the owner, D-20261223-0720-2: no makeshift);
-  - its unit, `/etc/systemd/system/atomos-power.service`, starts at boot
-    all the same -- its row is the boot's, and the empty battery's guard
-    runs whether anyone asks or not --, `Type=notify`, watched
-    (`WatchdogSec=120s`) and started again on a failure within systemd's
-    start limit, past which the socket fails and its callers say the
-    service is not there; as root (`Root::Power`: the knobs are root's
-    files under `/sys`, and systemd's manager takes a power-off from root
-    alone) without a capability, in a PID namespace of its own --
-    `SIGTERM`, read from a descriptor of its own, ends it --, local
-    sockets and netlink alone, of `/sys` the processors' directory and the
-    platform profile alone writable; its kept profile under
-    `/var/lib/atomos-power`, a gap of the state model, lost at a start
-    without a place on a pool.
+- **The power service** the Settings and the settings daemon ask,
+  `de.ts13.atomos.Power`, is not this module's: every machine runs it,
+  whatever its image ([`sleep`](sleep.md), [decision
+  0202](../decisions/0202-atomos-s-own-power-service.md), roadmap M12.104).
+  The session's unit starts after it, so that the row of the boot -- the
+  profile kept, or balanced's on battery -- is written before the
+  desktop's first frame.
 - **The scanners** ([decision 0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md),
   roadmap M22.96): atomos's scan service, `atomos-scand`, the one owner of
   every scanner of the local networks, serving `de.ts13.atomos.Scanner` to the
@@ -464,7 +485,7 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
     the home with -- harmless for a unit of the person's, whose set-user-ID
     file grants the person's own rights alone, under `NoNewPrivileges=yes`;
     its hidden entry,
-    `de.ts13.atomos.Search.desktop`, declares it the shell's provider of the
+    `de.ts13.atomos.Search.desktop`, declares it the desktop shell's provider of the
     overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
     under Files' name and icon.
   - *The feed of a home's changes*, `atomos-search-feed`: an instance of
@@ -507,17 +528,27 @@ the browse's window, and nothing else of multicast DNS.
 ### What stands in for what is not built yet
 
 - **The login** (roadmap M22.16, the login daemon; M22.17, the greeter):
-  there is no login screen yet, so the session opens at boot for the
-  machine's one person with nothing asked -- an automatic login. A desktop
-  for more than one person is refused until the greeter exists. Whoever can
+  the login screen's units are laid but not started -- the boot to them
+  and the login daemon's unit are the wiring's --, so the session opens at
+  boot for the machine's one person with nothing asked -- an automatic
+  login. A desktop for more than one person is refused until the wiring
+  boots to the login screen. Whoever can
   reach the machine's keyboard is that person, and nothing warns of it yet:
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
-- **The shell** (the dock and the overview): there is nothing yet to start
-  an app from, so the session starts every app it carries, and starts one
-  again two seconds after it is closed. Every window opens centred.
-- **The notifications** (M22.12, the shell's notification daemon): no
-  notification server runs in the session yet, so an alarm's or a timer's
+- **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
+  login. The session's target, `atomos-desktop.target`, wants no unit; an
+  app's unit is started by the session bus when the app is used -- the
+  dock, a file opened in it, the alarm service -- and runs the app as a
+  `GApplication` service, which shows the window its call asks and no
+  other. An app the person closed stays closed, and one that ended by a
+  fault is said in the journal by the person's service manager and not
+  started again, until the session's one restart form is decided. Every
+  window opens centred.
+- **The notifications** (M22.382: the desktop shell's notification
+  daemon, `atomos-notifications`, is built, and its unit in the session is not
+  built until that row): no notification server runs in the session, so
+  an alarm's or a timer's
   notification, which the alarm service sends to
   `org.freedesktop.Notifications`, reaches nobody (the QEMU test sees it
   sent, and the bus answers that no one serves the name). For a ringing
@@ -527,12 +558,12 @@ the browse's window, and nothing else of multicast DNS.
   `de.ts13.atomos.Clocks`, which their file of the session bus,
   `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service`, starts by
   their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run,
-  as it starts every app for a launcher;
+  as it starts every app for a launcher, and they show their window;
   their ringing page has Stop and Snooze. A timer asks nothing of the
-  person and opens nothing. The stand-in goes when M22.12 lands. Whether
+  person and opens nothing. The stand-in goes when M22.382 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
-- **The end-session dialog** (the shell's, M22.12): no shell asks the
+- **The end-session dialog** (the desktop shell's, M22.12): no shell asks the
   person yet, so a logout, power-off or restart asked while an app holds
   the session's end off -- a page not saved, a copy running -- is refused,
   said in the journal, and the session goes on; one asked with nothing
@@ -546,7 +577,25 @@ the browse's window, and nothing else of multicast DNS.
   refuses each inhibition the session manager asks, which it says in the
   journal ("logind holds no ... for ..."): the machine's sleep is not held
   off by the apps, and an idle suspend needs the same authority. The
-  session's end is held off still: the session asks it.
+  session's end is held off still: the session asks it. For the same
+  reason logind refuses the session manager every `CanSuspend`,
+  `CanReboot` and `CanPowerOff` (`AccessDenied`, "Permission denied": its
+  polkit check treats polkit's name without an owner as a refusal), so
+  the shell's menu shows Suspend, Restart and Power Off greyed, "Not
+  allowed on this computer", and Log Out alone offered. The grant that
+  ends it is the authority's, for `atomos-session-manager.service`
+  alone: logind's `power-off`, `reboot` and `suspend`, compiled from the
+  session manager's one table of its logind calls (`logind::Action`).
+  It is the least grant together with the session manager's own check,
+  which holds without the grant too: the session manager takes
+  `Suspend`, `Shutdown` and `Reboot` from the shell's top bar's unit
+  (`atomos-shell-panel.service` in the person's session slice) alone,
+  read of the caller's credentials on the session bus -- its user and a
+  pidfd of its process, placed by `atomos-peer` -- and refuses every
+  other client with `AccessDenied`, logind unasked; else logind's grant
+  to the session manager would be every program's of the session. The
+  questions (`CanSuspend`, `CanReboot`, `CanShutdown`) and `Logout`
+  stay every client's.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
   the person in the person's service manager, under no more than an
   unprivileged process lays on itself -- no new privileges, no other
@@ -662,9 +711,9 @@ the kernel's first thirty seconds, so that a later start and a machine
 with no card at all -- whose session fails at every start until systemd's
 start limit gives the screen to the consoles -- wait for nothing. It writes one file,
 `/run/atomos-drawing/drawing.env`, whole and renamed, which systemd reads
-into the compositor's unit and each of the shell's parts'
+into the compositor's unit and each of the desktop shell's parts'
 (`EnvironmentFile=`): empty for the GPU, or exactly `GALLIUM_DRIVER=softpipe`
-and `GSK_RENDERER=cairo` in software. The shell's parts draw with GTK's
+and `GSK_RENDERER=cairo` in software. The desktop shell's parts draw with GTK's
 cairo renderer there, as GSK's GL renderer on softpipe costs each about
 190 MiB of address space and seconds per frame (measurement 0193's
 amendment of 2026-12-24). Once its file is written it tells systemd it is
@@ -705,7 +754,7 @@ the compositor never started.
 compiled in a cache under the home, which the unit hides (`ProtectHome`);
 left to it, Mesa says at every start that it failed and goes without. The
 unit says it instead (`MESA_SHADER_CACHE_DISABLE=true`), and hands it on
-to the shell's components, which draw in the same confinement. A cache
+to the desktop shell's components, which draw in the same confinement. A cache
 kept elsewhere would be no measurable gain and a risk. On the test
 laptop's GPU a warm cache did not bring the first frame sooner beyond
 chance (248.5 against 267.4 ms from the unit's start, the medians of 14
@@ -718,7 +767,7 @@ compositor writes is one they could write, and a shader binary planted
 there would be run by the compositor's driver. It is the
 session's confinement's (`systemd::MESA_ENVIRONMENT`), which refuses a
 unit that says it again, so the kiosk's compositor says it too, and so
-will the greeter's once it exists; the software rasteriser is the
+does the login screen's; the software rasteriser is the
 drawing unit's to say, above, and the kiosk's compositor's own, as a
 kiosk has none. On a machine with a GPU the hardware
 harness's `renderer` claim reads the compositor's lines of the boot and
@@ -950,10 +999,10 @@ journal keep every line the kernel and systemd say.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `desktop:session` | L3 | `systemctl show --property=ActiveState atomos-desktop.service` says `ActiveState=active` | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
-| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=ActiveState app-<identifier>.service` says `ActiveState=active` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app runs in the session. The breaker masks its unit for as long as the machine runs and stops it, so that nothing starts it again, and takes the mask away and starts it |
+| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=LoadState app-<identifier>.service` says `LoadState=loaded` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app is there to be opened, its unit loaded for the session bus to start when it is used, as no app runs before (rulebook R22.63); whether it runs is the person's. The breaker masks its unit for as long as the machine runs, stopping it where it runs, so that it cannot be opened, and takes the mask away |
+| `desktop:compositor/as-shipped` | L2 | `systemctl show --property=ExecStart atomos-desktop.service` says no `--frame-records` | The compositor of a machine in use starts as it ships: its debug detail -- each frame's record, the diagnosis of ends and frames, the attribution of frames -- is asked for only by `--frame-records`, one of the compositor's words of a test, which only a test image's drop-in gives (the image's own units are held to none of them at its build; the coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a test's, changes what a shipped program does). The breaker lays a drop-in that starts it with `--frame-records`, read by systemd as it is laid; the running compositor is left as it is |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
-| `desktop:power/answers` | L3 | `varlinkctl call /run/atomos-power/de.ts13.atomos.Power de.ts13.atomos.Power.GetState {}` says the state's `profile` | The power service answers on the socket systemd holds for it from `sockets.target` on (decision 0202, roadmap M12.50), wherever the Desktop root takes a program that needs it: the Settings' and the settings daemon's first call is answered whenever it comes, and nobody asks again. The breaker stops the socket and the service, and the call is refused |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 | `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
 
@@ -969,23 +1018,38 @@ under Secure Boot with a screen, and holds that the compositor serves on the
 screen -- how long after the kernel's start said in the run's log and
 judged by nothing, waited for only until a boot that hangs fails it, and
 measured apart on a quiet machine ([measurement
-0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the session
-started every app -- printing how long after power-on the first app's window
-was on the screen, read off it every quarter of a second once the compositor
-serves, what the kiosk's image is compared with ([kiosk](kiosk.md#measured))
--- and that each app, started alone in the person's service manager, draws
-its window: the screen, once still, held to the app's reference picture
+0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the
+session revealed its first screen -- printing how long after power-on, read
+from the compositor's line on the console as the kiosk's first frame is,
+what the kiosk's image is compared with ([kiosk](kiosk.md#measured)) --
+that no app ran since the login, before any is opened (rulebook R22.63),
+and that what does start with the session runs -- her session's target,
+the graphical session, the Secret Service, the alarm service (which ends
+once idle, so started and ended with success) and each part of the shell
+-- and that each app, opened alone by its name on the session bus as a
+launcher opens it, draws its window: the screen, once still, held to the app's reference picture
 (`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). Once
-the machine has answered its claims, `ada` logs out with every app open
-(`acceptance::desktop_logout`): the compositor says it ended the graphical
+the machine has answered its claims, `ada` opens every app and logs out
+with every app open (`acceptance::desktop_logout`): the compositor says it ended the graphical
 session and that every app left, systemd that it exited with status 0 within
 five seconds of the logout, each app was stopped by her service manager, the
 session's scope holds no process, logind gave the card back -- the card's
 one client left is logind's own opening, its master, which it holds for the
 session logged in to again -- and nothing on the machine said an error; then
-every app runs and draws again in the second login, which every later step
-of the test is of. What the logout and the login said is printed under
-`READ logout`. In that login it holds the desktop's memory to its budgets
+in the second login no app ran until one is opened -- each closed with the
+session stays closed -- and every app, opened again, draws, in the login
+every later step of the test is of. What the logout and the login said is printed under
+`READ logout`. The ends of the compositor are a test of their own,
+`a_desktop_session_s_compositor_ended_leaves_its_apps_closed`, on a machine
+of its own after its first login, so that none waits on a step of the
+session's work: the graphics device the compositor's alone, the drawing unit
+run again as the session's unit restarts by itself, and the compositor
+killed with every app open -- each app ends with its display, its end said a
+failure by her service manager, and stays closed until it is opened again,
+then running for the compositor that serves anew -- and a boot made to break
+what the machine claims. The console held against her processes, and the
+session ended with its holder, is another,
+`a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends`. In that login it holds the desktop's memory to its budgets
 (`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, rulebook
 R22.7 and R22.9; [measurement
 0186](../measurements/0186-the-desktop-apps-memory.md)): with the session

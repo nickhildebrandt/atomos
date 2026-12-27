@@ -65,7 +65,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("unshare", "util-linux"),
     // systemd's own Varlink client, which calls a service on its socket as
     // any other client does: the user database's multiplexer asked, and the
-    // power service (`desktop:power/answers`).
+    // power service (`power:answers`).
     ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
 ];

@@ -57,7 +57,7 @@ upstream writes them, and the modules it became.
   "Snow", "Heavy snow", "Snow showers", "Fog"), of a sky it cannot name
   ("Unknown", context "sky conditions": a symbol MET adds), of a
   temperature in whole degrees ("%d °C", "%d °F"), of the wind ("%.1f km/h", "%.1f mph", "Calm",
-  the sixteen compass points, standing alone and inside a sentence), of a
+  the sixteen compass points inside a sentence), of a
   percentage ("%.f%%") and of the pressure ("%.2f hPa", "%.2f inHg"), each
   looked up in libgweather's own catalogue, `libgweather-4.0`, with its
   comment for translators.

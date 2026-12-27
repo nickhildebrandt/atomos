@@ -379,7 +379,8 @@ fn own_process<'a>(all: &[&'a Process], main_pid: &str, app: &str) -> Result<&'a
     Ok(main)
 }
 
-/// `app`, started alone by its `unit` and idle once it has drawn: the
+/// `app`, opened alone -- its `unit` started by the session bus for the
+/// call that opened it -- and idle once it has drawn: the
 /// proportional set size of every process of the unit, held to the app's
 /// budget, and what its own process -- the unit's main process -- draws
 /// with. Says each process's memory, threads, DRM devices and largest
@@ -480,7 +481,7 @@ struct Person {
 }
 
 /// Whether `cgroup` is the control group of a unit of the shell's parts,
-/// `atomos-shell-<part>.service` (`atomos_peer::unit::session_part`); its
+/// `<program>-<part>.service` (`atomos_peer::unit::session_part`); its
 /// part's name where it is.
 fn shell_part(cgroup: &str) -> Option<&'static str> {
     let unit = cgroup.rsplit('/').next()?;
@@ -809,10 +810,12 @@ mod tests {
     fn the_compositor_s_login_session_and_the_shell_are_counted_apart_from_her_other_processes() {
         let scope = "/user.slice/user-1000.slice/session-c1.scope";
         let manager = "/user.slice/user-1000.slice/user@1000.service/init.scope";
+        let shell = atomos_programs::SHELL.name;
         let panel =
-            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-panel.service";
-        let switcher =
-            "/user.slice/user-1000.slice/user-1000-session.slice/atomos-shell-switcher.service";
+            &format!("/user.slice/user-1000.slice/user-1000-session.slice/{shell}-panel.service");
+        let switcher = &format!(
+            "/user.slice/user-1000.slice/user-1000-session.slice/{shell}-switcher.service"
+        );
         let readout = String::from("compositor 20\n")
             + &said(20, "atomos-composit", 1000, scope, Some(190_000))
             + &said(21, "(sd-pam)", 1000, scope, Some(1_800))

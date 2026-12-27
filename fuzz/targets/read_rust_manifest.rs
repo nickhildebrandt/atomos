@@ -12,7 +12,9 @@
 //! project writes one, cut to the parts read, and one of a channel that is
 //! no release.
 //!
-//! Checksums: none.
+//! Checksums: the manifest's OpenPGP signature by the Rust project's key,
+//! checked before it is read; the reader behind it called directly,
+//! `read`.
 
 fn exercise(data: &[u8]) {
     let Ok(manifest) = atomos_engine::programs::toolchain::read(data) else {

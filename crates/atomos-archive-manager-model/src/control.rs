@@ -52,7 +52,7 @@ impl Control {
 
     /// Where the operation's partial files are recorded, if anywhere.
     #[must_use]
-    pub fn register(&self) -> Option<&Register> {
+    pub(crate) fn register(&self) -> Option<&Register> {
         self.register.as_ref()
     }
 
@@ -187,7 +187,7 @@ pub const PIECE: usize = 64 * 1024;
 ///
 /// [`Error::Cancelled`] where the operation was stopped, and the error
 /// `reading` or `writing` makes of a failure of either side.
-pub fn copied(
+pub(crate) fn copied(
     from: &mut dyn BufRead,
     to: &mut dyn Write,
     bound: Option<u64>,

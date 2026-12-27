@@ -704,7 +704,7 @@ case "$ATOMOS_FIXTURE_VERDICT" in
     killed) kill -KILL $$ ;;
     fail) exit 1 ;;
     none) exit 0 ;;
-    '') printf '%s' '{"found":false,"quarantined":null,"failed":[]}' > "$written" ;;
+    '') printf '%s' '{"found":false,"quarantined":null,"failed":[],"foreign":[]}' > "$written" ;;
     *) printf '%s' "$ATOMOS_FIXTURE_VERDICT" > "$written" ;;
 esac
 "#;
@@ -775,6 +775,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
             "atomos-files window closes: failed 2 of 5 runs".to_owned(),
         ]),
         failed: Vec::new(),
+        foreign: Vec::new(),
     };
     let within = Timeout::Start.duration();
     let (_directory, run, done) = affected_judged(
@@ -808,16 +809,49 @@ fn a_test_job_comes_out_as_its_judging_says() {
     );
 }
 
+/// Verifies: REQ-CI-801. Technique: scenario -- a failed test job whose
+/// judging found one of its reds the base's. Oracle: the rule that a red
+/// of the base is said and counted and never makes a job green -- the job
+/// comes out as its program failed, the judgement's red carried beside it
+/// for the run's summary.
+#[test]
+fn a_red_of_the_base_is_carried_beside_its_failed_job() {
+    use atomos_ci::verdict::program::Judgement;
+    let said =
+        "atomos-files window closes: failed 5 of 5 runs here (a.log); on the base 1fe225bebb \
+                it failed 5 of 5 runs of the same cause (b.log)"
+            .to_owned();
+    let judgement = Judgement {
+        found: true,
+        quarantined: None,
+        failed: Vec::new(),
+        foreign: vec![said.clone()],
+    };
+    let (_directory, _run, done) = affected_judged(
+        &serde_json::to_string(&judgement).expect("said"),
+        true,
+        Timeout::Start.duration(),
+        false,
+    );
+    assert_eq!(
+        done[0].outcome,
+        Outcome::Failed("it ended with status 1".to_owned())
+    );
+    assert_eq!(done[0].foreign, [said]);
+}
+
 /// Verifies: REQ-CI-622. Technique: decision-table. Oracle: specification (decisions 0200 and
 /// 0259 section 9).
 ///
-/// The table, of the judging's end: a verdict that does not read, a judging
-/// that fails after a job that failed and after one that passed, one a
-/// signal the driver did not send ends, one that hangs past the job's
-/// deadline, one the run asks to end. A judging that fails or wrote nothing
-/// fails its job, saying why beside the job's own failure; the judging is
-/// held to the job's deadline, as every program of a job is; a judging the
-/// driver ended leaves the job as its program came out.
+/// The table, of the judging's end: a verdict that does not read, one
+/// without a field of its own (no compatibility before 1.0: every judgement
+/// is written whole), a judging that fails after a job that failed and
+/// after one that passed, one a signal the driver did not send ends, one
+/// that hangs past the job's deadline, one the run asks to end. A judging
+/// that fails or wrote nothing fails its job, saying why beside the job's
+/// own failure; the judging is held to the job's deadline, as every program
+/// of a job is; a judging the driver ended leaves the job as its program
+/// came out.
 #[test]
 fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
     let within = Timeout::Start.duration();
@@ -831,6 +865,19 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
         done[0].outcome,
         failed(&format!(
             "its judgement, {}, does not read: No such file or directory (os error 2)",
+            run.join("affected-legacy.verdict.json").display()
+        ))
+    );
+    let (_directory, run, done) = affected_judged(
+        r#"{"found":false,"quarantined":null,"failed":[]}"#,
+        true,
+        within,
+        false,
+    );
+    assert_eq!(
+        done[0].outcome,
+        failed(&format!(
+            "its judgement, {}, does not read: missing field `foreign` at line 1 column 46",
             run.join("affected-legacy.verdict.json").display()
         ))
     );

@@ -23,6 +23,7 @@ mod approve;
 mod brake;
 mod build;
 mod cache;
+mod claiming;
 mod coverage;
 mod derived;
 mod dns;

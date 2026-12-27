@@ -800,7 +800,7 @@ fn a_failed_write_is_said_and_the_schedule_kept_as_it_changed() {
         "and said to the clients"
     );
     let unkept = journal::awaited(Sought::Failure("the alarms and timers could not be kept"));
-    assert_eq!(unkept.priority(), Priority::Error);
+    assert_eq!(unkept.priority, Priority::Error);
     assert!(file.is_dir(), "nothing written over it");
 }
 
@@ -1649,7 +1649,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     asked(&connection, name, "Get", None).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(clocks.activated(), 0, "opened beside a notification server");
     // None runs as the alarm rings the next day: the Clocks are opened,
-    // whose ringing page has Stop and Snooze (the stand-in for M22.12).
+    // whose ringing page has Stop and Snooze (the stand-in until M22.382).
     drop(served);
     engine.clocks().pass(DAY);
     until("the Clocks opened", || clocks.activated() > 0);

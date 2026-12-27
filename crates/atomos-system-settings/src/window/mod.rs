@@ -26,9 +26,10 @@
 //! order rather than moving the closest first, since the kit's sidebar
 //! keeps its sections (roadmap M22.18).
 //!
-//! The power profile is a property of the window, `win.power-profile` its
-//! action: set from the power service's word, it is not asked of the
-//! service again; set by a person, it is (the rulebook, R4.5: a write that
+//! The power profile is a property of the window, the model's
+//! [`PROFILE_ACTION`](atomos_system_settings_model::power::PROFILE_ACTION)
+//! its action, the name the page's rows act on: set from the power
+//! service's word, it is not asked of the service again; set by a person, it is (the rulebook, R4.5: a write that
 //! depends on where the change came from).
 
 mod imp;
@@ -256,6 +257,15 @@ impl Window {
         self.imp()
             .toasts
             .add_toast(adw::Toast::new(&messages::translated(messages::REFUSED)));
+    }
+
+    /// Says `message` to the person: at once where `priority` is high --
+    /// what follows from what they just did -- or after the toasts said
+    /// before it.
+    pub fn said(&self, message: atomos_gettext::Message, priority: adw::ToastPriority) {
+        let toast = adw::Toast::new(&messages::translated(message));
+        toast.set_priority(priority);
+        self.imp().toasts.add_toast(toast);
     }
 
     /// Takes the power service's word on the profile in force: the

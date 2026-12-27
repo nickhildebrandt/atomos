@@ -42,9 +42,16 @@ pub(crate) fn read(netfilter: &str) -> Result<Tracked, String> {
 
 /// The line that says `read`'s answer.
 pub(crate) fn said(read: Result<Tracked, String>) -> String {
+    format!("TESTD {}", words(read))
+}
+
+/// What the line says of `read`'s answer after `TESTD `: `tracked` and the
+/// two counts, or `tracked failed` and after a tab why -- the words the
+/// `network` read-out says it with too.
+pub(crate) fn words(read: Result<Tracked, String>) -> String {
     match read {
-        Ok(Tracked { count, most }) => format!("TESTD tracked {count} {most}"),
-        Err(why) => format!("TESTD tracked failed\t{why}"),
+        Ok(Tracked { count, most }) => format!("tracked {count} {most}"),
+        Err(why) => format!("tracked failed\t{why}"),
     }
 }
 

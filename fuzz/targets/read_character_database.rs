@@ -8,7 +8,9 @@
 //! an input of at most `LINES` lines: each line marks its range in one fill,
 //! and the table is a pass over every code point.
 //!
-//! Checksums: none.
+//! Checksums: the SHA-256 Unicode publishes of each file, which `cargo
+//! xtask unicode` checks before a line of it is used; the reader behind it
+//! called directly, `read`.
 
 /// The most lines an input is generated from: a bound on the work of one
 /// run, so that AFL takes no run for a hang.

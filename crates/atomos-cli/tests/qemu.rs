@@ -63,8 +63,9 @@ mod crashed;
 #[path = "qemu/made_up.rs"]
 mod made_up;
 // A person's desktop session: its start from power-on (decision 0269), a timer
-// waking the suspended machine (0138), sound through a card (0220), every app
-// drawing (M12.1) and its time to serve (measurement 0208), the session kept
+// waking the suspended machine (0138), sound through a card (0220), no app
+// running until it is opened and every app, opened, drawing (M12.1) and its
+// time to serve (measurement 0208), the session kept
 // when logins fill memory (Q-229), a secret kept from the session bus (0242),
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
@@ -188,10 +189,15 @@ mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
-// The power service on systemd's socket, started at boot and by a call
-// (decision 0202, roadmap M12.50).
+// The power service on systemd's socket, started at boot and by a call, on a
+// desktop session's machine and on a kiosk (decision 0202, roadmap M12.50,
+// M12.104).
 #[path = "qemu/power.rs"]
 mod power;
+// The login screen a unit of the system manager beside its compositor,
+// answered by that unit alone, ending with it (roadmap M22.366, Q-652).
+#[path = "qemu/greeter.rs"]
+mod greeter;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).
@@ -981,8 +987,8 @@ fn a_session_s_processes_live_in_logind_s_scope() {
         in_unit.contains("Read-only file system") && !in_unit.contains("(exit 0)"),
         "{in_unit}"
     );
-    // The login daemon answers no kiosk: its sessions are the greeter's and
-    // the desktop's, by class and PAM service.
+    // The login daemon answers no kiosk: the session whose leader it
+    // answers is the desktop's, by class and PAM service.
     assert!(matches!(
         atomos_peer::judged_session_process(uid, leader, &roots, &atomos_login::caller::SESSIONS),
         Err(atomos_peer::Refusal::Sessionless { .. })

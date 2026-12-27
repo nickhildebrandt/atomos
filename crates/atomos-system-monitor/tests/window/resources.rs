@@ -126,7 +126,7 @@ fn unreadable() {
         .count();
     assert_eq!(toasts, 1);
     let failure = journal::awaited(Sought::Failure("the system could not be read"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(window.processes_page().rows().len(), 0);
     window.destroy();
 }

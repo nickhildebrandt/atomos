@@ -676,6 +676,48 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ARG-7, REQ-ARG-10. Technique: decision-table (a
+    /// command that permutes always, `POSIXLY_CORRECT` set and unset).
+    /// Oracle: specification (libtest's grammar reads an option after a
+    /// filter whatever the variable says, so the completion offers one
+    /// there).
+    #[test]
+    fn a_command_that_permutes_always_is_offered_options_after_an_operand() {
+        static FILTERED: Command = Command {
+            flags: &[&LEVEL],
+            operands: &[Operand::new(
+                Argument::new("FILTER", Kind::Text),
+                Arity::Any,
+                "",
+            )],
+            order: Order::PermuteAlways,
+            ..Command::named("filtered", "libtest's grammar")
+        };
+        static FILTERS: Program = Program {
+            root: &FILTERED,
+            usage: 0,
+            exits: &[&OK],
+        };
+        let words = [OsString::from("name"), OsString::from("-")];
+        let offered = |posixly_correct: bool| -> Vec<String> {
+            let environment = Environment {
+                posixly_correct,
+                ..Environment::default()
+            };
+            answer(&FILTERS, &words, &environment)
+                .candidates
+                .into_iter()
+                .map(|candidate| candidate.word)
+                .collect()
+        };
+        assert!(
+            offered(false).iter().any(|word| word == "-c"),
+            "{:?}",
+            offered(false)
+        );
+        assert_eq!(offered(true), offered(false));
+    }
+
     /// Verifies: REQ-ARG-10. Technique: partition (a command word, a flag,
     /// an argument after `=` and in the next word, an operand by place, a
     /// refusal before the cursor). Oracle: specification (the reader takes

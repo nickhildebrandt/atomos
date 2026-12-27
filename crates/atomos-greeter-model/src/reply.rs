@@ -36,7 +36,7 @@ use serde_json::{Map, Value};
 use crate::people::{self, Person};
 
 /// The interface's name.
-pub const INTERFACE: &str = atomos_namespace::reverse_domain!("Login");
+pub(crate) const INTERFACE: &str = atomos_namespace::reverse_domain!("Login");
 
 /// The most notes a step carries: PAM's most messages in one call of a
 /// conversation (`PAM_MAX_NUM_MSG`).
@@ -84,7 +84,7 @@ impl Request {
 
     /// Which call it is, as its reply is read.
     #[must_use]
-    pub const fn asked(&self) -> Asked {
+    pub(crate) const fn asked(&self) -> Asked {
         match self {
             Self::ListPeople => Asked::ListPeople,
             Self::Begin(_) => Asked::Begin,

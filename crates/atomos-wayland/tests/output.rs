@@ -11,6 +11,7 @@ use atomos_wayland::output::{Mode, Output, State};
 use wayland_client::Proxy;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_output::{self, WlOutput};
+use wayland_server::Resource as _;
 use wayland_server::backend::DisconnectReason;
 
 use common::World;
@@ -153,10 +154,9 @@ fn a_released_instance_is_forgotten_and_told_nothing_more() {
     let output: WlOutput = world.bind(4);
     let held: atomos_wayland_protocols::wayland::server::wl_output::WlOutput =
         world.on_server(&output);
-    assert!(world.server.output.owns(&held));
     output.release();
     world.pump();
-    assert!(!world.server.output.owns(&held));
+    assert!(!held.is_alive());
     let _ = world.heard();
     world.server.output.change(world.server.output.state());
     assert_eq!(output_heard(&world.heard(), &output).len(), 0);

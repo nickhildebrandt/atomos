@@ -64,7 +64,7 @@ use crate::listing::{self, Entry, Error};
 pub const LONGEST_QUERY: usize = 4096;
 
 /// The most folders a search holds to walk at the next level.
-pub const MOST_PENDING: usize = 1_000_000;
+pub(crate) const MOST_PENDING: usize = 1_000_000;
 
 /// The lowest rank of a match (`MIN_RANK`).
 const MIN_RANK: f64 = 10.0;

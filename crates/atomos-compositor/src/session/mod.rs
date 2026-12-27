@@ -46,14 +46,17 @@
 //! ([`crate::kiosk::Blanking`]). A monitor plugged while they are blank
 //! stays blank until input wakes them all.
 //!
-//! A greeter's session ([`Session::start_greeter`]) serves one client, the
-//! greeter it started on a socket it connected itself, and ends with it: its
-//! loop has no listening socket at all ([`event_loop`] makes none; only
-//! [`listen`] adds one, which greeter mode never calls).
+//! A greeter's session ([`Session::set_greeter`]) serves the greeter
+//! alone -- the login screen, a unit of its own whose processes alone the
+//! grant gives the greeter's role (`shell::grant`) -- and closes every
+//! other connection before a byte of it is read; it keeps the virtual
+//! terminals' keys alone. It ends with the login screen's unit, which its
+//! own is bound to, and the login screen's with it: the service manager
+//! stops either with the other.
 
+mod attributed;
 mod captures;
 mod first_frames;
-mod greeter;
 mod questions;
 mod screen;
 mod serving;
@@ -70,6 +73,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Readbacks, Rect, Ticket};
+use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
@@ -88,13 +92,14 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
+use crate::attribution::{Outcome, Summary};
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
 use crate::desktop::{Before, Desktop, FrameTime, PresentationTime};
 use crate::firmware_logo::{self, Logo};
 use crate::frame_clock::{FrameClock, Presentation, Target};
-use crate::frame_record::{self, Drawn, FrameRecord, Record, Shown};
+use crate::frame_record::{self, Detail, Drawn, FrameRecord, Record, Shown};
 use crate::input::bindings::Keys;
 use crate::input::gate::{self, Gate};
 use crate::input::keyboard::{Keyboard, Leds};
@@ -107,7 +112,7 @@ use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
-use crate::shell::greeter::{Ended, Greeter};
+use crate::shell::grant::Served;
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
@@ -118,8 +123,8 @@ pub use captures::watch_read_backs;
 pub use questions::watch_questions;
 pub use screen::{Drawing, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen};
 pub use serving::{
-    CHECK_SIGNAL, DIAGNOSIS_SIGNAL, event_loop, listen, listen_on_sandboxes, serve, serve_clients,
-    signals, turn, wait_of, watch_seat,
+    STOPPING, event_loop, listen, listen_on_sandboxes, serve, serve_clients, signals, turn,
+    wait_of, watch_seat,
 };
 
 /// Where the session is, as the compositor's unit told it: by systemd's
@@ -238,6 +243,38 @@ enum Drew {
     /// The handover frame alone, covering all content: the one frame that
     /// may be left on the screen (decision 0294).
     HandoverAlone(Drawn),
+}
+
+impl Drew {
+    /// Takes what the fences of the frame drawn said at its flip into its
+    /// record: whether the GPU failed it, or when it finished -- no time
+    /// where the fence says one before its drawing began, which is no GPU's
+    /// end of it but the kernel's stub fence of a buffer the processor drew
+    /// ([`Drawing`]). A frame that drew nothing has no record.
+    fn fenced(&mut self, drawing: Drawing) {
+        let (Self::Content(record) | Self::HandoverAlone(record)) = self else {
+            return;
+        };
+        match drawing {
+            Drawing::Failed(_) => record.failed = true,
+            Drawing::Finished(at_us) => {
+                record.fenced_us = Some(at_us).filter(|at_us| *at_us >= record.started_us);
+            }
+            Drawing::Unknown | Drawing::Unfinished => {}
+        }
+    }
+
+    /// Says the record of the frame drawn in `frames` as one whose
+    /// presentation is not reported ([`FrameRecord::unreported`]), and
+    /// takes its detail from it: said once, it is never said again. A
+    /// frame that drew nothing has no record.
+    fn unreported(&mut self, frames: &mut FrameRecord) {
+        let (Self::Content(record) | Self::HandoverAlone(record)) = self else {
+            return;
+        };
+        frames.unreported(record);
+        record.detail = None;
+    }
 }
 
 /// The kiosk's program's connection: its client, what the display holds
@@ -381,6 +418,8 @@ pub struct Session<S> {
     frames: FrameRecord,
     switched: Switched,
     said: Vec<(Priority, String)>,
+    /// The attribution's summaries not said yet.
+    attributed: Vec<Summary>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
     /// handover frame conceals the content from then on, within
@@ -413,13 +452,9 @@ pub struct Session<S> {
     kiosk_client: Option<Connected>,
     /// A switch logind accepted and has not said made yet, waited for.
     switching: Option<Switching>,
-    /// The greeter, while it runs: a greeter's session's one client.
-    greeter: Option<Greeter>,
-    /// The greeter's pidfd, from its start until the loop takes it
-    /// ([`turn`]), to be watched until it becomes readable.
-    greeter_unwatched: Option<Arc<OwnedFd>>,
-    /// How the greeter ended, once it has: the session stops with it.
-    greeter_ended: Option<Ended>,
+    /// What it serves, and so grants by unit: a desktop's shell's parts,
+    /// or the greeter alone ([`Session::set_greeter`]).
+    served: Served,
     /// What waits for every monitor's first frame ([`Session::once_shown`]).
     first_shown: Option<FirstShown>,
     /// The connection to the login daemon as the session's leader, while
@@ -445,7 +480,7 @@ impl<S: Screen> Session<S> {
         let shown = screen.heads();
         let (heads, outputs, untold) = laid_out(&shown);
         let renderer = frame_record::Renderer::of(screen.renderer().is_software());
-        let frames = FrameRecord::new(&shown, renderer, screen.now_us()?);
+        let frames = FrameRecord::new(&shown, renderer, screen.hardware(), screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
         let mut session = Self {
@@ -461,6 +496,7 @@ impl<S: Screen> Session<S> {
             frames,
             switched: Switched::default(),
             said: untold,
+            attributed: Vec::new(),
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -475,9 +511,7 @@ impl<S: Screen> Session<S> {
             blanking: None,
             kiosk_client: None,
             switching: None,
-            greeter: None,
-            greeter_unwatched: None,
-            greeter_ended: None,
+            served: Served::Desktop,
             first_shown: None,
             questions: None,
         };
@@ -741,8 +775,14 @@ impl<S: Screen> Session<S> {
     /// frame is left on the screen for its next holder, which shows it from
     /// this compositor's end to its own first frame. Content is never left:
     /// the next master can read the frame. Said whether it was left, where
-    /// it was asked.
+    /// it was asked. Where the debug detail is on, it is switched off
+    /// first ([`Session::set_debug_detail`]): what was kept is said, the
+    /// frames still on their way unreported, and nothing the loop's last
+    /// turns draw or show is recorded.
     pub fn give_up_screen(&mut self) {
+        if self.switched.diagnosing {
+            self.set_debug_detail(false);
+        }
         if !(self.in_front
             && self.heads.iter().all(|head| head.shown_alone)
             && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
@@ -778,7 +818,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// How many of its clients are no part of the shell's -- of no role
-    /// of `atomos_shell_v1`'s: the apps, which a session's end waits for
+    /// of `atomos_desktop_shell_v1`'s: the apps, which a session's end waits for
     /// ([`crate::ending`]). The shell's parts are stopped by their units
     /// once the compositor told systemd it stops (`STOPPING=1`), with its
     /// content concealed.
@@ -809,10 +849,21 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the lines said since the last call through `say`.
-    pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
+    /// Says the lines said since the last call: the debug detail
+    /// ([`Session::set_debug_detail`]) to `journal`, from a line of the
+    /// source of its own, and every other line through `say`. The
+    /// journal's limit is a line of the source's (decision 0256): the
+    /// detail of a busy session -- a record for every frame, a line for
+    /// every client's end -- spends its own share, never the share of the
+    /// lines a person and a test read, such as being asked to stop and
+    /// each step of the end.
+    pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str), journal: &mut dyn Journal) {
         for (priority, line) in self.take_said() {
-            say(priority, &line);
+            if priority == Priority::Debug {
+                journal.record(&Entry::new(priority, &line));
+            } else {
+                say(priority, &line);
+            }
         }
     }
 
@@ -848,6 +899,16 @@ impl<S: Screen> Session<S> {
         self.blanking.as_ref().is_some_and(Blanking::is_blanked)
     }
 
+    /// Makes the session a greeter's: it serves the greeter alone, the
+    /// login screen's unit's connections, and closes every other before a
+    /// byte of it is read ([`Session::accept`]); and it keeps the virtual
+    /// terminals' keys alone from here on, as GNOME's login screen does
+    /// ([`Keys::Greeter`]).
+    pub fn set_greeter(&mut self) {
+        self.served = Served::Greeter;
+        self.input.set_keys(Keys::Greeter);
+    }
+
     /// Keeps the session's lock in `record` from here on, and starts it as
     /// the record handed back says -- locked, before any client is served
     /// or frame drawn, where the compositor before this one left the session
@@ -868,9 +929,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
-    /// one whose process the grant judged a component's ([`shell::grant`]):
-    /// the way a greeter's session serves the greeter it started, and a test
-    /// a component of the shell, or the input method, its connection. It
+    /// one whose process the grant judged a component's or the greeter's
+    /// ([`shell::grant`]): the way a test serves a component of the shell,
+    /// the greeter, or the input method, its connection. It
     /// sees the privileged globals its role is given (desktop-quality
     /// SE-17), and no other client ever can. A program may hold more than
     /// one such connection. Its `process`, a pidfd of the program, is what
@@ -914,12 +975,20 @@ impl<S: Screen> Session<S> {
                 self.connect_kiosk_client(stream, process);
             }
             Accepted::Client { stream, process } => {
-                let (access, said) =
-                    shell::grant::access(&stream, self.uid, Path::new(shell::grant::PROCESSES));
+                let (access, said) = shell::grant::access(
+                    &stream,
+                    self.uid,
+                    self.served,
+                    Path::new(shell::grant::PROCESSES),
+                );
                 self.said.extend(said);
-                self.accept_as(Accepted::Client { stream, process }, || {
-                    ClientAccess::new(access)
-                });
+                // A greeter's refuses every client but the greeter: the
+                // connection closed here, unread.
+                if let Some(access) = access {
+                    self.accept_as(Accepted::Client { stream, process }, || {
+                        ClientAccess::new(access)
+                    });
+                }
             }
             accepted => self.accept_as(accepted, ClientAccess::public),
         }
@@ -936,16 +1005,14 @@ impl<S: Screen> Session<S> {
     ) {
         for context in self.desktop.take_security_contexts() {
             let source = ContextListenerSource::new(context);
-            let app = source
-                .identity()
-                .app_id
-                .clone()
-                .unwrap_or_else(|| String::from("an unnamed app"));
+            // The socket by the one name its source was given, as every
+            // line names it (`atomos_wayland::naming`).
+            let socket = source.name().to_owned();
             if let Err(error) = listen(source) {
                 self.said.push((
                     Priority::Warning,
                     format!(
-                        "the sandbox's socket of {app} is given up, as the loop refused it: {}",
+                        "{socket} is given up, as the loop refused it: {}",
                         atomos_error::said(&error)
                     ),
                 ));
@@ -1583,6 +1650,7 @@ impl<S: Screen> Session<S> {
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
+            .chain(self.desktop.attribution_deadline())
             .chain(
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
@@ -1699,6 +1767,7 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        self.attributed.extend(self.desktop.take_attributed(now_us));
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -1736,10 +1805,28 @@ impl<S: Screen> Session<S> {
                     index += 1;
                     continue;
                 }
+                // The clock's ready time, which its dispatch moves on, read
+                // for a frame's record alone, while detail is asked for and
+                // not withheld.
+                let recorded = self.frames.is_detailed() && !self.records_withheld();
+                let ready_us = if recorded {
+                    self.heads[index].clock.ready_time()
+                } else {
+                    None
+                };
                 if !self.screen.is_busy(index)
                     && let Some(target) = self.heads[index].clock.due(now_us)
                 {
-                    self.frame(index, target, now_us)?;
+                    // The screen's clock, the frames' own; where it cannot be
+                    // read, the turn's time, which may be a little early.
+                    let detail = recorded
+                        .then(|| {
+                            self.frames.detail(index, &target, ready_us, || {
+                                self.screen.now_us().unwrap_or(now_us)
+                            })
+                        })
+                        .flatten();
+                    self.frame(index, target, detail, now_us)?;
                     // What the frame showed first is under the pointer now.
                     self.desktop.repick_if_stale(milliseconds(now_us));
                     progressed = true;
@@ -1755,6 +1842,9 @@ impl<S: Screen> Session<S> {
         self.follow_darkness(now_us);
         self.desktop.send_pings(now_us);
         self.frames.advance(now_us);
+        if let Some(lines) = self.frames.take_lines(false) {
+            self.said.push((Priority::Debug, lines));
+        }
         self.flush();
         Ok(())
     }
@@ -1790,7 +1880,8 @@ impl<S: Screen> Session<S> {
             .iter()
             .rposition(|waiting| waiting.drew != Drew::Nothing && waiting.at_us.is_none())
             .and_then(|position| waiting.remove(position));
-        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |held| {
+        let (callbacks, feedback, first_frame) = held.map_or_else(Default::default, |mut held| {
+            held.drew.unreported(&mut self.frames);
             (held.callbacks, held.feedback, held.first_frame)
         });
         self.dropped_away(index, callbacks, feedback, first_frame, now_us);
@@ -1864,11 +1955,7 @@ impl<S: Screen> Session<S> {
                 waiting.at_us = Some(flip.time_us.min(now_us));
                 waiting.sequence = Some(flip.sequence);
                 let fault = drawn(waiting, flip, &mut self.statistics);
-                if let (Drawing::Failed(_), Drew::Content(record) | Drew::HandoverAlone(record)) =
-                    (flip.drawing, &mut waiting.drew)
-                {
-                    record.failed = true;
-                }
+                waiting.drew.fenced(flip.drawing);
                 if head.drawing == DrawingSaid::Nothing {
                     self.said.push(timing_said(&head.name, flip.drawing));
                 }
@@ -1975,7 +2062,8 @@ impl<S: Screen> Session<S> {
                 kept.before = gone.before;
                 continue;
             }
-            for waiting in gone.waiting.drain(..) {
+            for mut waiting in gone.waiting.drain(..) {
+                waiting.drew.unreported(&mut self.frames);
                 let time = callback_time(now_us);
                 for callback in waiting.callbacks {
                     callback.done(time);
@@ -1988,6 +2076,7 @@ impl<S: Screen> Session<S> {
             .set_outputs(&self.display.handle(), outputs, now_us);
         let kept: Vec<u64> = self.heads.iter().map(|head| head.serial).collect();
         self.wait_for_first_frames(|serial| kept.contains(&serial));
+        self.desktop.attribution_laid_out(self.heads.len());
         // The pointer is placed on the heads as they are now.
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
@@ -2008,13 +2097,16 @@ impl<S: Screen> Session<S> {
     fn answered(
         &mut self,
         index: usize,
+        outcome: Outcome,
         now_us: i64,
     ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
         let feedback = self.feedback_of(index);
         if index != 0 {
+            self.desktop.attribute_frame(index, outcome, now_us);
             return (Vec::new(), feedback);
         }
         self.desktop.update_occlusion(now_us);
+        self.desktop.attribute_frame(index, outcome, now_us);
         (self.desktop.take_callbacks(), feedback)
     }
 
@@ -2029,7 +2121,16 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
+    /// Draws the frame of the head at `index` its clock dispatched at
+    /// `now_us` for `target`, its record's `detail` read where detail is
+    /// asked for.
+    fn frame(
+        &mut self,
+        index: usize,
+        target: Target,
+        detail: Option<Detail>,
+        now_us: i64,
+    ) -> Result<(), Error> {
         // Stopping behind the handover frame, which the frame before drew
         // whole on this head: every frame after it would be the same
         // picture, and drawing one would hold the screen the session is to
@@ -2051,8 +2152,7 @@ impl<S: Screen> Session<S> {
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
-            let (callbacks, feedback) = self.answered(index, now_us);
-            self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
+            self.unchanged(index, detail, false, presented_us, now_us);
             return Ok(());
         }
         let view = head.view;
@@ -2079,8 +2179,7 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
-                let (callbacks, feedback) = self.answered(index, now_us);
-                self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
+                self.unchanged(index, detail, locking, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
@@ -2092,7 +2191,7 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, now_us);
+        let (callbacks, feedback) = self.answered(index, Outcome::Drawn, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2102,7 +2201,7 @@ impl<S: Screen> Session<S> {
         self.render_us = Some(done_us - started_us);
         let output = u64::from(view.size.width) * u64::from(view.size.height);
         self.count_drawn(index, neutral, done_us - started_us, output);
-        let recorded = self.frames.drawn(index, started_us, done_us);
+        let recorded = self.frames.drawn(index, started_us, done_us, detail);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {
@@ -2142,7 +2241,7 @@ impl<S: Screen> Session<S> {
     /// (`neutral`), and in the frame statistics.
     fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
         let painted = self.screen.painted(index);
-        if self.switched.diagnosing {
+        if self.switched.diagnosing && !self.records_withheld() {
             self.diagnose_frame(index, took_us, &painted);
         }
         // A frame of the handover frame alone hides what it covers and
@@ -2201,7 +2300,13 @@ impl<S: Screen> Session<S> {
     /// drawn asks as it is drawn, and its clock holds the next until it is
     /// shown; a frame that changed nothing asks once its time has come
     /// ([`Session::present`]), so that the next is one for the refresh
-    /// after it, never a second frame for the same time.
+    /// after it, never a second frame for the same time. Each is asked
+    /// ahead ([`FrameClock::schedule_update_ahead`]): due as the frame
+    /// before it is shown, for the next blank, with the whole refresh to
+    /// draw in -- what moves is drawn for the frame's presentation
+    /// whenever it is dispatched, and a passage redraws what moves anew in
+    /// every frame, the first after its start the costliest, where the
+    /// estimate was measured on the light frames of a rest.
     fn follow_motion(&mut self, index: usize, now_us: i64) {
         let moving = self.desktop.moving_areas();
         let view = self.heads[index].view;
@@ -2210,6 +2315,7 @@ impl<S: Screen> Session<S> {
             .any(|area| view.area().intersection(*area).is_some())
         {
             self.want_drawn(index, now_us);
+            self.heads[index].clock.schedule_update_ahead(now_us);
         }
     }
 
@@ -2235,11 +2341,38 @@ impl<S: Screen> Session<S> {
         self.statistics.record_checked(differing);
     }
 
-    /// A frame of the head at `index` with nothing new to draw: its
-    /// callbacks and its presentation feedback are answered at
-    /// `presented_us`, the vertical blank it was for, and the head's clock
-    /// is told it was not drawn; `locking` where it shows what a lock
-    /// waits for already.
+    /// Whether a frame dispatched now goes without its record though
+    /// records are asked for: while the session is locked or its lock is
+    /// being engaged, and in a greeter's session ([`Keys::Greeter`]). Their
+    /// frames follow the keys of a password -- each key redraws its dots --,
+    /// and the times between them are a secret no record may keep
+    /// (decision 0256).
+    pub(super) fn records_withheld(&self) -> bool {
+        self.desktop.is_locked()
+            || self.desktop.awaits_lock_frame()
+            || self.input.keys() == Keys::Greeter
+    }
+
+    /// Says the record of every frame drawn and still on its way as one
+    /// whose presentation is not reported ([`FrameRecord::unreported`]), as
+    /// detail is switched off, and takes its detail from it: said once, it
+    /// is never said again as it is shown, whether detail is asked for
+    /// anew by then or not.
+    pub(super) fn frames_on_their_way_unreported(&mut self) {
+        for head in &mut self.heads {
+            for waiting in &mut head.waiting {
+                waiting.drew.unreported(&mut self.frames);
+            }
+        }
+    }
+
+    /// A frame of the head at `index` with nothing new to draw: what it
+    /// answers ([`Session::answered`]) -- its callbacks and its
+    /// presentation feedback -- is answered at `presented_us`, the
+    /// vertical blank it was for, and the head's clock is told it was not
+    /// drawn; `locking` where it shows what a lock waits for already. Its
+    /// record, where it holds `detail`, is said as one that changed
+    /// nothing ([`FrameRecord::unchanged`]).
     ///
     /// Never within the turn that made it: a late clock names a blank
     /// that is `now_us` already, and a frame answered at once asks at once
@@ -2251,14 +2384,14 @@ impl<S: Screen> Session<S> {
     fn unchanged(
         &mut self,
         index: usize,
-        callbacks: Vec<WlCallback>,
-        feedback: Vec<WpPresentationFeedback>,
+        detail: Option<Detail>,
         locking: bool,
         presented_us: i64,
         now_us: i64,
     ) {
+        let (callbacks, feedback) = self.answered(index, Outcome::Unchanged, now_us);
         self.statistics.record_unchanged();
-        self.frames.unchanged(index);
+        self.frames.unchanged(index, detail);
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
@@ -2438,6 +2571,7 @@ impl<S: Screen> Session<S> {
                     drawn,
                     at_us,
                     finished_us: waiting.ready_us.max(drawn.committed_us),
+                    sequence: waiting.sequence,
                 },
                 now_us,
             );
@@ -2645,53 +2779,4 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
 #[cfg(test)]
-mod tests {
-    use atomos_display_scale::Scale;
-    use atomos_journal::Priority;
-
-    use super::{Head, Output, laid_out};
-
-    /// A head of `name` and `model`, 320x240 at 60 Hz.
-    fn head(name: &str, model: &str, serial: u64) -> Head {
-        Head {
-            name: name.to_owned(),
-            description: format!("{name}'s screen"),
-            make: "atomos".to_owned(),
-            model: model.to_owned(),
-            size_millimetres: (0, 0),
-            size: atomos_graphics::Size {
-                width: 320,
-                height: 240,
-            },
-            refresh_millihertz: 60_000,
-            vblank_duration_us: 0,
-            scale: Scale::ONE,
-            serial,
-        }
-    }
-
-    #[test]
-    fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
-        // Partition: a head of texts the wire carries, and one whose model
-        // holds a NUL, which no Wayland string can carry. Oracle: the wire's
-        // grammar -- the head is driven and laid out in its place, no output
-        // tells it as some other text, and a line says why.
-        let (driven, outputs, untold) =
-            laid_out(&[head("LEFT-1", "left", 1), head("RIGHT-1", "ri\0ght", 2)]);
-        assert_eq!(driven.len(), 2);
-        assert_eq!(driven[1].view.origin.x, 320);
-        assert_eq!(
-            outputs.iter().map(Output::name).collect::<Vec<_>>(),
-            ["LEFT-1"]
-        );
-        assert_eq!(
-            untold,
-            [(
-                Priority::Warning,
-                "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
-                 at byte 2, which no Wayland string can carry"
-                    .to_owned()
-            )]
-        );
-    }
-}
+mod tests;

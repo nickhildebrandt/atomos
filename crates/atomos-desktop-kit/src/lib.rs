@@ -29,6 +29,8 @@
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
+//! - [`tabs`]: the tabs a window closed, kept to open again, by one
+//!   policy and bound for every tabbed app;
 //! - [`numbers`]: the locale's radix and digit group separator, as the C
 //!   library holds them, and a number written with one decimal in them;
 //! - [`calendar`]: the day the locale's weeks start on;
@@ -63,6 +65,9 @@
 //!   curves;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
+//! - [`pointer`](mod@pointer): the pointer's motion as a person makes it:
+//!   no motion GTK makes up after a layout reaches a window's widgets, so
+//!   that a value changing under a resting pointer shows no scrollbar;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
@@ -101,11 +106,13 @@ pub mod menu;
 pub mod motion;
 pub mod numbers;
 pub mod operations;
+pub mod pointer;
 pub mod program;
 pub mod search;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod tabs;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;

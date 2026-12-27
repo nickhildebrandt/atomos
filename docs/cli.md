@@ -659,8 +659,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  203                                                                                │
-│ Build steps   20                                                                                 │
+│ Expectations  206                                                                                │
+│ Build steps   21                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
 │ revision  printed by /usr/bin/git rev-parse --short=12 HEAD                                      │
@@ -721,8 +721,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  445                                                                                │
-│ Build steps   38                                                                                 │
+│ Expectations  448                                                                                │
+│ Build steps   39                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -1363,67 +1363,80 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 54 steps
- ✓ [ 1/54] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/54] Check schema and coherence                                                          0.0 s
- ✓ [ 3/54] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/54] Check secret references against the vault                                           0.0 s
- ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/54] Derive build plan                                                                   0.0 s
- ✓ [ 9/54] Verify signed Debian archive release                                                1.5 s
- ✓ [10/54] Read package indexes                                                                0.7 s
- ✓ [11/54] Check build sandbox                                                                 0.0 s
- ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/54] Install the system bus (dbus)                                                      cached
- ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/54] Install manual page viewer (man-db)                                                cached
- ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/54] Find every account by asking systemd (libnss-systemd, systemd-userdbd)             cached
- ✓ [21/54] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/54] Set keyboard layout: de                                                            cached
- ✓ [25/54] Install the libraries atomos-keyring links                                         cached
- ✓ [26/54] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/54] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/54] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/54] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/54] Install packages: tcpdump, vim                                                     cached
- ✓ [31/54] Install OpenSSH server                                                             cached
- ✓ [32/54] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/54] Set hostname: gw01                                                                 cached
- ✓ [34/54] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/54] Write OS identification: gw01                                                      cached
- ✓ [36/54] Configure DHCP and DNS for network private                                         cached
- ✓ [37/54] Allow SSH login: nick                                                              cached
- ✓ [38/54] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/54] Create user account: nick                                                          cached
- ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/54] Extract kernel for boot image                                                       0.0 s
- ✓ [45/54] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/54] Record installed packages                                                           0.2 s
- ✓ [47/54] Remove package tooling                                                              2.0 s
- ✓ [48/54] Build the image's caches                                                            1.0 s
- ✓ [49/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [50/54] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [51/54] Write unified kernel image                                                          0.0 s
- ✓ [52/54] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [53/54] Write build record and SBOM                                                         0.2 s
- ✓ [54/54] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 67 steps
+ ✓ [ 1/67] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/67] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/67] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/67] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/67] Make ca_root, ssh_host_authority, receiver_gw01 in examples/office/atomos.project.vault 2.4 s
+ ✓ [ 6/67] Bring the machine's vault in examples/office/atomos.project.keys/gw01 up to date    0.3 s
+ ✓ [ 7/67] Check output paths and boot programs                                                0.0 s
+ ✓ [ 8/67] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 9/67] Derive build plan                                                                   0.0 s
+ ✓ [10/67] Verify signed Debian archive release                                                0.1 s
+ ✓ [11/67] Read package indexes                                                                8.1 s
+ ✓ [12/67] Check build sandbox                                                                 0.2 s
+ ✓ [13/67] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/67] Lay the root filesystem: Debian's essential and required packages                   8.0 s
+ ✓ [15/67] Install the system bus (dbus)                                                       0.9 s
+ ✓ [16/67] Configure firewall (nftables): deny by default, 11 openings, 1 forwarding route     0.8 s
+ ✓ [17/67] Harden kernel settings, and enable IP forwarding                                    0.5 s
+ ✓ [18/67] Watch the hardware's health (smartmontools)                                         0.7 s
+ ✓ [19/67] Install Linux kernel, microcode and firmware                                       11.1 s
+ ✓ [20/67] Install manual page viewer (man-db)                                                 2.4 s
+ ✓ [21/67] Swap to compressed memory (zRAM, zstd), and bound every login                       1.1 s
+ ✓ [22/67] Find every account by asking systemd (libnss-systemd, systemd-userdbd)              0.6 s
+ ✓ [23/67] Install the libraries atomos Setup's install program links                          0.5 s
+ ✓ [24/67] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.11.0/28 5.3 s
+ ✓ [25/67] Trust the instance's root                                                           0.6 s
+ ✓ [26/67] Build OpenZFS 2.4.5 for the kernel, sign and install it                            13.4 s
+ ✓ [27/67] Set keyboard layout: de                                                             3.4 s
+ ✓ [28/67] Install the libraries atomos-keyring links                                          0.8 s
+ ✓ [29/67] Keep the vault's passphrase sealed to the TPM                                       1.7 s
+ ✓ [30/67] Set system locale: de_DE.UTF-8                                                      3.8 s
+ ✓ [31/67] Install NetworkManager to manage the interfaces, and pppd to dial                   2.8 s
+ ✓ [32/67] Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112               3.1 s
+ ✓ [33/67] Configure DHCP (Kea) on: private                                                    2.5 s
+ ✓ [34/67] Install OpenSSH server                                                              2.5 s
+ ✓ [35/67] Threat feeds: refuse what feodo list; drop what feodo, drop list                    0.8 s
+ ✓ [36/67] Take a version an administrator pushes into the free slot, and count a new version's boots 0.9 s
+ ✓ [37/67] Set hostname: gw01                                                                  0.0 s
+ ✓ [38/67] Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm 0.0 s
+ ✓ [39/67] Configure the journal: on the pool system, 90 days                                  0.0 s
+ ✓ [40/67] Write atomos Setup's target, its install program's service and what the image declares its installation lays out 0.0 s
+ ✓ [41/67] Write OS identification: gw01                                                       0.0 s
+ ✓ [42/67] Configure DHCP and DNS for network private                                          0.0 s
+ ✓ [43/67] Configure DNS for network admin                                                     0.0 s
+ ✓ [44/67] Allow SSH login: nick                                                               0.0 s
+ ✓ [45/67] Trust the SSH host authority [..]                                                   0.0 s
+ ✓ [46/67] Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers 0.0 s
+ ✓ [47/67] Set timezone: Europe/Berlin                                                         0.0 s
+ ✓ [48/67] Create user account: nick                                                           0.0 s
+ ✓ [49/67] Copy file: ./motd to /etc/motd                                                      0.0 s
+ ✓ [50/67] Authorize SSH keys for nick: 2 keys                                                 0.0 s
+ ✓ [51/67] Place the base and the workload in slices of their own                              0.0 s
+ ✓ [52/67] Never sleep: lid, keys and idling ignored                                           0.0 s
+ ✓ [53/67] Write the units that run atomos-keyring                                             0.0 s
+ ✓ [54/67] Write the units that run atomos-update                                              0.0 s
+ ✓ [55/67] Extract kernel for boot image                                                       0.0 s
+ ✓ [56/67] Install atomos's programs: atomos-connection-table, atomos-ingress, atomos-keyring, atomos-setup, atomos-time, atomos-update, atomos-trial-generator, atomos-pools, atomos-feeds 0.0 s
+ ✓ [57/67] Install the vault                                                                   0.0 s
+ ✓ [58/67] Audit root filesystem for shipping                                                  0.2 s
+ ✓ [59/67] Record installed packages                                                           0.2 s
+ ✓ [60/67] Remove package tooling                                                              1.1 s
+ ✓ [61/67] Build the image's caches                                                            1.2 s
+ ✓ [62/67] Compress root filesystem (squashfs, zstd)                                          13.7 s
+ ✓ [63/67] Assemble initramfs and unified kernel image                                         0.7 s
+ ✓ [64/67] Write unified kernel image                                                          0.0 s
+ ✓ [65/67] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [66/67] Write build record and SBOM                                                         0.1 s
+ ✓ [67/67] Move outputs into place                                                             0.3 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 31 from the cache                                                        │
+│ Steps            41 run, 0 from the cache                                                        │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
 │ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
@@ -1872,7 +1885,7 @@ stops the build before it starts.
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
-| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
+| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-power`, the power service every image carries, which keeps the power profiles and powers the machine off on an empty battery ([sleep](modules/sleep.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command prunes the cache once it ends, whatever became of its builds, and its `Cache pruned` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
@@ -2040,7 +2053,7 @@ RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-time`, `atomos-testd`,
 `atomos-keyring`, `atomos-dyndns`, `atomos-node`, `atomos-pools`,
-`atomos-update`, `atomos-trial-generator` and `atomos-connection-table` with it. They are this project's own programs, so they cannot
+`atomos-update`, `atomos-trial-generator`, `atomos-connection-table` and `atomos-power` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
@@ -2812,7 +2825,7 @@ it, as its summary says. Each entry holds:
 | `reason` | Why, as the daemon said it |
 | `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
 | `asked_by`, `from`, `duration_ms` | Who answered it -- `machine`, its daemon; `prober`, from the network `from` names; `run`, what crossed the wires or what the build wrote -- and how long asking took, where it was measured |
-| `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: what the daemon said on its line (`<machine>.testd.log`, docs/boot/testd.md, "Said on its line") and the machine's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both daemons' lines and both consoles of the breaking run. A run's directory is kept only when something failed; what each breaker did, `broken/breakers.log`, is written whether it failed or not, and kept where `ATOMOS_TEST_CONSOLES` keeps the consoles ([its machines' consoles](#its-machines-consoles)): a passed run's directory is taken away. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
+| `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: what the daemon said on its line (`<machine>.testd.log`, docs/boot/testd.md, "Said on its line") and the machine's serial console -- with what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's ([the prober's state beside a failure](boot/testd.md#the-probers-state-beside-a-failure)) -- and, -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both daemons' lines and both consoles of the breaking run. A run's directory is kept only when something failed; what each breaker did, `broken/breakers.log`, is written whether it failed or not, and kept where `ATOMOS_TEST_CONSOLES` keeps the consoles ([its machines' consoles](#its-machines-consoles)): a passed run's directory is taken away. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'`. A claim cannot be asked alone yet: that waits for the selection of [filtersets](planning/roadmap.md) (M0.76), and no flag stands in for it |
 | `verifies` | The requirements it verifies, by their ids, where it names any; none names one yet |
 
@@ -3278,7 +3291,10 @@ directory where none is given; `-m` names a machine of it, given again for
 each, every machine where none is -- the project and its machines are the
 scope, the coverage what is shown, by the standard verb `show` (the
 command-line standard of roadmap M3.40: CLI-010, CLI-022, CLI-023). It
-reads the configuration and the record and changes nothing. The noun is
+reads the configuration and binds it as `validate` binds it, so that the
+claims it names are those `validate --expectations` lists (the binding
+[`atomos protection show`](#atomos-protection-show) says); it reads the
+record and changes nothing. The noun is
 the kind of thing shown, as the standard's CLI-003 asks: the project's
 coverage of its surface, which the roadmap (M0.30) names and `--json` is to
 give as its result type -- no block of the configuration, which declares
@@ -3424,26 +3440,29 @@ apart); **not built** yet, by the roadmap row that builds it (`M5.58`); or a
 `clients-not-isolated` for `isolation: none`, `threat-feed-left-out` for a
 free feed left out -- names every cell it opens, and which the build holds
 until it is acknowledged. A cell a class requires that none of these
-accounts for is atomos's own fault, and three commands refuse the
-configuration for it, naming the cell, each once it has bound the machine as
-it binds it: this command on the sockets its file names, as a build with no
-settings file binds it; `validate` on those sockets too, and to the root it
-trusts and the host certificate kept for it; and a build to all of these and
-to its settings file. `coverage show` reads no matrix. The matrix shown is of the
-machine bound so, so that a VLAN its socket carries untagged is said as the
-image has it; the build report's section `Protection` counts the cells of the
-machine that build bound, by layer, and names this command for the cells. The
-table comes first, then every cell said in full under its flow, on standard
-output.
+accounts for is atomos's own fault, and this command, `validate`, `coverage
+show` and a build refuse the configuration for it, naming the cell. All four
+derive the claims once they have bound the machine one way, by one function:
+to the internal CA's root it trusts, the project's SSH host authority and
+the host certificate kept for it, and the sockets its file names -- and a
+settings file's, where `validate --settings` or `build --settings` names
+one; a build binds besides what it makes, a certificate due and the key
+material, and the others write nothing. So the cells this command shows hold
+the claims `validate --expectations` lists of the same files, which an image
+built of them carries where the build is given no `--keys` or `--settings`
+of its own. The matrix shown is of the machine bound so, so that a VLAN its
+socket carries untagged is said as the image has it; the build report's
+section `Protection` counts the cells of the machine that build bound, by
+layer, and names this command for the cells. The table comes first, then
+every cell said in full under its flow, on standard output.
 
 ```
 $ atomos protection show -p examples/office -m gw01
-Show the protection matrix of examples/office/gw01.atomos.yaml · 5 steps
- ✓ [1/5] Read configuration and resolve variables                                             [..] s
- ✓ [2/5] Check schema and coherence                                                           [..] s
- ✓ [3/5] Check build inputs on this machine                                                   [..] s
- ✓ [4/5] Check secret references against the vault                                            [..] s
- ✓ [5/5] Bind networks to their sockets                                                       [..] s
+Show the protection matrix of examples/office/gw01.atomos.yaml · 4 steps
+ ✓ [1/4] Read configuration and resolve variables                                             [..] s
+ ✓ [2/4] Check schema and coherence                                                           [..] s
+ ✓ [3/4] Check build inputs on this machine                                                   [..] s
+ ✓ [4/4] Check secret references against the vault                                            [..] s
 # examples/office/gw01.atomos.yaml
 
 Flow                                       ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST

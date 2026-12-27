@@ -194,6 +194,44 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     );
 }
 
+/// Verifies: M22.426. Technique: example. Oracle: specification
+/// (the coordinator's ruling Q1, 2026-12-27: the unit an image ships starts
+/// the compositor with no `--frame-records`, which only a test image's
+/// drop-in gives; broken by a drop-in that asks for it).
+#[test]
+fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:compositor/as-shipped")
+        .unwrap_or_else(|| panic!("no claim that the compositor starts as it ships"));
+    let Check::CommandOutputExcludes { argv, needle } = claim.check else {
+        panic!("a command's output without a needle: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        [
+            "systemctl",
+            "show",
+            "--property=ExecStart",
+            "atomos-desktop.service"
+        ]
+    );
+    assert_eq!(needle, "--frame-records");
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    let drop_in = "'/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf'";
+    assert_eq!(
+        breaks,
+        format!(
+            "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
+             '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-compositor \
+             --frame-records' > {drop_in} && systemctl daemon-reload"
+        )
+    );
+    assert_eq!(mends, format!("rm {drop_in} && systemctl daemon-reload"));
+}
+
 /// Requirement: what is claimed of the scan service follows whether the
 /// machine runs it (`schema::desktop::scans`): a desktop machine's claims
 /// name it where the Desktop root takes it, and not while it is not carried
@@ -215,9 +253,9 @@ fn the_scan_service_is_claimed_where_the_machine_runs_it_and_nowhere_else() {
     assert!(!named(&claims("")));
 }
 
-/// The applications `source` claims run, by their names, with the field
-/// each claim names its origin by.
-fn apps_claimed_running(source: &str) -> Vec<(String, String)> {
+/// The applications `source` claims there to be opened, by their names,
+/// with the field each claim names its origin by.
+fn apps_claimed(source: &str) -> Vec<(String, String)> {
     claims(source)
         .into_iter()
         .filter_map(|claim| {
@@ -230,7 +268,8 @@ fn apps_claimed_running(source: &str) -> Vec<(String, String)> {
 #[test]
 fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
     // Requirement: the session's unit is active and each app the image
-    // carries runs in the person's service manager -- the Settings and the
+    // carries is a unit the person's service manager loads, there to be
+    // opened and run by none before (rulebook R22.63) -- the Settings and the
     // applications chosen, each claimed at the line that chose it -- and an
     // application not chosen is claimed by nothing (19-sessioncompose's
     // claims, roadmap M22.298). Technique: equivalence classes of the
@@ -246,13 +285,13 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
             )
         })
         .collect();
-    assert_eq!(apps_claimed_running(&a_desktop_with("")), every);
+    assert_eq!(apps_claimed(&a_desktop_with("")), every);
     assert_eq!(
-        apps_claimed_running(&a_desktop_with("  applications: []\n")),
+        apps_claimed(&a_desktop_with("  applications: []\n")),
         [("system_settings".to_owned(), "desktop".to_owned())]
     );
     assert_eq!(
-        apps_claimed_running(&a_desktop_with("  applications: [clocks]\n")),
+        apps_claimed(&a_desktop_with("  applications: [clocks]\n")),
         [
             ("clocks".to_owned(), "desktop.applications".to_owned()),
             ("system_settings".to_owned(), "desktop".to_owned()),
@@ -271,7 +310,7 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         })
         .collect();
     assert_eq!(
-        apps_claimed_running(&a_desktop_with("  without: [clocks]\n")),
+        apps_claimed(&a_desktop_with("  without: [clocks]\n")),
         but_the_clocks
     );
 
@@ -290,17 +329,19 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
             "--user",
             "--machine=ada@.host",
             "show",
-            "--property=ActiveState",
+            "--property=LoadState",
             "app-de.ts13.atomos.Files.service",
         ]
     );
-    assert_eq!(needle, "ActiveState=active");
+    assert_eq!(needle, "LoadState=loaded");
+    // Mended by the mask taken away alone: nothing starts an app before it
+    // is opened.
     assert!(
         matches!(&files.breaker, Breaker::Commands { breaks, mends }
             if breaks == "systemctl --user --machine=ada@.host mask --runtime --now \
                           app-de.ts13.atomos.Files.service"
-                && mends.starts_with("systemctl --user --machine=ada@.host unmask --runtime \
-                                      app-de.ts13.atomos.Files.service && ")),
+                && mends == "systemctl --user --machine=ada@.host unmask --runtime \
+                             app-de.ts13.atomos.Files.service"),
         "{:?}",
         files.breaker
     );

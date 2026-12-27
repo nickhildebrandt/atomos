@@ -24,6 +24,7 @@ use super::desktop::{
     BAR_HEIGHT, PARKED, SCREEN, SLACK, differ_where, kept_picture, look_at, settled, timeless,
     two_apps_arranged,
 };
+use super::frames::each_frame_s_record_while;
 
 /// How many of the screen's leftmost columns [`left_edge`] holds.
 const EDGE_COLUMNS: usize = 64;
@@ -187,7 +188,23 @@ pub(super) fn course(taken: &[(Duration, f64)]) -> String {
 /// overview: the course printed shows when the passage began and ended as
 /// the monitor saw it, not each frame -- frame timing is the window tests'
 /// and M22.31's.
-pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &Path) {
+///
+/// Each frame's record is said meanwhile, the session's compositor asked
+/// for them at its start, and read back as the laptop's prepared run does
+/// (roadmap M22.401, [`each_frame_s_record_while`]), `root` the key root
+/// logs in by.
+pub(crate) fn the_overview_and_the_switcher(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    each_frame_s_record_while(port, root, || {
+        overview_and_switcher(machine, port, key);
+    });
+}
+
+/// [`the_overview_and_the_switcher`]'s pictures.
+fn overview_and_switcher(machine: &Machine, port: u16, key: &Path) {
     let desktop = two_apps_arranged(machine, port, key);
     assert!(
         desktop_shown(&desktop),

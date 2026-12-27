@@ -8,6 +8,7 @@
 
 use super::desktop::{
     FOR_THE_PICTURES, Setting, after, came_up_after_the_compositor, changeset, quoted,
+    unit_property,
 };
 
 /// Verifies: R22.35. Technique: example. Oracle: the shell itself --
@@ -103,4 +104,18 @@ fn a_console_s_rest_after_a_byte_begins_at_a_whole_character() {
     assert_eq!(after(said, 4), "c\n");
     assert_eq!(after(said, said.len()), "");
     assert_eq!(after(said, said.len() + 1), "");
+}
+
+/// Verifies: R22.35. Technique: equivalence classes of a `key=value` line
+/// -- the key named once, twice, with an empty value, not at all, and a
+/// key that begins another's name. Oracle: specification, systemctl's and
+/// loginctl's `show`.
+#[test]
+fn a_unit_property_is_the_first_line_s_that_names_its_key_and_an_empty_one_is_none() {
+    let said = "Result=\nId=a.service\nActiveState= active \nId=b.service\nActiveStateX=no\n";
+    assert_eq!(unit_property(said, "Id"), Some("a.service"));
+    assert_eq!(unit_property(said, "ActiveState"), Some("active"));
+    assert_eq!(unit_property(said, "Result"), None);
+    assert_eq!(unit_property(said, "Leader"), None);
+    assert_eq!(unit_property("ActiveStateX=no\n", "ActiveState"), None);
 }

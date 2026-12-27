@@ -28,9 +28,8 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{
-    as_ada, as_ada_until, every_app_stopped, settled, the_session_s_apps_run, whole_lines,
-};
+use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled, whole_lines};
+use super::desktop_apps::no_app_ran_since_login;
 use super::pooled::as_root;
 
 /// The Text Editor's identifier: its name on the bus and at logind.
@@ -126,9 +125,12 @@ fn uid(port: u16, key: &Path) -> String {
 /// The session manager is ada's, a unit of the system manager in her
 /// account's slice, holding `org.gnome.SessionManager` on her bus; an
 /// inhibition asked as GTK asks it is held, and let go with the connection
-/// that asked.
+/// that asked. Read once the image's claims are answered and her session,
+/// logged in to, has run no app ([`no_app_ran_since_login`]): the
+/// inhibitions are the session manager's alone until the Text Editor is
+/// opened.
 pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Path, root: &Path) {
-    the_session_s_apps_run(machine, port, key);
+    no_app_ran_since_login(machine, port, (key, root));
     let uid = uid(port, key);
     let owner = as_ada(
         port,
@@ -275,7 +277,7 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
 }
 
 /// The shell's identifier: its name at the session manager.
-const SHELL: &str = "de.ts13.atomos.Shell";
+const SHELL: &str = "de.ts13.atomos.DesktopShell";
 
 /// The bar's system area, where the quick settings' indicators are, `[left,
 /// top, right, bottom)` on the 1280x800 screen: right of the clock, wide

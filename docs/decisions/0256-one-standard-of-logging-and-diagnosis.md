@@ -377,3 +377,108 @@ catalogue's message or a field, on the main loop, which an entry said on any
 thread wakes. It matches an identity once the app's lines are messages of
 the catalogue (the journalsays block, archreview-r40 R40-3); until then a
 window test seeks a failure by what failed, the text before its cause.
+
+## Amendment (2026-12-27, block journalrecording): a test reads through the journal's one recording
+
+The coordinator's ruling of 2026-12-27 on the block's review (items 1 to 3),
+under D-20261226-2153 (one way, the old way gone). §1's "A test's journal is
+any `std::io::Write`" now holds only for a test that reads nothing of what a
+program said. A test that reads it hands the program
+`atomos_journal::Recording`, the one journal that keeps what it is told --
+each entry's priority, its message of the catalogue, its text, its fields
+of its own and its line -- and matches an entry by its message (§2); where
+the program runs on another thread, `atomos_journal::Sending`, which hands
+each entry, kept the same way (`Recorded::from`, the one conversion), to
+the test's channel as it is said. A test of an access record reads the
+datagram journald takes from the journal's own encoder on a socket of the
+test's own (`System::to`), and holds the record an audit record by its
+behaviour: said past a line's share, none is left out.
+
+The 2026-12-25 amendment's harness keeps a `Recording` now, not the fields
+journald would take: `Entry::journal_fields` is the datagram's list alone,
+out of reach of a test, and `atomos_desktop_testkit::journal::awaited`
+seeks an entry by its message, its text, its priority or a field of its
+own -- never a field of journald's (`MESSAGE`, `PRIORITY`, `CODE_*`), which
+the text, the priority and the line say.
+
+Stated openly, as a counted debt that only shrinks: on develop 9cf6fc5870,
+291 call sites in 53 files of the tests of 20 crates hand a writer -- a
+`Vec<u8>`, a file -- as a program's journal, and those that read it match
+its prose (counted 2026-12-27 by building every target without the
+implementation for every writer); three programs hand standard error or a
+sink as one (atomos-confinement's helper, atomos-feeds' quiet reading,
+atomos-bus's launcher). They move onto `Recording`, `Sending` or `Stream`
+with the block that seals `Journal` to its own implementations, which the
+remainder of roadmap M7.70 carries; until then a new test that reads a
+program's entries hands a `Recording`.
+
+## Amended 2026-12-25: each frame's record, the compositor's first lines at debug
+
+Block overviewframes (roadmap M22.401), as §4 and "Open" foresaw: where a
+component gains detail worth asking for, a switch at run time, as
+systemd's own services take one. The record of each frame the
+compositor keeps -- the one record of a frame, from which each output's
+counts of roadmap M7.75 are taken as the frame is shown -- holds such
+detail (desktop-quality FL-15): for each frame its clock dispatched, when
+it was asked for and dispatched, how long drawing it took, when it was
+committed or that nothing changed, and when it was shown and whether past
+its blank -- what tells a frame drawn too late from one dispatched too
+late or one that changed nothing. While asked for, each frame's record is
+said at debug priority, the compositor's only lines there, as FL-15's JSON
+objects a line, a line of the journal for every 64 frames whose fate is
+known, and what is kept as the detail is switched off or the session gives
+its screen up -- a frame on its way stays with its frame, never in a list
+of its own, and the frames still on their way then are said unreported --,
+which `cargo xtask frametrace compare` reads; times, counts and clocks
+alone, no window's title or content. Each frame drawn carries its profile
+-- the processor, the thread's running time, the processor's and GPU's
+clocks from sysfs -- and when its fences said the GPU finished it; that
+detail is read only while asked for (ported onto the restructured session
+by block overviewframes2, 2026-12-26). No signal switches it, nor
+anything else, while the compositor runs (the coordinator's ruling of
+2026-12-27 on coretech-r7's Q1, D-20261224-1421: the state of a running
+machine is never changed by hand, not for debugging either): it is asked
+once, at the compositor's start, by its argument `--frame-records`, which
+a test image's drop-in of the session's unit gives and the shipped unit
+never does, as the check of every frame is asked by
+`--check-every-frame`. The compositor blocks SIGUSR1, SIGUSR2 and every
+real-time signal -- `systemd(1)`'s log level's among them -- and reads
+them to do nothing. Until the one level gate of `atomos-journal` reads
+systemd's `DEBUG_INVOCATION` at the start (roadmap M7.73, diagnosticdetail),
+which then takes the argument's place, no shipped machine asks for the
+records; not asked, a frame costs the test of a flag. No frame has a record while the session is
+locked or its lock is being engaged, nor in a greeter's session, though
+records are asked for: their frames follow the keys of a password, each
+redrawing its dots, and the times between them are a secret the journal,
+which the person's processes read, may not keep. §4's sentence that no program has debug
+lines, and the Open item's that no program has lines below info to switch
+on, hold for every other program; the level per component in the
+project file stays not built, its recommendation unchanged.
+
+## Amendment of 2026-12-25: the first entry below info, switched at run time
+
+**Waiting for the owner's answer ([Q-703](../QUESTIONS.md)).** How a
+program's detail is switched at run time is the owner's open item above;
+this amendment records what the compositor does until it is answered,
+and it is not settled by it.
+
+§4 said that no program had lines below info. The compositor has one now
+(roadmap M22.426, block idleframes): the attribution of its frames to whom
+they are for -- each client's surface by its damage or its frame
+callbacks, and the compositor's own pointer, animation and scene -- said
+once an interval of ten seconds as the catalogue's `frames-attributed`, at
+debug priority, its counts as fields. It is the detail §"Open" foresaw,
+never a rebuild and never on by default. No signal changes what a shipped
+program does (the coordinator's ruling of 2026-12-27): a test asks for
+the attribution as the compositor starts, with the rest of its debug
+detail, by its argument `--frame-records` (the amendment above), which
+only a test image's drop-in over the compositor's unit gives. The unit
+the image ships has no such argument, and the machine claims so
+(`desktop:compositor/as-shipped`, `kiosk:compositor/as-shipped`); SIGUSR2,
+as every signal but those that stop it, means nothing to the
+compositor. At its stop, what was counted last is
+said. A switch at run time for the shipped program waits for the owner's
+answer. While on, an interval in which nothing was drawn and
+nothing committed says nothing, so that a desktop at rest stays asleep and
+its journal quiet. Nothing else changes: the priorities a program says
+unasked stay critical to info, and logging at them is never off.

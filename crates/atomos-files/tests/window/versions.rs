@@ -34,8 +34,8 @@ use atomos_files_model::versions::SNAPSHOTS;
 
 use super::operations::{VIEWER, answered, apps, ended, undone};
 use super::{
-    act, aged, descendants, dialog, dismissed, enabled, golden, loaded, part, said, scratch,
-    select, toasted, until, went, window_in,
+    act, aged, browser_of, descendants, dialog, dismissed, enabled, golden, loaded, part, said,
+    scratch, select, toasted, until, went, window_in,
 };
 
 /// The moments the tests take their snapshots at, oldest first.
@@ -482,19 +482,23 @@ fn listed() {
 /// file, nor for a file's version where a folder is now; Restore is offered
 /// in each.
 fn replace_offered() {
-    let elsewhere = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    // Under /dev/shm, a file system other than the harness's home's: never
+    // the target's directory nor the system's temporary directory, which
+    // holds the home, since on a host the two lie on one file system, as
+    // the release host's do (§5d rule 31).
+    let dataset = Dataset::laid_out_in(Path::new("/dev/shm"));
     let device = |path: &Path| {
         std::os::unix::fs::MetadataExt::dev(
             &std::fs::metadata(path).unwrap_or_else(|error| panic!("{}", said(&error))),
         )
     };
     assert_ne!(
-        device(elsewhere),
+        device(&dataset.root()),
         device(&glib::home_dir()),
-        "the test's directory and the harness's home, in the system's temporary directory, \
-         are two file systems, as they are on the build machines (§5d rule 31)"
+        "the precondition: {} lies on a file system other than the harness's home, {}",
+        dataset.root().display(),
+        glib::home_dir().display()
     );
-    let dataset = Dataset::laid_out_in(elsewhere);
     let window = dataset.window("");
     select(&window, &["report.txt"]);
     act(&window, "win.versions", None);
@@ -600,8 +604,7 @@ fn browsed() {
     );
     older.emit_activate();
     until("the version browsed", || {
-        window
-            .browser()
+        browser_of(&window)
             .folder()
             .is_some_and(|folder| folder.starts_with(dataset.at(SNAPSHOTS)))
     });
@@ -636,13 +639,13 @@ fn browsed() {
     });
     act(&window, "win.current-folder", None);
     loaded(&window);
-    assert_eq!(window.browser().folder(), Some(dataset.at("Documents")));
+    assert_eq!(browser_of(&window).folder(), Some(dataset.at("Documents")));
     assert!(!banner.is_revealed());
     assert!(enabled(&window, "win.new-folder"));
     assert!(enabled(&window, "win.paste"));
     // The directory of snapshots itself: no version, and read-only too --
     // a folder made or renamed there would be a snapshot made or renamed.
-    window.browser().go(Location::Folder(dataset.at(SNAPSHOTS)));
+    browser_of(&window).go(Location::Folder(dataset.at(SNAPSHOTS)));
     loaded(&window);
     select(&window, &[&format!("atomos-{}", MOMENTS[0])]);
     for action in [
@@ -779,7 +782,7 @@ fn nothing_to_act_on() {
         act(&window, action, None);
     }
     assert!(window.visible_dialog().is_none());
-    assert_eq!(window.browser().folder(), Some(dataset.root()));
+    assert_eq!(browser_of(&window).folder(), Some(dataset.root()));
     went(&window, Location::Recent);
     window.action_set_enabled("win.folder-versions", true);
     act(&window, "win.folder-versions", None);

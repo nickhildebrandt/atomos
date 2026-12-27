@@ -27,6 +27,15 @@
 //! its source told `cancelled` (a `wl_data_source` from version 3). A drag is granted for nothing while locked,
 //! the lock screen's own press on its own surface included.
 //!
+//! **The clipboard history is never told a sensitive copy** (decision
+//! 0303, item 7): a copy made while the field that takes text is
+//! sensitive -- the same `TextState::is_sensitive` the input method is
+//! withheld by -- is told to it as none, and so is one whose source offers
+//! `x-kde-passwordManagerHint`; the app with the keyboard is offered both.
+//! Nothing the history asks for is set while the session is locked
+//! (decision 0303, item 3; data-control names no serial, so the lock alone
+//! decides).
+//!
 //! **A drag is granted for the press of a button still held** that began
 //! the pointer's implicit grab on the origin's window, as a window's move
 //! is (`pointer`). From then on the pointer is the drag's: the surface that
@@ -38,22 +47,58 @@
 //! the pointer's point, moved as its client offsets it
 //! (`wl_surface.offset`, `attach`'s delta).
 
+use std::path::Path;
+
 use atomos_journal::Priority;
+use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
 use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::Serial;
+use atomos_wayland::text_input::TextInputData;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
+use wayland_server::{Client, Resource as _};
 
 use super::pointer::root_of;
-use super::{Changed, Desktop};
+use super::{Changed, Desktop, copies};
+use crate::shell::grant;
 
 impl SelectionHandler for Desktop {
     fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool {
         self.pressed
             .as_ref()
             .is_some_and(|press| press.client == *client && serial.is_no_older_than(press.serial))
+    }
+
+    /// The field that takes text -- the enabled text input of the surface
+    /// with the keyboard's focus -- is `client`'s, and sensitive in the one
+    /// sense atomos has (`TextState::is_sensitive`, decision 0222), the
+    /// same the input method is withheld by.
+    fn copies_from_sensitive_field(&self, client: &ClientId) -> bool {
+        self.text_input.active().is_some_and(|input| {
+            input.client().is_some_and(|its| its.id() == *client)
+                && input
+                    .data::<TextInputData>()
+                    .is_some_and(|data| data.current().is_sensitive())
+        })
+    }
+
+    fn grants_control(&self) -> bool {
+        !self.is_locked()
+    }
+
+    /// As the desktop's `copies` module tells `client` by its access and the process
+    /// that connected it, placed in the compositor's own user's manager: the
+    /// person's.
+    fn stands_in_for(&self, client: &Client) -> bool {
+        let access = client.get_data::<ClientAccess>();
+        copies::outlive(
+            &access::access_of(client),
+            access.and_then(ClientAccess::process),
+            atomos_syscall::process::getuid().as_raw(),
+            Path::new(grant::PROCESSES),
+        )
     }
 }
 

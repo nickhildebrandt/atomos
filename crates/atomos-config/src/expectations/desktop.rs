@@ -38,12 +38,8 @@
 //! the kernel's own word for it: no virtual console's driver is the
 //! framebuffer console's.
 //!
-//! **The power service answers on systemd's socket** (decision 0202,
-//! roadmap M12.50), wherever the Desktop root takes a program that needs it:
-//! `de.ts13.atomos.Power` says its state to a call on [`POWER_SOCKET`], the
-//! socket systemd holds from `sockets.target` on and starts the service
-//! for, so that the Settings' and the settings daemon's first call is
-//! answered whenever it comes.
+//! The power service the Settings and the settings daemon ask is every
+//! machine's, and so are its claims (`power`).
 //!
 //! **The session runs, and each app it carries** (19-sessioncompose's
 //! claims, written here first, roadmap M22.298): the session's
@@ -127,11 +123,6 @@ fn lays_its_own_defaults(files: &[FileCopy]) -> bool {
     })
 }
 
-/// The power service's socket, `atomos-power.socket`'s (decision 0202),
-/// which the power service's own crate names as its program's; the desktop
-/// module's tests hold the two equal.
-pub const POWER_SOCKET: &str = "/run/atomos-power/de.ts13.atomos.Power";
-
 /// What a desktop session's machine claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
@@ -190,13 +181,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
-    // Where the power service is laid: wherever the Desktop root takes a
-    // program that needs it.
-    out.extend(
-        atomos_programs::desktop_of(desktop.value.chosen())
-            .contains(&&atomos_programs::POWER)
-            .then(|| power_answers(origin())),
-    );
     // An application chosen is claimed at the line that chose it; the
     // Settings, which every desktop carries, at the block's. The session
     // opens for the block's first person.
@@ -213,9 +197,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .collect();
     out.extend(desktop.value.users.iter().take(1).flat_map(|person| {
         apps.iter()
-            .filter_map(move |(app, origin)| app_runs(&person.value, app, origin.clone()))
+            .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
     }));
     out.push(session_runs(origin()));
+    out.push(compositor_as_shipped(
+        &format!("{SESSION}.service"),
+        "desktop",
+        origin(),
+    ));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -233,37 +222,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out
-}
-
-/// The power service says its state to a call on its socket: Varlink's
-/// `GetState`, asked by systemd's own client, its answer the state's
-/// profile. Broken by stopping the socket and the service with it, which
-/// leaves the socket's file with nothing listening, so that the call is
-/// refused.
-fn power_answers(origin: Origin) -> Expectation {
-    let units = "atomos-power.socket atomos-power.service";
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("systemctl stop {units}"),
-            mends: format!("systemctl start {units}"),
-        },
-        id: "desktop:power/answers".to_owned(),
-        level: Level::Three,
-        origin,
-        check: Check::CommandOutputContains {
-            argv: [
-                "varlinkctl",
-                "call",
-                POWER_SOCKET,
-                "de.ts13.atomos.Power.GetState",
-                "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-            needle: "\"profile\"".to_owned(),
-        },
-    }
 }
 
 /// The session's unit is active: the person logged in on the first
@@ -290,22 +248,26 @@ fn session_runs(origin: Origin) -> Expectation {
     }
 }
 
-/// `app`, which the session carries, is an active unit of `person`'s
-/// service manager, asked of it as systemd's manual has root ask a person's
-/// manager (`--user --machine=<person>@.host`). Broken by masking the unit
-/// for as long as the machine runs and stopping it, so that nothing starts
-/// it again; mended by taking the mask away and starting it. None for a
-/// program with no identifier, which no app is.
-fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Option<Expectation> {
+/// `app`, which the session carries, is a unit of `person`'s service
+/// manager that loads: there to be started by the session bus when it is
+/// opened, as no app runs before it is used (rulebook R22.63), asked of the
+/// manager as systemd's manual has root ask a person's
+/// (`--user --machine=<person>@.host`). Not whether it runs: the person may
+/// have opened it or not. Broken by masking the unit for as long as the
+/// machine runs, stopping it where it runs, so that it cannot be opened;
+/// mended by taking the mask away, nothing started. None for a program with
+/// no identifier, which no app is.
+fn app_openable(
+    person: &str,
+    app: &atomos_programs::Program,
+    origin: Origin,
+) -> Option<Expectation> {
     let unit = format!("app-{}.service", app.identifier?);
     let manager = format!("--machine={person}@.host");
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
-            mends: format!(
-                "systemctl --user {manager} unmask --runtime {unit} && systemctl --user \
-                 {manager} start {unit}"
-            ),
+            mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
         },
         id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
         level: Level::Three,
@@ -316,14 +278,57 @@ fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Opt
                 "--user",
                 manager.as_str(),
                 "show",
-                "--property=ActiveState",
+                "--property=LoadState",
                 unit.as_str(),
             ]
             .map(str::to_owned)
             .to_vec(),
-            needle: "ActiveState=active".to_owned(),
+            needle: "LoadState=loaded".to_owned(),
         },
     })
+}
+
+/// What starts the compositor with the debug detail a test asks for --
+/// each frame's record, the diagnosis of ends and frames, the attribution
+/// of frames: its argument `--frame-records`, one of the words a test
+/// gives it first.
+const DETAIL: &str = "--frame-records";
+
+/// `unit`, which starts the compositor, starts it as it ships: with no
+/// `--frame-records` -- the compositor's debug detail, the attribution of
+/// frames among it, which only a test image's drop-in asks for, so that a
+/// machine in use says none of it (the
+/// coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a
+/// test's, changes what a shipped program does). The image's own units are
+/// held to none of a test's words at its build
+/// (`atomos-modules`' desktop tests).
+/// Claimed as `<module>:compositor/as-shipped`, from `origin`. Broken by a
+/// drop-in that asks for the detail, which systemd reads as it is laid
+/// ([`super::dropped_in`]): what systemd starts next changes, the running
+/// compositor does not.
+pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            unit,
+            Section::Service,
+            &format!(
+                "ExecStart=\nExecStart={} {DETAIL}",
+                atomos_programs::COMPOSITOR.path
+            ),
+        ),
+        id: format!("{module}:compositor/as-shipped"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=ExecStart".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: DETAIL.to_owned(),
+        },
+    }
 }
 
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding

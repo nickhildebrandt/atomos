@@ -182,6 +182,10 @@ pub(crate) struct Told {
     pub(crate) tokens: Vec<String>,
     /// Each clipboard selection the data devices were told of, in order.
     pub(crate) selections: Vec<Option<wayland_client::protocol::wl_data_offer::WlDataOffer>>,
+    /// Each clipboard selection the data-control devices were told of.
+    pub(crate) controlled: Vec<
+        Option<atomos_wayland_protocols::ext_data_control::client::ext_data_control_offer_v1::ExtDataControlOfferV1>,
+    >,
     /// Each primary selection the primary selection devices were told of.
     pub(crate) primary_selections: Vec<
         Option<atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
@@ -379,7 +383,10 @@ impl<S: Screen> World<S> {
     /// the greeter's role.
     pub(crate) fn greeter(mut session: Session<S>, clock: Stepped) -> Self {
         let (client, server) = UnixStream::pair().expect("a socket pair");
-        session.serve_greeter(server).expect("the greeter served");
+        session.set_greeter();
+        session
+            .insert_shell_client(server, HandedRole::Greeter, None)
+            .expect("the greeter served");
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
         Self::of_client(session, connection, queue, Some(clock))
@@ -864,13 +871,12 @@ impl<S: Screen> World<S> {
         let shm: wl_shm::WlShm = self.bind("wl_shm", 1);
         let length = stride * height;
         let mut file = memory();
-        let bytes: Vec<u8> = pixel
-            .to_le_bytes()
-            .into_iter()
-            .cycle()
-            .take(usize::try_from(length).expect("a length"))
-            .collect();
-        file.write_all(&bytes).expect("the pixels written");
+        // Made by whole copies, not byte by byte: the tests of the reads'
+        // share make sixteen buffers of 33 MB.
+        let bytes = usize::try_from(length).expect("a length");
+        let mut pixels = pixel.to_le_bytes().repeat(bytes.div_ceil(4));
+        pixels.truncate(bytes);
+        file.write_all(&pixels).expect("the pixels written");
         let handle = self.handle();
         let pool = shm.create_pool(file.as_fd(), length, &handle, ());
         let buffer = pool.create_buffer(

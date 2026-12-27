@@ -352,7 +352,7 @@ fn failed_load_is_said() {
         .unwrap_or_else(|| panic!("no administrator button"));
     assert!(!administrator.is_visible(), "the administrator is offered");
     assert!(!document.suggest_admin());
-    assert!(document.is_partial());
+    assert!(document.read_failed());
     let view = page.view();
     assert!(view.is_editable(), "the view was made uneditable");
     let mut end = document.end_iter();
@@ -513,7 +513,11 @@ fn fallback() {
         failure.matches(sourceview5::FileLoaderError::ConversionFallback)
     }));
     assert_eq!(info_shown(&page).as_deref(), Some("encoding"));
-    assert!(!document.is_partial());
+    assert!(!document.read_failed());
+    assert!(
+        !document.is_modified(),
+        "a text read with escapes was marked changed"
+    );
     let before = document.char_count();
     page.view().emit_insert_at_cursor("typed ");
     assert_eq!(
@@ -618,9 +622,20 @@ fn failed_reloads() {
     draft.set_modified(false);
     let (page, _) = opened(&window, scratch.path(), "bytes.txt", b"caf\xe9\n");
     let document = page.document();
+    document.begin_user_action();
+    document.insert_at_cursor("typed ");
+    document.end_user_action();
+    let held = text_of(&document);
     assert!(reread(&document, "NO-SUCH-CHARSET").is_err());
     assert!(document.had_error());
     assert_eq!(info_shown(&page).as_deref(), Some("failed"));
+    // The text held is not the file's: no undo changes it either.
+    document.undo();
+    assert_eq!(
+        text_of(&document),
+        held,
+        "an undo changed a text whose read failed"
+    );
     assert!(reread(&document, "UTF-8").is_err(), "UTF-8 read Latin-9");
     assert!(document.had_error());
     std::fs::remove_file(scratch.path().join("bytes.txt"))
@@ -827,7 +842,7 @@ fn refused_save() {
     assert_eq!(dialog.heading().as_deref(), Some("Failed to save document"));
     assert!(!dialog.body().is_empty());
     let failure = journal::awaited(Sought::Failure("saving a document"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     respond(&dialog, "_Close");
     assert!(window.visible_dialog().is_none());
     assert!(document.is_modified());

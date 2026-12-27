@@ -29,13 +29,17 @@ use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::{deliver, material, outputs};
+use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
+use atomos_test_harness::Threads;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOM, ROOT, Seen, fixtures};
+use common::offline::{
+    GREETING, INSTALLING, Installs, LAYING, LIMIT, RESCUE, ROOM, ROOT, Seen, fixtures,
+};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -62,11 +66,8 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    \
                        because: a test's machine, whose pool keeps nothing\n";
 
-/// A test, given the directory it may work in.
-type Test = fn(&Path);
-
 /// Every test, by what it shows.
-const TESTS: &[(&str, Test)] = &[
+const TESTS: &[common::Named] = &[
     (
         "a build installs from the archive in the sandbox and says what it did",
         installs_and_says,
@@ -163,44 +164,23 @@ const TESTS: &[(&str, Test)] = &[
          step, what it wants and what there is",
         more_than_is_free,
     ),
+    (
+        "a build from an archive on a slow, steady line builds to its end, its steps' clocks \
+         standing while they wait for their packages",
+        on_a_slow_line,
+    ),
 ];
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
 
-    let mut failed = 0;
-    let mut passed = 0;
-    for (name, test) in TESTS {
-        let temporary = common::directory(name);
-        // Each test's log its own, and shown with it where it failed.
-        let log = atomos_testkit::heard::listen();
-        let outcome = std::panic::catch_unwind(|| test(temporary.path()));
-        if outcome.is_ok() {
-            println!("ok: {name}");
-            passed += 1;
-        } else {
-            println!("FAILED: {name}");
-            print!("{log}");
-            failed += 1;
-        }
-    }
-
-    // The line the pipeline counts, in the shape the harness would have
-    // printed it.
-    let verdict = if failed == 0 { "ok" } else { "FAILED" };
-    println!("test result: {verdict}. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
 }
 
 /// Whoever watches a build, keeping each stage's beginning and end.
@@ -255,6 +235,11 @@ struct Building {
     account: Option<&'static str>,
     /// How much each step's programs may write (Q-308).
     room: atomos_modulekit::room::Room,
+    /// The limit each step that installs is held to.
+    limit: Limit,
+    /// The build's own fetcher, of a scheduler the test sets, or none: the
+    /// build makes its own of the standard settings.
+    fetcher: Option<atomos_oci::fetch::Fetcher>,
 }
 
 impl Building {
@@ -276,6 +261,8 @@ impl Building {
             named: "gw",
             account: None,
             room: ROOM,
+            limit: LIMIT,
+            fetcher: None,
         }
     }
 }
@@ -321,6 +308,18 @@ impl Module for Keyring {
     }
 }
 
+/// The builder these builds record: a commit of a changed tree, built by
+/// a toolchain of its own.
+fn builder() -> atomos_engine::manifest::Builder {
+    atomos_engine::manifest::Builder {
+        commit: Some("0123456789abcdef0123456789abcdef01234567-dirty".to_owned()),
+        toolchain: Some(atomos_engine::manifest::Toolchain {
+            release: "1.101.0".to_owned(),
+            commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
+        }),
+    }
+}
+
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let config = common::on(asked.project, asked.machine);
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
@@ -332,6 +331,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             reference: asked.reference,
             seen: asked.seen,
             room: asked.room,
+            limit: asked.limit,
         }));
     }
     if let Some(line) = asked.account {
@@ -374,6 +374,10 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             image: "gw".to_owned(),
             mode: asked.mode,
         }));
+    let prepared = match asked.fetcher {
+        Some(fetcher) => prepared.fetching(fetcher),
+        None => prepared,
+    };
     let stages = prepared.stages(&config).names().to_vec();
     let watching = Watching::default();
     let written = work.join(format!("written-{}", asked.named));
@@ -400,13 +404,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             vault: asked.vault,
             variables: &[site()],
             file: "gw.atomos.yaml",
-            builder: &atomos_engine::manifest::Builder {
-                commit: Some("0123456789abcdef0123456789abcdef01234567-dirty".to_owned()),
-                toolchain: Some(atomos_engine::manifest::Toolchain {
-                    release: "1.101.0".to_owned(),
-                    commit: "fedcba9876543210fedcba9876543210fedcba98".to_owned(),
-                }),
-            },
+            builder: &builder(),
             version: asked.version,
             progress: &watching,
             signer: common::db_signer(),
@@ -487,9 +485,10 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 }
 
 /// What a build of [`Building::of`] told the log, `logged`, of `built`: what
-/// each package step may take besides its limit for what it fetches -- the
-/// root's packages on the first, the greeting on the second -- how the steps
-/// went, what was packed and what was written.
+/// each package step may take besides its limit for what it unpacks -- the
+/// root's packages on the first, the greeting's kibibyte on the second, as
+/// the test archive's index weighs it -- how the steps went, what was packed
+/// and what was written.
 fn the_log_said(logged: &[String], built: &Built) {
     let line = |start: &str| logged.iter().any(|line| line.starts_with(start));
     assert!(
@@ -497,10 +496,7 @@ fn the_log_said(logged: &[String], built: &Built) {
         "{logged:#?}"
     );
     assert!(
-        line(&format!(
-            "step 2: 1 package(s), {} bytes fetched",
-            GREETING.size()
-        )),
+        line("step 2: 1 package(s), 1 KiB unpacked at most"),
         "{logged:#?}"
     );
     assert!(
@@ -1796,4 +1792,40 @@ fn more_than_is_free(work: &Path) {
     );
     assert!(said.contains(" of memory available and "), "{said}");
     assert!(said.contains(" of swap free"), "{said}");
+}
+
+/// Verifies: M15.139. Technique: state-transition. Oracle: the brief's
+/// requirement -- a stand-in archive at a slow, steady rate builds to its
+/// end.
+///
+/// The archive sends every body at 80,000 bytes a second, so its busybox,
+/// 904,096 bytes, takes 11 s to come; each step that installs is held to
+/// 4 s. The build ends whole: the steps' clocks stand while the build
+/// waits for its packages, which its fetcher counts ([`build::build`]
+/// hands the watchdog its waits). Its fetcher is content with 8 KiB a
+/// second, so that the line's rate, not the floor, is what the test
+/// holds.
+fn on_a_slow_line(work: &Path) {
+    let served = Served::paced(&fixtures(), 80_000);
+    let (cache, lock) = empty_cache(work);
+    let scheduler = atomos_oci::fetch::Scheduler::new(atomos_oci::fetch::Settings {
+        slowest: 8 << 10,
+        ..atomos_oci::fetch::Settings::default()
+    });
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            limit: Limit::seconds(4),
+            fetcher: Some(scheduler.fetcher()),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let built = finished(&outcome);
+    assert_eq!(built.report.ran, [LAYING, INSTALLING, "write marks"]);
+    assert!(
+        holds(built).iter().any(|(name, _, _)| name == "busybox"),
+        "{:?}",
+        holds(built)
+    );
 }

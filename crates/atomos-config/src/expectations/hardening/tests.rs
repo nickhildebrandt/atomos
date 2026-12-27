@@ -10,7 +10,8 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, PRINT_EXPOSURE, SCAN_EXPOSURE, UNHELD, confinement_of,
+    A_32_BIT_PROGRAM, Breaker, Check, GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE,
+    GREETER_SESSION_UNIT, GREETER_UNIT, PRINT_EXPOSURE, SCAN_EXPOSURE, UNHELD, confinement_of,
     pattern_matches, print_service, scan_service,
 };
 
@@ -269,6 +270,46 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
 }
 
+/// Requirement: the login screen's units are each held under their
+/// ceiling, and claimed nothing more: laid, they run only once the boot
+/// to the login screen starts them (roadmap M22.366, M22.16). Technique:
+/// equivalence partitioning -- the two units, each its own ceiling.
+/// Oracle: `systemd-analyze security --threshold`'s exit, as the scan
+/// service's claim asks it.
+#[test]
+fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
+    let claims = confinement_of(vec![
+        (GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE),
+        (GREETER_UNIT.to_owned(), GREETER_EXPOSURE),
+    ]);
+    let checks: Vec<(&str, &Check)> = claims
+        .iter()
+        .map(|claim| (claim.id.as_str(), &claim.check))
+        .collect();
+    let under = |ceiling: u32, unit: &str| Check::CommandSucceeds {
+        argv: [
+            "systemd-analyze".to_owned(),
+            "security".to_owned(),
+            format!("--threshold={ceiling}"),
+            unit.to_owned(),
+        ]
+        .to_vec(),
+    };
+    assert_eq!(
+        checks,
+        [
+            (
+                "hardening:confined/atomos-greeter-session.service",
+                &under(GREETER_SESSION_EXPOSURE, GREETER_SESSION_UNIT)
+            ),
+            (
+                "hardening:confined/atomos-greeter.service",
+                &under(GREETER_EXPOSURE, GREETER_UNIT)
+            ),
+        ]
+    );
+}
+
 /// Requirement: where the machine runs it, each service its socket
 /// starts -- the scan service and the print service -- is measured under
 /// its ceiling, the scan service's within SC-18's 2.0, and, started by
@@ -380,5 +421,32 @@ fn socket_started_service_claimed(
             "{}",
             claim.id
         );
+    }
+}
+
+/// Requirement: each part of the desktop shell, a unit of its own named for
+/// the program and the part, is held by a debt row of [`UNHELD`] under
+/// whatever name the program has (roadmap M22.262: the repository's move
+/// renames it, and its units with it), and the row holds no unit of
+/// another program. Technique: every part's unit, made from the program's
+/// name as the image's unit builder makes it, and units beside them.
+/// Oracle: the parts' list (`atomos_programs::SHELL_PARTS`) and `sh`'s
+/// `case` patterns, `*` any text.
+#[test]
+fn every_part_of_the_desktop_shell_is_held_by_its_debt_row() {
+    let shell = atomos_programs::SHELL.name;
+    for part in atomos_programs::SHELL_PARTS {
+        let unit = format!("{shell}-{part}.service");
+        assert!(
+            UNHELD.iter().any(|row| pattern_matches(row.unit, &unit)),
+            "{unit} is held by no debt row"
+        );
+    }
+    let row = UNHELD
+        .iter()
+        .find(|row| row.unit == atomos_programs::SHELL_UNITS)
+        .unwrap_or_else(|| panic!("no debt row of the desktop shell's parts"));
+    for other in ["atomos-session-manager.service", "atomos-desktop.service"] {
+        assert!(!pattern_matches(row.unit, other), "{other}");
     }
 }

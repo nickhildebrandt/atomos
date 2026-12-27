@@ -15,13 +15,14 @@
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]), keeps each output's frame record ([`frame_record`]),
 //! starts the person's graphical session ([`starting`]) and ends it
-//! ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), its half of what it says with the
-//! login daemon as its session's leader -- the protected dialog's
+//! ([`ending`]), says whom its frames are for ([`attribution`]), the
+//! shell's components it
+//! grants their roles by their units ([`shell`]), its half of what it says
+//! with the login daemon as its session's leader -- the protected dialog's
 //! connections among it ([`questions`]) --, the kiosk it is instead of a
-//! desktop on a kiosk machine ([`kiosk`]), the login screen it is in greeter
-//! mode, serving its one client and nobody else ([`shell::greeter`], on
-//! the login daemon's connection it makes, [`login_daemon`]), the lock it
+//! desktop on a kiosk machine ([`kiosk`]), the login screen it is in
+//! greeter mode, serving the greeter's unit and nobody else
+//! ([`shell::grant`]), the lock it
 //! keeps across its own restart ([`lock_record`]), and the filter it puts
 //! itself under first on a device's screen, against switching the consoles
 //! ([`console`]). The map
@@ -30,6 +31,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod attribution;
 pub mod capture;
 pub mod compose;
 pub mod console;
@@ -47,7 +49,6 @@ pub mod journal;
 pub mod kiosk;
 pub mod kms;
 pub mod lock_record;
-pub mod login_daemon;
 pub mod logind;
 pub mod paint;
 pub mod questions;

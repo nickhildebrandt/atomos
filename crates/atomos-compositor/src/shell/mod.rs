@@ -2,7 +2,7 @@
 
 //! The shell: its components, each a process of its own in a system unit
 //! of its own, and what they are told and ask over atomos's private
-//! protocol, `atomos_shell_v1` (`atomos_wayland::shell`), once the
+//! protocol, `atomos_desktop_shell_v1` (`atomos_wayland::shell`), once the
 //! compositor granted each its role by its unit ([`grant`]).
 //!
 //! gnome-shell is one process with Mutter; here the top bar, the overview
@@ -23,20 +23,20 @@
 //! that no window's content ever leaves it; a component draws only its own
 //! widgets, placed by its role.
 //!
-//! In greeter mode the compositor serves no component but the greeter, its
-//! one client, which it starts itself, and ends with it ([`greeter`]).
+//! In greeter mode the compositor serves no component but the greeter, the
+//! login screen, a unit of its own granted the greeter's role by that unit
+//! as a component is by its own ([`grant`]); it starts no program in any
+//! mode.
 
 pub mod grant;
-pub mod greeter;
 
 use atomos_wayland_protocols::role::ShellRole;
 
-/// A role the compositor grants a program -- by the unit that runs it
-/// ([`grant`]), or by starting it itself on a socket whose other end only
-/// that program holds ([`greeter`]; rules R22.34): every [`ShellRole`] but
+/// A role the compositor grants a program by the unit that runs it
+/// ([`grant`]; rules R22.34): every [`ShellRole`] but
 /// the protected dialog's, whose role comes only with a live question's
 /// cookie from the login daemon (roadmap M22.227). So no path that serves
-/// a granted or started program can be written to serve it as the dialog.
+/// a granted program can be written to serve it as the dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandedRole {
     /// [`ShellRole::Panel`].
@@ -47,6 +47,8 @@ pub enum HandedRole {
     Switcher,
     /// [`ShellRole::CloseDialog`].
     CloseDialog,
+    /// [`ShellRole::ClipboardHistory`].
+    ClipboardHistory,
     /// [`ShellRole::Notifications`].
     Notifications,
     /// [`ShellRole::Lock`].
@@ -69,6 +71,7 @@ impl HandedRole {
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
+            ShellRole::ClipboardHistory => Some(Self::ClipboardHistory),
             ShellRole::Notifications => Some(Self::Notifications),
             ShellRole::Lock => Some(Self::Lock),
             ShellRole::Greeter => Some(Self::Greeter),
@@ -86,6 +89,7 @@ impl HandedRole {
             Self::Overview => ShellRole::Overview,
             Self::Switcher => ShellRole::Switcher,
             Self::CloseDialog => ShellRole::CloseDialog,
+            Self::ClipboardHistory => ShellRole::ClipboardHistory,
             Self::Notifications => ShellRole::Notifications,
             Self::Lock => ShellRole::Lock,
             Self::Greeter => ShellRole::Greeter,

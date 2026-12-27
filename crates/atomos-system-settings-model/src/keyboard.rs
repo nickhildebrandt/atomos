@@ -41,13 +41,13 @@ pub const LINES: usize = 20_000;
 pub const BYTES: usize = 1024 * 1024;
 
 /// The page's messages: upstream's, and the port's own.
-pub mod messages {
+pub(crate) mod messages {
     use atomos_gettext::Message;
 
     /// The group's title.
-    pub const INPUT_SOURCES: Message = Message::new("Input Sources");
+    pub(crate) const INPUT_SOURCES: Message = Message::new("Input Sources");
     /// Where the layouts come from: the port's.
-    pub const DECLARED: Message =
+    pub(crate) const DECLARED: Message =
         Message::new("The keyboard layouts are part of the system configuration.");
 }
 
@@ -136,7 +136,7 @@ impl Registry {
     /// The description of `layout`'s `variant`, or of `layout` itself for
     /// an empty variant, where the list has one.
     #[must_use]
-    pub fn name(&self, layout: &str, variant: &str) -> Option<&str> {
+    pub(crate) fn name(&self, layout: &str, variant: &str) -> Option<&str> {
         if variant.is_empty() {
             self.layouts.get(layout)
         } else {
@@ -184,6 +184,7 @@ pub fn view(
             key: "input-sources",
             title: Some(Text::of(messages::INPUT_SOURCES)),
             description: Some(Text::of(messages::DECLARED)),
+            header: Vec::new(),
             rows,
         }],
         status: None,
@@ -192,7 +193,7 @@ pub fn view(
 
 /// Every message the page can show.
 #[must_use]
-pub fn all() -> Vec<Message> {
+pub(crate) fn all() -> Vec<Message> {
     vec![messages::INPUT_SOURCES, messages::DECLARED]
 }
 

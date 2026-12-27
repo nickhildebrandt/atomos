@@ -275,9 +275,6 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-# BlueZ's name the bus policy's test asks the bus for, a standard's
-# atomos does not coin (decision 0319).
-atomos-namespace = { workspace = true }
 # Where a link's engine's socket is and the limits the engine sets itself,
 # which the engines' units name by constants of their own, held here to
 # the program's (roadmap M21.6).
@@ -295,8 +292,8 @@ atomos-pki = { workspace = true }
 # partition's name, held to the image crate's and the configuration's names
 # for it.
 atomos-pools = { workspace = true }
-# The power service, whose socket and knobs the desktop module's units
-# name: held together with the program's own places without the build
+# The power service, whose socket and knobs the sleep module's units
+# of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
@@ -307,6 +304,9 @@ atomos-recipe = { workspace = true }
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).
 atomos-search-feed-interface = { workspace = true }
+# The one test harness the targets that start this program again as a
+# sandbox's inside run their tests on, reading libtest's words (M3.224).
+atomos-test-harness = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

@@ -12,8 +12,10 @@
 //! standard's grammar, CLI-001, CLI-003 and CLI-010): what is shown is one
 //! thing in full, a project's coverage, and it changes nothing. The project
 //! is scope, `-p` (CLI-022), and so are its machines, `-m` (CLI-023): the
-//! coverage is the object. It reads the configuration as every command does
-//! and the record named, and writes nothing: the summary on standard error,
+//! coverage is the object. It reads the configuration as every command does,
+//! binds it as `validate` does, so that the claims it names are the ones
+//! `validate` lists ([`crate::claiming::bound`]), reads the record named,
+//! and writes nothing: the summary on standard error,
 //! the proposals -- what a person copies -- on standard output, the
 //! command's answer.
 
@@ -60,10 +62,16 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
             place.file().display()
         ));
         let reading = Reading::on(&route);
-        let (display, read) = reading::checked(place, &route, &reading)?;
+        let (display, mut read) = reading::checked(place, &route, &reading)?;
+        // The claims `validate` lists, of the machine bound as it binds it.
+        let (claimed, ()) = crate::claiming::bound(
+            &display,
+            &mut read,
+            &crate::claiming::Binding::beside(place, None),
+            |_| Ok(()),
+        )?;
         route.plan();
-        let claims = atomos_config::expectations::derive(&read.config);
-        let mut coverage = covered(&read.config, &claims);
+        let mut coverage = covered(&read.config, &claimed.claims);
         hosts.push(coverage.host.clone());
         if let Some(record) = &record {
             for note in uncounted(&coverage, record) {

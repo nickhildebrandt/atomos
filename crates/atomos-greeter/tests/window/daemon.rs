@@ -6,8 +6,9 @@
 //! said by `pam_echo` -- and an attempts' file of its own (integration
 //! tests of the greeter's reader with the daemon's writer; the oracle: what
 //! the window shows, the sessions the daemon started and the attempts it
-//! counted). The connection is handed to the greeter as the compositor
-//! hands it: made, then given.
+//! counted). The connection is made as the greeter makes its own, to the
+//! daemon's socket by its path, and given to the greeter served in the
+//! test's process.
 //!
 //! A visible prompt is not among them: no module of Debian's
 //! `libpam-modules` asks one once the account is named, which the greeter
@@ -115,15 +116,15 @@ fn wrong_passwords_are_counted_and_said() {
         rig.answer("wrong");
         // Judged, the line is emptied; asked again, the failure is said.
         until("asked again", || rig.warned() && rig.is_open());
-        let guess = journal::awaited(Sought::Field("MESSAGE", failed));
-        assert_eq!(guess.priority(), Priority::Notice);
+        let guess = journal::awaited(Sought::Text(failed));
+        assert_eq!(guess.priority, Priority::Notice);
     }
     rig.answer("wrong");
     until("the third failure is read", || {
         rig.warned() && !rig.is_open()
     });
-    let last = journal::awaited(Sought::Field("MESSAGE", failed));
-    assert_eq!(last.priority(), Priority::Notice);
+    let last = journal::awaited(Sought::Text(failed));
+    assert_eq!(last.priority, Priority::Notice);
     assert_eq!(
         rig.message(),
         "Sorry, that didn\u{2019}t work. Please try again."
@@ -172,25 +173,22 @@ fn a_compromised_password_is_said_before_the_session() {
     assert!(rig.warned());
     // The daemon says the authentication, and the password's warning, to
     // the process's journal.
-    let authenticated = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let authenticated = journal::awaited(Sought::Text(
         "atomos-login: the greeter asked to authenticate alice: authenticated",
     ));
-    assert_eq!(authenticated.priority(), Priority::Notice);
-    let compromised = journal::awaited(Sought::Field(
-        "MESSAGE",
+    assert_eq!(authenticated.priority, Priority::Notice);
+    let compromised = journal::awaited(Sought::Text(
         "atomos-login: the password of alice is on the list of compromised passwords: \
          it is to be changed",
     ));
-    assert_eq!(compromised.priority(), Priority::Warning);
+    assert_eq!(compromised.priority, Priority::Warning);
     assert_eq!(daemon.sessions(), Vec::<String>::new(), "read first");
     rig.until_finished(Finish::Started);
     assert_eq!(daemon.sessions(), ["alice"]);
-    let started = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let started = journal::awaited(Sought::Text(
         "atomos-login: the session of alice is started",
     ));
-    assert_eq!(started.priority(), Priority::Notice);
+    assert_eq!(started.priority, Priority::Notice);
 }
 
 fn going_back_spends_no_guess() {

@@ -166,7 +166,7 @@ fn a_desktop_session_carries_the_alarm_service_and_the_broker_that_wakes_the_mac
         "NoDisplay=true\n",
         // The shell's provider of the timers' and the alarms' live items
         // (decision 0262).
-        "Implements=de.ts13.atomos.Shell.LiveItems1;\n",
+        "Implements=de.ts13.atomos.DesktopShell.LiveItems1;\n",
     ] {
         assert!(entry.contains(line), "{line:?} in {entry}");
     }
@@ -265,6 +265,40 @@ fn every_unit_a_desktop_image_lays_for_a_person_s_manager_is_the_image_s_own() {
     let own = format!("{PERSON_UNITS}/");
     assert!(laid.iter().all(|path| path.starts_with(&own)), "{laid:?}");
     assert_eq!(PERSON_UNITS, atomos_modules::systemd::person::DIRECTORY);
+}
+
+/// Requirement: what only a test asks of the compositor at its start -- the
+/// check of every frame, each frame's record -- no unit the image lays
+/// asks; a test image's drop-in alone gives it (the coordinator's ruling of
+/// 2026-12-27, D-20261224-1421: no signal and no shipped switch turns work
+/// on). Technique: every file the image lays under a `systemd` directory
+/// that starts the compositor, read whole. Oracle: the compositor's two
+/// words of a test, `--check-every-frame` and `--frame-records`, in none;
+/// the session's own unit among those read.
+#[test]
+fn no_unit_the_image_lays_asks_the_compositor_what_only_a_test_asks() {
+    use atomos_modulekit::rootfs::Content;
+
+    let image = build(&desktop(""), &Recording::default());
+    let start = format!("ExecStart={}", atomos_programs::COMPOSITOR.path);
+    let mut starting = Vec::new();
+    for (path, entry) in image.entries() {
+        let Content::File(bytes) = &entry.content else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(bytes);
+        if !path.contains("/systemd/") || !text.contains(&start) {
+            continue;
+        }
+        for asked in ["--check-every-frame", "--frame-records"] {
+            assert!(!text.contains(asked), "/{path} asks {asked}:\n{text}");
+        }
+        starting.push(format!("/{path}"));
+    }
+    assert!(
+        starting.contains(&"/etc/systemd/system/atomos-desktop.service".to_owned()),
+        "{starting:?}"
+    );
 }
 
 #[test]
@@ -512,7 +546,10 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
     for part in atomos_programs::SHELL_PARTS {
         let shell = text(
             &image,
-            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+            &format!(
+                "/etc/systemd/system/{}-{part}.service",
+                atomos_programs::SHELL.name
+            ),
         );
         assert!(
             shell.contains(&format!("EnvironmentFile={DRAWING_FILE}\n")),
@@ -526,8 +563,19 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
     assert!(!bare.exists(&format!("/etc/systemd/system/{DRAWING}.service")));
 }
 
+/// Verifies: R22.63. Technique: partition. Oracle: specification.
+///
+/// No app starts at login (M22.430): the session's target binds the
+/// graphical session and wants no unit, so that the person's service
+/// manager starts the session's infrastructure alone as the compositor
+/// serves; each app of the kit is a unit the session bus starts by its
+/// name when it is used, run as a `GApplication` service (decision 0239),
+/// and never started again once it ended -- the image's units and links
+/// read back against systemd.unit(5)'s `Wants=` and `.wants/` links,
+/// systemd.service(5)'s `Restart=` and GIO's `--gapplication-service`.
 #[test]
-fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_compositor_serves() {
+fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_used() {
+    use atomos_config::expectations::PERSON_UNITS;
     use atomos_config::schema::desktop::SCHEMAS;
 
     let image = build(&desktop(""), &Recording::default());
@@ -546,37 +594,56 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
         session.contains(" --session-target atomos-desktop.target\n"),
         "{session}"
     );
-    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     // Every service manager reads /usr/lib/systemd/user -- root's at an
-    // SSH login, nobody's for a probe -- and each unit is ada's alone.
+    // SSH login, nobody's for a probe -- and each unit is ada's alone. The
+    // session's target binds the graphical session and wants nothing.
+    let target = text(&image, "/usr/lib/systemd/user/atomos-desktop.target");
     assert!(
-        target.contains("BindsTo=graphical-session.target\n"),
+        target.ends_with(
+            "[Unit]\nDescription=The atomos Desktop's session\nConditionUser=ada\n\
+             BindsTo=graphical-session.target\n"
+        ),
         "{target}"
     );
-    assert!(target.contains("ConditionUser=ada\n"), "{target}");
-    // No order to the graphical session, on either side: the target is
-    // ordered after the apps it wants, and with an order to the graphical
-    // session as well, systemd breaks the cycle by dropping the apps.
-    assert!(!target.contains("Before="), "{target}");
+    // What starts with the graphical session: the session's
+    // infrastructure, each linked to it, and nothing else of the image's.
+    let wanted = format!("{PERSON_UNITS}/graphical-session.target.wants/");
+    let mut started: Vec<String> = image
+        .entries()
+        .keys()
+        .map(|key| format!("/{key}"))
+        .filter_map(|path| path.strip_prefix(&wanted).map(str::to_owned))
+        .collect();
+    started.sort();
+    assert_eq!(
+        started,
+        [
+            "atomos-clocks-alarms.service",
+            "atomos-search.service",
+            "atomos-secret-service.service"
+        ]
+    );
     let apps = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App);
     for app in apps {
         let identifier = app.identifier.expect("an identifier");
         let unit = format!("app-{identifier}.service");
-        assert!(target.contains(&unit), "{unit} in {target}");
         // Under /usr, which only the image writes: a service judging an
         // app by its unit takes the unit's file for the image's (R22.35).
         let service = text(&image, &format!("/usr/lib/systemd/user/{unit}"));
         for line in [
-            format!("ExecStart=/usr/bin/{}\n", app.name),
+            // Its program as a GApplication service: started by the bus,
+            // it shows the window the call asks, and no other.
+            format!("ExecStart=/usr/bin/{} --gapplication-service\n", app.name),
             "ConditionUser=ada\n".to_owned(),
             "PartOf=graphical-session.target\n".to_owned(),
             // A D-Bus service of its identifier, which the bus starts for
             // a launcher (decision 0239).
             format!("Type=dbus\nBusName={identifier}\n"),
             "Slice=app.slice\n".to_owned(),
-            "Restart=always\nRestartSec=2s\n".to_owned(),
+            // Closed stays closed.
+            "Restart=no\n".to_owned(),
             // All an unprivileged service manager can lay on it.
             "NoNewPrivileges=yes\n".to_owned(),
             "RestrictSUIDSGID=yes\n".to_owned(),
@@ -627,7 +694,10 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
     for part in atomos_programs::SHELL_PARTS {
         let unit = text(
             &image,
-            &format!("/etc/systemd/system/atomos-shell-{part}.service"),
+            &format!(
+                "/etc/systemd/system/{}-{part}.service",
+                atomos_programs::SHELL.name
+            ),
         );
         for place in atomos_programs::SHELL_HOME_PLACES {
             let path = place.path("/home/ada");
@@ -654,7 +724,7 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
     let units = std::iter::once("atomos-desktop".to_owned()).chain(
         atomos_programs::SHELL_PARTS
             .iter()
-            .map(|part| format!("atomos-shell-{part}")),
+            .map(|part| format!("{}-{part}", atomos_programs::SHELL.name)),
     );
     for unit in units {
         let written = text(&image, &format!("/etc/systemd/system/{unit}.service"));
@@ -667,6 +737,96 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
             "{unit}: {written}"
         );
     }
+}
+
+/// Requirement: a desktop machine lays the login screen as a unit of the
+/// system manager beside its compositor's (roadmap M22.366, Q-652): the
+/// compositor in greeter mode leading a session of the greeter class on
+/// the first console through the PAM service `atomos-greeter`, as that
+/// account; the login screen as the same account in the session slice of
+/// the account's id as the image has it, three starts in a minute at most
+/// (DQ-18); each wanted or bound by the other.
+/// Technique: scenario over the image a desktop's file builds. Oracle:
+/// systemd.unit(5), systemd.service(5), systemd.exec(5) -- what each
+/// directive the units hold means.
+#[test]
+fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s() {
+    use atomos_modules::desktop::{GREETER, GREETER_SESSION, GREETER_SOCKET};
+
+    let image = build(&desktop(""), &Recording::default());
+    let passwd = text(&image, "/etc/passwd");
+    let uid = passwd
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{GREETER}:x:")))
+        .and_then(|rest| rest.split(':').next())
+        .unwrap_or_else(|| panic!("no account {GREETER} in {passwd}"));
+    let compositor = text(
+        &image,
+        &format!("/etc/systemd/system/{GREETER_SESSION}.service"),
+    );
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-compositor --greeter\n".to_owned(),
+        "Type=notify\n".to_owned(),
+        format!("User={GREETER}\n"),
+        format!("PAMName={GREETER}\n"),
+        "TTYPath=/dev/tty1\n".to_owned(),
+        "Environment=XDG_SESSION_CLASS=greeter\n".to_owned(),
+        format!("RuntimeDirectory={GREETER_SESSION}\n"),
+        "Restart=on-failure\n".to_owned(),
+        "OnFailure=atomos-consoles.service\n".to_owned(),
+        format!("Wants={GREETER}.service\n"),
+        format!("BindsTo={GREETER}.service\n"),
+    ] {
+        assert!(compositor.contains(&line), "{line:?} in {compositor}");
+    }
+    // What the image's audit holds the session to runs it: the compositor
+    // in greeter mode, and nothing else.
+    assert_eq!(
+        atomos_config::expectations::GREETER_SESSION_RUNS,
+        [atomos_programs::COMPOSITOR.path, "--greeter"]
+    );
+    let screen = text(&image, &format!("/etc/systemd/system/{GREETER}.service"));
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-greeter --login-socket \
+         /run/atomos-login/de.ts13.atomos.Login\n"
+            .to_owned(),
+        format!("User={GREETER}\n"),
+        format!("Slice=user-{uid}-session.slice\n"),
+        "Restart=on-failure\n".to_owned(),
+        "RestartMode=direct\n".to_owned(),
+        "RestartSec=1s\n".to_owned(),
+        "StartLimitIntervalSec=60\n".to_owned(),
+        "StartLimitBurst=3\n".to_owned(),
+        format!("BindsTo={GREETER_SESSION}.service\n"),
+        format!("Environment=WAYLAND_DISPLAY={GREETER_SOCKET}\n"),
+        "RestrictAddressFamilies=AF_UNIX\n".to_owned(),
+    ] {
+        assert!(screen.contains(&line), "{line:?} in {screen}");
+    }
+    // Ordered after its compositor and after the login daemon, whose
+    // socket it connects to at once: a login screen started before either
+    // would find no socket and spend its starts.
+    let after: Vec<&str> = screen
+        .lines()
+        .filter_map(|line| line.strip_prefix("After="))
+        .flat_map(|units| units.split(' '))
+        .collect();
+    for unit in [
+        format!("{GREETER_SESSION}.service"),
+        "atomos-login.service".to_owned(),
+    ] {
+        assert!(after.contains(&unit.as_str()), "{unit} in {screen}");
+    }
+    // Its PAM service opens the session as the person's does.
+    let pam = text(&image, "/etc/pam.d/atomos-greeter");
+    assert!(
+        pam.ends_with(
+            "account  required  pam_unix.so\n\
+             session  required  pam_unix.so\n\
+             session  required  pam_systemd.so\n"
+        ),
+        "{pam}"
+    );
 }
 
 #[test]
@@ -1063,7 +1223,7 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
 
 /// Requirement: every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
-/// opening local sockets alone, declared the shell's provider of file
+/// opening local sockets alone, declared the desktop shell's provider of file
 /// results by a hidden entry under Files' name and icon; and the feed of a
 /// home's changes, an instance for each connection to a socket every person
 /// may connect to and none more than twice at once, an account of its own
@@ -1186,7 +1346,7 @@ Type=dbus\n\
 BusName=de.ts13.atomos.Search\n\
 ExecStart=/usr/lib/atomos/atomos-search serve\n\
 # The session's infrastructure: the person's index of names, and the\n\
-# shell's provider of file names (decision 0205, roadmap M22.48).\n\
+# desktop shell's provider of file names (decision 0205, roadmap M22.48).\n\
 Slice=session.slice\n\
 Restart=on-failure\n\
 NoNewPrivileges=yes\n\
@@ -1290,7 +1450,7 @@ Exec=/bin/false\n\
 SystemdService=atomos-search.service\n";
 
 /// The search service's hidden desktop entry.
-const SEARCH_PROVIDER: &str = "# Written by atomos: the search service, the shell's provider \
+const SEARCH_PROVIDER: &str = "# Written by atomos: the search service, the desktop shell's provider \
 of the overview's file results (desktop).\n\
 # Changes here are replaced on the next build; change the configuration instead.\n\
 [Desktop Entry]\n\
@@ -1396,7 +1556,7 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     );
     assert!(
         session.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n")
-            && session.contains("# ada's session slice, the shell's parts'"),
+            && session.contains("# ada's session slice, the desktop shell's parts'"),
         "{session}"
     );
     // An id that is none, and shares no machine is held to, no planner
@@ -1448,6 +1608,50 @@ fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
     );
     // The score read back into the run's evidence.
     eprintln!("{SESSION_MANAGER_UNIT}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_login_screen_s_units_under_their_ceilings() {
+    // Technique: an independent oracle -- systemd's own scoring of the
+    // units as the build writes them. Oracle: the ceilings the booted
+    // machine is held to (`hardening:confined/atomos-greeter.service`,
+    // `hardening:confined/atomos-greeter-session.service`).
+    use atomos_config::expectations::{
+        GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE, GREETER_SESSION_UNIT, GREETER_UNIT,
+    };
+    for (unit, program, ceiling) in [
+        (
+            GREETER_SESSION_UNIT,
+            atomos_programs::COMPOSITOR.path,
+            GREETER_SESSION_EXPOSURE,
+        ),
+        (
+            GREETER_UNIT,
+            atomos_programs::GREETER.path,
+            GREETER_EXPOSURE,
+        ),
+    ] {
+        let score = scored_under(unit, program, ceiling);
+        // The score read back into the run's evidence.
+        eprintln!("{unit}: {score}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_clipboard_history_s_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the
+    // unit as the build writes it. Oracle: the ceiling the booted machine
+    // is held to (`hardening:confined/atomos-clipboard-history.service`).
+    use atomos_config::expectations::{CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT};
+    let score = scored_under(
+        CLIPBOARD_HISTORY_UNIT,
+        atomos_programs::CLIPBOARD_HISTORY.path,
+        CLIPBOARD_HISTORY_EXPOSURE,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{CLIPBOARD_HISTORY_UNIT}: {score}");
 }
 
 /// That `systemd-analyze security` scores `unit`, as the build of a
@@ -1608,166 +1812,6 @@ fn the_name_the_bus_lets_the_grant_own_is_the_one_it_takes() {
         Some(atomos_realtime::service::NAME)
     );
     assert_eq!(atomos_modules::desktop::REALTIME_SERVICE, "atomos-realtime");
-}
-
-/// Verifies: decision 0202, M12.50. Technique: partition, boundary (each directive read from the
-/// unit the build writes, and the boundary of a machine without a desktop session). Oracle:
-/// specification (systemd.socket(5), systemd.exec(5), systemd.service(5), and decision 0202's list
-/// of knobs (`atomos_power::machine`)).
-///
-/// Decision 0202 and roadmap M12.50 -- the power service, laid wherever the Desktop root takes a
-/// program that needs it (the Settings), is socket-activated: systemd listens on its Varlink
-/// socket, a stream socket everybody may connect to, from `sockets.target` on, and hands it to the
-/// service as its standard input; the service is started at boot all the same, watched by systemd's
-/// watchdog, as root without a capability in a PID namespace of its own, local sockets and netlink
-/// alone, of `/sys` the knobs its rows write alone writable.
-#[test]
-fn a_desktop_session_s_machine_has_the_power_service_on_systemd_s_socket() {
-    let image = build(&desktop(""), &Recording::default());
-    let socket = text(&image, "/etc/systemd/system/atomos-power.socket");
-    assert!(
-        socket.ends_with(
-            "[Socket]\nListenStream=/run/atomos-power/de.ts13.atomos.Power\nSocketMode=0666\n\
-             DirectoryMode=0755\nAccept=no\n\n[Install]\nWantedBy=sockets.target\n"
-        ),
-        "{socket}"
-    );
-    // One place: the program's, the claim's, and what the Settings and the
-    // settings daemon connect to.
-    assert_eq!(
-        atomos_power::program::SOCKET,
-        atomos_config::expectations::POWER_SOCKET
-    );
-    assert!(image.exists("/etc/systemd/system/sockets.target.wants/atomos-power.socket"));
-    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-power.service"));
-    let unit = text(&image, "/etc/systemd/system/atomos-power.service");
-    for line in [
-        // Its row written before the desktop starts.
-        "Before=atomos-desktop.service\n",
-        "Requires=atomos-power.socket\n",
-        "After=atomos-power.socket\n",
-        "ExecStart=/usr/lib/atomos/atomos-power\n",
-        "Type=notify\n",
-        "Restart=on-failure\n",
-        // Hung, it is killed at once: as the first of its own PID
-        // namespace it would be given no SIGABRT.
-        "WatchdogSec=120s\nWatchdogSignal=SIGKILL\n",
-        "StandardInput=socket\n",
-        "User=root\nGroup=root\nPrivatePIDs=yes\n",
-        "CapabilityBoundingSet=\n",
-        "PrivateDevices=yes\n",
-        "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
-        "ProtectKernelTunables=yes\n",
-        "StateDirectory=atomos-power\n",
-        "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
-    ] {
-        assert!(unit.contains(line), "{line:?} in {unit}");
-    }
-    assert!(
-        unit.contains("# As root (\u{a7}12b): this unit writes the power profiles"),
-        "{unit}"
-    );
-    let writable: Vec<&str> = unit
-        .lines()
-        .find_map(|line| line.strip_prefix("ReadWritePaths="))
-        .unwrap_or_else(|| panic!("no ReadWritePaths in {unit}"))
-        .split(' ')
-        .collect();
-    // The program's own list, as it is: its tests hold every place a row
-    // writes below one of them.
-    assert_eq!(
-        writable,
-        atomos_power::machine::writable().collect::<Vec<_>>()
-    );
-    // Without a desktop session, none of it.
-    let bare = build("", &Recording::default());
-    assert!(!bare.exists("/etc/systemd/system/atomos-power.service"));
-    assert!(!bare.exists("/etc/systemd/system/atomos-power.socket"));
-}
-
-/// The power service's two units as the build writes them, laid out under
-/// a scratch directory's `etc/systemd/system` with the accounts, and the
-/// program each starts: an empty executable file where the image has it.
-fn power_units_laid_out() -> tempfile::TempDir {
-    let image = build(&desktop(""), &Recording::default());
-    let temporary = common::oracle::scratch("atomos-power-unit-");
-    let root = temporary.path();
-    common::oracle::laid_out(
-        &image,
-        &["etc/systemd/system/", "etc/passwd", "etc/group"],
-        root,
-    );
-    let program = root.join(&atomos_programs::POWER.path[1..]);
-    std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
-    atomos_testkit::executable::write(&program, b"", 0o755);
-    temporary
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_analyze_scores_the_power_service_s_unit_under_its_ceiling() {
-    // Technique: an independent oracle -- systemd's own scoring of the unit
-    // as the build writes it. Oracle: the ceiling the booted machine is
-    // held to (`hardening:confined/atomos-power.service`).
-    use atomos_config::expectations::{POWER_EXPOSURE, POWER_UNIT};
-    let temporary = power_units_laid_out();
-    let out = atomos_testkit::run::Run::new("systemd-analyze")
-        .args([
-            "security".to_owned(),
-            "--offline=true".to_owned(),
-            format!("--root={}", temporary.path().display()),
-            format!("--threshold={POWER_EXPOSURE}"),
-            POWER_UNIT.to_owned(),
-        ])
-        .env("LANG", "C")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("systemd-analyze runs");
-    let said = String::from_utf8_lossy(&out.stdout);
-    let score = said
-        .lines()
-        .find(|line| line.contains("Overall exposure level"))
-        .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(
-        out.status.success(),
-        "{POWER_UNIT} over {POWER_EXPOSURE}: {score}\n{said}"
-    );
-    eprintln!("{POWER_UNIT}: {score}");
-}
-
-#[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-fn systemd_verifies_the_power_service_s_units() {
-    // Technique: an independent oracle -- systemd's own verifier of the
-    // two units as the build writes them, the socket's service found
-    // beside it. Oracle: systemd-analyze verify, which says every flaw.
-    let temporary = power_units_laid_out();
-    let units = temporary.path().join("etc/systemd/system");
-    // The verifier asks that the program the unit starts is there and runs:
-    // the one laid in the scratch directory, by its path there.
-    let service = units.join("atomos-power.service");
-    let laid = temporary.path().join(&atomos_programs::POWER.path[1..]);
-    let written = std::fs::read_to_string(&service).expect("read");
-    std::fs::write(
-        &service,
-        written.replace(
-            &format!("ExecStart={}", atomos_programs::POWER.path),
-            &format!("ExecStart={}", laid.display()),
-        ),
-    )
-    .expect("written");
-    let argv = atomos_testkit::systemd::verify(&[units.join("atomos-power.socket"), service]);
-    let out = atomos_testkit::run::command(&argv[0])
-        .args(&argv[1..])
-        .output()
-        .expect("systemd-analyze runs");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{said}");
 }
 
 /// The rows of a pairwise covering array over `factors` yes/no factors:
@@ -1959,11 +2003,12 @@ fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_sessio
     // Requirement: the desktop alone gives the complete desktop, every
     // application (the coordinator's ruling: the default is the best); an
     // empty list gives the session alone -- the compositor, the Secret
-    // Service, the grant of realtime scheduling and the Settings, and no
-    // alarm service and no broker that wakes the machine, which are the
-    // Clocks' (decision 0138). Technique: boundary values of the choice.
-    // Oracle: the table's `desktop` and `desktop_of`, and the alarm
-    // service's unit as the module names it.
+    // Service, the grant of realtime scheduling and the Settings, there to be
+    // opened and started by no target (rulebook R22.63), and no alarm
+    // service and no broker that wakes the machine, which are the Clocks'
+    // (decision 0138). Technique: boundary values of the choice. Oracle: the
+    // table's `desktop` and `desktop_of`, and the alarm service's unit as the
+    // module names it.
     let whole = build(&desktop(""), &Recording::default());
     let every = build(
         &choosing(&format!(
@@ -1979,9 +2024,10 @@ fn a_desktop_without_a_choice_carries_every_application_and_with_none_the_sessio
         .identifier
         .expect("an identifier");
     assert!(
-        target.contains(&format!("Wants=app-{settings}.service\n")),
-        "{target}"
+        alone.exists(&format!("/usr/lib/systemd/user/app-{settings}.service")),
+        "the Settings are there to be opened"
     );
+    assert!(!target.contains("Wants="), "{target}");
     let alarms = format!("/usr/lib/systemd/user/{}", atomos_wake_interface::SERVICE);
     assert_eq!(
         [&whole, &alone].map(|image| image.exists(&alarms)),

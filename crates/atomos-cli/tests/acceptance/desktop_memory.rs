@@ -2,9 +2,10 @@
 
 //! The memory of a machine with a desktop session, driven to its bounds (Q-229,
 //! measurement 0193): the person's session -- the compositor and every app of
-//! the kit, all running -- kept through a login that fills all it may hold, and
-//! through a program of the session's own that grows past everything the logins
-//! may hold together; and the machine's services touched by neither.
+//! the kit, each opened as a launcher opens it, all running -- kept through a
+//! login that fills all it may hold, and through a program of the session's
+//! own that grows past everything the logins may hold together; and the
+//! machine's services touched by neither.
 //!
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
@@ -40,7 +41,8 @@ use atomos_testkit::qemu::{Machine, PoweredOn, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, reported_at, tail};
-use super::desktop::{DesktopMachine, as_ada, line_said_after, quoted, the_session_s_apps_run};
+use super::desktop::{DesktopMachine, as_ada, line_said_after, quoted, unit_property};
+use super::desktop_apps::every_app_opened;
 use super::login::{HeldLogin, logged_in, logged_in_as, output_as};
 
 /// What starts every line that names a part of the readout.
@@ -494,7 +496,8 @@ pub(crate) fn lines_said(machine: &Machine) -> usize {
 }
 
 /// A desktop machine at rest after its start -- the compositor and every app
-/// of the kit running, nothing asked of it since but its claims -- has held
+/// of the kit running, each opened as a launcher opens it
+/// ([`every_app_opened`]), nothing asked of it since but its claims -- has held
 /// nothing of its logins in swap, and taken nothing of them below what they
 /// are kept: read out under `READ memory at rest after its start`,
 /// `user.slice`'s `memory.swap.peak`, which counts from the start, is 0, and
@@ -507,7 +510,7 @@ pub(crate) fn a_machine_at_rest_has_swapped_none_of_its_session(
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    the_session_s_apps_run(machine, port, key);
+    every_app_opened(machine, port, key);
     let rest = readout(port, root, "at rest after its start");
     assert_eq!(
         cgroup_number(&rest, "user.slice", "swap.peak"),
@@ -523,16 +526,18 @@ pub(crate) fn a_machine_at_rest_has_swapped_none_of_its_session(
     );
 }
 
-/// The person's session -- the compositor and every app of the kit -- kept
-/// whole through an SSH login of her own that fills its `/tmp`, `/var/tmp`
-/// and `/dev/shm`: the login is killed at its fifth, inside its own scope
-/// and nowhere else, and the session's processes are the ones they were.
+/// The person's session -- the compositor and every app of the kit, each
+/// opened by its name on the session bus as a launcher opens it
+/// ([`every_app_opened`]) -- kept whole through an SSH login of her own that
+/// fills its `/tmp`, `/var/tmp` and `/dev/shm`: the login is killed at its
+/// fifth, inside its own scope and nowhere else, and the session's
+/// processes are the ones they were.
 pub(crate) fn a_login_that_fills_memory_leaves_the_session(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
     let before = readout(port, root, "all apps running");
     let said_before = lines_said(machine);
@@ -591,12 +596,13 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
 /// killed. The second account -- root's -- is logged in over SSH from before
 /// the first readout to after the last, as a second person is, so that both
 /// read the one slice of the account's the kernel killed in ([`HeldLogin`]).
+/// Every app of the kit is opened first ([`every_app_opened`]).
 pub(crate) fn a_second_account_meets_its_own_bound(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
     let account = HeldLogin::opened("root", port, root);
     assert!(
@@ -667,24 +673,28 @@ pub(crate) fn a_second_account_meets_its_own_bound(
 /// what is cold of the session goes to compressed swap first, then the
 /// kernel kills the program inside `user.slice`; the compositor and every
 /// app are the processes they were, and the services lose no process and
-/// keep what they held.
+/// keep what they held. Every app of the kit is opened first
+/// ([`every_app_opened`]).
 pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     every_part_drawn(machine);
     let session = the_session_s_processes(port, key, root, &units);
     let sizes = logged_in_as(
         "root",
         port,
         root,
-        "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
-         atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service) \
-         $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
-         do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \
-         $(cat /proc/$pid/oom_score) $(grep VmRSS /proc/$pid/status)\"; done",
+        &format!(
+            "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
+             {shell}-panel.service {shell}-overview.service {shell}-switcher.service) \
+             $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
+             do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \
+             $(cat /proc/$pid/oom_score) $(grep VmRSS /proc/$pid/status)\"; done",
+            shell = atomos_programs::SHELL.name
+        ),
     )
     .1;
     // Each with its size when the program begins: pid, name, weight, the
@@ -721,16 +731,14 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     );
     assert!(
         asked
-            && ended
-                .lines()
-                .filter_map(|line| line.strip_prefix("ActiveState="))
-                .any(|active| active != "active" && active != "activating"),
+            && unit_property(&ended, "ActiveState")
+                .is_some_and(|active| active != "active" && active != "activating"),
         "the session's program said it ended, and its state is not: {ended}"
     );
     let after = readout(port, root, "after the session's program was stopped");
     let _ = logged_in(port, key, &format!("systemctl --user reset-failed {HOG}"));
     assert!(
-        ended.lines().any(|line| line == "Result=oom-kill"),
+        unit_property(&ended, "Result") == Some("oom-kill"),
         "the session's program ended other than killed for its memory: {ended}"
     );
     // At the logins' bound: `user.slice`'s, or the person's account's, which
@@ -1080,7 +1088,7 @@ pub(crate) fn over_its_start(
             "{name}: the start asked the attack round and made none:\n{}",
             tail(&summary)
         );
-        the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
+        every_app_opened(&desktop.machine, desktop.port, &desktop.key);
         (desktop, sampling.join().expect("the sampler's thread"))
     });
     for line in &samples {
@@ -1308,7 +1316,7 @@ pub(crate) fn a_workload_attacks(
     kept: Kept,
     name: &str,
 ) -> Attacked {
-    the_session_s_apps_run(machine, port, key);
+    every_app_opened(machine, port, key);
     let session = |when: &str| -> Vec<String> {
         let (ran, said) = logged_in_as("root", port, root, SESSION_PIDS);
         assert!(
@@ -1584,7 +1592,7 @@ pub(crate) fn kept_and_weighed(
     (key, root): (&Path, &Path),
     name: &str,
 ) -> Withstood {
-    the_session_s_apps_run(machine, port, key);
+    every_app_opened(machine, port, key);
     let weighed = "cat /proc/self/oom_score_adj";
     let logins_weighed = (
         logged_in_as("root", port, root, weighed)

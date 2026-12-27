@@ -9,7 +9,9 @@
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! stanza of Debian's own index, two, and one cut short.
 //!
-//! Checksums: none.
+//! Checksums: the SHA-256 the verified release file names for the index,
+//! checked before it is read; the reader behind it called directly,
+//! `read`.
 
 use atomos_debian::{packages, source};
 

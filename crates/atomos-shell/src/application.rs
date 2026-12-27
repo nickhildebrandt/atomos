@@ -9,7 +9,7 @@
 //! of the unit the process runs in.
 //!
 //! The application is not unique (`NON_UNIQUE`): the three components run
-//! side by side under one identifier, `de.ts13.atomos.Shell`, and none
+//! side by side under one identifier, `de.ts13.atomos.DesktopShell`, and none
 //! answers another's start. Each makes its one undecorated window, which
 //! the compositor places by the component's role. Without the socket --
 //! the window tests on the harness's headless display -- a component
@@ -43,7 +43,7 @@ use crate::switcher::Switcher;
 use crate::wall_clock::{self, WallClock};
 
 /// The shell's application identifier.
-pub const IDENTIFIER: ReverseDomainName = atomos_namespace::name!("Shell");
+pub const IDENTIFIER: ReverseDomainName = atomos_namespace::name!("DesktopShell");
 
 /// The shell's stylesheet: gnome-shell's look, ported (rules R10.1).
 pub const STYLESHEET: &str = include_str!("../data/style.css");
@@ -454,37 +454,22 @@ fn reach_quick_settings(state: &State) {
         #[weak]
         state,
         async move {
-            let session = gio::bus_get_future(gio::BusType::Session).await;
-            let system = gio::bus_get_future(gio::BusType::System).await;
-            quick_settings_on(&state, session, system);
+            quick_settings_on(&state, gio::bus_get_future(gio::BusType::Session).await);
         }
     ));
 }
 
 /// The quick settings follow their owners on `session` -- the settings
-/// daemon, the notification daemon, the session manager -- and logind on
-/// `system`; the top bar asks for the shell's name on `session`, which the
-/// notification daemon answers alone. A bus that could not be reached is
-/// said to the journal: without the system bus there is no Lock and no
-/// Suspend, without the session bus nothing of the menu's owners is shown.
-pub fn quick_settings_on(
-    state: &State,
-    session: Result<gio::DBusConnection, glib::Error>,
-    system: Result<gio::DBusConnection, glib::Error>,
-) {
-    let system = system
-        .inspect_err(|error| {
-            journal::failed(
-                Priority::Warning,
-                "the system bus could not be reached for the quick settings",
-                error,
-            );
-        })
-        .ok();
+/// daemon, the notification daemon, the session manager --; the top bar
+/// asks for the shell's name on `session`, which the notification daemon
+/// answers alone. The shell reaches no other bus. A session bus that could
+/// not be reached is said to the journal, and nothing of the menu's owners
+/// is shown.
+pub fn quick_settings_on(state: &State, session: Result<gio::DBusConnection, glib::Error>) {
     match session {
         Ok(session) => {
             quick_settings::own_shell_name(&session);
-            state.quick_settings().follow(&session, system.as_ref());
+            state.quick_settings().follow(&session);
         }
         Err(error) => journal::failed(
             Priority::Warning,

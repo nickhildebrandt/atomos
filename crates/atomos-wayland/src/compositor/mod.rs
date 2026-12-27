@@ -82,6 +82,9 @@ pub use surface::{Inert, SurfaceData};
 /// a release callback for the buffer of one commit (`wl_surface.get_release`).
 pub const COMPOSITOR_VERSION: u32 = 7;
 
+/// The version of `wl_subcompositor` served: 1, the only one.
+pub const SUBCOMPOSITOR_VERSION: u32 = 1;
+
 /// What a surface is, once it is something: the one role it keeps for its
 /// lifetime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,7 +110,7 @@ pub enum Role {
     DragIcon,
     /// What the overview shows with a window -- its application's icon or
     /// its title --, which the shell's overview draws and the compositor
-    /// places with the window (`atomos_shell_v1.set_caption`).
+    /// places with the window (`atomos_desktop_shell_v1.set_caption`).
     Caption,
 }
 
@@ -429,11 +432,11 @@ pub(crate) fn add_damage(damage: &mut Vec<Damage>, more: impl IntoIterator<Item 
     }
 }
 
-/// The compositor's two globals, `wl_compositor` and `wl_subcompositor`.
+/// The compositor's two globals, `wl_compositor` and `wl_subcompositor`:
+/// the first's id held, the second served as long as the first.
 #[derive(Debug)]
 pub struct CompositorState {
     compositor: GlobalId,
-    subcompositor: GlobalId,
 }
 
 impl CompositorState {
@@ -443,22 +446,16 @@ impl CompositorState {
     where
         D: GlobalDispatch<WlCompositor, ()> + GlobalDispatch<WlSubcompositor, ()> + 'static,
     {
-        Self {
-            compositor: display.create_global::<D, WlCompositor, ()>(COMPOSITOR_VERSION, ()),
-            subcompositor: display.create_global::<D, WlSubcompositor, ()>(1, ()),
-        }
+        let compositor = display.create_global::<D, WlCompositor, ()>(COMPOSITOR_VERSION, ());
+        let _subcompositor =
+            display.create_global::<D, WlSubcompositor, ()>(SUBCOMPOSITOR_VERSION, ());
+        Self { compositor }
     }
 
     /// The `wl_compositor` global.
     #[must_use]
     pub fn compositor_global(&self) -> GlobalId {
         self.compositor.clone()
-    }
-
-    /// The `wl_subcompositor` global.
-    #[must_use]
-    pub fn subcompositor_global(&self) -> GlobalId {
-        self.subcompositor.clone()
     }
 }
 
@@ -527,6 +524,31 @@ pub(crate) struct Inner {
     /// The scale the compositor prefers for the surface, and its
     /// `wp_fractional_scale_v1` while one lives.
     pub(crate) scale: crate::fractional_scale::ScaleState,
+    /// What the damage and the regions the surface holds -- pending,
+    /// waiting in the cache and current -- are counted as against its
+    /// client's [`quota::RETAINED_BYTES`]: counted again at each request
+    /// that adds to them and at each commit of the surface's own, so that
+    /// what the compositor took since is counted until the next.
+    pub(crate) retained: Option<crate::retained::Charge>,
+}
+
+impl Inner {
+    /// The bytes of what its client said that the surface holds: its
+    /// damage and its regions, pending, cached and current, each copy as
+    /// the copy it is.
+    pub(crate) fn retained_bytes(&self) -> usize {
+        let held = |state: &SurfaceState| {
+            let rectangles = |region: &Option<Region>| {
+                region.as_ref().map_or(0, |region| region.rectangles.len())
+            };
+            state.damage.len() * size_of::<Damage>()
+                + (rectangles(&state.opaque_region) + rectangles(&state.input_region))
+                    * region::RECTANGLE_BYTES
+        };
+        held(&self.pending)
+            + self.cached.as_ref().map_or(0, |cached| held(&cached.state))
+            + held(&self.current)
+    }
 }
 
 impl Default for Inner {
@@ -549,6 +571,7 @@ impl Default for Inner {
             viewport: None,
             attached_size: None,
             scale: crate::fractional_scale::ScaleState::default(),
+            retained: None,
         }
     }
 }

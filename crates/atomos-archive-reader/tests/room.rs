@@ -27,7 +27,7 @@ use atomos_archive_manager_model::extraction::{self, Request};
 use atomos_archive_manager_model::time::Utc;
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall_process::thread::UnshareFlags;
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 use common::{opened, said, scratch, tree};
 
@@ -38,20 +38,24 @@ const ROOM: u64 = 4 << 20;
 const DECODED: usize = 64 << 20;
 
 fn main() -> ExitCode {
-    let mut arguments = Arguments::from_args();
     // The one test runs on this thread: the namespaces are the process's.
-    arguments.test_threads = Some(1);
-    let entered = if arguments.list { Ok(()) } else { namespaces() };
-    let tests = vec![Trial::test(
-        "a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_fills",
-        move || {
-            entered
-                .map_err(|why| Failed::from(format!("no namespaces of the test's own: {why}")))?;
-            a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_fills();
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() {
             Ok(())
-        },
-    )];
-    libtest_mimic::run(&arguments, tests).exit_code()
+        } else {
+            namespaces()
+        };
+        vec![Trial::test(
+            "a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_fills",
+            move || {
+                entered.map_err(|why| {
+                    Failed::from(format!("no namespaces of the test's own: {why}"))
+                })?;
+                a_compressed_file_decoding_past_the_destination_s_room_is_refused_before_it_fills();
+                Ok(())
+            },
+        )]
+    })
 }
 
 /// This process, which has no other thread yet, given a user namespace in

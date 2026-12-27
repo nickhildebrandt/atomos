@@ -62,7 +62,7 @@ use atomos_statistics::{BudgetSequence, Level, Sample, Standing};
 use atomos_syscall_process::Errno;
 
 use crate::command::Settings;
-use crate::injection::{self, Device, Hardware, Pointing, Recording};
+use crate::injection::{self, Blanks, Device, Hardware, Pointing, Recording};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -282,7 +282,7 @@ pub fn measured(
     let failed = |verdict, why: String| record(device, verdict, Vec::new(), vec![why]);
     // The idle baseline.
     let baseline = drive
-        .record()
+        .record(Blanks::Found)
         .map(|()| drive.pause(BASELINE))
         .and_then(|()| drive.recorded());
     let idle = match baseline.map(|text| trace::read(&text)) {
@@ -429,7 +429,7 @@ fn inject(
     phases: &[Duration],
     drive: &mut (impl Pointing + Recording),
 ) -> Result<String, injection::Error> {
-    drive.record()?;
+    drive.record(Blanks::Found)?;
     let marked = motions(first, count, phases, drive);
     let trace = drive.recorded();
     marked.and(trace)
@@ -661,7 +661,7 @@ mod tests {
         phases, randomised, run,
     };
     use crate::command::Settings;
-    use crate::injection::{self, Device, Drive, Pointing, Recording, TOUCHPAD_WARMING};
+    use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, TOUCHPAD_WARMING};
     use crate::machine::Machine;
     use crate::record::{Measure, Verdict};
 
@@ -708,8 +708,8 @@ mod tests {
     }
 
     impl Recording for Scripted {
-        fn record(&mut self) -> Result<(), injection::Error> {
-            self.asked.push("record".to_owned());
+        fn record(&mut self, blanks: Blanks) -> Result<(), injection::Error> {
+            self.asked.push(format!("record {blanks:?}"));
             Ok(())
         }
 
@@ -855,7 +855,7 @@ mod tests {
         assert_eq!(
             asked[..3],
             [
-                "record",
+                "record Found",
                 &format!("pause {}", BASELINE.as_micros()),
                 "recorded"
             ]
@@ -871,7 +871,7 @@ mod tests {
         // its own phase.
         let second = asked
             .iter()
-            .rposition(|step| step == "record")
+            .rposition(|step| step == "record Found")
             .expect("a second recording");
         assert_eq!(asked[second + 1], format!("pause {}", gap + 50));
         assert_eq!(asked[second + 2], "frametrace input motion");
@@ -879,7 +879,10 @@ mod tests {
         assert_eq!(asked.last().map(String::as_str), Some("detach"));
         // Two recordings of motions, 50 and the 10 left, after the
         // baseline's.
-        assert_eq!(asked.iter().filter(|step| *step == "record").count(), 3);
+        assert_eq!(
+            asked.iter().filter(|step| *step == "record Found").count(),
+            3
+        );
         assert_eq!(value(&held, "motions"), Some(60));
         assert_eq!(value(&held, "decided-at"), None);
     }
@@ -1147,7 +1150,7 @@ mod tests {
         let recording = drive
             .asked
             .iter()
-            .rposition(|step| step == "record")
+            .rposition(|step| step == "record Found")
             .expect("the motions' recording");
         let warming = drive.asked[..recording]
             .iter()

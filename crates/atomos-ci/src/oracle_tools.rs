@@ -15,8 +15,9 @@
 //! - **found**: a program along `PATH`, or at the path the group writes; a
 //!   file at its path; a module among Debian's Python modules
 //!   (`/usr/lib/python3/dist-packages`);
-//! - **owned**: the package whose file list (`/var/lib/dpkg/info/*.list`,
-//!   one of each architecture it is installed for) holds the path -- as
+//! - **owned**: the packages whose file lists (`/var/lib/dpkg/info/*.list`,
+//!   one of each architecture each is installed for) hold the path -- a
+//!   directory is every one's that lists it, any of which serves -- as
 //!   written, or with `/usr` put on or taken off, the two places a merged
 //!   `/usr` gives one file -- else the package that owns where its symbolic
 //!   link points, link by link; a command of the alternatives system
@@ -306,9 +307,10 @@ impl Packages {
     }
 }
 
-/// Every path a package installed holds, with the package: dpkg's file
-/// lists, read through `look`.
-fn owners(packages: &Packages, look: &dyn Look) -> BTreeMap<PathBuf, String> {
+/// Every path a package installed holds, with every package whose file list
+/// holds it -- a directory is each one's that lists it: dpkg's file lists,
+/// read through `look`.
+fn owners(packages: &Packages, look: &dyn Look) -> BTreeMap<PathBuf, BTreeSet<String>> {
     let mut owners = BTreeMap::new();
     for (name, installed) in &packages.installed {
         // A package of one architecture keeps `<name>.list`; one of
@@ -323,7 +325,8 @@ fn owners(packages: &Packages, look: &dyn Look) -> BTreeMap<PathBuf, String> {
             for path in list.lines() {
                 owners
                     .entry(PathBuf::from(path))
-                    .or_insert_with(|| name.clone());
+                    .or_insert_with(BTreeSet::new)
+                    .insert(name.clone());
             }
         }
     }
@@ -359,15 +362,16 @@ fn tidied(path: &Path) -> PathBuf {
 enum Owner {
     /// The kernel's interface.
     Kernel,
-    /// These packages, any of which serves: one, or every package that
-    /// offers a command of the alternatives system.
+    /// These packages, any of which serves: one, every package whose file
+    /// list holds a directory, or every package that offers a command of
+    /// the alternatives system.
     Packages(BTreeSet<String>),
     /// No package.
     Nobody,
 }
 
 /// Who installed `path`, following its links.
-fn owner(path: &Path, owners: &BTreeMap<PathBuf, String>, look: &dyn Look) -> Owner {
+fn owner(path: &Path, owners: &BTreeMap<PathBuf, BTreeSet<String>>, look: &dyn Look) -> Owner {
     if KERNEL.iter().any(|kernel| path.starts_with(kernel)) {
         return Owner::Kernel;
     }
@@ -381,8 +385,8 @@ fn owner(path: &Path, owners: &BTreeMap<PathBuf, String>, look: &dyn Look) -> Ow
     }
     let mut at = tidied(path);
     for _ in 0..HOPS {
-        if let Some(package) = twins(&at).iter().find_map(|twin| owners.get(twin)) {
-            return Owner::Packages(BTreeSet::from([package.clone()]));
+        if let Some(packages) = twins(&at).iter().find_map(|twin| owners.get(twin)) {
+            return Owner::Packages(packages.clone());
         }
         // A command with a record of its own; a link of a command without
         // one -- a follower of another's -- is followed on.
@@ -402,7 +406,7 @@ fn owner(path: &Path, owners: &BTreeMap<PathBuf, String>, look: &dyn Look) -> Ow
 /// Every package that offers `command` of the alternatives system: the
 /// owners of the paths its record lists after its head -- each offer's
 /// file and the files that follow it.
-fn offered(command: &Path, owners: &BTreeMap<PathBuf, String>, look: &dyn Look) -> Owner {
+fn offered(command: &Path, owners: &BTreeMap<PathBuf, BTreeSet<String>>, look: &dyn Look) -> Owner {
     let record = look
         .text(&Path::new(ALTERNATIVES).join(command))
         .unwrap_or_default();
@@ -415,8 +419,9 @@ fn offered(command: &Path, owners: &BTreeMap<PathBuf, String>, look: &dyn Look) 
             twins(Path::new(line))
                 .iter()
                 .find_map(|twin| owners.get(twin))
-                .cloned()
         })
+        .flatten()
+        .cloned()
         .collect();
     if packages.is_empty() {
         Owner::Nobody
@@ -453,7 +458,7 @@ fn found(need: Traced<'_>, path: &[PathBuf], look: &dyn Look) -> Option<PathBuf>
 /// path of the machine.
 struct Declared<'a> {
     /// Every path a package installed holds, with the package.
-    owners: BTreeMap<PathBuf, String>,
+    owners: BTreeMap<PathBuf, BTreeSet<String>>,
     /// The packages the defaults and the rows bring.
     brought: BTreeSet<String>,
     /// The packages the pinned groups' programs are laid out from.
@@ -799,6 +804,7 @@ mod tests {
             installed("libc6", "Priority: optional\nArchitecture: amd64"),
             installed("libc6", "Priority: optional\nArchitecture: i386"),
             installed("kbd", "Priority: optional"),
+            installed("azure-vm-utils", "Priority: optional"),
             installed("python3-jinja2", "Priority: optional"),
             installed(
                 "chromium",
@@ -837,7 +843,15 @@ mod tests {
                 "/lib64/ld-linux-x86-64.so.2\n",
             )
             .file("/var/lib/dpkg/info/libc6:i386.list", "/lib/ld-linux.so.2\n")
-            .file("/var/lib/dpkg/info/kbd.list", "/bin/loadkeys\n")
+            .file(
+                "/var/lib/dpkg/info/kbd.list",
+                "/bin/loadkeys\n/usr/share/keymaps\n",
+            )
+            // A package that lists a directory another lists too.
+            .file(
+                "/var/lib/dpkg/info/azure-vm-utils.list",
+                "/usr/share/keymaps\n/usr/share/vendor\n",
+            )
             .file(
                 "/var/lib/dpkg/info/python3-jinja2.list",
                 "/usr/lib/python3/dist-packages/jinja2\n",
@@ -867,6 +881,8 @@ mod tests {
             .file("/usr/sbin/kea-dhcp4", "")
             .file("/usr/bin/groff", "")
             .file("/usr/bin/loadkeys", "")
+            .file("/usr/share/keymaps", "")
+            .file("/usr/share/vendor", "")
             .file("/usr/bin/chromium", "")
             .file("/usr/share/fonts/a", "")
             .file("/usr/share/fonts/b", "")
@@ -956,6 +972,26 @@ mod tests {
                       atomos-d\tpinned /usr/sbin/kea-dhcp4 unbound /usr/sbin/absent\twhy d\n\
                       atomos-e\t\tnot a group\n";
         assert_eq!(lacked(groups), []);
+    }
+
+    /// Verifies: REQ-CI-787. Technique: partition (a directory a row's
+    /// package lists and a package of no row lists too; one the package of
+    /// no row alone lists). Oracle: specification (a directory is every
+    /// package's that lists it, any of which serves; the one that alone
+    /// lists it named).
+    #[test]
+    fn a_directory_is_every_package_s_that_lists_it_and_one_brought_serves() {
+        let groups = "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                      atomos-a\t/usr/share/keymaps\twhy a\n\
+                      atomos-b\t/usr/share/vendor\twhy b\n";
+        assert_eq!(
+            lacked(groups),
+            [(
+                "/usr/share/vendor".to_owned(),
+                vec!["atomos-b".to_owned()],
+                of_no_row("/usr/share/vendor", "azure-vm-utils"),
+            )]
+        );
     }
 
     /// Verifies: REQ-CI-787. Technique: partition (a package of no row,

@@ -38,7 +38,11 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
-//! ([`read_cost`]).
+//! ([`read_cost`]). On the machine under test, just before its first
+//! summary, it says what coming up took -- as it started and as every claim
+//! was answered, the moment and the processor time the machine had spent,
+//! and the memory each unit holds -- which the bench's image scenarios
+//! compare ([`measured`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -73,9 +77,11 @@ mod horizon;
 mod ingress;
 mod interfaces;
 mod journal;
+mod measured;
 mod memory;
 mod names;
 mod neighbours;
+mod network_state;
 mod nts;
 mod page;
 mod probe;
@@ -103,6 +109,7 @@ use std::process::ExitCode;
 use atomos_test_world::answer::{Speaker, THE_ATTACK_ROUND, Verdict};
 use atomos_test_world::summary::{self, Counted, Summary};
 
+use self::fixtures::ask;
 use self::settling::Monotonic;
 
 /// Where the build puts the claims.
@@ -140,9 +147,10 @@ const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Where this machine is read out: its connection table, and what each of
-/// its parts held at most.
-const READ_FROM: (&str, &memory::Machine<'static>) = (tracked::NETFILTER, &memory::MACHINE);
+/// Where this machine is read out: its network -- its connection table
+/// among it -- and what each of its parts held at most.
+const READ_FROM: (&network_state::Network<'static>, &memory::Machine<'static>) =
+    (&network_state::MACHINE, &memory::MACHINE);
 
 /// Where the kernel says the ID of the boot it runs, a new one each boot
 /// (`proc_sys_kernel(5)`).
@@ -192,6 +200,9 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // The machine's boot, read before the daemon does anything: its unit is
+    // ordered after the target the machine starts into (`measured`).
+    let measuring = measured::Measuring::started(measured::Places::machine());
     // Everything the daemon starts runs at any process's weight, though the
     // daemon itself is out of the out-of-memory killer's reach: started
     // through itself, as `weighed` (the flagship's breaking run of
@@ -220,17 +231,22 @@ fn main() -> ExitCode {
     let handed = probe::handed();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
-    // just before and removed after (roadmap M3.151).
+    // just before and removed after (roadmap M3.151). What coming up took is
+    // said by the machine under test, never by the prober, whose machine is
+    // the test's own (`measured`).
     let attacking = std::path::Path::new(ATTACKING).exists();
     // Each attack made once the machine is back as it was before the
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
+    let say = |line: &str| println!("{line}");
     let (held, failed) = round(
         1,
         &claims,
         (&unreadable, &failing, attacking),
         &Monotonic,
-        attacks.asking(fixtures::ask),
+        attacks.asking(ask),
+        matches!(handed, Ok(None)).then_some(&measuring),
+        &say,
     );
 
     // Asked for on this boot: every claim that held, broken, asked again, and
@@ -258,6 +274,7 @@ fn main() -> ExitCode {
             rounds += 1;
             // A round on the line is no start: its attacks are not made
             // again.
+<<<<<<< HEAD
             let _ = round(
                 rounds,
                 &claims,
@@ -265,6 +282,11 @@ fn main() -> ExitCode {
                 &Monotonic,
                 fixtures::ask,
             );
+||||||| 342d21d3e4d
+            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
+=======
+            let _ = round(&claims, (&[], &failing, false), &Monotonic, ask, None, &say);
+>>>>>>> 6465ca1304e
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -557,18 +579,41 @@ fn came_of(word: &str, id: &str, came: Result<(), String>) -> String {
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
+<<<<<<< HEAD
 /// each said to be that round's where not. Which claims held, and how many
 /// did not pass: failed, or not judged.
+||||||| 342d21d3e4d
+/// each said to be that round's where not. Which claims held, and how many
+/// did not pass: failed, or not judged.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+=======
+/// each said to be that round's where not. Where `measuring` is given, what
+/// coming up took is said just before the summary, its readiness read once
+/// every claim is answered ([`measured`]). Each line is said by `say`: the
+/// daemon's standard output, a test's list in tests. Which claims held, and
+/// how many did not pass: failed, or not judged.
+>>>>>>> 6465ca1304e
 fn round(
     number: u32,
     claims: &[claim::Claim],
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
+    measuring: Option<&measured::Measuring>,
+    say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     said::line(&summary::begun(Speaker::Machine, number));
     for bad in unreadable {
+<<<<<<< HEAD
         said::line(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
+||||||| 342d21d3e4d
+        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+=======
+        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
+>>>>>>> 6465ca1304e
     }
 
     // What a file says does not change while the machine settles; what the
@@ -603,7 +648,7 @@ fn round(
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
         let took = took.borrow().get(&index).copied().unwrap_or_default();
-        tell(claim, answer, took);
+        say(&told(claim, answer, took));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -664,24 +709,60 @@ fn round(
         Speaker::Machine,
         answers
             .iter()
+<<<<<<< HEAD
             .filter_map(|answer| Verdict::named(answer.word())),
         unreadable.len(),
+||||||| 342d21d3e4d
+            .filter(|answer| answer.word() == word)
+            .count()
+    };
+    let failed = count("failed") + unreadable.len();
+    let unjudged = count("unjudged");
+    println!(
+        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
+        count("ok"),
+        count("elsewhere"),
+        count("unbuilt")
+=======
+            .filter(|answer| answer.word() == word)
+            .count()
+    };
+    let failed = count("failed") + unreadable.len();
+    let unjudged = count("unjudged");
+    let summary = format!(
+        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
+        count("ok"),
+        count("elsewhere"),
+        count("unbuilt")
+>>>>>>> 6465ca1304e
     );
+<<<<<<< HEAD
     let failed = summary.count(Counted::Failed).unwrap_or_default();
     let unjudged = summary.count(Counted::Unjudged).unwrap_or_default();
     said::line(&summary.written());
+||||||| 342d21d3e4d
+=======
+    for line in measuring.map_or_default(measured::Measuring::said) {
+        say(&line);
+    }
+    say(&summary);
+>>>>>>> 6465ca1304e
     evidence::said("the round");
     // What was not judged is not passed: counted with what failed.
     (held, failed + unjudged)
 }
 
 /// What `readout` asks the machine for, said: how full the connection table
-/// under `netfilter` is, or what each part of `machine` held at most -- a
-/// line each.
-fn read_out(readout: asked::ReadOut, (netfilter, machine): (&str, &memory::Machine<'_>)) -> String {
+/// of `network` is, what `network` holds, or what each part of `machine`
+/// held at most -- a line each.
+fn read_out(
+    readout: asked::ReadOut,
+    (network, machine): (&network_state::Network<'_>, &memory::Machine<'_>),
+) -> String {
     match readout {
-        asked::ReadOut::Tracked => tracked::said(tracked::read(netfilter)),
+        asked::ReadOut::Tracked => tracked::said(tracked::read(network.netfilter)),
         asked::ReadOut::Memory => memory::told(machine).join("\n"),
+        asked::ReadOut::Network => network_state::told(network).join("\n"),
     }
 }
 
@@ -690,22 +771,45 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
-            let answer = fixtures::ask(claim);
-            tell(claim, &answer, started.elapsed());
+            let answer = ask(claim);
+            println!("{}", told(claim, &answer, started.elapsed()));
         }
         None => said::line(&format!("TESTD failed {id} [-]\tnot asked: no such claim")),
     }
 }
 
-/// One claim's answer, said as the daemon says it, asking it having taken
+/// One claim's answer, as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
+<<<<<<< HEAD
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
     said::answered(&answer.lines(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took),
     ));
+||||||| 342d21d3e4d
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
+    println!(
+        "{}",
+        answer.line(
+            atomos_test_world::answer::Speaker::Machine,
+            claim,
+            (None, took)
+        )
+    );
+=======
+fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
+    answer.line(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    )
+>>>>>>> 6465ca1304e
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -864,8 +968,21 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
+<<<<<<< HEAD
         let (held, failed) =
             super::round(1, &claims, (&unreadable, failing, attacking), &clock, ask);
+||||||| 342d21d3e4d
+        let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
+=======
+        let (held, failed) = super::round(
+            &claims,
+            (&unreadable, failing, attacking),
+            &clock,
+            ask,
+            None,
+            &|_: &str| {},
+        );
+>>>>>>> 6465ca1304e
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 
@@ -884,6 +1001,44 @@ mod tests {
         assert_eq!(held, [true, false]);
         assert_eq!(failed, 1);
         assert_eq!(asked, ["system:hostname", "networks:up/private"]);
+    }
+
+    /// Verifies: REQ-CI-802. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn the_machine_under_test_s_round_says_what_coming_up_took_and_answers_as_ever() {
+        // Technique: fault injection, a machine whose kernel's files are
+        // missing, so that its readings are said as `nothing` with why.
+        // Oracle: docs/boot/testd.md -- the readings said just before the
+        // summary, and the round's answers what they are without them.
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let measuring = crate::measured::Measuring::started(crate::measured::Places {
+            processes: root.path().join("proc"),
+            groups: root.path().join("cgroup"),
+        });
+        let (claims, unreadable) = crate::claim::read("checks:it\t1\tchecks:-\tfile-exists\t/\n");
+        let said = RefCell::new(Vec::<String>::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let clock = Moved::new();
+        let (held, failed) = super::round(
+            &claims,
+            (&unreadable, "", false),
+            &clock,
+            |_: &crate::claim::Claim| Answer::Ok,
+            Some(&measuring),
+            &say,
+        );
+        assert_eq!((held, failed), (vec![true], 0));
+        let said = said.into_inner();
+        assert_eq!(said.len(), 3, "{said:?}");
+        assert!(said[0].starts_with("TESTD ok checks:it"), "{said:?}");
+        assert!(
+            said[1].starts_with("TESTD measured nothing\t") && said[1].contains("proc/stat"),
+            "the readings just before the summary: {said:?}"
+        );
+        assert_eq!(
+            said[2], "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
+            "{said:?}"
+        );
     }
 
     #[test]
@@ -1265,7 +1420,7 @@ mod tests {
     }
 
     #[test]
-    fn a_readout_on_the_line_says_the_table_or_each_part_s_memory() {
+    fn a_readout_on_the_line_says_the_table_the_network_or_each_part_s_memory() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::write(directory.path().join("nf_conntrack_count"), "3\n").expect("written");
         std::fs::write(directory.path().join("nf_conntrack_max"), "131072\n").expect("written");
@@ -1286,10 +1441,20 @@ mod tests {
             root: &absent,
             groups: &absent,
         };
-        let read_out = |readout| super::read_out(readout, (&netfilter, &machine));
+        let network = crate::network_state::Network {
+            netfilter: &netfilter,
+            ruleset: &["printf", "table inet atomos {\n}\n"],
+            neighbours: &["printf", ""],
+        };
+        let read_out = |readout| super::read_out(readout, (&network, &machine));
         assert_eq!(
             read_out(crate::asked::ReadOut::Tracked),
             "TESTD tracked 3 131072"
+        );
+        assert_eq!(
+            read_out(crate::asked::ReadOut::Network),
+            "TESTD network tracked 3 131072\nTESTD network ruleset\ttable inet atomos {\n\
+             TESTD network ruleset\t}\nTESTD network done"
         );
         // A root that says no memory blocks: said, and the rest read.
         let memory = read_out(crate::asked::ReadOut::Memory);

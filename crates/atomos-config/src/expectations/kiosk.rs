@@ -129,6 +129,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if graphical {
         out.push(apart(kiosk, account));
         out.push(watched());
+        // On a graphical display its unit starts the compositor.
+        out.push(super::desktop::compositor_as_shipped(
+            &format!("{UNIT}.service"),
+            "kiosk",
+            Origin::defaulted("kiosk"),
+        ));
     }
     out.extend(handed_to_the_compositor(kiosk));
     out.push(hardened(as_whom, kiosk.url.is_some(), graphical));

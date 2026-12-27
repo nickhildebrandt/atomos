@@ -115,6 +115,13 @@ pub struct Head {
     /// keeps a head's clock and its frames on their way only while its
     /// number stays.
     pub serial: u64,
+    /// Its CRTC's index, as DRM's events name the output a blank or a flip
+    /// is of; a screen without CRTCs gives its heads their places. A
+    /// frame's record names its head by it ([`crate::frame_record`]).
+    pub crtc: u32,
+    /// The DRM device whose GPU draws it, where one does: a frame's record
+    /// reads its clock ([`crate::frame_record::Clocks`]).
+    pub device: Option<crate::logind::DeviceNumber>,
 }
 
 /// What a session draws on: the headless screen
@@ -138,6 +145,14 @@ pub trait Screen: Debug {
     /// The renderer it draws with: what a capture draws its picture with
     /// too ([`Session::capture`]).
     fn renderer(&mut self) -> &mut Renderer;
+
+    /// Where the hardware it draws on says what holds it back, which the
+    /// frame record asks as a drop begins
+    /// ([`crate::frame_record::Hardware`]): a DRM device's machine and
+    /// card; none for a screen of no hardware.
+    fn hardware(&self) -> Option<crate::frame_record::Hardware> {
+        None
+    }
 
     /// Draws what of `desktop` changed on `view` -- the head's area of the
     /// logical space at its scale -- since the

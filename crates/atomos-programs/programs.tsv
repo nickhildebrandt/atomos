@@ -10,6 +10,7 @@ atomos-bus-launch	atomos-bus-launch	usr/lib/atomos	release	none
 atomos-calculator	atomos-calculator	usr/bin	release	desktop
 atomos-calculator-answers	atomos-calculator-answers	usr/libexec/atomos	release	desktop
 atomos-camera	atomos-camera	usr/bin	release	desktop
+atomos-clipboard-history	atomos-clipboard-history	usr/lib/atomos	release	desktop
 atomos-clocks	atomos-clocks	usr/bin	release	desktop
 atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
@@ -25,13 +26,13 @@ atomos-feeds	atomos-feeds	usr/lib/atomos	release	beside
 atomos-files	atomos-files	usr/bin	release	desktop
 atomos-files-thumbnailer	atomos-files-thumbnailer	usr/libexec/atomos	release	desktop
 atomos-forecasts	atomos-forecasts	usr/lib/atomos	release	none
-atomos-greeter	atomos-greeter	usr/lib/atomos	release	none
+atomos-greeter	atomos-greeter	usr/lib/atomos	release	desktop
 atomos-hotplug	atomos-hotplug	usr/lib/atomos	release	beside
 atomos-ingress	atomos-ingress	usr/lib/atomos	release	beside
 atomos-init	atomos-init	usr/lib/atomos	release	beside
 atomos-keyring	atomos-keyring	usr/lib/atomos	release	beside
 atomos-location	atomos-location	usr/lib/atomos	release	none
-atomos-login	atomos-login	usr/lib/atomos	release	none
+atomos-login	atomos-login	usr/lib/atomos	release	desktop
 atomos-network-manager	atomos-network-manager	usr/lib/atomos	release	none
 atomos-node	atomos-node	usr/lib/atomos	release	beside
 atomos-notifications	atomos-notifications	usr/lib/atomos	release	none
@@ -40,7 +41,7 @@ atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	desktop
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none
 atomos-pools	atomos-pools	usr/lib/atomos	release	beside
 atomos-portal	atomos-portal	usr/lib/atomos	release	none
-atomos-power	atomos-power	usr/lib/atomos	release	desktop
+atomos-power	atomos-power	usr/lib/atomos	release	beside
 atomos-printd	atomos-printd	usr/lib/atomos	release	none
 atomos-realtime	atomos-realtime	usr/lib/atomos	release	desktop
 atomos-reflect	atomos-reflect	usr/lib/atomos	release	beside

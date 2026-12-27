@@ -8,9 +8,10 @@
 #
 # What no shipped program may turn on, whoever asks for it -- a dependency
 # renamed, a member of the workspace between, a default left on -- as Cargo
-# resolves it. A test build may unify a feature back (libtest-mimic asks for
-# clap's defaults, and a test's output is no terminal), which is why this
-# graph is the release's and not the workspace's.
+# resolves it. A test build may unify a feature back (a development
+# dependency that asks for a crate's defaults; a test's output is no
+# terminal), which is why this graph is the release's and not the
+# workspace's.
 
 [graph]
 targets = ["x86_64-unknown-linux-gnu"]

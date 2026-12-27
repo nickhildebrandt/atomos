@@ -295,8 +295,38 @@ msgstr "ਆਉਟਪੁੱਟ"
 msgid "_Output Device"
 msgstr "ਆਉਟਪੁੱਟ ਡਿਵਾਈਸ(_O)"
 
+msgid "_Configuration"
+msgstr "ਸੰਰਚਨਾ(_C)"
+
 msgid "O_utput Volume"
 msgstr "ਆਉਟਪੁੱਟ ਵਾਲੀਅਮ(_u)"
+
+msgid "_Balance"
+msgstr "ਸੰਤੁਲਨ(_B)"
+
+msgid "Fad_e"
+msgstr "ਫੇਡ(_e)"
+
+msgid "_Subwoofer"
+msgstr "ਸਬਵੂਫ਼ਰ(_S)"
+
+msgid "Balance"
+msgstr "ਸੰਤੁਲਨ"
+
+msgid "Fade"
+msgstr "ਫਿੱਕਾ"
+
+msgid "Subwoofer"
+msgstr "ਸਬਵੂਫ਼ਰ"
+
+msgid "_Test"
+msgstr "…ਜਾਂਚ ਕਰੋ(_T)"
+
+msgid "Test Speakers"
+msgstr "ਸਪੀਕਰ ਟੈਸਟ ਕਰੋ"
+
+msgid "Select a Speaker"
+msgstr "ਸਪੀਕਰ ਚੁਣੋ"
 
 msgid "Output Device"
 msgstr "ਆਉਟਪੁੱਟ ਡਿਵਾਈਸ"
@@ -309,6 +339,9 @@ msgstr "ਇਨਪੁੱਟ"
 
 msgid "_Input Device"
 msgstr "ਇਨਪੁੱਟ ਡਿਵਾਈਸ(_I)"
+
+msgid "Con_figuration"
+msgstr "ਸੰਰਚਨਾ(_f)"
 
 msgid "I_nput Volume"
 msgstr "ਇਨਪੁੱਟ ਵਾਲੀਅਮ(_n)"
@@ -327,6 +360,51 @@ msgstr "ਨਾ-ਚੁੱਪ"
 
 msgid "Volume"
 msgstr "ਵਾਲੀਅਮ"
+
+msgid "Volume Levels"
+msgstr "ਵਾਲੀਅਮ ਪੱਧਰ"
+
+msgid "No Sound Playing"
+msgstr "ਕੋਈ ਸਾਊਂਡ ਨਹੀਂ ਚੱਲ ਰਹੀ ਹੈ"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "ਨਾਂ(_N)"

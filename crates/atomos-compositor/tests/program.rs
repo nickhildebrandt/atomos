@@ -33,7 +33,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{Keeping, LogindStandIn, system_bus};
 use common::manager::{manager, stop_as_the_test};
-use common::program::{Killed, PROGRAM, Started, line_waits, next_line, started_on};
+use common::program::{Killed, PROGRAM, Started, line_waits, next_line, started_by, started_on};
 
 /// A bus nobody serves, system or session, the testkit's closed address:
 /// no test reaches the machine's own.
@@ -123,9 +123,9 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
+        "<3>unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
+         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+         --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n"
     );
 }
 
@@ -213,7 +213,7 @@ fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
         assert_eq!(
             said.contains(
                 "<4>atomos-drawing.service found the machine drawing with the GPU, so the \
-                 shell's parts started for it, but the compositor draws in software"
+                 desktop shell's parts started for it, but the compositor draws in software"
             ),
             warned,
             "{arguments:?} {told}: {said}"
@@ -504,38 +504,87 @@ fn it_binds_in_the_runtime_directory_systemd_names_not_in_the_session_s() {
     assert!(made.is_empty(), "{made:?}");
 }
 
+/// Verifies: the coordinator's ruling of 2026-12-27 (D-20261224-1421: no
+/// signal turns work on while a program runs). Technique: decision table
+/// -- each test ask by its word at the start, then every signal that once
+/// switched something sent. Oracle: the ruling: the ask holds, no signal
+/// switches it, and the program runs on until SIGTERM stops it.
 #[test]
-fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR1).expect("SIGUSR1 sent");
-        let wanted = format!("<5>the check of every frame against it drawn whole is {now}");
-        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
+fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_them() {
+    for (ask, said) in [
+        (
+            "--check-every-frame",
+            "<5>the check of every frame against it drawn whole is on",
+        ),
+        (
+            "--frame-records",
+            "<5>each frame's record and each client's end are said at debug priority",
+        ),
+    ] {
+        let mut command = atomos_testkit::run::command(PROGRAM);
+        command.arg(ask);
+        let mut program = started_by(command, &[], &[]);
+        assert_eq!(line_after(&mut program.lines, said), said);
+        let pid =
+            Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+        // Every signal but the three that stop it is blocked: the kernel's
+        // mask of the program's blocked signals (proc_pid_status(5),
+        // `SigBlk`, bit n-1 for signal n) holds both of the user's and
+        // every real-time one.
+        let status = std::fs::read_to_string(format!("/proc/{}/status", program.child.0.id()))
+            .expect("the program's status");
+        let blocked = status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigBlk:"))
+            .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+            .unwrap_or_else(|| panic!("no mask of blocked signals in {status}"));
+        for signal in [Signal::USR1, Signal::USR2]
+            .into_iter()
+            .chain(Signal::every_realtime())
+        {
+            let bit = u32::try_from(signal.as_raw() - 1).expect("a signal's number");
+            assert!(
+                (blocked >> bit) & 1 == 1,
+                "{signal} is not blocked: {blocked:x}"
+            );
+        }
+        for signal in [
+            Signal::USR1,
+            Signal::USR2,
+            Signal::realtime(22),
+            Signal::realtime(23),
+        ] {
+            kill_process(pid, signal).expect("the signal sent");
+        }
+        let (succeeded, said, _runtime) = stopped(program);
+        assert!(succeeded, "{said}");
+        // Nothing switched, and nothing ended it before SIGTERM: its first
+        // word after the ask is its stop.
+        assert_eq!(
+            said.lines().next(),
+            Some("<5>stopping, as SIGTERM asked"),
+            "{said}"
+        );
     }
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-    assert_eq!(
-        said.lines().next(),
-        Some("<5>stopping, as SIGTERM asked"),
-        "{said}"
-    );
 }
 
+/// `--frame-records` switches the attribution of frames on with the rest
+/// of the compositor's debug detail; the program's stop switches it off,
+/// so that what it counted last is said.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: the program's own
+/// lines.
 #[test]
-fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-        let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
-        assert_eq!(line_after(&mut program.lines, &wanted), wanted);
-    }
+fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
+    let mut command = atomos_testkit::run::command(PROGRAM);
+    command.arg("--frame-records");
+    let mut program = started_by(command, &[], &[]);
+    let on = "<5>the attribution of frames to whom they are for is on";
+    assert_eq!(line_after(&mut program.lines, on), on);
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    assert_eq!(
-        said.lines().next(),
-        Some("<5>stopping, as SIGTERM asked"),
+    assert!(
+        said.contains("<5>the attribution of frames to whom they are for is off\n"),
         "{said}"
     );
 }
@@ -752,8 +801,8 @@ fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started
     assert!(succeeded, "{said}");
     let line = format!(
         "<3>the bus handed at {} is not the person's own socket, so the compositor serves its \
-         privileged interfaces on no bus, and does not start graphical-session.target: none of \
-         the session's apps starts",
+         privileged interfaces on no bus, and does not start graphical-session.target: the \
+         graphical session does not start",
         planted.display()
     );
     assert!(before.contains(&line), "{before}");
@@ -996,6 +1045,41 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: 0122, R22.32 (a client the protocol ends is said, and the
+/// others go on). Technique: state transition -- served, refused, gone.
+/// Oracle: wayland.xml, whose `wl_surface.error` 0 is `invalid_scale`.
+#[test]
+fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on() {
+    let program = started();
+    let socket = program.runtime.path().join(&program.name);
+    let well = wayland_client::Connection::from_socket(
+        UnixStream::connect(&socket).expect("a connection"),
+    )
+    .expect("a client");
+    let mut queue = well.new_event_queue::<()>();
+    queue.roundtrip(&mut ()).expect("served");
+    let mut client = hostile(&socket);
+    // A surface (4), its buffer scale set to 0: `wl_surface.invalid_scale`.
+    client
+        .write_all(&[wire::message(3, 0, &[4]), wire::message(4, 8, &[0])].concat())
+        .expect("written");
+    assert_eq!(
+        round_trip_error(&mut client, 5),
+        Some((0, "the buffer scale must be 1 or more".to_owned()))
+    );
+    queue
+        .roundtrip(&mut ())
+        .expect("the other client still served");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let line = format!(
+        "<4>the client of process {} was disconnected for a protocol error: \
+         wl_surface.invalid_scale (0); it was told \"the buffer scale must be 1 or more\"\n",
+        this_process()
+    );
+    assert_eq!(said.matches(&line).count(), 1, "{said}");
 }
 
 #[test]
@@ -1324,113 +1408,57 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
 
 // --- a greeter's compositor ----------------------------------------------------
 
-/// A login daemon's socket of the test's own, and a greeter program of the
-/// test's own that runs `body`, in a directory of the test's own -- a
-/// shallow one, a socket's path being short (§5d rule 31).
-struct Greeting {
-    directory: tempfile::TempDir,
-    daemon: std::os::unix::net::UnixListener,
+/// The compositor started headless as a greeter's, its arguments `before`
+/// the profile's word.
+fn greeting(before: &[&OsStr]) -> Started {
+    let arguments: Vec<&OsStr> = before
+        .iter()
+        .copied()
+        .chain([OsStr::new("--greeter")])
+        .collect();
+    started_on(&arguments, &[])
 }
 
-impl Greeting {
-    fn new(body: &str) -> Self {
-        let directory = atomos_testkit::shallow::directory("greeter").expect("a directory");
-        let daemon = std::os::unix::net::UnixListener::bind(directory.path().join("login"))
-            .expect("the daemon's socket");
-        atomos_testkit::executable::write(
-            directory.path().join("greeter"),
-            format!("#!/bin/sh\n{body}\n"),
-            0o755,
-        );
-        Self { directory, daemon }
-    }
-
-    /// The compositor's arguments after `--headless` for it.
-    fn arguments(&self) -> [std::ffi::OsString; 4] {
-        [
-            "--login-socket".into(),
-            self.directory.path().join("login").into_os_string(),
-            "--greeter".into(),
-            self.directory.path().join("greeter").into_os_string(),
-        ]
-    }
-
-    /// The compositor started headless for it.
-    fn started(&self) -> Started {
-        self.started_after(&[])
-    }
-
-    /// The compositor started headless for it, `before` its own arguments.
-    fn started_after(&self, before: &[&OsStr]) -> Started {
-        let own = self.arguments();
-        let arguments: Vec<&OsStr> = before
-            .iter()
-            .copied()
-            .chain(own.iter().map(std::ffi::OsString::as_os_str))
-            .collect();
-        started_on(&arguments, &[])
-    }
-}
-
+/// Requirement: in greeter mode the compositor serves the login screen's
+/// unit alone, and closes every other connection to its socket before a
+/// byte of it is read -- this test's own process, the compositor's user
+/// and of no such unit, among them; it starts no program (block
+/// greeterunit). Technique: the program's own run, with a client of the
+/// test's. Oracle: its socket and its lines as `main.rs` says them, and
+/// the kernel's reset of a connection closed over bytes never read
+/// (`unix_release_sock`).
 #[test]
-fn a_greeter_s_compositor_serves_its_greeter_alone_on_what_it_connected_and_ends_with_it() {
-    // The greeter mode (M22.17, login.md "The parts"): the compositor
-    // connects to the login daemon itself -- the kernel names it as the
-    // connection's peer -- and hands that connection to the greeter at 3,
-    // beside GTK's socket at 4; it binds no socket in its runtime
-    // directory, so that nobody else can connect (the security invariant:
-    // the greeter is its only client); and it ends with the greeter, with
-    // the greeter's exit status as its own.
-    let greeting = Greeting::new(
-        "[ \"$ATOMOS_LOGIN_SOCKET\" = 3 ] && [ \"$WAYLAND_SOCKET\" = 4 ] || exit 9\n\
-         [ -S /proc/self/fd/3 ] && [ -S /proc/self/fd/4 ] || exit 8\n\
-         echo \"the runtime directory holds: [$(ls -A \"$XDG_RUNTIME_DIR\")]\" >&2\n\
-         echo \"the greeter's call\" >&3\n\
-         read -r answer <&3\n\
-         echo \"the greeter heard: $answer\" >&2\n\
-         exit 7",
-    );
-    let mut program = greeting.started();
+fn a_greeter_s_compositor_binds_its_socket_and_closes_a_connection_of_no_login_screen_unread() {
+    let mut program = greeting(&[]);
     assert!(
-        program
-            .serving
-            .starts_with("<6>serving the greeter alone on "),
+        program.serving.starts_with(&format!(
+            "<6>serving {} to the greeter alone on ",
+            program.name
+        )),
         "{}",
         program.serving
     );
-    let (mut connection, _) = greeting.daemon.accept().expect("the compositor connected");
-    let peer = atomos_syscall::net::sockopt::socket_peercred(&connection).expect("its peer");
+    let name = program.name.clone();
+    let socket = program.runtime.path().join(&name);
+    let mut client = UnixStream::connect(&socket).expect("connected");
+    client.write_all(b"unread").expect("written");
+    let refused = line_after(&mut program.lines, "<5>a connection is closed unread");
     assert_eq!(
-        peer.pid.map(|pid| pid.as_raw_nonzero().get()),
-        i32::try_from(program.child.0.id()).ok(),
-        "the connection is the compositor's own"
+        refused,
+        "<5>a connection is closed unread: a greeter's compositor serves the login screen's \
+         unit alone"
     );
-    let mut heard = String::new();
-    BufReader::new(connection.try_clone().expect("a copy"))
-        .read_line(&mut heard)
-        .expect("the greeter's line");
-    assert_eq!(heard, "the greeter's call\n");
-    connection.write_all(b"yes\n").expect("answered");
-    let held = line_after(&mut program.lines, "the runtime directory holds: ");
-    assert_eq!(held, "the runtime directory holds: []");
-    let heard = line_after(&mut program.lines, "the greeter heard: ");
-    assert_eq!(heard, "the greeter heard: yes");
-    let child = &mut program.child.0;
-    assert!(
-        run::ended(child, Timeout::Answer).expect("its end waited for"),
-        "the compositor did not end with its greeter"
+    // Closed already, as its line said: the read ends at once.
+    let mut heard = Vec::new();
+    assert_eq!(
+        client.read_to_end(&mut heard).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::ConnectionReset)
     );
-    let status = run::reaped(child, Timeout::Answer).expect("its status");
-    let said = said_to_the_end(
-        &mut program.lines,
-        Instant::now() + Timeout::Answer.duration(),
-    );
-    assert_eq!(status.code(), Some(7), "{said}");
-    assert!(
-        said.contains("<5>the greeter ended (exit status: 7); the compositor ends with it\n"),
-        "{said}"
-    );
-    assert!(!program.runtime.path().join("wayland-0").exists());
+    // Asked to stop, it ends as any compositor does: its socket removed,
+    // and no status of anybody else's.
+    let (succeeded, said, runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(!runtime.path().join(&name).exists(), "{said}");
 }
 
 #[test]
@@ -1440,8 +1468,7 @@ fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     // that a ping to it finds nobody. Its twin, the desktop's, answers
     // (`on_a_session_bus_the_program_holds_its_name_and_answers`).
     let bus = Bus::start("compositor-greeter");
-    let greeting = Greeting::new("exec sleep 600");
-    let program = greeting.started_after(&["--bus".as_ref(), OsStr::new(bus.address())]);
+    let program = greeting(&["--bus".as_ref(), OsStr::new(bus.address())]);
     assert!(
         program.before.contains(
             "<6>the privileged interfaces are not served: a greeter's compositor answers its \
@@ -1460,88 +1487,6 @@ fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(answered.is_err(), "{answered:?}");
-}
-
-#[test]
-fn a_greeter_s_compositor_asked_to_stop_ends_its_greeter_and_succeeds() {
-    let greeting = Greeting::new("echo \"the greeter's process $$\" >&2\nexec sleep 600");
-    let mut program = greeting.started();
-    let started = format!(
-        "<6>started the greeter from {}\n",
-        greeting.directory.path().join("greeter").display()
-    );
-    let mut said = String::new();
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !(said.contains(&started) && said.contains("the greeter's process ")) {
-        next_line(&mut program.lines, &mut said, deadline, &started);
-    }
-    let process = said
-        .lines()
-        .find_map(|line| line.strip_prefix("the greeter's process "))
-        .unwrap_or_default()
-        .to_owned();
-    assert!(
-        std::path::Path::new(&format!("/proc/{process}")).exists(),
-        "{said}"
-    );
-    let (succeeded, said, _runtime) = stopped(program);
-    assert!(succeeded, "{said}");
-    assert!(
-        !std::path::Path::new(&format!("/proc/{process}")).exists(),
-        "{said}"
-    );
-}
-
-#[test]
-fn a_greeter_that_cannot_be_started_ends_the_compositor_as_a_failure() {
-    let greeting = Greeting::new("exit 0");
-    let missing = greeting.directory.path().join("nothing");
-    let login = greeting.directory.path().join("login");
-    let arguments = [
-        OsStr::new("--login-socket"),
-        login.as_os_str(),
-        OsStr::new("--greeter"),
-        missing.as_os_str(),
-    ];
-    let mut program = started_on(&arguments, &[]);
-    let child = &mut program.child.0;
-    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
-    let status = run::reaped(child, Timeout::Answer).expect("its status");
-    let said = said_to_the_end(
-        &mut program.lines,
-        Instant::now() + Timeout::Answer.duration(),
-    );
-    assert_eq!(status.code(), Some(1), "{said}");
-    assert!(
-        said.contains(&format!(
-            "<3>the greeter could not be started from {}: ",
-            missing.display()
-        )),
-        "{said}"
-    );
-}
-
-#[test]
-fn a_greeter_s_login_daemon_not_there_is_said_before_the_screen_is_taken() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let login = directory.path().join("login");
-    let login = login.to_str().expect("a path");
-    let (code, said) = refused(&[
-        "--device",
-        "/nonexistent/card0",
-        "--login-socket",
-        login,
-        "--greeter",
-        "/usr/lib/atomos/atomos-greeter",
-    ]);
-    assert_eq!(code, Some(1));
-    assert_eq!(
-        said,
-        format!(
-            "<3>the login daemon could not be reached at {login}: No such file or directory \
-             (os error 2)\n"
-        )
-    );
 }
 
 // --- the lock kept across a restart ------------------------------------------------
@@ -1737,22 +1682,21 @@ fn a_restart_whose_lock_s_record_cannot_be_taken_back_is_not_served() {
 fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     // A greeter keeps no lock's record, but what systemd handed it and it
     // could not take (here number 3, closed, named other than the record)
-    // is said as a desktop's would be, at its start -- before its login
-    // daemon, not there, ends it.
+    // is said as a desktop's would be, at its start -- before its seat, on
+    // a system bus nobody serves, ends it.
     let directory = tempfile::tempdir().expect("a directory");
-    let login = directory.path().join("login");
     let output = atomos_testkit::run::command("/bin/sh")
         .args([
             OsStr::new("-c"),
             OsStr::new(
                 "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --device /nonexistent/card0 \
-                 --login-socket \"$1\" --greeter /usr/lib/atomos/atomos-greeter 3<&-",
+                 --greeter 3<&-",
             ),
             OsStr::new(PROGRAM),
-            login.as_os_str(),
         ])
         .env("RUNTIME_DIRECTORY", directory.path())
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
         .env("LISTEN_FDS", "1")
         .env("LISTEN_FDNAMES", "other")
         .output()
@@ -1765,13 +1709,9 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
              error 9)\n",
         )
         .expect("the hand-over said");
-    let ended = said
-        .find(&format!(
-            "<3>the login daemon could not be reached at {}: ",
-            login.display()
-        ))
-        .expect("the daemon's absence said");
+    let ended = said.find("<3>").expect("the end said");
     assert!(handed < ended, "{said}");
+    assert!(!said.contains("<6>serving "), "{said}");
 }
 
 /// What `systemd` was told of a record since the last call, each message

@@ -278,13 +278,53 @@ pub const SHORTCUT_TILDE: Label = Label::in_context(SHORTCUTS, "Location Bar Wit
 pub const SHORTCUT_SEARCH: Label = Label::in_context(SHORTCUTS, "Search Current Folder");
 /// A new window.
 pub const SHORTCUT_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "New Window");
+/// Opening the selected folders in tabs of their own.
+pub const SHORTCUT_OPEN_IN_NEW_TAB: Label = Label::in_context(SHORTCUTS, "Open in New Tab");
+/// Opening the selected folders in windows of their own.
+pub const SHORTCUT_OPEN_IN_NEW_WINDOW: Label = Label::in_context(SHORTCUTS, "Open in New Window");
+/// A new tab.
+pub const SHORTCUT_NEW_TAB: Label = Label::in_context(SHORTCUTS, "New Tab");
+/// The overview of every tab.
+pub const SHORTCUT_ALL_TABS: Label = Label::in_context(SHORTCUTS, "Show All Tabs");
+/// The tab closed last opened again.
+pub const SHORTCUT_RESTORE_TAB: Label = Label::in_context(SHORTCUTS, "Restore Closed Tab");
+/// The tab before the one shown.
+pub const SHORTCUT_PREVIOUS_TAB: Label = Label::in_context(SHORTCUTS, "Go to Previous Tab");
+/// The tab after the one shown.
+pub const SHORTCUT_NEXT_TAB: Label = Label::in_context(SHORTCUTS, "Go to Next Tab");
+/// A tab by its number.
+pub const SHORTCUT_OPEN_TAB: Label = Label::in_context(SHORTCUTS, "Open Tab");
+/// The tab shown moved one place towards the start.
+pub const SHORTCUT_MOVE_TAB_LEFT: Label = Label::in_context(SHORTCUTS, "Move Tab Left");
+/// The tab shown moved one place towards the end.
+pub const SHORTCUT_MOVE_TAB_RIGHT: Label = Label::in_context(SHORTCUTS, "Move Tab Right");
+
+/// The question before more tabs and windows than a few are opened at once.
+pub const OPEN_ALL_QUESTION: Message = Message::new("Are you sure you want to open all files?");
+/// What it says under it where only tabs open.
+pub const OPEN_TABS: Message = Message::counted(
+    "This will open %d separate tab.",
+    "This will open %d separate tabs.",
+);
+/// What it says under it where only windows open.
+pub const OPEN_WINDOWS: Message = Message::counted(
+    "This will open %d separate window.",
+    "This will open %d separate windows.",
+);
+/// What it says under it where tabs and windows open.
+pub const OPEN_TABS_AND_WINDOWS: Message = Message::counted(
+    "This will open %d separate tab and window.",
+    "This will open %d separate tabs and windows.",
+);
+/// The answer that opens them all.
+pub const OPEN_ALL: Label = Label::new("_Open All");
 
 /// Every label of the program's own -- a button's, a dialog's response,
 /// a menu's entry, a toast's or a banner's button -- marked so in its
 /// translations, whose catalogues end it in no ellipsis in any language
 /// (the desktop's rulebook, R23.6); the shortcuts' names are
 /// [`crate::application::PROGRAM`]'s.
-pub const LABELS: [Label; 9] = [
+pub const LABELS: [Label; 10] = [
     ABOUT,
     CANCEL,
     UNDO,
@@ -294,12 +334,13 @@ pub const LABELS: [Label; 9] = [
     EMPTY_TRASH_RESPONSE,
     RESTORE,
     REPLACE,
+    OPEN_ALL,
 ];
 
 /// Every message of the program's own code, for the template.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    [places(), states(), work(), versions(), shortcuts()].concat()
+    [places(), states(), work(), tabs(), versions(), shortcuts()].concat()
 }
 
 /// The program's names and its places.
@@ -380,6 +421,17 @@ fn work() -> Vec<Message> {
     ]
 }
 
+/// What opening several folders and files at once asks.
+fn tabs() -> Vec<Message> {
+    vec![
+        OPEN_ALL_QUESTION,
+        OPEN_TABS,
+        OPEN_WINDOWS,
+        OPEN_TABS_AND_WINDOWS,
+        OPEN_ALL.message(),
+    ]
+}
+
 /// What the earlier versions say.
 fn versions() -> Vec<Message> {
     vec![
@@ -436,6 +488,16 @@ fn shortcuts() -> Vec<Message> {
         SHORTCUT_TILDE.message(),
         SHORTCUT_SEARCH.message(),
         SHORTCUT_NEW_WINDOW.message(),
+        SHORTCUT_OPEN_IN_NEW_TAB.message(),
+        SHORTCUT_OPEN_IN_NEW_WINDOW.message(),
+        SHORTCUT_NEW_TAB.message(),
+        SHORTCUT_ALL_TABS.message(),
+        SHORTCUT_RESTORE_TAB.message(),
+        SHORTCUT_PREVIOUS_TAB.message(),
+        SHORTCUT_NEXT_TAB.message(),
+        SHORTCUT_OPEN_TAB.message(),
+        SHORTCUT_MOVE_TAB_LEFT.message(),
+        SHORTCUT_MOVE_TAB_RIGHT.message(),
     ]
 }
 
@@ -499,6 +561,9 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("Translators: %s is a day and a time, such as Thursday, 24 December 2026, 02:00.")
         }
         WITHHELD => Some("Translators: %d is a number of earlier versions of a file."),
+        OPEN_TABS | OPEN_WINDOWS | OPEN_TABS_AND_WINDOWS => {
+            Some("Translators: %d is the number of tabs and windows that would open.")
+        }
         ITEMS => Some("Translators: %d is a number of files and folders in a folder."),
         COULD_NOT_RUN => {
             Some("Translators: %s is what an app offers to do with files, such as Open in Console.")

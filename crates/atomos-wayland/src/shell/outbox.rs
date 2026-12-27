@@ -36,7 +36,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
+use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::Event;
 
 use super::{Switching, Window, captions_event, switcher_event, window_event};
 
@@ -319,15 +319,16 @@ impl Outbox {
             ),
             (captions_waits, captions_event(&state.captions)),
         ];
-        for (index, (waits, event)) in values.into_iter().enumerate().skip(from) {
-            if !self.stale.values[index] || waits {
+        let told = values.into_iter().zip(self.stale.values.iter_mut());
+        for (index, ((waits, event), stale)) in told.enumerate().skip(from) {
+            if !*stale || waits {
                 continue;
             }
             if !piece.fits(&event) {
                 self.cursor = Cursor::Values(index);
                 return false;
             }
-            self.stale.values[index] = false;
+            *stale = false;
             piece.push(event);
         }
         true
@@ -369,7 +370,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use atomos_wayland_protocols::WireString;
-    use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::Event;
+    use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::Event;
 
     use super::{Changed, Outbox, State, wire_bytes};
     use crate::shell::{Switching, Window};

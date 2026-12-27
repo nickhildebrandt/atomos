@@ -203,6 +203,10 @@ pub struct Done {
     /// ([`crate::model::Stage::counted`]) and its program said it in its
     /// slot ([`crate::inputs::WORK`]); none otherwise.
     pub work: Option<u64>,
+    /// Its failed tests that are the base's red, as its judging said each
+    /// with its evidence ([`crate::verdict::base`]): said and counted, the
+    /// job failed all the same.
+    pub foreign: Vec<String>,
 }
 
 /// What a run did.
@@ -352,7 +356,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(&job.work, slot, ending.is_some())? else {
+            let Some(done) = ended(&job.work, slot, ending.is_some(), setting.jobserver)? else {
                 continue;
             };
             allotment.give(&job.need);
@@ -436,6 +440,7 @@ fn ran(slots: Vec<Slot>, unread: Vec<String>) -> Ran {
                     ran: None,
                     processor: None,
                     work: None,
+                    foreign: Vec::new(),
                 })
             })
             .collect(),
@@ -627,9 +632,16 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Program {
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
-/// machine; the effect stage's, its log ended with its tests' programs
-/// summed by phase ([`crate::timelines`]).
-fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
+/// machine, handed `jobserver` as the job's program was: the cargo it
+/// starts to build the base draws its cores from the run's tokens
+/// (decision 0200); the effect stage's, its log ended with its tests'
+/// programs summed by phase ([`crate::timelines`]).
+fn ended(
+    work: &Work,
+    slot: &mut Slot,
+    ending: bool,
+    jobserver: &jobserver::Client,
+) -> Result<Option<Done>, std::io::Error> {
     let end = match &mut slot.running {
         None => None,
         Some(Supervised { started, .. }) => started.ended_at()?,
@@ -663,6 +675,7 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         .into_iter()
         .chain(started.processor())
         .reduce(|one, other| one + other);
+    let mut foreign = Vec::new();
     // By the time of its end, however late this look learnt it.
     let outcome = if started.overran(within) {
         Outcome::Overran(Overrun {
@@ -671,7 +684,9 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
             log: slot.log.clone(),
         })
     } else if let Some(unjudged) = unjudged {
-        judged(unjudged.outcome, exit, asked, slot)
+        let (outcome, said) = judged(unjudged.outcome, exit, asked, slot);
+        foreign = said;
+        outcome
     } else {
         // A stage of the shell script and the driver's own work say what
         // they skipped; cargo knows no skip.
@@ -691,7 +706,7 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
             let log = File::options().append(true).open(&slot.log)?;
             let started = judging
                 .arg(format!("{:.3}", share.as_secs_f64()))
-                .start(&log, None)
+                .start(&log, Some(jobserver))
                 .map_err(std::io::Error::other)?;
             // What is left of the job's deadline, held from the judging's
             // own start: the job's whole time stays within it, however late
@@ -722,6 +737,7 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         ran: Some((at, ran)),
         processor,
         work: work.is_own().then(|| worked(&slot.work)).flatten(),
+        foreign,
     }))
 }
 
@@ -738,10 +754,11 @@ fn worked(file: &Path) -> Option<u64> {
 /// judging of its tests ended with `exit`: as the judgement it wrote in
 /// `slot`'s place makes it ([`crate::verdict::outcome`]); as its program
 /// came out where the driver `asked` the judging to end; failed where the
-/// judging failed, or wrote no judgement that reads.
-fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> Outcome {
+/// judging failed, or wrote no judgement that reads. Beside it, the failed
+/// tests the judgement said are the base's red.
+fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> (Outcome, Vec<String>) {
     if asked {
-        return unjudged;
+        return (unjudged, Vec::new());
     }
     let read = match exit {
         Exit::Code(0) => std::fs::read_to_string(&slot.verdict)
@@ -761,11 +778,17 @@ fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> Outcome {
         )),
     };
     match read {
-        Ok(judgement) => crate::verdict::outcome(unjudged, judgement.found, judgement.quarantined),
-        Err(why) => Outcome::Failed(match unjudged.failure() {
-            Some(how) => format!("{how}; its tests' judging failed: {why}"),
-            None => format!("its tests' judging failed: {why}"),
-        }),
+        Ok(judgement) => (
+            crate::verdict::outcome(unjudged, judgement.found, judgement.quarantined),
+            judgement.foreign,
+        ),
+        Err(why) => (
+            Outcome::Failed(match unjudged.failure() {
+                Some(how) => format!("{how}; its tests' judging failed: {why}"),
+                None => format!("its tests' judging failed: {why}"),
+            }),
+            Vec::new(),
+        ),
     }
 }
 
@@ -1310,6 +1333,7 @@ mod tests {
     // could spend in the time it ran on the processors it had.
     #[test]
     fn a_job_that_ended_is_accounted_its_processor_time() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
@@ -1360,7 +1384,7 @@ mod tests {
             Ok(true),
             "its program never ended within Timeout::Build"
         );
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false)
+        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
             .expect("looked")
             .expect("the job ended with its program");
         assert_eq!(done.outcome, Outcome::Passed);
@@ -1382,6 +1406,7 @@ mod tests {
     // no program meets.
     #[test]
     fn a_job_that_ended_past_its_deadline_overran_however_late_the_look() {
+        let jobserver = jobserver::Client::new(1).expect("a jobserver");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
@@ -1414,7 +1439,7 @@ mod tests {
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
             records: None,
         };
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false)
+        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
             .expect("looked")
             .expect("it ended");
         let Outcome::Overran(overrun) = done.outcome else {
@@ -1423,6 +1448,75 @@ mod tests {
         assert_eq!(overrun.deadline, deadline);
         assert_eq!(overrun.log, log);
         assert!(overrun.ran > deadline.within, "{:?}", overrun.ran);
+    }
+
+    // Verifies: REQ-CI-799 (decision 0200, every cargo the driver starts
+    // shares the run's tokens): a test job's judging, which builds the base
+    // with cargo, is handed the run's jobserver as the job's program was.
+    // Technique: state transition (the program ended, its judging started
+    // and ended). Oracle: GNU make's protocol -- a client handed the
+    // jobserver finds it named in CARGO_MAKEFLAGS, which the judging is
+    // started without, so no other jobserver can be the one it names.
+    #[test]
+    fn a_test_job_s_judging_draws_from_the_run_s_jobserver() {
+        let jobserver = jobserver::Client::new(2).expect("a jobserver");
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("affected-legacy.log");
+        let told = directory.path().join("told");
+        let file = std::fs::File::create(&log).expect("made");
+        let started = Program::new("/bin/true")
+            .start(&file, None)
+            .expect("started");
+        started.after_its_end();
+        let began = started.began();
+        let judging = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"]
+            .into_iter()
+            .fold(Program::new("/bin/sh"), Program::env_remove)
+            .args(["-c", "printf '%s' \"$CARGO_MAKEFLAGS\" > \"$0\""])
+            .arg(&told);
+        let mut slot = Slot {
+            skips: log.with_extension("skips"),
+            division: log.with_extension("division"),
+            work: log.with_extension("work"),
+            log,
+            running: Some(Supervised {
+                started,
+                tokens: Tokens::default(),
+                began,
+                at: SystemTime::now(),
+                deadline: Deadline {
+                    within: Timeout::Build.duration(),
+                    basis: Basis::Floor,
+                },
+                within: Timeout::Build.duration(),
+                unjudged: None,
+            }),
+            done: None,
+            relayed: 0,
+            judging: Some(judging),
+            verdict: directory.path().join("affected-legacy.verdict.json"),
+        };
+        let work = Work::Cargo {
+            arguments: Vec::new(),
+        };
+        assert!(
+            ended(&work, &mut slot, false, &jobserver)
+                .expect("looked")
+                .is_none(),
+            "its judging runs"
+        );
+        slot.running
+            .as_ref()
+            .expect("its judging")
+            .started
+            .after_its_end();
+        let done = ended(&work, &mut slot, false, &jobserver)
+            .expect("looked")
+            .expect("its judging ended");
+        // It wrote no judgement: the job failed, as a judging that fails.
+        assert!(done.outcome.failure().is_some(), "{:?}", done.outcome);
+        let named = std::fs::read_to_string(&told).expect("the judging said its jobserver");
+        assert!(named.contains("--jobserver-"), "{named:?}");
     }
 
     /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
@@ -1531,12 +1625,14 @@ mod tests {
             ran: None,
             processor: None,
             work: None,
+            foreign: Vec::new(),
         };
         let passed = Done {
             outcome: Outcome::Passed,
             ran: None,
             processor: None,
             work: None,
+            foreign: Vec::new(),
         };
         event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
         event(&mut events, &job, "ended", Some(&passed), None).expect("written");
@@ -1695,6 +1791,7 @@ mod tests {
                 ran: None,
                 processor: None,
                 work: None,
+                foreign: Vec::new(),
             }),
             relayed: 0,
             judging: None,

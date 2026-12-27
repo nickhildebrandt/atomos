@@ -741,7 +741,7 @@ fn manual() {
     application.activate_action("help", None);
     toasted(&window, "manual");
     let failure = journal::awaited(Sought::Failure("help"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     window.destroy();
 }
 

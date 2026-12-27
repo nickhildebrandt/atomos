@@ -51,7 +51,7 @@ use tracing::Level;
 
 use timeline::Timed;
 
-pub use look::{duration, size, span};
+pub use look::{Look, duration, size, span};
 pub use route::{Ended, Route, Timing};
 pub use summary::Summary;
 
@@ -523,6 +523,26 @@ impl Output {
             kept,
         )
     }
+}
+
+/// The look of what a command answers on standard output: in colour where
+/// standard output is a terminal that draws -- `TERM` is not `dumb` -- and
+/// `NO_COLOR` does not say otherwise. atomos's one colour policy (decision
+/// 0156), which the display on standard error ([`Output::new`]), the
+/// summary and every program that colours its answer -- the test harness's
+/// `ok` and `FAILED` -- read alike.
+#[must_use]
+pub fn answer_look() -> Look {
+    Look::new(answered_on_a_terminal() && coloured(std::env::var_os("NO_COLOR")))
+}
+
+/// Whether standard output is a terminal that draws.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+)]
+fn answered_on_a_terminal() -> bool {
+    std::io::stdout().is_terminal() && !dumb(std::env::var_os("TERM"))
 }
 
 /// What a command answers, on standard output, as it is.

@@ -22,6 +22,7 @@
 //! it; one that leaves a conflict writes it with Git's markers around each
 //! place, names why, and leaves it unstaged.
 
+pub mod cell;
 pub mod check;
 pub mod locks;
 pub mod merge;

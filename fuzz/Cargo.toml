@@ -105,7 +105,8 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`), and a test job's log read for its
+# timelines (`read_bench_timeline`) and the machine under test's
+# readings (`read_bench_readings`), and a test job's log read for its
 # tests (`read_ci_test_log`, decision 0259 §9).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
@@ -140,8 +141,11 @@ atomos-openapi = { path = "../crates/atomos-openapi" }
 # A JSON Schema's pattern, ECMA-262's, by the workspace's one matcher of
 # it (`read_ecmascript_pattern`, decision 0119, Q-418).
 atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
-# An object sealed in segments, opened (`read_sealed_object`).
-atomos-cryptography = { path = "../crates/atomos-cryptography" }
+# An object sealed in segments, opened (`read_sealed_object`); and the
+# binder of the link's pre-shared key, written by its fuzz targets' way past
+# it (`read_quic_handshake`), a harness no build of the main workspace
+# turns on (`fuzzing-only`, C-CRYPTO-3).
+atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
@@ -373,9 +377,9 @@ atomos-permissions = { path = "../crates/atomos-permissions" }
 # (`read_pgwire_startup`), a stream of messages (`read_pgwire_messages`),
 # and SQL lexed and classified (`lex_sql`).
 atomos-pgwire = { path = "../crates/atomos-pgwire" }
-# PipeWire's native protocol as atomos speaks it (decision 0332): a SPA POD
-# and a message off the daemon's socket (`read_pipewire_pod`,
-# `read_pipewire_message`).
+# PipeWire's native protocol as atomos speaks it (decision 0332): a SPA POD,
+# a message off the daemon's socket and a parameter a policy reads
+# (`read_pipewire_pod`, `read_pipewire_message`, `read_pipewire_param`).
 atomos-pipewire = { path = "../crates/atomos-pipewire" }
 # The polkit agent's helper protocol, its conversation, and a request
 # judged with its subject placed and its identities named
@@ -759,8 +763,9 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
-# (`read_s3_signature`); and a root hash and a salt written as the line
-# says them (`read_verity_parameters`), as the workspace takes it.
+# (`read_s3_signature`); and a chunk's signed anew (`decode_s3_chunked`);
+# and a root hash and a salt written as the line says them
+# (`read_verity_parameters`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
@@ -1623,6 +1628,14 @@ name = "drive_selections"
 path = "targets/drive_selections.rs"
 
 [[bin]]
+name = "drive_data_control"
+path = "targets/drive_data_control.rs"
+
+[[bin]]
+name = "drive_clipboard_history"
+path = "targets/drive_clipboard_history.rs"
+
+[[bin]]
 name = "drive_security_context"
 path = "targets/drive_security_context.rs"
 
@@ -2079,6 +2092,10 @@ name = "read_continuous_tables"
 path = "targets/read_continuous_tables.rs"
 
 [[bin]]
+name = "list_cargo_dependency_file"
+path = "targets/list_cargo_dependency_file.rs"
+
+[[bin]]
 name = "list_git_index"
 path = "targets/list_git_index.rs"
 
@@ -2105,6 +2122,10 @@ path = "targets/read_release_statements.rs"
 [[bin]]
 name = "read_bench_timeline"
 path = "targets/read_bench_timeline.rs"
+
+[[bin]]
+name = "read_bench_readings"
+path = "targets/read_bench_readings.rs"
 
 [[bin]]
 name = "check_conformance"
@@ -2603,6 +2624,10 @@ name = "read_hardware_parts"
 path = "targets/read_hardware_parts.rs"
 
 [[bin]]
+name = "read_gpu_metrics"
+path = "targets/read_gpu_metrics.rs"
+
+[[bin]]
 name = "read_backup_request"
 path = "targets/read_backup_request.rs"
 
@@ -2709,6 +2734,10 @@ path = "targets/read_pipewire_pod.rs"
 [[bin]]
 name = "read_pipewire_message"
 path = "targets/read_pipewire_message.rs"
+
+[[bin]]
+name = "read_pipewire_param"
+path = "targets/read_pipewire_param.rs"
 
 [[bin]]
 name = "read_event_log"

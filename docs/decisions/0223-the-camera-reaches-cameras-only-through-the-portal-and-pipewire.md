@@ -38,6 +38,12 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 > below of 2026-12-22 keeps its substance -- nothing touches a frame
 > between the camera and the screen -- in the rulebook's rewritten
 > R22.18.
+> **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): that
+> interim has ended. The block cameraencode built what
+> [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
+> decides (the record dated 2026-12-23): a video is recorded by the first encoder of one table the
+> machine has and plays, the graphics processor's first; the formats below
+> stand only as that record amends them.
 
 ## Context
 

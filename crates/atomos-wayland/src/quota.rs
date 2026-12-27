@@ -39,6 +39,12 @@
 //! fill the compositor's table of descriptors by these roads and keep
 //! another client's from arriving. The road still open is the backend's
 //! own, above: the descriptors it queues beside messages that take none.
+//!
+//! **What bounds the compositor's memory.** Each store of what a client
+//! says has its own bound here, and every store a client may make as many
+//! of as it holds objects counts its bytes against one bound,
+//! [`RETAINED_BYTES`] ([`crate::retained`]), so that no client makes the
+//! compositor keep more than that however it spreads its bytes.
 
 use atomos_wayland_protocols::role::ShellRole;
 
@@ -118,10 +124,12 @@ pub const KEYMAP_BYTES: usize = 1024 * 1024;
 /// focus. GTK makes one a seat.
 pub const TEXT_INPUTS: usize = 16;
 
-/// Data devices one client may make of a seat, of the clipboard's and of
-/// the primary selection's each: each is told of every selection its
-/// client is offered, and the clipboard's of every drag over its surfaces.
-/// GTK makes one of each a seat.
+/// Data devices one client may make of a seat, of the clipboard's, of
+/// the primary selection's and of data-control's each: each is told of
+/// every selection its client is offered -- a data-control device of every
+/// change of either -- and the clipboard's of every drag over its
+/// surfaces. GTK makes one of each a seat; a clipboard history one
+/// data-control device.
 pub const DATA_DEVICES: usize = 16;
 
 /// Bytes of the text around a field's cursor that are kept: the protocol's
@@ -235,14 +243,24 @@ pub const ACCOUNTED_TIME: std::time::Duration = std::time::Duration::from_millis
 /// F-14).
 pub const DISPATCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Activation tokens one client may hold not yet used
-/// (`xdg_activation_token_v1`); past it, its oldest is forgotten. A
-/// launcher asks for one a launch.
-pub const ACTIVATION_TOKENS_PER_CLIENT: usize = 32;
+/// Activation tokens one process may hold not yet used
+/// (`xdg_activation_token_v1`) -- or one sandboxed app's instance, or one
+/// role of the shell's, as the connections are counted
+/// ([`crate::clients::connections::Holder`]), however many connections it
+/// asks them through; past it, its own oldest is forgotten. A launcher asks
+/// for one a launch.
+pub const ACTIVATION_TOKENS_PER_PROCESS: usize = 32;
 
 /// Activation tokens the compositor holds not yet used, of every client
-/// and its own; past it, the oldest is forgotten.
+/// and its own; past it, a token is refused -- answered with one that is
+/// never held -- unless its asker holds one to forget, its own oldest.
 pub const ACTIVATION_TOKENS: usize = 256;
+
+/// Of [`ACTIVATION_TOKENS`], those only the shell's roles and the
+/// compositor itself hold -- the apps' tokens together stop short of them
+/// --, so that what the person launches from the shell starts in front
+/// whatever the apps ask: a role's whole bound.
+pub const ROLE_ACTIVATION_TOKENS: usize = ACTIVATION_TOKENS_PER_PROCESS;
 
 /// Security contexts accepting at once, over all clients: one is made per
 /// sandboxed app's instance, and each holds
@@ -276,6 +294,23 @@ pub const SANDBOX_METADATA_BYTES: usize = 255;
 /// window, of one to four planes each, or a pool a buffer where it draws
 /// in software; a video player a few dozen planes.
 pub const DESCRIPTORS: usize = 256;
+
+/// Bytes of what it says one client may have the compositor keep, of
+/// every kind together -- the rectangles of its regions and of the damage
+/// and regions its surfaces hold, its windows' titles and application ids,
+/// the mime types its sources offer, the application ids its activation
+/// tokens are asked for ([`crate::retained`]); past it, the client is ended
+/// with `wl_display.no_memory`. One counter for the one resource, as for
+/// [`DESCRIPTORS`]: each store is bounded on its own, but a client may make
+/// as many stores as it holds objects ([`OBJECTS`]), which took one client
+/// to 1.2 GiB (archreview-r49). The GTK 4 clients of the compositor's
+/// tests of GTK, selections, text input, windows and input kept at most
+/// 1,323 bytes each (measured 2026-12-25, the porting record's F-19, with a
+/// string's holder not yet counted: some 24 bytes a string more). The bound
+/// is three thousand times that -- a region of all the rectangles a region
+/// may hold is 20 KiB of it -- and a few hundred clients at it are a
+/// gigabyte, a desktop's memory and not the machine's.
+pub const RETAINED_BYTES: usize = 4 * 1024 * 1024;
 
 /// Connections the compositor serves at once, over all: a desktop's apps,
 /// each one connection or a few, its sandboxed apps' and the shell's. Past
@@ -358,9 +393,10 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        atomos_shell, ext_idle_notify, ext_session_lock, fractional_scale, input_method,
-        linux_dmabuf, presentation_time, primary_selection, security_context, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        atomos_clipboard_history, desktop_shell, ext_data_control, ext_idle_notify,
+        ext_session_lock, fractional_scale, input_method, linux_dmabuf, presentation_time,
+        primary_selection, security_context, text_input, viewporter, virtual_keyboard, wayland,
+        xdg_activation, xdg_shell,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -373,8 +409,13 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 59] = [
-        &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
+    const INTERFACES: [&Interface; 64] = [
+        &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
+        &desktop_shell::interfaces::ATOMOS_DESKTOP_SHELL_V1_INTERFACE,
+        &ext_data_control::interfaces::EXT_DATA_CONTROL_MANAGER_V1_INTERFACE,
+        &ext_data_control::interfaces::EXT_DATA_CONTROL_DEVICE_V1_INTERFACE,
+        &ext_data_control::interfaces::EXT_DATA_CONTROL_SOURCE_V1_INTERFACE,
+        &ext_data_control::interfaces::EXT_DATA_CONTROL_OFFER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFIER_V1_INTERFACE,
         &ext_idle_notify::interfaces::EXT_IDLE_NOTIFICATION_V1_INTERFACE,
         &ext_session_lock::interfaces::EXT_SESSION_LOCK_MANAGER_V1_INTERFACE,

@@ -88,25 +88,32 @@ fn special(path: &Path, kind: atomos_syscall::fs::FileType) {
     .unwrap_or_else(|error| panic!("{}", said(&std::io::Error::from(error))));
 }
 
-/// A folder of the system's temporary folder, a RAM disk of its own here:
-/// a file system other than the test's directory (§5d rule 31), so that a
-/// move into it is a move across file systems. Its trees are a few bytes.
+/// A folder the test makes under `/dev/shm`, the shared-memory tmpfs Linux
+/// systems mount: a file system other than the test's directory, never
+/// assumed of the system's temporary folder, which on a host may lie on the
+/// build directory's own (§5d rule 31). A move into it is a move across
+/// file systems; that the two devices differ is the tests' precondition,
+/// asserted before any of them moves a file. Its trees are a few bytes.
 fn elsewhere() -> Scratch {
     let other = Scratch(
         tempfile::Builder::new()
             .prefix("files-across-")
-            .tempdir()
+            .tempdir_in("/dev/shm")
             .unwrap_or_else(|error| panic!("{}", said(&error))),
     );
+    let here = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let device = |path: &Path| {
-        atomos_syscall::fs::stat(path)
-            .map(|status| status.st_dev)
-            .ok()
+        atomos_syscall::fs::stat(path).map_or_else(
+            |error| panic!("{}", said(&std::io::Error::from(error))),
+            |status| status.st_dev,
+        )
     };
     assert_ne!(
         device(other.path()),
-        device(Path::new(env!("CARGO_TARGET_TMPDIR"))),
-        "the two are different file systems"
+        device(here),
+        "the precondition: {} lies on a file system other than {}",
+        other.path().display(),
+        here.display()
     );
     other
 }

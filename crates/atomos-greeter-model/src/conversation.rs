@@ -77,19 +77,19 @@ pub const READING_PER_CHARACTER: Duration = Duration::from_millis(48);
 /// module's long words are read, and the daemon, which cuts a connection
 /// silent for 150 s while an authentication is under way
 /// (`docs/desktop/login.md`), is asked well within that.
-pub const LONGEST_READING: Duration = Duration::from_secs(20);
+pub(crate) const LONGEST_READING: Duration = Duration::from_secs(20);
 
 /// How long a prompt waits for its answer before the attempt is cancelled
 /// and the list shown again: within the daemon's own wait for an answer
 /// (120 s), after which it ends the attempt itself.
-pub const ANSWER_WITHIN: Duration = Duration::from_secs(100);
+pub(crate) const ANSWER_WITHIN: Duration = Duration::from_secs(100);
 
 /// How long the greeter waits before it asks for the people again, after
 /// the daemon could not list them.
 pub const RELISTING: Duration = Duration::from_secs(5);
 
 /// The longest account a person may type after "Not listed?", in bytes.
-pub const LONGEST_TYPED_ACCOUNT: usize = people::LONGEST_ACCOUNT;
+pub(crate) const LONGEST_TYPED_ACCOUNT: usize = people::LONGEST_ACCOUNT;
 
 /// What happens to the login screen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -325,7 +325,7 @@ const fn warning(message: Message) -> Line {
 /// where PAM asks `Password:`, else its words without their last colon --
 /// a full-width one too -- and the spaces around them.
 #[must_use]
-pub fn hint(text: &str) -> Shown {
+pub(crate) fn hint(text: &str) -> Shown {
     if text == "Password:" || text == "Password: " {
         return Shown::Message(text::PASSWORD);
     }

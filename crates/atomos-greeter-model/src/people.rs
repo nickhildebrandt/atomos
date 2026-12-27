@@ -18,11 +18,11 @@ use serde::{Deserialize, Serialize};
 
 /// The longest account read, in bytes: systemd's bound on a user's name
 /// (`LOGIN_NAME_MAX`, 256).
-pub const LONGEST_ACCOUNT: usize = 256;
+pub(crate) const LONGEST_ACCOUNT: usize = 256;
 
 /// The longest name read, in bytes: a passwd entry's comment field holds
 /// far less.
-pub const LONGEST_NAME: usize = 1024;
+pub(crate) const LONGEST_NAME: usize = 1024;
 
 /// The most persons read: a list of the machine's people is far shorter,
 /// and a longer one is refused whole.
@@ -43,7 +43,7 @@ impl Person {
     /// The person of `account`, named by it: one asked for by name after
     /// "Not listed?".
     #[must_use]
-    pub fn named(account: &str) -> Self {
+    pub(crate) fn named(account: &str) -> Self {
         Self {
             account: account.to_owned(),
             name: account.to_owned(),

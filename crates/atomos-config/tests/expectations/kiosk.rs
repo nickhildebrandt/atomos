@@ -41,6 +41,7 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "kiosk:display",
             "kiosk:apart",
             "kiosk:watched",
+            "kiosk:compositor/as-shipped",
             "kiosk:hardened",
             "kiosk:kept",
             "kiosk:devices"
@@ -70,16 +71,31 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
          atomos-kiosk-program.service)\" = 'kiosk' ]"
     );
     assert!(!argv[2].contains("weston"), "{}", argv[2]);
+    // The compositor as it ships: no `--frame-records` in its unit's command,
+    // which only a test image's drop-in gives.
+    let Check::CommandOutputExcludes { argv, needle } = &shown[6].check else {
+        panic!("a command's output without a needle: {:?}", shown[6].check);
+    };
+    assert_eq!(
+        argv,
+        &[
+            "systemctl",
+            "show",
+            "--property=ExecStart",
+            "atomos-kiosk.service"
+        ]
+    );
+    assert_eq!(needle, "--frame-records");
     // What it keeps, in a file system of its own, a tenth of the memory.
-    let Check::CommandSucceeds { argv } = &shown[7].check else {
-        panic!("a script: {:?}", shown[7].check);
+    let Check::CommandSucceeds { argv } = &shown[8].check else {
+        panic!("a script: {:?}", shown[8].check);
     };
     assert!(
         argv[2].contains("stat -f -c %T /var/lib/atomos-kiosk"),
         "{}",
         argv[2]
     );
-    let hardened = &shown[6];
+    let hardened = &shown[7];
     let Check::CommandSucceeds { argv } = &hardened.check else {
         panic!("a script: {:?}", hardened.check);
     };
@@ -119,8 +135,9 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
             .unwrap_or_else(|| panic!("no {id}"))
     };
     // What it can open, asked inside the session's own mount namespace: no
-    // block device, and -- drawing -- neither the input nor the graphics
-    // card, which logind hands the compositor; and the program's unit
+    // block device, and -- drawing -- no console, which its holder's unit
+    // holds (decision 0293), and neither the input nor the graphics card,
+    // which logind hands the compositor; and the program's unit
     // granted no device under its closed policy, as the machine names no
     // card.
     let devices = said("kiosk:devices");

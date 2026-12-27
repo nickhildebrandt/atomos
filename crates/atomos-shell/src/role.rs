@@ -9,7 +9,8 @@
 //! named by that role's word; this program plays four of them, so a
 //! component is the role's part this program has a window for, and the
 //! roles of other programs -- notifications, the lock screen, the greeter,
-//! the launcher, the input method -- are none of its.
+//! the launcher, the input method, and the clipboard history, a program of
+//! its own (`atomos-clipboard-history`, roadmap M22.161) -- are none of its.
 
 use std::fmt;
 use std::str::FromStr;
@@ -41,7 +42,8 @@ pub const ROLES: [Role; 4] = [
 /// A role the command line named that is none of this program's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{given:?} is no role of the shell: it is one of panel, overview, switcher or close-dialog"
+    "{given:?} is no role of the desktop shell: it is one of panel, overview, switcher or \
+     close-dialog"
 )]
 pub struct Unknown {
     /// What was given.
@@ -68,7 +70,8 @@ impl Role {
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
-            ShellRole::Notifications
+            ShellRole::ClipboardHistory
+            | ShellRole::Notifications
             | ShellRole::Lock
             | ShellRole::Greeter
             | ShellRole::Launcher

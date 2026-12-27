@@ -81,7 +81,21 @@ fn spoken(directory: &Path) {
 }
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let harness = Harness::new(tests())
+        .environment("XDG_CACHE_HOME", CACHE)
+        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
+    if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
+        harness.environment("XDG_DATA_DIRS", NO_DATA)
+    } else {
+        harness.language(spoken)
+    }
+    .run()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// This target's tests, in the order they run.
+fn tests() -> Vec<Test> {
+    vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
         Test::new(
             "what_the_app_says_to_its_journal_is_waited_for_from_any_thread",
@@ -161,6 +175,10 @@ fn main() -> ExitCode {
             accents,
         ),
         Test::new("a_run_leaves_no_display_behind", nothing_left),
+        Test::new(
+            "a_command_line_is_answered_before_any_display",
+            answered_first,
+        ),
         // In this order: the first fails, in the run the second starts.
         Test::new("a_failed_test_s_window_is_presented", failing_window),
         Test::new("a_failed_test_s_windows_go_with_it", failed_windows),
@@ -168,17 +186,7 @@ fn main() -> ExitCode {
             "a_variable_the_target_names_replaces_the_display_s",
             environment,
         ),
-    ];
-    let harness = Harness::new(tests)
-        .environment("XDG_CACHE_HOME", CACHE)
-        .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
-    if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
-        harness.environment("XDG_DATA_DIRS", NO_DATA)
-    } else {
-        harness.language(spoken)
-    }
-    .run()
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    ]
 }
 
 /// A golden of this target's.
@@ -217,10 +225,14 @@ fn label(text: &str) -> gtk::gdk::Texture {
 /// alone, and waited for on the main loop: a failure the kit says on the
 /// main thread, found by what failed, and an identified entry a worker says
 /// only once the wait has begun -- found as it is said, since its entry
-/// wakes the main loop, never at the wait's bound (oracle: the entries' own
-/// fields; state transition: kept, then found).
+/// wakes the main loop, never at the wait's bound (oracle: the entries as
+/// recorded; state transition: kept, then found).
 fn journalled() {
-    assert_eq!(journal::recorded(), [], "a test begins with nothing said");
+    assert_eq!(
+        journal::recorded().entries,
+        [],
+        "a test begins with nothing said"
+    );
     let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
     atomos_desktop_kit::journal::failed(
         Priority::Warning,
@@ -232,27 +244,29 @@ fn journalled() {
         journal::count(Sought::Failure("the test's file could not be read")),
         1
     );
-    assert_eq!(failure.priority(), Priority::Warning);
-    assert_eq!(failure.message(), "the test's file could not be read: gone");
+    assert_eq!(failure.priority, Priority::Warning);
+    assert_eq!(failure.text, "the test's file could not be read: gone");
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
-        if atomos_testkit::waited::received(&heard, Timeout::Answer).is_ok() {
-            atomos_journal::record(
-                &Entry::new(Priority::Notice, "said by a worker").of(&ENTRIES_LEFT_OUT),
-            );
-        }
+        atomos_testkit::waited::received(&heard, Timeout::Answer).ok()?;
+        let said = "said by a worker";
+        let (entry, at) = (Entry::new(Priority::Notice, said), line!());
+        atomos_journal::record(&entry.of(&ENTRIES_LEFT_OUT));
+        Some(at)
     });
     // Dispatched by the wait itself, which then blocks in its poll.
     glib::idle_add_local_once(move || {
         let _ = waiting.send(());
     });
     let identified = journal::awaited(Sought::Message(&ENTRIES_LEFT_OUT));
-    worker
+    let said_at = worker
         .join()
         .unwrap_or_else(|_| panic!("the worker ended by a panic"));
-    assert_eq!(identified.message(), "said by a worker");
-    assert_eq!(identified.field("CODE_FILE"), Some(file!()));
-    assert_eq!(journal::recorded(), [failure, identified]);
+    assert_eq!(identified.text, "said by a worker");
+    assert_eq!(identified.line, said_at);
+    let recorded = journal::recorded();
+    assert_eq!(recorded.said(), ["-", "entries-left-out"]);
+    assert_eq!(recorded.entries, [failure, identified]);
 }
 
 fn headless() {
@@ -1450,6 +1464,37 @@ fn nothing_left() {
             .collect::<Result<_, _>>()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
+    }
+}
+
+/// Verifies: REQ-TEST-854. Technique: partition (a refused word, the
+/// version). Oracle: specification (the harness answers its command line
+/// before it starts a display: GNU's report on standard error and the
+/// usage status 2, or the version's line and 0; no test run).
+fn answered_first() {
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (word, code, said) in [
+        ("--frobnicate", 2, "unrecognized option '--frobnicate'"),
+        ("--version", 0, "atomos-test-harness"),
+    ] {
+        // The environment written whole, as a target is started afresh,
+        // under setpriv, so that it dies with this one.
+        let output = atomos_testkit::run::cleared(atomos_testkit::run::SETPRIV)
+            .args(["--pdeathsig", "KILL", "--"])
+            .arg(&binary)
+            .arg(word)
+            .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let written = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(code), "{word}: {written}");
+        assert!(written.contains(said), "{word}: {written}");
+        assert!(!written.contains("running"), "{word}: {written}");
     }
 }
 

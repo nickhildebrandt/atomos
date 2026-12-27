@@ -200,6 +200,16 @@ commands (0299) are estimated in their own record.
    needs it, it is linked dynamically against the image's one glibc,
    never static (the static build carried a second glibc of about 2 MB in
    every initramfs).
+   **Amended 2026-12-27 (block stopgapwords; the coordinator's ruling of
+   2026-12-26 on the study stopgaps' question 5, (a), under the owner's
+   D-20261226-1701):** "as an interim" above labels a lasting form: an
+   upstream program built unchanged from its release by its recipe is no
+   stopgap, and atomos's own replaces it by an ordinary row -- the
+   commands by M24.51, family by family; the server programs of M24.20
+   likewise, iproute2 by M24.43, conntrack-tools by M21.10 and M21.19, Kea
+   by M21.41, polkit by M4.125; tpm2-tools gets no recipe, since atomos's
+   own replacement exists (atomos-tpm, through 01-tpmnv, roadmap M18.4):
+   the images keep Debian's until 01-tpmnv lands.
 5. **Nothing atomos brings is compiled at the person's place.** **(owner,
    02:37, 02:41, 02:43)** The release builds everything, OpenZFS's kernel
    module included, and ships it finished beside atomos's own kernel, as

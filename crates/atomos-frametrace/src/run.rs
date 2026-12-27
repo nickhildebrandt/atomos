@@ -9,9 +9,17 @@
 //! duration. **A dropped frame** is a blank of the animation on which no
 //! new frame was latched: the blanks from its first frame's to the last
 //! within the duration, both counted, less its frames (desktop-quality
-//! FL-3). A stall of any length counts, at the animation's end as in its
-//! middle; the blanks between the trigger and the first frame do not --
-//! they are the first frame's time, which is gated on its own. **Slack** is
+//! FL-3). **Where it starts** is the compositor's rule ([`Start`]): at its
+//! trigger, or -- a compositor whose passage starts at the presentation of
+//! its first frame, which shows the start and changes nothing, as
+//! atomos's does (Clutter's rule) -- at the blank before its first new
+//! frame, a refresh before that frame's where an idle display's trace has
+//! none, so that it ends at the first blank at or after the duration past
+//! that: the passage's last changed frame, which a window from the trigger
+//! leaves out when the first frame came a refresh or two after it. A stall
+//! of any length counts, at the animation's end as in its middle; the
+//! blanks between the trigger and the first frame do not -- they are the
+//! first frame's time, which is gated on its own. **Slack** is
 //! the time from a frame's commit to the blank it latched at, by the
 //! blank's own time; **the first frame** is the time from the trigger to
 //! the first frame's blank (FL-22: at most two refreshes at the 95th
@@ -29,8 +37,10 @@
 //! event, its start or its stop is not in it, the vblank handlers' lateness
 //! at the 99th percentile passed 500 microseconds, a blank inside the
 //! animation is missing (the vblank interrupt was off:
-//! `drm.vblankoffdelay=0` is the harness's precondition), or an atomic
-//! commit's return is missing. **A run failed** -- the precondition of the
+//! `drm.vblankoffdelay=0` is the harness's precondition), an atomic
+//! commit's return is missing, or -- the caller's own timing, which it
+//! judges and says -- an input it timed by the blanks came off its phase
+//! ([`Invalidity::InputOffPhase`]). **A run failed** -- the precondition of the
 //! scene was unmet, which the test, not the compositor, must answer --
 //! where the trace holds no output or several, the trigger was not marked
 //! once, it produced no frame, the primary plane is unknown, the recording
@@ -68,6 +78,23 @@ pub struct Settings {
     pub duration_ns: i64,
     /// The mode's refresh rate, in millihertz, where the test set it.
     pub refresh_millihertz: Option<u32>,
+    /// Where the animation's duration is counted from.
+    pub start: Start,
+}
+
+/// Where an animation's duration is counted from: its compositor's rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// Its trigger: its frames those latched no later than the trigger and
+    /// the duration.
+    Trigger,
+    /// The presentation of its first frame, which shows the start and
+    /// changes nothing: the blank before its first new frame, a refresh
+    /// before that frame's where the trace holds none. Its frames
+    /// are those latched up to the first blank at or after the duration
+    /// past that blank, the last at which it changes; its first new frame
+    /// still within the duration of the trigger.
+    FirstFrame,
 }
 
 impl Settings {
@@ -77,6 +104,7 @@ impl Settings {
         Self {
             duration_ns,
             refresh_millihertz: None,
+            start: Start::Trigger,
         }
     }
 }
@@ -176,6 +204,18 @@ pub enum Invalidity {
     /// Atomic commits' returns are missing.
     #[error("{0} atomic commits' returns are not in the trace")]
     Unreturned(u64),
+    /// An input the harness timed by the blanks came off the phase it was
+    /// timed for, by the blank before it: near a blank a client that lays
+    /// out once a frame may take two inputs for one frame, or one too late
+    /// for the next, which says nothing of it -- the harness's own timing,
+    /// judged by its caller.
+    #[error("input {step} came {phase_ns} ns after its blank, off the phase it was timed for")]
+    InputOffPhase {
+        /// The input, counted from one.
+        step: u32,
+        /// How long after the blank before it it came.
+        phase_ns: i64,
+    },
 }
 
 /// Why a run's scene failed.
@@ -372,35 +412,31 @@ fn animated(
     settings: &Settings,
     handler: Option<Spread>,
 ) -> Result<(Animation, u32), Unmet> {
-    let triggers: Vec<(i64, &str)> = trace
-        .events
-        .iter()
-        .filter_map(|event| match &event.kind {
-            Kind::Marker(Marker::Trigger(name)) => Some((event.time_ns, name.as_str())),
-            _ => None,
-        })
-        .collect();
-    let (triggered_ns, trigger) = match triggers[..] {
-        [] => return Err(Unmet::Untriggered),
-        [one] => one,
-        _ => return Err(Unmet::Triggers(triggers.len())),
-    };
+    let (triggered_ns, trigger) = triggered(trace)?;
     if output.primary.is_none() && !output.flips.is_empty() {
         return Err(Unmet::PrimaryUnknown);
     }
-    let end_ns = triggered_ns.saturating_add(settings.duration_ns.max(0));
     let blank_of = |flip: &frames::Flip| {
         output
             .vblank(flip.sequence)
             .map_or(flip.delivered_ns, |vblank| vblank.time_ns)
     };
-    let shown: Vec<&frames::Flip> = output
+    let after_trigger: Vec<&frames::Flip> = output
         .new_frames()
         .filter(|flip| {
             flip.frame_submitted_ns
                 .is_some_and(|submitted| submitted >= triggered_ns)
-                && blank_of(flip) <= end_ns
         })
+        .collect();
+    let end_ns = end_ns(
+        output,
+        settings,
+        triggered_ns,
+        after_trigger.first().copied(),
+    );
+    let shown: Vec<&frames::Flip> = after_trigger
+        .into_iter()
+        .filter(|flip| blank_of(flip) <= end_ns)
         .collect();
     let (Some(first), Some(last)) = (shown.first(), shown.last()) else {
         return Err(Unmet::NoFrame(trigger.to_owned()));
@@ -474,6 +510,79 @@ fn animated(
         },
         count(missing),
     ))
+}
+
+/// When the trace's one trigger was marked, and its name.
+fn triggered(trace: &Trace) -> Result<(i64, &str), Unmet> {
+    let triggers: Vec<(i64, &str)> = trace
+        .events
+        .iter()
+        .filter_map(|event| match &event.kind {
+            Kind::Marker(Marker::Trigger(name)) => Some((event.time_ns, name.as_str())),
+            _ => None,
+        })
+        .collect();
+    match triggers[..] {
+        [] => Err(Unmet::Untriggered),
+        [one] => Ok(one),
+        _ => Err(Unmet::Triggers(triggers.len())),
+    }
+}
+
+/// When the animation of `output` triggered at `triggered_ns` ends, by
+/// its compositor's rule ([`Start`]): its first new frame after the
+/// trigger `first`, where there is one.
+fn end_ns(
+    output: &Output,
+    settings: &Settings,
+    triggered_ns: i64,
+    first: Option<&frames::Flip>,
+) -> i64 {
+    let duration_ns = settings.duration_ns.max(0);
+    let by_trigger_ns = triggered_ns.saturating_add(duration_ns);
+    let blank_of = |flip: &frames::Flip| {
+        output
+            .vblank(flip.sequence)
+            .map_or(flip.delivered_ns, |vblank| vblank.time_ns)
+    };
+    match (settings.start, first) {
+        (Start::FirstFrame, Some(first)) if blank_of(first) <= by_trigger_ns => {
+            // The blank before the first new frame's. From an idle display
+            // the trace may hold none: on the test laptop the blanks began
+            // with that frame's in 71 to 85 of 100 openings, the vblank
+            // interrupt off at rest -- `drm.vblankoffdelay=0`, decision
+            // 0225's precondition, was set by nothing, and the harness now
+            // sets it only for an animation's recording, which does not
+            // turn an interrupt already off on (M22.614). That blank came
+            // a refresh before the first new frame's, as the blanks keep
+            // the refresh to the microsecond (FL-20). Taken for the first
+            // new frame's own, the window ended a refresh past the
+            // passage and judged a blank after its last changed frame,
+            // which shows nothing of it, a frame dropped: 179 of the 230
+            // drops the overview claim counted in 399 openings on the
+            // test laptop that the compositor's frame records hold whole
+            // (2026-12-26, M22.614). Only a trace with no two blanks a
+            // refresh apart, which says no refresh, has the first new
+            // frame's own blank.
+            let started_ns = output
+                .vblank(first.sequence.wrapping_sub(1))
+                .map(|vblank| vblank.time_ns)
+                .or_else(|| {
+                    output
+                        .refresh_ns()
+                        .map(|refresh_ns| blank_of(first).saturating_sub(refresh_ns))
+                })
+                .unwrap_or_else(|| blank_of(first));
+            let due_ns = started_ns.saturating_add(duration_ns);
+            output
+                .vblanks
+                .iter()
+                .map(|vblank| vblank.time_ns)
+                .find(|time_ns| *time_ns >= due_ns)
+                .unwrap_or(due_ns)
+        }
+        _ => by_trigger_ns,
+    }
 }
 
 /// What the scene of a measured animation left unmet.

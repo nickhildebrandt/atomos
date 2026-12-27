@@ -36,10 +36,12 @@
 //!
 //! **What an image carries is the closure of its roots** (decision 0264,
 //! proposed), by need edges alone: a module instance names the program it
-//! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
-//! its session's own programs and the applications its block chooses
-//! ([`desktop_of`]; every one, [`desktop`]), each with the programs it
-//! needs. A program no root reaches yet says so ([`Program::carried`]):
+//! runs (CONTRIBUTING §5's architecture rule 2), the base of every image
+//! takes what every machine runs ([`every_image`]), and the atomos Desktop
+//! takes its session's own programs and the applications its block chooses
+//! ([`desktop_of`]; every one, [`desktop`]), each with the programs it needs
+//! that the base does not carry already. A program no root reaches yet says
+//! so ([`Program::carried`]):
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
@@ -259,7 +261,7 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 
 /// The shell's parts, the roles [`SHELL`] plays, by their words: one
 /// process each, started by a system unit of its own with the person's
-/// session -- `atomos-shell-<word>.service` -- and granted its role by that
+/// session -- `<program>-<word>.service`, [`SHELL_UNITS`] -- and granted its role by that
 /// unit (the compositor's `shell::grant`, D-20261222-2030): the top bar;
 /// the overview's search, workspaces, window captions and dock; the
 /// window switcher's popup, a process of its own so that Alt+Tab is shown
@@ -269,6 +271,47 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 /// compositor's grant are each written from this list; each word is a role
 /// of the private protocol's (`atomos_wayland_protocols::role::ShellRole`).
 pub const SHELL_PARTS: [&str; 4] = ["panel", "overview", "switcher", "close-dialog"];
+
+/// The `case` pattern of the units of [`SHELL`]'s parts ([`SHELL_PARTS`]),
+/// `<program>-*.service`, made from the program's name as the program is
+/// compiled: a list that names the parts' units by it follows the program's
+/// name wherever the name goes (the repository's move renames the program,
+/// roadmap M22.262), as the units themselves do.
+pub const SHELL_UNITS: &str = {
+    const JOINED: [u8; SHELL.name.len() + UNITS.len()] = joined(SHELL.name, UNITS);
+    match core::str::from_utf8(&JOINED) {
+        Ok(pattern) => pattern,
+        Err(_) => panic!("two texts joined are a text"),
+    }
+};
+
+/// What the pattern of a program's parts' units ends in, after the
+/// program's name ([`SHELL_UNITS`]).
+const UNITS: &str = "-*.service";
+
+/// `first` and then `second`, as the program is compiled.
+///
+/// # Panics
+///
+/// Where `LENGTH` is not their lengths together: a programming error,
+/// which in a constant is the compiler's error.
+const fn joined<const LENGTH: usize>(first: &str, second: &str) -> [u8; LENGTH] {
+    assert!(
+        first.len() + second.len() == LENGTH,
+        "the array holds the two texts exactly"
+    );
+    let mut bytes = [0; LENGTH];
+    let mut index = 0;
+    while index < first.len() {
+        bytes[index] = first.as_bytes()[index];
+        index += 1;
+    }
+    while index < LENGTH {
+        bytes[index] = second.as_bytes()[index - first.len()];
+        index += 1;
+    }
+    bytes
+}
 
 /// The base directory of the XDG Base Directory Specification a place of a
 /// person's home is below ([`HomePlace`]).
@@ -461,14 +504,24 @@ pub fn applications() -> Vec<&'static Program> {
 /// each needs -- the closure of those roots along the need edges, in the
 /// table's order. A program no root reaches is not taken: an application
 /// not chosen leaves nothing behind.
+///
+/// But what every image carries ([`every_image`]): a need of the
+/// desktop's that the base of every image meets already -- the power
+/// service the Settings and the settings daemon ask (roadmap M12.104) --
+/// is the base's, shipped beside the command line ([`beside`]), never a
+/// second time with the desktop.
 #[must_use]
 pub fn desktop_of<'a>(chosen: impl IntoIterator<Item = &'a Program>) -> Vec<&'static Program> {
+    let base = every_image();
     closure(
         PROGRAMS
             .iter()
             .filter(|program| program.carried && program.desktop)
             .chain(chosen),
     )
+    .into_iter()
+    .filter(|program| !base.contains(program))
+    .collect()
 }
 
 /// What the atomos Desktop root takes at its fullest, every application
@@ -481,8 +534,9 @@ pub fn desktop() -> Vec<&'static Program> {
 
 /// The programs a release ships beside the command line, in
 /// `/usr/lib/atomos` (decision 0069): every program an image carries that
-/// the Desktop root does not reach -- those the machine's modules run, the
-/// init, and the test daemon a test lays.
+/// the Desktop root does not take ([`desktop`]) -- those the machine's
+/// modules run, every image's base among them, the init, and the test
+/// daemon a test lays.
 #[must_use]
 pub fn beside() -> Vec<&'static Program> {
     let desktop = desktop();
@@ -496,18 +550,21 @@ pub fn beside() -> Vec<&'static Program> {
 /// configuration: the init, which the engine lays into every initramfs,
 /// the time service, whose module runs on every machine (decision 0207),
 /// the hotplug guard, which the hardening module every machine has lays,
-/// and atomos Setup's install program, which the setup module lays into
-/// every image (roadmap M8.29).
+/// atomos Setup's install program, which the setup module lays into every
+/// image (roadmap M8.29), and the power service, whose module runs on every
+/// machine too: power managed by what the hardware has, never by a
+/// machine's role (Q-631, decision 0202, roadmap M12.104).
 #[must_use]
-pub fn every_image() -> [&'static Program; 4] {
-    [&INIT, &TIME, &HOTPLUG, &SETUP]
+pub fn every_image() -> [&'static Program; 5] {
+    [&INIT, &TIME, &HOTPLUG, &SETUP, &POWER]
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR,
-        applications, beside, closure, desktop, desktop_of, program,
+        CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES,
+        SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside,
+        closure, desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -631,6 +688,28 @@ mod tests {
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
     }
 
+    /// Requirement: a need of the desktop's that every image's base meets
+    /// already is the base's, shipped beside the command line once and
+    /// never with the desktop (Q-631, roadmap M12.104): the power service,
+    /// which the Settings and the settings daemon need. Technique: the
+    /// Settings' closure against the Desktop root's and the base's.
+    /// Oracle: the Settings' and the settings daemon's manifests, which
+    /// name the power service among their needs.
+    #[test]
+    fn a_need_every_image_meets_is_the_base_s_and_never_the_desktop_s() {
+        assert!(SYSTEM_SETTINGS.needs.contains(&&POWER));
+        assert!(SETTINGSD.needs.contains(&&POWER));
+        assert!(closure([&SYSTEM_SETTINGS]).contains(&&POWER));
+        let desktop = desktop();
+        assert!(desktop.contains(&&SYSTEM_SETTINGS));
+        let base = every_image();
+        assert!(base.contains(&&POWER));
+        for carried in base {
+            assert!(!desktop.contains(&carried), "{}", carried.name);
+            assert!(beside().contains(&carried), "{}", carried.name);
+        }
+    }
+
     /// Requirement: the effect stage builds for machines' tests every
     /// program an image carries and those not carried that declare
     /// themselves tested on machines, and no other. Technique: decision
@@ -666,7 +745,8 @@ mod tests {
     }
 
     /// Requirement: a desktop takes its session's own programs whatever
-    /// is chosen, and of the applications those chosen, each with what it
+    /// is chosen -- its login screen and the login daemon among them --,
+    /// and of the applications those chosen, each with what it
     /// needs -- nothing of one not chosen (the owner, 2026-12-22: the
     /// desktop in sensible blocks). Technique: equivalence classes -- no
     /// application, one with needs, every one. Oracle: the manifests'
@@ -679,10 +759,12 @@ mod tests {
         assert_eq!(
             names(desktop_of([])),
             [
+                "atomos-clipboard-history",
                 "atomos-compositor",
+                "atomos-greeter",
+                "atomos-login",
                 "atomos-operations",
                 "atomos-picture-loader",
-                "atomos-power",
                 "atomos-realtime",
                 "atomos-search",
                 "atomos-search-feed",
@@ -695,12 +777,14 @@ mod tests {
         assert_eq!(
             names(desktop_of([&CLOCKS])),
             [
+                "atomos-clipboard-history",
                 "atomos-clocks",
                 "atomos-clocks-alarms",
                 "atomos-compositor",
+                "atomos-greeter",
+                "atomos-login",
                 "atomos-operations",
                 "atomos-picture-loader",
-                "atomos-power",
                 "atomos-realtime",
                 "atomos-search",
                 "atomos-search-feed",
@@ -725,5 +809,31 @@ mod tests {
     fn a_program_s_word_is_its_name_without_atomos() {
         assert_eq!(TEXT_EDITOR.word(), "text-editor");
         assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
+    }
+
+    /// Requirement: the units of the shell's parts are named by a list that
+    /// follows the program's name (roadmap M22.262: the repository's move
+    /// renames the program, and the units with it). Technique: the pattern
+    /// read against each part's unit, `<program>-<part>.service`, and
+    /// against units of other programs; and the joining that makes it, run
+    /// as the program runs, of the program's name after the move, and of a
+    /// length that is not the two texts' together, refused. Oracle:
+    /// systemd's unit names of a session's parts
+    /// (`atomos_peer::unit::session_part`'s form) and POSIX `case` patterns,
+    /// `*` any text.
+    #[test]
+    fn the_pattern_of_the_shell_s_units_is_made_of_its_program_s_name() {
+        assert_eq!(SHELL_UNITS, format!("{}-*.service", SHELL.name));
+        let (stem, end) = SHELL_UNITS
+            .split_once('*')
+            .unwrap_or_else(|| panic!("{SHELL_UNITS} holds no *"));
+        for part in SHELL_PARTS {
+            let unit = format!("{}-{part}.service", SHELL.name);
+            assert!(unit.starts_with(stem) && unit.ends_with(end), "{unit}");
+        }
+        assert!(!"atomos-session-manager.service".starts_with(stem));
+        let moved: [u8; 30] = joined("atomos-desktop-shell", UNITS);
+        assert_eq!(&moved, b"atomos-desktop-shell-*.service");
+        assert!(std::panic::catch_unwind(|| joined::<29>("atomos-desktop-shell", UNITS)).is_err());
     }
 }

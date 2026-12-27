@@ -297,7 +297,7 @@ fn remote_folder() {
         "the folder could not be opened"
     );
     let failure = journal::awaited(Sought::Failure("opening a document's folder"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     activate(&window, "win.toggle-properties");
     document.set_modified(false);
     window.destroy();
@@ -1134,7 +1134,7 @@ fn print_failed() {
         "the print's failure is not said by its cause: {body}"
     );
     let failure = journal::awaited(Sought::Failure("printing a document: the print failed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert!(!scratch.path().join("missing").exists());
     page.document().set_modified(false);
     window.destroy();
@@ -1172,7 +1172,7 @@ fn print_unkept() {
     let failure = journal::awaited(Sought::Failure(
         "printing a document: the print settings could not be kept",
     ));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(
         files_in(output.path()).len(),
         1,

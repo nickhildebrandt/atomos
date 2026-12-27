@@ -4,14 +4,14 @@
 //! run's animation measured, its validity and its scene, a batch gated,
 //! input to latch, idle, and the compositor's records held to the trace.
 
-use atomos_compositor_interface::frame_record::{self, Presented, Record};
+use atomos_compositor_interface::frame_record::{self, Presented, Profile, Record};
 use atomos_frametrace::batch::{self, Finding, Policy};
 use atomos_frametrace::compositor::{self, Disagreement};
 use atomos_frametrace::frames::{self, Refused};
 use atomos_frametrace::latency;
 use atomos_frametrace::line::LATEST_NS;
 use atomos_frametrace::marker::Input;
-use atomos_frametrace::run::{self, Idle, Invalidity, Run, Settings, Unmet, Verdict};
+use atomos_frametrace::run::{self, Idle, Invalidity, Run, Settings, Start, Unmet, Verdict};
 use atomos_frametrace::scene::{CURSOR, FIRST, PERIOD_US, PRIMARY, Scene};
 use atomos_frametrace::trace::{self, TEST_ONLY, Trace};
 use atomos_statistics::Level;
@@ -46,6 +46,169 @@ fn animation(run: &Run) -> &run::Animation {
     match &run.verdict {
         Verdict::Valid(animation) => animation,
         other => panic!("the run is not valid: {other:?}"),
+    }
+}
+
+/// A passage of twelve refreshes whose first new frame came two blanks
+/// after its trigger -- its first frame, which changed nothing, shown at
+/// the blank between -- with a new frame at every blank but those
+/// `missing` names, by blank, judged from its trigger and from its first
+/// frame: its frames and dropped frames by each.
+fn from_each_start(missing: &[u32]) -> [(u32, u32, u32); 2] {
+    let frames: Vec<bool> = (3..17)
+        .map(|blank| blank != 3 && !missing.contains(&blank))
+        .collect();
+    let trace = Scene::animation(&frames, 4_000, 30).read();
+    [Start::Trigger, Start::FirstFrame].map(|start| {
+        let run = run::judged(
+            &trace,
+            &Settings {
+                start,
+                ..Settings::lasting(Scene::duration_ns(12))
+            },
+        );
+        let animation = animation(&run);
+        (animation.frames, animation.blanks, animation.dropped)
+    })
+}
+
+/// Verifies: FL-3, M22.401. Technique: partition, boundary -- the two
+/// starts' windows, and the blank at the duration past the blank before
+/// the first new frame. Oracle: the blanks the scene gave a frame.
+///
+/// Every blank of the passage judged, no wider allowance (the
+/// coordinator's ruling of 2026-12-25 on overviewframes' review, option
+/// b).
+#[test]
+fn a_passage_from_its_first_frame_is_judged_to_its_last_changed_blank() {
+    // From the trigger, the window ends a blank before the passage; from
+    // its first frame, it holds the passage's last changed blank.
+    assert_eq!(from_each_start(&[]), [(11, 11, 0), (12, 12, 0)]);
+}
+
+/// Verifies: FL-3, M22.401. Technique: boundary. Oracle: the blanks the
+/// scene gave a frame.
+///
+/// The breaker of the window from the trigger: the passage's last blank,
+/// past the trigger and the duration, has no new frame. Judged from the
+/// trigger the run holds; from its first frame, the drop is counted.
+#[test]
+fn a_frame_dropped_at_the_passage_s_last_blank_is_caught_from_its_first_frame() {
+    assert_eq!(from_each_start(&[15]), [(11, 11, 0), (11, 12, 1)]);
+}
+
+/// A passage of twelve refreshes from its first frame, which changed
+/// nothing, shown at the blank after its trigger: its twelve new frames at
+/// the blanks after it but those `missing` names, by blank, none after
+/// them; judged from its first frame on a display whose trace holds every
+/// blank and on an idle one whose trace holds none before the first new
+/// frame's ([`Scene::animation_from_idle`]): its frames, blanks and
+/// dropped frames by each.
+fn from_each_display(missing: &[u32]) -> [(u32, u32, u32); 2] {
+    let frames: Vec<bool> = (3..17)
+        .map(|blank| (4..16).contains(&blank) && !missing.contains(&blank))
+        .collect();
+    [
+        Scene::animation(&frames, 4_000, 30),
+        Scene::animation_from_idle(&frames, 4_000, 30),
+    ]
+    .map(|scene| {
+        let run = run::judged(
+            &scene.read(),
+            &Settings {
+                start: Start::FirstFrame,
+                ..Settings::lasting(Scene::duration_ns(12))
+            },
+        );
+        let animation = animation(&run);
+        (animation.frames, animation.blanks, animation.dropped)
+    })
+}
+
+/// Verifies: FL-3, M22.614. Technique: partition -- the blank before the
+/// first new frame traced, or not, as on an idle display whose vblank
+/// interrupt is not running. Oracle: the blanks the scene gave a frame.
+/// Escape: ESC-6.
+///
+/// The window ends at the passage's last changed frame on either display:
+/// on the idle one it ended a refresh later, and judged the blank after
+/// the passage, which shows nothing of it, a frame dropped.
+#[test]
+fn a_passage_from_an_idle_display_is_judged_to_its_last_changed_blank() {
+    assert_eq!(from_each_display(&[]), [(12, 12, 0), (12, 12, 0)]);
+}
+
+/// Verifies: FL-3, M22.614. Technique: boundary -- the blank after the
+/// first new frame's, and the passage's last. Oracle: the blanks the
+/// scene gave a frame. Escape: ESC-6.
+///
+/// A frame dropped at either end of the passage is counted on an idle
+/// display as on one whose every blank is traced.
+#[test]
+fn a_frame_dropped_at_either_end_is_caught_on_an_idle_display() {
+    assert_eq!(from_each_display(&[15]), [(11, 12, 1), (11, 12, 1)]);
+    assert_eq!(from_each_display(&[5]), [(11, 12, 1), (11, 12, 1)]);
+}
+
+/// Verifies: FL-3, M22.614. Technique: boundary -- a trace with no two
+/// blanks a refresh apart, which says no refresh. Oracle: specification.
+///
+/// Without a refresh, the blank before an untraced one is not known: the
+/// window starts at the first new frame's own blank and ends twelve
+/// refreshes after it, and the blanks it lacks inside make the run
+/// invalid, counted to that end.
+#[test]
+fn without_a_refresh_the_window_starts_at_the_first_new_frame_s_own_blank() {
+    let mut scene = Scene::new();
+    scene
+        .mark(Scene::blank_us(0) - 500, "frametrace start")
+        .mark(
+            Scene::blank_us(2) + 100,
+            "frametrace trigger workspace-switch",
+        );
+    for blank in (4..=30).step_by(2) {
+        scene
+            .blank(blank, 30)
+            .frame(Scene::blank_us(blank) - 4_000)
+            .flip(blank, 40);
+    }
+    scene.mark(Scene::blank_us(31), "frametrace stop");
+    let run = run::judged(
+        &scene.read(),
+        &Settings {
+            start: Start::FirstFrame,
+            ..Settings::lasting(Scene::duration_ns(12))
+        },
+    );
+    assert_eq!(run.refresh_ns, None);
+    assert_eq!(
+        run.verdict,
+        Verdict::Invalid(vec![Invalidity::BlanksMissing(6)])
+    );
+}
+
+/// Verifies: FL-3, M22.401. Technique: boundary -- no new frame within
+/// the duration of the trigger. Oracle: specification.
+///
+/// The passage judged from its first frame is not moved past the
+/// duration of its trigger.
+#[test]
+fn a_first_frame_past_the_duration_is_no_frame_from_either_start() {
+    let frames = [vec![false; 13], vec![true; 3]].concat();
+    let trace = Scene::animation(&frames, 4_000, 30).read();
+    for start in [Start::Trigger, Start::FirstFrame] {
+        let run = run::judged(
+            &trace,
+            &Settings {
+                start,
+                ..Settings::lasting(Scene::duration_ns(12))
+            },
+        );
+        assert_eq!(
+            run.verdict,
+            Verdict::Failed(vec![Unmet::NoFrame("workspace-switch".to_owned())]),
+            "{start:?}"
+        );
     }
 }
 
@@ -789,6 +952,7 @@ fn record(frame: u64, index: u32, time_us: i64) -> Record {
         cpu_us: 900,
         gpu_us: None,
         submit_us: Some(time_us - 4_000),
+        drawn_us: Some(time_us - 3_000),
         presented: Some(Presented {
             sequence: FIRST + index,
             time_us,
@@ -798,6 +962,13 @@ fn record(frame: u64, index: u32, time_us: i64) -> Record {
         missed: Some(false),
         planes: Some(vec![31]),
         rejected: Some(Vec::new()),
+        profile: Some(Profile {
+            cpu: Some(3),
+            run_us: Some(1_500),
+            render_us: 1_200,
+            cpu_khz: Some(2_400_000),
+            gpu_mhz: None,
+        }),
     }
 }
 
@@ -956,6 +1127,10 @@ fn records_of_frames_never_shown_name_no_new_frame_as_unrecorded() {
     assert_eq!(compositor::compared(&output, &[]), []);
 }
 
+/// Verifies: FL-15. Technique: syntax -- a field left out where it has
+/// no value, an unknown field in the profile and in the record, a field of
+/// the profile left out, a record of one field, a field renamed. Oracle:
+/// specification.
 #[test]
 fn a_line_that_is_no_record_is_refused_with_its_number() {
     let line = record(1, 1, 5).json();
@@ -966,6 +1141,11 @@ fn a_line_that_is_no_record_is_refused_with_its_number() {
         // A field without a value is written `null`, never left out.
         format!("{line}\n{}\n", line.replace("\"gpu_us\":null,", "")),
         format!("{line}\n{}\n", unshown.replace(",\"presented\":null", "")),
+        format!(
+            "{line}\n{}\n",
+            line.replace("\"gpu_mhz\":null", "\"gpu_mhz\":null,\"gpu\":1")
+        ),
+        format!("{line}\n{}\n", line.replace("\"render_us\":1200,", "")),
         format!("{line}\n{{\"output\": 0}}\n"),
         format!("{line}\n{}\n", line.replace("\"cpu_us\"", "\"cpu\"")),
         format!("{line}\n{}\n", line.replace('}', ",\"layers\":[]}")),
@@ -978,6 +1158,17 @@ fn a_line_that_is_no_record_is_refused_with_its_number() {
         );
     }
     assert_eq!(frame_record::read("\n  \n").expect("nothing"), []);
+    // The compositor's diagnosis, said beside the records at the same
+    // priority, is no record and none is read of it.
+    let diagnosed = format!(
+        "{line}\na frame of eDP-1 drawn in 812 us: 4 pixel(s) damaged, 4 drawn, 2 element(s)\n\
+         {} ended its connection\n",
+        "a client"
+    );
+    assert_eq!(
+        frame_record::read(&diagnosed).expect("the record read"),
+        [record(1, 1, 5)]
+    );
 }
 
 #[test]
@@ -1026,6 +1217,7 @@ fn times_at_the_edge_of_what_a_trace_holds_are_measured_without_overflow() {
     let longest = Settings {
         duration_ns: i64::MAX,
         refresh_millihertz: Some(1),
+        start: Start::Trigger,
     };
     let run = run::judged(&trace, &longest);
     assert!(

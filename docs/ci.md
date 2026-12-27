@@ -459,6 +459,53 @@ judged with its first run kept before it, both times said.
 **Chance reds** (`ci/quarantine.tsv`, the verdict above): the one list a
 gate honours; a red not on it, or on a row past its last day, fails.
 
+**A red of the base told from a red of the change** (`verdict::base`,
+roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
+five times, alone, on the base's own build: the commit the run compares
+with (`ATOMOS_AFFECTED_BASE`, or the driver's own base), its tree laid out
+by Git under the target directory's `ci-base/<job>/tree` -- a second
+laying writes only the files that differ, so its build stays warm -- and
+built, cargo's target directory being `ci-base/<job>/` itself, whose
+profiles the sweep of build directories reaches, by
+the flakes stage's one selection of a crate's test programs, with the
+variables cargo gave the stage's program but those cargo sets for each
+program itself, its cores drawn from the run's jobserver as every cargo
+the driver starts draws them (decision 0200): the judging is started with
+it, as the job's program was; the program's start, as the runner recorded
+it, is moved onto the base's tree and build, its program there the one of
+the same crate and target, never one found by its file's name. Beside it the driver says what the change reaches of the test's
+crate: a file of the crate, of a member it is built from (`cargo metadata`
+with every feature on; the crate's own development dependencies among
+them), a file the test program is compiled from wherever it lies (rustc's
+dependency file beside the program, its names read from the workspace's
+root, where cargo runs rustc, and their `.` and `..` resolved -- an
+`include_str!` of `../../../ci/jobs/a.in` names the file it takes in), the lock or the workspace's manifest,
+or none of these, a file moved counting at both its paths, with its files
+outside the crates counted -- a test may read such a file by name as it
+runs, which no graph says and the base's run, reading the base's own
+files, then shows (the coordinator's ruling on the block's review,
+2026-12-25: were each such file to reach every test, every block -- each
+changes the roadmap -- would reach them all and no flaky red could be
+shown the base's; the job stays failed either way). The red is `foreign`, the base's, only where the base
+fails the test -- libtest naming it failed -- of every cause it failed of
+in the change (each its line aside) and that accounts for the change's
+failure: every one of five runs on the base, or some runs there while the
+test passed in some of its own and the change reaches nothing of its
+crate; a cause that names no site matches nothing. A test the change makes fail every
+time where the base fails it now and then stays the change's, and so does
+a flaky failure in a crate the change reaches. Where the base cannot be
+laid out, built or run, where the judging's share is spent, or where the
+change moves `rust-toolchain.toml` or `.cargo/` -- the base built by the
+driver's toolchain below the change's tree would not be its own build --
+nothing is judged and the red stays the change's, the reason said. A red of
+the base is said with its evidence and its two captures, the job's log and
+the base's runs' output in the run's `base/`, in the job's log and in a
+section of the run's summary that counts them; it never makes a job green.
+Measured on atomos-build14 (2026-12-25, base 1fe225bebb): laying the tree
+out takes 2.6 s the first time and 0.9 s after; building a crate's test
+programs there 32 to 45 s cold and 0.3 s warm; its runs the test's own time
+five times.
+
 ## The stages
 
 `cargo xtask ci --list` says every stage, in the order a run starts them,
@@ -848,7 +895,9 @@ beside its test, which is judged by its time alone.
 ## The performance gate, `bench`
 
 `cargo xtask bench` measures atomos's own speed -- its builds, cold and warm,
-and `atomos test` -- as a comparison of two versions on one machine, and is
+and `atomos test` -- and the images' -- what coming up takes a machine, the
+memory its services hold, the bytes of its image (roadmap M0.44, decision
+0059's stage 3) -- as a comparison of two versions on one machine, and is
 the instrument every block that makes atomos faster measures itself with,
 before and after (CONTRIBUTING §13, "Performance is a standing job"; roadmap
 M15.49, research performance-2026-12 §10). In the release tier it is the
@@ -907,7 +956,7 @@ version's failure:
 | `office-warm`, `laptop-warm`, `lobby-warm` | everything | every step from the cache |
 | `office-archive-move` | all but `steps` | every step again with the recipes kept: what an archive move costs while the step cache's keys follow the archive's whole state |
 | `office-kernel-update` | all but `steps`, `recipes` | every step again, OpenZFS compiled again |
-| `lobby-test` | everything, the prober built | `atomos test` of the kiosk's image, its breaking and disturbances left out |
+| `lobby-test` | everything, the prober built | `atomos test` of the kiosk's image, its breaking and disturbances left out; judged by the programs' processor time and by what coming up took the kiosk's image itself: the processor time its machine spent until its test daemon started (below) |
 
 `office-archive-move` stands for an archive move by emptying `steps/`: it
 cannot tell a step whose packages did not change from one whose did, and so
@@ -1059,25 +1108,94 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |
 | `bench: <scenario> not compared: the archive moved between the two versions' seeds` | their lock lists pin unlike states |
-| `bench: <scenario> not compared: measured, not judged: not every claim of its test held` | a test that stops at a claim did less |
 | `bench: <scenario> not compared: measured, not judged: the runs of one version found the cache differently` | runs that did unlike work |
 
 A scenario that waits for a row of the roadmap is said as a skip of its
 own, `bench: <scenario> not measured until <row>: <why>` -- today
-`office-test`, until M3.198 -- as the release tier's outstanding stage says
+`office-test`, until M3.198, and the images' quantities no scenario can
+measure yet (below) -- as the release tier's outstanding stage says
 what is not built yet.
+
+**The images.** Decision 0059 measures in stage 3, beside atomos's own
+speed, the images' -- "start time, memory, size, databases, web services,
+input and output, network" -- each the release before against the
+candidate, as the builds are. Each version's image is built by its own
+`atomos` and booted by its own `atomos test`, so that the comparison is of
+the two versions whole, as for the builds; and what each scenario gates is
+a processor time, the quantity of a run the code controls (CONTRIBUTING
+§5d rule 45; decision
+0279 §4's A/B class admits processor and wall seconds, and the wall clock
+is said beside it as everywhere in the bench). What else is measured is
+said, never gated: a wall clock's time is a person's wait, a measurement on
+a quiet machine; an image's bytes are measured and shown, never gated, the
+gated quantity being what an image holds, counted (decision 0279's 12.4,
+F4); a service's memory is held to a budget of its own, a count, not to
+the release before (0279 §4's count class; the desktop's apps by roadmap
+M22.165).
+
+| Quantity | How | Gated |
+| --- | --- | --- |
+| The start | `lobby-test`: the kiosk's image booted by its test, its consoles kept (`ATOMOS_TEST_CONSOLES`), and the daemon's readings read from the machine under test's console, `image.serial.log` ([what coming up took](boot/testd.md#what-coming-up-took)): `machine-start-cpu`, the processor time the machine spent until its test daemon started -- the boot to `multi-user.target`, before any claim, and whatever had started beside it by then; the kiosk's browser, wanted by its compositor and not by that target, may be starting still, so that its own start counts in part, and the A/A says how much that spreads the runs -- and `machine-start`, the kernel's monotonic clock then; `machine-ready-cpu` and `machine-ready`, the same once every claim was answered and the machine settled, what the claims made it do among it | `machine-start-cpu`, beside the programs' processor time, against a least change of its own, 10 %: on a shared build VM the same build twice was judged slower in no split of its runs. The gate is coarse: a guest's processor time is not proof against the host's load as a program's is -- its kernel counts as busy the time its processors were kept waiting, and the same image's start spread from 5.7 to 11.8 seconds -- so that a start half again as slow was judged slower in 12 % of the splits, twice as slow in 73 %, three times in all ([measurement 0403](measurements/0403-the-noise-of-an-image-s-start.md)); the others said |
+| The memory | the same runs: `machine-memory`, the proportional set size of every service and scope together once every claim was answered, each unit's in `readings.tsv` | said |
+| The size | every cold build: `bytes:<machine>`, the bytes of the UKI and of each part of the image beside it -- the boot loader, the system image and its verity partition -- that the run wrote, the images in the run's copy of the project removed before it so that what its seed built is not counted | said |
+| Databases | awaited, `databases`: a fixed workload of atomos's own against a project's PostgreSQL, the processor time a transaction gated, until roadmap M5.9 runs PostgreSQL | -- |
+| Web services | awaited, `web-services`: a fixed corpus of requests to a served workload, the processor time a request gated, requests a second and their latency's percentiles said, until M5.87 runs a workload (the reverse proxy's plans are superseded, M1.4) | -- |
+| Input and output | awaited, `pool-io`: sequential and random reads and writes on a machine's pool, the processor time a mebibyte gated, until M3.198 lets the bench test a machine with a pool | -- |
+| Network | awaited, `network`: throughput and round trips over virtio between two guests, the processor time a mebibyte gated, until M0.437 wires two guests by the kernel in a network namespace of the run's own -- through `atomos test`'s switch in user space a throughput would measure the switch | -- |
+
+A run of a test whose machine's start cannot be read -- no console
+of the machine under test, two, one that cannot be read, the start missing,
+twice, broken or without processor time, or the daemon's own `nothing` and
+why -- failed: the
+candidate's fails the bench, the version before's leaves the scenario not
+compared. Readiness or the memory a run's console did not hold whole is
+said as such and its measure left unjudged: neither gates. Claims that did
+not all hold leave the programs' processor time said and not judged -- a
+test stops at its first claim that does not hold, and so did less -- and
+the machine's start judged: it was read before the first claim was asked,
+and the claims are the effect stage's. On real images,
+`a_kiosk_kept_busy_as_it_starts_is_read_slower_to_start`
+(`crates/atomos-ci/tests/bench_breaker.rs`, a measurement's test, run with
+`--ignored` when what the bench reads is in question) runs the bench on the
+workspace's programs against themselves, the candidate's kiosk given
+services that keep a processor busy from `multi-user.target` on, and holds
+that every run says its start and the candidate's is read a fifth higher
+or more. It does not trip the gate reliably: the services start beside the
+rest of the boot, not before it, and what they add before the daemon
+starts varies -- x1.56 with three services and x1.52 with twelve, each
+undecided, as measurement 0403 finds the gate for a start half again as
+slow, and x3.11 in a third run, slower, whose measuring again ended with a
+candidate's run that did not answer its claims within ten minutes. The gate's
+own breaker on a real image needs a slowdown the boot waits for, a unit
+ordered before the target, which no field of the configuration writes
+(roadmap M0.44, left). Each awaited quantity is listed by `--list` and written to
+`outstanding.tsv` with its row whenever the bench compares all its
+scenarios, as the release tier does -- a comparison asked for scenarios by
+name says theirs alone -- and
+the scenarios' own test turns red once its row is done. The desktop's own
+quantities -- the greeter, a login, an app's start, the idle memory, the
+frames -- are roadmap M22.32's suites, measured on their own claims, and
+not measured twice here.
 
 `atomos test` is gated as a build is: the lobby's kiosk is started with a
 display, which its world's `screen` line asks for ([testd](boot/testd.md)),
 and every one of its claims holds. Measurement 0191 measured it before
-that, when four of them failed in every run for want of a screen.
+that, when four of them failed in every run for want of a screen;
+measurement 0403 found one more that failed in every run, the kiosk's
+`kiosk:devices`, which still asked for the console in the compositor's
+unit after the console's holder had taken it into its own (decision 0293),
+and which asks now that the compositor holds no console.
 
 Everything a bench did stays in its directory, which is to be empty when it
 begins: `runs.tsv` (a run a line: its times, the others' load, the load
 average at its start, the steps of its plan and how many of them the cache
 held -- the cache's hit rate -- and how it ended), `phases.tsv` (every step
-of every run), `verdicts.tsv` (a scenario's pass, measure, medians, factor,
-interval, verdict, and whether it gates), `left-out.tsv` and
+of every run), `readings.tsv` (what a run's machine said coming up took --
+`started_ns`, `started_processor_ns`, `ready_ns`, `ready_processor_ns`,
+each unit's `pss_bytes` -- and each image's
+`image_bytes` a cold build wrote), `verdicts.tsv` (a scenario's pass,
+measure, its unit, medians, factor, interval, verdict -- bytes are `larger`
+or `smaller` -- and whether it gates), `left-out.tsv` and
 `outstanding.tsv` (a scenario not measured, its row and why), each written
 again after every scenario, and each run's log and timeline under
 `runs/<scenario>/<round>-<version>/`; the seeds and the archive's copy,
@@ -1105,8 +1223,7 @@ and why:
   beyond the kernel's own accounts, and the same sum.
 - **Not built yet**, and on roadmap M15.49's row: a kept `bench.tsv` with
   the rule that a median above the least change three runs in a row is said
-  even where no interval is; the guest's time to its first claim, apart from
-  `atomos test`'s whole; each run's peak memory, in a scope of its own; the
+  even where no interval is; each run's peak memory, in a scope of its own; the
   stage held back while another tier boots machines on the VM; and the
   office gateway's test, which waits for each machine's own settings in a
   project's test (M3.198; the lobby's kiosk is tested in its place).
@@ -1392,7 +1509,7 @@ file left unstaged and the reason said.
 
 | Tool | A line is keyed by | Both changed apart |
 | --- | --- | --- |
-| `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first |
+| `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell sentence by sentence -- item by item where it is a list of names -- never word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first, each side's run of lines that are no rows whole and a run both inserted alike once |
 | `numbers` | its skeleton, its digits one placeholder, where no version holds that skeleton twice; any other line by its text | a line both changed only in its numbers is `ours + (theirs - base)` for each -- a count both raised alike raised twice -- and is said |
 | `locks` | -- (a package is its name, version and source) | every version of a name kept; a package merged field by field, its dependencies as a set of the packages they name, so a dependency each side added is kept; a version one side moved kept and the base's it left dropped; a name both sides moved apart, and a dependency on a package the merge took out, a conflict; the merged lock is staged only once `cargo metadata --locked` takes it for its workspace |
 
@@ -1424,6 +1541,24 @@ refused. Over the 112 picks that landed from 2026-12-18 to 2026-12-22 the
 check flagged six, one of them a change lost when it landed, fixed by QA
 in `01e568b97` ([measurement
 0177](measurements/0177-the-fold-check-over-landed-picks.md)).
+
+**A cell, sentence by sentence.** A cell both sides changed is merged by
+the same three-way merge over its units: its sentences, bounded as
+Unicode bounds them (UAX #29: after `.`, `!` or `?`, the marks closing
+it and the space after, unless a small letter follows), or -- where
+every version is names separated by commas or spaces, each with a digit
+or a mark no prose word holds -- the items of its list. Where a side
+holds the whole base cell and then, after a space, more, the base's end
+bounds a sentence too: an amendment's note appended to a source that
+ends without a full stop is a sentence of its own. Sentences both sides
+appended follow the base, ours first -- theirs first only where its run
+ends with what ours' begins with, joined there -- each side's run whole;
+a sentence both changed, or one deleted and the other changed, is a
+conflict with both rows whole. A word is never a unit: two sentences
+appended to one cell share words, and a merge that aligned them by their
+words kept of each only what the other did not match (escape ESC-n in
+[the ledger](escapes.md#the-entries): seven rows of
+`ci/dependency-direction.tsv`; decision 0252, amended 2026-12-27).
 
 **What every commit holds anyway.** Stage 1's `lint` refuses a conflict's
 marker in any file -- a line that begins with seven of `<`, `|` or `>` --

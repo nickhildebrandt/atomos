@@ -132,6 +132,24 @@ pub const CAMERA: Program = Program {
     profile: "release",
 };
 
+/// `atomos-clipboard-history`, built by `crates/atomos-clipboard-history`.
+pub const CLIPBOARD_HISTORY: Program = Program {
+    name: "atomos-clipboard-history",
+    package: "atomos-clipboard-history",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-clipboard-history",
+    identifier: None,
+    data: &[],
+    desktop: true,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-clocks`, built by `crates/atomos-clocks`.
 pub const CLOCKS: Program = Program {
     name: "atomos-clocks",
@@ -410,12 +428,12 @@ pub const GREETER: Program = Program {
     path: "/usr/lib/atomos/atomos-greeter",
     identifier: None,
     data: &[Datum::Catalogue],
-    desktop: false,
+    desktop: true,
     set: None,
-    needs: &[],
+    needs: &[&LOGIN],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -523,7 +541,7 @@ pub const LOGIN: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -876,7 +894,7 @@ pub const SHELL: Program = Program {
     package: "atomos-shell",
     role: Role::Service,
     path: "/usr/lib/atomos/atomos-shell",
-    identifier: Some(atomos_namespace::name!("Shell")),
+    identifier: Some(atomos_namespace::name!("DesktopShell")),
     data: &[Datum::Catalogue],
     desktop: true,
     set: None,
@@ -1077,6 +1095,7 @@ pub const PROGRAMS: &[Program] = &[
     CALCULATOR,
     CALCULATOR_ANSWERS,
     CAMERA,
+    CLIPBOARD_HISTORY,
     CLOCKS,
     CLOCKS_ALARMS,
     COMPOSITOR,

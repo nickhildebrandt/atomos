@@ -119,6 +119,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
+    ("atomos-greeter-session-console.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
@@ -126,6 +127,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-sensors.service", true, Layer::Agent),
     ("atomos-memory-errors.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
+    ("atomos-power.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),
@@ -133,22 +135,29 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-setup", false, Layer::Agent),
 ];
 
-/// The units of a person's session that run in their account's slice,
-/// `user-<uid>.slice`, below no layer: the owner's decision that a person's
-/// session's programs run there (2026-12-23, 07:20 and 08:22; decision
-/// 0209), which decision 0152's table does not place: her session manager
-/// and the four parts of her shell, each a unit of the system run as her;
-/// and a kiosk's program, which its seat session runs as the kiosk's
-/// account, counted and bounded as a person's programs are
-/// (D-20261223-0720-3).
-const PERSONAL: [&str; 6] = [
-    "atomos-session-manager.service",
-    "atomos-shell-panel.service",
-    "atomos-shell-overview.service",
-    "atomos-shell-switcher.service",
-    "atomos-shell-close-dialog.service",
-    "atomos-kiosk-program.service",
-];
+/// Whether `unit` is one of the units of a person's session that run in
+/// their account's slice, `user-<uid>.slice`, below no layer: the owner's
+/// decision that a person's session's programs run there (2026-12-23,
+/// 07:20 and 08:22; decision 0209), which decision 0152's table does not
+/// place: her session manager, the four parts of her desktop shell, named
+/// for the program and the part, and her clipboard history, each a unit of
+/// the system run as her; a kiosk's program, which its seat session runs as
+/// the kiosk's account, counted and bounded as a person's programs are
+/// (D-20261223-0720-3); and the login screen, in its account's session
+/// slice, where its compositor and the login daemon know it by its unit
+/// (Q-652, answered 2026-12-25).
+fn personal(unit: &str) -> bool {
+    [
+        "atomos-greeter.service",
+        "atomos-clipboard-history.service",
+        "atomos-session-manager.service",
+        "atomos-kiosk-program.service",
+    ]
+    .contains(&unit)
+        || atomos_programs::SHELL_PARTS
+            .iter()
+            .any(|part| unit == format!("{}-{part}.service", atomos_programs::SHELL.name))
+}
 
 /// The layer [`ASSIGNED`] gives `unit`, and [`Layer::Workload`] for any
 /// other.
@@ -181,7 +190,7 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 .lines()
                 .filter_map(|line| line.strip_prefix("Slice="))
                 .collect();
-            if PERSONAL.contains(&unit.as_str()) {
+            if personal(&unit) {
                 assert!(
                     matches!(said.as_slice(), [slice] if slice.starts_with("user-")
                         && std::path::Path::new(slice)

@@ -25,13 +25,16 @@ use atomos_testkit::timeout::Timeout;
 /// The resolvers of the network of a target's own whose program asks the
 /// resolvers its configuration names (CONTRIBUTING §5d rule 33,
 /// `atomos_testkit::network_namespace`): those the documentation's and the
-/// examples' configurations name, and the tests' own, Quad9's two, each
-/// answering; and one that never answers, at an address of the
-/// documentation's range (RFC 5737), for the test of the note a silence is
-/// said as.
-pub(crate) const RESOLVERS: [Resolver; 3] = [
+/// examples' configurations name, each answering -- Quad9's two, which the
+/// examples and the tests' own name, and the two the reference project's
+/// gateway names (`docs/schema/reference/reference.atomos.yaml`, `dns`);
+/// and one that never answers, at an address of the documentation's range
+/// (RFC 5737), for the test of the note a silence is said as.
+pub(crate) const RESOLVERS: [Resolver; 5] = [
     Resolver::Answering(IpAddr::V4(Ipv4Addr::new(9, 9, 9, 9))),
     Resolver::Answering(IpAddr::V4(Ipv4Addr::new(149, 112, 112, 112))),
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(94, 140, 14, 14))),
+    Resolver::Answering(IpAddr::V4(Ipv4Addr::new(94, 140, 15, 15))),
     Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))),
 ];
 
@@ -320,6 +323,14 @@ pub(crate) fn says_whole(said: &str, phrase: &str) -> bool {
             .collect()
     };
     bare(said).contains(&bare(phrase))
+}
+
+/// The value of `property` in what `systemctl show -p` printed.
+pub(crate) fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
+    shown
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{property}=")))
+        .unwrap_or_else(|| panic!("no {property} in:\n{shown}"))
 }
 
 /// A file the build takes for one of the programs it ships: a static

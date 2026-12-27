@@ -168,21 +168,31 @@ pub static FRAME_RATE_FELL: Message = Message {
                   its driver reset the GPU or cancelled the work), \
                   mode-change (a monitor's mode or \
                   refresh was set anew), software-rendering (frames are drawn \
-                  by the processor, for want of a graphics unit), gpu-drawing \
+                  by the processor, for want of a graphics unit), \
+                  thermal-or-power (the GPU drawn on or a processor was held \
+                  back for heat or for a limit of power: a reason the \
+                  hardware held as the drop began, or one it counted since \
+                  it was last asked), gpu-drawing \
                   or processor-drawing (frames begun in time took longer than \
                   their chance allowed, mostly on the GPU or on the \
                   processor), late-start (the compositor began its frames too \
                   late, its loop busy elsewhere or not given the processor), \
                   display (frames drawn in time reached the screen late), or \
                   client (the window named by ATOMOS_APP_ID gave its frames \
-                  slower while the compositor kept up). The entry is \
+                  slower while the compositor kept up). Whatever the cause, \
+                  ATOMOS_THROTTLE_REASONS names what held the hardware back, \
+                  each part and the driver's reason, as card0/gt0:pl1 or \
+                  core/0-1:thermal. The entry is \
                   said once an episode begins; each output's frames-presented \
                   entry counts the episodes by cause and their time.",
     remedy: "Read the entries of the compositor and of the machine around \
              it. For gpu-reset, the kernel's lines name the GPU's fault; for \
              software-rendering, give the machine a graphics unit its image \
-             supports; for gpu-drawing, processor-drawing and late-start, \
-             see whether the machine was hot or busy at the time; for client, the \
+             supports; for thermal-or-power, the reasons named say whether \
+             heat or a limit of power held it back: let the machine breathe, \
+             clean its fans, or give it its power supply; for gpu-drawing, \
+             processor-drawing and late-start, \
+             see whether the machine was busy at the time; for client, the \
              application named is the one to look at.",
 };
 
@@ -296,6 +306,37 @@ pub static UNIT_MEMORY_PEAK: Message = Message {
              again and find what it holds.",
 };
 
+/// The compositor's frames of an interval, each attributed to what wanted
+/// it (roadmap M22.426): the first message of debug priority, said only
+/// for an interval in which a frame was dispatched or a surface committed.
+pub static FRAMES_ATTRIBUTED: Message = Message {
+    id: 0x996d_9470_1898_4783_ae23_9a1c_3580_746d,
+    name: "frames-attributed",
+    subject: "The compositor's frames, and whom they were for",
+    explanation: "The compositor counted the frames its monitors drew, and \
+                  those it found to change nothing, over an interval, and \
+                  attributed each to what wanted it: a client's surface by \
+                  its damage or by a frame callback it asked for, or the \
+                  compositor's own pointer, animation or scene. \
+                  ATOMOS_INTERVAL_US is the interval's length, \
+                  ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the \
+                  frames, each ATOMOS_COMPOSITOR_ field the compositor's own \
+                  frames of one cause, and each ATOMOS_FRAME_SOURCE one \
+                  surface: the surface, whether it was seen, its commits and \
+                  its frames by cause and outcome, and last its client by who \
+                  named it -- role= and the role the compositor granted a part \
+                  of the shell, app= and the id a sandbox gave an app, or \
+                  claimed= and the id an app's own window claims, each name \
+                  an app or a sandbox gave quoted whole. No \
+                  title and nothing a client shows is said. A desktop at rest \
+                  says none.",
+    remedy: "Nothing while a person works at the machine. Where frames are \
+             drawn with nobody at it, the surface with the most frames is \
+             the one that draws: a client asking for a frame callback at \
+             every refresh without changing anything animates something \
+             nobody sees.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
@@ -303,6 +344,7 @@ pub static MESSAGES: &[&Message] = &[
     &AUTHENTICATION_SUCCEEDED,
     &ENTRIES_LEFT_OUT,
     &FRAME_RATE_FELL,
+    &FRAMES_ATTRIBUTED,
     &FRAMES_PRESENTED,
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,

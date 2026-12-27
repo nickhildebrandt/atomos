@@ -70,7 +70,10 @@ atomos-graphics = { workspace = true }
 # A monitor's EDID -- who made it, which one it is, its name, size and
 # preferred timing -- read by the one reader of EDIDs, an Apache leaf the
 # hardware test harness reads a captured panel's with too (CONTRIBUTING
-# section 11: a GPL crate may depend on an Apache one).
+# section 11: a GPL crate may depend on an Apache one); and what holds the
+# GPU the frames are drawn on and the processors back, read by the one
+# reader of the hardware's throttling as a frame-rate drop begins (roadmap
+# M7.83).
 atomos-hardware = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
@@ -139,12 +142,21 @@ adw = { workspace = true }
 # A bus whose policy refuses the compositor's name, as a system bus's does:
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
+# The frame records the compositor says read by their one definition's
+# reader, the fluidity harness's (FL-15, decision 0225), which the
+# compositor's copy of their definition is held to.
+atomos-compositor-interface = { workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
-# menu test's client (R23.18).
+# menu test's client (R23.18), and the kit's stopper of the motion GTK makes
+# up after a layout, which a page whose values change under a resting
+# pointer is held to (M22.426).
 atomos-desktop-kit = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32), and a context menu's check (R23.18).
 atomos-desktop-testkit = { workspace = true }
+# A client's name read back from its quoted form, as a reader of the
+# journal reads it (roadmap M22.616).
+atomos-terminal-text = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'

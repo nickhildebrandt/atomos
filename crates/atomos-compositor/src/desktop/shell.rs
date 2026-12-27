@@ -2,7 +2,7 @@
 
 //! What the shell's components are told of the desktop, and what they may
 //! ask of it: the windows by their numbers, the focus, the workspaces, the
-//! overview, and the switcher's entries -- the state `atomos_shell_v1`
+//! overview, and the switcher's entries -- the state `atomos_desktop_shell_v1`
 //! carries -- and each window's caption, which the overview's component
 //! draws and the compositor places; and the glue that speaks it: the desktop is
 //! the protocol's handler ([`ShellHandler`]), each request mapped onto the
@@ -80,9 +80,10 @@ impl ShellSurface {
     /// windows whose parent is the question is its badge
     /// ([`Self::of_window`]); none for a role whose windows are placed as
     /// any program's -- the greeter's one window, and whatever window the
-    /// lock screen, the launcher or the input method shows. One match over
-    /// every role, so that a role added is given its place here or none, by
-    /// decision.
+    /// lock screen, the launcher, the input method or the clipboard history
+    /// shows (the history's list gets its place with the history's window,
+    /// roadmap M22.161). One match over every role, so that a role added is
+    /// given its place here or none, by decision.
     #[must_use]
     pub const fn of(role: ShellRole) -> Option<Self> {
         match role {
@@ -92,9 +93,11 @@ impl ShellSurface {
             ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications => Some(Self::Notifications),
             ShellRole::Prompt => Some(Self::Prompt),
-            ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
-                None
-            }
+            ShellRole::ClipboardHistory
+            | ShellRole::Lock
+            | ShellRole::Greeter
+            | ShellRole::Launcher
+            | ShellRole::InputMethod => None,
         }
     }
 
@@ -530,7 +533,7 @@ impl Desktop {
             {
                 self.said.push((
                     Priority::Warning,
-                    format!("window {window} is not told to the shell: {untold}"),
+                    format!("window {window} is not told to the desktop shell: {untold}"),
                 ));
                 self.management.untold_said.push((client, untold));
             }
@@ -594,7 +597,7 @@ fn rectangle(area: Option<protocol::Area>) -> Rectangle<Logical> {
     })
 }
 
-/// The desktop serves `atomos_shell_v1`: each request the window manager's
+/// The desktop serves `atomos_desktop_shell_v1`: each request the window manager's
 /// own act, its values checked by `atomos_wayland::shell` before it comes
 /// here.
 impl ShellHandler for Desktop {
@@ -783,8 +786,8 @@ mod tests {
             [(
                 Priority::Warning,
                 format!(
-                    "window {window} is not told to the shell: the shell is told of \
-                     {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
+                    "window {window} is not told to the desktop shell: the desktop shell is told \
+                     of {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
                 ),
             )]
         };
@@ -832,7 +835,8 @@ mod tests {
                 ShellRole::CloseDialog => Some(ShellSurface::CloseDialog),
                 ShellRole::Notifications => Some(ShellSurface::Notifications),
                 ShellRole::Prompt => Some(ShellSurface::Prompt),
-                ShellRole::Lock
+                ShellRole::ClipboardHistory
+                | ShellRole::Lock
                 | ShellRole::Greeter
                 | ShellRole::Launcher
                 | ShellRole::InputMethod => None,

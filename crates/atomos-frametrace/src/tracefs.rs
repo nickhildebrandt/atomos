@@ -22,7 +22,12 @@
 //! tracefs parses what a write hands it; nothing runs another program.
 //! What the recording needs of the kernel is DRM's tracepoints, kprobes
 //! and kretprobes on `drm.ko`'s functions, and the vblank interrupt left
-//! on (`drm.vblankoffdelay=0`), which the image's command line sets.
+//! on (`drm.vblankoffdelay=0`) where blanks are counted, which no image
+//! built from this tree sets on its command line -- on at rest it would
+//! cost power; measurement 0160's vkms guest had it by hand, and roadmap
+//! M22.101 names it for the vkms test images --: the hardware harness
+//! keeps it on for each recording of an animation claim
+//! (`atomos-hardware-harness`'s `injection`).
 
 use std::fs::OpenOptions;
 use std::io::Write as _;
@@ -145,6 +150,24 @@ impl Tracefs {
     /// [`Error::Io`] where `trace_marker` could not be written.
     pub fn mark(&self, marker: &Marker) -> Result<(), Error> {
         self.write("trace_marker", &marker.line())
+    }
+
+    /// The trace as far as it is recorded, read while the recording goes
+    /// on -- where a claim finds the display's latest blank before it
+    /// times its input by the blanks: tracefs's `trace` read without
+    /// consuming it, so that the trace [`Tracefs::stop`] reads still
+    /// holds every event. Its stop mark is not in it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where `trace` could not be read.
+    pub fn so_far(&self) -> Result<String, Error> {
+        let path = self.root.join("trace");
+        std::fs::read_to_string(&path).map_err(|source| Error::Io {
+            path,
+            writing: false,
+            source,
+        })
     }
 
     /// Stop the recording, read the trace and take away what the

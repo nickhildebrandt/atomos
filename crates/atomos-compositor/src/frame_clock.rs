@@ -42,6 +42,22 @@
 //!   Mutter turns into an infinite interval cast to an integer (undefined
 //!   behaviour in C), counts as 60 Hz.
 //! - No frame pool with reference counts: a frame in flight is a value.
+//! - A frame is aimed anew as it is dispatched
+//!   (`FrameClock::aim_past_the_last_flip`), where Mutter keeps the
+//!   presentation chosen when its update was scheduled: past now, the last
+//!   flip and half a refresh past the frame in flight, on the grid of the
+//!   last flip synchronised to a blank, at its boundary nearest the time
+//!   chosen -- up to half a refresh earlier or later than it. A time
+//!   chosen while the frame before was on its way lies on an older flip's
+//!   grid, off the last one's by their timestamps' error, or by a whole
+//!   grid where a mode was set between them; left there, it could be the
+//!   blank the frame before was shown at, a frame drawn for a time already
+//!   shown. Where one frame is on its way at a time and each is shown no
+//!   earlier than its blank, as on atomos's screens (porting record D-44
+//!   (1), roadmap M22.358), every frame is so aimed past the blank of
+//!   every frame aimed before it: no blank has two frames drawn for it. A
+//!   frame shown before its blank leaves that blank to the next, which is
+//!   aimed there.
 //! - The next presentation is after now, never at it: Mutter takes the
 //!   first boundary not before now, which is now itself where now falls on
 //!   one, and so aims a frame not yet drawn at a blank that is passing --
@@ -59,6 +75,11 @@
 //!   configuration sets it, and its measurement, three refreshes when
 //!   clamped, seeded both estimates and aimed the frames after it three
 //!   refreshes ahead.
+//! - An update may be asked ahead ([`FrameClock::schedule_update_ahead`]):
+//!   at once, for the next presentation, never by the estimate. Clutter
+//!   has no such update; its frames are all dispatched by an estimate
+//!   measured on the frames before them, which a rest of light frames
+//!   takes down below what an animation's frames cost.
 //! - Not ported yet: variable refresh, the passive mode, timelines,
 //!   deferred update times and inhibition (`docs/desktop/ports/compositor.md`).
 
@@ -164,15 +185,30 @@ struct Margin {
     set_at: i64,
 }
 
-/// An update asked for while no buffer was free, made once one is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// An update asked for while no buffer was free, made once one is: the
+/// later in this order wins, being the earlier dispatched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Reschedule {
     /// None asked.
     No,
     /// An update at the estimated time.
     Scheduled,
+    /// An update at once, for the next presentation.
+    Ahead,
     /// An update for now.
     Now,
+}
+
+/// When an update is dispatched against the presentation it is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Aim {
+    /// At that presentation less the estimate of an update's duration, or
+    /// at once after an idle period.
+    Estimated,
+    /// At that presentation less the estimate, never at once.
+    Throttled,
+    /// At once, for the next presentation the display can make.
+    Ahead,
 }
 
 /// The frame clock of one output.
@@ -282,14 +318,55 @@ impl FrameClock {
     /// Schedules an update at the time the estimate gives, or at once after
     /// an idle period.
     pub fn schedule_update(&mut self, now_us: i64) {
-        self.schedule(now_us, false);
+        self.schedule(now_us, Aim::Estimated);
     }
 
     /// Schedules an update at the time the estimate gives, never at once:
     /// for work that would otherwise be dispatched over and over within
     /// one refresh.
     pub fn schedule_update_throttled(&mut self, now_us: i64) {
-        self.schedule(now_us, true);
+        self.schedule(now_us, Aim::Throttled);
+    }
+
+    /// Schedules an update at once, for the next presentation the display
+    /// can make -- with a frame in flight, once a buffer is free: on a
+    /// double-buffered head once that frame is presented --, where one is
+    /// scheduled by the estimate already, in its stead; a presentation
+    /// that even the quickest update, by the clock's minimum estimate, can
+    /// no longer reach is let go for the one after, as an update by the
+    /// estimate lets it go. A clock that knows no blanks yet -- no
+    /// measurement, or no presentation on a blank -- has nothing to be
+    /// ahead on, and waits as by the estimate. For a frame
+    /// whose content its presentation alone decides and which may cost
+    /// more than the frames the estimate was measured on. An animation's
+    /// frames are such (`desktop::transition`): each is drawn for its
+    /// presentation whenever it is dispatched, and the earlier it is, the
+    /// more of a refresh it has. Clutter's clock dispatches them by the
+    /// estimate, measured on the frames before them -- after a rest, a
+    /// clock's second or a cursor's blink, and it rises over a second to a
+    /// frame dearer within its margin: in 399 openings of the overview on
+    /// the test laptop 49 of the passages' frames missed their blank, 42
+    /// of them the first after the start, 34 of the 49 in the 40 first
+    /// openings after a rest; each would have been drawn within the
+    /// refresh from the presentation of the frame before it, 8.1 ms left
+    /// at the least (2026-12-26, roadmap M22.614).
+    pub fn schedule_update_ahead(&mut self, now_us: i64) {
+        match self.state {
+            State::Scheduled => self.state = State::Idle,
+            State::DispatchedOneAndScheduled => {
+                // Nothing is due until it is scheduled anew below, or,
+                // with no buffer free, once the frame in flight is shown.
+                self.state = State::DispatchedOne;
+                self.ready_time_us = None;
+            }
+            State::Init
+            | State::Idle
+            | State::ScheduledNow
+            | State::DispatchedOne
+            | State::DispatchedOneAndScheduledNow
+            | State::DispatchedTwo => {}
+        }
+        self.schedule(now_us, Aim::Ahead);
     }
 
     /// Schedules an update for now.
@@ -313,7 +390,7 @@ impl FrameClock {
         self.ready_time_us = Some(now_us);
     }
 
-    fn schedule(&mut self, now_us: i64, throttle: bool) {
+    fn schedule(&mut self, now_us: i64, aim: Aim) {
         match self.state {
             State::Init => {
                 self.next_update_time_us = now_us;
@@ -332,13 +409,16 @@ impl FrameClock {
                 self.state = State::DispatchedOneAndScheduled;
             }
             State::DispatchedOne | State::DispatchedTwo => {
-                if self.reschedule == Reschedule::No {
-                    self.reschedule = Reschedule::Scheduled;
-                }
+                let asked = if aim == Aim::Ahead {
+                    Reschedule::Ahead
+                } else {
+                    Reschedule::Scheduled
+                };
+                self.reschedule = self.reschedule.max(asked);
                 return;
             }
         }
-        let next = self.calculate_next_update_time(now_us, throttle);
+        let next = self.calculate_next_update_time(now_us, aim);
         self.next_presentation_time_us = next.presentation_time_us;
         self.is_target_presentation_time = next.is_target;
         self.next_frame_deadline_us = next.deadline_us;
@@ -399,38 +479,62 @@ impl FrameClock {
         })
     }
 
-    /// Aims the frame dispatched at `now_us` past every time it can no
-    /// longer be shown at: the presentation chosen when its update was
-    /// scheduled may have passed by its dispatch -- the frame before it,
-    /// in flight then, was presented late meanwhile, or the dispatch came
-    /// late. Such a frame is aimed at the first boundary of the refresh
-    /// grid of the last flip after now, the last flip and the frame still
-    /// in flight, as the next presentation always is (FL-1), its deadline
-    /// moved with it. A frame aimed at a time already gone would be drawn
-    /// for it: 2026-12-25, on a virtio GPU drawn in software, one was
-    /// aimed 13 ms after a frame presented 146 ms late, and its fade drew
-    /// the handover frame whole again ([`crate::desktop`]'s transitions).
+    /// Aims the frame dispatched at `now_us` at a boundary of the refresh
+    /// grid of the last flip synchronised to a blank, and past every time
+    /// it can no longer be shown at; where no such flip is known, on the
+    /// grid of its own presentation.
+    ///
+    /// The presentation chosen when its update was scheduled may have
+    /// passed by its dispatch -- the frame before it, in flight then, was
+    /// presented late meanwhile, or the dispatch came late. Such a frame
+    /// is aimed at the first boundary of the grid after now, the last flip
+    /// and half a refresh past the frame still in flight -- that frame's
+    /// blank --, as the next presentation always is (FL-1). A frame aimed
+    /// at a time already gone would be drawn for it: 2026-12-25, on a
+    /// virtio GPU drawn in software, one was aimed 13 ms after a frame
+    /// presented 146 ms late, and its fade drew the handover frame whole
+    /// again ([`crate::desktop`]'s transitions).
+    ///
+    /// A presentation chosen while the frame before was on its way lies on
+    /// the grid of an older flip: off the last flip's by what the two
+    /// flips' timestamps were off their blanks, and by a whole grid where
+    /// the display's mode changed between them. Such a frame is aimed at
+    /// the boundary nearest its presentation where that is still to come
+    /// -- the blank KMS's hold puts it on while the last flip is at most a
+    /// refresh old ([`crate::kms::plan::blank_nearest`]) --, so that it is
+    /// never drawn for the blank the last flip was shown at (the tests
+    /// `a_frame_aimed_a_little_past_the_blank_the_last_was_shown_at_is_aimed_at_the_next`
+    /// and
+    /// `a_frame_aimed_before_the_refresh_rate_changed_is_aimed_at_a_blank_of_the_new_rate`).
+    /// Its deadline moves with it.
     fn aim_past_the_last_flip(&mut self, now_us: i64) {
         let aimed_us = self.next_presentation_time_us;
         if aimed_us == 0 {
             return;
         }
+        let interval_us = self.refresh_interval_us;
         let flipped_us = self
             .prev_presentation
             .map_or(0, |presented| presented.time_us);
         let in_flight_us = self
             .next_presentation
             .map_or(0, |frame| frame.target_presentation);
-        let gone_us = now_us.max(flipped_us).max(in_flight_us);
-        if aimed_us > gone_us {
-            return;
-        }
-        let grid_us = if flipped_us > 0 { flipped_us } else { aimed_us };
-        let moved_us = extrapolate_next_interval_boundary(
-            grid_us,
-            gone_us.saturating_add(1),
-            self.refresh_interval_us,
-        );
+        let in_flight_blank_us = if in_flight_us > 0 {
+            in_flight_us + interval_us / 2
+        } else {
+            0
+        };
+        let gone_us = now_us.max(flipped_us).max(in_flight_blank_us);
+        let grid_us = self
+            .prev_presentation
+            .filter(|presented| presented.time_us > 0 && presented.vsync)
+            .map_or(aimed_us, |presented| presented.time_us);
+        let nearest_us = crate::kms::plan::blank_nearest(aimed_us, grid_us, interval_us);
+        let moved_us = if nearest_us > gone_us {
+            nearest_us
+        } else {
+            extrapolate_next_interval_boundary(grid_us, gone_us.saturating_add(1), interval_us)
+        };
         if self.next_frame_deadline_us != 0 {
             self.next_frame_deadline_us += moved_us - aimed_us;
         }
@@ -517,6 +621,7 @@ impl FrameClock {
         match std::mem::replace(&mut self.reschedule, Reschedule::No) {
             Reschedule::No => {}
             Reschedule::Scheduled => self.schedule_update(now_us),
+            Reschedule::Ahead => self.schedule_update_ahead(now_us),
             Reschedule::Now => self.schedule_update_now(now_us),
         }
     }
@@ -631,7 +736,7 @@ impl FrameClock {
             && next_presentation_time_us != next_smooth_us
     }
 
-    fn calculate_next_update_time(&self, now_us: i64, throttle: bool) -> NextUpdate {
+    fn calculate_next_update_time(&self, now_us: i64, aim: Aim) -> NextUpdate {
         let interval_us = self.refresh_interval_us;
         let (Some(presented), Some(max_estimate_us)) = (
             self.prev_presentation
@@ -683,7 +788,29 @@ impl FrameClock {
             (next_smooth_us - interval_us / 2).max(now_us.saturating_add(1)),
             interval_us,
         );
-        if !throttle && self.should_update_now(presented, presentation_time_us, next_smooth_us) {
+        // Ahead, the update is dispatched at once and aimed at that
+        // presentation, or, where even the quickest update could no longer
+        // make it -- a loop that came late to the presentation before, an
+        // update slower than a refresh --, at the first on the grid it
+        // can make, as the estimate's way extrapolates.
+        if aim == Aim::Ahead {
+            presentation_time_us = extrapolate_next_interval_boundary(
+                presentation_time_us,
+                now_us.saturating_add(self.estimate_min_update_time_us().unwrap_or(0)),
+                interval_us,
+            );
+            return NextUpdate {
+                update_time_us: now_us,
+                presentation_time_us,
+                is_target: true,
+                deadline_us: presentation_time_us - self.vblank_duration_us,
+            };
+        }
+        // After an idle period, at once for the earliest the display can
+        // do.
+        if aim == Aim::Estimated
+            && self.should_update_now(presented, presentation_time_us, next_smooth_us)
+        {
             return NextUpdate {
                 update_time_us: now_us,
                 presentation_time_us,
@@ -693,7 +820,9 @@ impl FrameClock {
         }
         let mut update_time_us = presentation_time_us - max_estimate_us;
         if update_time_us < now_us {
-            if let Some(min_estimate_us) = self.estimate_min_update_time_us().filter(|_| !throttle)
+            if let Some(min_estimate_us) = self
+                .estimate_min_update_time_us()
+                .filter(|_| aim != Aim::Throttled)
             {
                 update_time_us = presentation_time_us - min_estimate_us;
                 if update_time_us < now_us {
@@ -770,7 +899,7 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        FrameClock, MARGIN_CONSTANT_US, Presentation, State, Target, divide_rounded,
+        Aim, FrameClock, MARGIN_CONSTANT_US, Presentation, State, Target, divide_rounded,
         extrapolate_next_interval_boundary, interval_of,
     };
 
@@ -866,6 +995,498 @@ mod tests {
         runs
     }
 
+    /// One frame of a stream, in microseconds: when it was dispatched, the
+    /// presentation it was aimed at, the display's blank that aim is on,
+    /// the blank it was shown at, and the time its flip was said to be
+    /// shown at.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    struct Flipped {
+        dispatched: i64,
+        aimed: Option<i64>,
+        drawn_for: Option<i64>,
+        shown: i64,
+        said: i64,
+    }
+
+    /// A [`Flipped`] of its times in the order of its fields.
+    const fn flipped(
+        dispatched_us: i64,
+        aimed_us: Option<i64>,
+        drawn_for_us: Option<i64>,
+        shown_us: i64,
+        said_us: i64,
+    ) -> Flipped {
+        Flipped {
+            dispatched: dispatched_us,
+            aimed: aimed_us,
+            drawn_for: drawn_for_us,
+            shown: shown_us,
+            said: said_us,
+        }
+    }
+
+    /// Runs `flips` through a clock at `rate` on a display that shows a
+    /// frame whenever its flip comes, at any time: each frame dispatched
+    /// once the clock asks for it and the frame before was shown, its flip
+    /// its `late` after its dispatch -- a microsecond at the least --, and
+    /// the next frame asked for as the frame is dispatched, while it is on
+    /// its way, where `asked_on_its_way`, else as it is shown. Its blanks
+    /// are its flips. Returns each frame.
+    fn shown_as_drawn(rate: u32, flips: &[(i64, bool)]) -> Vec<Flipped> {
+        let mut clock = FrameClock::new(rate, 0);
+        clock.schedule_update(0);
+        let mut now = 0_i64;
+        let mut stream = Vec::new();
+        for &(late, asked_on_its_way) in flips {
+            if clock.ready_time().is_none() {
+                clock.schedule_update(now);
+            }
+            now = now.max(clock.ready_time().unwrap());
+            let dispatched_us = now;
+            let target = clock.dispatch(now).unwrap();
+            if asked_on_its_way {
+                clock.schedule_update(now);
+            }
+            now += late.max(1);
+            clock.record_flip_time(now);
+            clock.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: now,
+                    ..flip(now)
+                },
+                now,
+            );
+            if !asked_on_its_way {
+                clock.schedule_update(now);
+            }
+            let aimed_us = target.presentation_time_us;
+            stream.push(flipped(dispatched_us, aimed_us, aimed_us, now, now));
+        }
+        stream
+    }
+
+    /// One frame through [`held_to_their_blanks`], times in microseconds:
+    /// how long after its dispatch its drawing ends, how late after the
+    /// clock's ready time it is dispatched, whether the next frame is
+    /// asked for while it is on its way, how long after it is told shown
+    /// the next is asked for otherwise, how far off its blank the kernel
+    /// says its flip, how long after its latch the kernel tells it, how
+    /// late after its point the session commits it where it is held, and
+    /// the refresh rate it sets where it sets the display's mode.
+    #[derive(Debug, Clone, Copy, Default)]
+    struct Drawn {
+        drawing_us: i64,
+        dispatch_late_us: i64,
+        asked_on_its_way: bool,
+        idle_us: i64,
+        said_off_us: i64,
+        told_late_us: i64,
+        commit_late_us: i64,
+        mode: Option<u32>,
+    }
+
+    /// Any frame through [`held_to_their_blanks`]: drawn in up to 24
+    /// refreshes at 60 Hz; dispatched in time, a little late or up to
+    /// 40 ms late; the next asked for at once or after up to two seconds;
+    /// its flip said up to half a millisecond off its blank either way --
+    /// beyond `drm.timestamp_precision_usec`, the kernel's bound of 20 us
+    /// on a timestamp read from the scanout position -- and told up to half
+    /// a millisecond after its latch; committed in time, late within half
+    /// a refresh at 60 Hz, or later; one in twenty setting a new mode.
+    fn drawn() -> impl proptest::strategy::Strategy<Value = Drawn> {
+        use proptest::prelude::{Just, Strategy, any, prop_oneof};
+        (
+            0_i64..400_000,
+            prop_oneof![Just(0_i64), 0_i64..2_000, 0_i64..40_000],
+            any::<bool>(),
+            prop_oneof![Just(0_i64), 0_i64..20_000, 0_i64..2_000_000],
+            -500_i64..=500,
+            0_i64..=500,
+            prop_oneof![Just(0_i64), 0_i64..8_000, 0_i64..40_000],
+            proptest::option::weighted(
+                0.05,
+                proptest::sample::select(vec![
+                    50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000,
+                ]),
+            ),
+        )
+            .prop_map(
+                |(
+                    drawing_us,
+                    dispatch_late_us,
+                    asked_on_its_way,
+                    idle_us,
+                    said_off_us,
+                    told_late_us,
+                    commit_late_us,
+                    mode,
+                )| Drawn {
+                    drawing_us,
+                    dispatch_late_us,
+                    asked_on_its_way,
+                    idle_us,
+                    said_off_us,
+                    told_late_us,
+                    commit_late_us,
+                    mode,
+                },
+            )
+    }
+
+    /// Runs `frames` through a clock at `rate` on a display as atomos's
+    /// screens drive a monitor through KMS, its blanks `vblank_us` long on
+    /// a grid through `phase_us`: one frame on its way at a time (porting
+    /// record D-44 (1)), dispatched once the clock asks for it and the
+    /// frame before was told shown; committed as it is drawn, or held to
+    /// the point [`crate::kms::plan::hold_point`] names for the blank
+    /// [`crate::kms::plan::blank_nearest`] puts its target on, where
+    /// committed at once it would be taken at a latch before that blank's
+    /// (roadmap M22.358) -- an atomic commit names no blank of its own, as
+    /// `DRM_MODE_ATOMIC_FLAGS` holds no `DRM_MODE_PAGE_FLIP_TARGET` --;
+    /// taken at the first latch after its commit; told at that latch, its
+    /// time the blank's, both a little off as the kernel's timestamps and
+    /// events are. A frame that sets a mode starts that mode's grid as its
+    /// drawing ends and is said to have set it; the blank it was drawn for
+    /// is the old mode's. Returns each frame.
+    fn held_to_their_blanks(
+        rate: u32,
+        phase_us: i64,
+        vblank_us: i64,
+        frames: &[Drawn],
+    ) -> Vec<Flipped> {
+        let mut clock = FrameClock::new(rate, vblank_us);
+        let mut rate = rate;
+        let mut interval = clock.refresh_interval_us();
+        let mut grid = phase_us % interval;
+        clock.schedule_update(0);
+        let mut now = 0_i64;
+        let mut stream = Vec::new();
+        for frame in frames {
+            if clock.ready_time().is_none() {
+                clock.schedule_update(now);
+            }
+            now = now.max(clock.ready_time().unwrap()) + frame.dispatch_late_us;
+            let dispatched_us = now;
+            let target = clock.dispatch(now).unwrap();
+            if frame.asked_on_its_way {
+                clock.schedule_update(now);
+            }
+            let drawn = now + frame.drawing_us;
+            // The blank a frame is drawn for is the display's as it was
+            // aimed; one that sets a mode is committed on the new mode's.
+            let blank_of = |grid, interval| {
+                target
+                    .presentation_time_us
+                    .map(|aimed| crate::kms::plan::blank_nearest(aimed, grid, interval))
+            };
+            let drawn_for_us = blank_of(grid, interval);
+            if let Some(mode) = frame.mode {
+                rate = mode;
+                interval = interval_of(mode);
+                grid = drawn;
+            }
+            let committed = blank_of(grid, interval)
+                .and_then(|blank| crate::kms::plan::hold_point(blank, drawn, interval, vblank_us))
+                .map_or(drawn, |point| point + frame.commit_late_us);
+            let latch =
+                extrapolate_next_interval_boundary(grid - vblank_us, committed + 1, interval);
+            let shown_us = latch + vblank_us;
+            let said_us = shown_us + frame.said_off_us;
+            clock.record_flip_time(drawn);
+            now = latch + frame.told_late_us;
+            clock.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: drawn,
+                    refresh_millihertz: rate,
+                    mode_set: frame.mode.is_some(),
+                    ..flip(said_us)
+                },
+                now,
+            );
+            if !frame.asked_on_its_way {
+                now += frame.idle_us;
+                clock.schedule_update(now);
+            }
+            stream.push(flipped(
+                dispatched_us,
+                target.presentation_time_us,
+                drawn_for_us,
+                shown_us,
+                said_us,
+            ));
+        }
+        stream
+    }
+
+    /// Whether every frame of `stream` is aimed past its dispatch and past
+    /// the time the flip before it was said at, and drawn for a blank
+    /// after the one that flip was shown at; and, where `past_every_aim`,
+    /// for a blank after every one a frame before it was drawn for.
+    fn aimed_at_times_to_come(stream: &[Flipped], past_every_aim: bool) -> Result<(), String> {
+        let (mut said_us, mut shown_us) = (0, 0);
+        let mut drawn_for_before_us = None;
+        for (index, frame) in stream.iter().enumerate() {
+            if let (Some(aimed_us), Some(drawn_for_us)) = (frame.aimed, frame.drawn_for) {
+                let gone = aimed_us <= frame.dispatched
+                    || aimed_us <= said_us
+                    || drawn_for_us <= shown_us
+                    || (past_every_aim
+                        && drawn_for_before_us.is_some_and(|before| drawn_for_us <= before));
+                if gone {
+                    return Err(format!("frame {index} aimed at a time gone: {stream:?}"));
+                }
+                drawn_for_before_us = drawn_for_before_us.max(Some(drawn_for_us));
+            }
+            (said_us, shown_us) = (frame.said, frame.shown);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_frame_after_one_shown_before_its_blank_is_aimed_before_it() {
+        // Requirement (FL-1): no blank has two frames drawn for it.
+        // Technique: the failure of `no_frame_is_aimed_at_a_time_already_gone`
+        // in its former form -- every frame aimed past the frame aimed
+        // before it -- that the flakes stage met (2026-12-25; the seed a
+        // stage 2 kept, beside this file, shrinks to 44 flips), at its
+        // smallest, five flips, as a probe of a million cases shrank it:
+        // at 60 Hz, a frame drawn in 17.2 ms raises the estimate past a
+        // refresh; the next, asked for as it is shown, is aimed a refresh
+        // on, and the one after it, asked for while that is on its way,
+        // two refreshes on. Oracle: the clock's aims, on two displays. One
+        // that shows every frame but the second a microsecond after its
+        // dispatch -- any time, off the grid of blanks, which no monitor
+        // does, and a refresh and more before its blank, which KMS does
+        // where nothing holds it -- shows the third and the fourth before
+        // their blanks, and the fifth is aimed a refresh after the
+        // fourth's flip: 60,503 us, before the 66,206 the fourth was drawn
+        // for.
+        let flips = [
+            (0, false),
+            (17_204, false),
+            (0, true),
+            (0, false),
+            (0, false),
+        ];
+        let early = shown_as_drawn(SIXTY, &flips);
+        // A frame on a display whose blanks are its flips.
+        let frame = |dispatched_us, aimed_us, shown_us| {
+            flipped(dispatched_us, aimed_us, aimed_us, shown_us, shown_us)
+        };
+        assert_eq!(
+            early,
+            [
+                frame(0, None, 1),
+                frame(15_667, Some(16_668), 32_871),
+                frame(32_871, Some(49_538), 32_872),
+                frame(43_835, Some(66_206), 43_836),
+                frame(43_836, Some(60_503), 43_837),
+            ]
+        );
+        assert_eq!(aimed_at_times_to_come(&early, false), Ok(()));
+        // The same frames on a display that holds each to its blank, as
+        // atomos's screens do (M22.358), its blanks on a grid from nought,
+        // each drawn in its flip's time, a microsecond at the least: the
+        // late frame is shown a refresh after its blank, and every frame
+        // after it at the blank it was aimed at, each aimed past every
+        // frame before.
+        let held = held_to_their_blanks(
+            SIXTY,
+            0,
+            0,
+            &flips.map(|(late_us, asked_on_its_way)| Drawn {
+                drawing_us: late_us.max(1),
+                asked_on_its_way,
+                ..Drawn::default()
+            }),
+        );
+        assert_eq!(
+            held,
+            [
+                frame(0, None, INTERVAL),
+                frame(2 * INTERVAL - 1001, Some(2 * INTERVAL), 3 * INTERVAL),
+                frame(3 * INTERVAL, Some(4 * INTERVAL), 4 * INTERVAL),
+                frame(4 * INTERVAL, Some(5 * INTERVAL), 5 * INTERVAL),
+                frame(5 * INTERVAL, Some(6 * INTERVAL), 6 * INTERVAL),
+            ]
+        );
+        assert_eq!(aimed_at_times_to_come(&held, true), Ok(()));
+    }
+
+    /// Verifies: FL-1. Technique: error guessing -- the case the clock's
+    /// property of frames shown at once after their dispatch shrank to on
+    /// build13 (2026-12-27, the review of block firstpassage, finding 3):
+    /// the second frame drawn in 16,018 us, under a refresh at 60 Hz, unlike
+    /// the 17,204 us of [`the_frame_after_one_shown_before_its_blank_is_aimed_before_it`],
+    /// which raises the estimate past a refresh. Oracle: on a display that
+    /// holds each frame to its blank, as atomos's screens do (M22.358),
+    /// every frame aimed past every one before it
+    /// ([`aimed_at_times_to_come`]).
+    ///
+    /// On a display that showed each frame its `late` after its dispatch,
+    /// before the blank it was aimed at, the third, aimed at 65,019 us, was
+    /// shown at 43,836, and the clock, measuring from that presentation,
+    /// aimed the fourth at 60,503 -- before what the frame before was aimed
+    /// at. A screen of the session shows no frame before its blank, so no
+    /// aim goes back on one.
+    #[test]
+    fn frames_shown_at_once_after_their_dispatch_are_aimed_in_order() {
+        let flips = [
+            (0, false),
+            (16_018, false),
+            (0, true),
+            (0, false),
+            (0, false),
+        ];
+        let held = held_to_their_blanks(
+            SIXTY,
+            0,
+            0,
+            &flips.map(|(late_us, asked_on_its_way)| Drawn {
+                drawing_us: late_us.max(1),
+                asked_on_its_way,
+                ..Drawn::default()
+            }),
+        );
+        assert_eq!(aimed_at_times_to_come(&held, true), Ok(()));
+    }
+
+    #[test]
+    fn a_frame_aimed_a_little_past_the_blank_the_last_was_shown_at_is_aimed_at_the_next() {
+        // Requirement (FL-1): no frame is drawn for a blank already shown.
+        // Technique: the case the clock's property on a display that holds
+        // each frame to its blank found and proptest shrank (2026-12-25):
+        // at 50 Hz on a grid from nought, a frame drawn in 14 ms -- a
+        // refresh's estimate -- whose flip the kernel says 364 us after its
+        // blank; after an idle while the next is dispatched at once, aimed
+        // two refreshes past that said time, 364 us past a blank; the one
+        // asked while it is on its way -- its aim no target, so not
+        // counted -- is aimed at the same time. Oracle: the frames' aims
+        // and blanks. Shown at the blank 364 us before its aim, the third
+        // left the fourth aimed 364 us past the blank it was shown at:
+        // drawn for that blank, and shown a refresh after it. The fourth is
+        // aimed at the blank after it.
+        let frames = [
+            Drawn {
+                dispatch_late_us: 1,
+                ..Drawn::default()
+            },
+            Drawn {
+                drawing_us: 14_000,
+                idle_us: 20_165,
+                said_off_us: 364,
+                told_late_us: 199,
+                ..Drawn::default()
+            },
+            Drawn {
+                asked_on_its_way: true,
+                ..Drawn::default()
+            },
+            Drawn::default(),
+        ];
+        let held = held_to_their_blanks(50_000, 0, 0, &frames);
+        assert_eq!(
+            held,
+            [
+                flipped(1, None, None, 20_000, 20_000),
+                flipped(39_000, Some(40_000), Some(40_000), 60_000, 60_364),
+                flipped(80_364, Some(100_364), Some(100_000), 100_000, 100_000),
+                flipped(100_000, Some(120_000), Some(120_000), 120_000, 120_000),
+            ]
+        );
+        assert_eq!(aimed_at_times_to_come(&held, true), Ok(()));
+    }
+
+    #[test]
+    fn a_frame_aimed_before_the_refresh_rate_changed_is_aimed_at_a_blank_of_the_new_rate() {
+        // Requirement (FL-1): a frame is aimed at a blank of the display it
+        // is shown on, and never at the blank the last was shown at. A
+        // clock whose rate changes is Mutter's case, not one atomos's
+        // screens reach: a head whose mode changes is a new head with a new
+        // clock (`kms::plan::carry`, the session's `lay_out`), and the
+        // session passes no rate (porting record D-44 (3)); the form they
+        // reach, a mode set again at one rate, is
+        // `a_frame_aimed_before_its_display_set_its_mode_again_is_aimed_at_a_blank_of_the_new_phase`.
+        // Technique: the case the clock's property on a display that holds
+        // each frame to its blank found and proptest shrank (2026-12-25):
+        // at 75 Hz with blanks of 556 us, a first frame of 40 ms -- three
+        // refreshes, the estimate's bound --; the second, aimed three
+        // refreshes ahead, sets the mode to 144 Hz as it is drawn and is
+        // committed 3.5 ms after its point; the third was asked for while
+        // the second was on its way, on the 75 Hz grid. Oracle: the
+        // frames' aims and blanks. Left on the old grid, the third was
+        // aimed half a 144 Hz refresh less a microsecond after the blank
+        // the second was shown at -- drawn for that blank, shown at the
+        // next. It is aimed at the next blank of the new grid, and shown
+        // there.
+        let frames = [
+            Drawn {
+                drawing_us: 39_999,
+                ..Drawn::default()
+            },
+            Drawn {
+                drawing_us: 29_585,
+                asked_on_its_way: true,
+                said_off_us: -2,
+                commit_late_us: 3472,
+                mode: Some(144_000),
+                ..Drawn::default()
+            },
+            Drawn::default(),
+        ];
+        let held = held_to_their_blanks(75_000, 0, 556, &frames);
+        assert_eq!(
+            held,
+            [
+                flipped(0, None, None, 53_332, 53_332),
+                flipped(52_776, Some(93_331), Some(93_331), 103_193, 103_191),
+                flipped(102_637, Some(110_135), Some(110_137), 110_137, 110_137),
+            ]
+        );
+        assert_eq!(aimed_at_times_to_come(&held, true), Ok(()));
+    }
+
+    #[test]
+    fn a_frame_aimed_before_its_display_set_its_mode_again_is_aimed_at_a_blank_of_the_new_phase() {
+        // Requirement (FL-1): a frame is aimed at a blank of the display it
+        // is shown on, and never at the blank the last was shown at.
+        // Technique: the form atomos's screens reach of the case above --
+        // the display's mode set again at the same rate, by the first
+        // frame of a configuration (D-7), which starts its blanks on a new
+        // phase: at 60 Hz, a first frame of 50 ms -- three refreshes, the
+        // estimate's bound --; the second, aimed three refreshes ahead,
+        // sets the mode as it is drawn, the new blanks 8,333 us after the
+        // old; the third was asked for while the second was on its way, on
+        // the old grid. Oracle: the frames' aims and blanks. Left on the
+        // old grid, the third was aimed half a refresh less half a
+        // microsecond after the blank the second was shown at -- drawn for
+        // that blank, shown at the next. It is aimed at the next blank of
+        // the new phase, and shown there.
+        let frames = [
+            Drawn {
+                drawing_us: 50_001,
+                ..Drawn::default()
+            },
+            Drawn {
+                drawing_us: 41_668,
+                asked_on_its_way: true,
+                mode: Some(SIXTY),
+                ..Drawn::default()
+            },
+            Drawn::default(),
+        ];
+        let held = held_to_their_blanks(SIXTY, 0, 0, &frames);
+        assert_eq!(
+            held,
+            [
+                flipped(0, None, None, 66_668, 66_668),
+                flipped(66_668, Some(116_669), Some(116_669), 125_003, 125_003),
+                flipped(125_003, Some(141_670), Some(141_670), 141_670, 141_670),
+            ]
+        );
+        assert_eq!(aimed_at_times_to_come(&held, true), Ok(()));
+    }
+
     #[test]
     fn a_frame_aimed_at_a_time_gone_by_its_dispatch_is_aimed_anew() {
         let mut clock = FrameClock::new(60_000, 0);
@@ -901,6 +1522,67 @@ mod tests {
         clock.aim_past_the_last_flip(170_000);
         assert_eq!(clock.next_presentation_time_us, 166_000 + 3 * interval);
         assert_eq!(clock.next_frame_deadline_us, 0);
+    }
+
+    #[test]
+    fn an_aim_off_the_last_flip_s_grid_is_put_on_its_nearest_blank_past_the_time_gone() {
+        // Requirement (FL-1): the next presentation is the last flip's time
+        // plus whole refreshes. Technique: boundary values around half a
+        // refresh, on a flip synchronised to its blank, beside a frame in
+        // flight and on a flip that was not; oracle: the boundary of the
+        // flip's grid nearest the aim where that is still to come, the
+        // first after the flip's and the frame in flight's blanks
+        // otherwise, the deadline moved with it.
+        let mut clock = FrameClock::new(SIXTY, 0);
+        let interval = clock.refresh_interval_us();
+        let shown = |vsync| super::Presented {
+            time_us: 166_000,
+            vsync,
+            zero_copy: false,
+        };
+        clock.prev_presentation = Some(shown(true));
+        // Up to half a refresh after the flip, the nearest boundary is the
+        // blank the flip was shown at: the frame is aimed at the next. A
+        // microsecond more, and the next is the nearest; a little before
+        // the third, the third.
+        for (aimed, nearest) in [
+            (166_000 + interval / 2, 166_000 + interval),
+            (166_000 + interval / 2 + 1, 166_000 + interval),
+            (166_000 + 3 * interval - 364, 166_000 + 3 * interval),
+        ] {
+            clock.next_presentation_time_us = aimed;
+            clock.next_frame_deadline_us = aimed - 1000;
+            clock.aim_past_the_last_flip(166_100);
+            assert_eq!(clock.next_presentation_time_us, nearest, "aimed at {aimed}");
+            assert_eq!(clock.next_frame_deadline_us, nearest - 1000);
+        }
+        // A little after the frame in flight: at its blank, so the one
+        // after.
+        clock.next_presentation = Some(super::InFlight {
+            target_presentation: 166_000 + 2 * interval,
+            ..super::InFlight::default()
+        });
+        clock.next_presentation_time_us = 166_000 + 2 * interval + 364;
+        clock.aim_past_the_last_flip(170_000);
+        assert_eq!(clock.next_presentation_time_us, 166_000 + 3 * interval);
+        // A frame in flight aimed off the grid, 364 us before a boundary:
+        // that boundary is the blank it takes, held for it up to half a
+        // refresh after its aim, so a frame aimed at it is aimed at the
+        // next.
+        clock.next_presentation = Some(super::InFlight {
+            target_presentation: 166_000 + 2 * interval - 364,
+            ..super::InFlight::default()
+        });
+        clock.next_presentation_time_us = 166_000 + 2 * interval;
+        clock.aim_past_the_last_flip(170_000);
+        assert_eq!(clock.next_presentation_time_us, 166_000 + 3 * interval);
+        // A flip not synchronised to a blank is no grid: an aim past it
+        // and past now stays where it is.
+        clock.next_presentation = None;
+        clock.prev_presentation = Some(shown(false));
+        clock.next_presentation_time_us = 166_000 + interval / 2 + 1;
+        clock.aim_past_the_last_flip(166_100);
+        assert_eq!(clock.next_presentation_time_us, 166_000 + interval / 2 + 1);
     }
 
     #[test]
@@ -1301,28 +1983,18 @@ mod tests {
         (target, shown)
     }
 
-    /// Runs `renders` through [`run_held_frame`] on a grid from 0, each
-    /// frame asking for the next as it is shown, the first setting the
-    /// display's mode where `mode_set_first`, and returns each frame's
-    /// target and presentation.
-    /// How many frames of `renders`, run by [`held_stream`] on a clock from
-    /// nought, the clock aims at no time: those dispatched before it
-    /// measured a frame. The first is (it has measured nothing, as Mutter's
-    /// clock); and where that frame cost nothing, its presentation's KMS
-    /// time is the clock's nought too, which a presentation says where it
-    /// knows none, and it is no measurement: the second frame, dispatched
-    /// before the next presentation, is aimed at no time either. On a
-    /// screen no frame is dispatched at the monotonic clock's nought.
-    fn frames_before_a_measurement(renders: &[i64]) -> usize {
-        if renders.first() == Some(&0) { 2 } else { 1 }.min(renders.len())
-    }
-
+    /// Runs `renders` through [`run_held_frame`] on a grid from 0, from a
+    /// microsecond on -- a drawing that ended at nought would be one whose
+    /// end is unknown ([`Presentation::kms_ready_time_us`]) --, each frame
+    /// asking for the next as it is shown, the first setting the display's
+    /// mode where `mode_set_first`, and returns each frame's target and
+    /// presentation.
     fn held_stream(
         clock: &mut FrameClock,
         renders: &[i64],
         mode_set_first: bool,
     ) -> Vec<(Option<i64>, i64)> {
-        clock.schedule_update(0);
+        clock.schedule_update(1);
         renders
             .iter()
             .enumerate()
@@ -1333,24 +2005,6 @@ mod tests {
                 (target.presentation_time_us, shown)
             })
             .collect()
-    }
-
-    #[test]
-    fn two_frames_that_cost_nothing_from_the_clock_s_nought_are_aimed_at_no_time_then_the_next_is()
-    {
-        // The case QA's flake rounds found on 2026-12-25 (cc cdf250d9...,
-        // rate 50000, shares [0, 0]): the first frame dispatched and ready
-        // at the clock's nought, which a presentation says for a KMS time
-        // it does not know, so that its presentation measured nothing, and
-        // the second frame was aimed at no time either. The third is aimed
-        // past the second's blank.
-        let mut clock = FrameClock::new(50_000, 0);
-        let stream = held_stream(&mut clock, &[0, 0, 0], false);
-        assert_eq!(frames_before_a_measurement(&[0, 0, 0]), 2);
-        assert_eq!(
-            stream,
-            [(None, 20_000), (None, 40_000), (Some(60_000), 60_000)]
-        );
     }
 
     #[test]
@@ -1497,6 +2151,321 @@ mod tests {
         let target = clock.dispatch(1000 + INTERVAL).unwrap();
         assert_eq!(target.presentation_time_us, None);
         assert_eq!(target.deadline_us, None);
+    }
+
+    /// A clock that measured ten frames of 1 ms, its last presented at
+    /// the time answered, idle.
+    fn rested() -> (FrameClock, i64) {
+        let mut clock = FrameClock::new(SIXTY, 500);
+        clock.schedule_update(0);
+        for _ in 0..10 {
+            let (_, shown) = run_frame(&mut clock, 0, 1000);
+            clock.schedule_update(shown + 10);
+        }
+        let (_, shown) = run_frame(&mut clock, 0, 1000);
+        assert_eq!(clock.state(), State::Idle);
+        (clock, shown)
+    }
+
+    /// Verifies: FL-1, FL-2, M22.614. Technique: state transition -- an
+    /// update asked ahead while a frame is in flight. Oracle: the
+    /// specification of [`FrameClock::schedule_update_ahead`], held against
+    /// the same clock asked by the estimate. Escape: ESC-7.
+    #[test]
+    fn an_update_asked_ahead_is_dispatched_as_the_frame_in_flight_is_presented() {
+        let (mut clock, last) = rested();
+        // A frame in flight, drawn for the next blank: an animation's
+        // start frame.
+        clock.schedule_update(last + 100);
+        let dispatched = clock.ready_time().unwrap();
+        let start = clock.dispatch(dispatched).unwrap();
+        let start_us = start.presentation_time_us.unwrap();
+        clock.record_flip_time(dispatched + 500);
+        let mut by_estimate = clock.clone();
+        by_estimate.schedule_update(dispatched + 600);
+        clock.schedule_update_ahead(dispatched + 600);
+        // Nothing is due while it is in flight.
+        assert_eq!(clock.state(), State::DispatchedOne);
+        assert_eq!(clock.ready_time(), None);
+        let presented = start_us + 200;
+        for asked in [&mut clock, &mut by_estimate] {
+            asked.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: dispatched + 500,
+                    ..flip(start_us)
+                },
+                presented,
+            );
+        }
+        // Ahead: due as the start frame is presented, aimed at the next
+        // blank, its deadline that blank's.
+        assert_eq!(clock.ready_time(), Some(presented));
+        let ahead = clock.dispatch(presented).unwrap();
+        assert_eq!(
+            ahead,
+            Target {
+                count: ahead.count,
+                presentation_time_us: Some(start_us + INTERVAL),
+                is_target: true,
+                deadline_us: Some(start_us + INTERVAL - 500),
+            }
+        );
+        // By the estimate, the same frame waited until its 1 ms, the blank
+        // and the margin before that blank.
+        let estimated_us = by_estimate.ready_time().unwrap();
+        assert!(estimated_us > presented + INTERVAL / 2, "{estimated_us}");
+        assert_eq!(
+            by_estimate
+                .dispatch(estimated_us)
+                .unwrap()
+                .presentation_time_us,
+            Some(start_us + INTERVAL)
+        );
+    }
+
+    /// Verifies: FL-1, M22.614. Technique: state transition -- every state
+    /// an update may be asked ahead in. Oracle: the specification of
+    /// [`FrameClock::schedule_update_ahead`]: an update for now stays, one
+    /// by the estimate is brought ahead, a first clock's update is now.
+    #[test]
+    fn an_update_asked_ahead_takes_the_place_of_one_by_the_estimate_and_not_of_one_for_now() {
+        let (mut clock, last) = rested();
+        let now = last + 50;
+        clock.schedule_update(now);
+        assert!(clock.ready_time().unwrap() > now + INTERVAL / 2);
+        clock.schedule_update_ahead(now);
+        assert_eq!(
+            (clock.state(), clock.ready_time()),
+            (State::Scheduled, Some(now))
+        );
+        let target = clock.dispatch(now).unwrap();
+        assert_eq!(
+            (target.presentation_time_us, target.is_target),
+            (Some(last + INTERVAL), true)
+        );
+        // For now stays for now: no presentation chosen.
+        let (mut clock, last) = rested();
+        clock.schedule_update_now(last + 50);
+        clock.schedule_update_ahead(last + 60);
+        assert_eq!(
+            (clock.state(), clock.ready_time()),
+            (State::ScheduledNow, Some(last + 50))
+        );
+        assert_eq!(
+            clock.dispatch(last + 50).unwrap().presentation_time_us,
+            None
+        );
+        // A clock that never dispatched is asked for now, by either.
+        let mut first = FrameClock::new(SIXTY, 0);
+        first.schedule_update_ahead(70);
+        assert_eq!(
+            (first.state(), first.ready_time()),
+            (State::Scheduled, Some(70))
+        );
+        // One whose presentation said no time keeps no grid to be ahead
+        // on: ahead waits a refresh from the last dispatch, as the
+        // estimate does, and draws no faster than the refresh.
+        let mut timeless = FrameClock::new(SIXTY, 0);
+        timeless.schedule_update(1000);
+        timeless.dispatch(1000).unwrap();
+        timeless.notify_presented(
+            &Presentation {
+                kms_ready_time_us: 1100,
+                ..Presentation::default()
+            },
+            1050,
+        );
+        let mut by_estimate = timeless.clone();
+        by_estimate.schedule_update(1060);
+        timeless.schedule_update_ahead(1060);
+        assert_eq!(by_estimate.ready_time(), Some(1000 + INTERVAL));
+        assert_eq!(timeless.ready_time(), Some(1000 + INTERVAL));
+    }
+
+    /// Verifies: FL-1, M22.614. Technique: state transition -- a head
+    /// whose updates take longer than a refresh, with one frame in flight
+    /// and with two. Oracle: the specification: ahead, the second frame
+    /// is dispatched at once for the blank after the first's; with two in
+    /// flight, once a buffer is free.
+    #[test]
+    fn an_update_asked_ahead_on_a_triple_buffered_head_is_dispatched_once_a_buffer_is_free() {
+        let mut clock = FrameClock::new(SIXTY, 500);
+        let stream = held_stream(&mut clock, &[25_000; 6], false);
+        let (_, last) = *stream.last().unwrap();
+        assert!(clock.want_triple_buffering());
+        clock.schedule_update(last + 10);
+        let first = clock.dispatch(clock.ready_time().unwrap()).unwrap();
+        let first_us = first.presentation_time_us.unwrap();
+        // One in flight: asked by the estimate, then ahead.
+        clock.schedule_update(first_us - INTERVAL);
+        assert_eq!(clock.state(), State::DispatchedOneAndScheduled);
+        clock.schedule_update_ahead(first_us - INTERVAL + 5);
+        assert_eq!(clock.ready_time(), Some(first_us - INTERVAL + 5));
+        let second = clock.dispatch(first_us - INTERVAL + 5).unwrap();
+        assert_eq!(second.presentation_time_us, Some(first_us + INTERVAL));
+        // Two in flight: asked ahead, it waits for the first's
+        // presentation, and is due then.
+        clock.schedule_update_ahead(first_us - INTERVAL + 6);
+        assert_eq!(
+            (clock.state(), clock.ready_time()),
+            (State::DispatchedTwo, None)
+        );
+        clock.notify_presented(&flip(first_us), first_us + 100);
+        assert_eq!(clock.ready_time(), Some(first_us + 100));
+        assert_eq!(
+            clock.dispatch(first_us + 100).unwrap().presentation_time_us,
+            Some(first_us + 2 * INTERVAL)
+        );
+    }
+
+    /// Verifies: FL-1, M22.614. Technique: boundary values -- an update
+    /// asked ahead with the next blank just within the quickest update's
+    /// reach, and a microsecond past it. Oracle: the specification of
+    /// [`FrameClock::schedule_update_ahead`]: a blank the quickest update
+    /// can no longer reach is let go for the one after.
+    #[test]
+    fn an_update_asked_ahead_too_late_for_the_next_blank_is_aimed_at_the_one_after() {
+        let (clock, last) = rested();
+        let quickest = clock.estimate_min_update_time_us().unwrap();
+        let next = last + INTERVAL;
+        for (now, aimed) in [
+            (next - quickest, next),
+            (next - quickest + 1, next + INTERVAL),
+        ] {
+            let mut asked = clock.clone();
+            asked.schedule_update_ahead(now);
+            assert_eq!(asked.ready_time(), Some(now));
+            let target = asked.dispatch(now).unwrap();
+            assert_eq!(
+                (target.presentation_time_us, target.deadline_us),
+                (Some(aimed), Some(aimed - 500)),
+                "asked at {now}"
+            );
+        }
+    }
+
+    /// Verifies: FL-1, M22.614. Technique: boundary values -- a head whose
+    /// quickest update takes two refreshes and more, asked ahead.
+    /// Oracle: the specification of [`FrameClock::schedule_update_ahead`]:
+    /// the first presentation on the grid the quickest update can make,
+    /// as the estimate's way extrapolates (the review of block
+    /// firstpassage, finding 5: one refresh on was still out of reach).
+    #[test]
+    fn an_update_asked_ahead_on_a_head_slower_than_two_refreshes_is_aimed_where_it_can_be_shown() {
+        let (mut clock, last) = rested();
+        clock.min_update_duration_us = 2 * INTERVAL + 1000;
+        let quickest = clock.estimate_min_update_time_us().unwrap();
+        let now = last + 100;
+        clock.schedule_update_ahead(now);
+        let target = clock.dispatch(now).unwrap();
+        let aimed = target.presentation_time_us.unwrap();
+        assert_eq!(aimed, last + 3 * INTERVAL);
+        assert!(aimed - quickest >= now, "{aimed} unreachable from {now}");
+    }
+
+    /// A passage of frames at 60 Hz, each drawn in `cost_us`, each next one
+    /// asked `ahead` as the one before is drawn, or by the estimate: each
+    /// frame's dispatch and the blank it was shown at, after a rest of
+    /// frames that took 1 ms. A frame drawn by the deadline of the blank it
+    /// was aimed at is shown there, a later one at the blank after its
+    /// drawing ends, as the screens hold a frame to its blank.
+    fn passage(cost_us: i64, ahead: bool) -> Vec<(i64, i64)> {
+        let (mut clock, last) = rested();
+        let mut now = last + 100;
+        clock.schedule_update(now);
+        let mut frames = Vec::new();
+        for _ in 0..24 {
+            now = now.max(clock.ready_time().unwrap());
+            let target = clock.dispatch(now).unwrap();
+            let drawn = now + cost_us;
+            if ahead {
+                clock.schedule_update_ahead(drawn);
+            } else {
+                clock.schedule_update(drawn);
+            }
+            let aimed = target.presentation_time_us.unwrap();
+            let shown = if drawn <= aimed - 500 {
+                aimed
+            } else {
+                extrapolate_next_interval_boundary(aimed, drawn + 500, INTERVAL)
+            };
+            clock.notify_presented(
+                &Presentation {
+                    kms_ready_time_us: drawn,
+                    ..flip(shown)
+                },
+                shown,
+            );
+            frames.push((now, shown));
+            now = shown;
+        }
+        frames
+    }
+
+    /// The blank at which a change made at `at_us` -- a client's commit, a
+    /// pointer's move -- is first shown in `frames`: by the first frame
+    /// dispatched at or after it.
+    fn shown_after(frames: &[(i64, i64)], at_us: i64) -> i64 {
+        frames
+            .iter()
+            .find(|(dispatched, _)| *dispatched >= at_us)
+            .map(|(_, shown)| *shown)
+            .unwrap()
+    }
+
+    /// Verifies: FL-1, FL-8, M22.614. Technique: boundary values -- a
+    /// change made at every half millisecond across two refreshes of a
+    /// passage asked ahead, its frames drawn in a fifth of a refresh and
+    /// in a half. Oracle: the bound the coordinator set on the
+    /// review of block firstpassage (finding 2): during a passage, a
+    /// client's commit, or a pointer's move a frame carries, waits 0 or 1
+    /// refresh more than by the estimate, never 2, and, while the frames
+    /// make their blanks -- from the passage's ninth frame on here, the
+    /// estimate risen to them --, is shown at the latest at the second
+    /// blank after it is made.
+    ///
+    /// A frame asked ahead is dispatched as the one before it is shown, so
+    /// a change made after that dispatch goes with the next frame, a
+    /// refresh later than a frame dispatched by the estimate would have
+    /// taken it where it came before that frame's later dispatch. The
+    /// pointer's plane waits for a frame in flight (`kms::cursor::plan`,
+    /// `Step::Busy`) only until its flip, after which the next frame,
+    /// dispatched then, carries the move (`Step::Carried`): the frame
+    /// bound is the pointer's too, by those steps, which
+    /// `kms::cursor::plan`'s tests hold; this test models no plane.
+    #[test]
+    fn during_a_passage_asked_ahead_a_change_waits_at_most_a_refresh_more() {
+        for cost in [INTERVAL / 5, INTERVAL / 2] {
+            let ahead = passage(cost, true);
+            let estimated = passage(cost, false);
+            // Every frame of both at its blank, a refresh apart, once the
+            // estimate has risen to the passage's frames.
+            for frames in [&ahead[8..], &estimated[8..]] {
+                assert!(
+                    frames
+                        .windows(2)
+                        .all(|pair| pair[1].1 - pair[0].1 == INTERVAL),
+                    "{frames:?}"
+                );
+            }
+            let (from, _) = ahead[8];
+            let mut waits = std::collections::BTreeSet::new();
+            for at in (from..from + 2 * INTERVAL).step_by(500) {
+                let next_blank = extrapolate_next_interval_boundary(ahead[8].1, at + 1, INTERVAL);
+                let by_ahead = shown_after(&ahead, at);
+                let by_estimate = shown_after(&estimated, at);
+                assert!(
+                    by_ahead <= next_blank + INTERVAL,
+                    "a change at {at} shown at {by_ahead}, past the second blank after it"
+                );
+                waits.insert((by_ahead - by_estimate) / INTERVAL);
+            }
+            assert_eq!(
+                waits.into_iter().collect::<Vec<_>>(),
+                [0, 1],
+                "cost {cost}: each change waits 0 or 1 refresh more, both seen"
+            );
+        }
     }
 
     #[test]
@@ -1668,7 +2637,7 @@ mod tests {
         clock.min_update_duration_us = INTERVAL - 500;
         clock.margin.current = 0;
         clock.margin.target = 0;
-        let next = clock.calculate_next_update_time(shown + 1000, false);
+        let next = clock.calculate_next_update_time(shown + 1000, Aim::Estimated);
         assert!(next.is_target);
         assert_eq!(next.presentation_time_us, shown + 2 * INTERVAL);
         assert_eq!(next.update_time_us, shown + 500 + INTERVAL);
@@ -1692,7 +2661,7 @@ mod tests {
         assert!(second.presentation_time_us.unwrap() > first.presentation_time_us.unwrap());
         assert_eq!(clock.state(), State::DispatchedTwo);
         // The state machine has no third buffer.
-        let estimate = clock.calculate_next_update_time(shown + 2, false);
+        let estimate = clock.calculate_next_update_time(shown + 2, Aim::Estimated);
         assert!(estimate.presentation_time_us >= shown + 3 * INTERVAL);
     }
 
@@ -1777,6 +2746,33 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: FL-1, M22.614. Technique: property -- any quickest
+        /// update up to three refreshes, asked ahead at any time up to
+        /// three refreshes after the last presentation. Oracle: the
+        /// specification of [`FrameClock::schedule_update_ahead`]: aimed
+        /// after now, on the presentations' grid, where the quickest
+        /// update can make it, and at the first such (the review of block
+        /// firstpassage, finding 5).
+        #[test]
+        fn an_update_asked_ahead_is_aimed_at_the_first_blank_it_can_make(
+            quickest in 0_i64..3 * INTERVAL,
+            after in 1_i64..3 * INTERVAL,
+        ) {
+            let (mut clock, last) = rested();
+            clock.min_update_duration_us = quickest;
+            let reach = clock.estimate_min_update_time_us().unwrap();
+            let now = last + after;
+            clock.schedule_update_ahead(now);
+            let aimed = clock.dispatch(now).unwrap().presentation_time_us.unwrap();
+            prop_assert!(aimed > now);
+            prop_assert_eq!((aimed - last) % INTERVAL, 0);
+            prop_assert!(aimed - reach >= now, "{aimed} out of reach from {now}");
+            prop_assert!(aimed - INTERVAL - reach < now || aimed - INTERVAL <= now);
+        }
+    }
+
         #![proptest_config(atomos_testkit::properties::with_cases(
             64,
             "Each case runs a stream of up to sixty frames through the clock; 64 streams \
@@ -1844,44 +2840,24 @@ mod tests {
             }
         }
 
-        /// However late the flips come, and whether the next update was
-        /// asked for while a frame was in flight -- its presentation chosen
-        /// then -- or after, every frame is aimed past its dispatch and
-        /// past the last flip (FL-1). Not past every time aimed at before:
-        /// a frame shown ahead of its own leaves that blank to the next
-        /// ([`super::a_frame_shown_ahead_of_its_time_leaves_it_to_the_next`]).
+        /// However late the flips come, at any time, and whether the next
+        /// update was asked for while a frame was on its way -- its
+        /// presentation chosen then -- or after, every frame is aimed past
+        /// its dispatch and past the last flip (FL-1). Not past every time
+        /// aimed at before: where a display shows a frame before the blank
+        /// it was aimed at, the next is aimed at the blank it left
+        /// ([`super::a_frame_shown_ahead_of_its_time_leaves_it_to_the_next`],
+        /// [`super::the_frame_after_one_shown_before_its_blank_is_aimed_before_it`]);
+        /// a display that holds each frame to its blank, as atomos's
+        /// screens do, never does
+        /// ([`super::on_a_display_that_holds_each_frame_to_its_blank_every_frame_is_aimed_past_the_frames_before`]).
         #[test]
         fn no_frame_is_aimed_at_a_time_already_gone(
             rate in proptest::sample::select(vec![60_000_u32, 75_000, 144_000]),
             flips in proptest::collection::vec((0_i64..400_000, proptest::prelude::any::<bool>()), 2..60),
         ) {
-            let mut clock = FrameClock::new(rate, 0);
-            clock.schedule_update(0);
-            let (mut now, mut flipped) = (0_i64, 0_i64);
-            for (late, asked_in_flight) in flips {
-                if clock.ready_time().is_none() {
-                    clock.schedule_update(now);
-                }
-                now = now.max(clock.ready_time().unwrap());
-                let target = clock.dispatch(now).unwrap();
-                if let Some(presentation) = target.presentation_time_us {
-                    prop_assert!(presentation > now);
-                    prop_assert!(presentation > flipped);
-                }
-                if asked_in_flight {
-                    clock.schedule_update(now);
-                }
-                now += late.max(1);
-                clock.record_flip_time(now);
-                clock.notify_presented(
-                    &super::Presentation { time_us: now, vsync: true, kms_ready_time_us: now, ..super::Presentation::default() },
-                    now,
-                );
-                flipped = now;
-                if !asked_in_flight {
-                    clock.schedule_update(now);
-                }
-            }
+            let stream = shown_as_drawn(rate, &flips);
+            prop_assert_eq!(aimed_at_times_to_come(&stream, false), Ok(()));
         }
 
         /// Whatever cheap frames came before -- drawn in up to half a
@@ -1902,13 +2878,10 @@ mod tests {
         }
 
         /// Whatever each frame costs, up to five refreshes, no frame is
-        /// drawn for a time already shown: each frame aimed at a time is
-        /// aimed past the blank the frame before was shown at, from the
-        /// presentation the display said, and a display that holds each
-        /// frame to its blank shows every one later than the one before
-        /// (M22.358). A frame dispatched before the clock measured any is
-        /// aimed at no time ([`frames_before_a_measurement`]); every frame
-        /// from the first aimed at one is aimed.
+        /// drawn for a time already shown: each is aimed past the blank
+        /// the frame before was shown at, from the presentation the display
+        /// said, and a display that holds each frame to its blank shows
+        /// every one later than the one before (M22.358).
         #[test]
         fn no_frame_is_drawn_for_a_time_already_shown(
             rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
@@ -1919,19 +2892,11 @@ mod tests {
             let renders: Vec<i64> = shares.iter().map(|share| interval * share / 1000).collect();
             let mut clock = FrameClock::new(rate, 0);
             let stream = held_stream(&mut clock, &renders, false);
-            let unaimed = frames_before_a_measurement(&renders);
-            prop_assert!(
-                stream.iter().take(unaimed).all(|(target, _)| target.is_none()),
-                "{stream:?}"
-            );
             for pair in stream.windows(2) {
                 let (_, last) = pair[0];
-                prop_assert!(pair[1].1 > last, "{stream:?}");
-            }
-            for pair in stream[unaimed.max(1) - 1..].windows(2) {
-                let (_, last) = pair[0];
-                let (target, _) = pair[1];
+                let (target, shown) = pair[1];
                 prop_assert!(target.is_some_and(|target| target > last), "{stream:?}");
+                prop_assert!(shown > last);
             }
         }
 
@@ -1948,6 +2913,35 @@ mod tests {
                 let estimate = clock.max_update_time_estimate_us().unwrap();
                 prop_assert!((0..=3 * clock.refresh_interval_us()).contains(&estimate));
             }
+        }
+    }
+
+    proptest! {
+        // The tier's count: the defects this property found took up to a
+        // million cases to meet, and every deeper tier is to look further.
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// On a display as atomos's screens drive a monitor
+        /// ([`super::held_to_their_blanks`]: one frame on its way at a
+        /// time, each held to its blank) -- however long each frame is
+        /// drawn, however late it is dispatched or committed, whether the
+        /// next is asked for while it is on its way or after an idle
+        /// while, its flip said up to half a millisecond off its blank and
+        /// told up to half a millisecond after its latch, and across a
+        /// change of the refresh rate --, every frame is aimed past its
+        /// dispatch and past the time the last flip was said at, and drawn
+        /// for a blank after the one the last frame was shown at and after
+        /// every blank a frame before it was drawn for: no two frames are
+        /// drawn for one blank (FL-1, roadmap M22.358).
+        #[test]
+        fn on_a_display_that_holds_each_frame_to_its_blank_every_frame_is_aimed_past_the_frames_before(
+            rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
+            phase in 0_i64..20_000,
+            vblank in 0_i64..900,
+            frames in proptest::collection::vec(drawn(), 2..60),
+        ) {
+            let stream = held_to_their_blanks(rate, phase, vblank, &frames);
+            prop_assert_eq!(aimed_at_times_to_come(&stream, true), Ok(()));
         }
     }
 }

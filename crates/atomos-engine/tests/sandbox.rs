@@ -24,6 +24,7 @@ use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Cache;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_harness::Threads;
 
 use kept::{outside, untouched};
 
@@ -110,11 +111,8 @@ const SHELL: &str = "/usr/bin/busybox";
 /// writes but the tests of the room itself, which give their own.
 const ROOM: Room = Room::mebibytes(64, 4096);
 
-/// A test, given the directory it may work in.
-type Test = fn(&Path);
-
 /// Every test, by what it shows.
-const TESTS: &[(&str, Test)] = &[
+const TESTS: &[common::Named] = &[
     (
         "credentials a program sets are the ones it and its children read back",
         credentials_read_back,
@@ -420,11 +418,13 @@ const TESTS: &[(&str, Test)] = &[
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
@@ -463,37 +463,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    let mut failed = 0;
-    let mut passed = 0;
-    for (name, test) in TESTS {
-        let temporary = common::directory(name);
-        // A directory in the test's own, so that what is kept beside it --
-        // a sandbox's pool of packages, [`pool_of`] -- goes with the test.
-        let work = temporary.path().join("work");
-        std::fs::create_dir_all(&work).expect("the test's directory");
-        // Each test's log its own, and shown with it where it failed.
-        let log = atomos_testkit::heard::listen();
-        let outcome = std::panic::catch_unwind(|| test(&work));
-        if outcome.is_ok() {
-            println!("ok: {name}");
-            passed += 1;
-        } else {
-            println!("FAILED: {name}");
-            print!("{log}");
-            failed += 1;
-        }
-    }
-
-    // The line the pipeline counts, in the shape the harness would have
-    // printed it: a test binary that reports nothing is a test binary whose
-    // tests can quietly stop running.
-    let verdict = if failed == 0 { "ok" } else { "FAILED" };
-    println!("test result: {verdict}. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, true))
 }
 
 /// An image with a shell in it, a file somebody else owns, and nothing else.
@@ -2478,7 +2448,9 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: PASSED,
     }];
-    let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox), None, |progress| {
+    // A build that fetches nothing: its fetcher's waits are none.
+    let waits = atomos_oci::fetch::Fetcher::default().waits();
+    let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox, &waits), None, |progress| {
         begun_once_started(progress, || {
             sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
         })
@@ -2531,11 +2503,15 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
             limit,
         }]
     };
+    // A build that fetches nothing: its fetcher's waits are none.
+    let waits = atomos_oci::fetch::Fetcher::default().waits();
     let hangs = shell(&format!("echo {STARTED}; exec busybox sleep 600"));
-    let (built, overran) =
-        watchdog::within(&bounds(PASSED), (&Silent, sandbox), None, |progress| {
-            begun_once_started(progress, || recipe_built_by(&hangs))
-        });
+    let (built, overran) = watchdog::within(
+        &bounds(PASSED),
+        (&Silent, sandbox, &waits),
+        None,
+        |progress| begun_once_started(progress, || recipe_built_by(&hangs)),
+    );
     assert!(
         built.is_err(),
         "a build whose programs were killed fails; one left to its end succeeds"
@@ -2545,10 +2521,15 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
         matches!(&overran.running, Running::Program { command, .. } if command.contains("sleep 600")),
         "{overran}"
     );
-    let (after, overran) = watchdog::within(&bounds(KEPT), (&Silent, sandbox), None, |progress| {
-        progress.began(0);
-        recipe_built_by(&shell("echo after > /out/after"))
-    });
+    let (after, overran) = watchdog::within(
+        &bounds(KEPT),
+        (&Silent, sandbox, &waits),
+        None,
+        |progress| {
+            progress.began(0);
+            recipe_built_by(&shell("echo after > /out/after"))
+        },
+    );
     assert!(overran.is_none(), "within its limit");
     let after =
         after.unwrap_or_else(|error| panic!("the next build: {}", atomos_error::said(&error)));

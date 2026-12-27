@@ -1276,6 +1276,59 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-ARG-7. Technique: decision-table (a command of GNU's
+    /// order and one that permutes always, each with `POSIXLY_CORRECT` set
+    /// and unset). Oracle: specification (getopt(3): the variable ends the
+    /// options at the first operand; libtest's grammar reads them among its
+    /// filters whatever it says).
+    #[test]
+    fn the_variable_orders_every_command_but_one_that_permutes_always() {
+        static EXACT: Flag = Flag::long("exact", "match whole");
+        static FILTERS: &[Operand] = &[Operand::new(
+            Argument::new("FILTER", Kind::Text),
+            Arity::Any,
+            "",
+        )];
+        static GNU: Command = Command {
+            flags: &[&EXACT],
+            operands: FILTERS,
+            ..Command::named("gnu", "GNU's order")
+        };
+        static LIBTEST: Command = Command {
+            flags: &[&EXACT],
+            operands: FILTERS,
+            order: Order::PermuteAlways,
+            ..Command::named("libtest", "libtest's grammar")
+        };
+        for (root, posixly_correct, exact, filters) in [
+            (&GNU, false, true, &["name"][..]),
+            (&GNU, true, false, &["name", "--exact"][..]),
+            (&LIBTEST, false, true, &["name"][..]),
+            (&LIBTEST, true, true, &["name"][..]),
+        ] {
+            let program = Program {
+                root,
+                usage: 2,
+                exits: &[],
+            };
+            let environment = Environment {
+                posixly_correct,
+                ..Environment::default()
+            };
+            let Ok(Asked::Run(invocation)) =
+                read(&program, &words(&["name", "--exact"]), &environment)
+            else {
+                panic!("{} under {posixly_correct}: no run", root.name);
+            };
+            assert_eq!(
+                (invocation.flag(&EXACT), invocation.operands),
+                (exact, words(filters)),
+                "{} with POSIXLY_CORRECT {posixly_correct}",
+                root.name
+            );
+        }
+    }
+
     /// Verifies: REQ-ARG-2. Technique: partition (each refusal's form).
     /// Oracle: specification (glibc's line, coreutils' and gnulib's
     /// wording, GNU's pointer to `--help`).

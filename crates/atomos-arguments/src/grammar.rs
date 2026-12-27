@@ -428,7 +428,9 @@ fn checked<T: FromArgument>(word: &OsStr) -> Result<(), Unreadable> {
 /// that is empty, begins with `-` or holds `=`; a variable or default where
 /// the flag takes nothing, a variable twice, a default its check refuses;
 /// a choice with a value of no word or an empty word; two repeated
-/// operands; operands beside commands; two commands of one name; a
+/// operands; operands beside commands; a command that permutes always
+/// whatever `POSIXLY_CORRECT` says and takes no operand; two commands of
+/// one name; a
 /// relation naming a flag its command does not take; an exit status a
 /// command gives that its program's table lacks, a status twice in the
 /// table, and a usage status not in it. Every program holds its tree to
@@ -545,6 +547,11 @@ fn level(
     }
     if !command.commands.is_empty() && !command.operands.is_empty() {
         found.push(format!("{at}: operands beside commands"));
+    }
+    // The one exception to `POSIXLY_CORRECT` says something only where
+    // options and operands can mix.
+    if command.order == Order::PermuteAlways && command.operands.is_empty() {
+        found.push(format!("{at}: permutes always, and takes no operand"));
     }
     for (index, beneath) in command.commands.iter().enumerate() {
         if !is_word(beneath.name) {
@@ -669,7 +676,7 @@ mod tests {
         Abbreviation, Argument, Arity, Command, Exit, Flag, Heading, Kind, Operand, Program,
         Relation, Repeat, Scope, Value, faults,
     };
-    use crate::scan::Letter;
+    use crate::scan::{Letter, Order};
     use crate::value::Choice;
 
     /// A choice of two values, the second by two words.
@@ -737,7 +744,10 @@ mod tests {
         exits: &[&OK, &STRAY],
         ..Command::named("run", "Run it")
     };
-    static TWIN: Command = Command::named("run", "Run it again");
+    static TWIN: Command = Command {
+        order: Order::PermuteAlways,
+        ..Command::named("run", "Run it again")
+    };
     static DASH_COMMAND: Command = Command::named("-run", "A command named as an option");
     static ROOT: Command = Command {
         flags: &[
@@ -822,6 +832,7 @@ mod tests {
                 "faulty run: 2 repeated operands",
                 "faulty run: a relation names --elsewhere, which it does not take",
                 "faulty run: exit status 9 is not in the program's table",
+                "faulty run: permutes always, and takes no operand",
                 "exit status 2 twice",
                 "the usage status 1 is not in the table",
             ]
