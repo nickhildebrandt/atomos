@@ -1711,6 +1711,9 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        if self.desktop.take_motion_woken() {
+            self.statistics.record_motion_wakeup();
+        }
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2112,8 +2115,7 @@ impl<S: Screen> Session<S> {
         };
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
-        let output = u64::from(view.size.width) * u64::from(view.size.height);
-        self.count_drawn(index, neutral, done_us - started_us, output);
+        self.count_drawn(index, &view, neutral, done_us - started_us);
         let recorded = self.frames.drawn(index, started_us, done_us);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
@@ -2148,11 +2150,12 @@ impl<S: Screen> Session<S> {
         Ok(())
     }
 
-    /// What the frame just drawn on the head at `index`, of `output`
-    /// pixels, cost in `took_us`, counted: said where the diagnosis is on,
-    /// toward the pace unless it drew the handover frame alone
-    /// (`neutral`), and in the frame statistics.
-    fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
+    /// What the frame just drawn on the head at `index`, of `view`, cost in
+    /// `took_us`, counted: said where the diagnosis is on, toward the pace
+    /// unless it drew the handover frame alone (`neutral`), in the frame
+    /// statistics, and as a motion's frame where it shows one.
+    fn count_drawn(&mut self, index: usize, view: &View, neutral: bool, took_us: i64) {
+        let output = u64::from(view.size.width) * u64::from(view.size.height);
         let painted = self.screen.painted(index);
         if self.switched.diagnosing {
             self.diagnose_frame(index, took_us, &painted);
@@ -2169,6 +2172,9 @@ impl<S: Screen> Session<S> {
         }
         self.statistics
             .record_drawn(took_us, output, painted.damaged, painted.drawn);
+        if self.desktop.take_motion_frame(view.area()) {
+            self.statistics.record_motion_frame();
+        }
     }
 
     /// Hands the desktop the capture's flash as the frame of the head at

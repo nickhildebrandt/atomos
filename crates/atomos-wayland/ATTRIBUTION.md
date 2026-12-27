@@ -74,7 +74,8 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method and the virtual keyboard). Some keep the names Smithay's modules
+method, the virtual keyboard, single-pixel buffers and the alpha
+modifier). Some keep the names Smithay's modules
 give the same things (`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
@@ -86,7 +87,7 @@ rather than Smithay's.
 
 So is what has no counterpart in Smithay: which client sees which
 privileged global, each client dispatched on its own within a processor
-budget, the bounds themselves, atomos's private protocol with its shell,
+budget, the bounds themselves, atomos's private protocols with its shell and of the motions apps' layers run,
 the one implementation of a selection that the clipboard and the primary
 selection share, and the reference compositor the fuzz targets drive the
 protocols with. The protocols' code is generated from their pinned XML
@@ -114,7 +115,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/utils/signaling.rs` -- its signalling between modules; the code taken was rewritten without it
 - `smithay:src/utils/user_data.rs` -- its `UserDataMap`, Smithay's type-erased state, which became concrete typed state (What was taken)
 - `smithay:src/utils/x11rb.rs` -- X11 as an event source, for XWayland; atomos serves no XWayland
-- `smithay:src/wayland/alpha_modifier/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/alpha_modifier/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/background_effect/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/buffer/` -- its traits of buffer management; the code taken was rewritten without it
 - `smithay:src/wayland/commit_timing/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
@@ -141,7 +142,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/relative_pointer.rs` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
-- `smithay:src/wayland/single_pixel_buffer/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/single_pixel_buffer/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/tablet_manager/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
@@ -205,6 +206,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/clients/room.rs` -- room on a client's connection: whether what is sent it now is taken without waiting
 - own -> `src/clients/spent.rs`
 - own -> `src/descriptors.rs` -- the descriptors a client has the compositor keep, counted against one bound
+- own -> `src/alpha_modifier.rs`
 - own -> `src/fractional_scale.rs`
 - own -> `src/harness/lock.rs`
 - own -> `src/harness/mod.rs`
@@ -214,6 +216,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
 - own -> `src/locking.rs`
+- own -> `src/motion.rs` -- atomos's private protocol, `atomos_motion_v1`
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
@@ -222,6 +225,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/session_lock.rs`
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
+- own -> `src/single_pixel_buffer.rs`
 - own -> `src/text_input.rs`
 - own -> `src/viewporter.rs`
 - own -> `src/virtual_keyboard.rs`
