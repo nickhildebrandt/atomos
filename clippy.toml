@@ -23,14 +23,22 @@ allow-dbg-in-tests = true
 # 0259 §14): the lists below are generated from it.
 # BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines
 disallowed-methods = [
-    # A test starts a program through atomos_testkit::run::command, the one way:
-    # it gives the program both D-Bus buses at the testkit's closed address, or
-    # the buses the testkit gave the test, never the machine's (CONTRIBUTING.md
-    # §7). std's Command::new passes the test's environment on, the shell's buses
-    # among them. A product's own way to start a program -- the CI's driver, the
-    # engine's sandbox, the tester's machine, the in-image daemon -- is a granted
-    # exception of §15 and says why in an `expect`, where it is the one (§3).
-    { path = "std::process::Command::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)" },
+    # A program is started by atomos's one runner (decision 0200, "Supervision,
+    # in one module"; roadmap M0.294): its module alone makes a command, so that
+    # every program started has the same group, ending and declared environment
+    # -- the CI's driver's among them.
+    # std's Command::new passes the caller's environment on, the shell's buses
+    # among them.
+    { path = "std::process::Command::new", reason = "a program is started by atomos's one runner, atomos_syscall_process::supervision, which alone makes a command (decision 0200, roadmap M0.294); a test starts one through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7)" },
+    # Who may start a program through the runner: a test through
+    # atomos_testkit::run::command, the one way -- it gives the program both
+    # D-Bus buses at the testkit's closed address, or the buses the testkit gave
+    # the test, never the machine's (CONTRIBUTING.md §7) -- and a product's own
+    # way to start a program -- the CI's driver, the engine's sandbox and its
+    # variables' commands, the tester's machine, the in-image daemon -- a granted
+    # exception of §15 that says why in an `expect`, where it is the one (§3);
+    # and the runner's own tests.
+    { path = "atomos_syscall_process::supervision::Program::new", reason = "a test starts a program through atomos_testkit::run::command, which gives it no bus of the machine's (CONTRIBUTING.md §7); a product's one way to start a program is an exception of §15 and says why in an expect (§3)", allow-invalid = true },
     # §3: everything atomos does, it does inside its own binary. The C library's
     # ways to start a program or to become one -- a shell's `system` and
     # `popen`, the `exec` family, `posix_spawn`, and `fork` and `clone`, which

@@ -1092,13 +1092,19 @@ impl Owner<'_> {
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant.
-    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
+    let asked = |zone| {
+        dated(zone).output(
+            atomos_syscall_process::supervision::Bound::Within(PATIENCE),
+            None,
+        )
+    };
+    let (here, there) = (asked(None), asked(Some(zone)));
 
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
     };
-    let said = |produced: &std::process::Output| {
-        String::from_utf8_lossy(&produced.stdout).trim().to_owned()
+    let said = |produced: &atomos_syscall_process::supervision::Said| {
+        String::from_utf8_lossy(&produced.output).trim().to_owned()
     };
     let (here, there) = (said(&here), said(&there));
 

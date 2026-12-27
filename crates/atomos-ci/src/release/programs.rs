@@ -80,9 +80,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_syscall_process::supervision;
 
 use super::set::{self, Kind};
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// The platform a release is built for.
 pub const PLATFORM: &str = "x86_64-unknown-linux-gnu";
@@ -272,7 +273,7 @@ pub enum Error {
     Misplaced(#[from] Misplaced),
     /// A program could not be run.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A program ran and failed; what it said is said above.
     #[error("{program} failed with status {status}")]
     Failed {
@@ -953,7 +954,7 @@ pub fn main(
             ));
             std::process::ExitCode::SUCCESS
         }
-        Err(Error::Program(process::Error::Interrupted { program, signal })) => {
+        Err(Error::Program(supervision::Error::Interrupted { program, signal })) => {
             output.error(&format!("{program} was ended by signal {signal}"));
             std::process::ExitCode::from(u8::try_from(128 + signal).unwrap_or(u8::MAX))
         }
@@ -1027,13 +1028,14 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_output::Output;
+    use atomos_syscall_process::supervision;
 
     use super::{
         Asked, Chosen, Error, GATHERER, Misplaced, PLACES, PLATFORM, Places, RELEASE, Remaps,
         Request, SCHEMA_SUFFIX, anew, build, chosen, compiler, configured, gathered, main,
         profiles, read, read_places, remaps, target_directory, target_of, toolchain,
     };
-    use crate::process::{self, Program};
+    use crate::process::Program;
     use crate::release::set::{self, Kind};
 
     /// The neutral paths, as the checkout this crate is in holds them
@@ -1882,7 +1884,7 @@ mod tests {
             ExitCode::FAILURE
         );
         let interrupted = |_: &Path| -> Result<Vec<(String, String)>, Error> {
-            Err(Error::Program(process::Error::Interrupted {
+            Err(Error::Program(supervision::Error::Interrupted {
                 program: "cargo build".to_owned(),
                 signal: 15,
             }))

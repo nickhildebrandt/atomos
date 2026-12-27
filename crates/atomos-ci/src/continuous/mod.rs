@@ -196,7 +196,7 @@ pub enum Failure {
     },
     /// Git could not be asked for the revision and the line.
     #[error("git could not be asked for the revision of HEAD and the line of develop")]
-    Git(#[source] crate::process::Error),
+    Git(#[source] atomos_syscall_process::supervision::Error),
     /// Git named no revision.
     #[error("git names no revision of HEAD")]
     NoRevision,

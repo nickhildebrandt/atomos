@@ -118,10 +118,11 @@ use std::time::{Duration, Instant};
 
 use atomos_output::Output;
 use atomos_syscall_process::control_group::Group;
+use atomos_syscall_process::supervision::Started;
 
 use crate::control_groups;
 use crate::history::{self, Fields};
-use crate::process::{Program, Started};
+use crate::process::Program;
 use broker::{Broker, Event};
 use ledger::{Account, Free, Ledger, Refusal, Ticket};
 
@@ -392,7 +393,12 @@ impl Running {
 
     /// Its processes ([`processes`]).
     fn processes(&self, host: &room::Host) -> Vec<u32> {
-        processes(self.groups.as_ref(), self.started.pid(), host)
+        // Once reaped, it has no ID, and none of its own descends from it.
+        let pid = self
+            .started
+            .id()
+            .map(|pid| pid.as_raw_nonzero().get().cast_unsigned());
+        processes(self.groups.as_ref(), pid, host)
     }
 
     /// Its groups' memory read, the most kept.
@@ -860,14 +866,14 @@ fn said_room(host: Option<&str>, room: u64, said: room::Said<'_>) -> String {
 /// The processes of a test whose first is `pid`: those of its `groups`,
 /// where it runs in any, else `pid` and its descendants
 /// ([`room::Host::descendants`]). A group that cannot be read has none.
-fn processes(groups: Option<&[PathBuf; 2]>, pid: u32, host: &room::Host) -> Vec<u32> {
+fn processes(groups: Option<&[PathBuf; 2]>, pid: Option<u32>, host: &room::Host) -> Vec<u32> {
     match groups {
         Some(groups) => groups
             .iter()
             .filter_map(|group| control_groups::processes(group).ok())
             .flatten()
             .collect(),
-        None => host.descendants(pid),
+        None => pid.map_or_else(Vec::new, |pid| host.descendants(pid)),
     }
 }
 
@@ -1147,7 +1153,7 @@ pub enum Unplaced {
     /// The compiler could not be asked where the toolchain's libraries
     /// are.
     #[error("rustc could not be asked where the toolchain's libraries are")]
-    Unasked(#[source] crate::process::Error),
+    Unasked(#[source] atomos_syscall_process::supervision::Error),
     /// The compiler did not say where the toolchain's libraries are.
     #[error("rustc --print target-libdir ended with status {status}: {said}")]
     Toolchain {
