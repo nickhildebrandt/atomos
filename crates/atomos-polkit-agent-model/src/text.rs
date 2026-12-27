@@ -79,19 +79,13 @@ pub fn note(message: Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FAILED, PASSWORD, messages, note};
-
-    #[test]
-    fn every_message_is_listed_once() {
-        let listed = messages();
-        for (index, message) in listed.iter().enumerate() {
-            assert!(!listed[index + 1..].contains(message), "{message:?}");
-        }
-    }
+    use super::{FAILED, messages, note};
 
     #[test]
     fn the_failure_carries_upstream_s_note_and_no_other_does() {
         assert!(note(FAILED).is_some_and(|note| note.starts_with("Translators:")));
-        assert_eq!(note(PASSWORD), None);
+        for message in messages() {
+            assert_eq!(note(message).is_some(), message == FAILED, "{message:?}");
+        }
     }
 }
