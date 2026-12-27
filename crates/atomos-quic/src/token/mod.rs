@@ -70,7 +70,7 @@ impl RetryToken {
     /// whole.
     pub(crate) fn decode(key: &Key, sealed: &[u8]) -> Option<Self> {
         let plain = seal::unseal(key, sealed, ABOUT).ok()?;
-        let mut reader = plain.expose_secret().as_slice();
+        let mut reader = plain.expose_secret();
         let token = Self {
             address: decode_address(&mut reader)?,
             orig_dst_cid: ConnectionId::decode_long(&mut reader)?,

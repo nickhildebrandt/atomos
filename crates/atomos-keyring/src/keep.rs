@@ -35,7 +35,7 @@ use atomos_journal::message::keyring::{
     KEYRING_ENTRY_KEPT, KEYRING_ENTRY_NOT_KEPT, KEYRING_REFUSING_ENDED,
 };
 use atomos_journal::{Journal, Priority, Said};
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::Vault;
 
@@ -356,7 +356,7 @@ fn kept(
     if kept.holds(&entry) {
         return Err(Error::KeptAlready { entry });
     }
-    match kept.keep(&[(&entry, &SecretBox::new(Box::new(secret.to_vec())))]) {
+    match kept.keep(&[(&entry, &Buffer::from(secret))]) {
         Ok(()) => Ok((Priority::Info, format!("{entry} was kept for {unit}"))),
         // Kept, written and held: the unit is answered so, and what was
         // left undone is said.

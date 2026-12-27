@@ -35,7 +35,7 @@
 use std::collections::BTreeMap;
 
 use atomos_protobuf::{Field, Fields};
-use atomos_secret::{Bytes, SecretBox};
+use atomos_secret::{Buffer, Bytes};
 
 /// The service's full name: the proto's package and its service.
 pub const SERVICE: &str = "v2.KeyManagementService";
@@ -300,20 +300,22 @@ fn annotation(field: &Field<'_>) -> Result<(String, Vec<u8>), atomos_protobuf::E
 #[derive(Debug)]
 pub struct DecryptResponse {
     /// `plaintext`, 1: the seed.
-    pub plaintext: SecretBox<Vec<u8>>,
+    pub plaintext: Buffer,
 }
 
 impl DecryptResponse {
-    /// The response's bytes, in a box of their own: they hold the seed.
+    /// The response's bytes, in secret memory of their own: they hold the
+    /// seed.
     #[must_use]
-    pub fn written(&self) -> SecretBox<Vec<u8>> {
+    pub fn written(&self) -> Buffer {
         let plaintext = self.plaintext.expose_secret();
-        let mut out = SecretBox::new(Box::new(Vec::with_capacity(
-            atomos_protobuf::delimited_len(1, plaintext.len()),
-        )));
-        // Room made first: a vector that grew would leave the bytes it held
-        // before where nothing wipes them.
-        atomos_protobuf::put_delimited(out.expose_secret_mut(), 1, plaintext);
+        // The field's head, which holds no secret, written apart; the room
+        // made at the response's length first, so that it is never copied.
+        let mut head = Vec::new();
+        atomos_protobuf::put_delimited_head(&mut head, 1, plaintext.len());
+        let mut out = Buffer::with_capacity(atomos_protobuf::delimited_len(1, plaintext.len()));
+        out.extend_from_slice(&head);
+        out.extend_from_slice(plaintext);
         out
     }
 }
@@ -559,11 +561,11 @@ mod tests {
         };
         assert_eq!(encrypt.written(), [0x0a, 0x03, 1, 2, 3, 0x12, 0x01, b'k']);
         let decrypt = super::DecryptResponse {
-            plaintext: atomos_secret::SecretBox::new(Box::new(vec![9; 32])),
+            plaintext: atomos_secret::Buffer::from(&[9; 32][..]),
         };
         let written = decrypt.written();
         assert_eq!(written.expose_secret()[..2], [0x0a, 0x20]);
         assert_eq!(written.expose_secret()[2..], [9; 32]);
-        assert_eq!(written.expose_secret().capacity(), 34, "made at its length");
+        assert_eq!(written.capacity(), 34, "made at its length");
     }
 }

@@ -42,7 +42,7 @@ mod revocation;
 use atomos_cryptography::Refused;
 use atomos_cryptography::ssh::SigningKey;
 use atomos_cryptography::ssh::wire::{self, ED25519_TEXT, TooLong};
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 
 use crate::administrator::PublicKey;
 
@@ -186,7 +186,7 @@ impl HostAuthority {
     /// # Errors
     ///
     /// [`Error::Unusable`] where it cannot be written.
-    pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
+    pub fn entry(&self) -> Result<Buffer, Error> {
         self.key
             .kept()
             .map_err(unusable("the authority's key could not be written"))

@@ -37,6 +37,10 @@ pub enum Resource {
     /// once in its user namespace; a `fork` or `clone` past them fails with
     /// `EAGAIN`.
     Processes,
+    /// `RLIMIT_MEMLOCK`: the bytes of memory it may lock, which the secret
+    /// memory it holds counts against (decision 0156's amendment of
+    /// 2026-12-27).
+    MemoryLock,
     /// `RLIMIT_STACK`: the bytes the main thread's stack may grow to, its
     /// arguments and environment at its top among them; the kernel reads
     /// it as the stack grows, so a limit lowered while the program runs
@@ -55,6 +59,7 @@ impl Resource {
             Self::ProcessorTime => libc::RLIMIT_CPU,
             Self::Data => libc::RLIMIT_DATA,
             Self::Processes => libc::RLIMIT_NPROC,
+            Self::MemoryLock => libc::RLIMIT_MEMLOCK,
             Self::Stack => libc::RLIMIT_STACK,
         }
     }
@@ -139,6 +144,7 @@ mod tests {
             (Resource::ProcessorTime, kernel::RLIMIT_CPU),
             (Resource::Data, kernel::RLIMIT_DATA),
             (Resource::Processes, kernel::RLIMIT_NPROC),
+            (Resource::MemoryLock, kernel::RLIMIT_MEMLOCK),
             (Resource::Stack, kernel::RLIMIT_STACK),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");

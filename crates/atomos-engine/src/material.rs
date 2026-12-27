@@ -299,7 +299,7 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
 /// read by its one owner, `atomos_cryptography::ssh::wire`.
 mod openssh {
     use atomos_cryptography::ssh::wire::{self, Bounded, ED25519_TEXT, Reader, TooLong, Writer};
-    use atomos_secret::{SecretBox, SecretString};
+    use atomos_secret::{Buffer, SecretString};
 
     /// Why a private key file does not read.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -345,9 +345,9 @@ mod openssh {
 
     /// The private key file, unencrypted: the public blob, then the private
     /// section -- two copies of one check number, the key, its comment, and
-    /// padding to a block of eight. Every buffer that holds the key is made
-    /// as long as all it will hold, so that none grows and leaves a copy
-    /// behind unwiped.
+    /// padding to a block of eight. Every buffer that holds the key is
+    /// secret memory, made as long as all it will hold, so that nothing is
+    /// copied as it is written.
     ///
     /// # Errors
     ///
@@ -365,12 +365,11 @@ mod openssh {
         // seven bytes of padding.
         let section_length =
             8 + (4 + wire::ED25519.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
-        let mut section_kept = SecretBox::new(Box::new(Vec::with_capacity(section_length)));
-        let section = section_kept.expose_secret_mut();
-        let mut both = SecretBox::new(Box::new([0u8; 64]));
-        let (seed_half, public_half) = both.expose_secret_mut().split_at_mut(32);
-        seed_half.copy_from_slice(seed);
-        public_half.copy_from_slice(public);
+        let mut section_kept = Buffer::with_capacity(section_length);
+        let section = &mut section_kept;
+        let mut both = Buffer::with_capacity(64);
+        both.extend_from_slice(seed);
+        both.extend_from_slice(public);
         Writer::new(section)
             .bytes(&check)
             .bytes(&check)
@@ -389,15 +388,15 @@ mod openssh {
         let blob = wire::ed25519_blob(public);
         let file_length =
             MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob.len()) + (4 + section.len());
-        let mut file_kept = SecretBox::new(Box::new(Vec::with_capacity(file_length)));
-        Writer::new(file_kept.expose_secret_mut())
+        let mut file_kept = Buffer::with_capacity(file_length);
+        Writer::new(&mut file_kept)
             .bytes(MAGIC)
             .string(b"none")
             .string(b"none")
             .string(b"")
             .uint32(1)
             .string(Bounded::new("public key", &blob)?)
-            .string(Bounded::new("private section", section)?);
+            .string(Bounded::new("private section", section.expose_secret())?);
 
         let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(
             file_kept.expose_secret(),
@@ -405,17 +404,20 @@ mod openssh {
         let encoded = encoded_kept.expose_secret();
         // The armour's lines, and a line break after each of 70 characters.
         let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
-        let mut out_kept = SecretBox::new(Box::new(String::with_capacity(out_length)));
-        let out = out_kept.expose_secret_mut();
-        out.push_str(BEGIN);
-        out.push('\n');
+        let mut out = Buffer::with_capacity(out_length);
+        out.extend_from_slice(BEGIN.as_bytes());
+        out.push(b'\n');
         for line in encoded.as_bytes().chunks(70) {
-            out.push_str(&String::from_utf8_lossy(line));
-            out.push('\n');
+            out.extend_from_slice(line);
+            out.push(b'\n');
         }
-        out.push_str(END);
-        out.push('\n');
-        Ok(SecretString::from(std::mem::take(out)))
+        out.extend_from_slice(END.as_bytes());
+        out.push(b'\n');
+        // ASCII throughout, so the text is borrowed from the buffer, never
+        // copied out of secret memory but into the text's own.
+        Ok(SecretString::from(
+            String::from_utf8_lossy(out.expose_secret()).as_ref(),
+        ))
     }
 
     /// The `authorized_keys` line of the private key file `text`, an
@@ -429,9 +431,9 @@ mod openssh {
             .and_then(|rest| rest.strip_suffix(END))
             .ok_or(Error::NotAKeyFile)?;
         let joined: String = body.split_whitespace().collect();
-        let file = SecretBox::new(Box::new(
+        let file = Buffer::from(
             atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
-        ));
+        );
         let mut reader = Reader::new(file.expose_secret());
         if reader.bytes(MAGIC.len()) != Ok(MAGIC) {
             return Err(Error::NotOpenSsh);

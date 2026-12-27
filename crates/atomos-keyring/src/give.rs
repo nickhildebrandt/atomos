@@ -30,7 +30,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{KEYRING_CREDENTIAL_GIVEN, KEYRING_CREDENTIAL_NOT_GIVEN};
 use atomos_journal::{Journal, Priority};
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -276,7 +276,7 @@ fn handed(
         .read()
         .unwrap_or_else(PoisonError::into_inner)
         .get(entry)
-        .map(|issued| SecretBox::new(Box::new(issued.expose_secret().clone())));
+        .map(|issued| Buffer::from(issued.expose_secret()));
     let secret = if let Some(issued) = issued {
         issued
     } else if crate::issue::issues(entry) {
@@ -293,7 +293,7 @@ fn handed(
             giver
                 .vault
                 .pool_key(pool)
-                .map(|key| SecretBox::new(Box::new(key.expose_secret().to_vec())))
+                .map(|key| Buffer::from(&key.expose_secret()[..]))
         } else if kept.holds(entry) {
             kept.get(entry)
         } else {

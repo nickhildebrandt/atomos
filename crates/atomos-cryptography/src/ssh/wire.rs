@@ -103,51 +103,77 @@ pub struct TooLong {
     pub length: usize,
 }
 
+/// What a [`Writer`] adds to: bytes of the process's own memory, or a
+/// secret's -- `atomos_secret::Buffer`, secret memory the kernel itself does
+/// not map (decision 0156, its amendment of 2026-12-27).
+pub trait Out {
+    /// `bytes` added after what it holds.
+    fn add(&mut self, bytes: &[u8]);
+}
+
+impl Out for Vec<u8> {
+    fn add(&mut self, bytes: &[u8]) {
+        self.extend_from_slice(bytes);
+    }
+}
+
+impl Out for atomos_secret::Buffer {
+    fn add(&mut self, bytes: &[u8]) {
+        self.extend_from_slice(bytes);
+    }
+}
+
 /// What writes a structure in the wire encoding, after the bytes it is
 /// given.
-#[derive(Debug)]
 pub struct Writer<'a> {
     /// The bytes written before, and what is written after them.
-    out: &'a mut Vec<u8>,
+    out: &'a mut dyn Out,
+}
+
+impl std::fmt::Debug for Writer<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // What it writes may be a key: never shown.
+        formatter.write_str("Writer")
+    }
 }
 
 impl<'a> Writer<'a> {
     /// A writer that adds to `out`: a buffer that holds a key, made as long
     /// as it will be, is written into where it is and never copied.
-    pub fn new(out: &'a mut Vec<u8>) -> Self {
+    pub fn new(out: &'a mut dyn Out) -> Self {
         Self { out }
     }
 
     /// `value` as a `byte`.
     pub fn byte(&mut self, value: u8) -> &mut Self {
-        self.out.push(value);
+        self.out.add(&[value]);
         self
     }
 
     /// `bytes` as they are: a `byte[n]` whose `n` the structure fixes, a
     /// magic or a field of a length of its own.
     pub fn bytes(&mut self, bytes: &[u8]) -> &mut Self {
-        self.out.extend_from_slice(bytes);
+        self.out.add(bytes);
         self
     }
 
     /// `number` as a `uint32`, in network order.
     pub fn uint32(&mut self, number: u32) -> &mut Self {
-        self.out.extend_from_slice(&number.to_be_bytes());
+        self.out.add(&number.to_be_bytes());
         self
     }
 
     /// `number` as a `uint64`, in network order.
     pub fn uint64(&mut self, number: u64) -> &mut Self {
-        self.out.extend_from_slice(&number.to_be_bytes());
+        self.out.add(&number.to_be_bytes());
         self
     }
 
     /// `value` as a `string`: its length, then its bytes.
     pub fn string<'b>(&mut self, value: impl Into<Bounded<'b>>) -> &mut Self {
         let value = value.into();
-        self.out.extend_from_slice(&value.length.to_be_bytes());
-        self.out.extend_from_slice(value.bytes);
+        self.out.add(&value.length.to_be_bytes());
+        self.out.add(value.bytes);
         self
     }
 }
