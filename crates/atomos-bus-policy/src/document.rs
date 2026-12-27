@@ -35,7 +35,7 @@ use std::fmt;
 use atomos_dbus::message::Kind;
 use atomos_dbus::names::{BusName, ErrorName, InterfaceName, MemberName, ObjectPath};
 use atomos_xml::{Bounds, Element, Spaces};
-use atomos_yaml::Location;
+use atomos_text_location::Location;
 
 use super::{Criteria, Names, Permission, Verdict};
 

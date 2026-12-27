@@ -31,12 +31,12 @@ atomos-accounts = { workspace = true }
 # A rule's names and kinds, each read by its grammar, and the policy's
 # wire form, as the controller carries it (decision 0150).
 atomos-dbus = { workspace = true }
+# The place a refused rule is named by, the one place type of every text
+# format atomos reads.
+atomos-text-location = { workspace = true }
 # The policy files, dbus-daemon's configuration format, read by the one
 # XML reader (decision 0248).
 atomos-xml = { workspace = true }
-# The place a refused rule is named by, the one place type of every text
-# format atomos reads.
-atomos-yaml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

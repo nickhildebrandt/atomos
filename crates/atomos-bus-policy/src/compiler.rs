@@ -33,7 +33,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_accounts::Database;
-use atomos_yaml::Location;
+use atomos_text_location::Location;
 
 use super::document::{self, Document, Holder as Written, Malformed, Part, Why};
 use super::{Holder, Origin, Policy, Rule, Scope};

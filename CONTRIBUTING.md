@@ -2192,8 +2192,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-bus-launch` depends on `atomos-bus` alone: its program is the
   launcher's work, `atomos_bus::launcher`, run.
 - `atomos-bus-policy` depends on `atomos-xml`, the one XML reader, by which
-  it reads `dbus-daemon`'s files, `atomos-yaml`, for the place a refusal
-  names (`Location`), `atomos-accounts`, the one reader of passwd(5) and
+  it reads `dbus-daemon`'s files, `atomos-text-location`, for the place a
+  refusal names (`Location`), `atomos-accounts`, the one reader of passwd(5) and
   group(5), by which a policy's users and groups are resolved, and
   `atomos-dbus`, whose names a rule's are and whose values its wire form is
   written in. It is the policy's language, its compiler and its compiled
