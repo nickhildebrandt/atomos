@@ -10,4 +10,5 @@
 
 pub(crate) mod alarms;
 pub(crate) mod fixtures;
+pub(crate) mod identifiers;
 pub(crate) mod moments;
