@@ -741,7 +741,7 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     );
     assert_eq!(Places::of(1000, named).expect("named").bluetooth, None);
     let escaped = Places::of(1000, runtime("/run/a user,1")).expect("named");
-    assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2c1/bus");
+    assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2C1/bus");
     // Neither names it, or a directory that is no absolute path: no guess.
     for unnamed in [
         Places::of(1000, |_| None),

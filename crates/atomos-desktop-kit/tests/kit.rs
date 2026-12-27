@@ -31,6 +31,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
@@ -988,11 +989,11 @@ fn help_missing() {
 /// warning, whose cause after the page's name `cause` begins.
 #[track_caller]
 fn unshown_help(cause: &str) {
-    let entry = journal::awaited(Sought::Failure("help"));
+    let entry = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
     assert_eq!(entry.priority(), Priority::Warning);
     let page = entry
         .message()
-        .strip_prefix("help: the manual's page ")
+        .strip_prefix("the manual's page ")
         .unwrap_or_else(|| panic!("the entry names the page: {entry}"));
     assert!(page.contains(&format!(" {cause}: ")), "{entry}");
 }

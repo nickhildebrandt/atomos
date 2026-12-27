@@ -19,6 +19,7 @@ use atomos_clocks_model::stopwatch::State;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_SHELL_LISTS_NOT_SERVED;
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
@@ -300,9 +301,7 @@ fn refused() {
         .is_none(),
         "served already, at startup"
     );
-    let unserved = journal::awaited(Sought::Failure(
-        "the Clocks could not be served to the shell",
-    ));
+    let unserved = journal::awaited(Sought::Message(&CLOCKS_SHELL_LISTS_NOT_SERVED));
     assert_eq!(unserved.priority(), Priority::Error);
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),
@@ -321,9 +320,7 @@ fn refused() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let served = provider::provided(&other, Err(missing()))
         .unwrap_or_else(|| panic!("served without settings"));
-    let unsaid = journal::awaited(Sought::Failure(
-        "the world clocks are not said to the shell",
-    ));
+    let unsaid = journal::awaited(Sought::Message(&CLOCKS_SHELL_LISTS_NOT_SERVED));
     assert_eq!(unsaid.priority(), Priority::Warning);
     assert!(served.entries().is_empty(), "no world clock");
     assert!(served.live_items().is_empty(), "no window");

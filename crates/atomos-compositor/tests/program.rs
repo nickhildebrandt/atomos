@@ -23,14 +23,14 @@ use atomos_journal::accepting::{FIRST_PAUSE, LONGEST_PAUSE};
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING, COMPOSITOR_CLIENT_DISCONNECTED,
     COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_DAMAGE_CHECK,
-    COMPOSITOR_DESCRIPTORS_NOT_TAKEN, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_DIFFERS,
-    COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED, COMPOSITOR_FRAME_STATISTICS,
-    COMPOSITOR_GREETER_ENDED, COMPOSITOR_GREETER_NOT_STARTED, COMPOSITOR_GREETER_STARTED,
-    COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
-    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
+    COMPOSITOR_DESCRIPTORS_NOT_TAKEN, COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED,
+    COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED,
+    COMPOSITOR_FRAME_STATISTICS, COMPOSITOR_GREETER_ENDED, COMPOSITOR_GREETER_NOT_STARTED,
+    COMPOSITOR_GREETER_STARTED, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ,
     COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
-    COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD,
+    COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -665,14 +665,23 @@ fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
     let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
     for now in ["on", "off"] {
         kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-        let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
+        let wanted = format!(
+            "{}the diagnosis of clients' ends and of each frame is {now}",
+            opening(Priority::Notice, &COMPOSITOR_DIAGNOSIS)
+        );
         assert_eq!(line_after(&mut program.lines, &wanted), wanted);
     }
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert_eq!(
         said.lines().next(),
-        Some("<5>stopping, as SIGTERM asked"),
+        Some(
+            format!(
+                "{}stopping, as SIGTERM asked",
+                opening(Priority::Notice, &COMPOSITOR_STOPPING)
+            )
+            .as_str()
+        ),
         "{said}"
     );
 }
@@ -808,7 +817,8 @@ fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
     let all = format!("{before}{said}");
     assert!(
         all.contains(&format!(
-            "<3>the state handed at {} is not the person's own directory (",
+            "{}the state handed at {} is not the person's own directory (",
+            opening(Priority::Error, &COMPOSITOR_STATE_NOT_HERS),
             state.display()
         )),
         "{all}"

@@ -37,6 +37,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_LAPS_NOT_EXPORTED;
 use atomos_label_colour::Colour;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
@@ -1451,7 +1452,7 @@ fn exported_by_chooser() {
     chooser_answered(gtk::ResponseType::Close, Some(directory.path()));
     // GTK answers a chooser closed by its application as cancelled, which
     // is no dismissal by the person.
-    let failure = journal::awaited(Sought::Failure("no file to export to"));
+    let failure = journal::awaited(Sought::Message(&CLOCKS_LAPS_NOT_EXPORTED));
     assert_eq!(failure.priority(), Priority::Warning);
     settled();
     assert_eq!(listed(), 0, "nothing exported unless a file is chosen");
