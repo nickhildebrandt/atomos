@@ -33,6 +33,7 @@
 # (tests/Makefile:326-330,364-366); it is never installed, and it leaves
 # lib/'s library as the build made it.
 name: zstd
+project: zstd
 version: 1.6.0
 tag: v1.6.0
 released: 2026-11-23T23:11:55Z
