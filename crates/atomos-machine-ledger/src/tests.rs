@@ -17,8 +17,8 @@ use super::{
 };
 
 /// The versions a machine takes.
-const OLD: &str = "20261212T0800Z";
-const NEW: &str = "20261226T1200Z";
+const OLD: &str = "20261212t0800z";
+const NEW: &str = "20261226t1200z";
 
 /// A manifest's digest.
 const MANIFEST: [u8; 32] = [0xab; 32];
@@ -242,7 +242,7 @@ fn a_hop_goes_from_written_to_its_trial_and_ends_blessed_or_fallen_back() {
             30,
             Event::FellBack {
                 version: version(OLD),
-                to: version("20261201T0000Z"),
+                to: version("20261201t0000z"),
             },
         ),
     ];
@@ -250,7 +250,7 @@ fn a_hop_goes_from_written_to_its_trial_and_ends_blessed_or_fallen_back() {
     assert_eq!(
         hops[0].ended,
         Ended::FellBack {
-            to: version("20261201T0000Z"),
+            to: version("20261201t0000z"),
             at: 30
         }
     );
@@ -401,7 +401,7 @@ fn a_conversion_waits_for_the_trial_s_end_and_a_fall_back_goes_to_the_version_be
     // A fall-back to another version than the one blessed before; to it,
     // the path follows.
     let mut elsewhere = blessed_old.to_vec();
-    elsewhere.extend([written(NEW), trial(NEW), fell_back("20261201T0000Z")]);
+    elsewhere.extend([written(NEW), trial(NEW), fell_back("20261201t0000z")]);
     assert_eq!(
         out_of_order(elsewhere),
         OutOfOrder {
