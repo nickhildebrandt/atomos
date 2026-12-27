@@ -38,8 +38,9 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::building::enrolled_firmware;
+use crate::acceptance::prober::{the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    WAY_OUT, on_wires_alone, router_and_world_built, the_router, the_world, the_world_s_wire,
+    WAY_OUT, WORLD_CARD, on_wires_alone, router_and_world_built, the_router,
 };
 
 /// The drop-in over the router's firewall unit: its own ruleset and a
@@ -80,7 +81,7 @@ fn a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing()
     let (router_at, world_at) = (at.directory("router"), at.directory("world"));
     let (router_file, own) = router_and_world_built(&router_at, &world_at);
 
-    let world_described = the_world(&world_at, &router_file);
+    let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     // What the prober asks: every port of the router's address on its way
     // out, of which none is to answer.
     std::fs::write(

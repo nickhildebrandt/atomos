@@ -164,13 +164,6 @@ pub(crate) fn router_and_world_built(router_at: &Path, world_at: &Path) -> (Path
     (router, vault_secret(&project, "passphrase_router"))
 }
 
-/// The image every test with a world builds for the prober, built in
-/// `world_at`.
-fn the_prober_built(world_at: &Path) {
-    let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
-    built(world_at, &prober.display().to_string(), true, None);
-}
-
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
