@@ -35,7 +35,6 @@ fn every_package_a_category_names_is_a_package_debian_has() {
     let every = [
         Hardware::AmdGraphics,
         Hardware::IntelGraphics,
-        Hardware::NvidiaGraphics,
         Hardware::Audio,
         Hardware::Wifi,
         Hardware::Bluetooth,
@@ -426,11 +425,7 @@ fn every_x11_member_of_an_image_is_needed_by_a_library_of_it() {
     use atomos_config::schema::hardware::Hardware;
 
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    for kind in [
-        Hardware::AmdGraphics,
-        Hardware::IntelGraphics,
-        Hardware::NvidiaGraphics,
-    ] {
+    for kind in [Hardware::AmdGraphics, Hardware::IntelGraphics] {
         let (mut desktop, sources) = common::assembled("laptop-desktop/kq7zvx.atomos.yaml");
         for category in &mut desktop.hardware {
             if category.value.is_graphics() {

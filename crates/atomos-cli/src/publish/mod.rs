@@ -1044,6 +1044,9 @@ mod tests {
             ports: (0..minimum.ports)
                 .map(|port| format!("eth{port}"))
                 .collect(),
+            // Its capabilities say whether it has a graphics card drawn
+            // on; which card is no part of what it is judged by, and it
+            // lists none.
             ..atomos_hardware::inventory::Inventory::having(&minimum.capabilities)
         }
     }
