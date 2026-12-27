@@ -2,9 +2,9 @@ Validate ./gw01.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: kiosk.url: a user name or a password in the address
-  --> ./gw01.atomos.yaml:25:8
+  --> ./gw01.atomos.yaml:14:8
    |
-25 |   url: **************************************************
+14 |   url: **************************************************
    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = expected: an absolute http or https address, such as https://intranet.example.com/lobby
    = found:    an address with a user name and a password before its host (not shown)

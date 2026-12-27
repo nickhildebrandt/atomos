@@ -101,13 +101,6 @@ impl Described for User {
                     "Login name.",
                 ),
                 Field::of(
-                    groups,
-                    "groups",
-                    Kind::Opening,
-                    Absence::Nothing("none: the account is let into no group's files or programs"),
-                    "Supplementary groups. The user's own group is created regardless.",
-                ),
-                Field::of(
                     shell,
                     "shell",
                     Kind::Choice,
@@ -119,6 +112,13 @@ impl Described for User {
                         never for a service account, which has none.",
                 )
                 .recommending(crate::choices::recommended_shell),
+                Field::of(
+                    groups,
+                    "groups",
+                    Kind::Opening,
+                    Absence::Nothing("none: the account is let into no group's files or programs"),
+                    "Supplementary groups. The user's own group is created regardless.",
+                ),
                 Field::of(
                     service,
                     "service",

@@ -217,6 +217,14 @@ const REHEARSALS: &[Rehearsal] = &[
         ],
         asks: false,
     },
+    Rehearsal {
+        command: "atomos tidy",
+        arguments: &["tidy", "-n"],
+        ready: Ready::Registered,
+        acting: None,
+        says: &["Tidy rehearsed"],
+        asks: false,
+    },
 ];
 
 /// Where a rehearsal is told an SSH agent listens (`SSH_AUTH_SOCK`), in the

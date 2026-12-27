@@ -11,9 +11,9 @@ sites:
     timezone: UTC
     people: 3
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: desk
     instances: one
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

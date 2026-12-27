@@ -6,6 +6,10 @@
 
 name: skewed
 
+organisation: Example Bench
+title: The test bench of the fixture skewed
+language: en
+
 sites:
   - name: lab
     timezone: UTC
@@ -15,15 +19,11 @@ networks:
   - name: uplink
     internet: outbound
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: skewed
     instances: one
 time:
   servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by
 
-organisation: Example Bench
-title: The test bench of the fixture skewed
-language: en
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

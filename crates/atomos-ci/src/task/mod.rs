@@ -2142,6 +2142,10 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Mutation => mutation_job(root, log, within, unset()),
         Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
         Work::Refusals => crate::refusals::job(root, log, &unset()),
+        Work::Canonical => {
+            let atomos = crate::canonical::built(&target_directory(root));
+            crate::canonical::run(root, &Program::cargo(), &atomos, log, &unset())
+        }
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

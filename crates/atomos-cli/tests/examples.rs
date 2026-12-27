@@ -323,10 +323,23 @@ const STORY: &[Making] = &[
         by: By::Reader,
         typed: &[],
     },
+    // Every write before it -- `init`'s files, the administrators' entries,
+    // the recovery key's block, the host keys -- is in the canonical form
+    // already (S-FORM-1): the check finds nothing to write.
+    Making {
+        line: "atomos tidy --check",
+        by: By::Reader,
+        typed: &[],
+    },
     Making {
         line: "atomos vault delete pppoe-provider",
         by: By::Reader,
         typed: &[PASSPHRASE],
+    },
+    Making {
+        line: "atomos tidy",
+        by: By::Reader,
+        typed: &[],
     },
 ];
 

@@ -4,23 +4,18 @@
 
 description: The studio's file server
 
-networks:
-  - network: servers
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 users:
   - name: lena
     shell: /bin/bash  # the login shell of the person
     service: false
 
-pools:
-  - name: projects
-    disks: 2
-    # Encrypted, as every pool the site's hub pulls is: the hub holds the
-    # drawings as ciphertext it has no key to.
-    encrypted: true
-    datasets:
-      - name: projects
-        path: /srv/projects
+networks:
+  - network: servers
 
 # SFTP comes with SSH. It answers on `servers`; the desks and the laptops
 # reach it through the router, which routes them there. Served to lena,
@@ -39,12 +34,17 @@ ssh:
 # say so.
 vault:
   unlock: tpm
+
+pools:
+  - name: projects
+    disks: 2
+    # Encrypted, as every pool the site's hub pulls is: the hub holds the
+    # drawings as ciphertext it has no key to.
+    encrypted: true
+    datasets:
+      - name: projects
+        path: /srv/projects
 acknowledge:
   - warning: unbuilt-tpm-staging
     digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
-
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share

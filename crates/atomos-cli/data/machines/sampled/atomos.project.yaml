@@ -5,6 +5,10 @@
 # (docs/planning/the-project-test-world.md).
 
 name: sampled
+
+organisation: Example Bench
+title: The test bench of the fixture sampled
+language: en
 # The instance's one name, which a machine that serves a network needs
 # (Q-278).
 domain: home.arpa
@@ -20,16 +24,12 @@ networks:
     vlan: 37
     dhcp: 192.168.37.100-192.168.37.200
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: router
     instances: one
   - name: desk
     instances: many
-plane: router  # where the atomos Management Plane runs, whole
 
-organisation: Example Bench
-title: The test bench of the fixture sampled
-language: en
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: router  # where the atomos Management Plane runs, whole

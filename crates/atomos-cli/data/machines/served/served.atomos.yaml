@@ -6,6 +6,9 @@
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
 networks:
   - network: lan
     role: consumer
@@ -16,12 +19,12 @@ networks:
 services:
   - name: answers
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8080,fork,reuseaddr', OPEN:/dev/null]
     speaks: [tcp/8080]
     reachable_from: [lan]
   - name: spare
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8081,fork,reuseaddr', OPEN:/dev/null]
     speaks: [tcp/8081]
     reachable_from: [lan]
 
@@ -37,5 +40,3 @@ tests:
     from: lan
   - name: spare-runs
     unit: spare.service
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it

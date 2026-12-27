@@ -254,7 +254,10 @@ came out (roadmap M24.9); the landing's `cargo xtask fold check` holds
 the same, and that the pin is no lower than the stack's; a block's stages
 never judge it, so that a release day turns no block red (the
 coordinator's rulings of 2026-12-23, archreview-r41 R41-7, and of
-2026-12-24 11:50).
+2026-12-24 11:50). `contract/canonical` builds `atomos` and holds every
+project of the index -- each example, fixture and listing, and the
+reference -- to its one canonical form by `atomos tidy --check` (the
+configuration rulebook's S-FORM-1, roadmap M3.183).
 Every job is a program in a process group
 of its own, the driver's own work among them -- the driver's own program,
 `cargo xtask job <stage>/<name>`, as the run's plan names the job -- so

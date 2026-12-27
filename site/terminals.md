@@ -109,8 +109,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ Decision      Decided                          Why                                               │
-│ host name     gw01                             its name in the project, line 46                  │
-│ timezone      Europe/Berlin                    its site's `timezone`, line 14 of the project     │
+│ host name     gw01                             its name in the project, line 56                  │
+│ timezone      Europe/Berlin                    its site's `timezone`, line 27 of the project     │
 │                                                file                                              │
 │ plane         the project's Management Plane   the project's `plane`, the one place a managed    │
 │               runs on files                    project writes (Q-511, Q-621)                     │
@@ -119,9 +119,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ dnssec        every answer checked against     it serves private, admin, and its clients ask it  │
 │               the root's keys                                                                    │
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
-│               dns.quad9.net                    63, is one atomos knows, and all prove that name  │
+│               dns.quad9.net                    53, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
-│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
+│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 61 of its file)       │
 │               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
 │ api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com, dns.quad9.net,               │
@@ -167,7 +167,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                which atomos's standard bounds; the journal is    │
 │                                                security evidence, and the project's              │
 │                                                `retention.security_evidence` says 90 days, line  │
-│                                                40 of its file                                    │
+│                                                67 of its file                                    │
 │ proprietary   both vendors' processor          every image carries the proprietary parts its     │
 │               microcode, loaded early; the     hardware needs, and building it agrees to their   │
 │               general firmware                 terms (manual/src/concepts/what-is-not-free.md)   │
@@ -206,7 +206,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                                packet socket sees a frame before the ruleset,    │
 │                                                and broadcast and multicast where this machine    │
 │                                                provides the network (decision 0086)              │
-│ built         uki                              `target: installation`, line 99: an installation  │
+│ built         uki                              `target: installation`, line 9: an installation   │
 │                                                boots its UKI, which the installer lays onto the  │
 │                                                machine's disks                                   │
 │ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 28, and atomos  │
@@ -250,9 +250,9 @@ Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
- --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
+ --> docs/listings/refused/misspelled/gw.atomos.yaml:5:1
   |
-3 | keybord: ********
+5 | keybord: ********
   | ^^^^^^^
   = help: did you mean `keyboard`?
 error: refused: 1 refusal above
@@ -332,35 +332,35 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
 │                                                  use ask, never more than the machines carry     │
 │                                                  beside what each keeps for itself (decision     │
-│                                                  0431) (line 151)                                │
+│                                                  0431) (line 132)                                │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 148)                      │
+│                                                  nothing runs it (line 129)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
 │                                                  workload-wiki/wiki, PodDisruptionBudget         │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 148)                                │
+│                                                  limit (line 129)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             set                    interchangeable containers, a Deployment: any   │
-│                                                  copy stands in for another (line 150)           │
+│                                                  copy stands in for another (line 131)           │
 │ workload wiki             spread                 one copy a machine as far as the machines       │
 │                                                  allow, and never left unscheduled for want of   │
 │                                                  one (topologySpreadConstraints over             │
 │                                                  kubernetes.io/hostname, maxSkew 1,              │
-│                                                  ScheduleAnyway) (line 150)                      │
+│                                                  ScheduleAnyway) (line 131)                      │
 │ workload wiki             disruption budget      one copy away at a time in a drain, the next    │
 │                                                  once its replacement is ready                   │
 │                                                  (PodDisruptionBudget maxUnavailable 1) (line    │
-│                                                  150)                                            │
+│                                                  131)                                            │
 │ workload wiki             machine lost           its copies there are started elsewhere 30 s     │
 │                                                  after the machine is found lost, about 85 s     │
 │                                                  after the loss (not-ready and unreachable       │
-│                                                  tolerated 30 s) (line 150)                      │
+│                                                  tolerated 30 s) (line 131)                      │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  148)                                            │
+│                                                  129)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 136)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 117)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -370,7 +370,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 148)                           │
+│                        (examples/studio/atomos.project.yaml, line 129)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```
