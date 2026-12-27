@@ -18,6 +18,7 @@ use atomos_cryptography::tls::{Client, Uninterrupted};
 use atomos_reactor::counts::Snapshot;
 use atomos_reactor::{Config, Ending, Error, Handler, Io, Phase, Reactor, Service, Verdict};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited::received;
 
 /// Each line sent back as it came, and a last one without its newline
 /// once the peer ended, with one; `quit` closes the connection. The
@@ -333,8 +334,7 @@ fn a_source_holds_at_most_its_bound_of_connections() {
     assert!(gone.try_recv().is_err());
     // One ends, and once the reactor has dropped it another is let in.
     drop(held.pop());
-    gone.recv_timeout(Timeout::Answer.duration())
-        .expect("the second dropped");
+    received(&gone, Timeout::Answer).expect("the second dropped");
     let mut fourth = connected(&reactor);
     fourth.write_all(b"again\nquit\n").expect("written");
     assert_eq!(to_the_end(fourth), b"again\n");
@@ -452,12 +452,8 @@ fn openssl_s_client_agrees_the_protocol_and_the_policy_s_tls_with_the_reactor() 
         .expect("its input")
         .write_all(b"oracle\nquit\n")
         .expect("written");
-    let (done, finished) = std::sync::mpsc::channel();
-    std::thread::spawn(move || done.send(child.wait_with_output()));
-    let output = finished
-        .recv_timeout(Timeout::Start.duration())
-        .expect("s_client ends as the reactor closes")
-        .expect("its output");
+    let output = atomos_testkit::run::finished(child, Timeout::Start)
+        .expect("s_client ends as the reactor closes, with its output");
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
     // The protocol the reactor agreed is the answer's prefix.
@@ -575,14 +571,13 @@ fn connections_that_find_the_pool_lent_out_are_served_once_blocks_are_given_back
     let mut config = config(1);
     config.bounds.blocks = 2;
     let reactor = Reactor::start(config, service).expect("started");
-    let wait = Timeout::Answer.duration();
     let mut first = connected(&reactor);
     first.write_all(b"x\nyy").expect("written");
-    hearing.recv_timeout(wait).expect("the first served");
+    received(&hearing, Timeout::Answer).expect("the first served");
     // The second reads into the last block, and has none to answer in.
     let mut second = connected(&reactor);
     second.write_all(b"x\nyy").expect("written");
-    hearing.recv_timeout(wait).expect("the second served");
+    received(&hearing, Timeout::Answer).expect("the second served");
     // The third finds none to read into.
     let mut third = connected(&reactor);
     third.write_all(b"c\n").expect("written");
@@ -670,24 +665,23 @@ fn a_connection_waiting_for_a_block_whose_peer_resets_it_ends_at_once() {
     // Only a reset ends the waiting connection before the test does.
     config.bounds.idle = Duration::from_secs(600);
     let reactor = Reactor::start(config, service).expect("started");
-    let wait = Timeout::Answer.duration();
     // The third is answered while the pool has blocks, and leaves its
     // answer unread.
     let mut third = connected(&reactor);
     third.write_all(b"c\n").expect("written");
-    hearing.recv_timeout(wait).expect("the third served");
+    received(&hearing, Timeout::Answer).expect("the third served");
     // The first holds a block with half a line; the second holds the
     // other, and has none to answer in.
     let mut first = connected(&reactor);
     first.write_all(b"a\nbb").expect("written");
-    hearing.recv_timeout(wait).expect("the first served");
+    received(&hearing, Timeout::Answer).expect("the first served");
     let mut second = connected(&reactor);
     second.write_all(b"b\ncc").expect("written");
-    hearing.recv_timeout(wait).expect("the second served");
+    received(&hearing, Timeout::Answer).expect("the second served");
     // The third goes, its answer unread: reset. It finds no block, waits
     // for one, and its reset ends it -- not its deadline, minutes away.
     drop(third);
-    assert_eq!(ends.recv_timeout(wait), Ok(Ending::Failed));
+    assert_eq!(received(&ends, Timeout::Answer), Ok(Ending::Failed));
     assert!(total(&reactor).refused_buffer > 0);
     drop((first, second));
     reactor.stop().expect("stopped");
@@ -737,8 +731,7 @@ fn a_lingering_connection_is_closed_at_its_bound_of_time_or_of_bytes() {
     stream.write_all(b"quit\n").expect("written");
     let mut answer = Vec::new();
     stream.read_to_end(&mut answer).expect("the end");
-    gone.recv_timeout(Timeout::Answer.duration())
-        .expect("closed at the linger's end");
+    received(&gone, Timeout::Answer).expect("closed at the linger's end");
     assert_eq!(total(&reactor).expired, 0);
     reactor.stop().expect("stopped");
     // Of bytes: the peer sends on, the linger's time far off.
@@ -755,8 +748,7 @@ fn a_lingering_connection_is_closed_at_its_bound_of_time_or_of_bytes() {
     stream.write_all(b"quit\n").expect("written");
     // The reactor may close before all of it is read: whatever goes.
     let _ = stream.write_all(&vec![b'j'; 64 << 10]);
-    gone.recv_timeout(Timeout::Answer.duration())
-        .expect("closed past the linger's bytes");
+    received(&gone, Timeout::Answer).expect("closed past the linger's bytes");
     drop(stream);
     reactor.stop().expect("stopped");
 }
