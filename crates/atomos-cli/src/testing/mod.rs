@@ -15,6 +15,7 @@ mod breaking;
 mod building;
 mod connections;
 mod disturbing;
+mod ended;
 pub(crate) mod enrolling;
 mod failing_over;
 pub(crate) mod fixtures;
