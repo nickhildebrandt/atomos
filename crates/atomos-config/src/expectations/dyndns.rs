@@ -16,8 +16,7 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
-use atomos_dyndns::CREDENTIAL;
-use atomos_dyndns::settings::FILE as SETTINGS;
+use atomos_dyndns_interface::{CREDENTIAL, SETTINGS};
 
 use super::{
     BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
