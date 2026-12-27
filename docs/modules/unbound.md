@@ -582,11 +582,15 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   reached, `dns:nothing_in_the_clear` held, and QEMU's capture of its way
   out, from its first boot through Unbound's start and every claim asked,
   judged by `traffic:encrypted`'s classification with no finding.
-- `a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold`:
+- `the_names_a_router_answers_fail_from_the_network_while_their_breakers_hold`:
   the router's Unbound across a pair of cards from a client on its network,
-  asked with `dig` for its neighbour's name and whole name: the address,
-  then `NXDOMAIN` while each claim's breaker holds, then the address again
-  once mended.
+  told a lease's name as the service that reads Kea's leases tells it,
+  asked with `dig` for its neighbour's name and whole name and for the
+  names of the operator's tests -- held by the network's view, or not, to
+  resolve or not: the answer, then `NXDOMAIN`, or the one address, while
+  each claim's breaker holds, then the answer again once mended, and the
+  view as it was written; and asked at the router's address on a network
+  it does not serve, by a client there, answered by no resolver at all.
 - `a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks`: the
   `networks:named` claim, asked across a pair of cards of a router running
   Unbound, broken and mended.
@@ -595,7 +599,9 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   build wrote, asked by `dig` from each network it serves and from a stranger
   on a network it does not serve, which is refused and told why, Extended
   DNS Error 18, Prohibited; its breaker, `unbound-control set_option ede: no`,
-  and the stranger is refused unexplained.
+  and the stranger is refused unexplained; and an operator's test that a
+  listed name is not answered on `lan`, broken by its breaker -- answered
+  from the view, before the feeds' zones -- and refused again once mended.
 - `unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key`
   (`atomos-testd`): an Unbound as every machine runs it, forwarding to the
   world the prober serves -- authenticated answers and denials, the forged
@@ -648,22 +654,41 @@ has read its configuration again ([below](#hardening)). A reload forgets the lea
 names Unbound was told, and the service that reads Kea's leases tells them
 again in its own reload, which systemd runs once Unbound's is done.
 
-A name of the project's other machines (`networks:answers/<network>/<name>`)
-is broken where its record is answered from: the network's view, which a
-client on the network is answered from first (`view-first`), and which holds
-the record itself, so a zone of the server's alone is never asked for the
-name from there.
-The breaker tells the running Unbound, through its control socket, that the
-name is nowhere in that view -- the test daemon, by atomos's own client
-(`atomos-testd view-local-zone <network> <name>. always_nxdomain`, Unbound's
-`view_local_zone`) -- and the mend takes that zone away again
-(`atomos-testd view-local-zone-remove`), which leaves the view as it was
-written; a view Unbound has not fails the breaker, where Debian's client
-called it done. Nothing
-is read again: the resolver answers throughout, so a client asking while the
-name is broken is told it does not exist, never left without an answer, and
-the service that tells Unbound the leases' names, which tells the server
-alone, leaves the view as the breaker made it.
+A name a client on a served network asks -- one of the project's other
+machines (`networks:answers/<network>/<name>`), and an operator's own test of
+a name (`tests:<name>` of a `resolves` test) -- is broken where it is
+answered from: the asking network's view, which a client on the network is
+answered from first (`view-first`). The view holds the records of the names
+the network is told -- the machine's own, its pair's, its neighbours' -- so a
+zone of the server's alone is never asked for them from there.
+The breaker tells the running Unbound, through its control socket -- by the
+test daemon, with atomos's own client: no image carries Debian's
+`unbound-control` (decision 0313) -- of a zone of the name's own in that view,
+the closest to the name whether the view holds it or not: that the name is
+nowhere (`atomos-testd view-local-zone <network> <name>. always_nxdomain`,
+Unbound's `view_local_zone`) -- or, for a test that the name does not
+resolve, or not to an address, that it is there alone, at that address or
+at one of TEST-NET-1's (`atomos-testd view-local-zone <network> <name>.
+static`, then `atomos-testd view-local-data <network> <name>. <address>`,
+Unbound's `view_local_data` of the record `<name>. 300 IN A <address>`). The mend takes that zone away
+again, with what it was given (`atomos-testd view-local-zone-remove`), which
+leaves the view as it was written; a view Unbound has not fails the breaker,
+where Debian's client called it done. Nothing is read again: the resolver
+answers throughout, so a client asking while the name is broken is told it
+does not exist, or the address, never left without an answer, and the
+service that tells Unbound the leases' names, which tells the server alone,
+leaves the view as the breaker made it.
+A name a feed lists is broken the same way: the view's zone of the name's
+own is asked before the feeds' zones, so an operator's test that such a
+name is not answered fails while it is broken, and holds once the zone is
+taken away and the feed refuses the name again.
+An operator's test of a name is never broken on a network the machine does
+not serve, where Unbound answers none of its clients -- bound there for a
+cluster's pods alone, or not at all -- and what answers, if anything does,
+is the operator's own. One asked at the machine's address on one network
+from another is refused when the configuration is read: the firewall's
+baseline drops it on its way in, whatever the routes
+(`services:resolver_closed`), and it could never hold.
 
 **Where they stand today.** The office gateway's claims are judged where
 `atomos test` binds its networks and stands the prober around it as the
