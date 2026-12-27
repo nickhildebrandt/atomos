@@ -20,6 +20,12 @@
 //! account's own service manager reaches the state `running` -- no unit of
 //! it failed -- with each of the sound stack's units inactive.
 //!
+//! **The graph's clock is the media module's** (roadmap M22.86, measurement
+//! 0447): PipeWire's own reader of its configuration, `pw-config`, merges
+//! the module's drop-in into `context.properties` as the server does, and
+//! says the graph's rate, its one allowed rate and its default quantum; and
+//! WirePlumber's drop-in gives every card's node its seconds of silence.
+//!
 //! **GStreamer has what plays**: the plugins a desktop session's apps play
 //! through -- and, where the project consents to codecs under patent pools,
 //! the graphics card's decoders and FFmpeg's
@@ -37,8 +43,9 @@ use super::{
 };
 use crate::accounts::NO_PERSON;
 use crate::media::{
-    Brought, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS,
-    consented_codecs, framework, sound,
+    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN,
+    SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, consented_codecs,
+    framework, sound,
 };
 use crate::schema::Config;
 
@@ -111,6 +118,55 @@ fn conditions(condition: &str, account: &str, breaking: bool) -> String {
     format!("{} && {stopped}", each.join(" && "))
 }
 
+/// The graph's clock, each of its settings as PipeWire merges its
+/// configuration, and WirePlumber's seconds of silence, claimed at `origin`.
+fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
+    // The graph's clock, each setting as PipeWire merges its configuration:
+    // the drop-in moved aside, the setting is PipeWire's own default, which
+    // no file says.
+    let clock_aside = "/run/atomos-broken-61-atomos-clock.conf";
+    let mut out: Vec<Expectation> = clock_as_merged()
+        .into_iter()
+        .map(|(setting, merged)| Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("mv {CLOCK_DROP_IN} {clock_aside}"),
+                mends: format!("mv {clock_aside} {CLOCK_DROP_IN}"),
+            },
+            id: format!("media:sound/clock/{setting}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: [
+                    "pw-config",
+                    "--no-colors",
+                    "--name",
+                    "pipewire.conf",
+                    "merge",
+                    "context.properties",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: merged,
+            },
+        })
+        .collect();
+    let silence_aside = "/run/atomos-broken-61-atomos-silence.conf";
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mv {SILENCE_DROP_IN} {silence_aside}"),
+            mends: format!("mv {silence_aside} {SILENCE_DROP_IN}"),
+        },
+        id: "media:sound/suspended_after_silence".to_owned(),
+        level: Level::One,
+        origin: origin.clone(),
+        check: Check::FileContains {
+            path: SILENCE_DROP_IN.to_owned(),
+            needle: format!("session.suspend-timeout-seconds = {SUSPENDED_AFTER}"),
+        },
+    });
+    out
+}
+
 /// What the media stack claims, where the machine carries it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // The line that brings it: the desktop session, or the sound card.
@@ -159,6 +215,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             argv: super::memory::in_a_login(account, for_people_only()),
         },
     }));
+    out.extend(clock_and_silence(&origin));
     // The free plugins at the desktop session's line; the consented ones at
     // the consent's, which brings them.
     let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));

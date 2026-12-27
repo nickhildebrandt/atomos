@@ -2260,7 +2260,7 @@ entered by the block that adds it.
 | M22.84 | - | in force | owed: DESKTOP, SEC |
 | M22.85 | - | in force | owed: DESKTOP, BUILD |
 | M22.146 | - | in force | owed: DESKTOP, BUILD, DEP |
-| M22.86 | - | in force | owed: DESKTOP |
+| M22.86 | amended 2026-12-27 | in force | REQ-SOUND-1, REQ-SOUND-2, REQ-SOUND-3, REQ-SOUND-4; owed: DESKTOP |
 | M22.100 | - | in force | REQ-LOGIN-59, REQ-PERM-150; owed: DESKTOP |
 | M22.147 | - | in force | owed: CONFIG, DESKTOP |
 | M22.88 | - | in force | owed: DESKTOP, TEST |

@@ -172,6 +172,33 @@ What was read:
 - GStreamer's [`GST_PLUGIN_FEATURE_RANK`](https://gstreamer.freedesktop.org/documentation/gstreamer/running.html),
   and that `decodebin3` autoplugs no feature ranked NONE.
 
+**The graph's clock, and silence that costs nothing** (roadmap M22.86,
+D-20261224-0540, [measurement
+0447](../measurements/0447-the-sound-graph-s-clock-and-silence.md)).
+PipeWire 1.4.2 runs its graph in cycles of one quantum: each cycle wakes
+its data loop, and the card is fed a quantum at a time. The media module
+writes `/etc/pipewire/pipewire.conf.d/61-atomos-clock.conf`, merged into
+`pipewire.conf`'s `context.properties`:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `default.clock.rate` | 48000 | The rate every card is opened at, and the one desktop and video sound is made at; a stream at another rate is resampled by PipeWire |
+| `default.clock.allowed-rates` | `[ 48000 ]` | The card is never let follow a stream's rate: a card that follows is stopped and set up again at each change of rate -- measured between a 44.1 kHz stream and a 48 kHz one, two runs of the card's stream where the one rate keeps one -- what it held dropped and started anew from silence; some drivers and Bluetooth's links do not follow at all, which is why `pipewire.conf(5)` leaves the list at the one rate |
+| `default.clock.quantum` | 1024 | The quantum where no client asks for another, 21.3 ms: at most some 47 cycles a second, each a wakeup of PipeWire's data loop -- the graph's cycles, not a cap on PipeWire's process, whose main thread, answering the clients, wakes about as often again while one plays. A client that asks for less -- a call, a game -- is given its own while it plays, down to PipeWire's floor, `default.clock.min-quantum`: 32 on hardware, 1024 on a virtual machine, where PipeWire's own configuration raises it (its rule on `cpu.vm.name`), which atomos leaves as it is; one that asks for more, as `pw-play`'s 100 ms does, up to its ceiling of 2048 |
+
+Each value is PipeWire 1.4.2's own default, written down so that the
+graph keeps it whatever a later PipeWire's defaults are (the one built by
+atomos, 1.6.12, roadmap M24.23), and claimed: the claims read it as
+PipeWire reads its configuration, every drop-in merged. And it writes
+`/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf`, appended to
+WirePlumber's `monitor.alsa.rules`: every card's node is suspended after 5 s
+with nothing playing or recording through it
+(`session.suspend-timeout-seconds`, WirePlumber's own default too) -- its
+stream is closed, and from then on no thread of PipeWire, WirePlumber or the
+PulseAudio server is woken at all while the machine is silent. 0 would keep
+each card open and PipeWire waking every quantum for as long as the machine
+runs.
+
 What was decided: the drop-ins above. Debian's user units score 6.9
 (PipeWire and its PulseAudio server) and 7.6 (WirePlumber) in
 `systemd-analyze security`; confined, 1.5 (the two with a network of
@@ -212,6 +239,8 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 | `media:sound/starts_for_a_person` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists, to PipeWire's socket | The sound server starts for each person who logs in: the decision `pipewire`'s own script makes, kept |
 | `media:sound/confined/<unit>` | L3 | `systemd-analyze security --offline=true --user --threshold=25 <unit>`, for `pipewire.service`, `wireplumber.service` and `pipewire-pulse.service`, with a runtime directory made for the claim and removed after -- a person's manager looks one up, and the daemon that asks is nobody's session | Each sound service, as a person's service manager reads it with its drop-in, is under its ceiling, 2.5. The breaker moves the drop-in aside, and Debian's unit alone scores over it |
 | `media:sound/not_for_system_accounts/<account>` | L3 | For `daemon` (base-passwd's, id 1: `@system`) and `nobody` (65534), each in a session `runuser -l` opens for it: its own service manager comes up (`systemctl --user is-system-running --wait`, asked again for up to 20 s until its socket is there) as `running`, no unit of it failed, and `ActiveState` of `pipewire.service`, `wireplumber.service`, `pipewire-pulse.service`, `pipewire.socket` and `pipewire-pulse.socket` is `inactive` | No system account runs the sound stack, and nothing of it fails there: each condition proven on its own. The breaker takes that account's `ConditionUser=` line out of every drop-in, keeping each file aside in `/run`, and stops the account's service manager, so that its next session's -- which the session's scope wants -- reads them anew: PipeWire runs for the account. The mender puts each file back and stops the manager again |
+| `media:sound/clock/<setting>` | L3 | `pw-config --no-colors --name pipewire.conf merge context.properties` -- PipeWire's own reader of its configuration, every drop-in merged as the server merges them -- says `"default.clock.rate": 48000` (`rate`), `"default.clock.allowed-rates": [ 48000 ]` (`allowed_rates`) and `"default.clock.quantum": 1024` (`quantum`) | The graph's clock is the media module's, as PipeWire reads it. The breaker moves the drop-in aside: PipeWire's own configuration writes none of the three, and each claim fails |
+| `media:sound/suspended_after_silence` | L1 | `/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf` holds `session.suspend-timeout-seconds = 5` | WirePlumber is given the seconds of silence after which it suspends a card's node; that it does so, and that nothing wakes after, is the QEMU test's. The breaker moves the file aside |
 | `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4` -- and with the consent `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
@@ -241,6 +270,34 @@ nothing in its journal, read by root, that the confinement refused; the
 session's environment ranks the refused decoders NONE, as the person's
 manager holds it; and PipeWire killed by `SIGKILL` comes back as a new process, and
 the tone plays again.
+
+QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
+`a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence`,
+measurement 0447), on the same machine with an Intel HD Audio card: PipeWire's
+configuration holds the clock's drop-in, and its `settings` say the rate,
+the one allowed rate and the default quantum; the card's node carries
+WirePlumber's 5 s; a player asking for 256 frames is given at most 256 or
+the graph's floor, whichever is higher -- 1024 on the test machine, a
+virtual one -- one asking for 1024 at most 1024, and `pw-play`'s own ask at least the
+default, each stream running on the card at 48 kHz as `pw-top` reads the
+card's node, PipeWire's data loop woken no more than once a cycle -- at the
+quantum the player is given, or the default's where that is smaller -- and
+the wakeups of its other threads and the card's xruns said beside it; a 44.1 kHz stream and a 48 kHz one played back to back reach the
+card at 48 kHz alone; and once the last stream ended the card's node is
+suspended no sooner than 5 s after, its stream closed, and over the 10 s
+after no thread of PipeWire, WirePlumber or the PulseAudio server is woken,
+as the kernel counts each thread's switches. Whether a stream at 256 frames
+plays ten minutes under load without an xrun is a speed bound a QEMU guest
+cannot hold: its xruns there are said, and the bound is the test laptop's
+(measurement 0447), to be held there by 03-soundclocklaptop under a load of
+the test world's own. What is no time bound was measured on the test laptop
+too (measurement 0447), with a PipeWire and a WirePlumber of the
+measurement's own reading exactly these two drop-ins: the graph's floor 32,
+a player asking for 256 frames given 256 -- the data loop woken 187.5 times
+a second, once a cycle -- and no xrun over 60 s of it, and the silence
+waking nothing. The ignored `a_card_following_each_stream_s_rate_measured`
+takes measurement 0447's comparison again: the same two streams with the
+card let follow each stream's rate, and as shipped.
 
 ## Pitfalls
 
