@@ -118,16 +118,16 @@ fn each_member_s_kea_wants_the_keyring_and_starts_without_it() {
                 image,
                 &format!("/etc/systemd/system/atomos-kea@{network}.service"),
             );
-            // Given by the keyring, and given empty where it cannot be: a
+            // Given by the keyring, and given `NOT_GIVEN` where it cannot be: a
             // keyring that fails neither stops this Kea nor keeps it from
             // starting (F11) -- it wants the keyring, and never requires it.
             for line in [
                 "LoadCredential=failover.pem:/run/atomos-keyring/give",
                 "LoadCredential=failover.key:/run/atomos-keyring/give",
                 "LoadCredential=failover-authority.pem:/run/atomos-keyring/give",
-                "SetCredential=failover.pem:",
-                "SetCredential=failover.key:",
-                "SetCredential=failover-authority.pem:",
+                "SetCredential=failover.pem:not given: the vault did not open at this start",
+                "SetCredential=failover.key:not given: the vault did not open at this start",
+                "SetCredential=failover-authority.pem:not given: the vault did not open at this start",
                 "Wants=atomos-keyring.service",
                 "ExecStart=/bin/sh -c ",
             ] {
@@ -735,13 +735,18 @@ fn a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_bu
 }
 
 /// What systemd gives a member's Kea where the keyring cannot give it its
-/// credentials: each of them empty (`SetCredential=` with nothing).
+/// credentials: each of them its default, `NOT_GIVEN` (`SetCredential=`).
 fn no_credentials(at: &std::path::Path) {
     for member in ["gw-a", "gw-b"] {
         let directory = at.join(format!("{member}-credentials"));
         std::fs::create_dir_all(&directory).expect("a directory");
         for credential in atomos_modules::kea::FAILOVER_CREDENTIALS {
-            std::fs::write(directory.join(credential), b"").expect("written");
+            // What systemd gives where the keyring gives nothing.
+            std::fs::write(
+                directory.join(credential),
+                atomos_secret::credential::NOT_GIVEN,
+            )
+            .expect("written");
         }
     }
 }
@@ -750,8 +755,8 @@ fn no_credentials(at: &std::path::Path) {
 #[ignore = "an oracle: needs the pinned kea-dhcp4, ip and busybox, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby() {
     // A keyring or a vault that failed (F11): systemd gives the member's
-    // Kea its credentials empty, and the script its unit starts it with
-    // decides. The primary serves alone, as a Kea of no pair -- multi-
+    // Kea its credentials' default, `NOT_GIVEN`, and the script its unit
+    // starts it with decides. The primary serves alone, as a Kea of no pair -- multi-
     // threaded, as every Kea of atomos's is -- and answers a client; the
     // standby says why and fails, to be started again, and hands nothing
     // out beside it.

@@ -1175,13 +1175,14 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         asked.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
         "{asked}"
     );
-    // Asked only once the keyring has said what it holds, and never where it
-    // did not start: a keyring whose vault did not open says nothing of the
-    // key it keeps (decision 0152 §7).
+    // Asked only once the vault opened and the keyring has said what it
+    // holds: on a start whose vault did not open, nothing is made that it
+    // could not keep (Q-499).
     let made = text(&image, MAKES);
-    assert!(made.contains("\nAfter=atomos-keyring.service\n"), "{made}");
     assert!(
-        made.contains("\nRequires=atomos-keyring.service\n"),
+        made.contains(
+            "\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n"
+        ),
         "{made}"
     );
     assert!(
@@ -1217,12 +1218,14 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
             "keep\tsshd-keygen.service\tssh_host_ed25519_key",
         ]
     );
-    // Given to the agent by the keyring, once the keyring has said what it
-    // holds and the unit that makes the key has run.
+    // Given to the agent by the keyring, once the vault is open -- it
+    // does not start without it (Q-499) -- and the unit that makes the key
+    // has run.
     let agent = text(&image, AGENT);
     for line in [
         "\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
-        "\nAfter=atomos-keyring.service sshd-keygen.service\n",
+        "\nAfter=sshd-keygen.service\n",
+        "\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
     ] {
         assert!(agent.contains(line), "{line:?}: {agent}");
     }

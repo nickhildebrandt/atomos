@@ -131,14 +131,14 @@ fn table() -> String {
 /// owns its cursor, in the journal's group, the directory read-only, the
 /// internet, and the credential the keyring gives it -- once journald moved
 /// what it kept in memory to the pool, once there is a way out and a name
-/// can be asked, and once the keyring answers.
+/// can be asked -- and the vault that gives the credential as its
+/// credential says (Q-499).
 fn unit(journal: &str) -> Service {
     let mut service = Service::declared(manifest(journal)).in_layer(Layer::Agent);
     service.after = vec![
         "systemd-journal-flush.service".to_owned(),
         "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
-        atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     service.wanted_by("multi-user.target")
@@ -179,14 +179,13 @@ fn manifest(journal: &str) -> ProgramManifest {
 /// account, the internet -- and the providers' sockets, which it connects
 /// to as the account each socket is given to --, its state directory for
 /// the readings the receiver has not taken, and the same credential --
-/// once there is a way out and the keyring answers. It reads the power
+/// once there is a way out, and the vault as its credential says. It reads the power
 /// supplies, which the baseline lets every unit read.
 fn metrics_unit() -> Service {
     let mut service = Service::declared(metrics_manifest());
     service.after = vec![
         "network-online.target".to_owned(),
         "nss-lookup.target".to_owned(),
-        "atomos-keyring.service".to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
     service.wanted_by("multi-user.target")

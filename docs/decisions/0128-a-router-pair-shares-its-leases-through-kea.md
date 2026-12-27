@@ -199,7 +199,13 @@ read, assembled and tested, and refused where it would be built.**
   requires it; it is given each of its three credentials by the keyring's
   socket (`LoadCredential=`) with an empty default (`SetCredential=<name>:`),
   which systemd (247 and later, measured on 257) gives where the socket
-  cannot be read -- so the unit starts with the keyring down. It starts
+  cannot be read -- so the unit starts with the keyring down. **Amended
+  2026-12-24** (roadmap M7.34, fix round 1): systemd 257 takes an empty
+  default from a transient unit, as measurement 0114's run 8 did, but
+  ignores it in a unit file ("Invalid syntax", the vaulted machine's boot)
+  and then fails the start; the default is the words
+  "not given: the vault did not open at this start" (`atomos_secret::credential::NOT_GIVEN`), and the
+  script below takes those as no credential, as it takes an empty one. It starts
   through `/bin/sh -c` and a script of the module's (`kea::started`): with
   all three credentials non-empty it serves the pair's configuration;
   otherwise the primary, member `a`, serves **alone**, from
@@ -226,7 +232,11 @@ read, assembled and tested, and refused where it would be built.**
   as above; chrony requires it for its NTS certificate (the
   [`time`](../modules/time.md) module), which is the clock's and not
   DHCP's, DNS's, routing's or the firewall's, and is left as a follow-up
-  (roadmap M5.120).
+  (roadmap M5.120). **Amended 2026-12-24** (roadmap M7.34, the
+  coordinator's ruling on Q-499): chrony's NTS certificate and key are
+  optional to it -- given a default where the vault did not open, it keeps the
+  clock and serves no NTS -- so neither DHCP, DNS, routing, the firewall
+  nor the clock waits for the vault.
 - **What one machine alone can hold is refused on a pair** until what
   follows the active member is built (roadmap M5.5), each refusal naming
   the row: a PPPoE session, a WireGuard access on a network the pair
@@ -424,9 +434,11 @@ Stated openly; each is in [measurement 0114](../measurements/0114-a-router-pair-
   its partner refuses it once it has ended, and a runtime vault kept in
   memory, on a machine without a pool, keeps it for that boot alone. The
   keeping needs an open vault, as the runtime vault's key derives from it:
-  a vault that does not open at boot still halts the machine (decision
-  0031) until roadmap M7.34 replaces that, which the coordinator decided
-  on 2026-12-20 (Q6 of the review) and which is not built.
+  a member whose vault does not open at boot runs without it (Q-499,
+  roadmap M7.34, built 2026-12-23) -- its Kea given its certificate
+  empty, as an optional credential is: a primary then serves alone, as a
+  server of no pair, and a standby not at all, started again until it is
+  given it (F11, `kea::started`).
 - **A third holder of a pair certificate speaks the failover.** Kea checks
   no name and `restrict-commands` lets the HA hook's own commands through,
   so any holder of a certificate of the pair's authority can send the

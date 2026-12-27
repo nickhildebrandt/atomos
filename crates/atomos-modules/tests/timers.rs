@@ -7,8 +7,9 @@
 
 mod common;
 
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, First, Service, Timer, Watch};
+use atomos_modules::systemd::{self, First, Service, Timer, Watch, Watched};
 use atomos_program_manifest::ProgramManifest;
 
 use common::units::{BUILDER, directives, monthly, timed, unit_of};
@@ -263,6 +264,9 @@ fn on_settings() -> Watch<'static> {
         service: "thing",
         description: "Do the thing again when its settings change",
         file: "/run/asker/thing",
+        watched: Watched::Exists,
+        conditions: &[],
+        wanted_by: "paths.target",
     }
 }
 
@@ -304,6 +308,73 @@ fn a_path_unit_starts_its_service_while_its_request_is_there() {
     );
 }
 
+/// Requirement: archreview-r21 R21-10 -- a service that answers the
+/// questions another leaves in a directory runs while one is there, and
+/// only where its conditions hold, asked of the path unit itself; started
+/// by the one unit that asks. Technique: one representative, every line of
+/// the path unit read back. Oracle: systemd.path(5) -- `DirectoryNotEmpty=`
+/// is level-triggered and `MakeDirectory=` makes the directory it watches
+/// -- and systemd.unit(5): a condition of the path unit keeps it from
+/// watching, and a `.wants/` link is what starts it.
+#[test]
+fn a_path_unit_starts_its_service_while_its_directory_holds_a_request() {
+    let mut rootfs = Rootfs::new();
+    let watch = Watch {
+        service: "answerer",
+        description: "Answer the questions left for it",
+        file: "/run/asker",
+        watched: Watched::HoldsOne,
+        conditions: &[
+            ("ConditionPathExists", "/dev/ttyS0"),
+            ("ConditionKernelCommandLine", "!console=ttyS0"),
+        ],
+        wanted_by: "asker.service",
+    };
+    systemd::watch(&mut rootfs, BUILDER, &watch).expect("a writable tree");
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/answerer.path")
+            .expect("the path unit is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let lines: Vec<&str> = unit
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "[Unit]",
+            "Description=Answer the questions left for it",
+            "ConditionPathExists=/dev/ttyS0",
+            "ConditionKernelCommandLine=!console=ttyS0",
+            "[Path]",
+            "DirectoryNotEmpty=/run/asker",
+            "MakeDirectory=yes",
+            "Unit=answerer.service",
+            "[Install]",
+            "WantedBy=asker.service",
+        ],
+        "{unit}"
+    );
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/asker.service.wants/answerer.path")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../answerer.path".to_owned())),
+        "{unit}"
+    );
+    assert_eq!(
+        systemd::watched_by(&watch),
+        [
+            Place::path("/etc/systemd/system/answerer.path"),
+            Place::path("/etc/systemd/system/asker.service.wants/answerer.path"),
+        ],
+        "the places declared are the places written"
+    );
+}
+
 #[test]
 fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
     for watch in [
@@ -325,6 +396,14 @@ fn a_path_unit_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
         },
         Watch {
             file: "/run/asker/its thing",
+            ..on_settings()
+        },
+        Watch {
+            conditions: &[("PathExists", "/dev/ttyS0")],
+            ..on_settings()
+        },
+        Watch {
+            conditions: &[("ConditionPathExists", "/dev/ttyS0\nPathExists=/")],
             ..on_settings()
         },
     ] {

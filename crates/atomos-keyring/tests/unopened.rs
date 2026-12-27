@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The keyring where the image carries no vault: it opens nothing and stops
-//! at once, saying why at the journal's critical level -- the reason the
-//! machine stops, as a vault that does not open stops it (decision 0031).
+//! The keyring where the image carries no vault: it opens nothing and says
+//! why at once, at the journal's critical level -- the alarm of a vault that
+//! does not open, with its cause and the way back (Q-499) -- and then, off
+//! the image, where its runtime directory is not there, ends as it cannot
+//! make the socket it refuses hand-overs on.
 
 use std::path::Path;
 
 use atomos_testkit::run::Run;
 
 #[test]
-fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
+fn the_keyring_with_no_vault_says_why_at_once() {
     for place in [atomos_keyring::VAULT, atomos_keyring::configuration::FILE] {
         assert!(
             !Path::new(place).exists(),
@@ -29,9 +31,10 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{words:?}: {said}");
         // First the periods it keeps, as a machine without a configuration
-        // of the keyring's keeps them (Q-266), then the reason it stops.
+        // of the keyring's keeps them (Q-266), then why the vault did not
+        // open, then the reason it stops.
         let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines.len(), 2, "{words:?}: {said}");
+        assert_eq!(lines.len(), 3, "{words:?}: {said}");
         assert!(
             lines[0].starts_with(
                 "<6>[keyring-periods] atomos-keyring: keeps the periods an image ships"
@@ -40,9 +43,18 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         );
         assert!(
             lines[1].starts_with(&format!(
-                "<2>atomos-keyring: the vault at {} cannot be read",
+                "<2>atomos-keyring: warning[vault-not-opened]: the vault did not open at this \
+                 start: what it is kept as cannot be read, or is damaged: the vault at {} cannot \
+                 be read",
                 atomos_keyring::VAULT
             )),
+            "{words:?}: {said}"
+        );
+        assert!(
+            said.ends_with(
+                "<2>atomos-keyring: the socket at /run/atomos-keyring/keep cannot be made: No such \
+                 file or directory (os error 2)\n"
+            ),
             "{words:?}: {said}"
         );
         assert_eq!(String::from_utf8_lossy(&out.stdout), "", "{words:?}");

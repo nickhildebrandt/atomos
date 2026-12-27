@@ -38,9 +38,12 @@ networks:
           address: 10.98.0.2
           key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=
 
+  # Its devices given their addresses by the machine's DHCP server, which
+  # serves whether the vault opens or not (Q-499).
   - name: office
     range: 192.168.10.0/24
     vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
     wireguard:
       port: 51821
       peers:

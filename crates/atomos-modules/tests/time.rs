@@ -220,8 +220,6 @@ fn the_server_binds_nothing_holds_nothing_and_is_issued_its_certificate() {
         &format!("User={SERVER_ACCOUNT}"),
         &format!("Group={SERVER_ACCOUNT}"),
         "Restart=on-failure",
-        "Requires=atomos-keyring.service",
-        "After=atomos-keyring.service",
         "Requires=atomos-time-serve.socket",
         "After=atomos-time-serve.socket",
         "PrivateNetwork=yes",
@@ -400,6 +398,43 @@ fn the_step_says_what_it_serves() {
 }
 
 // --- the clock of the machine that runs the network ---------------------
+
+/// Requirement: Q-499 and the coordinator's ruling of 2026-12-24 -- a
+/// machine whose vault did not open keeps its clock and serves it: the
+/// time server is given the certificate and key it serves NTS with by the
+/// keyring where the vault opened, and words that are neither where it did
+/// not, and starts either way, once the vault's gate looked -- wanting it,
+/// never requiring it, nor conditioned on the keyring's socket. Technique:
+/// equivalence partitioning -- a router that serves its networks the time,
+/// with a vault. Oracle: systemd.exec(5) -- `SetCredential=` is the value
+/// of a credential `LoadCredential=` could not load, and one with no value
+/// is ignored ("Invalid syntax", read on systemd 257's boot of the vaulted
+/// machine, 2026-12-24) -- and systemd.unit(5).
+#[test]
+fn the_server_serves_the_clock_where_the_vault_gives_it_no_certificate() {
+    let image = common::build_case(GATEWAY, &Recording::default());
+    let serving = text(&image, &unit(SERVER_UNIT));
+    for line in [
+        "Wants=atomos-vault-opened.service",
+        "After=atomos-vault-opened.service",
+        "LoadCredential=nts.pem:/run/atomos-keyring/give",
+        "LoadCredential=nts.key:/run/atomos-keyring/give",
+        "SetCredential=nts.pem:not given: the vault did not open at this start",
+        "SetCredential=nts.key:not given: the vault did not open at this start",
+    ] {
+        assert!(
+            serving.contains(&format!("\n{line}\n")),
+            "{line}: {serving}"
+        );
+    }
+    for line in [
+        "Requires=atomos-vault-opened.service",
+        "ConditionPathExists=",
+        "atomos-keyring.service",
+    ] {
+        assert!(!serving.contains(line), "{line}: {serving}");
+    }
+}
 
 #[test]
 fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {

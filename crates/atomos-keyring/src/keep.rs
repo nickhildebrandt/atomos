@@ -81,6 +81,39 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     );
 }
 
+/// Answers whoever connects to `listener` while the vault is shut (Q-499,
+/// roadmap M7.34): what it hands over is read into a buffer that is wiped
+/// when it goes, kept nowhere, and refused, saying `why` -- each in turn, as
+/// [`serve`] answers.
+pub fn refuse(listener: &UnixListener, why: &str) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                  memory it wanted comes back when something is closed, which no event says"
+    )]
+    serve_from(
+        listener
+            .incoming()
+            .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
+        |mut stream| refused(&mut stream, why),
+        std::thread::sleep,
+    );
+}
+
+/// What `stream` is answered while the vault is shut: refused, saying `why`,
+/// once what it hands over is read -- so that the unit reads the refusal
+/// rather than a socket closed under its writing.
+fn refused<S: std::io::Read + std::io::Write>(stream: &mut S, why: &str) {
+    let longest = MOST + 128;
+    // Read to its end, or to the bound, and let go: wiped as it goes.
+    let _ = atomos_secret::whole(
+        &mut (&mut *stream).take(u64::try_from(longest).unwrap_or(u64::MAX)),
+        longest,
+    );
+    let _ = stream
+        .write_all(format!("refused: the vault is not open at this start: {why}\n").as_bytes());
+}
+
 /// [`serve`]: each of `connections` answered by `answer`, and one that could
 /// not be accepted waited out by `pause` and said.
 fn serve_from<S>(
@@ -326,7 +359,30 @@ mod tests {
 
     use atomos_cryptography::tls::Uninterrupted;
 
-    use super::{handed_over, serve_from};
+    use super::{handed_over, refuse, serve_from};
+
+    /// Requirement: Q-499 and M7.34 -- a keyring whose vault did not open
+    /// answers a hand-over with a typed refusal that says why, never a hang
+    /// or a socket closed under the writer, and keeps nothing. Technique:
+    /// state transition -- two hand-overs answered in turn by the shut
+    /// keyring. Oracle: the protocol's `refused:` answer as `hand_over`
+    /// reads it.
+    #[test]
+    fn a_shut_vault_refuses_each_hand_over_and_says_why() {
+        let at = atomos_testkit::shallow::directory("keep-shut").expect("a directory");
+        let socket = at.path().join("keep");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+        std::thread::spawn(move || refuse(&listener, "nothing is sealed"));
+        for entry in ["ssh_host_key", "another"] {
+            let refused = super::hand_over(&socket, entry, b"a secret")
+                .expect("answered")
+                .expect_err("refused");
+            assert_eq!(
+                refused.why,
+                "the vault is not open at this start: nothing is sealed"
+            );
+        }
+    }
 
     #[test]
     fn a_keyring_that_takes_nothing_or_answers_nothing_is_waited_for_within_the_bound() {

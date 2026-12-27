@@ -402,15 +402,22 @@ pub fn sorted(handed: Vec<OwnedFd>) -> Result<Sockets, Error> {
 
 /// The key exchange's server of the certificate and key among the
 /// credentials in `directory` (`CREDENTIALS_DIRECTORY`), each read by the
-/// one reader of a credential, the key into a box that wipes it.
+/// one reader of a credential, the key into a box that wipes it -- none
+/// where the certificate was not given at this start: the keyring that
+/// issues it had no vault open, and systemd handed its unit's default
+/// ([`credential::NOT_GIVEN`], Q-499).
 ///
 /// # Errors
 ///
 /// [`Error::Credential`] or [`Error::Tls`].
-pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
-    let certificate = credential::bytes(directory, CERTIFICATE)?;
+pub fn credentialed(directory: Option<&Path>) -> Result<Option<NtsServer>, Error> {
+    let Some(certificate) = credential::given_bytes(directory, CERTIFICATE)? else {
+        return Ok(None);
+    };
     let key = credential::bytes(directory, KEY)?;
-    NtsServer::presenting(certificate.expose_secret(), key.expose_secret()).map_err(Error::Tls)
+    NtsServer::presenting(certificate.expose_secret(), key.expose_secret())
+        .map(Some)
+        .map_err(Error::Tls)
 }
 
 /// `atomos-time serve`: the sockets `handed` sorted and served with the
@@ -420,7 +427,9 @@ pub fn credentialed(directory: Option<&Path>) -> Result<NtsServer, Error> {
 ///
 /// A machine that holds no certificate -- its instance has no domain --
 /// is handed NTP's datagram sockets alone and no credentials, and reads
-/// none: it answers NTP plain (Q-263's fallback), and a request over NTS with the negative acknowledgement, as RFC 8915
+/// none; one whose certificate was not given at this start, its vault shut,
+/// closes the key exchange's sockets it was handed: either answers NTP
+/// plain (Q-263's fallback, Q-499), and a request over NTS with the negative acknowledgement, as RFC 8915
 /// section 5.7 bids for a cookie the server cannot open. No cookie opens
 /// under a key set no key exchange ever handed out, so the answer is true;
 /// it is never longer than the request, so it amplifies nothing; and it
@@ -437,7 +446,7 @@ pub fn run(
         let server = if sockets.streams.is_empty() {
             None
         } else {
-            Some(credentialed(credentials)?)
+            credentialed(credentials)?
         };
         Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
     });
@@ -471,6 +480,13 @@ pub fn serve(
         journal: Arc::clone(journal),
         active: Arc::default(),
     });
+    let mut streams = sockets.streams;
+    if exchanges.is_none() {
+        // Closed at once where there is no key exchange, so that a client
+        // asking for one is refused rather than left waiting for an answer
+        // that never comes.
+        streams.clear();
+    }
     let (ended, ends) = channel();
     let how = if exchanges.is_some() {
         "over NTS and plain"
@@ -495,7 +511,7 @@ pub fn serve(
         });
     }
     if let Some(exchanges) = &exchanges {
-        for listener in sockets.streams {
+        for listener in streams {
             let address = local(listener.local_addr());
             journal.say(
                 Priority::Info,
@@ -1383,7 +1399,14 @@ mod tests {
         let (certificate, key) = NtsServer::self_certified("time.test").expect("credentials");
         std::fs::write(directory.path().join(CERTIFICATE), certificate).expect("written");
         std::fs::write(directory.path().join(KEY), key.expose_secret()).expect("written");
-        assert!(credentialed(Some(directory.path())).is_ok());
+        assert!(matches!(credentialed(Some(directory.path())), Ok(Some(_))));
+        // Not given at this start: none, whatever the key is.
+        std::fs::write(
+            directory.path().join(CERTIFICATE),
+            atomos_secret::credential::NOT_GIVEN,
+        )
+        .expect("written");
+        assert!(matches!(credentialed(Some(directory.path())), Ok(None)));
     }
 
     #[test]
