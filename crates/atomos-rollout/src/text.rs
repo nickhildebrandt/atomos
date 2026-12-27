@@ -185,9 +185,10 @@ pub(crate) fn seconds(text: &str) -> Option<u64> {
         .filter(|value| value.to_string() == text)
 }
 
-/// A name a project gives.
+/// A name a project gives, by the project's one name rule, DNS's (decision
+/// 0271).
 pub(crate) fn name(text: &str) -> Option<String> {
-    atomos_update_interface::well_named(text)
+    atomos_dns::name::is_name(text, atomos_dns::name::LONGEST_LABEL).then(|| text.to_owned())
 }
 
 /// A version.
