@@ -8,7 +8,7 @@
 //! base there, by a drop-in over it. The drop-ins `atomos-init` lays are
 //! this module's text as well, which the image carries with their numbers
 //! left out: the machine's memory says them, and `atomos-init` fills them in
-//! (`atomos_init::layers`), writing no unit's text of its own.
+//! (`atomos_init_interface::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
     BASE, BASE_CPU, BASE_MEMORY_TEXT, MANAGER, MANAGER_CPU, WORKLOAD, WORKLOAD_CPU,

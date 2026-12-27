@@ -242,7 +242,7 @@ fn planted(at: &Path, name: &str, credential: &[u8]) {
             vec![
                 "-o".to_owned(),
                 file.display().to_string(),
-                format!("::/{}", atomos_init::sealed_key::HOST_KEY.sealed),
+                format!("::/{}", atomos_init_interface::sealed_key::HOST_KEY.sealed),
             ],
         )],
     );
