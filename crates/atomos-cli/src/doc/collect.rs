@@ -465,14 +465,14 @@ fn breaker(breaker: &Breaker) -> Result<atomos_doc_model::Breaker, Error> {
             "the test daemon changes what the claim is about and puts it back",
             "a breaker",
         )?),
-        Breaker::Commands { .. } => atomos_doc_model::Breaker::Commands(text(
-            "the module's own commands make it untrue and true again",
-            "a breaker",
-        )?),
-        Breaker::TakesAVoter { .. } => atomos_doc_model::Breaker::Commands(text(
-            "the module's own commands make it untrue and true again, taking this server's voter for their while",
-            "a breaker",
-        )?),
+        // A breaker that takes this server's voter breaks by the module's
+        // own commands as well: the voter is when the daemon may, not how.
+        Breaker::Commands { .. } | Breaker::TakesAVoter { .. } => {
+            atomos_doc_model::Breaker::Commands(text(
+                "the module's own commands make it untrue and true again",
+                "a breaker",
+            )?)
+        }
         Breaker::Unbreakable(_, why) => {
             atomos_doc_model::Breaker::Unbreakable(text(why, "a breaker's reason")?)
         }
