@@ -385,6 +385,10 @@ mod tests {
         "BPF_PROG_TEST_RUN",
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
+        // the build raising the sandbox's loopback through the socket the
+        // sandbox hands out, `SIOCSIFFLAGS` beside its reading twin in
+        // atomos-syscall (decision 0125; residual R5, roadmap M15.93).
+        "set_interface_flags",
     ];
 
     #[test]
