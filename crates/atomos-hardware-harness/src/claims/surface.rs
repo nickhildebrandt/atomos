@@ -25,10 +25,11 @@
 
 use std::collections::BTreeSet;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::accounting::{self, Partition};
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "attack-surface";
@@ -154,8 +155,8 @@ struct Counts {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
-    let mut record = Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Recorded,
@@ -177,7 +178,7 @@ fn namespace(machine: &Machine, pid: &str, kind: &str) -> Option<std::path::Path
 
 /// The processes counted into `record`: a person's, and each partition's
 /// confinement.
-fn processes(machine: &Machine, record: &mut Record) {
+fn processes(machine: &Machine, record: &mut Conclusion) {
     let excluded = accounting::own_group(machine);
     let (init_mounts, init_users) = (
         namespace(machine, "1", "mnt"),
@@ -270,7 +271,7 @@ fn processes(machine: &Machine, record: &mut Record) {
 }
 
 /// The machine's listening sockets counted into `record`.
-fn listening(machine: &Machine, record: &mut Record) {
+fn listening(machine: &Machine, record: &mut Conclusion) {
     for (protocol, files, state) in [
         ("tcp-listening", ["/proc/net/tcp", "/proc/net/tcp6"], LISTEN),
         (
@@ -316,10 +317,11 @@ fn listening(machine: &Machine, record: &mut Record) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::Verdict;
+
     use super::{Reach, accepting, confinement, reach, run, sockets};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     #[test]
     fn a_socket_s_reach_is_the_loopback_or_the_network() {

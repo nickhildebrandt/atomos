@@ -6,7 +6,7 @@
 //!
 //! `protection` is the noun of the matrix, and `show` the standard's verb
 //! for one thing in full that changes nothing (CLI-001, CLI-010), as
-//! `atomos coverage show` stands beside it. The project is scope, `-p`
+//! `atomos reach show` stands beside it. The project is scope, `-p`
 //! (CLI-022), and so are its machines, `-m` (CLI-023). It reads the
 //! configuration as every command does, binds it by the one binding
 //! `validate` and a build given no `--keys` or settings file make
