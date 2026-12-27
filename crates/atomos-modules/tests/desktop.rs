@@ -1632,6 +1632,22 @@ fn systemd_analyze_scores_the_login_screen_s_units_under_their_ceilings() {
     }
 }
 
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_clipboard_history_s_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the
+    // unit as the build writes it. Oracle: the ceiling the booted machine
+    // is held to (`hardening:confined/atomos-clipboard-history.service`).
+    use atomos_config::expectations::{CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT};
+    let score = scored_under(
+        CLIPBOARD_HISTORY_UNIT,
+        atomos_programs::CLIPBOARD_HISTORY.path,
+        CLIPBOARD_HISTORY_EXPOSURE,
+    );
+    // The score read back into the run's evidence.
+    eprintln!("{CLIPBOARD_HISTORY_UNIT}: {score}");
+}
+
 /// That `systemd-analyze security` scores `unit`, as the build of a
 /// desktop session's machine writes it with its program at `program`, at
 /// `ceiling` tenths or under: its line of the overall level.
