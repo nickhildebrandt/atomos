@@ -11,8 +11,8 @@ use atomos_error::said;
 
 use super::steps::{denied, memory_keeps_attributes};
 use super::{
-    Bound, DEVICES, Error, LAYER, MERGED, OVERLAY, Step, UPPER, bind_the_package_cache, system,
-    unavailable,
+    Bound, DEVICES, Error, LAYER, MERGED, OVERLAY, OrUnavailable as _, Step, UPPER,
+    bind_the_package_cache, system, unavailable,
 };
 
 /// What [`mount_the_system`] put in the tree that has to come out again.

@@ -120,7 +120,7 @@ use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
 use self::locks::{in_use, lock_file};
-use self::mounts::{a_dev_of_its_own, lay_the_overlay, mount_the_system, place, place_making};
+use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
 use self::probe::Machine;
 use self::security_modules::confine_the_programs;
 use self::steps::{
