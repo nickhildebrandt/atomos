@@ -19,6 +19,9 @@ kind = "own"
 # the bus, its unit's -- which a profile holds and is read for (decision
 # 0239): a leaf on nothing.
 atomos-app-id = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The one YAML reader (decision 0126): the profile read into its types,
 # every refusal at its line and column.
 atomos-yaml = { workspace = true }

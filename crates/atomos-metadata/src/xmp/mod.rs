@@ -49,7 +49,7 @@ mod write;
 
 use std::collections::BTreeMap;
 
-use atomos_yaml::Location;
+use atomos_text_location::Location;
 
 pub use self::extended::joined;
 pub(crate) use self::extended::split;

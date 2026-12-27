@@ -20,7 +20,7 @@
 use std::collections::HashSet;
 
 use atomos_xml::{Bounds, Element, Namespace, Opened};
-use atomos_yaml::Location;
+use atomos_text_location::Location;
 
 use super::{
     Array, ArrayKind, DEEPEST, Error, Item, META, MOST_NAMES, Name, Packet, Property, RDF, Value,
