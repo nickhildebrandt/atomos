@@ -11,6 +11,7 @@ description = "The helper that answers the shell's search for the Calculator: a 
 [package.metadata.atomos]
 domain = "desktop/apps/calculator"
 role = "helper"
+size_budget = "832 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

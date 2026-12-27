@@ -19,6 +19,7 @@ identifier = "de.ts13.atomos.TextEditor"
 packages = ["libgtksourceview-5-0"]
 role = "app"
 set = "utilities"
+size_budget = "3200 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

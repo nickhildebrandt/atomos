@@ -14,6 +14,7 @@ domain = "test"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+size_budget = "3008 KiB"
 # The services a claim asks, which no image carries yet, each with the
 # roadmap row that lays it: the atomos Network Manager, whose model a
 # neighbour claim asks, until the switch lays it; and the scan service,

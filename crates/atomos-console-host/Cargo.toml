@@ -19,6 +19,7 @@ data = ["activation"]
 domain = "desktop/apps/console"
 identifier = "de.ts13.atomos.ConsoleHost"
 role = "service"
+size_budget = "704 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

@@ -21,6 +21,7 @@ needs = ["atomos-archive-reader"]
 packages = ["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"]
 role = "app"
 set = "utilities"
+size_budget = "2368 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

@@ -14,6 +14,7 @@ domain = "machine"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+size_budget = "512 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

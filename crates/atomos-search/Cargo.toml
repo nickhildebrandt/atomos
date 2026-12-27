@@ -13,6 +13,7 @@ desktop = true
 domain = "desktop/session/search"
 needs = ["atomos-search-feed"]
 role = "service"
+size_budget = "1280 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

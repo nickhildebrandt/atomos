@@ -15,6 +15,7 @@ description = "The power service of atomos (decision 0202): the power profiles w
 domain = "machine"
 role = "service"
 serves = ["Power"]
+size_budget = "896 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

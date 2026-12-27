@@ -18,6 +18,7 @@ identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
 role = "app"
 set = "utilities"
+size_budget = "2304 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

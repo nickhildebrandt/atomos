@@ -17,6 +17,7 @@ domain = "desktop/apps/system-monitor"
 identifier = "de.ts13.atomos.SystemMonitor"
 role = "app"
 set = "utilities"
+size_budget = "1728 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

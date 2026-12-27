@@ -15,6 +15,7 @@ domain = "desktop/apps/clocks"
 # what it needs, whether an image carries it yet.
 role = "service"
 serves = ["Clocks.Alarms"]
+size_budget = "3008 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

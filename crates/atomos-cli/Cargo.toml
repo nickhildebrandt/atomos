@@ -14,6 +14,7 @@ domain = "cli"
 # What this crate's program is to atomos's one table of programs
 # (crates/atomos-programs): a program of the build host, in no image.
 host = "command-line"
+size_budget = "22912 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

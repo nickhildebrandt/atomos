@@ -19,6 +19,7 @@ desktop = true
 domain = "desktop/session/shell"
 identifier = "de.ts13.atomos.Shell"
 role = "service"
+size_budget = "1856 KiB"
 # The services the quick settings ask, which no image carries yet, each
 # with the roadmap row that lays it.
 waits = { atomos-notifications = "M22.12", atomos-settingsd = "M22.72" }

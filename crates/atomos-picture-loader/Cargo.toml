@@ -16,6 +16,7 @@ domain = "desktop/apps/image-viewer"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "helper"
+size_budget = "1600 KiB"
 
 [package.metadata.atomos.origin]
 kind = "studied"

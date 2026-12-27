@@ -14,6 +14,7 @@ description = "The connection table of a machine that carries other machines' co
 # what it needs, whether an image carries it yet.
 domain = "network"
 role = "service"
+size_budget = "384 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

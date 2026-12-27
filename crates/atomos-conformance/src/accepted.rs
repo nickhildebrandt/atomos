@@ -72,11 +72,21 @@ pub struct Wrong {
 /// The list's columns, as its head declares them: the scenario, the factor,
 /// the commit of `main` it is written against, why, and the roadmap row.
 const ACCEPTED: Form<5> = Form::new(["scenario", "factor", "base", "why", "row"]);
+/// What a list of this form names first: the bench's scenarios, or the
+/// programs a release ships (`ci/size-accepted.tsv`, whose growths the
+/// `package` stage accepts; `atomos_ci::hardening::sizes`).
+pub const SCENARIOS_NAMED: &str = "scenario (cargo xtask bench --list)";
 
 /// Every line of the list's `text` that says something, in order: as its
-/// form says, or what is wrong with it. `known` says whether a name is a
-/// scenario of the bench's; a scenario named a second time is wrong.
-pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line<'a>, Wrong>> {
+/// form says, or what is wrong with it. `known` says whether a name is one
+/// of the list's -- a scenario of the bench's, or another `kind` of name,
+/// as [`SCENARIOS_NAMED`] says the bench's; a name named a second time is
+/// wrong.
+pub fn lines<'a>(
+    text: &'a str,
+    known: &dyn Fn(&str) -> bool,
+    kind: &str,
+) -> Vec<Result<Line<'a>, Wrong>> {
     let mut named = BTreeSet::new();
     ACCEPTED
         .rows(text)
@@ -95,9 +105,7 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
             };
             let wrong = |why: String| Wrong { number, why };
             if !known(scenario) {
-                return Err(wrong(format!(
-                    "{scenario} is no scenario (cargo xtask bench --list)"
-                )));
+                return Err(wrong(format!("{scenario} is no {kind}")));
             }
             let Some(factor) = factor
                 .parse::<f64>()
@@ -176,11 +184,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
             "is missing: the bench's scenarios, which the list's lines name".to_owned(),
         )),
     };
-    let read = lines(list, &|name| {
-        scenarios
-            .as_ref()
-            .is_ok_and(|scenarios| scenarios.contains(name))
-    });
+    let read = lines(
+        list,
+        &|name| {
+            scenarios
+                .as_ref()
+                .is_ok_and(|scenarios| scenarios.contains(name))
+        },
+        SCENARIOS_NAMED,
+    );
     // A list of its head alone names nothing to hold to the bench.
     if read.is_empty() {
         return Vec::new();
@@ -377,14 +389,18 @@ const PASSERS: &[Case] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{LIST, Line, Tree, Wrong, check, lines};
+    use super::{LIST, Line, SCENARIOS_NAMED, Tree, Wrong, check, lines};
 
     /// A commit named in full.
     const BASE: &str = "0123456789abcdef0123456789abcdef01234567";
 
     /// The lines of `text`, `office-cold` and `lobby-warm` the scenarios.
     fn read(text: &str) -> Vec<Result<Line<'_>, Wrong>> {
-        lines(text, &|name| ["office-cold", "lobby-warm"].contains(&name))
+        lines(
+            text,
+            &|name| ["office-cold", "lobby-warm"].contains(&name),
+            SCENARIOS_NAMED,
+        )
     }
 
     #[test]

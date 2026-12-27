@@ -41,7 +41,9 @@
 //! the `contract` stage's audit of the one crate that chooses cryptography
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
 //! and its judge of the tests of what is on its way out, which every run
-//! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
+//! leaves out by it ([`obsolete`]), the `package` stage's of how every
+//! program a release ships was linked and how large it is ([`hardening`]),
+//! and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),
 //! each the driver's own program started again for it, `cargo xtask job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Every test
@@ -119,6 +121,7 @@ pub mod flakes;
 pub mod fold;
 pub mod frametrace;
 pub mod generate;
+pub mod hardening;
 pub mod hardware;
 pub mod history;
 pub mod inputs;

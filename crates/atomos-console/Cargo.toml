@@ -22,6 +22,7 @@ needs = ["atomos-console-host"]
 packages = ["libvte-2.91-gtk4-0"]
 role = "app"
 set = "utilities"
+size_budget = "1024 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"

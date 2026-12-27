@@ -506,13 +506,14 @@ fn this_test_s_own_program_is_measured_exactly_where_it_was_built_for_measuring(
 
 /// How a binary was linked to be hard to exploit, as `readelf` prints it:
 /// its file type, program headers, dynamic section and notes.
-fn readelf_hardening(path: &str) -> atomos_elf::Hardening {
+fn readelf_protections(path: &str) -> atomos_elf::Protections {
     let out = atomos_testkit::run::command("readelf")
         .args([
             "--file-header",
             "--program-headers",
             "--dynamic",
             "--notes",
+            "--dyn-syms",
             "--wide",
             path,
         ])
@@ -532,7 +533,7 @@ fn readelf_hardening(path: &str) -> atomos_elf::Hardening {
         .find_map(|line| line.split_once("x86 feature: ").map(|(_, rest)| rest))
         .unwrap_or_default();
     let feature = |name: &str| features.split(", ").any(|word| word == name);
-    atomos_elf::Hardening {
+    let linked = atomos_elf::Hardening {
         position_independent: lines
             .iter()
             .any(|line| line.starts_with("Type:") && line.contains("DYN")),
@@ -544,6 +545,17 @@ fn readelf_hardening(path: &str) -> atomos_elf::Hardening {
         }),
         indirect_branch_tracking: feature("IBT"),
         shadow_stack: feature("SHSTK"),
+    };
+    atomos_elf::Protections {
+        linked,
+        // An undefined dynamic symbol (`UND`) of that name, at whatever
+        // version: `name@VERSION`, its version's index after it.
+        stack_protector: lines.iter().any(|line| {
+            line.contains(" UND ")
+                && line
+                    .split_whitespace()
+                    .any(|word| word.split('@').next() == Some(atomos_elf::STACK_GUARD_FAILURE))
+        }),
     }
 }
 
@@ -569,8 +581,8 @@ fn readelf_and_the_reader_agree_on_how_programs_and_libraries_are_hardened() {
         let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
-        let read = atomos_elf::hardening(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
-        assert_eq!(read, readelf_hardening(path), "{path}");
+        let read = atomos_elf::protections(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        assert_eq!(read, readelf_protections(path), "{path}");
     }
 }
 

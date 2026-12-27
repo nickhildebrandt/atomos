@@ -15,6 +15,7 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 desktop = true
 domain = "desktop/session/session-manager"
 role = "service"
+size_budget = "704 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

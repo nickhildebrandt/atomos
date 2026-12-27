@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_conformance::accepted::lines;
+use atomos_conformance::accepted::{SCENARIOS_NAMED, lines};
 
 use super::scenario;
 
@@ -73,7 +73,11 @@ pub fn read(path: &Path, base: &str) -> Result<Vec<Accepted>, Error> {
     let text =
         std::fs::read_to_string(path).map_err(|error| Error::Unread(path.to_owned(), error))?;
     let mut accepted = Vec::new();
-    for line in lines(&text, &|name| scenario::named(name).is_some()) {
+    for line in lines(
+        &text,
+        &|name| scenario::named(name).is_some(),
+        SCENARIOS_NAMED,
+    ) {
         let line = line.map_err(|wrong| Error::Line {
             path: path.to_owned(),
             line: wrong.number,

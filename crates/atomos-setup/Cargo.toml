@@ -14,6 +14,7 @@ description = "atomos Setup's install program, in every image (roadmap M8.29): t
 [package.metadata.atomos]
 domain = "machine"
 role = "service"
+size_budget = "1408 KiB"
 
 [package.metadata.atomos.origin]
 kind = "own"

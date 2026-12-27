@@ -21,6 +21,7 @@ needs = ["atomos-calculator-answers"]
 packages = ["libgmp10", "libgtksourceview-5-0", "libmpc3", "libmpfr6"]
 role = "app"
 set = "utilities"
+size_budget = "2752 KiB"
 
 [package.metadata.atomos.origin]
 kind = "ported"
