@@ -291,7 +291,11 @@ fn an_engine_s_units_hold_it_to_what_it_does() {
     // -- and nothing that needs a capability.
     assert_eq!(
         values_of(&engine, "SystemCallFilter"),
-        ["@system-service", "~@privileged", "~@resources"],
+        [
+            "@system-service memfd_secret",
+            "~@privileged",
+            "~@resources"
+        ],
         "{engine}"
     );
     // Started again by the reconciler, never by systemd.

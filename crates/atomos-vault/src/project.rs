@@ -37,7 +37,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::{random, seal};
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 
 use crate::administrator::recipient::{self, KEY, Stanza};
 use crate::administrator::{PrivateKey, PublicKey};
@@ -478,7 +478,7 @@ impl Vault {
                 what: "the anchor does not open with this vault's key".to_owned(),
             })?;
         let lines =
-            String::from_utf8(lines.expose_secret().clone()).map_err(|_| Error::Damaged {
+            String::from_utf8(lines.expose_secret().to_vec()).map_err(|_| Error::Damaged {
                 what: "the anchor is not text".to_owned(),
             })?;
         Anchor::read(&lines).map(Some)
@@ -522,7 +522,7 @@ impl Vault {
     ///
     /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
     /// the machine cannot produce a nonce.
-    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+    pub fn put(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
         self.kept(name, secret, false)
     }
 
@@ -532,16 +532,11 @@ impl Vault {
     /// # Errors
     ///
     /// As [`Self::put`].
-    pub fn put_generated(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+    pub fn put_generated(&mut self, name: &str, secret: &Buffer) -> Result<(), Error> {
         self.kept(name, secret, true)
     }
 
-    fn kept(
-        &mut self,
-        name: &str,
-        secret: &SecretBox<Vec<u8>>,
-        generated: bool,
-    ) -> Result<(), Error> {
+    fn kept(&mut self, name: &str, secret: &Buffer, generated: bool) -> Result<(), Error> {
         crate::usable_name(name)?;
         let sealed = seal::seal(&self.key, secret.expose_secret(), name.as_bytes())?;
         self.entries
@@ -555,7 +550,7 @@ impl Vault {
     ///
     /// [`Error::Missing`] when there is no such entry, [`Error::Damaged`]
     /// when it does not open.
-    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+    pub fn get(&self, name: &str) -> Result<Buffer, Error> {
         let entry = self.entries.get(name).ok_or_else(|| Error::Missing {
             name: name.to_owned(),
         })?;
@@ -686,14 +681,14 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
 
     use super::{Anchor, MAGIC, Vault, read, said};
     use crate::Error;
     use crate::administrator::PrivateKey;
 
-    fn secret(text: &str) -> SecretBox<Vec<u8>> {
-        SecretBox::new(Box::new(text.as_bytes().to_vec()))
+    fn secret(text: &str) -> Buffer {
+        Buffer::from(text.as_bytes())
     }
 
     fn keys(count: usize) -> Vec<PrivateKey> {
@@ -723,11 +718,7 @@ mod tests {
         for admin in &admins {
             let opened = Vault::open(&written, admin).expect("it opens");
             assert_eq!(
-                opened
-                    .get("pppoe-isp")
-                    .expect("held")
-                    .expose_secret()
-                    .as_slice(),
+                opened.get("pppoe-isp").expect("held").expose_secret(),
                 b"line"
             );
             assert!(opened.is_generated("database"));

@@ -23,7 +23,7 @@
 
 use atomos_cryptography::derive::Underived;
 use atomos_cryptography::seal;
-use atomos_secret::{Key, SecretBox};
+use atomos_secret::{Buffer, Key};
 
 use crate::key::{Cluster, Generation, Kek, KeyId};
 #[cfg(doc)]
@@ -214,23 +214,23 @@ impl Plugin {
         Ok(DecryptResponse { plaintext })
     }
 
-    /// The response to `method` called with `request`'s bytes, in a box of
-    /// its own: a `Decrypt`'s holds the seed. The bytes of an `Encrypt`
+    /// The response to `method` called with `request`'s bytes, in secret
+    /// memory of its own: a `Decrypt`'s holds the seed. The bytes of an `Encrypt`
     /// hold a seed too: the caller holds them in a buffer it wipes.
     ///
     /// # Errors
     ///
     /// [`Refusal`] where the bytes are no request of the method, or the
     /// method refuses it.
-    pub fn answer(&self, method: Method, request: &[u8]) -> Result<SecretBox<Vec<u8>>, Refusal> {
+    pub fn answer(&self, method: Method, request: &[u8]) -> Result<Buffer, Refusal> {
         match method {
             Method::Status => {
                 read_status_request(request)?;
-                Ok(SecretBox::new(Box::new(self.status().written())))
+                Ok(Buffer::from(self.status().written()))
             }
             Method::Encrypt => {
                 let request = EncryptRequest::read(request)?;
-                Ok(SecretBox::new(Box::new(self.encrypt(&request)?.written())))
+                Ok(Buffer::from(self.encrypt(&request)?.written()))
             }
             Method::Decrypt => Ok(self.decrypt(&DecryptRequest::read(request)?)?.written()),
         }
@@ -307,7 +307,7 @@ mod tests {
             ..DecryptRequest::default()
         };
         let opened = plugin.decrypt(&asked).expect("opened");
-        assert_eq!(opened.plaintext.expose_secret().as_slice(), [3; SEED]);
+        assert_eq!(opened.plaintext.expose_secret(), [3; SEED]);
     }
 
     /// Verifies: REQ-KMS-8. Technique: partition. Oracle: specification.

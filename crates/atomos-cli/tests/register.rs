@@ -127,11 +127,7 @@ fn writer(at: &Path, key: &Path) -> Kept<key::Composite> {
     let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
     let open = atomos_vault::project::Vault::open(&vault, &opened(key)).expect("it opens");
     let held = open.get("register_checkpoint").expect("the seed");
-    let seed: [u8; 32] = held
-        .expose_secret()
-        .as_slice()
-        .try_into()
-        .expect("32 bytes");
+    let seed: [u8; 32] = held.expose_secret().try_into().expect("32 bytes");
     let signer = key::Composite::new(
         &atomos_register::checkpoint::origin("office"),
         &atomos_secret::Key::new(Box::new(seed)),
@@ -785,7 +781,7 @@ fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_besid
         &ada,
     )
     .expect("it opens");
-    let short = atomos_secret::SecretBox::new(Box::new(vec![1; 5]));
+    let short = atomos_secret::Buffer::from(&[1; 5][..]);
     open.put_generated("register_checkpoint", &short)
         .expect("put");
     let sealed = std::fs::read(&vault).expect("the vault");

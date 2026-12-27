@@ -65,7 +65,7 @@ fn generator() -> [u16; CHECK] {
 
 /// The check words of `data` under `header`: the remainder of the symbols,
 /// raised by three degrees, divided by the generator.
-pub(crate) fn checked(header: &[u16], data: &[u16; DATA]) -> [u16; CHECK] {
+pub(crate) fn checked(header: &[u16], data: &[u16]) -> [u16; CHECK] {
     let generator = generator();
     let mut remainder = [0u16; CHECK];
     for symbol in header.iter().chain(data) {

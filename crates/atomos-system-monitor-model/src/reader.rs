@@ -591,7 +591,7 @@ const fn passed_over(errno: Errno) -> bool {
 /// The size of a page, which `statm` counts in: the C library's, which
 /// Linux has always given; a page of four kibibytes where it would not.
 fn page_size() -> u64 {
-    atomos_syscall::system::page_size()
+    atomos_syscall_process::memory::page_size()
         .ok()
         .and_then(|size| u64::try_from(size).ok())
         .unwrap_or(4096)

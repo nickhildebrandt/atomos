@@ -2504,6 +2504,7 @@ dependencies = [
 name = "atomos-secret"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "thiserror",
  "zeroize",
 ]

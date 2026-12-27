@@ -29,7 +29,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
-use atomos_secret::SecretBox;
+use atomos_secret::Buffer;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -290,7 +290,7 @@ fn kept(
     if kept.holds(&entry) {
         return Err(Error::KeptAlready { entry });
     }
-    match kept.keep(&[(&entry, &SecretBox::new(Box::new(secret.to_vec())))]) {
+    match kept.keep(&[(&entry, &Buffer::from(secret))]) {
         Ok(()) => Ok((Priority::Info, format!("{entry} was kept for {unit}"))),
         // Kept, written and held: the unit is answered so, and what was
         // left undone is said.

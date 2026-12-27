@@ -16,6 +16,6 @@ pub(crate) fn holds_exactly<N: AsRef<str>, S: AsRef<[u8]>>(
     kept.len() == model.len()
         && model.iter().all(|(name, secret)| {
             kept.get(name.as_ref())
-                .is_ok_and(|held| held.expose_secret().as_slice() == secret.as_ref())
+                .is_ok_and(|held| held.expose_secret() == secret.as_ref())
         })
 }

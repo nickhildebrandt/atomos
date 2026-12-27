@@ -79,7 +79,7 @@ pub fn grown(room: Room, weight: crate::index::Weight) -> Room {
 /// This machine's page, which a tmpfs counts its bytes in: as the kernel
 /// says it, or x86-64's where it does not say.
 fn page() -> u64 {
-    atomos_syscall::system::page_size()
+    atomos_syscall_process::memory::page_size()
         .ok()
         .and_then(|page| u64::try_from(page).ok())
         .unwrap_or(PAGE)

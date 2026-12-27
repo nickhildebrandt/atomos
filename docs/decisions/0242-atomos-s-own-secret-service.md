@@ -5,7 +5,8 @@
 R22.35, R22.58 · roadmap M12.4, M21.31, M22.2, M6.27 · desktop-quality
 SE-34 · decisions [0032](0032-networkmanager-asks-the-keyring.md),
 [0150](0150-atomos-dbus.md), [0216](0216-a-peer-s-identity-by-its-pidfd.md),
-[0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md)
+[0228](0228-the-d-bus-broker-s-core.md) · **Amended by:** [0316](0316-a-person-s-credentials.md),
+[0156](0156-simplification-audit-first-measured-cuts.md) (2026-12-27)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
 > (accepted; the design of the study personalsecrets, following the
@@ -146,11 +147,16 @@ Three facts shape the design:
 4. **Kept sealed, the root keyring apart.** The store is one file,
    `atomos-secret-service/secrets` in the person's data directory, sealed
    with `atomos_cryptography::seal` (AES-256-GCM-SIV) and bound to its
-   magic line `atomos secret store\n`. Inside it is the provider's own
+   magic line `atomos secret store 2\n`. Inside it is the provider's own
    format: little-endian counts and length-prefixed fields, every map in
    order and nothing twice, so that each store has one writing and a
    store read is written again as the very same bytes (the fuzz target
-   `read_secret_store` holds it). It is written whole beside the old
+   `read_secret_store` holds it). Each secret inside is sealed on its own
+   with the same key, bound to `atomos secret store: a secret\n`, held so
+   in memory, and opened into secret memory only while an answer takes it;
+   the magic line's `2` says that format, so a file of the first, its
+   secrets in the clear inside the seal, is refused as no store
+   *(amended 2026-12-27, decision 0156, item 4)*. It is written whole beside the old
    file -- by atomos's one replacement since 2026-12-24
    (`atomos_syscall_process::replacement::replace`, CONTRIBUTING §5d rule 52; once
    `secrets.new`) -- synced, renamed over the old file, and the directory

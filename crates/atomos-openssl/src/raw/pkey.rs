@@ -533,7 +533,7 @@ impl PKey<Private> {
     /// let key = PKey::generate_x25519()?;
     /// let mut deriver = Deriver::new(&key)?;
     /// deriver.set_peer(&peer)?;
-    /// assert_eq!(deriver.derive_to_vec()?.len(), 32);
+    /// assert_eq!(deriver.derive(&mut [0; 32])?, 32);
     /// # Ok(()) }
     /// ```
     pub fn generate_x25519() -> Result<PKey<Private>, ErrorStack> {

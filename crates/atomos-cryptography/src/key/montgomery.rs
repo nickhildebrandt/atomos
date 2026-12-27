@@ -18,7 +18,7 @@ use std::cmp::Ordering;
 use atomos_openssl::bn::{BigNum, BigNumContext};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::pkey::Id;
-use atomos_secret::SecretBox;
+use atomos_secret::{Bytes, SecretBox};
 
 use super::agreement::{Agreeing, X25519};
 use super::{PrivateKey, PublicKey};
@@ -89,7 +89,7 @@ impl PrivateKey {
         if self.key.id() != Id::ED25519 {
             return Err(Error::NotEd25519);
         }
-        let seed = SecretBox::new(Box::new(self.key.raw_private_key().map_err(Refused::from)?));
+        let seed = Bytes::from(self.key.raw_private_key().map_err(Refused::from)?);
         let digest = SecretBox::new(Box::new(atomos_openssl::sha::sha512(seed.expose_secret())));
         Ok(Agreeing::from_scalar(&digest.expose_secret()[..X25519])?)
     }

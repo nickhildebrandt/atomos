@@ -9,7 +9,7 @@ use atomos_openssl::cipher::Cipher;
 use atomos_openssl::cipher_ctx::CipherCtx;
 use atomos_openssl::kdf;
 use atomos_openssl::md::Md;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 
 use super::hybrid::{EncapsulatedKey, PrivateKey, PublicKey, SHARED_SECRET, VERSION};
 use crate::Refused;
@@ -173,15 +173,15 @@ impl RecipientContext {
     /// # Errors
     ///
     /// [`Unopened`], whatever kept it shut.
-    pub fn open(&mut self, aad: &[u8], sealed: &[u8]) -> Result<SecretBox<Vec<u8>>, Unopened> {
+    pub fn open(&mut self, aad: &[u8], sealed: &[u8]) -> Result<Buffer, Unopened> {
         let next = self.0.next().map_err(|_| Unopened)?;
         let length = sealed.len().checked_sub(TAG).ok_or(Unopened)?;
         let (body, tag) = sealed.split_at(length);
-        // Opened into the box it is kept in, room made first: a vector that
-        // grew would leave the bytes it held before where nothing wipes
-        // them.
-        let mut plain = SecretBox::new(Box::new(Vec::with_capacity(length + TAG)));
-        let opened = (|| -> Result<(), Refused> {
+        // Opened straight into the secret memory it is kept in, room made
+        // first for the body and a block.
+        let mut plain = Buffer::new();
+        plain.resize(length + TAG);
+        let opened = (|| -> Result<usize, Refused> {
             let mut context = CipherCtx::new()?;
             let nonce = self.0.nonce();
             context.decrypt_init(
@@ -192,11 +192,10 @@ impl RecipientContext {
             context.set_tag(tag)?;
             context.cipher_update(aad, None)?;
             let out = plain.expose_secret_mut();
-            context.cipher_update_vec(body, out)?;
-            context.cipher_final_vec(out)?;
-            Ok(())
+            let updated = context.cipher_update(body, Some(out))?;
+            Ok(updated + context.cipher_final(&mut out[updated..])?)
         })();
-        opened.map_err(|_| Unopened)?;
+        plain.truncate(opened.map_err(|_| Unopened)?);
         self.0.sequence = next;
         Ok(plain)
     }
@@ -334,11 +333,11 @@ fn labelled_expand(
 /// `parts` written one after the other into a box that wipes them -- the
 /// key material among them -- its room made first, so that no grown
 /// vector leaves a copy behind.
-fn joined(parts: &[&[u8]]) -> SecretBox<Vec<u8>> {
+fn joined(parts: &[&[u8]]) -> Buffer {
     let length = parts.iter().map(|part| part.len()).sum();
-    let mut joined = SecretBox::new(Box::new(Vec::with_capacity(length)));
+    let mut joined = Buffer::with_capacity(length);
     for part in parts {
-        joined.expose_secret_mut().extend_from_slice(part);
+        joined.extend_from_slice(part);
     }
     joined
 }

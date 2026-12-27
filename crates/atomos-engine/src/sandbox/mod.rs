@@ -1745,10 +1745,7 @@ fn the_part(work: &Path, arguments: &[String]) -> Result<(), Error> {
         undumpable()?;
     }
     match arguments.len() {
-        3 => runner(
-            work,
-            decoded(handed(std::io::stdin())?.expose_secret())?.expose_secret(),
-        ),
+        3 => runner(work, &decoded(handed(std::io::stdin())?.expose_secret())?),
         2 => launch(work, handed(std::io::stdin())?.expose_secret(), 3),
         // Ended with the process above, which ends with the build -- set
         // before it reads its commands, the first thing it does, and that
@@ -1845,12 +1842,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // unmapped -- the overflow group to every program -- and reach nothing
     // in it: the root is the builder's own, and so is every directory bound
     // into it (sandbox-security.md, R17).
-    if decoded(commands.expose_secret())?
-        .expose_secret()
-        .shape
-        .ids()
-        != Ids::Own
-    {
+    if decoded(commands.expose_secret())?.shape.ids() != Ids::Own {
         atomos_syscall::thread::setgroups(&[]).in_step(
             Step::Mapping,
             "this sandbox could not leave the build's groups",
@@ -1908,10 +1900,10 @@ fn namespaces(work: &Path) -> Result<(), Error> {
 fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     let handed = decoded(commands)?;
     // A plan's sandbox is handed its order and no other is ([`decoded`]).
-    if let Some(order) = &handed.expose_secret().order {
+    if let Some(order) = &handed.order {
         return realise::first_process(work, commands, &order.placed);
     }
-    if handed.expose_secret().shape == Shape::Recipe {
+    if handed.shape == Shape::Recipe {
         return recipe::first_process(work, commands);
     }
     let at = |source| Error::Io {
@@ -2177,7 +2169,7 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
 
 /// The programs' own process: `/proc` for its namespace, the overlay as the
 /// root, the machine named, and the programs in order.
-fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
+fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> {
     let commands = &handed.commands;
     let at = |source| Error::Io {
         path: work.display().to_string(),
@@ -2342,7 +2334,7 @@ fn the_programs_log() -> Result<std::os::fd::OwnedFd, std::io::Error> {
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
 fn run_in_order(
-    commands: &[Vec<String>],
+    commands: &[Vec<atomos_secret::SecretString>],
     (status_file, left_file): (&mut std::fs::File, &mut std::fs::File),
     answer: Option<&std::fs::File>,
 ) -> Result<(), Error> {
@@ -2354,6 +2346,12 @@ fn run_in_order(
         }
     };
     for command in commands {
+        // The words, lent from secret memory for as long as the program is
+        // started and its failure said.
+        let command: Vec<&str> = command
+            .iter()
+            .map(atomos_secret::SecretBox::expose_secret)
+            .collect();
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
         // said it; this process's own standard error is its own (`Said`).
@@ -2363,8 +2361,8 @@ fn run_in_order(
             None => Stdio::inherit(),
         };
         let status = started(Start {
-            program: Path::new(&command[0]),
-            name: command[0].clone().into(),
+            program: Path::new(command[0]),
+            name: command[0].into(),
             arguments: command[1..].iter().map(Into::into).collect(),
             // An instrumented build's record is this process's, not theirs;
             // and the environment every program action has, over whatever
@@ -2395,7 +2393,7 @@ fn run_in_order(
             let status = format!("could not be started: {}", said(&error));
             let _ = status_file.write_all(format!("{} {status}", command[0]).as_bytes());
             Error::Refused {
-                program: command[0].clone(),
+                program: command[0].to_owned(),
                 status,
             }
         })?;
@@ -2406,7 +2404,7 @@ fn run_in_order(
                     .as_bytes(),
             );
             return Err(Error::Refused {
-                program: command[0].clone(),
+                program: command[0].to_owned(),
                 status: status.to_string(),
             });
         }

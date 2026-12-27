@@ -20,7 +20,10 @@
 //! deriver.set_peer(&theirs)?;
 //! let mut other = Deriver::new(&theirs)?;
 //! other.set_peer(&ours)?;
-//! assert_eq!(deriver.derive_to_vec()?, other.derive_to_vec()?);
+//! let (mut one, mut two) = ([0; 32], [0; 32]);
+//! assert_eq!(deriver.derive(&mut one)?, 32);
+//! other.derive(&mut two)?;
+//! assert_eq!(one, two);
 //! # Ok(()) }
 //! ```
 
@@ -150,18 +153,6 @@ impl<'a> Deriver<'a> {
         cvt(unsafe { ffi::EVP_PKEY_derive(self.context, buffer.as_mut_ptr(), &raw mut length) })?;
         Ok(length)
     }
-
-    /// The shared secret.
-    ///
-    /// # Errors
-    ///
-    /// If no peer was set.
-    pub fn derive_to_vec(&mut self) -> Result<Vec<u8>, ErrorStack> {
-        let mut secret = vec![0; self.len()?];
-        let length = self.derive(&mut secret)?;
-        secret.truncate(length);
-        Ok(secret)
-    }
 }
 
 #[cfg(test)]
@@ -185,9 +176,14 @@ mod tests {
         deriver.set_peer(&theirs).expect("the peer");
         let mut other = Deriver::new(&theirs).expect("a deriver");
         other.set_peer(&ours).expect("the peer");
-        let shared = deriver.derive_to_vec().expect("a secret");
-        assert_eq!(shared.len(), 32);
-        assert_eq!(shared, other.derive_to_vec().expect("a secret"));
+        let (mut shared, mut seen) = ([0; 33], [0; 32]);
+        // Room for one byte more than the secret: the count says its end.
+        assert_eq!(deriver.len().expect("a length"), 32);
+        assert_eq!(deriver.derive(&mut shared).expect("a secret"), 32);
+        other.derive(&mut seen).expect("a secret");
+        assert_eq!(shared[..32], seen);
+        // Room for one byte less: refused before OpenSSL writes.
+        assert!(deriver.derive(&mut [0; 31]).is_err());
         assert_eq!(format!("{deriver:?}"), "Deriver { .. }");
     }
 
@@ -196,7 +192,7 @@ mod tests {
         let key = p256();
         let mut deriver = Deriver::new(&key).expect("a deriver");
         assert!(deriver.len().is_err());
-        assert!(deriver.derive_to_vec().is_err());
+        assert!(deriver.derive(&mut [0; 32]).is_err());
     }
 
     #[test]

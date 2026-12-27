@@ -86,11 +86,11 @@ fn main() {
     let phrase = |text: &str| SecretBox::<str>::new(Box::from(text));
     let passphrase = phrase("the passphrase of a vault written before the move");
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).unwrap();
-    vault.put("wlan_office", &SecretBox::new(Box::new(b"the wireless passphrase".to_vec()))).unwrap();
-    vault.put("pppoe-isp", &SecretBox::new(Box::new(b"hunter2".to_vec()))).unwrap();
+    vault.put("wlan_office", &Buffer::from(&b"the wireless passphrase"[..])).unwrap();
+    vault.put("pppoe-isp", &Buffer::from(&b"hunter2"[..])).unwrap();
     std::fs::write("operator.vault", vault.written().unwrap()).unwrap();
     let mut runtime = Runtime::create(vault.runtime_key().unwrap()).unwrap();
-    runtime.put("wireguard", &SecretBox::new(Box::new(b"a private key".to_vec()))).unwrap();
+    runtime.put("wireguard", &Buffer::from(&b"a private key"[..])).unwrap();
     std::fs::write("operator.runtime", runtime.written().unwrap()).unwrap();
     let early = EarlyKey::create().unwrap();
     std::fs::write("operator.early", early.sealed(&passphrase, Cost::FLOOR).unwrap()).unwrap();
@@ -235,8 +235,8 @@ fn main() {
     let public = key.public().unwrap();
     let fingerprint = public.fingerprint();
     let mut vault = Vault::create(&[public]).unwrap();
-    vault.put("registry", &SecretBox::new(Box::new(b"a registry's token".to_vec()))).unwrap();
-    vault.put_generated("backup", &SecretBox::new(Box::new(b"a generated backup key".to_vec()))).unwrap();
+    vault.put("registry", &Buffer::from(&b"a registry's token"[..])).unwrap();
+    vault.put_generated("backup", &Buffer::from(&b"a generated backup key"[..])).unwrap();
     vault.anchored(&Anchor {
         founder: Some(fingerprint.clone()),
         administrators: [fingerprint].into(),

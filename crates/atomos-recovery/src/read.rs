@@ -27,7 +27,7 @@
 use atomos_secret::{SecretBox, SecretString};
 
 use crate::check::{self, DATA, Held, WORDS};
-use crate::code::{Code, carries, header};
+use crate::code::{Code, Symbols, carries, header};
 use crate::kind::{Kind, KindName};
 use crate::words::{Language, Lookup};
 
@@ -189,7 +189,7 @@ pub fn read<K: Kind>(typed: &str, language: Option<Language>) -> Result<Reading<
         Some(language) => (language, false),
         None => (told(&tokens)?, true),
     };
-    let mut symbols = SecretBox::new(Box::new([0u16; WORDS]));
+    let mut symbols = Symbols::default();
     for (index, token) in tokens.iter().enumerate() {
         let position = index + 1;
         let index = match language.looked_up(token) {
@@ -285,7 +285,7 @@ fn checked<K: Kind>(
         let Held::Corrected { at, value } = check::held(&header(kind, language), words) else {
             continue;
         };
-        let mut fixed = SecretBox::new(Box::new(*words));
+        let mut fixed = SecretBox::copied(words);
         fixed.expose_secret_mut()[at] = value;
         let data = &fixed.expose_secret()[..DATA];
         if kind == K::NAME {

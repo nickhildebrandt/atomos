@@ -6,6 +6,18 @@
 //! provider serves them, and on disk as one file sealed under the key the
 //! session unlocks ([`crate::unlock`]).
 //!
+//! **Each secret sealed on its own** ([`Sealed`]), in memory and in the
+//! file alike, under the same key, bound to being one of the store's
+//! secrets (the file's own seal binds each to its item): opened into secret
+//! memory -- which the kernel itself does not map -- only while it is
+//! answered with, one at a time. Secret memory counts against the person's
+//! memory-lock limit, 8 MiB over all their processes, which a whole store
+//! at its bounds would pass many times over: so what the store holds in
+//! ordinary memory is what describes each secret and the secret sealed,
+//! and secret memory holds a key and the secret in use, a few pages
+//! whatever the store holds, and no app that fills the store locks the
+//! person out of it (decision 0156 as amended 2026-12-27).
+//!
 //! **The file** is a line that says what it is, then the store's bytes
 //! sealed by atomos's own seal (AES-256-GCM-SIV, `atomos_cryptography::seal`),
 //! bound to that line. Its content is replaced whole and synced
@@ -14,25 +26,24 @@
 //!
 //! **The bytes inside** are the provider's own, read by [`Store::read`]
 //! and written by [`Store::bytes`]: every number little-endian, a text or a
-//! secret its length as four bytes and then itself,
+//! sealed secret its length as four bytes and then itself,
 //!
 //! ```text
 //! collections:  u32, then each: id, label, created u64, modified u64,
 //!               next u32, items u32, then each item:
 //!                 number u32, label, content type, created u64,
 //!                 modified u64, attributes u32 and each name and value,
-//!                 secret
+//!                 sealed secret
 //! aliases:      u32, then each: name, collection id
-//! apps:         u32, then each: app id, secret
+//! apps:         u32, then each: app id, sealed secret
 //! ```
 //!
-//! A format of the provider's own rather than one of a codec's, because a
-//! secret is written straight into the buffer the seal reads, made big
-//! enough first, and wiped when it goes: no value of a general codec --
-//! D-Bus's holds every byte of an array as a value of its own -- holds a
-//! copy. The reader is held to every input by property tests and the afl
-//! target `read_secret_store`: what the seal opened was written by this
-//! provider, and anything else is refused, never half read.
+//! The file's seal holds them together: none of them is dropped, swapped
+//! or brought back from another file without its seal shutting. A format
+//! of the provider's own rather than one of a codec's, read with every
+//! bound held: the reader is held to every input by property tests and the
+//! afl target `read_secret_store`: what the seal opened was written by
+//! this provider, and anything else is refused, never half read.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
@@ -40,11 +51,14 @@ use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::seal;
-use atomos_secret::{Bytes, Key, SecretBox, bytes};
+use atomos_secret::{Bytes, Key};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// What the file's first line says, and what its seal is bound to.
-pub const MAGIC: &[u8] = b"atomos secret store\n";
+/// What the file's first line says, and what its seal is bound to: the
+/// second format, each secret sealed on its own, so that a file of the
+/// first, its secrets in the clear inside its seal, is refused by name
+/// ([`Error::Foreign`]), never read as sealed secrets that never open.
+pub const MAGIC: &[u8] = b"atomos secret store 2\n";
 
 /// The file the store is kept in, in the provider's directory.
 pub const FILE: &str = "secrets";
@@ -81,6 +95,53 @@ pub const LONGEST_APP: usize = 255;
 /// make it.
 pub const APP_SECRET: usize = 64;
 
+/// The longest secret sealed: [`LONGEST_SECRET`], its nonce and its tag.
+pub const LONGEST_SEALED: usize = LONGEST_SECRET + seal::NONCE + seal::TAG;
+
+/// What a secret's own seal is bound to: no other seal of the provider's
+/// opens it, nor it another.
+const SECRET_SEALED: &[u8] = b"atomos secret store: a secret\n";
+
+/// One secret, sealed on its own under the store's key: what the store
+/// holds of it in ordinary memory, opened into secret memory only while it
+/// is used ([`Sealed::opened`]). Its bytes are no secret, and say only how
+/// long it is.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Sealed(Vec<u8>);
+
+impl Sealed {
+    /// `secret` sealed under `key`.
+    ///
+    /// # Errors
+    ///
+    /// [`seal::Error`] where it could not be sealed.
+    pub fn new(key: &Key, secret: &[u8]) -> Result<Self, seal::Error> {
+        seal::seal(key, secret, SECRET_SEALED).map(Self)
+    }
+
+    /// The secret, opened under `key` into secret memory.
+    ///
+    /// # Errors
+    ///
+    /// [`seal::Shut`] where another key sealed it.
+    pub fn opened(&self, key: &Key) -> Result<Bytes, seal::Shut> {
+        seal::unseal(key, &self.0, SECRET_SEALED).map(Bytes::from)
+    }
+
+    /// How long the secret is, in bytes.
+    #[must_use]
+    pub fn length(&self) -> usize {
+        self.0.len().saturating_sub(seal::NONCE + seal::TAG)
+    }
+}
+
+impl std::fmt::Debug for Sealed {
+    /// Its length alone.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Sealed({} bytes)", self.length())
+    }
+}
+
 /// The collection a store begins with, which the alias `default` names: a
 /// person's login keyring, as gnome-keyring names it.
 pub const LOGIN: &str = "login";
@@ -91,6 +152,17 @@ pub const DEFAULT: &str = "default";
 /// Why a store's bytes, or its file, are not a store.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// A sealed secret shorter than a seal's nonce and tag, which no
+    /// sealing writes.
+    #[error(
+        "the sealed secret at byte {at} is {length} bytes, shorter than a seal's nonce and tag"
+    )]
+    Short {
+        /// Where.
+        at: usize,
+        /// What it says.
+        length: usize,
+    },
     /// The bytes end before what they say comes.
     #[error("the store ends {needed} bytes before what it says comes, at byte {at}")]
     Truncated {
@@ -195,8 +267,8 @@ pub struct Item {
     pub label: String,
     /// What finds it: names and values, which are no secret.
     pub attributes: BTreeMap<String, String>,
-    /// The secret.
-    pub secret: Bytes,
+    /// The secret, sealed.
+    pub secret: Sealed,
     /// What the secret is, as a MIME type: `text/plain`.
     pub content_type: String,
     /// When it was made, in seconds since the epoch.
@@ -228,9 +300,9 @@ pub struct Store {
     pub collections: BTreeMap<String, Collection>,
     /// The aliases, each naming a collection's id.
     pub aliases: BTreeMap<String, String>,
-    /// Each confined app's secret, by its app id: never an item, so that
-    /// no client of the API lists or reads it.
-    pub apps: BTreeMap<String, Bytes>,
+    /// Each confined app's secret, sealed, by its app id: never an item,
+    /// so that no client of the API lists or reads it.
+    pub apps: BTreeMap<String, Sealed>,
 }
 
 impl Collection {
@@ -271,12 +343,12 @@ impl Store {
             .sum()
     }
 
-    /// The store's bytes, as [`Store::read`] reads them: written into a
-    /// box made big enough first, which wipes them when it goes.
+    /// The store's bytes, as [`Store::read`] reads them: in ordinary
+    /// memory, as each secret in them is sealed.
     #[must_use]
-    pub fn bytes(&self) -> SecretBox<Vec<u8>> {
-        let mut out = SecretBox::new(Box::new(Vec::with_capacity(self.length())));
-        let writing = out.expose_secret_mut();
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.length());
+        let writing = &mut out;
         count(writing, self.collections.len());
         for (id, collection) in &self.collections {
             text(writing, id);
@@ -296,7 +368,7 @@ impl Store {
                     text(writing, name);
                     text(writing, value);
                 }
-                field(writing, item.secret.expose_secret());
+                field(writing, &item.secret.0);
             }
         }
         count(writing, self.aliases.len());
@@ -307,7 +379,7 @@ impl Store {
         count(writing, self.apps.len());
         for (app, secret) in &self.apps {
             text(writing, app);
-            field(writing, secret.expose_secret());
+            field(writing, &secret.0);
         }
         out
     }
@@ -330,7 +402,7 @@ impl Store {
                             .iter()
                             .map(|(name, value)| field(name.len()) + field(value.len()))
                             .sum::<usize>()
-                        + field(item.secret.expose_secret().len())
+                        + field(item.secret.0.len())
                 })
                 .sum()
         };
@@ -351,7 +423,7 @@ impl Store {
             + self
                 .apps
                 .iter()
-                .map(|(app, secret)| field(app.len()) + field(secret.expose_secret().len()))
+                .map(|(app, secret)| field(app.len()) + field(secret.0.len()))
                 .sum::<usize>()
     }
 
@@ -459,8 +531,9 @@ impl Store {
         let Some(sealed) = file.strip_prefix(MAGIC) else {
             return Err(Error::Foreign { path });
         };
-        let opened = seal::unseal(key, sealed, MAGIC).map_err(|_| Error::Shut { path })?;
-        Self::read(opened.expose_secret())
+        // Ordinary memory: what it holds of a secret is sealed again.
+        let opened = seal::unseal_carrier(key, sealed, MAGIC).map_err(|_| Error::Shut { path })?;
+        Self::read(&opened)
     }
 }
 
@@ -610,10 +683,15 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A secret of at most [`LONGEST_SECRET`] bytes.
-    fn secret(&mut self) -> Result<Bytes, Error> {
-        let length = self.count("a secret's length", LONGEST_SECRET)?;
-        Ok(bytes(self.take(length)?))
+    /// A sealed secret of at most [`LONGEST_SEALED`] bytes: opened where
+    /// it is used, not here.
+    fn secret(&mut self) -> Result<Sealed, Error> {
+        let at = self.at;
+        let length = self.count("a sealed secret's length", LONGEST_SEALED)?;
+        if length < seal::NONCE + seal::TAG {
+            return Err(Error::Short { at, length });
+        }
+        Ok(Sealed(self.take(length)?.to_vec()))
     }
 
     /// The collection `id` after its id: what describes it, and its items,
@@ -691,12 +769,13 @@ impl<'a> Reader<'a> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_secret::{KEY, Key, SecretBox, bytes};
+    use atomos_cryptography::seal;
+    use atomos_secret::{KEY, Key, SecretBox};
     use proptest::prelude::{any, prop_assert, proptest};
 
     use super::{
-        APP_SECRET, Collection, Error, FILE, Item, LONGEST_NAME, MAGIC, Store, app_id, directory,
-        keep, path_name,
+        APP_SECRET, Collection, Error, FILE, Item, LONGEST_NAME, LONGEST_SEALED, MAGIC, Sealed,
+        Store, app_id, directory, keep, path_name,
     };
 
     fn key(byte: u8) -> Key {
@@ -715,7 +794,7 @@ mod tests {
                     ("user".to_owned(), "ada".to_owned()),
                     ("xdg:schema".to_owned(), "org.example.Mail".to_owned()),
                 ]),
-                secret: bytes(b"a password"),
+                secret: Sealed::new(&key(1), b"a password").expect("sealed"),
                 content_type: "text/plain".to_owned(),
                 created: 1_001,
                 modified: 1_002,
@@ -726,38 +805,47 @@ mod tests {
             .collections
             .insert("other".to_owned(), Collection::new("Other".to_owned(), 7));
         store.aliases.insert("work".to_owned(), "other".to_owned());
-        store
-            .apps
-            .insert("org.example.App".to_owned(), bytes(&[9; APP_SECRET]));
+        store.apps.insert(
+            "org.example.App".to_owned(),
+            Sealed::new(&key(1), &[9; APP_SECRET]).expect("sealed"),
+        );
         store
     }
 
     fn same(one: &Store, other: &Store) -> bool {
-        one.bytes().expose_secret() == other.bytes().expose_secret()
+        one.bytes() == other.bytes()
     }
 
     #[test]
     fn a_store_reads_back_as_it_was_written_and_says_its_length() {
         for store in [Store::default(), Store::first(5), full()] {
             let written = store.bytes();
-            assert_eq!(written.expose_secret().len(), store.length());
-            let read = Store::read(written.expose_secret()).expect("read");
+            assert_eq!(written.len(), store.length());
+            let read = Store::read(&written).expect("read");
             assert!(same(&read, &store));
         }
         let store = full();
         assert_eq!(store.items(), 1);
         let item = &store.collections["login"].items[&1];
-        assert_eq!(item.secret.expose_secret(), b"a password");
+        assert_eq!(
+            item.secret.opened(&key(1)).expect("opened").expose_secret(),
+            b"a password"
+        );
+        assert_eq!(item.secret.length(), 10);
+        assert_eq!(format!("{:?}", item.secret), "Sealed(10 bytes)");
+        // Under another key, or as another seal of the provider's, it stays
+        // shut.
+        assert!(item.secret.opened(&key(2)).is_err());
     }
 
     #[test]
     fn every_truncation_of_a_store_is_refused() {
         let written = full().bytes();
-        let bytes = written.expose_secret();
+        let bytes = written.as_slice();
         for length in 0..bytes.len() {
             assert!(Store::read(&bytes[..length]).is_err(), "{length}");
         }
-        let mut longer = bytes.clone();
+        let mut longer = bytes.to_vec();
         longer.push(0);
         assert_eq!(
             Store::read(&longer).expect_err("refused").to_string(),
@@ -784,9 +872,12 @@ mod tests {
             super::text(&mut out, name);
             super::text(&mut out, value);
         }
-        super::field(&mut out, b"secret");
+        super::field(&mut out, &SHORTEST);
         out
     }
+
+    /// A sealed secret's bytes as short as a seal's: no secret at all.
+    const SHORTEST: [u8; seal::NONCE + seal::TAG] = [1; seal::NONCE + seal::TAG];
 
     fn with_ends(mut store: Vec<u8>, ends: &[u8]) -> Vec<u8> {
         store.extend_from_slice(ends);
@@ -841,7 +932,7 @@ mod tests {
         let mut apps = vec![0, 0, 0, 0];
         super::count(&mut apps, 1);
         super::text(&mut apps, "noapp");
-        super::field(&mut apps, &[1; 4]);
+        super::field(&mut apps, &SHORTEST);
         let bad_app = with_ends(login.clone(), &apps);
         assert_eq!(
             Store::read(&bad_app).expect_err("refused").to_string(),
@@ -851,7 +942,7 @@ mod tests {
         super::count(&mut apps, 2);
         for _ in 0..2 {
             super::text(&mut apps, "org.example.App");
-            super::field(&mut apps, &[1; 4]);
+            super::field(&mut apps, &SHORTEST);
         }
         let app_twice = with_ends(login.clone(), &apps);
         assert_eq!(
@@ -904,15 +995,32 @@ mod tests {
             "a text at byte 8 is not UTF-8"
         );
         let mut secret = one_item("login", 2, 1, &[]);
-        let at = secret.len() - 10;
-        secret[at..at + 4].copy_from_slice(&(64 * 1024 + 1_u32).to_le_bytes());
+        let at = secret.len() - 4 - SHORTEST.len();
+        secret[at..at + 4].copy_from_slice(
+            &u32::try_from(LONGEST_SEALED + 1)
+                .expect("short")
+                .to_le_bytes(),
+        );
         assert!(matches!(
             Store::read(&secret),
             Err(Error::Bound {
-                what: "a secret's length",
+                what: "a sealed secret's length",
                 ..
             })
         ));
+        // One byte short of the shortest seal: no sealing writes it.
+        secret[at..at + 4].copy_from_slice(
+            &u32::try_from(seal::NONCE + seal::TAG - 1)
+                .expect("short")
+                .to_le_bytes(),
+        );
+        assert_eq!(
+            Store::read(&secret).expect_err("refused").to_string(),
+            format!(
+                "the sealed secret at byte {at} is {} bytes, shorter than a seal's nonce and tag",
+                SHORTEST.len() - 1
+            )
+        );
         assert_eq!(
             Store::read(&[1, 0]).expect_err("refused").to_string(),
             "the store ends 2 bytes before what it says comes, at byte 0"
@@ -931,7 +1039,7 @@ mod tests {
                     Item {
                         label: String::new(),
                         attributes: BTreeMap::new(),
-                        secret: bytes(b""),
+                        secret: Sealed(SHORTEST.to_vec()),
                         content_type: String::new(),
                         created: 0,
                         modified: 0,
@@ -940,7 +1048,7 @@ mod tests {
             }
             store.collections.insert(format!("c{collection}"), items);
         }
-        let said = Store::read(store.bytes().expose_secret())
+        let said = Store::read(&store.bytes())
             .expect_err("refused")
             .to_string();
         assert!(
@@ -1006,7 +1114,7 @@ mod tests {
         let first = Store::open(&place, &key(1), 42).expect("opened");
         assert!(same(&first, &Store::first(42)));
         let store = full();
-        keep(store.bytes().expose_secret(), &place, &key(1)).expect("kept");
+        keep(&store.bytes(), &place, &key(1)).expect("kept");
         let file = std::fs::read(place.join(FILE)).expect("read");
         assert!(file.starts_with(MAGIC));
         // The secret is nowhere in the file as it is.
@@ -1025,7 +1133,7 @@ mod tests {
             "{said}"
         );
         // Kept again, the file is replaced whole, and nothing is left beside it.
-        keep(Store::first(1).bytes().expose_secret(), &place, &key(1)).expect("kept");
+        keep(&Store::first(1).bytes(), &place, &key(1)).expect("kept");
         let names: Vec<_> = std::fs::read_dir(&place)
             .expect("listed")
             .map(|entry| entry.expect("an entry").file_name())
@@ -1051,7 +1159,7 @@ mod tests {
             .to_string();
         assert!(said.ends_with("secrets could not be read"), "{said}");
         let missing = dir.path().join("missing");
-        let said = keep(full().bytes().expose_secret(), &missing, &key(1))
+        let said = keep(&full().bytes(), &missing, &key(1))
             .expect_err("unwritten")
             .to_string();
         assert!(
@@ -1060,10 +1168,99 @@ mod tests {
         );
         // The new file written, but the rename refused: a directory in the way.
         std::fs::create_dir(dir.path().join(FILE).join("x")).expect("made");
-        let said = keep(full().bytes().expose_secret(), dir.path(), &key(1))
+        let said = keep(&full().bytes(), dir.path(), &key(1))
             .expect_err("unwritten")
             .to_string();
         assert!(said.ends_with("/secrets could not be written"), "{said}");
+    }
+
+    /// What the child of [`a_store_at_its_bounds_is_served_within_the_memory_lock_limit`]
+    /// is told to be by.
+    const ROLE: &str = "ATOMOS_SECRET_STORE_TEST_ROLE";
+
+    /// The limit a person's processes share: systemd's default, 8 MiB.
+    const PERSON_S_LIMIT: &str = "8388608";
+
+    /// A store at its bounds -- every item it may hold, each secret longer
+    /// than a kilobyte, which secret memory would give a page of its own --
+    /// is kept, opened again, and has every item's secret opened and
+    /// changed, one at a time, in a process held to the memory-lock limit
+    /// a person's processes share: what would take forty megabytes of
+    /// secret memory held at once takes a few pages. Technique: boundary
+    /// (the bounds), in a child under `prlimit`; the oracle is the child's
+    /// end and what it says.
+    #[test]
+    fn a_store_at_its_bounds_is_served_within_the_memory_lock_limit() {
+        if std::env::var_os(ROLE).is_some() {
+            served_at_the_bounds();
+            return;
+        }
+        let ran = atomos_testkit::run::command("prlimit")
+            .arg(format!("--memlock={PERSON_S_LIMIT}:{PERSON_S_LIMIT}"))
+            .arg(std::env::current_exe().expect("this program"))
+            .args([
+                "--exact",
+                "store::tests::a_store_at_its_bounds_is_served_within_the_memory_lock_limit",
+                "--nocapture",
+            ])
+            .env(ROLE, "child")
+            .output()
+            .expect("started");
+        assert!(ran.status.success(), "{ran:?}");
+        assert!(
+            String::from_utf8_lossy(&ran.stdout).contains("1 passed"),
+            "{ran:?}"
+        );
+    }
+
+    /// The child's part: the store at its bounds kept, opened and served.
+    fn served_at_the_bounds() {
+        let limits = std::fs::read_to_string("/proc/self/limits").expect("the limits");
+        assert!(
+            limits
+                .lines()
+                .any(|line| line.starts_with("Max locked memory")
+                    && line.split_whitespace().nth(3) == Some(PERSON_S_LIMIT)),
+            "{limits}"
+        );
+        let key = key(3);
+        let mut store = Store::first(0);
+        let mut login = Collection::new("Login".to_owned(), 0);
+        login.next = u32::try_from(super::MOST_ITEMS + 1).expect("few");
+        for number in 1..login.next {
+            login.items.insert(
+                number,
+                Item {
+                    label: String::new(),
+                    attributes: BTreeMap::new(),
+                    secret: Sealed::new(&key, &[7; 2048]).expect("sealed"),
+                    content_type: String::new(),
+                    created: 0,
+                    modified: 0,
+                },
+            );
+        }
+        store.collections.insert("login".to_owned(), login);
+        let dir = tempfile::tempdir().expect("a directory");
+        keep(&store.bytes(), dir.path(), &key).expect("kept");
+        let mut opened = Store::open(dir.path(), &key, 0).expect("opened");
+        assert_eq!(opened.items(), super::MOST_ITEMS);
+        for item in opened
+            .collections
+            .get_mut("login")
+            .expect("the login")
+            .items
+            .values_mut()
+        {
+            let secret = item.secret.opened(&key).expect("opened");
+            assert_eq!(secret.expose_secret(), [7; 2048]);
+            item.secret = Sealed::new(&key, &[8; 2048]).expect("sealed");
+        }
+        keep(&opened.bytes(), dir.path(), &key).expect("kept again");
+        assert!(same(
+            &Store::open(dir.path(), &key, 0).expect("opened again"),
+            &opened
+        ));
     }
 
     proptest! {
@@ -1073,7 +1270,7 @@ mod tests {
         #[test]
         fn any_bytes_are_a_store_or_refused(raw in proptest::collection::vec(any::<u8>(), 0..512)) {
             if let Ok(store) = Store::read(&raw) {
-                prop_assert!(store.bytes().expose_secret() == &raw);
+                prop_assert!(store.bytes() == raw);
             }
         }
 
@@ -1082,11 +1279,11 @@ mod tests {
         #[test]
         fn a_store_changed_in_one_byte_reads_or_is_refused(at in any::<usize>(), byte in any::<u8>()) {
             let written = full().bytes();
-            let mut changed = written.expose_secret().clone();
+            let mut changed = written.clone();
             let at = at % changed.len();
             changed[at] = byte;
             if let Ok(store) = Store::read(&changed) {
-                prop_assert!(store.bytes().expose_secret() == &changed);
+                prop_assert!(store.bytes() == changed);
             }
         }
     }

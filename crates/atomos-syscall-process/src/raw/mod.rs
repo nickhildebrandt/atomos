@@ -57,6 +57,30 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
+//! - **SC-17** A mapping that may be written is made only of secret memory
+//!   (`memfd_secret(2)`'s file, which the process made, gave its length
+//!   before, and closes once it is mapped, so that nothing else maps or
+//!   writes it), readable, writable and shared alone -- constants of
+//!   `raw::memory` -- and only over the middle of a reservation of address
+//!   space the same value made and owns, untouchable (`PROT_NONE`), one
+//!   page wider on each side: `MAP_FIXED` replaces nothing but that
+//!   reservation's own pages, and its pages are made -- the kernel writes
+//!   the first byte of each (`getrandom(2)`) -- before any part is cut of
+//!   it. The reservation, with what lies over it, is
+//!   unmapped once, by its value's `Drop`, with the address and length of
+//!   the call that made it, when the last part cut of it is gone (SC-18);
+//!   it is advised only by its own address and length.
+//! - **SC-18** A region of secret memory is read and written only through
+//!   the parts cut of it, and a part is cut only by the region's
+//!   `raw::memory::Remainder`, which gives each part the next bytes no part
+//!   was given -- its count only rises, and a part ends within the region
+//!   -- or, where it alone holds the region and so no part of it lives, the
+//!   region again from its start, so that no two living parts share a
+//!   byte; a part lends its bytes -- as bytes, or as a plain integer
+//!   (`memory::Plain`), every pattern of whose bits is a value, from a
+//!   start `memory::cut` aligned for it -- only for
+//!   the length of a borrow of it, shared or mutable, and keeps its region
+//!   mapped while it lives.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -71,6 +95,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod memory;
 pub(crate) mod netdevice;
 pub(crate) mod process;
 pub(crate) mod random;
@@ -457,6 +482,22 @@ mod tests {
         // event loop's signals change is said by (decision 0149's
         // amendment of 2026-12-23).
         "sigismember",
+        // secret memory (the secretmemory block, decision 0156's
+        // amendment of 2026-12-27; SC-17, SC-18): the call, the
+        // reservation made and unmapped, the secret memory mapped over
+        // it, its pages made and the whole withheld from a child, the
+        // region's two promises to threads, and a part's slice, read and
+        // written (an array or text is made of it in safe code).
+        "memfd_secret",
+        "the reservation's mmap",
+        "the reservation's munmap",
+        "the region's mmap",
+        "the region's pages made",
+        "madvise",
+        "Send for Region",
+        "Sync for Region",
+        "a part's bytes",
+        "a part's bytes written",
     ];
 
     #[test]
@@ -503,6 +544,9 @@ mod tests {
         // amendment of 2026-12-24); with them this crate's own descriptor
         // taken and `statfs` zeroed, each crate under its own trait.
         let moved_added = ["owned", "Zeroable for statfs"];
+        // (`sysconf(_SC_PAGESIZE)` moved the same way, from atomos-syscall's
+        // `raw::system`, with the secret memory that sizes its regions by
+        // it: one site, counted in both crates alike.)
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment); the
         // console made the standard streams, `dup2` and `close`, whose one

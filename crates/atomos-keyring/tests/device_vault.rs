@@ -27,7 +27,7 @@ use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::periods::Periods;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{DeviceVault, EarlyKey, UNLOCK_KEY, UnlockKey, Vault};
@@ -39,10 +39,7 @@ fn a_vault() -> Vault {
     let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     vault
-        .put(
-            "api_token",
-            &SecretBox::new(Box::new(b"the token".to_vec())),
-        )
+        .put("api_token", &Buffer::from(&b"the token"[..]))
         .expect("put");
     vault
 }
@@ -174,11 +171,8 @@ fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
             )
         )]
     );
-    kept.keep(&[(
-        "ssh_host_ed25519_key",
-        &SecretBox::new(Box::new(b"the host key".to_vec())),
-    )])
-    .expect("kept");
+    kept.keep(&[("ssh_host_ed25519_key", &Buffer::from(&b"the host key"[..]))])
+        .expect("kept");
     assert!(marks.join("ssh_host_ed25519_key").exists());
 
     // The next boot, with marks made afresh.
@@ -197,8 +191,7 @@ fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
         again
             .get("ssh_host_ed25519_key")
             .expect("held")
-            .expose_secret()
-            .as_slice(),
+            .expose_secret(),
         b"the host key"
     );
     assert!(marks.join("ssh_host_ed25519_key").exists());
@@ -237,10 +230,7 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
     // each followed by what a device vault holds.
     let made = DeviceVault::create(vault.device_vault_key().expect("a key"))
         .expect("made")
-        .with_entries([(
-            "ssh_host_ed25519_key",
-            &SecretBox::new(Box::new(b"the host key".to_vec())),
-        )])
+        .with_entries([("ssh_host_ed25519_key", &Buffer::from(&b"the host key"[..]))])
         .expect("put");
     let written = made.written().expect("written");
     let (_, rest) = written.split_once('\n').expect("a first line");
@@ -288,7 +278,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let at = temporary.path();
     let file = at.join(device_vault::FILE);
     let vault = a_vault();
-    let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
+    let secret = Buffer::from(&b"a secret"[..]);
     let open = |place: Place, marks: Option<std::path::PathBuf>| {
         Kept::open(
             place,
@@ -423,7 +413,7 @@ fn a_write_that_fails_leaves_the_held_state_and_the_file_as_they_were() {
     use std::collections::BTreeMap;
 
     let vault = a_vault();
-    let secret = |text: &[u8]| SecretBox::new(Box::new(text.to_vec()));
+    let secret = |text: &[u8]| Buffer::from(text);
     for fault in [Fault::Unwritable] {
         for name in ["ssh_host_ed25519_key", "peer_member"] {
             let temporary = directory("unwritten");
@@ -492,7 +482,7 @@ fn what_is_kept_together_is_kept_whole_or_not_at_all() {
     use std::collections::BTreeMap;
 
     let vault = a_vault();
-    let secret = |text: &[u8]| SecretBox::new(Box::new(text.to_vec()));
+    let secret = |text: &[u8]| Buffer::from(text);
     let temporary = directory("together");
     let file = temporary.path().join(device_vault::FILE);
     for place in [Place::Memory, Place::File(file.clone())] {
@@ -572,11 +562,11 @@ fn what_is_held_is_always_what_was_last_written() {
             let mut kept = open().expect("made");
             let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
             for (entries, fault) in steps {
-                let secrets: Vec<(&str, SecretBox<Vec<u8>>)> = entries
+                let secrets: Vec<(&str, Buffer)> = entries
                     .iter()
-                    .map(|(at, bytes)| (names[*at], SecretBox::new(Box::new(bytes.clone()))))
+                    .map(|(at, bytes)| (names[*at], Buffer::from(bytes.as_slice())))
                     .collect();
-                let handed: Vec<(&str, &SecretBox<Vec<u8>>)> = secrets
+                let handed: Vec<(&str, &Buffer)> = secrets
                     .iter()
                     .map(|(name, secret)| (*name, secret))
                     .collect();
@@ -803,7 +793,7 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let vault = a_vault();
     let device_vault = DeviceVault::create(vault.device_vault_key().expect("a key"))
         .expect("a vault")
-        .with_entries([("api_token", &SecretBox::new(Box::new(b"kept".to_vec())))])
+        .with_entries([("api_token", &Buffer::from(&b"kept"[..]))])
         .expect("put");
     std::fs::write(&file, device_vault.written().expect("written")).expect("written");
     let refused = Kept::open(
@@ -834,11 +824,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     )
     .expect("a device vault")
     .0;
-    kept.keep(&[(
-        "ssh_host_ed25519_key",
-        &SecretBox::new(Box::new(b"the host key".to_vec())),
-    )])
-    .expect("kept");
+    kept.keep(&[("ssh_host_ed25519_key", &Buffer::from(&b"the host key"[..]))])
+        .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
     let me = atomos_syscall::process::getuid().as_raw();
     let giving = |user: u32, unit: Option<&str>| {
@@ -1253,8 +1240,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         again
             .get("ssh_host_ed25519_key")
             .expect("held")
-            .expose_secret()
-            .as_slice(),
+            .expose_secret(),
         b"the host key"
     );
 }
@@ -1570,10 +1556,7 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
     // An entry that is no authority: said, as the authority says it.
     let mut vault = a_vault();
     vault
-        .put(
-            "pair_gw",
-            &SecretBox::new(Box::new(b"no authority".to_vec())),
-        )
+        .put("pair_gw", &Buffer::from(&b"no authority"[..]))
         .expect("put");
     let why = issue::issued(
         &table,
@@ -1911,7 +1894,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let bytes = |issued: &Issued, entry: &str| {
         issued
             .get(entry)
-            .map(|secret| secret.expose_secret().clone())
+            .map(|secret| secret.expose_secret().to_vec())
     };
 
     // Issued, and kept as it is: nothing to say but that the internal CA's
@@ -1936,8 +1919,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
         assert_eq!(
             kept.get(&issue::kept_as(entry))
                 .expect("kept")
-                .expose_secret()
-                .clone(),
+                .expose_secret(),
             bytes(&first, entry).expect("issued")
         );
     }
@@ -2170,13 +2152,13 @@ fn a_pair_member_s_kept_set_outlives_a_write_that_fails_as_it_is_issued_anew() {
             kept.get(&issue::kept_as(&entry))
                 .expect("kept")
                 .expose_secret()
-                .clone()
+                .to_vec()
         })
     };
     let given = |issued: &Issued| {
         entries
             .clone()
-            .map(|entry| issued.get(&entry).expect("given").expose_secret().clone())
+            .map(|entry| issued.get(&entry).expect("given").expose_secret().to_vec())
     };
 
     let mut kept = open();
@@ -2252,7 +2234,7 @@ fn what_the_watch_issues_again_for_two_members_is_kept_for_both_or_neither() {
     let held = |kept: &Kept| {
         certificates
             .clone()
-            .map(|name| kept.get(&name).expect("kept").expose_secret().clone())
+            .map(|name| kept.get(&name).expect("kept").expose_secret().to_vec())
     };
     let issued_now = || issue::issued(&table, &vault, now, Periods::Short).expect("issued");
     let given = |issued: &Issued| {
@@ -2261,7 +2243,7 @@ fn what_the_watch_issues_again_for_two_members_is_kept_for_both_or_neither() {
                 .get(table.given(unit, "failover.pem").expect("given"))
                 .expect("issued")
                 .expose_secret()
-                .clone()
+                .to_vec()
         })
     };
 

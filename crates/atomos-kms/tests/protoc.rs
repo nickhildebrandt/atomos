@@ -28,7 +28,7 @@ use atomos_kms::message::{
     DecryptRequest, DecryptResponse, EncryptRequest, EncryptResponse, Method, SEED, StatusResponse,
 };
 use atomos_kms::plugin::Plugin;
-use atomos_secret::{KEY, SecretBox};
+use atomos_secret::{Buffer, KEY};
 
 /// Where the schema is: protoc's import path.
 const SCHEMA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/kms-proto");
@@ -195,7 +195,7 @@ fn protoc_decodes_every_response_to_the_fields_the_plugin_wrote() {
     assert!(lines[0].starts_with("ciphertext: \""), "{text}");
     assert_eq!(lines[1], format!("key_id: \"{key_id}\""));
     let decrypted = DecryptResponse {
-        plaintext: SecretBox::new(Box::new(vec![0xee; SEED])),
+        plaintext: Buffer::from(vec![0xee; SEED]),
     };
     let text = decoded("DecryptResponse", decrypted.written().expose_secret());
     assert_eq!(text, format!("plaintext: \"{}\"\n", "\\356".repeat(SEED)));
@@ -219,11 +219,11 @@ fn protoc_encodes_what_it_decoded_to_the_bytes_the_plugin_wrote() {
         (
             "DecryptResponse",
             DecryptResponse {
-                plaintext: SecretBox::new(Box::new((0..32).collect())),
+                plaintext: Buffer::from((0..32).collect::<Vec<u8>>()),
             }
             .written()
             .expose_secret()
-            .clone(),
+            .to_vec(),
         ),
     ];
     for (message, written) in responses {
