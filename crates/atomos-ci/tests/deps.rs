@@ -1173,6 +1173,48 @@ fn a_ported_crate_attributed_and_licensed_passes_the_rule() {
     );
 }
 
+/// Verifies: REQ-DEP-24. Technique: scenario, a member under the ports'
+/// licence and the Adwaita theme's (the icon pack, decision 0393), first
+/// without the LGPL's text, then with it. Oracle: specification (decision
+/// 0103's marking) -- the finding names the text missing and the member;
+/// written, the graph passes and names the member among the GPL's.
+#[test]
+fn a_crate_that_holds_the_theme_under_the_lgpl_needs_the_lgpl_s_text() {
+    let repository = Repository::new();
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-alpha\"\nedition.workspace = true\nlicense = \"GPL-3.0-or-later AND LGPL-3.0-only\"\npublish.workspace = true\nversion.workspace = true\n",
+    );
+    repository.write("crates/atomos-alpha/ATTRIBUTION.md", "# What it holds\n");
+    repository.write("LICENSES/GPL-3.0-or-later.txt", "the licence\n");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(
+        graph.failed,
+        [
+            "LICENSES/LGPL-3.0-only.txt is missing, and 1 crate(s) or program(s) are under it: atomos-alpha (§11)"
+        ],
+        "{}",
+        graph.log
+    );
+    repository.write("LICENSES/LGPL-3.0-only.txt", "the licence\n");
+    repository.git(&["add", "."]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
+    assert!(
+        graph
+            .log
+            .contains("1 member(s) licensed GPL-3.0-or-later (atomos-alpha)"),
+        "{}",
+        graph.log
+    );
+}
+
 /// Verifies: REQ-DEP-24. Technique: scenario, the Apache-2.0 program
 /// linking a GPL crate, first with its licence undeclared, then declared.
 /// Oracle: specification (D-20261224-1329-2) -- the finding names the

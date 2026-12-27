@@ -33,7 +33,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-decoder | yes | yes | yes | yes |
 | atomos-archive-read | yes | yes | yes | yes |
-| atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held decoded by its unit test, and every archive the engine writes in each compression by the Archive Manager's integration tests | no -- the streams it writes are its libraries', whose round trips the Archive Manager's property tests hold | no -- it reads nothing |
+| atomos-archive-encoder | yes | yes | yes | no -- it reads nothing |
 | atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive-read's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-archive-manager-model |
 | atomos-archive-manager-model | yes | yes | yes | yes |
 | atomos-archive-reader | yes | yes | yes | yes |
@@ -50,6 +50,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-code-coverage | yes | yes | yes | yes |
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it, and the image programs' build's | yes | yes |
 | atomos-intake | yes | yes | yes | yes |
+| atomos-icon-pack | yes | yes | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
 | atomos-catalogue | yes | yes | yes | no -- reads nothing |

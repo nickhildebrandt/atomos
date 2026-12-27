@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	38ae3b177572ccc5
+inputs	c74ac72ec2030415
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -113,6 +113,7 @@ workspace	atomos-hardware-harness 0.1.0	-
 workspace	atomos-hotplug 0.1.0	-
 workspace	atomos-http 0.1.0	-
 workspace	atomos-https 0.1.0	-
+workspace	atomos-icon-pack 0.1.0	-
 workspace	atomos-image 0.1.0	-
 workspace	atomos-image-names 0.1.0	-
 workspace	atomos-image-viewer-model 0.1.0	-
@@ -681,6 +682,7 @@ workspace-tests	atomos-hardware-harness 0.1.0	-
 workspace-tests	atomos-hotplug 0.1.0	-
 workspace-tests	atomos-http 0.1.0	-
 workspace-tests	atomos-https 0.1.0	-
+workspace-tests	atomos-icon-pack 0.1.0	-
 workspace-tests	atomos-image 0.1.0	-
 workspace-tests	atomos-image-names 0.1.0	-
 workspace-tests	atomos-image-viewer-model 0.1.0	-
@@ -1341,11 +1343,13 @@ atomos-manual-build	alloc-stdlib 0.3.0	-
 atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
+atomos-manual-build	arrayvec 0.7.9	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-app-id 0.1.0	-
 atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
+atomos-manual-build	atomos-archive-encoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
@@ -1379,6 +1383,7 @@ atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
+atomos-manual-build	atomos-icon-pack 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
@@ -1469,6 +1474,8 @@ atomos-manual-build	brotli 9.1.6	alloc-stdlib,std
 atomos-manual-build	brotli-decompressor 6.4.2	alloc-stdlib,std
 atomos-manual-build	byteorder-lite 0.1.0	default,std
 atomos-manual-build	bytes 1.12.1	default,std
+atomos-manual-build	bzip2 0.6.1	bzip2-sys
+atomos-manual-build	bzip2-sys 0.1.13+1.0.8	-
 atomos-manual-build	cc 1.4.7	parallel
 atomos-manual-build	cfg-if 1.0.5	-
 atomos-manual-build	clap 4.6.7	derive,error-context,help,std,suggestions,usage
@@ -1515,6 +1522,7 @@ atomos-manual-build	itoa 1.0.18	-
 atomos-manual-build	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-manual-build	jiff-core 1.1.1	alloc,std
 atomos-manual-build	jobserver 0.1.35	-
+atomos-manual-build	kurbo 0.13.2	std
 atomos-manual-build	lazy_static 1.5.1	-
 atomos-manual-build	libc 0.2.192	default,std
 atomos-manual-build	liblzma 0.4.8	bindgen,default
@@ -1558,6 +1566,7 @@ atomos-manual-build	phf_shared 0.13.1	default,std
 atomos-manual-build	pin-project-lite 0.2.19	-
 atomos-manual-build	pkg-config 0.3.34	-
 atomos-manual-build	png 0.18.1	-
+atomos-manual-build	polycool 0.4.0	std
 atomos-manual-build	precomputed-hash 0.1.1	-
 atomos-manual-build	prettyplease 0.3.0	-
 atomos-manual-build	proc-macro2 1.0.107	default,proc-macro

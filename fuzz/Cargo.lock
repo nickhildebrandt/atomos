@@ -971,6 +971,7 @@ dependencies = [
  "atomos-hardware-harness",
  "atomos-http",
  "atomos-https",
+ "atomos-icon-pack",
  "atomos-image",
  "atomos-image-viewer-model",
  "atomos-ingress",
@@ -1201,6 +1202,15 @@ dependencies = [
  "thiserror",
  "ureq",
  "ureq-proto",
+]
+
+[[package]]
+name = "atomos-icon-pack"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "thiserror",
 ]
 
 [[package]]

@@ -431,6 +431,11 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
     buttons and the menu; an `AdwBreakpoint` on the window does it.
 26. **F** `GtkSpinner` gives way to `AdwSpinner` (libadwaita 1.6), the
     GNOME look.
+27. **F** A row's Save button, which ends a rename (`row.ui`), asks for
+    `emblem-ok-symbolic`, which neither Adwaita 48.1 nor the port holds:
+    GTK draws its missing-image icon there. The port asks for
+    `object-select-symbolic`, Adwaita's check mark (block uiiconpack,
+    2026-12-27, whose test finds every icon the applications ask for).
 
 ### 10.4 Decisions for the owner
 

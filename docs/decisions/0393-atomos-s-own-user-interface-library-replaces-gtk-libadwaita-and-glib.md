@@ -249,6 +249,31 @@ is stated here as decided.
     as 04-secretmemory plans it. TD retires, and CONTRIBUTING §3 then lists
     five exceptions.
 
+    **Icons, read at build time:** `atomos-icon-pack` holds the Adwaita
+    icon theme's symbolic icons, of the release the images ship (48.1), and
+    the symbolic icons of atomos's own applications, compiled into the
+    library: each as its outlines in the roles GTK recolours, looked up by
+    name, size and scale with GTK's fallbacks. The format holds full-colour
+    icons as their pictures too; the theme's are drawn into the pack by
+    their own block (02-uiiconpack2), and an application's full-colour app
+    icon stays in its application's crate. `cargo xtask generate icons`
+    writes the pack from the theme's files, held to their SHA-256, and the
+    pack is checked in. A symbolic icon's SVG is read there alone, at build
+    time, by atomos's one XML reader (`atomos-xml`, on quick-xml) and
+    kurbo's path data and shapes, as GTK's style sheet over a symbolic icon
+    draws it: what the icons hold is read, anything else refused by its
+    place, and a group GNOME's older exports keep wholly off the canvas
+    left out and named in the pack's `data/left-out.tsv`. No SVG library
+    is taken: usvg, with its own XML, style-sheet and value readers, would
+    be a second XML reader beside the one (`ci/owners.tsv`). Nothing parses
+    SVG, XML or CSS at run time, and no GResource holds an icon. The
+    alternatives weighed: resvg whole, a second rasteriser beside
+    `atomos-paint`'s (0254); librsvg at build time, C over GLib; usvg, a
+    second XML reader. The crate is `GPL-3.0-or-later AND LGPL-3.0-only`,
+    the expression naming what the pack holds: the ports' icons under the
+    GPL, and Adwaita's under the LGPL, version 3, as point 5 makes a crate
+    that carries GNOME's work.
+
     **The order of work:** the references and Pango's positions taken from
     GTK first; then the foundation, the components, and the Calculator as
     the measured proof; then the ports, each landing as one train with its
