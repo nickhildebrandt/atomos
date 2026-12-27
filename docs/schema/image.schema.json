@@ -230,7 +230,7 @@
       "description": "The desktop session.",
       "properties": {
         "users": {
-          "description": "The people who sit at the machine: persons' accounts `users` declares, each once -- one, until the login screen exists. The block's one field, so required.",
+          "description": "The people who sit at the machine: persons' accounts `users` declares, each once -- one, until the login screen exists. Required: a desktop session is for the people it names.",
           "type": "array",
           "items": {
             "type": "string",
@@ -238,6 +238,26 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused"
+        },
+        "applications": {
+          "description": "The applications the desktop takes, these alone, each once: `[]` for the session alone. Not beside `without`; absent, with it absent too, every application.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "every application of the atomos Desktop Utilities, one atomos adds later too"
+        },
+        "without": {
+          "description": "The applications the desktop leaves out, each once, of every one it would take: an application atomos adds later comes all the same. Not beside `applications`.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "every application of the atomos Desktop Utilities, one atomos adds later too"
         }
       },
       "required": [

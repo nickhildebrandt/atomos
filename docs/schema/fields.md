@@ -186,6 +186,8 @@ it is one of a closed set, `block` where it holds others.
 | `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
 | `desktop` | feature | block | nothing |
 | `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
+| `desktop.applications` | standard | list of text | every application of the atomos Desktop Utilities, one atomos adds later too |
+| `desktop.without` | standard | list of text | every application of the atomos Desktop Utilities, one atomos adds later too |
 | `tests` | list | list of block | none |
 | `tests.name` | identity | text | Refused: the test's name, which its claim carries |
 | `tests.on` | fact | text | none: the test is of the machine whose file writes it |
@@ -360,6 +362,9 @@ it is one of a closed set, `block` where it holds others.
 | `backup.keep` | choice | duration | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |
 | `passwords` | part | block | the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270) |
 | `passwords.minimum_length` | standard | count | Refused: the block's one field: `passwords` is written only to depart from the standard's fifteen, from 8 to 64, and below fifteen it is `passwords-below-standard`, right only where every login asks a second factor; fifteen written is turned away |
+| `roles` | list | list of block | none: no role; nothing holds one before Identity assigns it at run time (roadmap M6.10) |
+| `roles.name` | identity | text | Refused: nothing names the role otherwise |
+| `roles.description` | fact | text | none |
 | `brake` | part | block | its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097) |
 | `brake.administrator_grants` | standard | list of rate | `[3/h, 5/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |
 | `brake.administrator_removals` | standard | list of rate | `[5/h, 10/d]`; a window written alone keeps the other's default, an hour's held to a day written below it |

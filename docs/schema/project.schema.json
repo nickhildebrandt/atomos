@@ -1255,6 +1255,19 @@
           "x-atomos-kind": "part",
           "x-atomos-absent": "the standard, NIST SP 800-63B-4's, for every password a person of the project chooses: fifteen characters at least, up to 120 of all of Unicode in its normal form, no rule of composition, no expiry, the shipped list of compromised passwords and a growing wait after failures that never locks for good (decision 0270)"
         },
+        "roles": {
+          "description": "What the project's people may use, each role once (Q-356): the catalogue Identity's assignments name at run time (roadmap M6.10).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Role"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no role; nothing holds one before Identity assigns it at run time (roadmap M6.10)"
+        },
         "brake": {
           "description": "The velocity brake's limits (decision 0097): for each class of security-critical acts, how many one administrator may make in an hour and a day before the next waits for an approval.",
           "allOf": [
@@ -1733,6 +1746,30 @@
           "x-atomos-recommended": "397d"
         }
       },
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "object",
+      "description": "One role.",
+      "properties": {
+        "name": {
+          "description": "What the role is called, in the project's file and in every assignment of it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: nothing names the role otherwise"
+        },
+        "description": {
+          "description": "What the role is for, for whoever assigns it: one line.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        }
+      },
+      "required": [
+        "name"
+      ],
       "additionalProperties": false
     },
     "Room": {
