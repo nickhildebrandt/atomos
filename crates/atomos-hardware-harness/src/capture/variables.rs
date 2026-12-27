@@ -417,6 +417,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn variables_that_do_not_list_are_said() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");

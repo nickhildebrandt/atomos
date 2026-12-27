@@ -55,6 +55,10 @@ mod tests {
     use crate::held;
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
         // Requirement: a kernel setting's claim is broken as its kind is
         // (docs/boot/testd.md, "How each claim is broken"), on the last

@@ -2014,6 +2014,10 @@ mod tests {
 
     /// Verifies: REQ-SECRETS-79. Technique: partition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_file_that_cannot_be_read_or_written_is_said_and_opens_nothing() {
         let directory = tempfile::tempdir().expect("a directory");
         let place = directory.path().join("persons");

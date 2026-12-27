@@ -1266,6 +1266,10 @@ mod tests {
 
     /// Verifies: REQ-DOC-3. Technique: partition. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_descriptor_proves_what_it_was_opened_for() {
         let home = tempfile::tempdir().expect("a directory");
         let read = Permissions::READ;

@@ -214,12 +214,20 @@ fn a_way_to_the_socket_that_cannot_be_watched_is_said_and_not_waited_on() {
     let base = directory("listening-shut");
     let passed = base.path().join("passed");
     std::fs::create_dir(&passed).expect("made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to all but a search"
+    )]
     std::fs::set_permissions(&passed, std::fs::Permissions::from_mode(0o100)).expect("searched");
     let opened = Connection::open_when_listening(
         &Address::of_socket(&passed.join("bus")).to_string(),
         PATIENCE,
         |_| panic!("not waited for"),
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again, to be removed"
+    )]
     std::fs::set_permissions(&passed, std::fs::Permissions::from_mode(0o700))
         .expect("its own again, to be removed");
     let error = opened.expect_err("refused");

@@ -282,6 +282,10 @@ pub struct Unwritten {
 /// # Errors
 ///
 /// [`Unwritten`] where it cannot be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the record just written, readable by all"
+)]
 pub fn leave(root: &Path, record: &Record) -> Result<(), Unwritten> {
     use std::os::unix::fs::PermissionsExt as _;
     let path = root.join(RECORDED);

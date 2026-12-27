@@ -96,13 +96,39 @@ mod tests {
         std::fs::metadata(path).expect("there").mode() & 0o7777
     }
 
+    /// `file`, the test's own, given the bits `mode` by the standard
+    /// library's chmod(2), as the cases start from.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch file, given the mode the cases start from"
+    )]
+    fn given_by_the_library(file: &std::path::Path, mode: u32) {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).expect("set");
+    }
+
+    /// The bits `mode` set through `handle` by the standard library's
+    /// fchmod(2), or the kernel's error number: an `O_PATH` handle's is
+    /// refused.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch file, whose O_PATH handle fchmod(2) refuses"
+    )]
+    fn set_through_by_the_library(
+        handle: std::os::fd::OwnedFd,
+        mode: u32,
+    ) -> Result<(), Option<i32>> {
+        std::fs::File::from(handle)
+            .set_permissions(std::fs::Permissions::from_mode(mode))
+            .map_err(|error| error.raw_os_error())
+    }
+
     /// A directory with a file, `file`, of mode 0644 and a symbolic link
     /// to it, `link`, and the directory opened.
     fn laid() -> (tempfile::TempDir, std::os::fd::OwnedFd) {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("file");
         std::fs::write(&file, b"x").expect("written");
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("set");
+        given_by_the_library(&file, 0o644);
         std::os::unix::fs::symlink("file", directory.path().join("link")).expect("linked");
         let opened = super::super::open(
             directory.path(),
@@ -151,12 +177,8 @@ mod tests {
         )
         .expect("set");
         assert_eq!(bits(&file), 0o4750);
-        assert_eq!(
-            std::fs::File::from(handle.try_clone().expect("a copy"))
-                .set_permissions(std::fs::Permissions::from_mode(0o600))
-                .map_err(|error| error.raw_os_error()),
-            Err(Some(libc::EBADF))
-        );
+        let refused = set_through_by_the_library(handle.try_clone().expect("a copy"), 0o600);
+        assert_eq!(refused, Err(Some(libc::EBADF)));
         // From the working directory, by its whole path; a directory's
         // sticky bit.
         super::fchmodat2(CWD, &file, Mode::from_raw_mode(0o400), AtFlags::empty()).expect("set");
@@ -264,6 +286,10 @@ mod tests {
     /// group-executable, at every call, one that gives neither ID included;
     /// read back by the standard library's `metadata`.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_file_given_its_owner_again_loses_its_set_user_id_bit_where_it_is_named() {
         let (directory, opened) = laid();
         let file = directory.path().join("file");
@@ -329,6 +355,10 @@ mod tests {
     /// `AT_SYMLINK_NOFOLLOW`: the link itself is given the owner, and its
     /// target, untouched, keeps its set-user-ID bit.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_link_not_followed_is_given_its_owner_and_its_target_is_untouched() {
         let (directory, opened) = laid();
         let file = directory.path().join("file");

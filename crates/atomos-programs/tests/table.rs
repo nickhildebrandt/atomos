@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure, constant, desktop,
-    every_image, program, tested_tool,
+    Act, Change, Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure,
+    constant, desktop, every_image, program, tested_tool,
 };
 
 /// The workspace's crates, whose manifests declare the programs.
@@ -88,6 +88,8 @@ struct Declared {
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
     help: Option<String>,
+    acts: Vec<Act>,
+    changes: Vec<Change>,
 }
 
 /// What a package declares of its one tool a machine's test runs.
@@ -105,7 +107,7 @@ struct DeclaredTool {
 /// the host's alone, in no table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declaration {
-    Program(Declared),
+    Program(Box<Declared>),
     TestedTool(DeclaredTool),
     Host,
 }
@@ -128,7 +130,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 19] = [
+const FACTS: [&str; 21] = [
     "role",
     "host",
     "identifier",
@@ -148,6 +150,8 @@ const FACTS: [&str; 19] = [
     "waits",
     "undumpable",
     "session",
+    "acts",
+    "changes",
 ];
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
@@ -160,34 +164,6 @@ fn within_the_namespace(package: &str, identifier: &str) -> Result<(), String> {
         "{package} declares the identifier {identifier}, not a name within {} (decision 0319)",
         atomos_namespace::REVERSE_DOMAIN
     ))
-}
-
-/// The kinds of data `package` declares by their words, `named`, in the
-/// order [`Datum::ALL`] gives them; or why they are refused.
-fn data_of(package: &str, named: &[String]) -> Result<Vec<Datum>, String> {
-    if let Some(word) = named
-        .iter()
-        .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
-    {
-        return Err(format!(
-            "{package} declares the data `{word}`, of no kind known"
-        ));
-    }
-    let data: Vec<Datum> = Datum::ALL
-        .into_iter()
-        .filter(|kind| named.iter().any(|word| word == kind.word()))
-        .collect();
-    if named
-        .iter()
-        .map(String::as_str)
-        .ne(data.iter().map(|kind| kind.word()))
-    {
-        return Err(format!(
-            "{package} declares `data` out of its order or twice: {}",
-            Datum::ALL.map(Datum::word).join(", ")
-        ));
-    }
-    Ok(data)
 }
 
 /// What `package`, of the crate at `directory`, declares its one binary
@@ -249,7 +225,15 @@ fn declared(
             "{package} declares `waits`, which is a table of programs' rows"
         ));
     }
-    let data = data_of(package, &texts("data")?)?;
+    let data = words(package, "data", &texts("data")?, &Datum::ALL, Datum::word)?;
+    let acts = words(package, "acts", &texts("acts")?, &Act::ALL, Act::word)?;
+    let changes = words(
+        package,
+        "changes",
+        &texts("changes")?,
+        &Change::ALL,
+        Change::word,
+    )?;
     let identifier = text("identifier")?;
     if let Some(identifier) = &identifier {
         within_the_namespace(package, identifier)?;
@@ -278,8 +262,10 @@ fn declared(
         opens_beneath: truth("opens_beneath", false)?,
         session,
         help: None,
+        acts,
+        changes,
     };
-    held_to_its_set(package, declared).map(Declaration::Program)
+    held_to_its_set(package, declared).map(|declared| Declaration::Program(Box::new(declared)))
 }
 
 /// What `package`, of the crate at `directory`, declares its one binary
@@ -417,6 +403,43 @@ fn held_to_its_set(package: &str, declared: Declared) -> Result<Declared, String
     }
 }
 
+/// The members of the closed list `all` that `package`'s `key` names by
+/// their words, in the list's order; or why the words are refused: one of
+/// no member, or out of the list's order, or twice.
+fn words<T: Copy>(
+    package: &str,
+    key: &str,
+    named: &[String],
+    all: &[T],
+    word: fn(T) -> &'static str,
+) -> Result<Vec<T>, String> {
+    if let Some(unknown) = named
+        .iter()
+        .find(|named| !all.iter().any(|member| word(*member) == named.as_str()))
+    {
+        return Err(format!(
+            "{package} declares the {key} `{unknown}`, of none known"
+        ));
+    }
+    let members: Vec<T> = all
+        .iter()
+        .copied()
+        .filter(|member| named.iter().any(|named| named == word(*member)))
+        .collect();
+    if named
+        .iter()
+        .map(String::as_str)
+        .ne(members.iter().map(|member| word(*member)))
+    {
+        let known: Vec<&str> = all.iter().map(|member| word(*member)).collect();
+        return Err(format!(
+            "{package} declares `{key}` out of its order or twice: {}",
+            known.join(", ")
+        ));
+    }
+    Ok(members)
+}
+
 /// Every program and tested tool the workspace at `root` builds, by name,
 /// or the first refusal.
 fn derived(root: &Path) -> Result<Derived, String> {
@@ -448,7 +471,7 @@ fn derived(root: &Path) -> Result<Derived, String> {
                 Declaration::Program(mut declared) => {
                     declared.opens = opened(&directory, &declared)?;
                     declared.help = helped(&directory, &declared)?;
-                    programs.insert(name.clone(), declared);
+                    programs.insert(name.clone(), *declared);
                 }
                 Declaration::TestedTool(declared) => {
                     tools.insert(name.clone(), declared);
@@ -602,6 +625,30 @@ fn identifier_written(identifier: Option<&str>) -> String {
     )
 }
 
+/// The table's imports: the types a program's facts name, `Act` and
+/// `Change` only where one names them.
+fn imports(programs: &BTreeMap<String, Declared>) -> String {
+    let acting = programs.values().any(|declared| !declared.acts.is_empty());
+    let changing = programs
+        .values()
+        .any(|declared| !declared.changes.is_empty());
+    format!(
+        "use crate::{{{}Application, {}Datum, Program, Reach, Role, Set, Tool}};\n",
+        if acting { "Act, " } else { "" },
+        if changing { "Change, " } else { "" },
+    )
+}
+
+/// The members of one of a program's closed lists, each as its variant's
+/// path below `prefix`, a comma between.
+fn listed<T: std::fmt::Debug>(members: &[T], prefix: &str) -> String {
+    members
+        .iter()
+        .map(|member| format!("{prefix}{member:?}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The table's text, of what the workspace declares.
 fn written(derived: &Derived) -> String {
     let Derived { programs, tools } = derived;
@@ -609,9 +656,9 @@ fn written(derived: &Derived) -> String {
         "// SPDX-License-Identifier: Apache-2.0\n\n\
          //! The table, derived from every workspace member's\n\
          //! `[package.metadata.atomos]` and @generated by `tests/table.rs`,\n\
-         //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n\
-         use crate::{Application, Datum, Program, Reach, Role, Set, Tool};\n",
+         //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n",
     );
+    text.push_str(&imports(programs));
     for declared in programs.values() {
         let role = match declared.role {
             Role::Service => "Service",
@@ -623,11 +670,6 @@ fn written(derived: &Derived) -> String {
             .needs
             .iter()
             .map(|need| format!("&{}", constant(need)))
-            .collect();
-        let data: Vec<String> = declared
-            .data
-            .iter()
-            .map(|kind| format!("Datum::{kind:?}"))
             .collect();
         let packages: Vec<String> = declared
             .packages
@@ -660,6 +702,8 @@ fn written(derived: &Derived) -> String {
     undumpable: {undumpable},
     opens_beneath: {opens_beneath},
     session: {session},
+    acts: &[{acts}],
+    changes: &[{changes}],
 }};
 ",
             name = declared.name,
@@ -674,7 +718,7 @@ fn written(derived: &Derived) -> String {
             needs = needs.join(", "),
             packages = packages.join(", "),
             opens = opens.join(", "),
-            data = data.join(", "),
+            data = listed(&declared.data, "Datum::"),
             reach = declared.reach,
             preview = declared
                 .preview
@@ -688,6 +732,8 @@ fn written(derived: &Derived) -> String {
                 || "None".to_owned(),
                 |session| format!("Some(crate::Session::{session:?})")
             ),
+            acts = listed(&declared.acts, "Act::"),
+            changes = listed(&declared.changes, "Change::"),
         );
     }
     text.push_str(
@@ -913,6 +959,8 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.undumpable, declared.undumpable);
         assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(program.session, declared.session);
+        assert_eq!(program.acts, declared.acts.as_slice());
+        assert_eq!(program.changes, declared.changes.as_slice());
         assert_eq!(
             program
                 .needs
@@ -1045,7 +1093,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 25] = [
+const REFUSALS: [(&str, bool, &str); 29] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -1095,7 +1143,7 @@ const REFUSALS: [(&str, bool, &str); 25] = [
     (
         "role = \"app\"\nset = \"utilities\"\ndata = [\"menu\"]\n",
         true,
-        "the data `menu`, of no kind known",
+        "the data `menu`, of none known",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ndata = [\"icons\", \"entry\"]\n",
@@ -1168,6 +1216,26 @@ const REFUSALS: [(&str, bool, &str); 25] = [
         "role = \"app\"\nset = \"utilities\"\n",
         false,
         "declares a program and builds none",
+    ),
+    (
+        "role = \"service\"\nacts = [\"repair\"]\n",
+        true,
+        "the acts `repair`, of none known",
+    ),
+    (
+        "role = \"service\"\nacts = [\"hot-spare\", \"self-healing\"]\n",
+        true,
+        "`acts` out of its order or twice",
+    ),
+    (
+        "role = \"service\"\nchanges = [\"made-here\"]\n",
+        true,
+        "the changes `made-here`, of none known",
+    ),
+    (
+        "role = \"service\"\nchanges = \"debt\"\n",
+        true,
+        "`changes`, which is strings",
     ),
 ];
 
