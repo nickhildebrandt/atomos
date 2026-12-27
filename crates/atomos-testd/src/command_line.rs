@@ -98,6 +98,7 @@ static ROOT: Command = Command {
         &XDP_CARRY,
         &GRANT_DEVICE,
         &VIEW_LOCAL_ZONE,
+        &VIEW_LOCAL_DATA,
         &VIEW_LOCAL_ZONE_REMOVE,
         &FLUSH_INFRA,
         &LIST_AUTH_ZONES,
@@ -1097,6 +1098,14 @@ pub static VIEW_LOCAL_ZONE: Command = reading_itself(
      a breaker of a name the view answers asks.",
 );
 
+/// `view-local-data WORD...`.
+pub static VIEW_LOCAL_DATA: Command = reading_itself(
+    "view-local-data",
+    "Give a name an address in a view of the resolver",
+    "Gives a name an address in a zone a breaker set in a network's view of the machine's \
+     resolver, over Unbound's control socket.",
+);
+
 /// `view-local-zone-remove WORD...`.
 pub static VIEW_LOCAL_ZONE_REMOVE: Command = reading_itself(
     "view-local-zone-remove",
@@ -1539,6 +1548,14 @@ mod tests {
         (
             &["view-local-zone", "private", "example.org.", "static"],
             &["view-local-zone"],
+        ),
+        (
+            &[
+                "view-local-data",
+                "private",
+                "host.example.org. A 192.0.2.1",
+            ],
+            &["view-local-data"],
         ),
         (
             &["view-local-zone-remove", "private", "example.org."],
