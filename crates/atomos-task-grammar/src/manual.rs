@@ -409,6 +409,39 @@ pub static INTRUSION_RULES: Command = Command {
     )
 };
 
+/// `--sha256`: the SHA-256 a fetched file is held to.
+pub static SHA256: Flag = Flag::long(
+    "sha256",
+    "the SHA-256 the release's tarball is held to, as its publisher says it beside the tarball",
+)
+.takes(Argument::new("SHA256", Kind::Text).read_as::<String>());
+
+/// `icons update`: the icon theme the icon pack is drawn from, taken in
+/// from a release (decision 0393).
+pub static ICONS_UPDATE: Command = Command {
+    description: "Fetches the release --release names of the Adwaita icon theme from \
+                  download.gnome.org, refuses a tarball --sha256 does not hold, and writes its \
+                  icons, its licence, its links and every file's SHA-256 to \
+                  crates/atomos-icon-pack/theme; build generated icons then draws the pack from \
+                  it.",
+    flags: &[&RELEASE, &SHA256],
+    relations: &[
+        Relation::AtLeastOne(&[&RELEASE]),
+        Relation::AtLeastOne(&[&SHA256]),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "update",
+        "Take a release of the icon theme the pack is drawn from into the tree",
+    )
+};
+
+/// The noun `icons`.
+pub static ICONS: Command = Command {
+    commands: &[&ICONS_UPDATE],
+    ..Command::named("icons", "The icon theme the icon pack is drawn from")
+};
+
 /// `__sandbox`: the inside of a build sandbox, as the sysroot's build
 /// starts a copy of `atomos-manual-build` under this name.
 pub static SANDBOX: Command = Command {

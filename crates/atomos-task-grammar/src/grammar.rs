@@ -199,7 +199,8 @@ pub static RELEASE: Flag = Flag::long(
     "release",
     "the release meant: validate schedule's, a version of Rust; build site's, the directory of a \
      build offered for download -- its files, SHA256SUMS and both signatures; component \
-     confirm's, the upstream's version the watch's item is of",
+     confirm's, the upstream's version the watch's item is of; icons update's, the icon \
+     theme's, as GNOME numbers it",
 )
 .takes(Argument::new("RELEASE", Kind::Text).read_as::<String>());
 
@@ -879,6 +880,7 @@ pub static ROOT: Command = Command {
         &crate::fold::FOLD,
         &crate::frametrace::FRAME,
         &crate::judging::HISTORY_NOUN,
+        &crate::manual::ICONS,
         &crate::manual::INTRUSION_RULES,
         &crate::landing::LANDING,
         &crate::frametrace::LATENCY,
