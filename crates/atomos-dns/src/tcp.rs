@@ -21,8 +21,7 @@
 
 use std::io::{ErrorKind, Read, Write};
 
-/// The longest message a length can say: 65535 octets.
-pub const LONGEST: usize = u16::MAX as usize;
+use crate::message::LONGEST;
 
 /// The next message on `stream`, or none where the stream ended before
 /// another began.
@@ -70,8 +69,9 @@ pub fn read<R: Read>(stream: &mut R) -> Result<Option<Vec<u8>>, std::io::Error> 
 ///
 /// # Errors
 ///
-/// [`ErrorKind::InvalidInput`] for a message longer than [`LONGEST`],
-/// nothing of which is written; and whatever writing `stream` failed with.
+/// [`ErrorKind::InvalidInput`] for a message longer than [`LONGEST`], the
+/// 65,535 octets a length can say, nothing of which is written; and
+/// whatever writing `stream` failed with.
 pub fn write<W: Write>(stream: &mut W, message: &[u8]) -> Result<(), std::io::Error> {
     let length = u16::try_from(message.len()).map_err(|_| {
         std::io::Error::new(
