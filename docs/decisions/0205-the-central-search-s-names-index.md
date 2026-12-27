@@ -8,7 +8,7 @@ search folds through `atomos-matching`), [decision
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
 owner · **Measurements:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md), [0393](../measurements/0393-the-rank-for-files-search-and-the-kit-s-sorter-of-names.md)
 · **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md); 2026-12-25 (the order of names, 5.)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md); 2026-12-25 (the order of names, 5.); 2026-12-28 (the order of file names, 5.)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -37,6 +37,14 @@ order of names): the one matching orders names too, by one collation in
 `atomos-matching` that every list of the desktop ordering names uses
 (5. below); the 2026-12-22 amendment's "the order of names (a collation)"
 among what stays apart is struck.
+
+**Amended 2026-12-28** (block foldtraini, the coordinator's ruling,
+D-20261226-2153): `atomos-matching`'s collation is the one order of names
+for lists of files too. Files' views and the Image Viewer's pictures of a
+folder order by it, with GNOME Files' rule that a name beginning with `.`
+or `#` comes last (`compare_file_names`), and the leaf crate
+`atomos-name-order`, Files' GPL port of GLib's filename collation key,
+is removed (5. below).
 
 **Amended 2026-12-27** (block answeredrefusal, roadmap M22.627): a
 refusal, said to the peer
@@ -228,16 +236,33 @@ depends on -- a model crate may (R3.1 amended).
    collated by the language: GTK's string sorter over each name's
    collation key (`collation_key`, a text whose order as bytes is the one
    order), made once for each item of a sort as GTK makes its own keys
-   (measurement 0393). It orders as GLib documents its filename
+   (measurement 0393); and every list of files -- Files' views and the
+   Image Viewer's pictures of a folder, which a person walks in the order
+   Files shows them -- by `compare_file_names`, the one order with GNOME
+   Files' rule that a name beginning with `.` or `#` comes after every
+   other, or its keyed form, `compare_keyed_file_names`, where a sort
+   makes each name's `NameKey` once and compares the keys (amended
+   2026-12-28, the coordinator's ruling, D-20261226-2153). It orders as
+   GLib documents its filename
    collation (`g_utf8_collate_key_for_filename`), which Files ported:
    a name is read as parts -- text, numbers and dots --, a number by its
    value (`file2` before `file10`) and a dot before anything else
    (`event.c`, `event.h`, `eventgenerator.c`). It is written anew in the
    Apache-2.0 crate, not moved from Files' port, which is GPL (decision
-   0103: the desktop takes Apache-2.0 code, never the other way). Files'
+   0103: the desktop takes Apache-2.0 code, never the other way). ~~Files'
    views and the Image Viewer's pictures of a folder order by that port,
    the leaf crate `atomos-name-order` (2026-12-27: which of the two is the
-   one order, the coordinator's to say). A name is folded character by character (1.), and each character the folding
+   one order, the coordinator's to say).~~ (struck 2026-12-28: the
+   coordinator ruled `atomos-matching`'s order the one order, and the port
+   removed; what Files and the Image Viewer showed otherwise then -- the
+   port weighed each part's accents and case before the next part, folded
+   by Unicode's lower case alone, kept the soft hyphen, and read only ASCII
+   digits as numbers and only `.` as a full stop -- they show as the rest
+   of the desktop does: `e.b` after `\u{E9}.a`, `b2` after `B1`,
+   `ae1` after `a\u{E9}`, `Stra\u{DF}e` among the `strasse`s, a final
+   sigma as a sigma, `\u{AD}a` before `b`, `file\u{FF12}` and `\u{2460}`
+   by their values, `a\u{2026}b` before `a.b`.) A name is folded
+   character by character (1.), and each character the folding
    makes is a unit -- a full stop, a digit, or a letter --, the stacking
    marks the folding removes kept with the unit before them: so a
    full-width digit is a digit, `\u{2026}` three full stops, a soft hyphen

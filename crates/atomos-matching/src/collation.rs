@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one order of names (decision 0205, amended 2026-12-25): the order
-//! every list of the desktop that orders names puts them in -- the dock,
-//! the System Monitor's columns, the greeter's people and the rest
+//! The one order of names (decision 0205, amended 2026-12-25 and
+//! 2026-12-28): the order every list of the desktop that orders names puts
+//! them in -- Files' views, the Image Viewer's pictures of a folder, the
+//! dock, the System Monitor's columns, the greeter's people and the rest
 //! decision 0205 names -- so that `file2` comes before `file10` and
-//! `\u{E9}` stands beside `e` in each. Files' views and the Image Viewer's
-//! pictures of a folder order by `atomos-name-order`, Files' GPL port of
-//! the same collation (decision 0205, 5.).
+//! `\u{E9}` stands beside `e` in each. A list of files adds one rule of
+//! GNOME Files' own: a name that begins with `.` or `#` comes after every
+//! other ([`compare_file_names`]), so that the Image Viewer walks a folder
+//! in the order Files shows it.
 //!
 //! The order is the one GLib's documentation gives for its filename
 //! collation (`g_utf8_collate_key_for_filename`), which Files' views have:
@@ -257,6 +259,38 @@ pub fn compare_names(one: &str, other: &str) -> Ordering {
             .then_with(|| one.cmp(other)),
         decided => decided,
     }
+}
+
+/// How two file names stand in a list of files: a name that begins with
+/// `.` or `#` -- a hidden file, an editor's file of unsaved work -- after
+/// every other, as GNOME Files sorts them; then as [`compare_names`] has
+/// it. Files' views and the Image Viewer's pictures of a folder are in
+/// this order; a sort that compares a name often makes its [`NameKey`]
+/// once and compares by [`compare_keyed_file_names`].
+#[must_use]
+pub fn compare_file_names(one: &str, other: &str) -> Ordering {
+    sorted_last(one)
+        .cmp(&sorted_last(other))
+        .then_with(|| compare_names(one, other))
+}
+
+/// [`compare_file_names`] by each name's [`NameKey`], made once: the
+/// same order, where a sort compares no name but by its key and its
+/// bytes. Each key must be its name's.
+#[must_use]
+pub fn compare_keyed_file_names(
+    (one, one_key): (&str, &NameKey),
+    (other, other_key): (&str, &NameKey),
+) -> Ordering {
+    sorted_last(one)
+        .cmp(&sorted_last(other))
+        .then_with(|| one_key.cmp(other_key))
+        .then_with(|| one.cmp(other))
+}
+
+/// Whether a list of files puts `name` after every name that is not.
+fn sorted_last(name: &str) -> bool {
+    name.starts_with(['.', '#'])
 }
 
 /// A text whose order as bytes is the one order of names: two names'

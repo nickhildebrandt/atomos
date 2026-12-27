@@ -681,9 +681,9 @@ The port adds:
 - model: a test file per topic -- `listing` (every kind of entry, links
   as GIO follows them, the three hidden rules, bounds, cancel, every
   error, the same listing in any order of creation), `order` (names in
-  the desktop's one order of names, `atomos_matching::compare_names`,
-  decision 0205 item 5; hidden names last; every sort key; the laws of a
-  total order),
+  the desktop's one order of names with the names upstream sorts last,
+  `atomos_matching::compare_file_names`, decision 0205 item 5, each
+  name's key made once; every sort key; the laws of a total order),
   `location` (each row GLib 2.84 answers for the same input, read
   through python-gi on Debian 13, the port's departures said), `launch`
   (bus names and object paths as the specifications make them),

@@ -657,7 +657,7 @@ fn position<R: PartialOrd>(
         let ahead = match other.partial_cmp(&own) {
             Some(std::cmp::Ordering::Greater) => true,
             Some(std::cmp::Ordering::Equal) => {
-                atomos_name_order::compare_names(name, target_name) == std::cmp::Ordering::Less
+                atomos_matching::compare_file_names(name, target_name) == std::cmp::Ordering::Less
             }
             _ => false,
         };

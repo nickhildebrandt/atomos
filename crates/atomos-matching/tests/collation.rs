@@ -6,17 +6,38 @@
 //! leading zeros weighed one after another only where every level before
 //! found two names alike -- held to GLib's documented examples, to the
 //! order of the code points where names are plain lower-case letters, and
-//! to the laws of a total order.
+//! to the laws of a total order. And the order of a list of files, which
+//! puts a name that begins with `.` or `#` last, by the names and by their
+//! keys made once.
 
 use std::cmp::Ordering;
 
-use atomos_matching::{NameKey, collation_key, compare_names, folded};
+use atomos_matching::{
+    NameKey, collation_key, compare_file_names, compare_keyed_file_names, compare_names, folded,
+};
 use proptest::prelude::*;
 
 /// `names` in the one order of names.
 fn sorted<'a>(names: &[&'a str]) -> Vec<&'a str> {
     let mut sorted = names.to_vec();
     sorted.sort_by(|one, other| compare_names(one, other));
+    sorted
+}
+
+/// `names` in the order of a list of files, compared by their names and,
+/// held to agree, by their keys made once.
+fn sorted_files<'a>(names: &[&'a str]) -> Vec<&'a str> {
+    let mut sorted = names.to_vec();
+    sorted.sort_by(|one, other| compare_file_names(one, other));
+    let mut keyed: Vec<(&str, NameKey)> = names
+        .iter()
+        .map(|&name| (name, NameKey::of(name)))
+        .collect();
+    keyed.sort_by(|(one, one_key), (other, other_key)| {
+        compare_keyed_file_names((*one, one_key), (*other, other_key))
+    });
+    let keyed: Vec<&str> = keyed.into_iter().map(|(name, _)| name).collect();
+    assert_eq!(keyed, sorted, "the keyed order departs from the names'");
     sorted
 }
 
@@ -163,6 +184,30 @@ fn canonically_equivalent_names_have_one_key_and_their_bytes_decide() {
         NameKey::of("e\u{300}\u{316}")
     );
     assert_eq!(compare_names("x", "x"), Ordering::Equal);
+}
+
+/// Verifies: R23.4, M22.23, M22.27. Technique: partition. Oracle:
+/// specification (GNOME Files' `SORT_LAST_CHAR1` and `2` in
+/// `nautilus_file_compare_for_sort`: a name that begins with `.` or `#`
+/// last).
+#[test]
+fn a_file_name_that_begins_with_a_dot_or_a_hash_comes_last() {
+    assert_eq!(
+        sorted_files(&[".config", "zebra", "#draft#", "Apple"]),
+        ["Apple", "zebra", ".config", "#draft#"]
+    );
+    // Among themselves, and anywhere else in a name, the one order of
+    // names: a full stop before any other character.
+    assert_eq!(
+        sorted_files(&["#b", ".b", ".a10", ".a9", "a#", "a."]),
+        ["a.", "a#", ".a9", ".a10", ".b", "#b"]
+    );
+    // A list of files is otherwise the one order of names.
+    assert_eq!(
+        sorted_files(&["file10", "Event.c", "\u{E9}.a", "file2", "e.b", "event.h"]),
+        ["\u{E9}.a", "e.b", "Event.c", "event.h", "file2", "file10"]
+    );
+    assert_eq!(compare_file_names(".x", ".x"), Ordering::Equal);
 }
 
 /// Verifies: R23.4. Technique: partition, each level and each character
@@ -333,6 +378,32 @@ proptest! {
         let mut names = [one, two, three];
         names.sort_by(|a, b| compare_names(a, b));
         prop_assert_ne!(compare_names(&names[0], &names[2]), Ordering::Greater);
+    }
+
+    /// Verifies: R23.4, M22.23, M22.27. Technique: property. Oracle:
+    /// invariant (the order of a list of files is a total order, a name
+    /// that begins with `.` or `#` after every other, and its keyed form
+    /// the same order).
+    #[test]
+    fn file_names_are_in_a_total_order(one in a_name(), two in a_name(), three in a_name()) {
+        let last = |name: &str| name.starts_with(['.', '#']);
+        prop_assert_eq!(compare_file_names(&one, &two), compare_file_names(&two, &one).reverse());
+        prop_assert_eq!(compare_file_names(&one, &two) == Ordering::Equal, one == two);
+        if last(&one) == last(&two) {
+            prop_assert_eq!(compare_file_names(&one, &two), compare_names(&one, &two));
+        } else {
+            prop_assert_eq!(compare_file_names(&one, &two), last(&one).cmp(&last(&two)));
+        }
+        prop_assert_eq!(
+            compare_keyed_file_names(
+                (one.as_str(), &NameKey::of(&one)),
+                (two.as_str(), &NameKey::of(&two)),
+            ),
+            compare_file_names(&one, &two)
+        );
+        let mut names = [one, two, three];
+        names.sort_by(|a, b| compare_file_names(a, b));
+        prop_assert_ne!(compare_file_names(&names[0], &names[2]), Ordering::Greater);
     }
 
     /// Verifies: R23.4. Technique: property. Oracle: invariant (two

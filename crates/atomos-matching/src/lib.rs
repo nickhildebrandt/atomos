@@ -20,7 +20,9 @@
 //!   orders matches the same every time.
 //! - [`compare_names`]: the one order of names -- numbers by their value,
 //!   letters by the folding, then accents, case and leading zeros -- and
-//!   [`NameKey`], what a name sorts by, made once.
+//!   [`NameKey`], what a name sorts by, made once; and
+//!   [`compare_file_names`], the order of a list of files, which puts a
+//!   name that begins with `.` or `#` last.
 //! - [`usage`]: the ranking from use -- what a person chose before, how
 //!   often and how lately ranks what matches now, a typed text stays
 //!   bound to its choice, and the result on top does not jump while a
@@ -53,7 +55,9 @@ mod scoring;
 pub mod usage;
 
 pub use candidate::{Candidate, LONGEST_CANDIDATE};
-pub use collation::{NameKey, collation_key, compare_names};
+pub use collation::{
+    NameKey, collation_key, compare_file_names, compare_keyed_file_names, compare_names,
+};
 pub use folding::{folded, is_default_ignorable};
 pub use pattern::{LONGEST_TERM, MOST_TERMS, Match, MatchKind, Pattern, Rank};
 

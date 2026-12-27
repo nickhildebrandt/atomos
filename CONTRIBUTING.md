@@ -1879,7 +1879,6 @@ can test.
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and the planner of M16.2 with a reference reconciler and a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
-| `atomos-name-order` | The order a person reads file names in, written one way: numbers by their value, a dot before any other character, case and accents weighed only between names alike -- GLib's filename collation key and GNOME Files's names sorted last -- for every list of files of the atomos Desktop, Files's and the Image Viewer's |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -3067,12 +3066,6 @@ inherited from the workspace, each by the crate it is:
   the image, reads the moment of the snapshot an earlier version of a file
   lies in (M22.23); a second reader of the grammar would let the two
   disagree about which snapshots are the backup's.
-- `atomos-name-order` depends on nothing of this project. Every list of
-  files of the atomos Desktop orders names by it: Files's views and the
-  Image Viewer's pictures of a folder, which a person walks in the order
-  Files shows them. Both models may reach only leaves (the desktop's
-  rulebook, R3.1), and a second copy of the order would let the two
-  disagree about which picture comes next.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
@@ -3819,6 +3812,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-matching` depends on nothing of this project: a folding, a
   score, a ranking from use and an order of names are pure -- the store
   of a person's use a value whose file its keeper reads and replaces.
+  Every list of files orders by its order of names too, with the names
+  Files puts last (`compare_file_names`): Files's views and the Image
+  Viewer's pictures of a folder, which a person walks in the order Files
+  shows them, so that a second copy of the order cannot let the two
+  disagree about which picture comes next.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-test-harness` depends on `atomos-arguments`, which reads a test
