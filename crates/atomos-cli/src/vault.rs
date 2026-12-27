@@ -1602,10 +1602,9 @@ mod tests {
             b"renewed"
         );
         // A rebuilt machine opens what it kept on its pool.
-        let mut device_vault =
-            DeviceVault::create(own.device_vault_key().expect("a key")).expect("made");
-        device_vault
-            .put("ssh_host", &secret("host key"))
+        let device_vault = DeviceVault::create(own.device_vault_key().expect("a key"))
+            .expect("made")
+            .with_entries([("ssh_host", &secret("host key"))])
             .expect("put");
         let kept_on_the_pool = device_vault.written().expect("written");
         let reopened = DeviceVault::open(

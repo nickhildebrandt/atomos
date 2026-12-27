@@ -28,7 +28,9 @@ pin the anchor, which the vault of `f5fd66de` did not have. The programs
 below are shown as they ran, with the `secrecy` crate's `SecretBox`; since
 [decision 0156](../../../../../docs/decisions/0156-simplification-audit-first-measured-cuts.md)
 the box is `atomos_secret::SecretBox`, read by its inherent
-`expose_secret`.
+`expose_secret`. A device vault's entries are put in today by
+`DeviceVault::with_entries`: a device vault is a value since roadmap M6.35,
+and the `put` both programs below call is gone.
 
 `operator.device` replaced `operator.runtime` on 2026-12-25, when the
 runtime vault was named the device vault (roadmap M3.33, decision 0033 as

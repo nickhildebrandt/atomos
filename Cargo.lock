@@ -1918,6 +1918,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "atomos-yaml",
+ "libtest-mimic",
  "proptest",
  "serde",
  "tempfile",
