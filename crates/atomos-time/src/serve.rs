@@ -1156,7 +1156,7 @@ mod tests {
         NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
         NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_STATUS_UNREADABLE,
     };
-    use atomos_journal::{Priority, Recording};
+    use atomos_journal::{Priority, SharedRecording};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
@@ -1172,30 +1172,9 @@ mod tests {
         precision_of, sorted, told, turned,
     };
 
-    /// A recording every thread's entries reach, which a test reads back.
-    #[derive(Clone, Default)]
-    struct Shared(Arc<Mutex<Recording>>);
-
-    impl atomos_journal::Journal for Shared {
-        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            atomos_journal::Journal::record(&mut *recording, entry);
-        }
-    }
-
-    impl Shared {
-        /// What was said.
-        fn said(&self) -> Recording {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-        }
-    }
-
     /// A journal, and what it said.
-    fn journal() -> (Journal, Shared) {
-        let shared = Shared::default();
+    fn journal() -> (Journal, SharedRecording) {
+        let shared = SharedRecording::default();
         (Journal::new(Box::new(shared.clone())), shared)
     }
 
@@ -1327,7 +1306,7 @@ mod tests {
         journal.flood(Kind::Dropped, "a datagram dropped");
         journal.flood(Kind::Dropped, "a datagram dropped");
         journal.flood(Kind::Busy, "busy");
-        let first = said.said();
+        let first = said.recording();
         assert_eq!(
             first.said(),
             ["ntp-datagram-dropped", "nts-key-exchange-turned-away"]
@@ -1349,7 +1328,7 @@ mod tests {
             .expect("said")
             .said = Instant::now().checked_sub(SAID_EVERY);
         journal.flood(Kind::Dropped, "a datagram dropped");
-        let after = said.said();
+        let after = said.recording();
         let dropped = after.of(&NTP_DATAGRAM_DROPPED);
         assert_eq!(dropped.len(), 2, "{after:?}");
         assert_eq!(
@@ -1401,7 +1380,7 @@ mod tests {
             atomos_cryptography::nts::Error::Unopened,
         ));
         assert_eq!(turned(&journal, failed, now, now), now + ROTATION_RETRY);
-        let said = said.said();
+        let said = said.recording();
         assert_eq!(
             said.said(),
             [
@@ -1505,10 +1484,10 @@ mod tests {
         // Missing: none, and said.
         assert_eq!(recorded.at(start, &journal), None);
         assert_eq!(
-            said.said().of(&TIME_STATUS_UNREADABLE).len(),
+            said.recording().of(&TIME_STATUS_UNREADABLE).len(),
             1,
             "{:?}",
-            said.said()
+            said.recording()
         );
         atomos_time_record::write(&path, &keeping()).expect("written");
         // Not looked at again within the second.
@@ -1526,10 +1505,10 @@ mod tests {
         let (fresh, heard) = self::journal();
         assert_eq!(recorded.at(later, &fresh), None);
         assert_eq!(
-            heard.said().said(),
+            heard.recording().said(),
             [TIME_STATUS_UNREADABLE.name],
             "{:?}",
-            heard.said()
+            heard.recording()
         );
     }
 
@@ -1640,7 +1619,7 @@ mod tests {
         );
         // The aborted connection said, the pause's within the minute passed
         // over.
-        let told = said.said();
+        let told = said.recording();
         assert_eq!(told.said(), ["nts-connection-not-accepted"], "{told:?}");
         assert_eq!(
             told.of(&NTS_CONNECTION_NOT_ACCEPTED)[0].priority,
@@ -1687,7 +1666,7 @@ mod tests {
         assert_eq!(held.lock().expect("the work").len(), PER_PEER);
         // Each way of being closed at once said: no thread, and the
         // address's share.
-        let told = said.said();
+        let told = said.recording();
         assert_eq!(told.of(&NTS_KEY_EXCHANGE_TURNED_AWAY).len(), 2, "{told:?}");
     }
 
