@@ -968,7 +968,7 @@ fn a_wlan_the_world_stands_for_is_joined_by_a_simulated_radio_on_a_wire_of_its_o
         made_of,
         (
             networks.as_bytes(),
-            b"radio\twlan\tatomos\twlan-passphrase\n",
+            b"radio\twlan\tatomos\twlan-passphrase\tnetworks.wifi.passphrase:6:19\n",
         ),
     )
     .expect("carried");
@@ -1019,7 +1019,7 @@ fn an_image_whose_networks_or_radios_cannot_be_stood_for_is_refused_naming_it() 
         made_of,
         (
             networks.as_bytes(),
-            b"radio\twlan\tatomos\twlan-passphrase\n",
+            b"radio\twlan\tatomos\twlan-passphrase\tnetworks.wifi.passphrase:6:19\n",
         ),
     )
     .err()
@@ -1482,7 +1482,7 @@ fn an_image_without_its_claims_or_with_claims_that_are_no_text_is_refused() {
 fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("image.efi");
-    let claims = "tests:put\t3\ttests.http:9\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
+    let claims = "tests:put\t3\ttests.http:9:7\thttp\tlan\tlan\thttp://x/\t201\t10\tPUT\t\
                   application/json\tmissing.json\t-\n";
     let (uki_of, _) = an_image_carrying(directory.path(), claims);
     std::fs::write(&path, uki_of("")).expect("written");
