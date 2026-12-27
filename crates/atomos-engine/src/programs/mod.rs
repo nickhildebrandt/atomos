@@ -18,7 +18,7 @@
 //! | --- | --- |
 //! | **The environment**: a Debian environment ([`crate::environment`]) of the [`VARIANT`] every image's root is, with [`ENVIRONMENT`] installed into it, as every recipe's is laid ([decision 0056]) | The environment's lock list ([`crate::lock`]), [`LOCKED_AS`] its name for the image it pins -- the archive's state, every package by version and SHA-256, from snapshot.debian.org where the archive has moved on |
 //! | **The toolchain**: `rustc`, `cargo` and `rust-std`, the release `rust-toolchain.toml` names, where rustup lays one | The Rust project's release key, carried and pinned by the SHA-256 of its key packet (Q-283), over the release's manifest, which names each component's SHA-256 ([`toolchain`]) |
-//! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's | Each `.crate` to the checksum `Cargo.lock` names, the lock file read strictly ([`vendored`]) |
+//! | **The crates**: every one `Cargo.lock` pins, as a directory source where cargo unpacks crates.io's, read-only for the compile | Each `.crate` to the checksum `Cargo.lock` names before a byte of it is read, the lock file read strictly ([`vendored`]) |
 //! | **The source**: the workspace's manifest, lock file and crates, and the revision the tooling states it is (`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`) | A revision stated clean, or uncommitted changes allowed; the digest of what was read, and the revision, recorded and said by every program ([`workspace`]) |
 //! | **The compile's settings**: what of `.cargo/config.toml` chooses the processor | Read strictly, and written into cargo's home, the one configuration cargo reads ([`atomos_cargo::configuration`]) |
 //!
@@ -310,9 +310,10 @@ pub enum Error {
     /// more than the one reader of the pin reads.
     #[error("rust-toolchain.toml: {0}")]
     Named(atomos_toolchain_file::Malformed),
-    /// The workspace's `Cargo.lock` does not read.
+    /// The workspace's `Cargo.lock` does not read, or names a package
+    /// nothing pins by its hash.
     #[error("Cargo.lock: {0}")]
-    Locked(vendored::Malformed),
+    Locked(vendored::Unpinned),
     /// The workspace's `.cargo/config.toml` says what does not reach the
     /// compile.
     #[error(".cargo/config.toml: {0}")]
@@ -471,7 +472,7 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
     })?;
     let source = workspace.source().clone();
     stage(progress, 5, || {
-        let crates = vendored::laid(&locked, inputs.crates, (means.cache, means.download))?;
+        let crates = vendored::laid(&locked, (means.cache, means.download))?;
         laid(&mut environment, &self::crates(), crates)?;
         laid(&mut environment, SOURCE, workspace.laid())?;
         put(
@@ -513,7 +514,7 @@ fn read(
     (
         workspace::Workspace,
         String,
-        Vec<vendored::Locked>,
+        Vec<atomos_ecosystem::Pinned>,
         atomos_cargo::configuration::Settings,
     ),
     Error,
@@ -523,7 +524,8 @@ fn read(
     let workspace = workspace::of(at, inputs.revision, inputs.uncommitted)?;
     let version = atomos_toolchain_file::read(workspace.text(at, "rust-toolchain.toml")?)
         .map_err(Error::Named)?;
-    let locked = vendored::read(workspace.text(at, "Cargo.lock")?).map_err(Error::Locked)?;
+    let locked = vendored::pinned(workspace.text(at, "Cargo.lock")?, inputs.crates)
+        .map_err(Error::Locked)?;
     // Held to the baseline, which the compile builds for (decision 0301).
     let settings = atomos_cargo::configuration::read(
         workspace.text(at, ".cargo/config.toml")?,
@@ -569,7 +571,7 @@ fn compiled(
         gid_map: asked("gid_map")?,
     };
     facility
-        .run(environment, &commands(version), variables)
+        .run(environment, &commands(version), variables, &[crates()])
         .map_err(|why| sandboxed("compiling the programs", why))?;
     Ok(mapped)
 }
@@ -596,7 +598,10 @@ fn reaches_root(map: &str) -> bool {
 
 /// The commands the environment runs, fixed here and nowhere else: cargo
 /// of the toolchain `version` once for every program, each program copied
-/// out, and everything the compile was given and made but them taken away.
+/// out, and the source with all the compile made of it and the toolchain
+/// taken away. Cargo's home stays: its crates are read-only to every
+/// program (measurement 0399), and what cargo keeps there of its own is a
+/// few small files.
 fn commands(version: &str) -> Vec<Vec<String>> {
     let owned = |command: &[&str]| -> Vec<String> {
         command.iter().map(|part| (*part).to_owned()).collect()
@@ -623,7 +628,7 @@ fn commands(version: &str) -> Vec<Vec<String>> {
     vec![
         cargo,
         install,
-        owned(&["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]),
+        owned(&["/usr/bin/rm", "-rf", SOURCE, RUSTUP_HOME]),
     ]
 }
 
@@ -1080,10 +1085,7 @@ mod tests {
             commands[1][..6],
             ["/usr/bin/install", "-D", "-m", "0755", "-t", OUT]
         );
-        assert_eq!(
-            commands[2],
-            ["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]
-        );
+        assert_eq!(commands[2], ["/usr/bin/rm", "-rf", SOURCE, RUSTUP_HOME]);
         let variables = variables("1.100.1", None, None);
         assert!(
             !variables.keys().any(|name| name.starts_with("ATOMOS_")),
@@ -1556,7 +1558,7 @@ mod tests {
         );
         assert!(matches!(
             refused(at, Mode::Kept, &Ready(true)),
-            Error::Locked(super::vendored::Malformed::Version(_))
+            Error::Locked(super::vendored::Unpinned::Unread(_))
         ));
         workspace(at, &[("Cargo.lock", "version = 4\n")]);
         workspace(

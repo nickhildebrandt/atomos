@@ -1536,14 +1536,19 @@ mod tests {
             .expect("asked");
         let its = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
         facility
-            .run(&mut image, &[vec!["touch".to_owned()]], &its)
+            .run(&mut image, &[vec!["touch".to_owned()]], &its, &[])
             .expect("ran");
         let undated: &dyn Facility = &Supplied {
             sandbox: &answering,
             supplies: None,
         };
         undated
-            .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
+            .run(
+                &mut image,
+                &[vec!["true".to_owned()]],
+                &BTreeMap::new(),
+                &[],
+            )
             .expect("ran");
         let given = answering.given.lock().expect("held by nobody");
         assert_eq!(

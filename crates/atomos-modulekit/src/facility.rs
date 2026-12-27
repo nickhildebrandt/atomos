@@ -298,7 +298,8 @@ pub trait Facility: Sync {
 impl dyn Facility + '_ {
     /// Run a recipe's fixed `commands` in `environment`, with `variables`,
     /// in [`Facility::environment`]: the build facility's door, under its
-    /// grant (§15.11). The environment is what they left, as
+    /// grant (§15.11), the places `read_only` names seen read-only
+    /// ([`Grant::read_only`]). The environment is what they left, as
     /// [`Sandbox::run`] leaves an image.
     ///
     /// # Errors
@@ -309,10 +310,11 @@ impl dyn Facility + '_ {
         environment: &mut Rootfs,
         commands: &[Vec<String>],
         variables: &BTreeMap<String, String>,
+        read_only: &[String],
     ) -> Result<(), Refusal> {
         self.environment().run(
             environment,
-            &Grant::build_facility(commands.to_vec(), variables),
+            &Grant::build_facility(commands.to_vec(), variables).reading(read_only),
         )
     }
 
@@ -472,6 +474,7 @@ mod tests {
                 &mut environment,
                 std::slice::from_ref(&command),
                 &BTreeMap::new(),
+                &[],
             )
             .expect("ran");
         let asked = ["/usr/bin/cat".to_owned(), "/proc/self/uid_map".to_owned()];

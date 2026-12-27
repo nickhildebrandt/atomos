@@ -959,7 +959,7 @@ impl atomos_modulekit::module::Legacy for Recipe {
         ));
         let quiet = std::collections::BTreeMap::new();
         facility
-            .run(&mut tree, &[vec!["true".to_owned()]], &quiet)
+            .run(&mut tree, &[vec!["true".to_owned()]], &quiet, &[])
             .expect("ran");
         facility
             .ask(&mut tree, &["true".to_owned()], &quiet)

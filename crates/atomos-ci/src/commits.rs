@@ -493,7 +493,7 @@ fn pins(
     root: &Path,
     commit: Option<&str>,
     path: &str,
-) -> Result<Result<BTreeMap<String, String>, atomos_cargo::Error>, Error> {
+) -> Result<Result<BTreeMap<String, String>, atomos_cargo::lock::Malformed>, Error> {
     if !tracked(root, commit, path)? {
         return Ok(Ok(BTreeMap::new()));
     }

@@ -24,14 +24,14 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
     let asked: &dyn atomos_modulekit::facility::Facility = &given;
     let mut tree = with_a_shell();
     asked
-        .run(&mut tree, &shell("echo made > /made"), &path_only())
+        .run(&mut tree, &shell("echo made > /made"), &path_only(), &[])
         .expect("ran");
     assert_eq!(
         tree.read("/made").map(<[u8]>::to_vec),
         Some(b"made\n".to_vec())
     );
     let Err(atomos_modulekit::sandbox::Refusal(said)) =
-        asked.run(&mut tree, &shell("exit 3"), &path_only())
+        asked.run(&mut tree, &shell("exit 3"), &path_only(), &[])
     else {
         panic!("a program that failed was a success");
     };
@@ -61,7 +61,9 @@ pub(super) fn as_a_module_runs_it(work: &Path) {
     // this test's own capture hears them).
     let named = shell(": the holder is named");
     let log = atomos_testkit::heard::listen();
-    asked.run(&mut tree, &named, &path_only()).expect("ran");
+    asked
+        .run(&mut tree, &named, &path_only(), &[])
+        .expect("ran");
     asked.build(&built_by, &named, &path_only()).expect("built");
     let heard = log.heard();
     drop(log);

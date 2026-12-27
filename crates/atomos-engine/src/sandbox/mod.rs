@@ -82,10 +82,12 @@
 //! named pipe and on the sandbox's process at once, so a sandbox slow to
 //! start under load is waited for, and one that ends first is heard of.
 
+mod dev;
 mod error;
 mod handoff;
 mod kept;
 mod own;
+mod read_only;
 mod realise;
 mod recipe;
 mod said;
@@ -116,7 +118,7 @@ use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, fold, stage, sync};
-pub use realise::{Access, Laid, Realisation, Realised, Release};
+pub use realise::{Access, Crate, Laid, Realisation, Realised, Release};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -199,11 +201,6 @@ const ANSWER: &str = "answer";
 /// the upper layer, because a mount is not a change to the tree it is
 /// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
-
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
-/// one by one, and nothing that reaches its disks, its terminals or its
-/// shared memory.
-const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// Where a build instrumented for coverage writes its record of what ran.
 ///
@@ -776,9 +773,9 @@ impl Sandbox {
         let ran = self.ran(
             Shape::Asked,
             image,
-            &[command.to_vec()],
-            environment,
+            (&[command.to_vec()], environment),
             Times::Laid,
+            &[],
         );
         let said = ran.and_then(|()| {
             std::fs::read(&answer).map_err(|source| Error::Io {
@@ -944,18 +941,25 @@ impl Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
-        self.ran(Shape::Packages, image, commands, environment, Times::Laid)
+        self.ran(
+            Shape::Packages,
+            image,
+            (commands, environment),
+            Times::Laid,
+            &[],
+        )
     }
 
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
-    /// the programs seeing the tree at `times`.
+    /// the programs seeing the tree at `times` and the places `read_only`
+    /// read-only.
     fn ran(
         &self,
         shape: Shape,
         image: &mut Rootfs,
-        commands: &[Vec<String>],
-        environment: &BTreeMap<String, String>,
+        (commands, environment): (&[Vec<String>], &BTreeMap<String, String>),
         times: Times,
+        read_only: &[String],
     ) -> Result<(), Error> {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
@@ -993,6 +997,7 @@ impl Sandbox {
         };
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
         std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
+        read_only::named(&self.work, read_only).map_err(at)?;
         let packages = self.packages();
         std::fs::create_dir_all(&packages).map_err(at)?;
         // The person building's alone, as the sandbox's own directory is: what
@@ -1744,6 +1749,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             ),
         })?;
     }
+    read_only::unbound(&merged, &mounted.read_only)?;
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
     atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
@@ -2281,6 +2287,8 @@ struct Mounted {
     cached: Vec<Bound>,
     /// The mount points made for it, in the order they were made.
     made: Vec<String>,
+    /// The places bound read-only over themselves, in the tree.
+    read_only: Vec<String>,
 }
 
 /// The overlay the programs run on, and what they need that is not part of
@@ -2319,12 +2327,20 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
     system::a_sys_of_its_own(&place(root, "sys")?)?;
 
     let dev = place(root, "dev")?;
-    a_dev_of_its_own(&dev)?;
+    dev::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     coverage::mounted_in(&dev)?;
 
-    let (cached, made) = bind_the_package_cache(work, root)?;
-    Ok((root.to_path_buf(), Mounted { cached, made }))
+    let (cached, mut made) = bind_the_package_cache(work, root)?;
+    let read_only = read_only::bound(work, root, &mut made)?;
+    Ok((
+        root.to_path_buf(),
+        Mounted {
+            cached,
+            made,
+            read_only,
+        },
+    ))
 }
 
 /// Lay the tree kept on disk under a fresh upper layer, and answer where the
@@ -2382,82 +2398,6 @@ fn lay_the_overlay(root: &Path) -> Result<PathBuf, Error> {
         ),
     })?;
     Ok(root.join(MERGED))
-}
-
-/// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
-/// onto it one by one, the links every program expects, and shared memory
-/// that is not the build machine's.
-fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
-    let io = |path: &Path| {
-        let path = path.display().to_string();
-        move |source| Error::Io { path, source }
-    };
-    let failing =
-        |what: String| move |error: atomos_syscall_process::Errno| unavailable(&what, &error);
-    atomos_syscall::mount::mount(
-        "tmpfs",
-        dev,
-        "tmpfs",
-        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
-        // Its device files' places and a few links: a mebibyte and 256 names
-        // are more than enough, and all a program can fill it with.
-        c"mode=0755,size=1m,nr_inodes=256",
-    )
-    .map_err(failing("/dev could not be made in the tree".to_owned()))?;
-    for device in DEVICES {
-        let target = dev.join(device);
-        std::fs::File::create(&target).map_err(io(&target))?;
-        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
-            failing(format!("/dev/{device} could not be bound into the tree")),
-        )?;
-    }
-    // The consoles the machine the image is for will have, by name and not as
-    // devices: Debian's console-setup writes a script for every
-    // `/dev/tty[1-6]` it finds while it is installed, and finding the build
-    // machine's made an image depend on the machine it was built on (§13),
-    // while finding none ships a script that sets up no console at all.
-    for console in 1..=6 {
-        let target = dev.join(format!("tty{console}"));
-        std::fs::File::create(&target).map_err(io(&target))?;
-    }
-    for (name, target) in [
-        ("fd", "/proc/self/fd"),
-        ("stdin", "/proc/self/fd/0"),
-        ("stdout", "/proc/self/fd/1"),
-        ("stderr", "/proc/self/fd/2"),
-    ] {
-        let link = dev.join(name);
-        std::os::unix::fs::symlink(target, &link).map_err(io(&link))?;
-    }
-    // Terminals of its own: a maintainer script may ask for one, and says so
-    // in an error when there is none. A new instance, so none of the
-    // machine's terminals is among them.
-    let pts = dev.join("pts");
-    std::fs::create_dir(&pts).map_err(io(&pts))?;
-    atomos_syscall::mount::mount(
-        "devpts",
-        &pts,
-        "devpts",
-        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
-        c"newinstance,ptmxmode=0666,mode=0620",
-    )
-    .map_err(failing("/dev/pts could not be made in the tree".to_owned()))?;
-    let ptmx = dev.join("ptmx");
-    std::os::unix::fs::symlink("pts/ptmx", &ptmx).map_err(io(&ptmx))?;
-
-    let shm = dev.join("shm");
-    std::fs::create_dir(&shm).map_err(io(&shm))?;
-    atomos_syscall::mount::mount(
-        "tmpfs",
-        &shm,
-        "tmpfs",
-        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NODEV,
-        // Bounded, as everything a build's programs write (M15.11, Q-303):
-        // a tmpfs is otherwise half the machine's memory. What a maintainer
-        // script keeps in shared memory is a lock or a semaphore.
-        c"mode=1777,size=64m,nr_inodes=4096",
-    )
-    .map_err(failing("/dev/shm could not be made in the tree".to_owned()))
 }
 
 /// A place in the tree to mount something on: made where it is missing, and
@@ -2633,7 +2573,13 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             Times::Laid
         };
         let ran = self
-            .ran(Shape::Packages, image, commands, environment, times)
+            .ran(
+                Shape::Packages,
+                image,
+                (commands, environment),
+                times,
+                grant.read_only(),
+            )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",

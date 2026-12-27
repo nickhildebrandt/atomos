@@ -718,6 +718,7 @@ fn siblings_kept(
             SIBLINGS.to_owned(),
         ]],
         &std::collections::BTreeMap::new(),
+        &[],
     );
     if let Err(error) = ran {
         return (false, format!("refused: {}", why(&error)));
@@ -751,6 +752,7 @@ fn provenance_kept(
             CRASHING.to_owned(),
         ]],
         &std::collections::BTreeMap::new(),
+        &[],
     );
     if let Err(error) = ran {
         return (false, format!("refused: {}", why(&error)));
@@ -808,7 +810,7 @@ fn who_the_answers_say(
         orphan.0,
     );
     let log = atomos_testkit::heard::listen();
-    if let Err(error) = facility.run(&mut image, &commands, &environment) {
+    if let Err(error) = facility.run(&mut image, &commands, &environment, &[]) {
         return vec![
             orphaned,
             (format!("asking who is who: {}", why(&error)), false),
