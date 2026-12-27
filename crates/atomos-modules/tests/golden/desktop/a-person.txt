@@ -128,8 +128,6 @@ DevicePolicy=closed
 Description=Hold tty1 for the session of atomos-desktop
 PartOf=atomos-desktop.service
 OnFailure=atomos-consoles.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service
 
 [Service]
 Type=exec
@@ -191,8 +189,7 @@ Requires=atomos-drawing.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
 After=atomos-drawing.service
 OnFailure=atomos-consoles.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service systemd-user-sessions.service
+After=systemd-user-sessions.service
 BindsTo=atomos-desktop-console.service
 After=atomos-desktop-console.service
 
@@ -944,7 +941,6 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

@@ -1,6 +1,6 @@
 # 0152 -- Every machine's services stand in layers, and the base never starves for what runs above it
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: the layer isolation as
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20: the layer isolation as
 researched -- the base's floor of memory and the workload's throttle, derived
 per machine, the same rule on every machine, and the kill test on every image
 -- with the most protection on every other resource that a measurement shows
@@ -33,7 +33,9 @@ it are not judged, never a pass ·
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
 the keyring (its failure starts the fallback rather than stopping the
-machine) · **Paragraphs:** §7, §12 · roadmap M4.85, M4.86, M4.87, M4.88,
+machine) · **Amended by:** the owner's decision D-20261226-1715 (2026-12-26
+17:15: no text login on any console, so §7 orders the keyring before no
+login prompt) · **Paragraphs:** §7, §12 · roadmap M4.85, M4.86, M4.87, M4.88,
 M4.89, M7.34, M5.120 · [layers](../modules/layers.md),
 [the catalogue](../boot/exhaustion-attacks.md),
 [measurement 0140](../measurements/0140-what-protects-the-base.md)
@@ -257,9 +259,11 @@ third of its pace beside a busy workload at equal shares and all of it at
    up once the agent is there. The keyring starts after the system bus, the
    one way NetworkManager reaches it, and so stops before the bus does
    (M4.142): an order on what is below it, none on what is above. Where it asks a person, the console is its
-   while it asks: the login prompts on the console wait for it
+   while it asks: ~~the login prompts on the console wait for it
    (`getty-pre.target`, systemd's place for what uses the console before
-   them), and so does the agent that forwards questions to every login,
+   them), and so does~~ **amended 2026-12-27** (nologinserial; the owner's
+   D-20261226-1715: no text login on any console, so no prompt to order
+   before) the agent that forwards questions to every login waits for it,
    which stops the console's agent as it starts -- with the network no
    longer waiting, logins were allowed before anyone typed, and the first
    QEMU run of this decision lost the question so. A vault that does not open fails the unit -- what needs a secret

@@ -1057,7 +1057,7 @@ kiosk:
   user: kiosk
   command: [/usr/bin/foot]
   display: graphical
-  administrator_key: Ctrl+Alt+F12   # leads to the second console's login prompt
+  administrator_key: Ctrl+Alt+F12   # leads to the second console
   blank_after: 10min                # dark after ten minutes without input
 ```
 

@@ -153,30 +153,19 @@ fn accounts(config: &Config, seat: SeatSession<'_>, shares: Shares) -> Vec<Expec
 
 /// What each service that must survive is guaranteed, where the services
 /// are (Q-229, measurement 0193): asked of the kernel for each one running
-/// -- every instance of the consoles' templates among them, and
-/// NetworkManager only where the machine has networks to run it for.
+/// -- NetworkManager only where the machine has networks to run it for.
 fn survivors(shares: Shares, origin: Origin) -> Option<Expectation> {
     let [first, ..] = SURVIVORS;
     let each: Vec<String> = SURVIVORS
         .iter()
         .map(|survivor| {
             let bytes = u64::from(survivor.mebibytes) << 20;
-            let running = survivor.unit.replace("@.", "@*.");
-            // A template's slice, where an instance made it, as much for each
-            // that runs at once.
-            let slice = survivor.slice.map_or_else(String::new, |slice| {
-                let directory = format!("/sys/fs/cgroup/system.slice/{slice}");
-                format!(
-                    " && {{ [ ! -d '{directory}' ] || [ \"$(cat '{directory}/memory.min')\" = {} \
-                     ]; }}",
-                    bytes * u64::from(survivor.instances)
-                )
-            });
+            let running = survivor.unit;
             format!(
                 "for u in $(systemctl list-units --plain --no-legend --state=active '{running}' \
                  | cut -d' ' -f1); do cg=$(systemctl show --value -p ControlGroup \"$u\") && [ \
                  -n \"$cg\" ] && [ \"$(cat \"/sys/fs/cgroup$cg/memory.min\")\" = {bytes} ] || \
-                 exit 1; done{slice}"
+                 exit 1; done"
             )
         })
         .collect();

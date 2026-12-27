@@ -20,7 +20,8 @@
 //! - **Whether anything leaves it.** Nothing does, by default: no key
 //!   switches the console, shows another window or closes the one shown.
 //!   `administrator_key` names the one chord that takes an administrator
-//!   to the machine's login prompt on the second console; `blank_after`, how
+//!   to the second console, which carries no login (D-20261226-1715;
+//!   roadmap M22.623 takes the key out); `blank_after`, how
 //!   long the screen stays lit with nobody touching the machine. Both are
 //!   of a graphical display, and absent, neither happens (decision 0100's
 //!   class *nothing*).
@@ -111,8 +112,8 @@ pub struct Kiosk {
     pub display: Option<Spanned<Display>>,
 
     /// The chord that takes an administrator from a graphical kiosk to the
-    /// machine's second console, where its login prompt is:
-    /// `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.
+    /// machine's second console, which carries no login
+    /// (D-20261226-1715): `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.
     #[serde(default)]
     pub administrator_key: Option<Spanned<AdministratorKey>>,
 

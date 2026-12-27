@@ -671,6 +671,35 @@ fn desktop_writes_its_goldens() {
     .golden("desktop", "desktop/a-person");
 }
 
+/// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
+/// modules write that holds a terminal is one the image's audit lets hold
+/// one, so that a module's console and the audit's declared set cannot part.
+/// Technique: scenario -- the kiosk's and the desktop's cases of their
+/// goldens, built as a build builds them. Oracle: the image's audit
+/// (`atomos_engine::audit::every_console_is_declared`), over what the
+/// modules write.
+#[test]
+fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
+    for (case, built) in [
+        ("kiosk/example", built_example("lobby/kiosk01.atomos.yaml")),
+        (
+            "desktop/a-person",
+            built(
+                "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                 users: [ada]\n",
+            ),
+        ),
+    ] {
+        // The case holds a console at all: its session and its holder.
+        let module = case.split('/').next().unwrap_or(case);
+        let holder = format!("/etc/systemd/system/atomos-{module}-console.service");
+        assert!(built.image.exists(&holder), "{case}: {holder}");
+        if let Err(refused) = atomos_engine::audit::every_console_is_declared(&built.image) {
+            panic!("{case}: {}", atomos_error::said(&refused));
+        }
+    }
+}
+
 #[test]
 fn media_writes_its_goldens() {
     // Decision 0220: the drop-ins confining PipeWire's three user units --
