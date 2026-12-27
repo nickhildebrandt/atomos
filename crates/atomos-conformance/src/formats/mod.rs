@@ -1340,8 +1340,8 @@ mod tests {
         let mut tree = Tree::new();
         tree.insert(
             LOCK,
-            "version = 4\n\n[[package]]\nversion = \"0.1.0\"\ndependencies = [\"png\"]\n\n\
-             [[package]]\nname = \"png\"\nversion = \"0.18.0\"\ndependencies = [\"fdeflate 0.3.7\"]\n",
+            "version = 4\n\n[[package]]\nversion = \"0.1.0\"\ndependencies = [\n \"png\",\n]\n\n\
+             [[package]]\nname = \"png\"\nversion = \"0.18.0\"\ndependencies = [\n \"fdeflate 0.3.7\",\n]\n",
         );
         assert_eq!(
             locked(&tree),

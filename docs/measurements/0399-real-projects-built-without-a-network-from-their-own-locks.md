@@ -173,7 +173,12 @@ Tamper trials, one byte or one file changed after laying:
   export and `uv pip install --require-hashes`.
 - **Cargo**'s offline form is the local registry, whose `.crate` files cargo
   holds to their checksums on every use; the directory form does not hold
-  the files it builds from. Git entries carry no checksum.
+  the files it builds from. Git entries carry no checksum. (*Answered
+  2026-12-27*, block ecosystemcargogo, roadmap M15.137: atomos keeps the
+  directory form as its one way and makes a changed file impossible by
+  construction -- each crate held to its lock's SHA-256 and unpacked by
+  the builder, then mounted read-only for every build, so that a write
+  into a laid crate is refused by the kernel.)
 - **Go** is realised whole, from a file proxy built from `go.sum`. Its `h1:`
   is a SHA-256 over the module's files -- each file's SHA-256 and name, a
   line each, sorted -- not over the zip's bytes: all 2,324 lines of the five

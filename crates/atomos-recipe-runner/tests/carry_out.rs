@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 
 use atomos_archive::tar::{Format, Header, Kind, Writer};
 use atomos_archive_encoder::{Encoder, Encoding};
-use atomos_recipe::plan::{CRATES, SOURCE, Step};
+use atomos_recipe::plan::{SOURCE, Step};
 use atomos_recipe::system::Configuration;
 use atomos_recipe::value::{Sha256, Word};
 use atomos_recipe_runner::{
-    Cause, Crate, Ended, Failed, HOME, Order, Output, PATH, Program, RELEASES, carry_out, variables,
+    Cause, Ended, Failed, HOME, Order, Output, PATH, Program, RELEASES, carry_out, variables,
 };
 use proptest::prelude::*;
 
@@ -179,7 +179,6 @@ fn order<'a>(release: Option<&'a str>, steps: &'a [Step]) -> Order<'a> {
     Order {
         release,
         certificate: None,
-        crates: &[],
         variables: &[],
         steps,
         jobs: 4,
@@ -791,40 +790,6 @@ fn carried_out(root: &Path, order: &Order<'_>) -> (Vec<Asked>, Result<(), Failed
     carried(root, order, succeeded)
 }
 
-/// Requirement: a crate a cargo build compiles is unpacked into its
-/// directory below the crates' place with the checksum cargo's directory
-/// source holds it to: the SHA-256 its release's `Cargo.lock` records
-/// (roadmap M24.4; cargo's directory source). Technique: example-based.
-/// Oracle: cargo's `.cargo-checksum.json` form, `{"files":{},"package":..}`.
-#[test]
-fn a_crate_is_laid_with_the_checksum_cargo_holds_it_to() {
-    let packed = released(&[
-        ("itoa-1.0.15/", Member::Directory(0o755)),
-        (
-            "itoa-1.0.15/Cargo.toml",
-            Member::File(0o644, b"[package]\n"),
-        ),
-    ]);
-    let root = root(&[("itoa-1.0.15.crate", packed)]);
-    let crates = [Crate {
-        directory: "itoa-1.0.15".to_owned(),
-        file: "itoa-1.0.15.crate".to_owned(),
-        sha256: "ab".repeat(32),
-    }];
-    let order = Order {
-        crates: &crates,
-        ..order(None, &[])
-    };
-    let (_, ended) = carried(root.path(), &order, succeeded);
-    ended.expect("the crate is laid");
-    let laid = below(root.path(), CRATES).join("itoa-1.0.15");
-    assert!(laid.join("Cargo.toml").is_file());
-    assert_eq!(
-        std::fs::read_to_string(laid.join(".cargo-checksum.json")).expect("the checksum"),
-        format!("{{\"files\":{{}},\"package\":\"{}\"}}", "ab".repeat(32))
-    );
-}
-
 /// Requirement: a release is read in every form the line's releases are
 /// published in -- gzip, xz, bzip2, Zstandard -- told by its magic bytes,
 /// not its name, and laid alike (roadmap M24.4). Technique: equivalence
@@ -1053,9 +1018,7 @@ fn a_build_that_cannot_be_laid_ends_first() {
         assert!(asked.is_empty(), "no step is taken");
         let failed = ended.expect_err("refused");
         let path = match &failed {
-            Failed::Unpacked(Refused::Io { path, .. })
-            | Failed::Home { path, .. }
-            | Failed::Checksum { path, .. } => path.clone(),
+            Failed::Unpacked(Refused::Io { path, .. }) | Failed::Home { path, .. } => path.clone(),
             other => panic!("{}", atomos_error::said(other)),
         };
         (path, failed.to_string())
@@ -1078,35 +1041,6 @@ fn a_build_that_cannot_be_laid_ends_first() {
         (
             PathBuf::from("r.tar.gz"),
             "the build's releases were not laid".to_owned()
-        )
-    );
-
-    let packed = released(&[
-        ("itoa-1.0.15/", Member::Directory(0o755)),
-        (
-            "itoa-1.0.15/.cargo-checksum.json",
-            Member::File(0o644, b"{}"),
-        ),
-    ]);
-    let carrying = root(&[("itoa-1.0.15.crate", packed)]);
-    let crates = [Crate {
-        directory: "itoa-1.0.15".to_owned(),
-        file: "itoa-1.0.15.crate".to_owned(),
-        sha256: "ab".repeat(32),
-    }];
-    let order_of_crates = Order {
-        crates: &crates,
-        ..order(None, &steps)
-    };
-    let checksum = below(carrying.path(), CRATES).join("itoa-1.0.15/.cargo-checksum.json");
-    assert_eq!(
-        refused_at(carrying.path(), &order_of_crates),
-        (
-            checksum.clone(),
-            format!(
-                "cargo's checksum file {} could not be written",
-                checksum.display()
-            )
         )
     );
 

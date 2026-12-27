@@ -150,7 +150,7 @@ the workspace's manifest its `rust-version` and its lints' levels, of the
 fuzz targets' manifest, a workspace of its own, its lints' levels alone
 (`MANIFEST_FORCED`), the locks written anew, the resolved features,
 Clippy's configuration, the coverage's gaps, the slots' stand-in -- and
-moves no package its locks pin, as `atomos-cargo-workspace` reads them (a
+moves no package its locks pin, as `atomos-cargo` reads them (a
 dependency's update is a commit of its own, §4), so that it is reverted
 alone. Where it pins another release than its parent's, as the same reader
 reads both, its type is `build`, its subject names the release, and its
@@ -1971,7 +1971,7 @@ can test.
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
 | `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
-| `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output |
+| `atomos-ecosystem` | A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json`, Cargo's `Cargo.lock` and Go's `go.sum` with `go.mod` read within their bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256, Go's `h1:` over a module's files -- or a refusal naming the entry and why, and a pinned crate unpacked as Cargo's directory source reads it, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them and its announcements change them, with bridge ports' flags and VLANs, and the machine's on-link networks by one rule; the generic families by the numbers their controller says, ethtool's, nl80211's and WireGuard's messages of them, and nf_tables' tables; every socket of a network namespace as the sockets' diagnostics say it; and the connection tracker's requests and its entries as its dump gives them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
@@ -2065,8 +2065,8 @@ can test.
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with |
-| `atomos-cargo-workspace` | The workspace as Cargo declares and locks it -- a manifest, the origin it declares, the lock and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links |
+| `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with |
+| `atomos-cargo-workspace` | The workspace as Cargo declares it -- a manifest, the origin it declares and the workspace's members as Cargo finds them, read on the `toml` crate's document, which Cargo reads them with: a leaf of the development tools, which the CI's driver, the repository's rules and the cache epochs' build dependency read with, and which no shipped program links |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
 | `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
@@ -3322,11 +3322,19 @@ inherited from the workspace, each by the crate it is:
   CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
   so that both ends run the one protocol (decision 0385).
 - `atomos-ecosystem` depends on nothing of this project but
-  `atomos-cryptography`, whose one reader of base64 reads npm's hashes. It
-  reads a project's lock and judges its entries, and does nothing else --
-  no input or output: the fetch through the one cache and the form a tool
-  reads offline are the engine's (`atomos_engine::ecosystem`) -- so that
-  what admits a file into a project's build is one pure function, fuzzed
+  `atomos-cryptography`, whose one reader of base64 reads npm's and Go's
+  hashes and whose SHA-256 holds a crate to its lock and makes Go's `h1:`;
+  `atomos-cargo`, the one reader of `Cargo.lock` and the one writer of a
+  crate's checksum file; and `atomos-archive-read`, `atomos-archive` and
+  `atomos-archive-decoder`, the one reader of a tar and a ZIP, their
+  member kinds and the one bounded decoder, which unpack a `.crate` and
+  open a Go module's zip for its files (decision 0135). It reads a
+  project's lock, judges its entries and unpacks a crate held to its
+  checksum, and does nothing else -- no input or output: the fetch through
+  the one cache, the writing of what is unpacked and the form a tool reads
+  offline are the engine's (`atomos_engine::ecosystem`,
+  `atomos_engine::programs::vendored`, the recipe sandbox's crates) -- so
+  that what admits a file into a build is one pure function, fuzzed
   (decision 0326 point 21).
 - `atomos-netlink` depends on nothing of this project but
   `atomos-ip-address`, whose prefixes and families the route family's
@@ -4356,8 +4364,8 @@ inherited from the workspace, each by the crate it is:
   same for one machine as for a fleet; nothing on a machine links it
   ([decision 0359](docs/decisions/0359-the-wave-plan-as-data.md)).
 - `atomos-epoch` depends on `atomos-cargo-workspace`, which reads the
-  workspace for it, on `atomos-cargo`, which reads the resolved features
-  for it, on `atomos-graph`, the one engine its closures are made by
+  workspace's manifests and members for it, on `atomos-cargo`, which reads
+  the lock and the resolved features for it, on `atomos-graph`, the one engine its closures are made by
   (decision 0159), on `atomos-cryptography`, whose one framed SHA-256 an
   epoch is (decision 0007: an epoch is part of every key a result is kept
   under), on `atomos-namespace`, the reverse domain a Varlink interface's
@@ -4377,11 +4385,18 @@ inherited from the workspace, each by the crate it is:
 - `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
   one reader of tab-separated values, and `atomos-checksum`, whose FNV-1a names
   the lock and the manifests the resolved features were written from,
-  leaves too (roadmap M0.296): the one reader and writer of the resolved
-  features and the one reader of `cargo tree`'s answer they are made of,
-  which a cargo recipe's effective features are read with too -- what the
-  cache epochs read the features with, and what the CI's driver, shipping
-  nothing, writes them with (`cargo xtask features`). It is also the one
+  leaves too (roadmap M0.296): the workspace's one reader of a
+  `Cargo.lock` -- the workspace's and a project's that a shipped program
+  builds, read strictly line by line as cargo writes it and on no reading
+  of TOML, a line cargo would not write refused by its number, never a
+  second reader -- what the cache epochs read the lock with and the CI's
+  driver, shipping nothing, reads a fold's locks with (`cargo xtask fold
+  locks`, [decision 0252](docs/decisions/0252-folding-a-batch-three-way.md));
+  the one reader and writer of the resolved features and the one reader of
+  `cargo tree`'s answer they are made of, which a cargo recipe's effective
+  features are read with too -- what the cache epochs read the features
+  with, and what the CI's driver writes them with (`cargo xtask
+  features`). It is also the one
   reader of Cargo's configuration, its module `configuration`, an
   allow-list of the keys the repository uses, which `atomos-ci`'s deps
   stage holds every such file of the index to (decision 0149) and
@@ -4395,17 +4410,17 @@ inherited from the workspace, each by the crate it is:
 - `atomos-cargo-workspace` depends on `atomos-cargo` alone, for the one
   error of a directory that cannot be read: the workspace's one reader of
   a manifest, of the origin a manifest declares (its module `origin`, §5d
-  rule 47), of a `Cargo.lock` and of the members Cargo finds from the
-  workspace's manifest, on the `toml` crate's document, which Cargo reads
-  them with -- what the cache epochs read the workspace with, a build
-  dependency alone, what the repository's rules build the dependency graph
-  on and hold every crate's origin with (C-ORIGIN-1), and what the CI's
-  driver, shipping nothing, reads a fold's locks with (`cargo xtask fold
-  locks`, [decision
-  0252](docs/decisions/0252-folding-a-batch-three-way.md)), derives the
-  release set and the register of adopted code from, and watches each
-  upstream by. No shipped program links it, so the `toml` crate stays
-  a crate of the development tools (`ci/dependencies.tsv`).
+  rule 47) and of the members Cargo finds from the workspace's manifest,
+  on the `toml` crate's document, which Cargo reads them with -- what the
+  cache epochs read the workspace with, a build dependency alone, what the
+  repository's rules build the dependency graph on and hold every crate's
+  origin with (C-ORIGIN-1), and what the CI's driver, shipping nothing,
+  derives the release set and the register of adopted code from, and
+  watches each upstream by. A `Cargo.lock` is `atomos-cargo`'s to read,
+  line by line and on no reading of TOML, since a shipped program reads a
+  project's (decision 0200's amendment of 2026-12-28). No shipped program
+  links it, so the `toml` crate stays a crate of the development tools
+  (`ci/dependencies.tsv`).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
   nothing a program could not. Its build script reads the revision the
@@ -4454,9 +4469,9 @@ inherited from the workspace, each by the crate it is:
   the pin against the stable releases, on `atomos-frametrace`,
   the desktop's fluidity harness, whose commands its `frametrace` task
   gives their grammar (decision 0225), on `atomos-cargo-workspace`, whose
-  reader of a lock a fold's merge of one reads each side with and whose
   reader of a manifest the release set is derived with, on `atomos-cargo`,
-  whose writer of the resolved features `cargo xtask features` writes
+  whose reader of a lock a fold's merge of one reads each side with, whose
+  writer of the resolved features `cargo xtask features` writes
   with, and whose reader of Cargo's configuration its deps stage reads
   every one with, on
   `atomos-debian`, the one reader of dpkg's status, which its preflight
@@ -5264,8 +5279,8 @@ project's programs: `atomos-syscall-process` (a process's own calls),
 `atomos-directories` (a person's directories, the XDG Base Directory
 places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
-(Cargo's files a shipped program reads), `atomos-cargo-workspace` (a
-manifest, the lock and the members), `atomos-checksum` (the non-cryptographic checksums and hashes: the CRCs and the one FNV-1a), `atomos-tsv` (every table of tab-separated
+(Cargo's files a shipped program reads, the lock among them),
+`atomos-cargo-workspace` (a manifest and the members), `atomos-checksum` (the non-cryptographic checksums and hashes: the CRCs and the one FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
 `atomos-toolchain-file`, `atomos-epoch`, `atomos-unit-file` (systemd's
 unit files), and `atomos-intake`, a leaf of the same kind the driver
@@ -5652,7 +5667,7 @@ it.
     `usage` beside its store at the root, reactor's `counts`, `sockets`
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
-    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, patterns' `pcre` beside its matchers at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `npm` beside its pins at the root, directories' `user` beside the
+    at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, patterns' `pcre` beside its matchers at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
     base directories at the root -- and escl-simulator, font, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
@@ -8404,6 +8419,8 @@ asking is mandatory:
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | CBOR as `atomos-cbor` reads and writes it ([decision 0322](docs/decisions/0322-cbor-read-and-written-once.md)) | ciborium, a development dependency of the crate alone, reading every serialisation of generated values, bytes broken from them, and every input of one and two bytes and a spread of three, as the same value -- or refusing what the crate refuses as not well-formed -- each difference named in the test |
 | A project's dependencies as atomos lays them from its lock, in the form npm reads offline ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's npm and Node.js, pinned (decision 0077), installing a real project from the cache atomos laid and building it, in namespaces of their own whose network has no interface up: every package where the lock places it, and the build's answer the one its packages give |
+| The crates of a Rust program atomos ships, as atomos lays them from its `Cargo.lock`, as Cargo's directory source ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | The toolchain's own Cargo and rustc building a real program with `--locked` from the directory source atomos laid, in namespaces of their own whose network has no interface up: the program's answer the one its crates give, a crate's folder taken away refused as missing, and a checksum file naming another checksum than the lock's refused by it |
+| The modules of a Go program atomos ships, as atomos lays them from its `go.sum`, as a file module proxy ([decision 0326](docs/decisions/0326-a-project-s-build-time-commands.md) point 21) | Debian's `go`, pinned (decision 0077), building a real program from the proxy atomos laid, with no checksum database, in namespaces of their own whose network has no interface up: the program's answer the one its modules give, a zip taken away refused as missing, and a file in one changed refused as not its `go.sum` line |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 | A tar or ZIP archive atomos's own writers write, and those its readers read ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)) | GNU `tar` and libarchive's `bsdtar` extract and list what the tar writer writes -- in pax and in ustar, long names and links, owners and times past octal -- to the tree it was made from; Info-ZIP's `unzip -t` and `7z t` check every CRC-32 of what the ZIP writer writes, and `unzip`, `7z` and `bsdtar` extract it to its tree; what the pinned `zip` writes today is read back; and every format GNU tar, bsdtar, zip and 7-Zip write, as fixtures the crate's generators make again byte for byte; Debian's, pinned (decision 0077) |
 | An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |
