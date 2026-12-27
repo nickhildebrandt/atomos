@@ -2063,6 +2063,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn a_round_at_its_largest_holds_less_than_the_unit_s_ceiling() {
         // Budget (class B), the oracle the unit's ceiling, MEMORY: one
         // round over the largest entries the reader takes -- the oldest
