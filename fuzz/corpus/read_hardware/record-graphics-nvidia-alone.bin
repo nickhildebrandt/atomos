@@ -1,0 +1,6 @@
+memory 17179869184
+cores 8
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+secure-boot on
+disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported not-reported no-raid namespace=1 controller=0000:04:00.0 port=pci-0000:04:00.0-nvme-1
+graphics 0000:01:00.0 10de:2520

@@ -57,6 +57,16 @@
 //! compositor is handed its card by logind, which opens it as root, and
 //! the render nodes, on which every app draws, keep the person's grant.
 //!
+//! ## An NVIDIA card sleeps
+//!
+//! atomos 1.0 drives no NVIDIA card (decision 0407): the blocklist refuses
+//! nouveau and nova, so a card of NVIDIA's -- on a hybrid laptop, beside
+//! the Intel or AMD graphics the session draws on -- stays without a
+//! driver. A udev rule lets the kernel's runtime power management take its
+//! graphics function as it is added ([`undriven_graphics_rules`], which
+//! says what the kernel then does), so that its slot is powered off where
+//! the firmware allows it.
+//!
 //! ## UDF, loaded and mounted read-only
 //!
 //! UDF is not blocked (Q-636): DVDs, Blu-ray discs and Windows' installation
@@ -79,14 +89,16 @@ use std::fmt::Write as _;
 
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, GENERATORS, GRAPHICS_DEVICE_RULES,
-    KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT,
-    graphics_device_rules, kernel_settings_file, udisks_declared, udisks_mount_options,
+    KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, UDISKS_MOUNT_OPTIONS,
+    UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings_file,
+    udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -131,6 +143,19 @@ impl Module for Hardening {
     }
 }
 
+/// The rule that lets an NVIDIA card no driver takes sleep (decision
+/// 0407), installed in `image`.
+fn undriven_graphics_sleeps(image: &mut Rootfs) -> Result<(), Error> {
+    systemfile::install_value(
+        image,
+        &SystemFile {
+            path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
+            contents: undriven_graphics_rules(),
+            because: "decision 0407: no driver takes an NVIDIA card, which sleeps".to_owned(),
+        },
+    )
+}
+
 impl Legacy for Hardening {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // The one thing the configuration decides, and it decides it without a
@@ -161,7 +186,8 @@ impl Legacy for Hardening {
         )
         .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(GRAPHICS_DEVICE_RULES))
-        .writes(Place::path(CONSOLES_LOGIND));
+        .writes(Place::path(CONSOLES_LOGIND))
+        .writes(Place::path(UNDRIVEN_GRAPHICS_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
         } else {
@@ -253,6 +279,7 @@ impl Legacy for Hardening {
                     .to_owned(),
             },
         )?;
+        undriven_graphics_sleeps(image)?;
 
         // No text login on any console (D-20261226-1715): logind starts
         // none on a virtual terminal a person switches to, and reserves
