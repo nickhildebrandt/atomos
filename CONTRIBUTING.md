@@ -1671,6 +1671,7 @@ can test.
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
 | `atomos-register` | The admission register (decision 0379): one append-only log of signed acts per project -- admit, supersede, lock, unlock, revoke, lift, wipe, suspend, release and the administrator list's grants, renewals, scopes and removals and the recovery key it names -- judged by one rule of who signs, which reads the register alone, braked by its writer, and kept on the one log engine |
+| `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -1748,7 +1749,7 @@ can test.
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
-| `atomos-migrate` | The planner of migrations (roadmap M16.2) -- generation vectors, paths over declared edges, mixed-version windows, phases and the order inside a cluster, the breaking-change check, a plan graph in one canonical text -- the executor (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
+| `atomos-migrate` | The planner of migrations (roadmap M16.2) -- generation vectors, paths over declared edges, mixed-version windows, phases and the order inside a cluster, the breaking-change check, a plan graph in one canonical text, budgets derived by the structure function, the schedule back from the deadline with its shortage explained, impact per service from cost models, the re-plan comparison, and the isolated windows a machine's ledger measured -- the executor (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and the planner of M16.2 with a reference reconciler and a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs, the Debian packages of what it links, an app's set and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
@@ -1917,6 +1918,16 @@ inherited from the workspace, each by the crate it is:
   signs reads no clock and no state but the register's, so that the
   writer and every acceptor judge an act alike; `atomos-cli` writes and
   reads the register of a project without a plane (item 15).
+- `atomos-machine-ledger` depends on `atomos-ledger`, whose log the ledger
+  per machine is (decision 0307; R8-5: one engine, no chain of its own),
+  and on nothing from the build side, so that the machine's updater writes
+  it where it runs and the planner (`atomos-migrate`) and the plane read
+  it by one format. Its own types say a version, a snapshot, a name and a
+  generation, so that every entry made reads back; which key signs a
+  machine's ledger on the device -- the TPM's signer of roadmap M18.4,
+  which decision 0307 lets sign behind the engine's `Signer`, or a
+  composite whose seed the vault holds -- no decision says yet (roadmap
+  M16.2's row keeps it open).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
@@ -2965,8 +2976,11 @@ inherited from the workspace, each by the crate it is:
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
-- `atomos-migrate` depends on `atomos-modulekit` alone, whose declared
-  migrations, generations and limits a plan is made of (roadmap M16.1). It
+- `atomos-migrate` depends on `atomos-modulekit`, whose declared
+  migrations, generations and limits a plan is made of (roadmap M16.1), on
+  `atomos-graph`, whose structure function derives a group's budget and
+  whose list lays a plan in time (decision 0159, roadmap M3.109), and on
+  `atomos-machine-ledger`, whose hops measure a unit's isolated window. It
   does no input or output and reads no clock: what it knows of time and
   chance it is handed, so that a simulation can run it whole (roadmap
   M16.12) and every host of it decides alike.
