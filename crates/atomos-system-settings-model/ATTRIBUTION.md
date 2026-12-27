@@ -25,7 +25,7 @@ As upstream's about dialog names them: The GNOME Project, "© 1998". The
 headers of the files ported name Red Hat, Inc. (2010), William Jon McCann
 (2008), Richard Hughes (2010-2015), Intel, Inc. (2010), Kalev Lember
 (2013), Gotam Gorabh (2023), Thomas Bechtold (2012), Aleksander Morgado
-(2013) and Endless, Inc. (2016).
+(2013), Endless, Inc. (2016) and Georges Basile Stavracas Neto (2019).
 
 ## What was ported, file by file
 
@@ -74,6 +74,14 @@ headers of the files ported name Red Hat, Inc. (2010), William Jon McCann
   states follow gnome-bluetooth's `bluetooth-settings-widget.c`, whose
   words are listed as the port's, since their catalogues are not
   upstream's.
+- `panels/background/cc-background-panel.c` and `.blp`,
+  `cc-background-chooser.c`, `bg-recent-source.c` and
+  `gnome-background-panel.desktop.in` -> `appearance` and the panel's
+  texts: the style's two choices and the `color-scheme` they write,
+  the background picture's keys, the person's pictures newest first and
+  their removal taken back by the toast's button; without the accent
+  colours, and with the departures `docs/desktop/ports/settings.md`
+  names (11.8).
 - The clock's synchronisation in `datetime` stands where upstream's
   "Automatic Date & Time" switch of `cc-datetime-page.c` stood, its words
   kept; the layouts' names in `keyboard` are looked up in xkeyboard-config's
