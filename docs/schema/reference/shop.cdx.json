@@ -1,0 +1,39 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:8c2f4a51-6d3e-4b7a-9f10-2e5d7c9a1b34",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T09:00:00Z",
+    "supplier": {
+      "name": "Reference Shop Ltd"
+    },
+    "component": {
+      "type": "container",
+      "bom-ref": "shop",
+      "name": "registry.example.org/shop",
+      "version": "3.2.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "rack",
+      "name": "rack",
+      "version": "3.1.8",
+      "purl": "pkg:gem/rack@3.1.8"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "shop",
+      "dependsOn": ["rack"]
+    }
+  ]
+}
