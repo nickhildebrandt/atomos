@@ -667,7 +667,13 @@ pub(crate) fn the_router_s_neighbour() -> atomos_config::schema::Config {
 /// `desk` of [`neighbouring_router`]'s project, whose project file ends in
 /// `tests`: those it asks of the others among them.
 pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
-    office_testing(true, tests).swap_remove(2)
+    office_testing(true, tests, "").swap_remove(2)
+}
+
+/// [`neighbouring_router`], its own file ending in `tests`: the operator's
+/// tests of it.
+pub(crate) fn the_router_testing(tests: &str) -> atomos_config::schema::Config {
+    office_testing(true, "", tests).swap_remove(0)
 }
 
 /// Berlin's router of a project of two sites linked by `WireGuard` (Q-274):
@@ -874,11 +880,12 @@ pub(crate) fn router_of_two(named: bool) -> atomos_config::schema::Config {
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
 /// and `desk`.
 fn office(named: bool) -> Vec<atomos_config::schema::Config> {
-    office_testing(named, "")
+    office_testing(named, "", "")
 }
 
-/// [`office`], its project file ending in `tests`.
-fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config> {
+/// [`office`], its project file ending in `tests`, and the router's own
+/// file in `router_s`.
+fn office_testing(named: bool, tests: &str, router_s: &str) -> Vec<atomos_config::schema::Config> {
     let source = format!(
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    \
@@ -893,8 +900,9 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config
         // No way out: the router answers its own names and the project's
         // (Q-268) -- and, under the domain, serves its clock over NTS, from
         // the vault (Q-263).
-        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
-            .to_owned(),
+        format!(
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n{router_s}"
+        ),
         on("192.168.10.5"),
         // Its socket named by its card, which the router binds its name to
         // (decision 0076).
