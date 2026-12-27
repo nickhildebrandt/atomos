@@ -21,6 +21,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`bus-controller-failed`](#bus-controller-failed) | `atomos-bus-launch` | The bus's broker and its launcher could not talk |
 | [`bus-call-refused`](#bus-call-refused) | `atomos-bus-launch` | The bus refused a call for access |
 | [`bus-connection-ended`](#bus-connection-ended) | `atomos-bus-launch` | The bus ended a connection |
+| [`bus-connection-refused`](#bus-connection-refused) | `atomos-bus-launch` | The bus refused a connection |
 | [`bus-name-starting`](#bus-name-starting) | `atomos-bus-launch` | A name of the bus is started by its unit |
 | [`bus-name-started`](#bus-name-started) | `atomos-bus-launch` | The unit that owns a name of the bus started |
 | [`bus-name-not-started`](#bus-name-not-started) | `atomos-bus-launch` | A name of the bus could not be started |
@@ -30,6 +31,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`calculator-session-not-set-aside`](#calculator-session-not-set-aside) | `atomos-calculator` | The Calculator's unreadable session could not be set aside |
 | [`calculator-session-not-written`](#calculator-session-not-written) | `atomos-calculator` | The Calculator's windows could not be kept |
 | [`calculator-clipboard-not-read`](#calculator-clipboard-not-read) | `atomos-calculator` | The Calculator could not read the clipboard |
+| [`calculator-search-not-askable`](#calculator-search-not-askable) | `atomos-calculator` | The Calculator's search answers no calculation |
+| [`calculator-search-not-answered`](#calculator-search-not-answered) | `atomos-calculator` | A search's calculation was not answered |
 | [`camera-window-state`](#camera-window-state) | `atomos-camera` | The Camera's window came to another state |
 | [`camera-portal-absent`](#camera-portal-absent) | `atomos-camera` | The session has no Camera portal, so the Camera shows no camera |
 | [`camera-portal-appeared`](#camera-portal-appeared) | `atomos-camera` | A Camera portal came on the session bus |
@@ -82,6 +85,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-serving`](#compositor-serving) | `atomos-compositor` | The compositor serves |
 | [`compositor-client-charging`](#compositor-client-charging) | `atomos-compositor` | How the compositor charges a client its processor time |
 | [`compositor-frame-statistics`](#compositor-frame-statistics) | `atomos-compositor` | The compositor's frames over its run |
+| [`frame-rate-fell`](#frame-rate-fell) | `atomos-compositor` | An output showed fewer than half the frames of its refresh |
+| [`frames-presented`](#frames-presented) | `atomos-compositor` | The frames a monitor showed over a period |
 | [`compositor-stopping`](#compositor-stopping) | `atomos-compositor` | The compositor stops, as it was asked |
 | [`compositor-drawing-decided`](#compositor-drawing-decided) | `atomos-compositor` | What the machine draws with was decided |
 | [`compositor-drawing-not-written`](#compositor-drawing-not-written) | `atomos-compositor` | The drawing units' environment could not be written |
@@ -101,6 +106,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-compose-key-defaulted`](#compositor-compose-key-defaulted) | `atomos-compositor` | The compose key is Menu, as the keyboards could not be read |
 | [`compositor-input-device-added`](#compositor-input-device-added) | `atomos-compositor` | An input device is the session's |
 | [`compositor-input-device-refused`](#compositor-input-device-refused) | `atomos-compositor` | An input device could not be opened for the session |
+| [`compositor-input-device-not-given-back`](#compositor-input-device-not-given-back) | `atomos-compositor` | An input device could not be given back to logind |
+| [`compositor-input-not-let-go`](#compositor-input-not-let-go) | `atomos-compositor` | The input devices could not be let go |
+| [`compositor-input-reader-failed-late`](#compositor-input-reader-failed-late) | `atomos-compositor` | The input devices' thread failed in an answer that came late |
+| [`compositor-input-dropped`](#compositor-input-dropped) | `atomos-compositor` | Input events were dropped while the session took none |
+| [`compositor-input-held-back`](#compositor-input-held-back) | `atomos-compositor` | Input made before a change of the seat was not handed on |
 | [`compositor-virtual-keymap-refused`](#compositor-virtual-keymap-refused) | `atomos-compositor` | A virtual keyboard's keymap was refused |
 | [`compositor-starts-unlocked`](#compositor-starts-unlocked) | `atomos-compositor` | The session starts unlocked |
 | [`compositor-starts-locked`](#compositor-starts-locked) | `atomos-compositor` | The session starts locked |
@@ -140,6 +150,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-bar-late`](#compositor-bar-late) | `atomos-compositor` | No top bar was shown in time |
 | [`compositor-monitor-shown`](#compositor-monitor-shown) | `atomos-compositor` | A monitor is shown |
 | [`compositor-monitor-not-shown`](#compositor-monitor-not-shown) | `atomos-compositor` | A monitor connected is not shown |
+| [`compositor-first-frame-after-mode-set`](#compositor-first-frame-after-mode-set) | `atomos-compositor` | A monitor showed its first frame since its mode was set |
 | [`compositor-no-monitor-shown`](#compositor-no-monitor-shown) | `atomos-compositor` | No monitor can be shown |
 | [`compositor-edid-not-read`](#compositor-edid-not-read) | `atomos-compositor` | A monitor's EDID could not be read |
 | [`compositor-monitors-laid-out`](#compositor-monitors-laid-out) | `atomos-compositor` | The monitors shown changed |
@@ -163,7 +174,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-session-away`](#compositor-session-away) | `atomos-compositor` | The session is away from the front |
 | [`compositor-switch-not-made`](#compositor-switch-not-made) | `atomos-compositor` | A switch of the virtual terminal was not made |
 | [`compositor-switch-not-done`](#compositor-switch-not-done) | `atomos-compositor` | A switch of the virtual terminal was accepted but not done |
+| [`compositor-switch-left-unsaid`](#compositor-switch-left-unsaid) | `atomos-compositor` | logind did not say in time that the session left the front |
+| [`compositor-logind-unanswered`](#compositor-logind-unanswered) | `atomos-compositor` | logind did not answer whether the session is in front |
+| [`compositor-logind-answered-again`](#compositor-logind-answered-again) | `atomos-compositor` | logind answered again |
 | [`compositor-client-not-served`](#compositor-client-not-served) | `atomos-compositor` | A client could not be served |
+| [`compositor-client-held`](#compositor-client-held) | `atomos-compositor` | A client held the compositor past its part of the processor |
 | [`compositor-client-disconnected`](#compositor-client-disconnected) | `atomos-compositor` | A client was disconnected for what it did |
 | [`compositor-sandbox-socket-lost`](#compositor-sandbox-socket-lost) | `atomos-compositor` | A sandboxed app's socket was given up |
 | [`compositor-buffer-refused`](#compositor-buffer-refused) | `atomos-compositor` | A client's buffer was refused |
@@ -460,6 +475,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`settingsd-lid-moved`](#settingsd-lid-moved) | `atomos-settingsd` | The lid closed or opened |
 | [`settingsd-machine-woke`](#settingsd-machine-woke) | `atomos-settingsd` | The machine woke, and the absence is counted again |
 | [`settingsd-power-state-passed-over`](#settingsd-power-state-passed-over) | `atomos-settingsd` | A state of the power service was passed over |
+| [`settingsd-power-subscribed-again`](#settingsd-power-subscribed-again) | `atomos-settingsd` | The settings daemon subscribed to the power service again |
 | [`settingsd-power-service-lost`](#settingsd-power-service-lost) | `atomos-settingsd` | The settings daemon lost the power service |
 | [`settingsd-power-service-absent`](#settingsd-power-service-absent) | `atomos-settingsd` | The settings daemon found no power service |
 | [`settingsd-session-locking`](#settingsd-session-locking) | `atomos-settingsd` | The settings daemon locks the session |
@@ -486,12 +502,16 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`settingsd-bluetooth-connection-refused`](#settingsd-bluetooth-connection-refused) | `atomos-settingsd` | A connection to the Bluetooth service was refused |
 | [`settingsd-bluetooth-search-not-changed`](#settingsd-bluetooth-search-not-changed) | `atomos-settingsd` | A Bluetooth search could not be started or stopped |
 | [`settingsd-bluetooth-connection-ended`](#settingsd-bluetooth-connection-ended) | `atomos-settingsd` | A connection to the Bluetooth service was ended |
+| [`settingsd-sound-server-reached`](#settingsd-sound-server-reached) | `atomos-settingsd` | The settings daemon speaks to the sound server |
+| [`settingsd-sound-server-unreached`](#settingsd-sound-server-unreached) | `atomos-settingsd` | The settings daemon could not reach the sound server |
+| [`settingsd-sound-session-ended`](#settingsd-sound-session-ended) | `atomos-settingsd` | The settings daemon's session with the sound server ended |
+| [`settingsd-sound-change-refused`](#settingsd-sound-change-refused) | `atomos-settingsd` | The sound server refused a change |
 | [`shell-component-not-started`](#shell-component-not-started) | `atomos-shell` | A component of the shell could not start |
 | [`shell-compositor-connection-lost`](#shell-compositor-connection-lost) | `atomos-shell` | A component of the shell lost the compositor's connection |
 | [`shell-settings-not-own`](#shell-settings-not-own) | `atomos-shell` | A component of the shell was handed settings that are not the person's |
-| [`shell-favourites-not-read`](#shell-favourites-not-read) | `atomos-shell` | The dock's favourites could not be read |
 | [`shell-bus-not-reached`](#shell-bus-not-reached) | `atomos-shell` | A component of the shell could not reach a bus |
 | [`shell-request-not-sent`](#shell-request-not-sent) | `atomos-shell` | A request of the shell to the compositor was dropped |
+| [`shell-caption-not-handed`](#shell-caption-not-handed) | `atomos-shell` | A window's caption could not be handed to the compositor |
 | [`shell-launcher-update-refused`](#shell-launcher-update-refused) | `atomos-shell` | An update of an app's launcher entry was refused |
 | [`shell-launcher-sender-untold`](#shell-launcher-sender-untold) | `atomos-shell` | Who sent a launcher entry's update could not be told |
 | [`shell-launcher-sender-known`](#shell-launcher-sender-known) | `atomos-shell` | A launcher entry's sender runs as an app |
@@ -522,6 +542,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`system-settings-layouts-not-read`](#system-settings-layouts-not-read) | `atomos-system-settings` | XKB's list of keyboard layouts could not be read |
 | [`system-settings-picture-not-read`](#system-settings-picture-not-read) | `atomos-system-settings` | The person's picture could not be read |
 | [`system-settings-change-refused`](#system-settings-change-refused) | `atomos-system-settings` | A change made in Settings was refused |
+| [`system-settings-panel-unknown`](#system-settings-panel-unknown) | `atomos-system-settings` | A page of Settings was asked for that it has not |
 | [`text-editor-document-not-read`](#text-editor-document-not-read) | `atomos-text-editor` | A document could not be read into the Text Editor |
 | [`text-editor-document-not-saved`](#text-editor-document-not-saved) | `atomos-text-editor` | A document of the Text Editor could not be saved |
 | [`text-editor-document-not-printed`](#text-editor-document-not-printed) | `atomos-text-editor` | A document of the Text Editor could not be printed |
@@ -648,6 +669,23 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`minimum-raise-outstanding`](#minimum-raise-outstanding) | `atomos-update` | The raise of the minimum version waits for the clock |
 | [`brake-metrics-not-served`](#brake-metrics-not-served) | `atomos-update` | The velocity brake's metrics were not answered |
 | [`push-refused-under-way`](#push-refused-under-way) | `atomos-update` | A push is refused while another is under way |
+| [`update-quorum-standing-not-written`](#update-quorum-standing-not-written) | `atomos-update` | Where the admission or the rejoin stands could not be written |
+| [`update-restart-not-admitted`](#update-restart-not-admitted) | `atomos-update` | A restart was not admitted by the cluster's quorum |
+| [`update-quorum-risked`](#update-quorum-risked) | `atomos-update` | A restart went ahead with the cluster's quorum at risk |
+| [`update-restart-waits`](#update-restart-waits) | `atomos-update` | A restart waits for the cluster's turn |
+| [`update-restart-admitted`](#update-restart-admitted) | `atomos-update` | A restart is admitted by the cluster's quorum |
+| [`update-turn-not-given-back`](#update-turn-not-given-back) | `atomos-update` | The cluster's turn was not given back |
+| [`update-turn-renewal-waits`](#update-turn-renewal-waits) | `atomos-update` | The renewal of the cluster's turn waits |
+| [`update-turn-renewed`](#update-turn-renewed) | `atomos-update` | The cluster's turn is renewed |
+| [`update-turn-not-renewed`](#update-turn-not-renewed) | `atomos-update` | The cluster's turn was not renewed |
+| [`update-rejoin-waits`](#update-rejoin-waits) | `atomos-update` | The server waits to be back in the cluster |
+| [`update-rejoined`](#update-rejoined) | `atomos-update` | The server is back in the cluster |
+| [`update-rejoin-short`](#update-rejoin-short) | `atomos-update` | The cluster's quorum was not whole after a restart |
+| [`update-on-quorum-word-unread`](#update-on-quorum-word-unread) | `atomos-update` | The administrator's word on the cluster's quorum is not had |
+| [`update-brake-keep-days-refused`](#update-brake-keep-days-refused) | `atomos-update` | The days to keep the brake's ledger for are no number of days |
+| [`update-brake-ledger-kept`](#update-brake-ledger-kept) | `atomos-update` | The velocity brake's ledger is kept for its days |
+| [`update-brake-ledger-unauthenticated-kept`](#update-brake-ledger-unauthenticated-kept) | `atomos-update` | Entries of the brake's ledger past their days are kept |
+| [`update-brake-ledger-not-kept`](#update-brake-ledger-not-kept) | `atomos-update` | The velocity brake's ledger could not be kept |
 | [`weather-date-menu-not-served`](#weather-date-menu-not-served) | `atomos-weather` | The Weather's entry of the date menu could not be served |
 | [`weather-date-menu-not-updated`](#weather-date-menu-not-updated) | `atomos-weather` | A change of the Weather's date-menu entry could not be signalled |
 | [`weather-places-unread`](#weather-places-unread) | `atomos-weather` | The Weather's table of places could not be read |
@@ -852,6 +890,18 @@ The bus ended one connection, alone, never the bus: it broke the protocol, sent 
 
 Nothing, where the client was faulty or hostile. Where a program of the image is ended again and again, read why: one not judged in time points to the launcher's load.
 
+## bus-connection-refused
+
+**The bus refused a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c91014c4091043c6adcbc6a5149c9b30`
+
+### What it says
+
+The bus refused one connection as it came, alone, never the bus: its user held as many connections as one user may, or its share of the bus's descriptors left no room for the connection's own. The entry names the user and what it held.
+
+### What to do
+
+Nothing, where a program opens connections without end. Where a person's programs are refused again and again, read which of them holds the connections.
+
 ## bus-name-starting
 
 **A name of the bus is started by its unit.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa744a8b426e4667bcba86a33c6607a8`
@@ -959,6 +1009,30 @@ The person pasted into the Calculator, and the clipboard's content could not be 
 ### What to do
 
 Copy the text again, and paste. Where the program it was copied from has ended, the clipboard may be empty.
+
+## calculator-search-not-askable
+
+**The Calculator's search answers no calculation.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66a508206eb34f709878f4a270f4210d`
+
+### What it says
+
+The Calculator's search provider could not start the confined helper that calculates what the shell's search asks, so the search shows no result of the Calculator's while it runs. The entry says why.
+
+### What to do
+
+See why the helper could not be started: its program missing or its confinement refused points to the image.
+
+## calculator-search-not-answered
+
+**A search's calculation was not answered.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a45bb40c25a044efa94608b0dc6d68f8`
+
+### What it says
+
+The helper that calculates for the shell's search did not answer one question in time or failed on it, and the search shows no result of the Calculator's for it. The next question is asked again.
+
+### What to do
+
+Nothing, where it happens now and then. Where every search goes unanswered, see the helper's own entries.
 
 ## camera-window-state
 
@@ -1338,11 +1412,11 @@ Where the dialog failed, see that the session's file chooser portal runs. Where 
 
 ### What it says
 
-The Clocks' alarm service, which keeps a person's alarms and timers and rings them while the Clocks are closed, could not start, for the reason the entry says: the kernel's clocks could not be watched or read, the boot's identity could not be read, or the file of the alarms and timers kept (atomos-clocks/alarms in the person's state directory) is there but could not be read. The service ended with a failure: no alarm or timer rings, and the Clocks show none, until it starts again -- with the session, or when the Clocks ask for it.
+The Clocks' alarm service, which keeps a person's alarms and timers and rings them while the Clocks are closed, could not start, for the reason the entry says: the kernel's clocks could not be watched or read, the boot's identity could not be read, the person's state directory could not be named -- neither XDG_STATE_HOME nor HOME names an absolute path --, or the file of the alarms and timers kept (atomos-clocks/alarms in the person's state directory) is there but could not be read. The service ended with a failure: no alarm or timer rings, and the Clocks show none, until it starts again -- with the session, or when the Clocks ask for it.
 
 ### What to do
 
-Where the entry names the file of the alarms and timers, see that the person can read it and that it is a file; move it aside where it cannot be mended, and the service starts with no alarms. Where it names the kernel's clocks, report the entry as a defect of atomos.
+Where the entry names the file of the alarms and timers, see that the person can read it and that it is a file; move it aside where it cannot be mended, and the service starts with no alarms. Where it names the state directory, set HOME in the session's environment to the person's home. Where it names the kernel's clocks, report the entry as a defect of atomos.
 
 ## alarms-clocks-refused
 
@@ -1584,6 +1658,30 @@ As it ends, the compositor says what it drew: how many frames it drew, found unc
 
 Nothing.
 
+## frame-rate-fell
+
+**An output showed fewer than half the frames of its refresh.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f9834de1e7614eccb1c71c8a25767664`
+
+### What it says
+
+For a second, a monitor showed fewer than half as many new frames as it refreshes, while what it shows was changing: either what changed waited for the compositor, or a window that had drawn at least half the refresh a second before went on drawing, fewer. ATOMOS_OUTPUT names the monitor, ATOMOS_FRAMES_PRESENTED counts the frames it showed in that second and ATOMOS_FRAMES_WANTED the refreshes something waited at, ATOMOS_REFRESH_MILLIHERTZ is its refresh, and ATOMOS_CAUSE says why: gpu-reset (the GPU failed a frame: its driver reset the GPU or cancelled the work), mode-change (a monitor's mode or refresh was set anew), software-rendering (frames are drawn by the processor, for want of a graphics unit), gpu-drawing or processor-drawing (frames begun in time took longer than their chance allowed, mostly on the GPU or on the processor), late-start (the compositor began its frames too late, its loop busy elsewhere or not given the processor), display (frames drawn in time reached the screen late), or client (the window named by ATOMOS_APP_ID gave its frames slower while the compositor kept up). The entry is said once an episode begins; each output's frames-presented entry counts the episodes by cause and their time.
+
+### What to do
+
+Read the entries of the compositor and of the machine around it. For gpu-reset, the kernel's lines name the GPU's fault; for software-rendering, give the machine a graphics unit its image supports; for gpu-drawing, processor-drawing and late-start, see whether the machine was hot or busy at the time; for client, the application named is the one to look at.
+
+## frames-presented
+
+**The frames a monitor showed over a period.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ae195c981e61459a82d9563faedf62cb`
+
+### What it says
+
+The compositor counts the frames of each monitor and says them every ten minutes, at the session's end and when the monitor goes. ATOMOS_OUTPUT names the monitor and ATOMOS_PERIOD_US the length counted; ATOMOS_FRAMES_PRESENTED counts the new frames shown and ATOMOS_FRAMES_MISSED the refreshes at which something waited to be shown that a frame could have carried; ATOMOS_DRAW_P50_US and ATOMOS_DRAW_P99_US are percentiles of a frame's drawing, from its start until the GPU finished it, and ATOMOS_PRESENT_P50_US and ATOMOS_PRESENT_P99_US of the time from the change a frame shows -- a window's commit, an animation's step -- until it was light; ATOMOS_RENDERER says whether the GPU or the processor draws, and ATOMOS_REFRESH_MILLIHERTZ and ATOMOS_VARIABLE_REFRESH the monitor's refresh. ATOMOS_DROPS counts the frame-rate-fell episodes that began, each cause's in its own ATOMOS_DROPS_ field, and ATOMOS_DROPPED_US the time they lasted within the period. A monitor that showed nothing new -- a still picture -- says so with no frame.
+
+### What to do
+
+Nothing: it is a record. Where it counts drops, their frame-rate-fell entries say why.
+
 ## compositor-stopping
 
 **The compositor stops, as it was asked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa2f8407f1e34deb89e185df2f51b501`
@@ -1811,6 +1909,66 @@ The compositor asked logind to open the input device the entry names, and it was
 ### What to do
 
 Nothing, where the session was away from the front then. Otherwise report the entry with logind's entries.
+
+## compositor-input-device-not-given-back
+
+**An input device could not be given back to logind.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ee53f02290e54b13a73f2f7f6d1b8434`
+
+### What it says
+
+libinput closed an input device -- it went, or the session let the seat go -- and logind refused to take it back: the entry names the device by its major and minor number, and logind's reason with every cause. The session goes on; logind takes every device of the session back as it ends.
+
+### What to do
+
+Nothing, where the device was unplugged. Otherwise read logind's entries about the session.
+
+## compositor-input-not-let-go
+
+**The input devices could not be let go.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=812e1d6cdb9245ab8048aa9ce8208d49`
+
+### What it says
+
+The session left the front, or ends, and the thread that reads the input devices did not let them go: it failed, ended, or did not answer in time, as the entry says with every cause. logind takes the devices from the session all the same.
+
+### What to do
+
+Read the compositor's entries before this one for why its reading of the input devices failed.
+
+## compositor-input-reader-failed-late
+
+**The input devices' thread failed in an answer that came late.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b070e344daa84d59b47794ce8435ca1a`
+
+### What it says
+
+The compositor waits a bounded time for the thread that reads the input devices; an answer that came after the wait gave it up was a failure, which the entry says with every cause. The input devices may not have followed the session's last change -- leaving or coming to the front.
+
+### What to do
+
+Where input stops working, switch to another virtual terminal and back; report the entry with the compositor's entries before it.
+
+## compositor-input-dropped
+
+**Input events were dropped while the session took none.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14b86b3f67e54364b3e58d22daa3e582`
+
+### What it says
+
+The thread that reads the input devices keeps their events until the session takes them, up to a bound; past it, while the session's loop was busy elsewhere, pointer motions are merged and other events dropped. The entry says the bound, how many were dropped and how many motions merged. A key or button dropped as it was pressed is dropped as it is released too.
+
+### What to do
+
+Nothing, where it was once. Where it comes again, the compositor's loop is held: read its entries around it, and whether the machine was busy.
+
+## compositor-input-held-back
+
+**Input made before a change of the seat was not handed on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d434f66330274e4388abe5cef2ebaef1`
+
+### What it says
+
+The session held back input events made before a change it had not yet followed -- the machine's sleep, the session leaving the front -- and read after it, rather than hand them to what is shown now: the entry counts them and names the change.
+
+### What to do
+
+Nothing: keys pressed as the lid closed or the screen was switched reach no window after it.
 
 ## compositor-virtual-keymap-refused
 
@@ -2280,6 +2438,18 @@ A monitor is connected and the compositor does not show it, for the reason the e
 
 Connect the monitor to another port, or fewer monitors to the GPU. A monitor that lists no mode has a fault of its own or of its cable.
 
+## compositor-first-frame-after-mode-set
+
+**A monitor showed its first frame since its mode was set.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f616a61811ff40218350db59cdb5411c`
+
+### What it says
+
+A monitor whose mode the compositor set showed the first frame drawn for it: the entry names the monitor, how many milliseconds after the mode set's commit returned its page flip came, and how long that commit took. The first is how long the mode set showed a picture of its own, black on most devices, which the desktop's tests hold to their bound.
+
+### What to do
+
+Nothing: it is a record. A long time on a machine is worth reporting with the monitor and its GPU.
+
 ## compositor-no-monitor-shown
 
 **No monitor can be shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94f0460be11c47a3a0b813eed68243cc`
@@ -2556,6 +2726,42 @@ logind accepted a switch of the virtual terminal, and the session was still in f
 
 Read logind's entries for why the switch was not done.
 
+## compositor-switch-left-unsaid
+
+**logind did not say in time that the session left the front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=728801e2b29649fd8157843ebc952e6b`
+
+### What it says
+
+logind accepted a switch of the virtual terminal and did not say within the milliseconds the entry names that the session left the front; asked, it says the session is away, and the compositor leaves the front as if it had been told.
+
+### What to do
+
+Nothing, where it is rare. Where it comes at every switch, read logind's entries: its word was late or lost.
+
+## compositor-logind-unanswered
+
+**logind did not answer whether the session is in front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8878c25554d247d2a93e1dfe574521d8`
+
+### What it says
+
+After a switch of the virtual terminal logind accepted and did not follow, the compositor asked logind whether the session is still in front, and it did not answer within its bound, as the entry says: logind is hung, not gone. Nothing is drawn on a guess -- the screen stays let go -- and logind is asked again after every wait until it answers, which is said once.
+
+### What to do
+
+Read logind's entries and the system's load at the time; where logind stays hung, restart it from another terminal.
+
+## compositor-logind-answered-again
+
+**logind answered again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=20e88700ae2d48d1b180e7410668a85d`
+
+### What it says
+
+logind answered whether the session is in front after the number of asks the entry names went unanswered: the compositor follows its answer.
+
+### What to do
+
+Nothing.
+
 ## compositor-client-not-served
 
 **A client could not be served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=359e3a93b30648daa087cc781bb5c196`
@@ -2567,6 +2773,18 @@ A client connected and the compositor could not serve it, for the reason the ent
 ### What to do
 
 Start the program again. Where it stays, report the entry.
+
+## compositor-client-held
+
+**A client held the compositor past its part of the processor.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d8854747380e4afe90acf30a6526fc5a`
+
+### What it says
+
+A dispatch of a client's requests, or the clean-up after them, held the compositor's loop longer than a client is accounted for: the entry names the client's process where the kernel said it, the processor time its requests took and the clean-up took, and what the time went to, request by request. Its requests' time is charged to it; the clean-up's to no one.
+
+### What to do
+
+Nothing, where it is rare. An application named again and again sends more than it should: report it to its makers.
 
 ## compositor-client-disconnected
 
@@ -6122,17 +6340,29 @@ The settings daemon follows the power service's state -- mains or battery, the b
 
 The power service and the settings daemon come with one image, so this is a defect of atomos: report the entry.
 
+## settingsd-power-subscribed-again
+
+**The settings daemon subscribed to the power service again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3a6b6bf832a473badb15678907114e2`
+
+### What it says
+
+The settings daemon's subscription to the power service's state ended -- the service ended the connection or the subscription, answered an error, or the connection failed; the entry says which. Where the subscription had brought a state, the service was stopped or restarted: the daemon subscribed again at once, and keeps the battery as it last said until the service says its state. Where it ended before it brought one, the daemon subscribed once more; a second such end in a row is a service that cannot serve (settingsd-power-service-lost).
+
+### What to do
+
+Nothing, where the power service was restarted. Where the entries go on, read atomos-power's own entries.
+
 ## settingsd-power-service-lost
 
 **The settings daemon lost the power service.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4505e2e1bf67443982aa88e8d045552c`
 
 ### What it says
 
-The settings daemon's subscription to the power service's state ended: the service ended the connection or the subscription, answered an error, or the connection failed -- the entry says which. Until the service is asked again, after the wait the entry names, the battery is not known: no low battery is warned of, a warning shown is withdrawn, and the policy is that of a machine on mains.
+The settings daemon's subscription to the power service's state ended before it brought a state, a second time in a row, or with an error answered or a message garbled: the entry says why. The service cannot serve, and is asked no more -- a failing service is bounded by its unit's restarts, not by the daemon's calls. The battery is not known: no low battery is warned of, a warning shown is withdrawn, and the policy is that of a machine on mains, until the daemon starts again.
 
 ### What to do
 
-Nothing, where the power service was restarted. Where the entries go on, read atomos-power's own entries.
+Read atomos-power's own entries, and see whether atomos-power.service runs; then restart the settings daemon's unit, or log in again.
 
 ## settingsd-power-service-absent
 
@@ -6140,11 +6370,11 @@ Nothing, where the power service was restarted. Where the entries go on, read at
 
 ### What it says
 
-The settings daemon could not connect to the power service's socket, which the entry names with the cause. Until it is asked again, after the wait the entry names and then at doubling intervals up to a quarter of an hour, the battery is not known: no low battery is warned of, and the policy is that of a machine on mains.
+The settings daemon could not connect to the power service's socket, which the entry names with the cause. The socket is systemd's, and a connection made while the service does not run waits for systemd to start it: a socket that is not there finds no service to come, so the daemon asks no more. The battery is not known: no low battery is warned of, and the policy is that of a machine on mains, until the daemon starts again.
 
 ### What to do
 
-Nothing, where the machine has no power service, or it is starting. Otherwise see whether atomos-power.service runs, and read its entries.
+Nothing, where the machine has no power service. Otherwise see whether atomos-power.socket is listening, and read its entries; then restart the settings daemon's unit, or log in again.
 
 ## settingsd-session-locking
 
@@ -6434,6 +6664,54 @@ The Bluetooth service ended a caller's connection for the fault the entry says: 
 
 Nothing, where it is rare. Where it repeats for one caller, report the entry as a defect of atomos.
 
+## settingsd-sound-server-reached
+
+**The settings daemon speaks to the sound server.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3860f06556e42e3804449dde83d9ec2`
+
+### What it says
+
+The settings daemon reaches the person's sound server -- PipeWire's PulseAudio server, at pulse/native in their runtime directory, which the entry names -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the server's devices and volumes.
+
+### What to do
+
+Nothing.
+
+## settingsd-sound-server-unreached
+
+**The settings daemon could not reach the sound server.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d1c015513a5a4064a49b73b1edb1d391`
+
+### What it says
+
+The settings daemon could not connect to the sound server's socket, which the entry names with the cause: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
+
+### What to do
+
+Nothing, where the session is starting. Otherwise see whether the person's pipewire-pulse.service runs, and read its entries.
+
+## settingsd-sound-session-ended
+
+**The settings daemon's session with the sound server ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7fd896b1232a4fe7982750d79817ed94`
+
+### What it says
+
+The settings daemon's session with the sound server ended, for the reason the entry says: the server ended the connection, did not answer a request within its deadline, sent what breaks the protocol or refused the session's own requests, read nothing of what waited for it, or the socket failed. A server that had said its state -- restarted -- is reached again at once, at most once in the first wait; otherwise it is tried again after the next wait. Meanwhile nothing is known of the sound, and a change asked is refused.
+
+### What to do
+
+Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's pipewire-pulse.service.
+
+## settingsd-sound-change-refused
+
+**The sound server refused a change.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c6cb77a3e576484794c368792ed02eb6`
+
+### What it says
+
+The settings daemon asked the sound server to change a volume, a mute or the device in use, as the person asked in the quick settings or the Settings, and the server refused it with the error the entry names: what it holds is read again, and the quick settings show it.
+
+### What to do
+
+Nothing, where the device had gone. Where it repeats, read the entries of the person's pipewire-pulse.service.
+
 ## shell-component-not-started
 
 **A component of the shell could not start.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=af1b125f337b443e817bbd2d07e77241`
@@ -6464,23 +6742,11 @@ Where the compositor ended, nothing: the session starts it again, and the compon
 
 ### What it says
 
-A component's unit hands it the person's settings' directory (dconf, in her configuration directory) read-only. The component judges the directory it was handed -- its owner and its type, never the path that led to it -- and this one is not the person's own: another account's, root's, or something other than a directory, as a link she laid where her directory would be can make it. Nothing in it is read: the component runs on the settings' defaults, and shows none of her choices -- the clock's format, the dock's favourites -- until it is started with her own directory. The entry names the place and why it is not hers.
+A component's unit hands it the person's settings' directory (dconf, in her configuration directory) read-only. The component judges the directory it was handed -- its owner and its type, never the path that led to it -- and this one is not the person's own: another account's, root's, or something other than a directory, as a link she laid where her directory would be can make it. Nothing in it is read: the component runs on the settings' defaults, and shows none of her choices -- the clock's format, the battery's percentage -- until it is started with her own directory. The entry names the place and why it is not hers.
 
 ### What to do
 
 Make ~/.config/dconf the person's own directory again -- remove a link laid in its place -- and end the session and log in again, or restart the component's unit.
-
-## shell-favourites-not-read
-
-**The dock's favourites could not be read.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87c24dd48ccb46c18039d8cf0eee6b32`
-
-### What it says
-
-The dock shows the person's favourite apps first, in her order, from the shell's own settings (de.ts13.atomos.Shell, favorite-apps). The settings could not be opened, for the reason the entry says -- most often their schema is not installed -- and the dock shows the apps that run, but no favourite.
-
-### What to do
-
-The schema is installed with the shell: where it is missing, the image is damaged -- update it. Otherwise report the entry as a defect of atomos.
 
 ## shell-bus-not-reached
 
@@ -6505,6 +6771,18 @@ The shell asks the compositor to activate an app's window by the app's identifie
 ### What to do
 
 An identifier holding a NUL comes from an app's or a desktop entry's defect: report the entry, with the app it names.
+
+## shell-caption-not-handed
+
+**A window's caption could not be handed to the compositor.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d096a0315adb40a197aeea27e43a357d`
+
+### What it says
+
+The overview draws each window's icon and title as pictures it hands the compositor, which moves them with their window at every frame. The compositor offers no surface, shared memory or viewport to hand them with, or the picture's memory could not be made or written -- the entry says which, with the cause -- and the caption shows what it showed before, or nothing, until the next picture is handed.
+
+### What to do
+
+Where the machine is short of memory, free some. Otherwise report the entry as a defect of atomos.
 
 ## shell-launcher-update-refused
 
@@ -6865,6 +7143,18 @@ The person changed a setting on a page of Settings, and the service that holds i
 ### What to do
 
 Where the service says the person may not, nothing: the setting is not theirs to change. Otherwise make the change again, and read the entries of the service the entry names.
+
+## system-settings-panel-unknown
+
+**A page of Settings was asked for that it has not.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a473bef034a945589182eb94c142a6b4`
+
+### What it says
+
+The shell's search asked Settings to show a page by a name Settings has no page of, and Settings shows its window as it was. The entry says the name.
+
+### What to do
+
+Nothing, where an older search result was activated. Where it repeats, the shell's and Settings' builds disagree: install the image again.
 
 ## text-editor-document-not-read
 
@@ -8381,6 +8671,210 @@ An admitted administrator connected to the receiver while a publication another 
 ### What to do
 
 Nothing: push again once the publication under way has ended. Where it never ends, see the receiver's instance that holds the lock.
+
+## update-quorum-standing-not-written
+
+**Where the admission or the rejoin stands could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=548c129898eb4f8f8cb81c545dc785a8`
+
+### What it says
+
+The file in the updater's runtime directory that says how the admission of a restart or the rejoin of this server stands, which the machine's report reads, could not be replaced. The restart and the rejoin go on; the report says nothing of them until the next write. The entry names the file and what the system said.
+
+### What to do
+
+See why the runtime directory could not be written: a full or read-only /run points to the machine, not the cluster.
+
+## update-restart-not-admitted
+
+**A restart was not admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f383d379ff6442e0bbecd1eca2dd6fec`
+
+### What it says
+
+A server of a cluster was to start again, and it did not: the reasons to start it again could not be read, its cluster's etcd could not be asked, or the cluster's turn was not had within its bound, because another server held it or the quorum would not survive this one going. The machine runs on as it is; the version written waits for its start. The entry says why and what to do.
+
+### What to do
+
+Do what the entry says: see the cluster's other servers and its etcd, or, where an administrator accepts the risk, say so by the word on the cluster's quorum.
+
+## update-quorum-risked
+
+**A restart went ahead with the cluster's quorum at risk.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b4c9dcf1eb247c8ae29b26981e0f06f`
+
+### What it says
+
+An administrator's word risked the cluster's quorum: this server starts again without waiting for its turn. The entry says whether the cluster's turn was taken, not free, or not asked for.
+
+### What to do
+
+Nothing where the risk was meant; otherwise see that the cluster's other servers keep its quorum while this one is away.
+
+## update-restart-waits
+
+**A restart waits for the cluster's turn.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d070d0eddd234a6f840050d5ae657d32`
+
+### What it says
+
+A server of a cluster that is to start again waits for the cluster's turn, which one server holds at a time, and for its quorum to survive its going. The entry says what it waits for.
+
+### What to do
+
+Nothing: the restart follows once the turn is had, within its bound.
+
+## update-restart-admitted
+
+**A restart is admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a41ee4e4b9304f71ab95e06186bf1e86`
+
+### What it says
+
+A server of a cluster holds the cluster's turn and starts again: its going leaves the quorum whole. The entry says how it was admitted.
+
+### What to do
+
+Nothing: the entry marks the admission.
+
+## update-turn-not-given-back
+
+**The cluster's turn was not given back.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2920a2e37bf42f5a7348a63661cd883`
+
+### What it says
+
+A restart that was not admitted could not give back the cluster's turn it had taken. The turn lapses with its lease, and another server waits for it until then. The entry says what etcd answered.
+
+### What to do
+
+Nothing: the lease ends the turn. Where servers wait long, see the cluster's etcd.
+
+## update-turn-renewal-waits
+
+**The renewal of the cluster's turn waits.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3df04c05fa64f32aa4bb42570cde69e`
+
+### What it says
+
+This server started again and puts the cluster's turn it holds under a lease of its own; it waits for its etcd to answer. The entry says what it waits for.
+
+### What to do
+
+Nothing.
+
+## update-turn-renewed
+
+**The cluster's turn is renewed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d475038ac9d3499b9ff196d066e57100`
+
+### What it says
+
+This server started again, and the cluster's turn it holds is under a lease of its own until it is back in the cluster.
+
+### What to do
+
+Nothing.
+
+## update-turn-not-renewed
+
+**The cluster's turn was not renewed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=95188e530bd34807a6ef9906ef930966`
+
+### What it says
+
+This server started again and could not put the cluster's turn under a lease of its own: its etcd had no client or did not answer. The turn lapses with the lease it had, and another server may take it before this one is back in the cluster. The entry says why.
+
+### What to do
+
+See the cluster's etcd on this server.
+
+## update-rejoin-waits
+
+**The server waits to be back in the cluster.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b47f7e1b4b740d2b0fe477c6b812414`
+
+### What it says
+
+This server started again and waits for its member to be back in the cluster and the others to keep the quorum. The entry says what it waits for.
+
+### What to do
+
+Nothing.
+
+## update-rejoined
+
+**The server is back in the cluster.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14b986d579ba40858c34efcdd932226d`
+
+### What it says
+
+This server is back in the cluster with the quorum whole, and the cluster's turn it held is given back: another server may start again.
+
+### What to do
+
+Nothing.
+
+## update-rejoin-short
+
+**The cluster's quorum was not whole after a restart.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e8e795954bbd43e0a224949b9234da8b`
+
+### What it says
+
+This server started again, and its cluster was not whole within the bound: its etcd had no client, its member was not back, or the others did not keep the quorum. A cluster that starts from cold is not whole until its other servers start too. The turn lapses with its lease. The entry says why.
+
+### What to do
+
+Where the cluster's other servers run, see this server's etcd member and its k3s.
+
+## update-on-quorum-word-unread
+
+**The administrator's word on the cluster's quorum is not had.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4396504bbb164226a0dce5a086a98686`
+
+### What it says
+
+The word an administrator leaves on whether a restart may risk the cluster's quorum was empty, unknown or could not be read. The restart is admitted by the quorum, as it is without a word. The entry says which.
+
+### What to do
+
+Nothing where no word was meant; otherwise push it again.
+
+## update-brake-keep-days-refused
+
+**The days to keep the brake's ledger for are no number of days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7512fe4bd7264898b38529e3ab9f495c`
+
+### What it says
+
+atomos-update's brake keep was started with a number of days that is no whole number from 1 to 3650, and kept nothing: the ledger stays as it was. The entry says what it was given.
+
+### What to do
+
+The unit that keeps the ledger takes the days from the configuration's retention: install the machine's image again where they disagree.
+
+## update-brake-ledger-kept
+
+**The velocity brake's ledger is kept for its days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f39a257775ac40c79dc8664f6fbc7830`
+
+### What it says
+
+The velocity brake's ledger on the ESP was kept for the days the configuration's retention says: every entry older by an authenticated time was taken away. The entry says the days and how many entries it held before and holds now.
+
+### What to do
+
+Nothing.
+
+## update-brake-ledger-unauthenticated-kept
+
+**Entries of the brake's ledger past their days are kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=000cc781f25341df8eab1cdbcc45f909`
+
+### What it says
+
+Entries of the velocity brake's ledger are past their days by the wall clock, which no authenticated time set, and are kept: on a machine whose clock nothing can set the ESP keeps the brake's evidence without end; on another they are taken away once an authenticated time says they are old. The entry says how many.
+
+### What to do
+
+Where the machine can set its clock, let it reach its time servers.
+
+## update-brake-ledger-not-kept
+
+**The velocity brake's ledger could not be kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5a841e6707944c0f87dcd26293bc35db`
+
+### What it says
+
+The ledger of the velocity brake on the ESP could not be kept for its days: the ESP's lock or the brake's clock could not be had. The ledger stays as it was until the next round. The entry says why.
+
+### What to do
+
+See why the ESP or the TPM's clock could not be had.
 
 ## weather-date-menu-not-served
 

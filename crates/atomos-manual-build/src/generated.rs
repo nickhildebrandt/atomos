@@ -464,7 +464,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 7] = [
+    const READS: [(&str, &str); 8] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),

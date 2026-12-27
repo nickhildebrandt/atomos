@@ -142,7 +142,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 19] = [
+pub const CLAIMS: [&str; 20] = [
     "suspend",
     "power",
     "thermal",
