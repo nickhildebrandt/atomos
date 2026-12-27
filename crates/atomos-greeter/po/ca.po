@@ -32,15 +32,6 @@ msgstr "No ha funcionat. Torneu-ho a provar."
 msgid "Login Window"
 msgstr "Finestra d'entrada"
 
-msgid "Accessibility"
-msgstr "Accessibilitat"
-
-msgid "Large Text"
-msgstr "Text gran"
-
-msgid "High Contrast"
-msgstr "Contrast alt"
-
 msgid "Power Off"
 msgstr "Apaga"
 

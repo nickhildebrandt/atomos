@@ -20,10 +20,6 @@ pictures:
     source: crates/atomos-system-monitor/tests/golden/dark/resources.png
     alt: "System Monitor in the dark style: the Resources page, its CPU, Memory and Swap and Network graphs with their legends, in light text on dark grey."
     caption: "In the dark style the window and its content turn dark, and the lines of the graphs keep their colours."
-  - id: desktop-high-contrast
-    source: crates/atomos-system-settings/tests/golden/high-contrast/window.png
-    alt: "Settings in the high-contrast style: the System panel with dark outlines around its rows, the chosen panel in the sidebar and the close button."
-    caption: "The high-contrast style draws an outline around each list and button, so that it stands apart from what is around it."
   - id: shell-overview
     source: crates/atomos-shell/tests/golden/overview/window.png
     alt: "The shell's layer of the overview: a search entry at the top, the titles Home and World Clocks with app icons, and a dock of six apps at the bottom."

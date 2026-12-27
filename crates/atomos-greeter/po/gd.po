@@ -33,15 +33,6 @@ msgstr "Tha sinn duilich ach cha do dh’obraich sin. Am feuch thu ris a-rithist
 msgid "Login Window"
 msgstr "Uinneag a’ chlàraidh a-steach"
 
-msgid "Accessibility"
-msgstr "So-ruigsinneachd"
-
-msgid "Large Text"
-msgstr "Teacsa mòr"
-
-msgid "High Contrast"
-msgstr "Iomsgaradh àrd"
-
 msgid "Power Off"
 msgstr ""
 
