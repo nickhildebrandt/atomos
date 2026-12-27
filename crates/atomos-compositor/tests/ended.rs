@@ -23,7 +23,11 @@ use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::{Headless, NAME};
 use atomos_compositor::session::Session;
 use atomos_journal::Priority;
-use atomos_journal::message::compositor::COMPOSITOR_DIAGNOSIS;
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_CONNECTION_ENDED, COMPOSITOR_DIAGNOSIS, COMPOSITOR_FRAME_DIAGNOSED,
+    COMPOSITOR_PICTURES_DESTROYED,
+};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
@@ -305,27 +309,38 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             "{switched:?}"
         );
         gone_with_the_next_frame(&mut world, guest, &[GREEN_READ]);
-        let debug: Vec<String> = world
+        let debug: Vec<(&Message, String)> = world
             .session
             .take_said()
             .into_iter()
             .filter(|(priority, _, _)| *priority == Priority::Debug)
-            .map(|(_, _, line)| line)
+            .map(|(_, message, line)| (message, line))
             .collect();
         if !on {
-            assert_eq!(debug, Vec::<String>::new());
+            assert_eq!(debug, Vec::new());
             continue;
         }
         assert_eq!(debug.len(), 3, "{debug:?}");
         assert_eq!(
             debug[0],
-            format!("the client of process {pid} ended its connection")
+            (
+                &COMPOSITOR_CLIENT_CONNECTION_ENDED,
+                format!("the client of process {pid} ended its connection")
+            )
         );
-        assert_eq!(debug[1], "1 surface(s) showing a picture destroyed");
+        assert_eq!(
+            debug[1],
+            (
+                &COMPOSITOR_PICTURES_DESTROYED,
+                "1 surface(s) showing a picture destroyed".to_owned()
+            )
+        );
+        let (message, frame) = &debug[2];
+        assert_eq!(message.name, COMPOSITOR_FRAME_DIAGNOSED.name);
         assert!(
-            debug[2].starts_with(&format!("a frame of {NAME} drawn in "))
-                && debug[2].contains(" us: ")
-                && debug[2].ends_with(" element(s)"),
+            frame.starts_with(&format!("a frame of {NAME} drawn in "))
+                && frame.contains(" us: ")
+                && frame.ends_with(" element(s)"),
             "{debug:?}"
         );
     }

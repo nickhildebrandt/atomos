@@ -19,6 +19,7 @@ use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, colour, display, picture, translations, wait};
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_palette::Accent;
 use atomos_testkit::timeout::Timeout;
@@ -214,7 +215,7 @@ fn label(text: &str) -> gtk::gdk::Texture {
 }
 
 /// What the process says to its journal while a test runs is kept for it
-/// alone, and waited for on the main loop: a failure the kit says on the
+/// alone, and waited for on the main loop: a failure said on the
 /// main thread, found by what failed, and an identified entry a worker says
 /// only once the wait has begun -- found as it is said, since its entry
 /// wakes the main loop, never at the wait's bound (oracle: the entries' own
@@ -222,10 +223,13 @@ fn label(text: &str) -> gtk::gdk::Texture {
 fn journalled() {
     assert_eq!(journal::recorded(), [], "a test begins with nothing said");
     let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
-    atomos_desktop_kit::journal::failed(
+    atomos_journal::say(
         Priority::Warning,
-        "the test's file could not be read",
-        &gone,
+        &APP_RESOURCES_NOT_REGISTERED,
+        format_args!(
+            "the test's file could not be read: {}",
+            atomos_error::said(&gone)
+        ),
     );
     let failure = journal::awaited(Sought::Failure("the test's file could not be read"));
     assert_eq!(
