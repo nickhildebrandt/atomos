@@ -660,7 +660,8 @@ fn asked_in() {
 /// button, which opens the overview, and which shows with two tabs or
 /// more, as the bar does, at every width (R23.3); at the narrowest (400sp)
 /// the View Options' button gives it room, folded into the primary menu
-/// as a command that opens the same menu; at a wide size the bar is back.
+/// as a command that opens the same menu, and folded again tells nothing;
+/// at a wide size the bar is back.
 fn narrow() {
     let project = AtHome::project();
     let window = window_in(project.path());
@@ -689,6 +690,17 @@ fn narrow() {
         enabled(&window, "win.view-options"),
         "360 wide: in the primary menu"
     );
+    // Folded where it is folded: nothing told, nothing moved -- the
+    // property's notification is explicit, sent on a change alone.
+    let told = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let handler = window.connect_notify_local(Some("folded"), {
+        let told = std::rc::Rc::clone(&told);
+        move |_, _| told.set(told.get() + 1)
+    });
+    window.set_property("folded", true);
+    window.disconnect(handler);
+    assert_eq!(told.get(), 0, "folded again where it is folded");
+    assert!(!options.is_visible() && enabled(&window, "win.view-options"));
     // The primary menu's View Options opens their own menu.
     act(&window, "win.view-options", None);
     let unsided: gtk::Box = part(&window, "unsided");
