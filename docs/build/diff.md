@@ -64,7 +64,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  10 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
+│ Build steps  11 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ 14.  Install packages:     a new step            from packages:10                                │
@@ -98,7 +98,11 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ 22.  Place the base and    built on "Install                                                     │
 │      the workload in       packages: tcpdump",                                                   │
 │      slices of their own   which is new                                                          │
-│ 23.  Install the power     built on "Install                                                     │
+│ 23.  Hold every program's  built on "Install                                                     │
+│      TLS to the            packages: tcpdump",                                                   │
+│      cryptography          which is new                                                          │
+│      standard                                                                                    │
+│ 24.  Install the power     built on "Install                                                     │
 │      service: the power    packages: tcpdump",                                                   │
 │      profiles and the      which is new                                                          │
 │      empty battery's                                                                             │
