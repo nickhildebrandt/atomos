@@ -1,0 +1,2059 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `nl`:
+# 2054 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	%'d bestand naar ‘%s’ kopiëren
+360,890	%'d bestand naar ‘%s’ verplaatsen
+360,890	%'d bestand verplaatsen naar prullenbak
+360,890	%'d bestand verwijderen
+360,890	%'d bestanden naar ‘%s’ kopiëren
+360,890	%'d bestanden naar ‘%s’ verplaatsen
+360,890	%'d bestanden verplaatsen naar prullenbak
+360,890	%'d bestanden verwijderen
+360,890	%'d geselecteerd item definitief verwijderen?
+360,890	%'d geselecteerde items definitief verwijderen?
+360	%-d %B %Y
+360,1024	%-e %b_%R
+360	%-e %b_%R:%S
+360	%-e %b_%l:%M %p
+360	%-e %b_%l:%M:%S %p
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %-e %b_%R
+360	%a %-e %b_%R:%S
+360	%a %-e %b_%l:%M %p
+360	%a %-e %b_%l:%M:%S %p
+360,800	%a %H∶%M
+360	%a %R
+360	%a %R∶%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%b %d %H∶%M
+360	%d
+360,980	%d %%
+360,1050	%d %b
+360,800	%d %b %Y
+360,980	%d achtergrond verwijderd
+360,980	%d achtergronden verwijderd
+360,890	%d bestand naar prullenbak verplaatst
+360,890	%d bestand verwijderd uit favorieten
+360,890	%d bestanden naar prullenbak verplaatst
+360,890	%d bestanden verwijderd uit favorieten
+360,780	%d dag geleden
+360,1050	%d dag geleden bijgewerkt.
+360,780	%d dagen geleden
+360,1050	%d dagen geleden bijgewerkt.
+360,800	%d dpi
+360,800	%d dpi (hoge resolutie)
+360,800	%d dpi (klad)
+360,800	%d dpi (standaard)
+360,780	%d jaar geleden
+360,780	%d maand geleden
+360,1050	%d maand geleden bijgewerkt.
+360,780	%d maanden geleden
+360,1050	%d maanden geleden bijgewerkt.
+360,1050	%d minuten geleden bijgewerkt.
+360,1050	%d minuut geleden bijgewerkt.
+360,1050	%d uur geleden bijgewerkt.
+360,780	%d week geleden
+360,1050	%d week geleden bijgewerkt.
+360,780	%d weken geleden
+360,1050	%d weken geleden bijgewerkt.
+360	%d-bit
+360	%d-bits
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Tekstbewerker
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (nieuw)
+360,1050	%s / %s
+360,800	%s beëindigen?
+360,870	%s dag
+360,870	%s dagen
+360,800	%s gedwongen stoppen?
+360,870	%s minuten
+360,870	%s minuut
+360,800	%s tijdelijk stoppen?
+360,870	%s uur
+360,870	%s uur later
+360,870	%s uur vroeger
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: uitgesteld tot %s
+360	%u van %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 minuut
+360,870	10 minuten
+360	10-de-machtsverheffing
+360,800	10s
+360,780	10s doorspoelen
+360,780	10s terugspoelen
+360,870	15 minuten
+360,870	15m
+360	16-bits
+360,870	1m
+360,870	1u
+360	2-complement
+360	2-complement is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	2-de-machtsverheffing
+360,870	20 minuten
+360,870	2m
+360,870	30 minuten
+360,870	30m
+360	32-bits
+360,870	3m
+360,800	3s
+360,870	45m
+360,800	4×6
+360,870	5 minuten
+360,870	5m
+360	64-bits
+360	8-bits
+360,720	<b>Alleen-lezen</b> — Opdracht afgesloten
+360,720	<b>Alleen-lezen</b> — opdracht afgesloten met code %i
+360,720	<b>Starten mislukt</b> — %s
+360	=
+360,980	AM / _PM
+360,960	ARCHIEF
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_utomatisch inspringen
+360,980	Aan het ontladen
+360,980	Aan het opladen
+360,960	Aan_maken
+360	Aangeleverde bestanden openen in een nieuw venster
+360,720	Aangepast _lettertype
+360	Aangepast lettertype
+360,890	Aanma_ken
+360,1024	Aanmeldvenster
+360	Aantal _decimalen
+360,960	Aantal bestanden
+360	Aantal perioden
+360	Aanvullende functies
+360	Aanvullingen ingeschakeld
+360	Aardversnelling
+360	Absolute waarde
+360	Absolute waarde [||]
+360,800	Ac_tieve processen
+360,980	Accu
+360,980	Accuniveau
+360,980	Achtergrond
+360,980	Achtergrond verwijderd
+360,980	Achtergrond verwijderen
+360	Achterliggende _nullen
+360	Achterliggende nullen tonen
+360	Acre
+360,800	Actief
+360,890	Acties
+360	Activiteiten
+360,800	Afbeeld_ingsresolutie
+360,800	Afhankelijkhe_den weergeven
+360,800	Afhankelijkheden
+360	Afkooptermijn
+360	Afmelden…
+360	Afronden [[]]
+360	Afronden is alleen gedefinieerd voor reële getallen
+360	Afronding
+360,720,780,800,870,960,980,1050	Afsluiten
+360,780	Afspelen
+360,780	Afspelen / pauzeren / hervatten
+360,800	Aftellen
+360,800	Afteltimer
+360	Aftrekken [-]
+360,720,780,800,870,890,960,980,1050	Algemeen
+360,960	Alle archieven
+360,960	Alle bestanden
+360,890	Alle objecten in de prullenbak zullen definitief verwijderd worden
+360,800	Alle pagina’s van documentinvoer scannen
+360,800	Alle pagina’s van in_voer
+360,800	Alle pro_cessen
+360,890	Alle ta_bbladen tonen
+360,720	Alle tabbladen _tonen
+360,720,890	Alle tabbladen tonen
+360	Alle tekens
+360	Alleen met  hele _woord overeenkomen
+360	Allerlei
+360,720	Alles _selecteren
+360	Alles _verwerpen
+360	Alles naar klembord kopiëren
+360,870	Alles pauzeren
+360,890,960	Alles selecteren
+360,800	Als dit is ingesteld draait Systeemmonitor in ‘Solaris-stand’, waar het processorgebruik van een taak is opgedeeld aan de hand van het totale aantal processoren. Anders staat het in ‘Irix-stand’.
+360,800	Als dit is ingesteld, worden processor- en geheugengebruik, netwerk- en schijfgrafieken als vloeiende grafieken weergegeven, in plaats van met lijngrafieken.
+360,800	Als dit is ingesteld, wordt het processorgebruik als een gestapelde grafiek getoond.
+360,800	Als u niet opslaat, zullen wijzigingen permanent verloren gaan.
+360	Andere documenttypes
+360,720	Annu_leren
+360,800,890,980,1024	Annuleren
+360,980	Apparaten
+360,800	Apparatenlijst vernieuwen
+360	Arccosinus is niet gedefinieerd voor waarden buiten [-1, 1]
+360,960	Archief
+360,960	Archief niet gevonden
+360,960	Archief niet uitgepakt
+360,960	Archiefbeheer
+360,960	Archiefeigenschappen bekijken
+360,960	Archieftype wordt niet ondersteund.
+360,960	Archieven uitpakken naar de opgegeven map en programma afsluiten
+360	Arcsinus is niet gedefinieerd voor waarden buiten [-1, 1]
+360	Argument niet gedefinieerd voor nulwaarde
+360	Astronomische Eenheden
+360	Atmosfeer
+360	Atmosfeer,atmosfeer,Atm,atm
+360	Atomair en nucleair
+360	Atomaire massa-eenheid
+360,800	Audio-opname inschakelen
+360,780	Audio;Application;Toepassing;Record;Opnemen;Geluidsopname;Memo;
+360,780	Audiokanaal
+360,1024	Authenticatie mislukt
+360	Authenticatie nodig
+360,800	Automatisch
+360	Automatisch inspringen
+360,980	Automatische _datum &amp; tijd
+360,1050	Automatische locatie
+360,1050	Avond
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Achtergrond;Bureaubladachtergrond;Scherm;Bureaublad;Stijl;Licht;Donker;Weergave;
+360	Backspace
+360,980	Balans
+360	Bar
+360	Bar,bar
+360,980	Bas Wagter <B.J.Wagter@bk.tudelft.nl>\nHein-Jan Leliveld <h.j.leliveld@student.tn.tudelft.nl>\nDennis Smit <synap@area101.penguin.nl>\nAlmer S. Tigelaar <almer@gnome.org>\nJan-Willem Harmanny <jwharmanny@hotmail.com>\nHuib Kleinhout <huib@stack.nl>\nRonald Hummelink <ronald@hummelink.xs4all.nl>\nTino Meinen <tino.meinen@gmail.com>\nWouter Bolsterlee <wbolster@gnome.org>\nRachid BM <rachidbm@ubuntu.com>\nReinout van Schouwen <reinout+gnome@vanschouwen.info>\nNathan Follens <nfollens@gnome.org>\nHannie Dumoleyn <hannie@ubuntu-nl.org>\nJustin van Steijn <jvs@fsfe.org>\nPhilip Goto <philip.goto@gmail.com>\nMeer info over GNOME-NL https://nl.gnome.org
+360,800	Bedieningsgroep
+360	Beheerder
+360,980	Bekabeld
+360,800	Bekijk actieve processen bekijken en beheer de systeemstatus
+360,800	Bekijk en beheer systeembronnen
+360,720	Bepaal hoe waarschuwingen weergegeven worden
+360,800	Bepaalt of bij het opnemen van een video ook audio opgenomen wordt
+360,800	Bepaalt of de compositiehulplijnen getoond worden bij het gebruik van de camera
+360	Bepaalt of de editor meerdere spatietekens moet invoeren in plaats van tabs.
+360	Bepaalt of er een margeregel aan de rechterkant van de editor weergegeven wordt.
+360,800	Bepaalt of er een sluitergeluid afgespeeld wordt wanneer er een foto gemaakt wordt
+360,800	Bepaalt of er foto’s of video’s gemaakt worden
+360	Bepaalt of er naast elke regel regelnummers weergegeven worden.
+360,800	Bepaalt of foto’s als PNG of als JPEG opgeslagen worden
+360	Bepaalt of het standaard systeemlettertype met vaste breedte gebruikt wordt.
+360	Bepaalt of regels afgebroken moeten worden.
+360,800	Bepaalt welk proces getoond moet worden.
+360	Bereken antwoord
+360	Berekent de afschrijving op een activa voor een bepaalde periode van tijd, met behulp van de jaartelling-cijfers-methode. Deze methode van afschrijven verhoogt het tempo van de afschrijvingen, zodat meer afschrijvingskosten in eerdere perioden dan in de latere plaatsvinden. De levensduur is het aantal perioden, meestal jaren, gedurende welke een activa wordt afgeschreven.
+360	Berekent de huidige waarde van een investering op basis van een reeks van gelijke betalingen contant gemaakt tegen een periodieke rente over het aantal betalingstermijnen binnen de termijn.
+360	Berekent de lineaire afschrijving van activa voor een periode. De lineaire methode van afschrijving verdeelt de af te schrijven kosten gelijkmatig over de gebruiksduur van een actief. De levensduur is het aantal perioden, meestal jaren, gedurende welke een actief wordt afgeschreven.
+360	Berekent de periodieke aflossing van een lening waarbij de betalingen aan het einde van elke periode plaatsvinden.
+360	Berekent de toekomstige waarde van een investering op basis van een reeks gelijke betalingen bij een discontopercentage over het aantal betalingstermijnen in de periode.
+360	Berekent de verkoopprijs van een product, gebaseerd op de productiekosten en de gewenste brutowinstmarge.
+360	Berekent het aantal betalingstermijnen die bij een periodieke rente nodig zijn om, gedurende de looptijd van een gewone lijfrente, een toekomstige waarde bijeen te brengen.
+360	Berekent het aantal perioden met samengestelde interest dat nodig is om een investering vanaf de huidige waarde naar de toekomstige waarde te brengen, bij een vast rentepercentage per periode.
+360	Berekent het afschrijvingsbedrag van activa over een bepaalde termijn volgens de ‘Double-declining balance’-methode.
+360	Berekent het periodieke rentepercentage dat nodig is om een investering te verhogen tot een toekomstige waarde, over het aantal samengestelde perioden.
+360,800	Beschikbaar
+360,780	Beschikbare kanalen
+360,960	Bestand
+360,890	Bestand hernoemen
+360	Bestand is gewijzigd op schijf
+360,960	Bestand of map in archief hernoemen
+360,800	Bestand opslaan mislukt
+360,960	Bestand ‘%s’ vervangen?
+360	Bestand: %s
+360,890	Bestanden
+360,960	Bestanden _tonen
+360,960	Bestanden aan archief toevoegen
+360,960	Bestanden aan ‘%s’ toevoegen
+360,960	Bestanden in ‘%s’ hernoemen
+360,960	Bestanden of mappen uit archief verwijderen
+360,800	Bestanden openen
+360,960	Bestanden toevoegen
+360,960	Bestanden uit archief uitpakken
+360,960	Bestanden uit ‘%s’ verwijderen
+360,960	Bestanden uitpakken
+360,890	Bestanden waarvan de naam begint met ‘.’ zijn verborgen
+360,960	Bestandenlijst ophalen
+360,800	Bestandsformaat dat gebruikt wordt voor het opslaan van afbeeldingsbestanden
+360	Bestandsgeschiedenis wissen?
+360	Bestandsinstellingen ontdekken
+360,960	Bestandslocat_ie openen
+360,800	Bestandsnaam
+360,890	Bestandsnamen kunnen geen ‘/’ bevatten
+360,800	Bestandssystemen
+360,890	Besturingssysteem
+360	Betalingstermijn
+360,870	Betoveren
+360,800	Beveiligingscontext
+360	Bewerken
+360,870	Bewonderenswaardig
+360,870	Biep-biep
+360,800	Bijsnijden d_raaien
+360	Binair
+360	Binair logaritme
+360	Bits
+360	Bitsgewijze AND
+360	Bitsgewijze AND is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze NAND
+360	Bitsgewijze NAND is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze NOR
+360	Bitsgewijze NOR is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze NOT
+360	Bitsgewijze NOT is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze OR
+360	Bitsgewijze OR is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze XNOR is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze XOR is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Bitsgewijze exclusieve NOR
+360	Bitsgewijze exclusieve OR
+360	Bladeren om documenten te openen
+360,980	Bluetooth
+360,980	Bluetooth aan- en uitzetten en uw apparaten aansluiten
+360,980	Bluetooth niet aangetroffen
+360,980	Bluetooth uitgeschakeld
+360,960	Boomstructuur van mappen in zijbalk weergeven
+360,870	Boudoir
+360,980	Bouwnummer van besturingssysteem
+360	Breedte inspringing
+360,960	Breedte van de naam-kolom
+360,800	Breedte van het papier in tienden van een mm
+360	Briggse logaritme
+360	British thermal units
+360	Britse pint
+360	Brutowinstmarge
+360	Bureaubladpubliceerpunten
+360	Bwm
+360	Bytes
+360,800	CPU-tijd
+360,800	Cache %s
+360	Calorieën
+360,800	Camera
+360,800	Camerarechten ontbreken
+360,980	Card;Kaart;Microphone;Microfoon;Volume;Fade;Balance;Balans;Bluetooth;Headset;Audio;Output;Uitvoer;Input;Invoer;
+360	Ceiling
+360	Ceiling (⌈⌉)
+360	Ceiling [Ctrl+[]]
+360	Ceiling is alleen gedefinieerd voor reële getallen
+360	Celsius
+360	Centimeter
+360	Cijfers _groeperen
+360	Cijfers achter de komma ontbreken
+360	Cijfers achter het minteken ontbreken
+360	Cijfers groeperen
+360	Cijfers invoeren in subscript
+360	Cijfers invoeren in superscript
+360	Cijfers invoeren in wetenschappelijke notatie
+360,980	Clock;Timezone;Location;Klok;Tijdzone;Locatie;
+360	Cod_eren
+360,800	Code gedetecteerd
+360,800	Coderen van pagina %i mislukt
+360	Codering wijzigen
+360	Coderingen zoeken
+360	Combinatie
+360	Combinatie is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Combinatie is niet gedefinieerd als n kleiner is dan r
+360	Complex
+360	Complex argument
+360	Complex toegevoegd
+360,800	Compositiehulplijnen tonen
+360,800	Compositiehulplijnen tonen/verbergen
+360,800	Compressie
+360,960	Compressieniveau
+360,960	Compressieniveau gebruikt bij het toevoegen van bestanden aan een archief. Mogelijke waarden: ‘very-fast’ (heel snel), ‘fast’ (snel), ‘normal’, ‘maximum’.
+360,960	Compressieverhouding
+360,980	Con_figuratie
+360	Concept
+360	Concept: %s
+360,720	Console
+360	Constante van Boltzmann
+360	Constante van Planck
+360	Constante van Stefan-Boltzmann
+360	Constanten
+360,890	Contextmenu openen
+360,800	Continu scannen van een flatbedscanner
+360,800	Controleer of uw scanner aangesloten en ingeschakeld is
+360	Conversie
+360	Conversie-eenheid omschakelen
+360	Converteren naar
+360,960	Correctheid _testen
+360	Cosinus
+360,720	Ctrl-klik om te openen:\n%s
+360	Ctrm
+360	D
+360,870	Dagdromen
+360,1050	Dagelijks weersverwachting
+360	Dagen
+360,980	Datum &amp; _tijd
+360,980	Datum en tijd
+360	Dda
+360,800	De %d geselecteerde processen beëindigen?
+360,800	De %d geselecteerde processen gedwongen stoppen?
+360,800	De %d geselecteerde processen tijdelijk stoppen?
+360,980	De accustatus bekijken en instellingen voor energiebesparing wijzigen
+360,890	De bestandsnaam is te lang
+360,1050	De breedte van het hoofdvenster.
+360,800	De breedte van het papier in tienden van een mm (of 0 voor automatische papierdetectie).
+360,890	De doelmap bevindt zich binnenin de bronmap.
+360	De geavanceerde rekenmachine ondersteunt vele operaties, waaronder: logaritmes, ontbinden in factoren, goniometrische en hyperbolische functies, modulair delen, complexe getallen, genereren van willekeurige getallen en ontbinden in priemfactoren.
+360	De geopende documenten bevatten niet-opgeslagen wijzigingen. Wijzigingen die u niet opslaat zullen definitief verloren gaan.
+360,800	De grafische weergave van het gebruik van systeembronnen geeft u een snel overzicht van de status van uw computer door recent netwerk-, geheugen- en processorgebruik te weergeven.
+360,1050	De hoogte van het hoofdvenster.
+360,800	De hoogte van het papier in tienden van een mm (of 0 voor automatische papierdetectie).
+360	De huidige regel verwijderen
+360,980	De identificatie voor het laatst geopende paneel van Instellingen
+360	De in Tekstbewerker te gebruiken sneltoetsen.
+360	De interne precisie gebruikt met de MPFR-bibliotheek
+360,960	De kolom ‘grootte’ tonen in het hoofdvenster.
+360,960	De kolom ‘pad’ tonen in het hoofdvenster.
+360,960	De kolom ‘tijd’ tonen in het hoofdvenster.
+360,960	De kolom ‘type’ tonen in het hoofdvenster.
+360,800	De kwaliteitswaarde die gebruikt zal worden voor JPEG-compressie
+360,800	De kwaliteitswaarde die gebruikt zal worden voor JPEG-compressie.
+360	De map die als laatste gebruikt is in een opslaan-  of opslaan als-dialoog.
+360,800	De map waarin bestanden worden opgeslagen. Dit is standaard de map Documenten indien niet ingesteld.
+360,960	De mappen in het archief opnieuw aanmaken
+360,960	De naam is gelijk aan de bestaande, gebruik een andere naam.
+360,890	De naam van de map is te lang
+360,890	De naam ‘%s’ is al in gebruik in deze locatie. Kies alstublieft een andere naam.
+360,960	De naam ‘%s’ is niet geldig omdat het een of meer van de volgende tekens bevat: %s. Kies een andere naam.
+360,890	De naam ‘%s’ is ongeldig. Kies alstublieft een andere naam.
+360,890	De naam ‘%s’ is te lang. Kies alstublieft een andere naam.
+360	De nulde wortel van een getal is niet gedefinieerd
+360	De omgekeerde tangens is niet gedefinieerd voor waarden i en -i
+360	De opmaak waarin getallen worden weergegeven
+360,800	De pagina linksom draaien (tegen de klok in)
+360,800	De pagina rechtsom draaien (met de klok mee)
+360,800	De paginazijde om te scannen.
+360	De positie in tekens waarop de rechtermarge weergegeven moet worden.
+360	De soorten aanvullingssuggesties om in de auto-aanvullingslijst te tonen.
+360,960	De standaardbreedte van de naamkolom in de bestandenlijst.
+360	De te gebruiken regelhoogte voor het gekozen lettertype.
+360,800	De te gebruiken resolutie in punten-per-inch (dtp) tijdens het scannen van afbeeldingen.
+360,800	De te gebruiken resolutie in punten-per-inch (dtp) tijdens het scannen van tekst.
+360	De verschillende soorten spaties om in de editor te tekenen.
+360	De vertraging in seconden voordat een concept automatisch opgeslagen wordt.
+360,870	De zoekresultaten zullen hier verschijnen
+360	Decennia
+360	Decimaal
+360,890	Definitief verwijderde items kunnen niet hersteld worden
+360	Delen (÷)
+360	Delen [/]
+360	Deling door nul is niet gedefinieerd
+360,980	Dempen
+360,980	Dempen opheffen
+360,870	Dertig minuten
+360,800	Details
+360	Deze actie kan niet ongedaan gemaakt worden
+360,890	Deze locatie lijkt geen map te zijn.
+360	Digitale opslag
+360,870	Digitoon
+360,960	Dit archieftype kan niet gewijzigd worden
+360,890	Dit zal %d afzonderlijk tabblad en ven\n\nopenen.
+360,890	Dit zal %d afzonderlijk tabblad openen.
+360,890	Dit zal %d afzonderlijk venster openen.
+360,890	Dit zal %d afzonderlijke tabbladen en vensters openen.
+360,890	Dit zal %d afzonderlijke tabbladen openen.
+360,890	Dit zal %d afzonderlijke vensters openen.
+360	Document hersteld
+360,800	Document opgeslagen
+360,800	Document opslaan voor afsluiten?
+360	Document sluiten
+360	Document verplaatsen naar nieuw venster
+360	Document zoeken op naam
+360,800	Documentbeheer
+360	Documenteigenschappen
+360	Documenten
+360	Documenten zoeken
+360,800	Documentenscanner
+360,800	Documentinvoer leeg
+360	Documenttype
+360	Documenttype wijzigen
+360,800	Documentwijziging
+360,960	Doelmap ‘%s’ bestaat niet.\n\nWilt u die maken?
+360,980	Donke_r
+360,780	Doorspoelen
+360,870	Drie minuten
+360	Druk
+360	Dubbele degressieve afschrijving
+360,890	Dupliceren _ongedaan maken
+360,890	Dupliceren op_nieuw uitvoeren
+360,890	Dupliceren van %d item _ongedaan maken
+360,890	Dupliceren van %d item op_nieuw uitvoeren
+360,890	Dupliceren van %d items _ongedaan maken
+360,890	Dupliceren van %d items op_nieuw uitvoeren
+360,800	Een ID dat de laatst gebruikte camera voorstelt
+360	Een aangepast lettertype om in de editor te gebruiken.
+360,960	Een archief openen
+360,890	Een bestand kan niet ‘.’ of ‘..’ worden genoemd
+360,870	Een eenvoudige en elegante kloktoepassing met daarin wereldklokken, wekkers, een stopwatch en timers.
+360,720	Een eenvoudige en gebruiksvriendelijke terminal-emulator voor het GNOME-bureaublad.
+360,800	Een enkele pagina scannen
+360,1050	Een kleine toepassing waarmee u de actuele weersomstandigheden kunt volgen in uw woonplaats, of waar ook ter wereld.
+360,980	Een lijst met mogelijke paneelnamen tonen en sluiten
+360,890	Een map kan niet naar zichzelf gekopieerd worden.
+360,890	Een map kan niet naar zichzelf verplaatst worden.
+360,890	Een map kan niet ‘.’ of ‘..’ worden genoemd
+360,800	Een nieuw document beginnen
+360	Een nieuw venster openen
+360,960	Een nieuwe naam ontbreekt, voer een naam in.
+360,800	Een proces beëindigen kan leiden tot verlies van gegevens, crashes en systeemfouten
+360,800	Een proces gedwongen stoppen kan leiden tot verlies van gegevens, crashes en systeemfouten
+360,800	Een proces stoppen (pauzeren) kan leiden tot verlies van gegevens, crashes en systeemfouten
+360	Een uur geleden
+360	Eenvoudig
+360	Eeuwen
+360,960	Eigenscha_ppen
+360,800,960	Eigenschappen
+360	Eigenschappen geopend document
+360	Elektrische veldconstante
+360	Elektromagnetisme
+360	Elektronmassa
+360	Elektronvolt
+360	Elementaire lading
+360	Emoji in document invoegen
+360	Endianness wisselen
+360	Endianness wisselen is alleen mogelijk op gehele getallen
+360,980	Energie
+360,980	Energiebesparing ingeschakeld wegens lage accu. De vorige modus wordt hersteld wanneer de accu voldoende opgeladen is.
+360,980	Energiebesparingsmodus geactiveerd door ‘%s’
+360,980	Energiemodus
+360,960	Er bestaat al een bestand met de naam ‘%s’.\n\n%s
+360,960	Er bestaat al een bestand met de naam ‘%s’.  Wilt u het vervangen?
+360,960	Er bestaat al een bestand met dezelfde naam in ‘%s’.
+360,890	Er bestaat al een bestand met die naam
+360,960	Er bestaat al een map met de naam ‘%s’.\n\n%s
+360,890	Er bestaat al een map met die naam
+360,890	Er is een fout opgetreden bij het aanmaken van de map %s.
+360,890	Er is een fout opgetreden bij het verplaatsen van bestanden naar de prullenbak.
+360,890	Er is een fout opgetreden tijdens het kopiëren van het bestand naar %s.
+360,890	Er is een fout opgetreden tijdens het verplaatsten van het bestand naar %s.
+360,960	Er is een fout opgetreden.
+360,890	Er is geen toepassing geïnstalleerd voor ‘%s’-bestanden
+360,890	Er is geen ‘%s’ in deze map. Misschien is het kort geleden verplaatst of verwijderd?
+360	Er trad een fout op bij de conversie van de codering, dus werd een teken om op terug te vallen gebruikt.
+360,720	Er worden nog enkele opdrachten uitgevoerd, dit tabblad sluiten zal ze onmiddellijk beëindigen en kan tot onverwachte resultaten leiden
+360,720	Er worden nog enkele opdrachten uitgevoerd, dit venster sluiten zal ze onmiddellijk beëindigen en kan tot onverwachte resultaten leiden
+360,980	Er wordt geen geluid afgespeeld
+360,720	Er wordt nog een opdracht uitgevoerd, dit tabblad sluiten zal ze onmiddellijk beëindigen en kan tot onverwachte resultaten leiden
+360,720	Er wordt nog een opdracht uitgevoerd, dit venster sluiten zal ze onmiddellijk beëindigen en kan tot onverwachte resultaten leiden
+360	Er zijn nog niet opgeslagen documenten
+360	Erg
+360,780	Erwin Poeze\nFrank Geerlings\nHannie Dumoleyn\nNathan Follens\nMeer info over Gnome-NL
+360,1050	Erwin Poeze\nHannie Dumoleyn\nNathan Follens <nfollens@gnome.org>\nMeer info over GNOME-NL https://nl.gnome.org
+360,800	Even pagina’s verticaal spiegelen
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360	Exponent [^ of **]
+360	Exponent is te groot
+360,780,800	Exporteren
+360,960	Extensie
+360,870	Eén minuut
+360,870	Eén uur
+360,800	FD
+360,780	FLAC
+360	Faculteit [!]
+360	Faculteit is niet gedefinieerd voor negatieve gehele getallen
+360	Faculteit is te groot
+360	Faculteit wordt niet ondersteund voor complexe getallen
+360,980	Fade
+360	Fahrenheit
+360,890	Favoriet
+360,890	Favoriete bestanden
+360	Fijnstructuurconstante
+360	Financieel
+360	Financiële modus ondersteunt diverse berekeningen waaronder periodieke rente, huidige en toekomstige waarde, dubbel afnemende- en lineaire afschrijving en vele andere.
+360	Financiële termijn
+360	Floor
+360	Floor (⌊⌋)
+360	Floor [Alt+[]]
+360	Floor is alleen gedefinieerd voor reële getallen
+360	Foot-pound
+360,800	Foto maken
+360,800	Foto maken of opname beginnen
+360,800	Foto van {date}
+360,800	Fotoformaat
+360,800	Fotomodus
+360,890	Fout bij aanmaken van map ‘%s’.
+360,800	Fout tijdens het communiceren met de scanner
+360,890	Fout tijdens het kopiëren.
+360,890	Fout tijdens het verplaatsen.
+360,890	Fout tijdens het verwijderen.
+360	Fout: het aantal perioden moet positief zijn
+360	Fractie
+360	Fragmenten inschakelen
+360	Frequentie
+360	Functie toevoegen
+360	Functie ‘%s’ gebruikt %d parameter
+360	Functie ‘%s’ gebruikt %d parameters
+360	Functie ‘%s’ gebruikt 1 of 2 parameters
+360	Functie ‘%s’ gebruikt 1 parameter
+360	Functie ‘%s’ gebruikt minstens 2 parameters
+360	Functie ‘%s’ is niet gedefinieerd
+360	Functienaam
+360	Functienaam kan enkel cijfers, letters en underscores bevatten
+360	Functienaam kan niet beginnen met een cijfer
+360,960	GZIP-archieven (.tar.gz, .tgz)
+360	Ga naar regel
+360	Gaan
+360,800	Galerij
+360	Gallon (VK)
+360	Gallon (VS)
+360,890	Geannuleerd
+360,980	Geba_lanceerd
+360,980	Gebr_uikers
+360,800	Gebruik
+360,780	Gebruik de knop <b>Opnemen</b> om geluidsopnames te maken
+360,960	Gebruik een andere naam.
+360,890	Gebruik en organiseer bestanden
+360,960	Gebruik ‘all-files’ om alle bestanden in het archief als een enkele lijst te tonen. Gebruik ‘as-folder’ om het archief als een map door te bladeren.
+360,800	Gebruiker
+360,980	Gebruikers
+360,1024	Gebruikersnaam
+360,800	Gebruikt
+360,960	Gecomprimeerde grootte
+360,800	Gedeeld
+360,800	Gedeeld (gemodificeerd)
+360,800	Gedeeld geheugen
+360	Gedefinieerde functies
+360	Gedefinieerde variabelen
+360,720,800	Gedrag
+360	Gedwongen afsluiten
+360	Geeft aan of de nullen na de komma op het scherm moeten worden weergegeven.
+360,960	Geeft aan of de zijbalk getoond wordt.
+360,960	Geeft aan of er in oplopende of aflopende volgorde gesorteerd dient te worden. Mogelijke waarden zijn ‘ascending’ (oplopend) en ‘descending’ (aflopend).
+360	Geeft aan of in cijfers grote getallen gegroepeerd worden.
+360,960	Geeft aan welke criteria gebruikt worden om bestanden te sorteren. Mogelijke waarden zijn ‘name’ (naam), ‘size’ (grootte), ‘type’, ‘time’ en ‘path’ (pad).
+360,800	Geen
+360,960	Geen archief geopend
+360,800	Geen camera gevonden
+360,890	Geen favoriete bestanden
+360	Geen geldige waarde om op te slaan
+360	Geen geschiedenis om te herhalen
+360,980	Geen invoerapparaten
+360,720	Geen lettertype ingesteld
+360,890	Geen recente bestanden
+360	Geen recente documenten
+360	Geen resultaten
+360,870,890	Geen resultaten gevonden
+360,800	Geen scanners gevonden
+360,980	Geen uitvoerapparaten
+360	Geheel getal nodig om te kunnen ontbinden
+360	Gehele deel
+360,800	Geheugen
+360,800	Geheugen en wisselgeheugen
+360,800	Geheugen en wisselgeheugen in IEC weergeven
+360,800	Geheugen in IEC weergeven
+360,800	Geheugenverdeling
+360,800	Gekopieerd naar klembord
+360,980	Geluid
+360,720	Geluid af_spelen
+360,780	Geluid via de microfoon opnemen en het afspelen
+360	Geluidsinvoer
+360,780	Geluidsrecorder
+360,780	Geluidsrecorder zorgt automatisch voor het opslagproces, zodat u zich geen zorgen hoeft te maken over het per ongeluk verwijderen van de vorige opname.
+360	Geluidsuitvoer
+360,980	Geluidsvolume, invoer, uitvoer en gebeurtenisgeluiden wijzigen
+360	Gemiddelde
+360	Gepaarde haakjes markeren
+360	Ges_chiedenis wissen
+360,800	Gescand document
+360,800	Gescand document opslaan
+360	Geschiedenis wissen
+360,800	Geselecteerde pagina bijsnijden
+360,800	Geselecteerde pagina verwijderen
+360	Geselecteerde tekst naar klembord knippen
+360	Geselecteerde tekst naar klembord kopiëren
+360,890	Gesloten tabblad herstellen
+360,800	Gestart
+360,800	Gestopt
+360	Getal bij aanwijzer verhogen
+360	Getal bij aanwijzer verlagen
+360	Getalopmaak
+360,890,960	Gewijzigd
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360	Gigahertz
+360,780,870	Gisteren
+360,800	Gisteren %H∶%M
+360,870	Gitaar
+360,870	Glazen bel
+360,870	Glinsteren
+360	Gon
+360	Goniometrie
+360	Graden
+360	Graden (G°M′S″)
+360	Graden (decimaal)
+360	Graden (°)
+360	Graden, minuten, seconden
+360,800	Grafieken
+360	Gram
+360	Groep [()]
+360	Grondtal
+360	Grondtal veranderen
+360	Grootste gemene deler
+360	Grootste gemene deler is alleen gedefinieerd voor gehele getallen
+360,890,960	Grootte
+360,960	Grootte tonen
+360,1024	Grote tekst
+360	Gulden snede
+360,870	H_ervatten
+360,980	Hardware-informatie en softwareversies
+360,800	He_rvatten
+360	Hectare
+360	Hectopascal
+360	Hectopascal,hectopascal,hPa
+360,1024	Helaas, dat is niet gelukt. Probeer het opnieuw.
+360	Helderheid
+360,870	Herhalen
+360,870	Herhalingen
+360,780,890,960	Hernoemen
+360,890	Hernoemen _ongedaan maken
+360,890	Hernoemen op_nieuw uitvoeren
+360	Herschikken na volgend tabblad
+360	Herschikken vóór vorig tabblad
+360,1024	Herstarten
+360	Herstarten…
+360	Herstelgeschiedenis leeg
+360	Hertz
+360	Het aantal cijfers achter de komma
+360	Het aantal spaties dat met een tab ingevoerd wordt.
+360	Het aantal spaties om in te springen, of -1 om tab-breedte te gebruiken.
+360,960	Het archief _openen
+360,960	Het bestand bestaat al in ‘%s’.  Bij vervangen zal de inhoud worden overschreven.
+360	Het bestand is gewijzigd door een ander programma.
+360,890	Het bestand kan niet uit de prullenbak teruggehaald worden
+360,800	Het bestand ‘%s’ bestaat al. Wilt u het vervangen?
+360,800	Het bestandssystemen-tabblad weergeven
+360,800	Het geselecteerde proces beëindigen?
+360,800	Het geselecteerde proces gedwongen stoppen?
+360,800	Het geselecteerde proces tijdelijk stoppen?
+360	Het getal van Avogadro
+360	Het getal van Euler
+360,800	Het grafieken-tabblad weergeven
+360,890	Het item kon niet hernoemd worden.
+360,800	Het menu openen
+360,800	Het processen-tabblad weergeven
+360	Het resultaat is te lang om in vaste notatie weer te geven. Probeer andere resultaatformaten
+360,960	Het testen van het archief is mislukt.
+360,960	Het uitpakken van bestanden is mislukt.
+360,800	Het venster sluiten
+360,960	Het verwijderen van bestanden uit het archief is mislukt.
+360	Hexadecimaal
+360,960	Hoe bestanden te sorteren
+360,800	Hoe lang het aftellen duurt voordat de foto wordt gemaakt, in seconden
+360	Hoek
+360	Hoekeenheid: %s
+360,980	Hoge prestaties en stroomverbruik
+360,720,800,870,890,960,980,1050	Hoofdmenu
+360,800	Hoog
+360,1024	Hoog contrast
+360,800	Hoogte van het papier in tienden van een mm
+360,870	Houd de tijd bij
+360,800	Huidige document opslaan?
+360,870	Huidige klokpaneel.
+360	Huidige of geselecteerde regels omhoog verplaatsen
+360	Huidige of geselecteerde regels omlaag verplaatsen
+360	Huidige regel markeren
+360	Huidige regel selecteren
+360,870	Huidige tijdzone
+360	Huidige waarde
+360,800	Hulp
+360,720,780,800,870,890,960,980,1050	Hulp tonen
+360,800	Hulpb_ronnen
+360	Hw
+360	Hyperbolische arctangens is niet gedefinieerd voor waarden buiten [-1, 1]
+360	Hyperbolische cosinus
+360	Hyperbolische sinus
+360	Hyperbolische tangens
+360,800	ID
+360,800	ID van laatst gebruikte camera
+360,800	IPv4-netwerkverbinding
+360,800	IPv6-netwerkverbinding
+360,980	I_nvoervolume
+360	Identiteit
+360	Imaginaire deel
+360	Imaginaire eenheid
+360	Inch
+360	Inch kwik
+360	Inch kwik,inch kwik,inHg
+360,890	Indien ingeschakeld worden bestanden in nieuwe vensters in omgekeerde volgorde gesorteerd. D.w.z. als ze op naam gesorteerd zijn, dan zullen de bestanden niet van ‘a’ tot ‘z’ gesorteerd zijn, maar in plaats daarvan van ‘z’ naar ‘a’; als ze op grootte gesorteerd zijn, dan worden ze niet oplopend maar aflopend gesorteerd.
+360	Indien ingeschakeld, wordt de huidige regel gemarkeerd.
+360	Indien ingeschakeld, wordt een overzicht van het bestand weergegeven aan de zijkant van de editor.
+360	Indien ingeschakeld, zal Tekstbewerker bestandsinstellingen proberen te achterhalen uit modusregels (modelines), editorconfig of taalspecifieke instellingen.
+360,980	Info
+360,800	Informatievelden
+360	Ingang wissen
+360	Ingebouwde trefwoorden
+360,870	Ingestelde wereldklokken
+360,800	Inhoud
+360,960	Inhoud van archief als bestandenlijst bekijken
+360,960	Inhoud van archief als mappenstructuur bekijken
+360,890	Inhoudsweergave
+360,800	Inode
+360	Inspringing
+360	Inspringstijl
+360,980	Instellingen
+360,980	Instellingen is de hoofdinterface voor de configuratie van uw systeem.
+360	Instellingen toepassen op basis van modelines, editorconfig of logische standaardwaarden
+360	Interne precisie
+360,800	Interval bij het scannen van meerdere pagina's
+360	Invoegteken weergeven/verbergen
+360,980	Invoer
+360,980	Invoerapparaat
+360,980	Invoerbron
+360	Inzoomen
+360,800	JPEG (gecomprimeerd)
+360	Ja
+360	Jaar
+360	Jaarcijfersafschrijvingen
+360	Joule
+360	Joule,J,joule,joules
+360	KJ,kilojoules,kilojoule
+360,890	K_nippen
+360,980	Kabel niet verbonden
+360	Kabellengte
+360,870	Kampvuur
+360,890	Kan de oorspronkelijke locatie van ‘%s’ niet bepalen\u{20}
+360,800	Kan de scan niet starten
+360,890	Kan dit type locatie niet verwerken.
+360	Kan gedefinieerde functie- of operatornamen niet gebruiken
+360	Kan gedefinieerde variabele- of constantenamen niet gebruiken
+360,890	Kan het gevraagde bestand niet vinden. Controleer de spelling en probeer het opnieuw.
+360	Kan ingebouwde functie- of operatornamen niet gebruiken
+360	Kan ingebouwde variabele- of constantenamen niet gebruiken
+360,890	Kan niet plakken in favorieten
+360,890	Kan niet plakken in prullenbak
+360,890	Kan niet plakken in recente bestanden
+360,800	Kan niet verbinden met de scanner
+360,720	Kan niet zowel --command als positionele parameters gebruiken
+360,800	Kan proces niet vernietigen
+360,890	Kan ‘%s’ niet benaderen
+360,890	Kan ‘%s’ niet vinden. Controleer de spelling en probeer het opnieuw.
+360	Kapitaal
+360	Kelvin
+360	Kibibits
+360	Kibibytes
+360,800	Kies een kleur voor ‘%s’
+360	Kilobits
+360	Kilobytes
+360	Kilocalorieën
+360	Kilogram
+360	Kilohertz
+360	Kilojoules
+360	Kilometer
+360	Kilometer per uur
+360	Kilopascal
+360	Kilopascal,kilopascal,kPa
+360	Kilowattuur
+360,870	Klaar met aftellen
+360,800	Klaar om te scannen
+360	Kleinste gemene veelvoud
+360	Kleinste gemene veelvoud is alleen gedefinieerd voor gehele getallen
+360,800	Kleur standaardgrafiek inkomend netwerkverkeer
+360,800	Kleur standaardgrafiek uitgaand netwerkverkeer
+360,870	Klok
+360,890	Knippen
+360	Knopen
+360	Kol
+360,800	Kolomvolgorde in schijfweergave
+360,800	Kolomvolgorde processenlijst
+360	Kon bestand niet openen
+360,800	Kon camerastream niet afspelen
+360,960	Kon de bestanden niet toevoegen aan het archief
+360,960	Kon de bewerking niet uitvoeren
+360,960	Kon de doelmap ‘%s’ niet aanmaken.
+360,960	Kon de map niet hernoemen
+360,800	Kon geen foto maken
+360,800	Kon geen video opnemen
+360,960	Kon het archief niet aanmaken
+360,960	Kon het archief niet hernoemen
+360,960	Kon het archief ‘%s’ niet opslaan
+360,720	Kon map niet openen
+360,720	Kon tekst niet plakken
+360,720	Kon verwijzing niet kopiëren
+360,890	Kon ‘%s’ niet hernoemen naar ‘%s’: %s
+360,890	Kon ‘%s’ niet hernoemen omdat een proces het gebruikt. Als het in een andere toepassing geopend is, sluit die dan eerst voordat u het hernoemt.
+360,960	Kon ‘%s’ niet openen
+360	Kon ‘%s’ niet starten
+360,890	Kon ‘%s’ niet weergeven
+360,720,890	Kopiëren
+360,890	Kopiëren _ongedaan maken
+360	Kopiëren en plakken
+360,800	Kopiëren naar klembord
+360,890	Kopiëren op_nieuw uitvoeren
+360,890	Kopiëren van %d item _ongedaan maken
+360,890	Kopiëren van %d item op_nieuw uitvoeren
+360,890	Kopiëren van %d items _ongedaan maken
+360,890	Kopiëren van %d items op_nieuw uitvoeren
+360	Kosten
+360	Kubieke meter
+360	Kwadraat (²)
+360	Kwadratensom
+360	Kwadrateren [Ctrl+2]
+360,800	Kwaliteit
+360	La
+360,800	Laag
+360,890	Laatst _gewijzigd
+360,960	Laatst gewijzigd
+360	Laatst-opgeslagen map
+360,890	Laden…
+360	Lengte
+360,720	Lettertype
+360,800	Lezen
+360	Lichtjaar
+360	Lichtsnelheid
+360	Lijnen
+360,870	Lijst van de te tonen wereldklokken.
+360,960	Lijstmodus
+360,890	Lijstweergave
+360	Lineaire afschrijving
+360,800	Linksom draaien (tegen de klok in)
+360	Liter
+360,960,980	Locatie
+360,960	Locatie focussen
+360,890	Locatie invoeren
+360,890	Locatiebalk met locatie van persoonlijke map
+360,890	Locatiebalk met root-locatie
+360	Logaritme
+360	Logaritme met grondtal 0 of 1 is niet gedefinieerd
+360	Logaritme van nul is niet gedefinieerd
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;aanmelden;aanmelding;naam;vingerafdruk;gezicht;wachtwoord;paswoord;ouderlijk;toezicht;schermtijd;beperkingen;gebruik;kinderen;
+360	Looptijd
+360,980	Luidsprekers testen
+360	M
+360,960	MAP
+360,720	MAPNAAM
+360	MJ,megajoules,megajoule
+360,780	MP3
+360,800	Maak een digitale kopie van uw foto’s en documenten
+360	Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)
+360,960	Maak en pas archieven aan
+360,800	Maak foto’s en video’s
+360,800	Maak foto’s en video’s op uw computer, tablet of telefoon.
+360	Maanden
+360	Mac OS Classic (CR)
+360	Machtsverheffing met natuurlijke exponent
+360	Magnetische veldconstante
+360,800,960	Map
+360,890	Map aanmaken
+360,890	Map aanmaken _ongedaan maken
+360,890	Map aanmaken op_nieuw uitvoeren
+360,890	Map hernoemen
+360,890	Map is leeg
+360,800	Map om bestanden in op te slaan
+360,890	Map_naam
+360,890	Mapnamen kunnen geen ‘/’ bevatten
+360,960	Mappen
+360,890	Mappen waarvan de naam begint met ‘.’ zijn verborgen
+360,960	Mappenstructuur _behouden
+360	Marge
+360	Markeer gepaarde ronde en rechte haakjes en accolades.
+360	Massa
+360	Maximale waarde
+360	Maximale waarde is alleen gedefinieerd voor reële getallen
+360,890	Maximum afbeeldingsgrootte voor miniaturiseren
+360	Mebibits
+360	Mebibytes
+360	Mediaan
+360	Mediaan is alleen gedefinieerd voor reële getallen
+360,800	Meer acties
+360,800	Meerdere pagina’s scannen
+360,870	Meet de verlopen tijd met een nauwkeurige stopwatch
+360	Megabits
+360	Megabytes
+360	Megahertz
+360	Megajoules
+360,780,870	Menu openen
+360	Menubalk
+360	Met opgegeven vergelijking starten
+360	Meter
+360	Meter per seconde
+360	Metrische cups
+360	Microfoon
+360	Microgram
+360	Microliter
+360	Micrometer
+360	Microseconden
+360	Mijl per uur
+360	Mijlen
+360	Milligram
+360	Milliliter
+360	Millimeter
+360	Millimeter kwik
+360	Millimeter kwik,millimeter kwik,mmHg
+360	Milliseconden
+360	Min-teken invoeren in superscript
+360,800	Minimale grootte
+360	Minimale waarde
+360	Minimale waarde is alleen gedefinieerd voor reële getallen
+360,870	Minuten
+360	Minuutsymbool ontbreekt (′)
+360	Modificatietoets omgekeerde waarde [Shift]
+360	Modulair delen
+360	Modulair delen is alleen gedefinieerd voor reële getallen
+360	Modulaire exponent is te groot
+360	Modulaire machtsverheffing
+360	Molaire gasconstante
+360,800	Monitor;System;Systeem;Process;CPU;Memory;Geheugen;Network;History;Usage;Gebruik;Performance;Prestaties;Task;Taak;Manager;Beheer;Activity;Activiteit;
+360,780	Mono
+360,870	Morgen
+360,870	Mysterie
+360	N-de-machtswortel
+360,800,870,890,960	Naam
+360,980	Naam van besturingssysteem
+360	Naam van variabele
+360	Naar begin van document gaan
+360	Naar begin van vorige alinea gaan
+360,870	Naar de sectie Stopwatch
+360,870	Naar de sectie Timer
+360,870	Naar de sectie Wekkers
+360,870	Naar de sectie Wereld
+360,870	Naar de volgende sectie
+360,870	Naar de vorige sectie
+360,890	Naar een nieuw venster _verplaatsen
+360,1050	Naar een stad of land zoeken
+360,1050	Naar een stad zoeken
+360	Naar einde van document gaan
+360	Naar einde van volgende alinea gaan
+360,890	Naar het volgende tabblad gaan
+360,890	Naar het vorige tabblad gaan
+360,890	Naar persoonlijke map gaan
+360,1050	Nacht
+360,1050	Namiddag
+360	Nanometer
+360	Nanoseconden
+360,800	Nathan Follens\nMeer info over GNOME-NL https://nl.gnome.org
+360,720	Nathan Follens\nPhilip Goto\nMeer info over GNOME-NL
+360	Nathan Follens <nfollens@gnome.org>\nHannie Dumoleyn\nPhilip Goto <philip.goto@gmail.com>\nDick Groskamp <dikgro@yahoo.co.uk>\nMeer info over GNOME-NL https://nl.gnome.org
+360,800	Nathan Follens <nfollens@gnome.org>\nJustin van Steijn <jvs@fsfe.org>\nMeer info over GNOME-NL https://nl.gnome.org\nLaunchpad-bijdragen:\n  Dionysos https://launchpad.net/~dionysoz\n  Elco https://launchpad.net/~eajnab\n  Hannie Dumoleyn https://launchpad.net/~lafeber-dumoleyn\n  Jeroen Hoek https://launchpad.net/~mail-jeroenhoek\n  Justin https://launchpad.net/~jusgje\n  Martijn Bastiaan https://launchpad.net/~hmb1\n  Michaël Van Dorpe https://launchpad.net/~michael-vandorpe\n  Pjotr12345 https://launchpad.net/~computertip\n  Rachid https://launchpad.net/~rachidbm\n  René Devers https://launchpad.net/~rene-devers\n  Robert Ancell https://launchpad.net/~robert-ancell\n  Sense Egbert Hofstede https://launchpad.net/~sense\n  Sven Vranckx https://launchpad.net/~sven-vranckx\n  Tico https://launchpad.net/~co-ti\n  Tino Meinen https://launchpad.net/~a-t-meinen\n  Wouter Bolsterlee https://launchpad.net/~uws\n  cumulus007 https://launchpad.net/~cumulus-007\n  kay van der Zander https://launchpad.net/~kay20\n  rob https://launchpad.net/~rvdb
+360	Natuurlijke logaritme
+360	Nautische mijlen
+360	Nauwkeurigheidswaarde
+360,890	Navigatie
+360,800,980	Netwerk
+360,800	Netwerk weergeven op logaritmische schaal
+360,800	Netwerk_snelheid in bits weergeven
+360,800	Netwerk_totalen in bits weergeven
+360,800	Netwerksnelheid in bits weergeven
+360,800	Netwerktotalen in bits weergeven
+360,980	Network;Netwerk;IP;LAN;Proxy;WAN;Broadband;Breedband;Modem;Bluetooth;vpn;DNS;
+360,980	Network;Netwerk;Wireless;Draadloos;Wi-Fi;Wifi;IP;LAN;Broadband;Breedband;DNS;Hotspot;
+360	Nibbles
+360,800	Nice
+360,980	Niet aan het opladen
+360,980	Niet beschikbaar
+360,1024	Niet in de lijst?
+360	Niet storen
+360,890	Niet-afgehandelde foutmelding: %s
+360,960	Niet-gecomprimeerde grootte
+360,980	Niet-gemanaged
+360	Niet-opgeslagen document is hersteld.
+360	Niet-opgeslagen wijzigingen aan het document zijn hersteld.
+360	Niet-opgeslagen wijzigingen zullen definitief verloren gaan.
+360,890	Nieu_w venster
+360,890	Nieuw _tabblad
+360,960	Nieuw archief
+360,960	Nieuw archief aanmaken
+360	Nieuw document
+360	Nieuw document openen
+360,720,890	Nieuw tabblad
+360,720,890	Nieuw venster
+360,890	Nieuwe _map
+360,890	Nieuwe bestandsnaam
+360,890	Nieuwe map
+360	Nieuwe rege_l
+360	Nieuwe regels automatisch laten inspringen op basis van de vorige regel.
+360,870	Nieuwe timer
+360,870	Nieuwe wekker
+360,960	Nieuwere bestanden niet _overschrijven
+360,960	Nieuwere bestanden niet overschrijven
+360,800	Normaal
+360,1050	Nu
+360	Nul tot een negatieve macht verheffen is niet gedefinieerd
+360	Nul verhoogd tot nul is niet gedefinieerd
+360,890	O_pnieuw
+360	O_ver Rekenmachine
+360,800	Object
+360,1050	Ochtend
+360	Octaal
+360,890	Oeps! Er ging iets mis.
+360,890	Of het navigatievenster moet worden gemaximaliseerd
+360,890	Of het navigatievenster standaard moet worden gemaximaliseerd.
+360,1050	Of het venster gemaximaliseerd is.
+360,870	Of het venster gemaximaliseerd moet zijn.
+360,800	Of informatie over alle bestandssystemen zou moeten worden weergegeven
+360,800	Of over alle bestandssystemen informatie moet worden getoond (inclusief bestandssystemen als ‘autofs’ en ‘procfs’). Het kan handig zijn om een lijst met alle aangekoppelde bestandssystemen te hebben.
+360,1050	Om te beginnen kiest u een plaats.
+360,800	Omgekeerd
+360	Omgekeerde cosinus
+360	Omgekeerde hyperbolische cosinus
+360	Omgekeerde hyperbolische cosinus is niet gedefinieerd voor waarden onder de één
+360	Omgekeerde hyperbolische sinus
+360	Omgekeerde hyperbolische tangens
+360	Omgekeerde sinus
+360	Omgekeerde tangens
+360	Omgekeerde waarde (⁻¹)
+360	Omgekeerde waarde [Ctrl+I]
+360,960	Omhoog
+360,890	Omhoog gaan
+360	Omschakelen naar binair
+360	Omschakelen naar decimaal
+360	Omschakelen naar hexadecimaal
+360	Omschakelen naar octaal
+360,980	Onbekend
+360	Onbekende conversie
+360	Onbekende eenheid ‘%s’
+360,980	Onbekende status
+360	Onbekende variabele ‘%s’
+360,720	Onbeperkt ter_ugschuiven
+360,780	Ondersteunde audioformaten:
+360,800	Oneven pagina’s verticaal spiegelen
+360,780,890	Ongedaan maken
+360	Ongedaan maken en herhalen
+360	Ongeldige tekens gedetecteerd
+360	Ongeldige uitdrukking
+360	Ongeveer %u jaar geleden
+360	Ongeveer een jaar geleden
+360,800	Ononderbroken
+360	Ontbinden [Ctrl+F]
+360	Ontbinden in factoren
+360,800	Ontvangen
+360	Op_slaan
+360,960	Op_slaan als
+360,720	Opdracht
+360,800	Opdrachtregel
+360,800	Open bestanden
+360,960	Open een archief of maak een nieuw.
+360	Open een document
+360,890,960	Openen
+360	Openen als _administrator
+360,720	Openen in Console
+360,890	Openen in nieuw _tabblad
+360,890	Openen in nieuw _venster
+360,890	Openen in nieuw tabblad
+360,890	Openen in nieuw venster
+360	Openen met bestandsbeheer
+360,960	Openen, bewerken en creëren van gecomprimeerde archiefbestanden
+360	Opent een nieuwe instantie van Tekstbewerker (veronderstelt --ignore-session)
+360	Opgegeven vergelijking oplossen
+360,780	Opname
+360,780	Opname %d
+360,800	Opname beginnen
+360,800	Opname beëindigen
+360,780	Opname exporteren
+360,780	Opname hervatten
+360,780	Opname pauzeren
+360,780	Opname stoppen
+360,800	Opname van {date}
+360,780	Opname verwijderen
+360,800	Opnamemodus
+360,780	Opnemen
+360,870	Opnieuw
+360,1024	Opnieuw opstarten
+360,890	Opnieuw uitvoeren
+360	Oppervlakte
+360,780,960	Opslaan
+360	Opslaan _als
+360,800	Opslaan als
+360,960	Opslaan met andere naam
+360	Opslaan van document is mislukt
+360	Optellen [+]
+360,780	Opus
+360	Ounce
+360	Overflow-fout
+360	Overloop. Probeer een groter formaat woord
+360	Overschrijven in-/uitschakelen
+360,870	Oversteekbel
+360	Overzicht
+360	Overzicht weergeven
+360,800	PDF (document met meerdere pagina’s)
+360,800	PNG (lossless)
+360,960	Pad tonen
+360	Pagina %N van %Q
+360,800	Pagina naar links verplaatsen
+360,800	Pagina naar rechts verplaatsen
+360,800	Pagina verwijderen
+360,800	Pagina’s he_rschikken
+360,800	Pagina’s herschikken
+360,870	Paneelstaat
+360,980	Panelen
+360,720	Parameter voor --command ontbreekt
+360	Parameters ontbreken bij functie ‘%s’
+360	Parsecs
+360	Pascal
+360	Pascal,pascal,Pa
+360,780,870	Pauzeren
+360	Pauzestand
+360	Pbt
+360	Pebibits
+360	Pebibytes
+360	Percentage [%]
+360	Periode
+360	Periodieke betaling
+360	Periodieke rente-ratio
+360	Permutatie
+360	Permutatie is alleen gedefinieerd voor niet-negatieve gehele getallen
+360	Permutatie is niet gedefinieerd als n kleiner is dan r
+360	Permutatie is te groot
+360,890,960	Persoonlijke map
+360,890	Persoonlijke map openen
+360	Petabits
+360	Petabytes
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Ping Ping
+360	Pint (VS)
+360,1050	Plaatsen
+360,720,890	Plakken
+360	Platte tekst
+360	Pond
+360	Populatiestandaardafwijking
+360	Populatievariantie
+360	Positie van _marge
+360	Positie van rechtermarge
+360	Pound-force per square inch
+360	Pound-force per square inch,psi
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Helderheid;Dim;Blank;Monitor;Beeldscherm;DPMS;Idle;Energie;Slaapstand;Pauzestand;Accu;
+360,980	Pr_estatiegericht
+360,980	Preferences;Settings;Voorkeuren;Instellingen;
+360,980	Prestatiemodus geactiveerd door ‘%s’
+360,980	Prestatiemodus tijdelijk uitgeschakeld
+360,980	Prestatiemodus tijdelijk uitgeschakeld wegens hoge temperaturen
+360,800	Prioriteit
+360,800	Privé
+360,800	Privé (gemodificeerd)
+360,870	Probeer een andere zoekopdracht
+360,800	Proces b_eëindigen
+360,800	Proces-ID
+360,800	Procesafhankelijkheden in boomstructuur weergeven
+360,800	Processen
+360,720	Processenweergave
+360,800	Processor
+360,800	Processor%d
+360,800	Processor- en geheugengebruik, netwerk- en schijfgrafieken als vloeiende grafieken met Bezier-curves weergeven
+360,800	Processorgebruik als gestapelde grafiek _tekenen
+360,800	Processorgebruik als gestapelde grafiek weergeven
+360,800	Processorgebruik als vloeiende grafiek _tekenen
+360,800	Processorgebruik door aantal processoren _delen
+360,800	Processorkleuren
+360	Programmeermodus
+360	Programmeermodus ondersteunt conversie tussen algemene talstelsels (binair, octaal, decimaal en hexadecimaal), bitsgewijze bewerkingen, 2-complement, teken-naar-tekencodeconversie en meer.
+360	Programmeren
+360	Protonmassa
+360,890	Prullenbak
+360,890	Prullenbak _ongedaan maken
+360,890	Prullenbak is leeg
+360,890	Prullenbak l_egen
+360,890	Prullenbak legen?
+360,890	Prullenbak op_nieuw uitvoeren
+360,890	Prullenbak openen
+360,890	Prullenbak wordt geleegd
+360,800	QR-codescanmodus
+360	Quart (VS)
+360	Radialen
+360	Rankine
+360,890	Rasterweergave
+360	Re_guliere expressies
+360,890	Recent
+360,890	Recente bestanden
+360	Recente documenten
+360	Rechtermarge weergeven
+360,800	Rechtsom draaien (met de klok mee)
+360	Regelafbreking
+360	Regelafbreking schakelen
+360,980	Regelen hoe u verbinding maakt met het internet
+360,980	Regelen hoe u verbinding maakt met wifi-netwerken
+360	Regelhoogte
+360	Regelnummers weergeven
+360	Regelterugloop
+360	Rekeenheden
+360	Rekenmachine
+360	Rekenmachine is een toepassing die wiskundige vergelijkingen oplost. Alhoewel het op het eerste gezicht een eenvoudige rekenmachine lijkt met slechts rekenkundige basisoperaties, kunt u omschakelen naar de modi Geavanceerd, Financieel of Programmeren en een verbazende verzameling mogelijkheden vinden.
+360	Rente
+360,800	Resolutie voor gescande afbeeldingen
+360,800	Resolutie voor gescande tekst
+360	Restwaarde
+360	Resultaatformaat
+360	Reële deel
+360	Rg
+360	Rg %u, kol %u
+360	Rond
+360,870	Ronde %i
+360,720	S_luiten
+360,800	S_toppen
+360,800	Scan in uitvoering stoppen
+360,800	Scannen
+360,800	Scannen is mislukt
+360,800	Scanopties
+360,800	Schakelen naar Bestandssystemen
+360,800	Schakelen naar Processen
+360,800	Schakelen naar Systeembronnen
+360	Scherm leegmaken
+360	Scherm leegmaken [Escape]
+360,980	Schermen
+360,720	Schermvullende modus
+360,800	Schijf
+360,800	Schijf lezen
+360,800	Schijf schrijven
+360,870	Schoolbel
+360,980	Schoot gedetecteerd: prestatiemodus tijdelijk niet beschikbaar. Zet het apparaat op een stabiel oppervlak om te herstellen.
+360,800	Schrijfbaar geheugen
+360,800	Schrijven
+360,870	Seconden
+360	Secondesymbool ontbreekt (″)
+360,800	Selecteer camera
+360,980	Selecteer een afbeelding
+360,980	Selecteer een luidspreker
+360	Selecteer het aantal parameters
+360,890	Selecteren
+360,960	Selectie opheffen
+360	Selecties
+360	Sessie he_rstellen
+360	Sessie herstellen
+360	Sessie niet herstellen bij opstarten
+360	Shift is alleen mogelijk op gehele getallen
+360	Shift naar links [<<]
+360	Shift naar rechts [>>]
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;sneltoets;werkblad;werkruimte;venster;vergrendelen;herschalen;zoomen;vergroten;verkleinen;invoer;bron;vergrendelen;samenstellen;opstellen;teken;karakter;
+360,800	Signaal voor beëindigen (proces beëindigen) sturen
+360,800	Signaal voor doorgaan (hervatten) sturen
+360,800	Signaal voor stoppen (pauzeren) sturen
+360,800	Signaal voor vernietigen (gedwongen stoppen) sturen
+360	Signum
+360	Sinus
+360,890	Sl_uiten
+360,800	Slaapt
+360,800	Slaat het huidige bekeken tabblad op
+360,870	Sluimerduur
+360,800	Sluit een camera-apparaat aan
+360,980	Sluit een dongle aan om Bluetooth te gebruiken
+360,800,890	Sluiten
+360,800	Sluitergeluid afspelen
+360,720,780,800,870,980	Snel_toetsen
+360	Snelheid
+360,870	Snelstarten
+360,720,780,800,870,890,960,980,1050	Sneltoetsen
+360,800	Sneltoetsen tonen
+360,980	Software-informatie
+360,800	Solaris-modus voor CPU-percentage
+360	Som
+360	Som van de jaarcijfersafschrijvingen
+360,870	Sonar
+360,800	Sorteerkolom processenlijst
+360,800	Sorteerkolom voor schijfweergave
+360,960	Sorteertype
+360,890	Sorteervolgorde omdraaien in nieuwe vensters
+360,800	Sorteervolgorde van processenweergave
+360,800	Sorteervolgorde voor schijfweergave
+360,890	Sorteren
+360	Spatiebalk
+360	Spaties per _inspringing
+360	Spaties per _tab
+360	Spaties tekenen
+360,870	Speelgoed
+360,870	St_arten
+360,800	Sta cameragebruik toe in de Instellingen
+360	Sta het gebruik van fragmenten geregistreerd in GtkSourceView vanuit de editor toe.
+360,980	Stan_daard
+360	Standaard invoer werd meerdere keren gevraagd. Verzoek genegeerd.
+360,890	Standaard mapweergave
+360,980	Standaard prestaties en stroomverbruik
+360,890	Standaard sorteervolgorde
+360,800	Standaardkleur voor de geheugengrafiek
+360,800	Standaardkleur voor de schijf-lezen-grafiek
+360,800	Standaardkleur voor de schijf-schrijven-grafiek
+360,800	Standaardkleur voor de wisselgeheugengrafiek
+360,870	Starten
+360,800	Station
+360	Statistieken
+360,800	Status
+360,1050	Steden waarvan het weer wordt getoond
+360	Steekproefstandaardafwijking
+360	Steekproefvariantie
+360,720	Stel de initiële venstertitel in
+360,720	Stel de werkmap in
+360,870	Stel timers in om de kooktijd bij te houden
+360,870	Stel wekkers in om te ontwaken
+360,780	Stereo
+360,980	Stijl
+360,870	Stil
+360	Stone
+360,800	Stoppen
+360,870	Stopwatch
+360,870	Stuiteren
+360	Subscriptmodus [Alt]
+360,980	Subwoofer
+360	Superscriptmodus [Ctrl]
+360,980	Systeem
+360,980	Systeeminformatie bekijken
+360	Systeemlettertype gebruiken
+360,800	Systeemmonitor
+360,800	Systeemmonitor is een procesviewer en systeembewaker met een aantrekkelijke, eenvoudig te gebruiken interface.
+360,720	TITEL
+360	T_echnisch
+360	Tab
+360,720	Tabblad %i
+360,720,890	Tabblad naar links verplaatsen
+360,720,890	Tabblad naar rechts verplaatsen
+360,890	Tabblad openen
+360,720,780,800,870,890,960,980,1050	Tabblad sluiten
+360,720	Tabblad sluiten?
+360,720	Tabbladen
+360	Tabbreedte
+360	Tangens
+360	Tangens is niet gedefinieerd voor hoeken die een veelvoud van π (180°) verschillen met π∕2 (90°)
+360	Tau
+360,800	Te gebruiken scanapparaat
+360,800	Te scannen paginazijde
+360,980	Te tonen paneel
+360	Tebibits
+360	Tebibytes
+360	Teken
+360	Teken wijzigen
+360	Tekencode invoeren
+360	Tekens, geen spaties
+360	Tekst van klembord plakken
+360,720	Tekst vergroten
+360,720	Tekst verkleinen
+360,720	Tekst zoeken
+360	Tekstbestanden bekijken en bewerken
+360	Tekstbestanden bewerken
+360	Tekstbewerker
+360,720	Tekstgrootte herstellen
+360	Temperatuur
+360	Terabits
+360	Terabytes
+360	Terahertz
+360	Termijn
+360,720	Terminal
+360,720	Terminal-emulator
+360,720	Terminalbel
+360,890,960	Terug
+360,980	Terug naar het vorige paneel
+360,720	Terug_schuifregels
+360	Teruggaan naar de vorige sessie wanneer Tekstbewerker wordt gestart
+360,890	Terughalen uit _prullenbak
+360,890	Terugkeren
+360,780	Terugspoelen
+360,960	Testresultaten
+360	Thermodynamica
+360,870	Tijd
+360,800	Tijd in milliseconden tussen verversingen van de grafieken
+360,800	Tijd in milliseconden tussen verversingen van de processenlijst
+360,800	Tijd in milliseconden tussen verversingen van de stationslijst
+360,870	Tijd is om!
+360,960	Tijd tonen
+360,980	Tijd_notatie
+360,800	Tijdsduur van gegevenspunten in de systeembrongrafieken
+360,980	Tijdzone- en klokinstellingen
+360,870	Timer
+360,870	Timer instellen
+360,800	Tino Meinen\nJeroen van der Vegt\nReinout van Schouwen\nDaniel van Eeden\nErwin Poeze\nHannie Dumoleyn\nJustin van Steijn\nNathan Follens\nMeer info over GNOME-NL\nLaunchpad-bijdragen\nBalaam’s Miracle\nDaniel van Eeden\nFrank Groeneveld\nHannie Dumoleyn\nMatthijs\nMichael Anckaert\nPjotr12345\nRedmar\nReinout van Schouwen\nSimon Loggen\nTino Meinen\nVincent Bakker\nWouter Bolsterlee (uws)\ncumulus007\ni386DX
+360,870	Tintelen
+360,1024	Toegankelijkheid
+360	Toekomstige waarde
+360,720	Toepassing
+360	Toepassing afsluiten
+360,890	Toepassingsversie tonen.
+360,980	Toetsenbord
+360	Toetsenbordinvoer
+360,960	Toevoegen
+360	Ton
+360,720	Tonen in _Bestanden
+360,870	Toon de tijd in verschillende wereldsteden
+360,800	Totaal
+360,800	Totaal gelezen
+360,800	Totaal geschreven
+360,800	Totaal ontvangen
+360,800	Totaal schijf lezen
+360,800	Totaal schijf schrijven
+360,800	Totaal verstuurd
+360	Troy ounce
+360,870	Tsjilpen
+360	Tw
+360,870	Twee minuten
+360	Typ om te zoeken
+360,800,960	Type
+360,800	Type document dat gescand wordt
+360,960	Type tonen
+360	U
+360,960	U beschikt niet over de juiste rechten.
+360,960	U dient een archiefnaam op te geven.
+360,870	U hebt al een wekker voor deze tijd gezet
+360,890	U hebt niet de benodigde rechten om ‘%s’ te hernoemen.
+360,890	U hebt niet de nodige rechten om de gevraagde locatie te benaderen.
+360,960	U heeft geen rechten om een archief in deze map aan te maken
+360,960	U kunt een archief niet aan zichzelf toevoegen.
+360	U kunt even wachten tot de toepassing weer reageert, of ze dwingen onmiddellijk af te sluiten
+360,720	U plakt een opdracht die uitgevoerd wordt met beheerdersrechten
+360	UTF-16-codering
+360	UTF-8-codering
+360,870	Uit_zetten
+360	Uiterlijk
+360,800	Uitgaveversie tonen
+360,980	Uitgeschakeld
+360,870	Uitgesteld tot %s
+360,960	Uitpakken
+360,960	Uitpakken van bestanden uit ‘%s’
+360,960	Uitpakken voltooid
+360	Uitrekenen
+360,1024	Uitschakelen
+360	Uitschakelen…
+360,1024	Uitschakelmenu
+360,870	Uitstellen
+360,980	Uitv_oerapparaat
+360,980	Uitvoer
+360,980	Uitvoerapparaat
+360,870	Uitze
+360,870	Uitzetten
+360	Uitzoomen
+360	Underflow-fout
+360	Unicode-codepunt
+360	Unix/Linux (LF)
+360	Unsigned shift naar rechts [>>>]
+360	Uren
+360,870	Uur
+360,1050	Uurlijkse weersverwachtingen
+360,980	Uw account
+360	V
+360,800	VG begin
+360,800	VG einde
+360,800	VG offset
+360,800	VG omvang
+360,800	VS Le_gal
+360,800	VS _Letter
+360	Vadem
+360,890	Van afbeeldingen boven deze grootte (in megabytes) wordt geen miniatuur gemaakt. Het doel van deze instelling is het vermijden van het miniaturiseren van grote afbeeldingen, hetgeen veel tijd kan kosten of veel geheugen gebruikt.
+360,800	Vandaag %H∶%M
+360	Variabelen en constanten
+360	Variabelenaam kan enkel cijfers, letters en underscores bevatten
+360	Variabelenaam kan niet beginnen met een cijfer
+360,800	Vast geheugen
+360,800	Ve_rnieuwen
+360,800,960	Ve_rvangen
+360,720	Venster
+360,1050	Venster gemaximaliseerd
+360,890	Venster of tabblad sluiten
+360,720,780,800,870,960,980,1050	Venster sluiten
+360,720	Venster sluiten?
+360,870	Venstergrootte gemaximaliseerd
+360	Vensters
+360,890	Vensters & tabbladen
+360,980	Verbinden
+360,980	Verbinding mislukt
+360,780	Verbindt mediatypes met vooraf ingestelde namen van audio-codeerder.
+360,780	Verbindt mediatypes met vooraf ingestelde namen van audio-codeerder. Als een mediatype niet verbonden kan worden, zullen de standaard codeerinstellingen worden gebruikt.
+360,980	Verbonden
+360,890	Verbor_gen bestanden tonen
+360,890	Verborgen bestanden tonen/verbergen
+360,890	Verdergaan
+360	Vergelijking
+360	Vergelijking (Kronecker Delta)
+360	Verifiëren
+360,980	Verlaagde prestaties en stroomverbruik
+360	Vermenigvuldigen (×)
+360	Vermenigvuldigen [*]
+360,800	Vernietigen mislukt op %i: %s
+360,800,960	Vernieuwen
+360,890	Verplaatsen _ongedaan maken
+360,890	Verplaatsen naar _prullenbak
+360,890	Verplaatsen naar prullenbak
+360	Verplaatsen naar volgend tabblad
+360	Verplaatsen naar vorig tabblad
+360,890	Verplaatsen op_nieuw uitvoeren
+360,890	Verplaatsen van %d item _ongedaan maken
+360,890	Verplaatsen van %d item op_nieuw uitvoeren
+360,890	Verplaatsen van %d items _ongedaan maken
+360,890	Verplaatsen van %d items op_nieuw uitvoeren
+360	Verplaatsingen
+360,870	Verschil
+360,720,780,800,870,1050	Versieinformatie tonen en afsluiten
+360,980	Versienummer weergeven
+360,800	Versturen
+360,800	Vertraging tussen pagina’s in milliseconden
+360	Vertraging voor automatisch opslaan
+360,980	Vervag_en
+360	Vervangen
+360,1050	Verversen
+360,890	Verwij_deren
+360,780,870,960	Verwijderen
+360	Verwijderen vanaf aanwijzer tot begin alinea
+360	Verwijderen vanaf aanwijzer tot begin woord
+360	Verwijderen vanaf aanwijzer tot einde alinea
+360	Verwijderen vanaf aanwijzer tot einde woord
+360	Verwijdering
+360,720	Verwijzing _openen
+360,800	Verwijzing openen
+360,720	Verwijzings_adres kopiëren
+360,800	Video-opname
+360	Vierkante centimeter
+360	Vierkante kilometer
+360	Vierkante meter
+360	Vierkante mijl
+360	Vierkante millimeter
+360	Vierkante voet
+360	Vierkantswortel
+360	Vierkantswortel (√)
+360	Vierkantswortel [Ctrl+R]
+360,870	Vijf minuten
+360,870	Vijfenveertig minuten
+360,870	Vijftien minuten
+360,800	Virtueel geheugen
+360,800	Vlaggen
+360,800	Vloeiend vernieuwen aan/uit
+360,800	Vloeiend vernieuwen in_schakelen
+360,780	Voeg opnames toe
+360,1050	Voelt aan als %.0f°
+360,870	Voer een zoekopdracht uit
+360,720	Voer het argument bij deze optie in de terminal uit
+360	Voer rekenkundige, wetenschappelijke of financiële berekeningen uit
+360	Voet
+360	Voet per seconde
+360,870	Vogel
+360,720	Volgend tabblad
+360	Volgende maand
+360,720	Volgende overeenkomst
+360	Volgende vergelijking
+360,980	Volledig opgeladen
+360	Volledig scherm
+360	Volledig scherm verlaten
+360,800	Volledige details
+360,980	Volume
+360,980	Volumeniveaus
+360,720,800	Voor_keuren
+360,800	Voorkeuren
+360,800	Voorkeuren openen
+360,720,780,800,870,890,960,980,1050	Voorkeuren tonen
+360,780	Voorkeursformaat
+360,890,960	Vooruit
+360,870	Voorzichtige stappen
+360,780	Vorbis
+360,780	Vorig jaar
+360,720	Vorig tabblad
+360,780	Vorige maand
+360	Vorige opdracht herhalen
+360	Vorige opdracht ongedaan maken
+360,720	Vorige overeenkomst
+360	Vorige vergelijking
+360,780	Vorige week
+360,800	Vrij
+360,870	Vrolijk
+360	W
+360	Waarde opslaan in bestaande of nieuwe variabele
+360,800	Waarschuwen bij het beëindigen of _gedwongen stoppen van processen
+360,800	Waarschuwingsdialoog weergeven bij het vernietigen van processen
+360	Wachten
+360,800	Wachtkanaal
+360,1024	Wachtwoord
+360	Wanneer Tekstbewerker wordt gestart, de vorige sessie herstellen.
+360,890	Wanneer een map bezocht wordt, wordt deze weergave gebruikt. Mogelijke waarden zijn ‘list-view’ (lijstweergave) en ‘icon-view’ (pictogramweergave).
+360,870	We_kker toevoegen
+360,1050	Weather;Weer;Forecast;Verwachtingen;
+360	Week %V
+360,1050	Weer
+360,890,960,980	Weergave
+360,890	Weergave herladen
+360,800	Weergaven
+360,890	Weergaveopties
+360,960	Weergeven als een _map
+360,1050	Weersomstandigheden en -verwachtingen tonen
+360	Weerstand in vacuüm
+360,890	Weet u zeker dat u alle bestanden wilt openen?
+360	Weken
+360,870	Wekke_rs
+360,870	Wekker
+360,870	Wekker %s gemist
+360,870	Wekker bewerken
+360,870	Wekker gaat af
+360,870	Wekker gemist
+360,870	Wekker gezet voor over %s seconden
+360,870	Wekker inschakelen
+360,870	Wekker toevoegen
+360,870	Wekker v_erwijderen
+360,870	Wekkerduur
+360,870	Wekkergeluid
+360,1050	Welkom bij Weer!
+360,870	Wereldklok _toevoegen
+360,870	Wereldklok toevoegen
+360,870	Wereldklok, wekker, stopwatch en timer
+360,870	Wereldklokken
+360,1050	Wereldoverzicht
+360	Weten_schappelijk
+360,980	Wifi
+360,980	Wijzig uw achtergrondafbeelding of de kleuren van de gebruikersinterface
+360,980	Wijzig uw sneltoetsen bekijken en stel uw typvoorkeuren, toetsenbordindelingen en invoerbronnen in
+360,800	Wijzigingen _verwerpen
+360	Wijzigingen aan concept hersteld
+360	Wijzigingen aan ‘%s’ verwerpen?
+360	Wijzigingen opslaan in ‘%s’?
+360	Wijzigingen opslaan?
+360	Wijzigingen verwer_pen en opnieuw laden
+360	Windows (CR+LF)
+360	Wiskunde
+360,720	Wisselen naar tabblad 10
+360,720	Wisselen naar tabblad 1–9
+360,800	Wisselen tussen camera’s
+360,800	Wisselgeheugen
+360	Woorden
+360	Woordgrootte wijzigen
+360	Wortel is te groot
+360	Wouter Bolsterlee\nBen Bridts\nTino Meinen\nVincent van Adrighem\nHannie Dumoleyn\nErwin Poeze\nNathan Follens\nPhilip Goto\nMeer info over GNOME-NL https://nl.gnome.org\nLaunchpad-vertalers:\nBert Van de Poel https://launchpad.net/~bhack\nDennis Groenveld https://launchpad.net/~d3nn1s\nFaperdaper https://launchpad.net/~faperdaper\nPeter Eijlander https://launchpad.net/~peter-eijlander\nRedmar https://launchpad.net/~redmar\nSamuelVH https://launchpad.net/~samuel-van-hecken\nThomas Rinsma https://launchpad.net/~rinsmaster\nTino Meinen https://launchpad.net/~a-t-meinen\nUndiFineD https://launchpad.net/~k.dejong\ncschutijser https://launchpad.net/~cschutijser\nkoen noens https://launchpad.net/~knpa01\nrob https://launchpad.net/~rvdb\nBert Van de Poel https://launchpad.net/~bhack\nDennis Groenveld https://launchpad.net/~d3nn1s\nFaperdaper https://launchpad.net/~faperdaper\nHannie Dumoleyn https://launchpad.net/~lafeber-dumoleyn\nJaap Woldringh https://launchpad.net/~jjh-woldringh\nJitse https://launchpad.net/~jitseklomp\nKenneth Venken https://launchpad.net/~kenneth-venken\nPeter Eijlander https://launchpad.net/~peter-eijlander\nRedmar https://launchpad.net/~redmar\nReinout van Schouwen https://launchpad.net/~reinouts\nSamVH https://launchpad.net/~samvh\nThomas Rinsma https://launchpad.net/~rinsmaster\nTino Meinen https://launchpad.net/~a-t-meinen\nUndiFineD https://launchpad.net/~k.dejong\nVolleybal4life https://launchpad.net/~volleybal4life\ncschutijser https://launchpad.net/~cschutijser\nkoen noens https://launchpad.net/~knpa01\nrob https://launchpad.net/~rvdb
+360,870	Wouter Bolsterlee\nErwin Poeze\nNathan Follens\nDick Groskamp\nMeer info over GNOME-NL https://nl.gnome.org
+360,890	Wouter Bolsterlee\nReinout van Schouwen\nTino Meinen\nVincent van Adrighem\nDennis Smit\nDirk-Jan C. Binnema\nMendel Mobach\nAlmer S. Tigelaar\nLudootje\nRonald Hummelink\nJordi Bosveld\nHannie Dumoleyn\nNathan Follens <nfollens@gnome.org>\nJustin van Steijn\nPhilip Goto\nMeer info over GNOME-NL https://nl.gnome.org
+360,960	Wouter Bolsterlee\nTino Meinen\nMichiel Sikkes\nKees van den Broek\nHongli Lai\nHannie Dumoleyn\nErwin Poeze\nNathan Follens\nReinout van Schouwen\nDick Groskamp\nMeer info over GNOME-NL
+360,960	XZ-archieven (.tar.xz)
+360	Yard
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360	Z
+360,960	ZIP-archieven (.zip)
+360	Zebibits
+360	Zebibytes
+360,800	Zeer hoog
+360,800	Zeer laag
+360	Zettabits
+360	Zettabytes
+360	Zijbalk
+360,890,960	Zijbalk tonen
+360,890	Zijbalk tonen/verbergen
+360,800	Zijden _scannen
+360,800	Zijden samenvoegen
+360,800	Zijden samenvoegen (omgekeerd)
+360,980	Zoek naar instellingen
+360,800	Zoek naar processen en gebruikers
+360,870	Zoek naar steden
+360,720,800,890,960,980	Zoeken
+360	Zoeken & vervangen
+360,980	Zoeken annuleren
+360	Zoeken binnen het document
+360	Zoeken en vervangen binnen het document
+360,890	Zoeken in huidige map
+360,720	Zoeken in terminal
+360,980	Zoeken naar de tekenreeks
+360,800	Zoeken naar scanners…
+360	Zoeken sluiten
+360	Zoeken/_vervangen
+360	Zoeken/vervangen
+360,890	Zoeken…
+360,890	Zoekopdracht
+360	Zoekopties
+360	Zojuist
+360,1050	Zojuist bijgewerkt.
+360,800	Zombie
+360,870	Zonsondergang
+360,870	Zonsopgang
+360	Zoomen
+360	Zoomniveau herstellen
+360,720	Zorg ervoor dat u zeker weet wat de opdracht doet:\n%s
+360	Zwaartekracht
+360	Zwaartekrachtconstante
+360	[BESTANDEN…]
+360,890	[URI…]
+360,960	[alleen-lezen]
+360,980	_24-uurs
+360,890	_A-Z
+360,800	_Aangepast
+360,800	_Afbeelding
+360,980	_Afbeelding toevoegen…
+360	_Afdrukken
+360,800	_Afsluiten zonder opslaan
+360,960	_Alle bestanden
+360,960	_Alle bestanden weergeven
+360,800	_Alle bestandssystemen weergeven
+360,890	_Alles openen
+360,890	_Alles selecteren
+360,960	_Alles vervangen
+360	_Alles wissen
+360,890	_Andere tabbladen sluiten
+360,800,870,890,960	_Annuleren
+360	_Automatisch
+360,980	_Balans
+360	_Berekenen
+360,960	_Bestanden:
+360,800	_Bestandssystemen
+360,800	_Beëindigen
+360	_Codering wijzigen
+360,800	_Compositiehulplijnen
+360,980	_Configuratie
+360,1050	_Dagelijks
+360,980	_Datum &amp; tijd
+360,890	_Definitief verwijderen
+360	_Documentinstellingen ontdekken
+360	_Documenttype
+360,890	_Eerst gewijzigd
+360,800	_Eigenschappen
+360,980	_Energie besparen
+360,800	_Enkele pagina
+360,780	_Exporteren
+360,800	_Gedwongen stoppen
+360,800	_Geen
+360,800	_Gegevenspunten in grafiek weergeven
+360,800	_Geheugenverdeling
+360,800	_Geluid opnemen
+360	_Geschiedenis wissen
+360,960	_Geselecteerde bestanden
+360,890	_Grootte
+360,890	_Hernoem
+360,890,960	_Hernoemen
+360	_Hoofdlettergevoelig
+360	_Huidige regel markeren
+360,800,870,890,960,980	_Hulp
+360,980	_Info
+360	_Invoegen
+360,980	_Invoerapparaat
+360,870	_Klaar
+360,720,890	_Kopiëren
+360,800	_Meerdere pagina’s van vlakbed
+360,800	_Mijn processen
+360,980	_Naam
+360,960	_Niets vervangen
+360,960	_Nieuw archief
+360	_Nieuw leeg bestand
+360,720	_Nieuw venster
+360,960	_Nieuwe bestandsnaam:
+360,960	_Nieuwe map
+360,960	_Nieuwe mapnaam:
+360,890,980	_Ongedaan maken
+360,800	_Open bestanden
+360,890,960	_Openen
+360,960	_Openen met
+360	_Opnieuw proberen
+360,800	_Opslaan
+360,890	_Over Bestanden
+360,800	_Over Camera
+360,720	_Over Console
+360,800	_Over Documentenscanner
+360,980	_Over Instellingen
+360,870	_Over Klok
+360,800	_Over Systeemmonitor
+360	_Over Tekstbewerker
+360,1050	_Over Weer
+360,960	_Overslaan
+360	_Overzichtskaart weergeven
+360,800	_Paginagrootte
+360,800,870	_Pauzeren
+360,720,890	_Plakken
+360,800	_Processen
+360,890	_Prullenbak legen
+360	_Rechtermarge weergeven
+360	_Regelnummers weergeven
+360,870	_Ronde
+360,800	_Scannen
+360,720	_Schermvullend
+360,720	_Schermvullende modus verlaten
+360,720,800,960	_Sluiten
+360,800	_Sluitergeluid
+360,890,960	_Sneltoetsen
+360,870	_Stopwatch
+360,980	_Subwoofer
+360,720	_Systeemstandaard gebruiken
+360	_Teken
+360,800	_Tekst
+360	_Tekst automatisch teruglopen (Alt+W)
+360,800	_Tekstresolutie
+360,980	_Testen
+360,980	_Tijdzone
+360,870	_Timer
+360,870	_Toevoegen
+360,890	_Type
+360,960	_Uitpakken
+360,980	_Uitvoervolume
+360,1050	_Uurlijks
+360	_Vast
+360,800	_Vernieuwinterval in seconden
+360,800	_Vertraging in seconden
+360	_Verwerpen
+360,960	_Verwijderen
+360,720	_Visuele effecten
+360,800,890	_Voorkeuren
+360,870	_Wereld
+360,870	_Wissen
+360,890	_Z-A
+360	acre,acres
+360	au
+360,800	bestand
+360,960	bestanden toevoegen aan het opgegeven archief en programma afsluiten
+360	bit,bits,b
+360	btu,BTU
+360	byte,bytes,B
+360	calculation;arithmetic;scientific;financial;rekenkundig;wetenschappelijk;financieel;
+360	calories,calorie,cal
+360	centimeter,centimeters,cm,cms
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;opdrachtregel;opdrachtlijn;commandoregel;commandolijn;
+360	cup,cups,cp
+360,870	d
+360	dag,dagen
+360	decennium,decennia
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;apparaat;systeem;informatie;hostnaam;geheugen;versie;besturingssysteem;taal;regio;streek;land;formaten;indelingen;nummers;cijfers;getallen;eenheden;klok;tijdzone;datum;locatie;positie;extern;afstand;bureaublad;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;apparaat;informatie;geheugen;versie;standaard;toepassing;voorkeur;hostnaam;automatisch;uitvoeren;verwijderbaar;verwijderbare;toestel;
+360,870	dinsdagen
+360,960	doelmap aanmaken zonder toestemming te vragen
+360,870	donderdagen
+360	eeuw,eeuwen
+360	electronvolt,electronvolts,ev
+360	ergs,erg
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360	foot-pound,foot-pounds,ft-lb,ft-lbs,voet-pond
+360	fps,feet per second,feetps,voet per seconde,voetps
+360	ft²
+360	gallon,gallons,gal
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360	gon,gon,gon
+360	graad,graden,°
+360	gram,grammen,g
+360	hectare,hectares,ha
+360	hertz,Hz
+360,870	iedere dag
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360,870	in
+360	inch,inches,in
+360,960	inhoud van de archieven uitpakken in de archiefmap en de toepassing afsluiten
+360	jaar,jaren
+360	k,K,Kelvin,kelvin
+360	kabellengte,kabellengtes,cb
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	kilocalories,kilocalorie,kilocalorieën,kcal
+360	kilogram,kilogrammen,kg,kilo
+360	kilohertz,kHz
+360	kilometer per uur,kmph,kmh,kph,kmu,kpu
+360	kilometer,kilometers,km,kms
+360	km²
+360,890	kopie
+360,890	kopie %zu
+360	kt,kn,nd,knot,knots,knopen
+360	kwh,kWh,kilowatt-uur,kilowattuur
+360	lichtjaar,lichtjaren,ly
+360	liter,liters,L
+360,800	lokale socket
+360,870	m
+360,870	maandagen
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	meter,meters,m
+360	meters per second,mps
+360	microgram,micrograms,microgramme,microgrammes,μg,ug
+360	micrometer,micrometers,um
+360	microseconde,microseconden,us,μs
+360	mijl, mijlen,mi
+360	milesph,miles per hour,mi/h,miph,mph
+360	milligram,milligrams,milligramme,milligrammes,mg
+360	milliliter,milliliters,mL
+360	millimeter,millimeters,mm
+360	milliseconde,milliseconden,ms
+360	minuut,minuten,min
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	month,months,maand,maanden
+360	m²
+360	m³
+360,960	naam van de doelmap vragen, bestanden uitpakken en afsluiten
+360,960	naam voor het archief vragen, bestanden toevoegen en afsluiten
+360	nanometer,nanometers,nm
+360	nanoseconde,nanoseconden,ns
+360	nibble,nibbles
+360,800	niet beschikbaar
+360	nmi
+360,960	notificatiesysteem gebruiken om afronding van de bewerking te melden
+360,800	onbekend type
+360	ounce,ounces,oz
+360	parsec,parsecs,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360,800	picture;photos;camera;webcam;snapshot;foto's;foto’s; afbeeldingen;
+360,800	pijp
+360	pint,pints,pt
+360	point,pt,points,pts
+360	pound,pounds,lb,lbs,pond
+360	quart,quarts,qt
+360	radiaal,radialen,rad
+360	seconde,seconden,s
+360,980	share;sharing;bluetooth;obex;delen;
+360,960	standaardmap voor het gebruik van de opdrachten ‘--add’ en ‘--extract’
+360	stone,st,stones
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360,870	time;timer;alarm;world clock;stopwatch;time zone;klok;tijd;wekker;wereldtijd;wereldklok;tijdzone;
+360	ton,tonnen
+360	tot
+360	troy ounce,troy ounces,ozt
+360	uur
+360,870	v
+360	vadem,vadems,ftm
+360,960	versie tonen
+360	voet,voet,ft
+360,870	vrijdagen
+360,870	w
+360	week,weken
+360,870	weekdagen
+360,870	weekends
+360,870	woensdagen
+360	write;notepad;schrijven;notitieblok;tekstbewerker;teksteditor;tekstverwerker;
+360	x
+360	yard,yards,yd
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360,870	z
+360,870	zaterdagen
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip;tar;extract;unpack;archiveren;uitpakken;comprimeren;
+360,870	zondagen
+360,960	‘%s’ aanmaken
+360,960	‘%s’ controleren
+360,890	‘%s’ definitief verwijderen?
+360,960	‘%s’ is aangemaakt
+360,960	‘%s’ laden
+360,890	‘%s’ naar prullenbak verplaatst
+360,890	‘%s’ naar ‘%s’ kopiëren
+360,890	‘%s’ naar ‘%s’ verplaatsen
+360,960	‘%s’ opslaan
+360	‘%s’ reageert niet
+360,890	‘%s’ verplaatsen naar prullenbak
+360,780	‘%s’ verwijderd
+360,890	‘%s’ verwijderd uit favorieten
+360,890	‘%s’ verwijderen
+360,890	‘%s’-locaties worden niet ondersteund.

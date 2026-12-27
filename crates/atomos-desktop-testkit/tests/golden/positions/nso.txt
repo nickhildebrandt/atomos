@@ -1,0 +1,125 @@
+# Pango's layout of the strings `nso`, in language `nso`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 37 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 29:9462 37:10679 100:9132 103:7600 113:12901 115:11264 126:11414 162:8861 173:8306 177:8306 187:8501 194:10078 244:7690 272:8561 280:8561 287:7930 311:5106 312:8561 319:8516 324:3695 341:3695 345:7479 349:4175 358:13307 360:8516 370:8516 406:8576 409:5662 417:6969 421:6969 430:5422 438:8381 467:11760 473:7209 1058:3845 1065:6338 1085:7509 1109:3304 1168:14824
+M 0 20:1109 25:1168 2e:1058 3f:1065 42:29 44:37 4b:100 4c:103 4d:113 4e:115 4f:126 50:162 53:173 54:187 55:194 5f:1085 61:244 62:272 64:280 65:287 66:311 67:312 68:319 69:324 6a:341 6b:345 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 77:467 79:473 160:177 161:421
+S Bogolo
+L 0 6 0 0 47746 18023 14764
+R 0 6 0 0 0 ......
+S Bogolo bjo bogolo bja seswantšho bakeng sa khutsofatšo
+L 0 56 0 0 380076 18023 14764
+R 0 56 0 0 0 ......................................................
+P 360 0:297786 44:78986
+S Bolumo
+L 0 6 0 0 52357 18023 14764
+R 0 6 0 0 0 ......
+S Bontšha _Difaele tše Utilwego
+L 0 31 0 0 200175 18023 14764
+R 0 31 0 0 0 .............................
+S Boroto ya dinotlelo
+L 0 19 0 0 127107 18023 14764
+R 0 19 0 0 0 ...................
+S Bušetša morago tatelano ya go hlaola mafesetereng a maswa
+L 0 59 0 0 407665 18023 14764
+R 0 59 0 0 0 .........................................................
+P 360 0:356945 54:47416
+S Dikgaoletšo tša Boroto ya Dinotlelo
+L 0 37 0 0 235546 18023 14764
+R 0 37 0 0 0 ...................................
+S Dira gore selebeledi sa sephuthedi sa tlhaelele
+L 0 47 0 0 307832 18023 14764
+R 0 47 0 0 0 ...............................................
+S Dira gore tatelano ya go hlaola o tlhaelele
+L 0 43 0 0 276081 18023 14764
+R 0 43 0 0 0 ...........................................
+S Ditlakala
+L 0 9 0 0 58695 18023 14764
+R 0 9 0 0 0 .........
+S Kgetha _Ka moka
+L 0 15 0 0 115182 18023 14764
+R 0 15 0 0 0 ...............
+S Khansela
+L 0 8 0 0 60618 18023 14764
+R 0 8 0 0 0 ........
+S Leina
+L 0 5 0 0 35431 18023 14764
+R 0 5 0 0 0 .....
+S Modumo
+L 0 6 0 0 60182 18023 14764
+R 0 6 0 0 0 ......
+S Na o kgonthišegile gore o nyaka go bula difaele ka moka?
+L 0 57 0 0 377714 18023 14764
+R 0 57 0 0 0 ........................................................
+P 360 0:331080 52:43330
+S Ntšha Dilo ka moka _Ditlakaleng
+L 0 32 0 0 215824 18023 14764
+R 0 32 0 0 0 ...............................
+S Nyakišiša
+L 0 11 0 0 62660 18023 14764
+R 0 11 0 0 0 .........
+S O ka se kopiše sephuthedi ka gare ga sona ka noši.
+L 0 52 0 0 331847 18023 14764
+R 0 52 0 0 0 ..................................................
+S O ka se šuthišetše sephuthedi ka gare ga sona ka noši.
+L 0 58 0 0 356885 18023 14764
+R 0 58 0 0 0 ......................................................
+S Paledišitšwe
+L 0 14 0 0 83657 18023 14764
+R 0 14 0 0 0 ............
+S Phošo ge go dutše go kopišwa.
+L 0 32 0 0 204336 18023 14764
+R 0 32 0 0 0 .............................
+S Phošo ge go dutše go šuthišwa.
+L 0 34 0 0 209053 18023 14764
+R 0 34 0 0 0 ..............................
+S Phošo ge go dutšwe go phumolwa.
+L 0 33 0 0 232332 18023 14764
+R 0 33 0 0 0 ...............................
+S Se se tla bula lefesetere le %d le fapanego.
+L 0 44 0 0 284670 18023 14764
+R 0 44 0 0 0 ............................................
+S Se se tla bula mafesetere a %d a fapanego.
+L 0 42 0 0 284732 18023 14764
+R 0 42 0 0 0 ..........................................
+S Selo se ka se thewe ka leswa.
+L 0 29 0 0 192814 18023 14764
+R 0 29 0 0 0 .............................
+S Sephuthedi sa mo go iwago se ka gare ga sephuthedi sa mothopo.
+L 0 62 0 0 436489 18023 14764
+R 0 62 0 0 0 ..............................................................
+P 360 0:367971 54:65214
+S Tebelelo ya Dikagare
+L 0 20 0 0 138611 18023 14764
+R 0 20 0 0 0 ....................
+S Tebelelo ya Lelokelelo
+L 0 22 0 0 147651 18023 14764
+R 0 22 0 0 0 ......................
+S Tše sa Tsebjwego
+L 0 17 0 0 117090 18023 14764
+R 0 17 0 0 0 ................
+S _Bula
+L 0 5 0 0 37217 18023 14764
+R 0 5 0 0 0 .....
+S _Dirolla
+L 0 8 0 0 52101 18023 14764
+R 0 8 0 0 0 ........
+S _Morago
+L 0 7 0 0 59355 18023 14764
+R 0 7 0 0 0 .......
+S _Phumola
+L 0 8 0 0 66955 18023 14764
+R 0 8 0 0 0 ........
+S _Thušo
+L 0 7 0 0 48392 18023 14764
+R 0 7 0 0 0 ......
+S _Tswalela
+L 0 9 0 0 66399 18023 14764
+R 0 9 0 0 0 .........
+S Šuthi_šetša Ditlakaleng
+L 0 26 0 0 156125 18023 14764
+R 0 26 0 0 0 .......................
