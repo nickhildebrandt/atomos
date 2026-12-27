@@ -23,7 +23,7 @@ use std::mem;
 use crate::compiler::ast::{self, Folder, Spanned};
 use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
-use crate::error::{Error, ErrorKind};
+use crate::error::{Error, ErrorKind, defect};
 use crate::macros::ok;
 use crate::value::Value;
 
@@ -221,10 +221,10 @@ macro_rules! binop {
                 ok!(self.stream.next());
                 ok!(self.link(&mut links));
                 let right = ok!(self.$next());
-                left = self.folder.fold(ast::Expr::BinOp(Spanned::new(
+                left = self.folder.fold(Spanned::new(
                     ast::BinOp { op, left, right, },
                     self.stream.expand_span(span),
-                )));
+                ));
             }
             self.expression_depth -= links;
             Ok(left)
@@ -242,10 +242,10 @@ macro_rules! unaryop {
             };
             ok!(self.stream.next());
             let expr = ok!(with_recursion_guard!(self, self.$func()));
-            Ok(self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
+            Ok(self.folder.fold(Spanned::new(
                 ast::UnaryOp { op, expr },
                 self.stream.expand_span(span),
-            ))))
+            )))
         }
     };
 }
@@ -370,10 +370,10 @@ impl<'a> Parser<'a> {
         }
 
         if ops.len() > 1 {
-            return Ok(self.folder.fold(ast::Expr::Compare(Spanned::new(
+            return Ok(self.folder.fold(Spanned::new(
                 ast::Compare { expr, ops },
                 self.stream.expand_span(span),
-            ))));
+            )));
         }
         // A single comparison is a binary operation.
         let Some(op) = ops.pop() else {
@@ -389,22 +389,22 @@ impl<'a> Parser<'a> {
             ast::CompareOpKind::In => (ast::BinOpKind::In, false),
             ast::CompareOpKind::NotIn => (ast::BinOpKind::In, true),
         };
-        let expr = self.folder.fold(ast::Expr::BinOp(Spanned::new(
+        let expr = self.folder.fold(Spanned::new(
             ast::BinOp {
                 op: binop,
                 left: expr,
                 right: op.expr,
             },
             self.stream.expand_span(span),
-        )));
+        ));
         Ok(if negated {
-            self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
+            self.folder.fold(Spanned::new(
                 ast::UnaryOp {
                     op: ast::UnaryOpKind::Not,
                     expr,
                 },
                 self.stream.expand_span(span),
-            )))
+            ))
         } else {
             expr
         })
@@ -442,10 +442,10 @@ impl<'a> Parser<'a> {
         };
         ok!(self.stream.next());
         let expr = ok!(with_recursion_guard!(self, self.parse_unary_only()));
-        Ok(self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
+        Ok(self.folder.fold(Spanned::new(
             ast::UnaryOp { op, expr },
             self.stream.expand_span(span),
-        ))))
+        )))
     }
 
     fn parse_unary(&mut self) -> Result<ast::Expr<'a>, Error> {
@@ -806,10 +806,10 @@ impl<'a> Parser<'a> {
             }
             items.push(ok!(self.parse_expr()));
         }
-        Ok(self.folder.fold(ast::Expr::List(Spanned::new(
+        Ok(self.folder.fold(Spanned::new(
             ast::List { items },
             self.stream.expand_span(span),
-        ))))
+        )))
     }
 
     fn parse_map_expr(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {
@@ -829,10 +829,10 @@ impl<'a> Parser<'a> {
             expect_token!(self, Token::Colon, "`:`");
             values.push(ok!(self.parse_expr()));
         }
-        Ok(self.folder.fold(ast::Expr::Map(Spanned::new(
+        Ok(self.folder.fold(Spanned::new(
             ast::Map { keys, values },
             self.stream.expand_span(span),
-        ))))
+        )))
     }
 
     /// `first` and the strings written right after it, as one: as in
@@ -855,10 +855,10 @@ impl<'a> Parser<'a> {
         // parentheses and is never equal to a list; here it is one -- the
         // engine's one known difference in kind, which decision 0030 records.
         if skip_token!(self, Token::ParenClose) {
-            return Ok(self.folder.fold(ast::Expr::List(Spanned::new(
+            return Ok(self.folder.fold(Spanned::new(
                 ast::List { items: vec![] },
                 self.stream.expand_span(span),
-            ))));
+            )));
         }
         let mut expr = ok!(self.parse_expr());
         if matches_token!(self, Token::Comma) {
@@ -873,10 +873,10 @@ impl<'a> Parser<'a> {
                 }
                 items.push(ok!(self.parse_expr()));
             }
-            expr = self.folder.fold(ast::Expr::List(Spanned::new(
+            expr = self.folder.fold(Spanned::new(
                 ast::List { items },
                 self.stream.expand_span(span),
-            )));
+            ));
         } else {
             expect_token!(self, Token::ParenClose, "`)`");
         }
@@ -924,18 +924,18 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_assign_name(&mut self, dotted: bool) -> Result<ast::Expr<'a>, Error> {
+    fn parse_assign_name(&mut self, dotted: bool) -> Result<ast::Settable<'a>, Error> {
         let (id, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
         if RESERVED_NAMES.contains(&id) {
             syntax_error!("cannot assign to reserved variable name {}", id);
         }
-        let mut rv = ast::Expr::Var(ast::Spanned::new(ast::Var { id }, span));
+        let mut rv = ast::Settable::Name(ast::Spanned::new(ast::Var { id }, span));
         if dotted {
             while skip_token!(self, Token::Dot) {
                 let (attr, span) = expect_token!(self, Token::Ident(name) => name, "identifier");
-                rv = ast::Expr::GetAttr(ast::Spanned::new(
+                rv = ast::Settable::Attribute(ast::Spanned::new(
                     ast::GetAttr {
-                        expr: rv,
+                        expr: rv.into_expr(),
                         name: attr,
                     },
                     span,
@@ -945,7 +945,7 @@ impl<'a> Parser<'a> {
         Ok(rv)
     }
 
-    fn parse_assignment(&mut self, dotted: bool) -> Result<ast::Expr<'a>, Error> {
+    fn parse_assignment(&mut self, dotted: bool) -> Result<ast::Target<'a>, Error> {
         let span = self.stream.current_span();
         let mut items = Vec::with_capacity(2);
         let mut is_tuple = false;
@@ -968,7 +968,7 @@ impl<'a> Parser<'a> {
                 expect_token!(self, Token::ParenClose, "`)`");
                 rv
             } else {
-                ok!(self.parse_assign_name(dotted))
+                ast::Target::One(ok!(self.parse_assign_name(dotted)))
             });
             if matches_token!(self, Token::Comma) {
                 is_tuple = true;
@@ -983,8 +983,8 @@ impl<'a> Parser<'a> {
         {
             Ok(item)
         } else {
-            Ok(ast::Expr::List(Spanned::new(
-                ast::List { items },
+            Ok(ast::Target::Unpacked(Spanned::new(
+                items,
                 self.stream.expand_span(span),
             )))
         }
@@ -1114,10 +1114,10 @@ impl<'a> Parser<'a> {
                         break;
                     }
                 }
-                self.folder.fold(ast::Expr::List(Spanned::new(
+                self.folder.fold(Spanned::new(
                     ast::List { items },
                     self.stream.expand_span(span),
-                )))
+                ))
             } else {
                 expr
             };
@@ -1202,7 +1202,10 @@ impl<'a> Parser<'a> {
                     rv.push(ok!(self.parse_stmt()));
                     expect_token!(self, Token::BlockEnd, "end of block");
                 }
-                _ => unreachable!("outside a tag the lexer produces only text and tag openers"),
+                // Outside a tag the lexer makes only text and the tokens
+                // that open a tag: a body read from inside one is the
+                // parser's own defect, never the template's.
+                _ => return Err(defect("a body is read only outside a tag")),
             }
         }
         Ok(rv)
@@ -1311,5 +1314,21 @@ mod tests {
         let read = parser.read().map(drop);
         read.map_err(|error| said(&error)).unwrap();
         assert_eq!(parser.folder.text_made(), 8);
+    }
+
+    /// A body is text, variables and blocks, as the lexer makes them outside
+    /// a tag: a body read where a tag's own tokens stand is the parser's
+    /// defect -- one of its steps called another out of turn, which no
+    /// template can cause -- said with the rule, never run on.
+    ///
+    /// Technique: partition (a body begun inside a tag). Oracle:
+    /// specification (the grammar of a body).
+    #[test]
+    fn a_body_read_inside_a_tag_is_the_parser_s_defect() {
+        let mut parser = Parser::new("{{ x }}", "body");
+        parser.stream.next().map_err(|error| said(&error)).unwrap();
+        let error = parser.subparse(&|_| false).map(drop).unwrap_err();
+        assert_eq!(error.kind(), crate::ErrorKind::Defect);
+        assert_eq!(error.detail(), Some("a body is read only outside a tag"));
     }
 }
