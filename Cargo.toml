@@ -686,6 +686,7 @@ atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0"
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
 atomos-portal = { path = "crates/atomos-portal", version = "0.1.0" }
+atomos-arguments = { path = "crates/atomos-arguments", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

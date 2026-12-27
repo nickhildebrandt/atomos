@@ -12,8 +12,10 @@
 //!   layered by [`settings`];
 //! - what is kept between runs: the [`session`]'s windows and pages, its
 //!   drafts and its recent documents;
-//! - what a person names on the command line ([`arguments`]) and in the
-//!   go-to-line bar ([`position`]);
+//! - what a person names on the command line -- its tree and the launch it
+//!   asks ([`command_line`]), and the files, standard input and positions
+//!   its operands name ([`arguments`]) -- and in the go-to-line bar
+//!   ([`position`]);
 //! - which entries of an opened folder its [`gitignore`] files ignore;
 //! - what the program shows of a document: its [`title`] before it has a
 //!   file, its [`statistics`], its path
@@ -30,6 +32,7 @@
 #![forbid(unsafe_code)]
 
 pub mod arguments;
+pub mod command_line;
 pub mod defaults;
 pub mod editing;
 pub mod editorconfig;
