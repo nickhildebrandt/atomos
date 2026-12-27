@@ -77,6 +77,11 @@ atomos-hardware = { workspace = true }
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
 atomos-http = { workspace = true }
+# The one HTTPS client (Q-237) and the machine's one lookup of a name
+# (`atomos_https::socket_addresses`): where the TLS checker's horizon finds
+# a host. Its tests (the provider's among them) ask with it under
+# atomos-dyndns' policy, as the program that keeps a domain asks.
+atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }
@@ -190,9 +195,6 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The one HTTPS client (Q-237): the provider's tests ask with it under
-# atomos-dyndns' policy, as the program that keeps a domain asks.
-atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
 atomos-modules = { workspace = true }

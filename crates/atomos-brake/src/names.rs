@@ -1,22 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the ledger and an approval both write a name and a digest as: the
-//! one way each is read.
+//! What the ledger and an approval both write a signer and a digest as:
+//! the one way each is read. A name of the project's -- the project's, an
+//! actor's, a signer's -- is read by the project's one name rule,
+//! [`atomos_dns::name::is_name`], as every crate reads one.
 
-/// Whether `name` can stand in a line as a name of the project's does:
-/// lowercase letters, digits and hyphens, one at least.
-pub(crate) fn is_token(name: &str) -> bool {
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 
 /// Whether `name` can stand among the signers of an approval in the
-/// ledger: a name of the project's, or the recovery key's
+/// ledger: a name of the project's -- an administrator's, by the project's
+/// one name rule ([`atomos_dns::name::is_name`]) -- or the recovery key's
 /// ([`crate::ledger::RECOVERY`]).
 pub(crate) fn is_signer(name: &str) -> bool {
-    is_token(name) || name == crate::ledger::RECOVERY
+    is_name(name, LONGEST_LABEL) || name == crate::ledger::RECOVERY
 }
 
 /// Whether `object` can stand among an act's objects: printable ASCII with
@@ -46,16 +42,12 @@ pub(crate) fn lowercase_hex<const N: usize>(written: &str) -> Option<[u8; N]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{digest, is_object, is_signer, is_token};
+    use super::{digest, is_object, is_signer};
 
     #[test]
-    fn a_name_is_lowercase_letters_digits_and_hyphens() {
-        assert!(is_token("nick-2"));
-        assert!(!is_token(""));
-        assert!(!is_token("Nick"));
-        assert!(!is_token("anna,ben"));
+    fn a_signer_is_a_name_of_the_project_s_or_the_recovery_key() {
         assert!(is_signer("nick") && is_signer("+recovery"));
-        assert!(!is_signer("+other") && !is_signer(""));
+        assert!(!is_signer("+other") && !is_signer("") && !is_signer("anna,ben"));
     }
 
     #[test]
