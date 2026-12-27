@@ -239,6 +239,20 @@ pub enum Device {
     /// started, through the kernel's verity, which atomos Setup installs
     /// from (roadmap M8.29).
     VerifiedSystem,
+    /// The sound cards, ALSA's devices (`char-alsa`), to read and to write:
+    /// what a sound server plays and records through (decision 0220),
+    /// opened as the person in front of the seat, to whom logind's access
+    /// lists give them.
+    Sound,
+    /// `Video4Linux`'s devices (`char-video4linux`), to read and to write:
+    /// the cameras a media server captures through by V4L2 alone, the
+    /// person's by the seat's access lists as the sound cards are. A camera
+    /// behind libcamera -- an IPU6 through its software image processor,
+    /// which decision 0223 and roadmap M22.92 plan by PipeWire's libcamera
+    /// plugin -- needs the media controller's devices (`char-media`) and a
+    /// DMA heap or `udmabuf` besides, none of which this allows: they join
+    /// the list with that plugin (M22.92).
+    Video4Linux,
 }
 
 impl Device {
@@ -261,6 +275,8 @@ impl Device {
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
             Self::VerifiedSystem => &["block-device-mapper r"],
+            Self::Sound => &["char-alsa rw"],
+            Self::Video4Linux => &["char-video4linux rw"],
             Self::Slot(slot) => {
                 let links = SLOT_LINKS;
                 return vec![

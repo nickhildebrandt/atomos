@@ -59,7 +59,7 @@ pub use paths::{DevSeen, Directories, GroupAccess, Shown};
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session, UNKILLED, console_held,
+    Screen, Session, SessionEnvironment, UNKILLED, console_held,
 };
 pub use walls::{
     AddressFamily, Capability, ClockAccess, Device, Exception, Mounting, Network, SystemCalls,

@@ -314,6 +314,9 @@ pub enum HomeBase {
     Config,
     /// The person's caches: `$XDG_CACHE_HOME`, `~/.cache`.
     Cache,
+    /// The person's state, kept across restarts and less precious than
+    /// their data: `$XDG_STATE_HOME`, `~/.local/state`.
+    State,
 }
 
 impl HomeBase {
@@ -323,6 +326,7 @@ impl HomeBase {
         match self {
             Self::Config => ".config",
             Self::Cache => ".cache",
+            Self::State => ".local/state",
         }
     }
 
@@ -332,6 +336,7 @@ impl HomeBase {
         match self {
             Self::Config => "XDG_CONFIG_HOME",
             Self::Cache => "XDG_CACHE_HOME",
+            Self::State => "XDG_STATE_HOME",
         }
     }
 
@@ -342,6 +347,7 @@ impl HomeBase {
         match self {
             Self::Config => "config",
             Self::Cache => "cache",
+            Self::State => "state",
         }
     }
 }
@@ -380,6 +386,17 @@ pub const SHELL_HOME_PLACES: [HomePlace; 1] = [HomePlace {
     base: HomeBase::Config,
     name: "dconf",
     writes: false,
+}];
+
+/// The places of the person's home the sound stack's session manager,
+/// WirePlumber, sees: its state -- the devices and volumes the person
+/// chose -- written, and no other (decision 0220). Its unit's binds and the
+/// rule that makes the place, the person's and `0700`, before the person's
+/// first login are each written from this list, as [`SHELL_HOME_PLACES`]'.
+pub const SOUND_HOME_PLACES: [HomePlace; 1] = [HomePlace {
+    base: HomeBase::State,
+    name: "wireplumber",
+    writes: true,
 }];
 
 impl Program {
@@ -557,8 +574,8 @@ pub fn every_image() -> [&'static Program; 5] {
 mod tests {
     use super::{
         CLOCKS, Datum, HomeBase, POWER, Program, Role, SETTINGSD, SHELL, SHELL_HOME_PLACES,
-        SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS, applications, beside,
-        closure, desktop, desktop_of, every_image, joined, program,
+        SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS,
+        applications, beside, closure, desktop, desktop_of, every_image, joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -640,6 +657,20 @@ mod tests {
                 HomeBase::Cache.word()
             ),
             (".cache", "XDG_CACHE_HOME", "cache")
+        );
+        assert_eq!(
+            SOUND_HOME_PLACES.map(|place| (
+                place.path("/home/ada"),
+                place.base.variable(),
+                place.base.word(),
+                place.writes
+            )),
+            [(
+                "/home/ada/.local/state/wireplumber".to_owned(),
+                "XDG_STATE_HOME",
+                "state",
+                true
+            )]
         );
     }
 
