@@ -113,6 +113,18 @@ pub fn read(input: &[u8]) -> Result<Vec<u8>, Error> {
 /// [`Error`] at the first `%` not followed by two hexadecimal digits.
 pub fn read_into(input: &[u8], decoded: &mut Vec<u8>) -> Result<(), Error> {
     decoded.reserve(input.len());
+    read_each(input, |byte| decoded.push(byte))
+}
+
+/// [`read`], each byte handed to `each` as it is decoded, in order: for a
+/// buffer of the caller's own -- secret memory, made as long as `input`
+/// before the first byte, as `input` decodes to no more bytes than it
+/// holds. On a refusal `each` was handed the bytes decoded before it.
+///
+/// # Errors
+///
+/// [`Error`] at the first `%` not followed by two hexadecimal digits.
+pub fn read_each(input: &[u8], mut each: impl FnMut(u8)) -> Result<(), Error> {
     let mut at = 0;
     while let Some(&byte) = input.get(at) {
         if byte == b'%' {
@@ -121,10 +133,10 @@ pub fn read_into(input: &[u8], decoded: &mut Vec<u8>) -> Result<(), Error> {
                 _ => None,
             };
             let (high, low) = value.ok_or(Error { offset: at })?;
-            decoded.push((high << 4) | low);
+            each((high << 4) | low);
             at += 3;
         } else {
-            decoded.push(byte);
+            each(byte);
             at += 1;
         }
     }

@@ -802,7 +802,7 @@ fn providers(
                 &at,
                 atomos_provider_simulator::Terms {
                     account: provider.account.clone(),
-                    password: SecretBox::new(Box::from(password.expose_secret().as_slice())),
+                    password: SecretBox::new(Box::from(password.expose_secret())),
                     proof: atomos_provider_simulator::Proof::EapMd5,
                     beyond: true,
                 },
@@ -1547,7 +1547,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_qemu::machine::{Card, Network};
-    use atomos_secret::SecretBox;
+    use atomos_secret::{Buffer, SecretBox};
     use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
@@ -2608,10 +2608,7 @@ mod tests {
         );
         shadow
             .vault
-            .put(
-                "dsl_password",
-                &SecretBox::new(Box::new(b"sesame".to_vec())),
-            )
+            .put("dsl_password", &Buffer::from(&b"sesame"[..]))
             .expect("kept");
         let stood =
             super::providers(&carried, Some(&shadow), temporary.path()).expect("a provider stands");
