@@ -447,19 +447,15 @@ fn kept_as(address: &str) -> Option<PathBuf> {
     Some(Path::new(&host.replace(':', "_")).join(path))
 }
 
-/// Whether `host` is a host's name, with a port or without: labels of
-/// letters, digits and hyphens, none empty, a dot apart (RFC 1123 section
-/// 2.1) -- never `.` or `..`, a user, or an address's other parts.
+/// Whether `host` is a host's name, with a port of decimal digits or
+/// without: a host name's text by DNS's one rule
+/// ([`atomos_dns::name::host`], RFC 1123 section 2.1) -- never `.` or `..`,
+/// a user, or an address's other parts.
 fn is_host(host: &str) -> bool {
     let (name, port) = host.split_once(':').unwrap_or((host, "80"));
     !port.is_empty()
         && port.bytes().all(|byte| byte.is_ascii_digit())
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+        && atomos_dns::name::host(name).is_ok()
 }
 
 /// The answer where the archive's file could not be had or kept: what, and
@@ -762,9 +758,10 @@ mod tests {
     fn a_request_that_is_no_read_of_an_address_in_absolute_form_is_refused() {
         // Technique: equivalence classes of a request -- another method, an
         // address in origin form, a step up, a query, a user, a host of `..`
-        // or `.` (a step out of the store), an empty label, a port empty or
-        // not a number, a backslash, a head cut off, bytes that are no text
-        // -- and a host that is not Debian's archive, each on a connection
+        // or `.` (a step out of the store), an empty label, a label that
+        // begins with a hyphen, a port empty or not a number, a backslash, a
+        // head cut off, bytes that are no text -- and a host that is not
+        // Debian's archive, each on a connection
         // of its own, which it ends. Oracle: RFC 9112 section 3.2.2 (a
         // forward proxy is asked in absolute form), RFC 1123's host names,
         // the module's one host, and RFC 9110's 400, 403 and 405; the
@@ -800,6 +797,10 @@ mod tests {
             ("GET http://./outside HTTP/1.1\r\n\r\n", "400 Bad Request"),
             (
                 "GET http://deb..debian.org/a HTTP/1.1\r\n\r\n",
+                "400 Bad Request",
+            ),
+            (
+                "GET http://-deb.debian.org/a HTTP/1.1\r\n\r\n",
                 "400 Bad Request",
             ),
             (

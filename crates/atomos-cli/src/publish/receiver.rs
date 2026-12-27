@@ -15,7 +15,7 @@
 //! for the one principal the connection is for, valid for minutes.
 
 use std::io::{Read as _, Write as _};
-use std::net::{TcpStream, ToSocketAddrs as _};
+use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error};
@@ -40,8 +40,9 @@ pub(crate) const VALID_SECONDS: i64 = 600;
 /// not on what it may do.
 pub(crate) const SKEW_SECONDS: i64 = 300;
 
-/// How long the connection and its handshake may take: a machine on a
-/// network the administrator sits on answers within seconds.
+/// How long the machine's name may take to look up, and the connection and
+/// its handshake each: a machine on a network the administrator sits on
+/// answers within seconds.
 const REACHED_WITHIN: Duration = Duration::from_secs(30);
 
 /// A machine's receiver, as `atomos publish` reaches it.
@@ -90,9 +91,9 @@ impl Receiver<'_> {
             clippy::disallowed_methods,
             reason = "an address of the machine that does not answer is given up on after REACHED_WITHIN, the publisher's patience with its peer, and the next one tried"
         )]
-        let reached = || -> std::io::Result<TcpStream> {
+        let reached = || -> Result<TcpStream, std::io::Error> {
             let mut last = None;
-            for address in (host, port).to_socket_addrs()? {
+            for address in atomos_https::socket_addresses(host, port, Some(REACHED_WITHIN))? {
                 match TcpStream::connect_timeout(&address, REACHED_WITHIN) {
                     Ok(stream) => return Ok(stream),
                     Err(error) => last = Some(error),
