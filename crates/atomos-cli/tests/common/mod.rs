@@ -82,6 +82,10 @@ impl std::ops::Deref for Workspace {
 /// machine's two PCR policy keys (decision 0065) in `keys`; each unless one
 /// is there already: every build signs with them, and none builds without
 /// them. The directories and the keys the builder's alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 pub(crate) fn signing_keys(keys: &Path) {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 
@@ -108,6 +112,10 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the kit gives the policy key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
     let project = keys

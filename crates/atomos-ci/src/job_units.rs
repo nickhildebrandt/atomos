@@ -872,6 +872,10 @@ mod tests {
     /// directory: the files are the units the schedule writes, whole; each
     /// refusal said.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_job_s_units_are_laid_for_its_place_to_install() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory of the test's own");

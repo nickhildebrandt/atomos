@@ -170,6 +170,10 @@ mod tests {
     fn a_file_handed_again_is_made_anew_with_its_own_mode() {
         let directory = scratch();
         let first = written(directory.path(), "logins", "one\n").expect("handed");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test widens the file it just handed to provoke a replacement"
+        )]
         std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o644)).expect("widened");
         let again = written(directory.path(), "logins", "two\n").expect("handed again");
         let mode = std::fs::metadata(&again)

@@ -270,6 +270,11 @@ fn for_the_order(
         .collect();
     // Recorded first, whatever else follows: a dataset the order waits
     // for is named with its reason wherever the pool's state is said.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the check's record of the datasets this order refused, written as \
+                  this check judges them"
+    )]
     zfs.dataset(pool)
         .and_then(|root| root.set(REFUSED, &judged::refused_line(order, &refused)))
         .map_err(|why| said(&why))?;
@@ -782,6 +787,10 @@ fn marked(
         zfs.unallow(&staging, &taken).map_err(|why| said(&why))?;
     }
     let root = zfs.dataset(pool).map_err(|why| said(&why))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the check's mark of the order it judged, written as it ends"
+    )]
     root.set(ORDERED, &judged::mark_line(order, moment, whole))
         .map_err(|why| said(&why))?;
     let word = format!("{MARKED}/{pool}");

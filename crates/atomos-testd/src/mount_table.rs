@@ -284,6 +284,10 @@ const INSTALL: &str = "/usr/bin/install";
 /// mount's answer (2 of 6 runs of its test). The writer holds the file
 /// alone and has ended before this runs it, whatever the other threads do
 /// (`atomos_testkit::executable` says the same of a test's files).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the program the daemon just copied, given its owner and its set-user-ID bits"
+)]
 fn laid(ids: &Path, program: &Path, (user, group): (u32, u32)) -> Result<(), std::io::Error> {
     let copy = [
         INSTALL,

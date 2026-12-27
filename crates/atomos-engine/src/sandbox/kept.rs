@@ -312,6 +312,10 @@ fn replace(from: &Path, to: &Path) -> Result<(), io::Error> {
 fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> Result<(), io::Error> {
     for name in names(path)? {
         if carried(&name) && !wanted.contains_key(&name) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the image's tree: a kept directory loses what the image has not"
+            )]
             atomos_syscall::fs::lremovexattr(path, name.as_str())?;
         }
     }
@@ -460,6 +464,10 @@ mod tests {
             assert_eq!(
                 after("mode", |at| {
                     use std::os::unix::fs::PermissionsExt as _;
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "made here: the test changes the mode of its own temporary tree"
+                    )]
                     std::fs::set_permissions(
                         at.join("etc"),
                         std::fs::Permissions::from_mode(0o600),
@@ -503,6 +511,10 @@ mod tests {
             assert_eq!(
                 after("root", |at| {
                     use std::os::unix::fs::PermissionsExt as _;
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "made here: the test changes the mode of its own temporary tree"
+                    )]
                     std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700))
                         .expect("a mode");
                 }),
@@ -624,6 +636,10 @@ mod tests {
             directory(&made).expect("made");
             assert!(made.is_dir());
             let set = |name: &str| {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the test marks the directory it just made"
+                )]
                 atomos_syscall::fs::lsetxattr(&made, name, b"x")
                     .expect("a file system with user attributes");
             };

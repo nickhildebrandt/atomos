@@ -422,6 +422,10 @@ fn write(at: &Path, content: &Content) -> Result<(), std::io::Error> {
                 .open(at)?;
             file.write_all(bytes)?;
             // The mode as named, whatever the mask.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the file this lay just made, given the mode its pin names"
+            )]
             file.set_permissions(std::fs::Permissions::from_mode(*mode & 0o777))?;
             file.sync_all()
         }
@@ -543,6 +547,10 @@ mod tests {
         // Technique: one fault per kind. Oracle: the pin.
         let (_directory, root, pin) = laid();
         let header = root.join("usr/include/libzfs/libzfs.h");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test narrows a file of the sysroot it just laid, to provoke a refusal"
+        )]
         std::fs::set_permissions(&header, std::fs::Permissions::from_mode(0o600)).expect("mode");
         assert!(
             matches!(check(&root, &pin), Err(Stale::Changed { found, .. }) if found.contains("0600"))

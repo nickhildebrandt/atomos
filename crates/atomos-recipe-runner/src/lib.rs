@@ -532,6 +532,10 @@ fn taken(
             text.push('\n');
             std::fs::write(&file, text).map_err(unwritten(&file))
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file the step just copied gets the mode the step names, as install(1) gives it"
+        )]
         Step::Install { from, to, mode } => {
             let bits = u32::from_str_radix(mode, 8)
                 .ok()

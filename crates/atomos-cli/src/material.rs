@@ -1156,7 +1156,7 @@ fn forbidden_writers(group: u32, own: u32) -> u32 {
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the db key or the PCR policy key opened by the signer beside the build, the key commands or a test of them, never by the build's own process (roadmap M15.155)"
+    reason = "a person's command: the db key or the PCR policy key opened by the key commands or a test of them, as by the signer beside the build, never by the build's own process (roadmap M15.155)"
 )]
 pub(crate) mod tests {
     //! The directory, and the one thing that must never happen to it.
@@ -1281,9 +1281,17 @@ pub(crate) mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("unwritable");
         std::fs::create_dir_all(&directory.path).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         let refused = ready(&directory.path, &wanted());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("writable again, so it can be removed");
         let said = format!("{:#}", refused.expect_err("refused"));
@@ -1474,6 +1482,10 @@ pub(crate) mod tests {
         assert!(others.iter().all(|print| !made.contains(print)));
         // One others may read is not trusted; one that is no key is said.
         let path = directory.path.join(super::PCR_POLICY_KEY);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the key it just made to others to provoke a refusal"
+        )]
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
         let said = format!(
             "{:#}",
@@ -1663,6 +1675,10 @@ pub(crate) mod tests {
         keep(&directory.path, &material).expect("it is written");
 
         let key = directory.path.join(PEER);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the key it just made to others to provoke a refusal"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
         let said = format!(
             "{:#}",
@@ -1671,13 +1687,25 @@ pub(crate) mod tests {
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the key it just made again"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("closed again");
         assert!(said.contains("can be written to by others"), "{said}");
@@ -1694,6 +1722,10 @@ pub(crate) mod tests {
             Material::produced(&wanted(), &super::Given::new(), signing()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test sets the mode of the directory it just made"
+            )]
             std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(bits))
                 .expect("chmod");
         };
@@ -1870,6 +1902,10 @@ pub(crate) mod tests {
     fn private_dir(directory: &Directory) {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&directory.path).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the directory it just made its keys mode"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("the builder's alone");
     }
@@ -1912,6 +1948,10 @@ pub(crate) mod tests {
         );
         assert_eq!(said, half(&certificate, &key));
         std::fs::write(&key, "the key").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path, unasked).expect("both");
         assert_eq!(
@@ -1919,6 +1959,10 @@ pub(crate) mod tests {
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own key to others to provoke a refusal"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
         let said = format!(
             "{:#}",
@@ -1932,6 +1976,10 @@ pub(crate) mod tests {
             "{said}"
         );
         // The key without its certificate.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the key it just wrote again"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
@@ -2029,6 +2077,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_pair_another_lays_meanwhile_is_never_written_over() {
         // Something that takes no lock -- a copy, a person -- lays a pair
         // while a maker holds it and makes its own: the maker's halves are
@@ -2071,6 +2123,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn half_a_pair_left_by_a_stop_is_said_with_the_way_out_and_never_made_whole() {
         // A stop between the pair's two writes -- the key laid, the
         // certificate not -- leaves half a pair. The next command that makes
@@ -2148,6 +2204,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_pair_being_laid_is_read_whole_once_its_lock_is_let_go_and_never_said_half() {
         // A build reads the project's keys while `atomos init` lays the
         // pair, between its two writes: the key there, its certificate not
@@ -2214,6 +2274,10 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_db_key_left_in_a_machine_s_directory_is_named_and_no_new_one_is_made() {
         // The review of projectdbkey, finding 1, as the coordinator ruled
         // (b): a project laid out before the db key's one place (M8.52) has
@@ -2305,6 +2369,10 @@ pub(crate) mod tests {
 
         let directory = Directory::new("open");
         std::fs::create_dir_all(&directory.path).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("open to all");
         let said = format!(
@@ -2352,11 +2420,19 @@ pub(crate) mod tests {
         );
         std::fs::remove_dir(&key).expect("removed");
         std::fs::write(&key, "a key").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("unopened")
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own file again for cleanup"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
@@ -2374,6 +2450,10 @@ pub(crate) mod tests {
         private_dir(&directory);
         let key = directory.path.join(PEER);
         std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         let said = format!(
             "{:#}",

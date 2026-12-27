@@ -273,6 +273,10 @@ mod tests {
     /// `path_resolution(7)`, search permission on each directory of the path,
     /// read on none but the last opened to be read.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_that_may_only_be_searched_is_passed_through() {
         let tree = tempfile::tempdir().expect("a tree");
         fs::create_dir_all(tree.path().join("passed/inner")).expect("a directory");

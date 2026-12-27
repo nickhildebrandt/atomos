@@ -1661,6 +1661,10 @@ impl PartiesProgram {
             .prefix("atomos-parties-")
             .tempdir()
             .expect("a directory of its own");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it just made to every party"
+        )]
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755))
             .expect("open to every party");
         for above in directory.path().ancestors().skip(1) {

@@ -436,6 +436,10 @@ fn given(path: &Path, mode: u32, mtime: i64) -> Result<(), Refused> {
 /// `mtime`, seconds since the epoch, a time before it the epoch's -- the
 /// time first, through the file already open, so that a mode that does not
 /// let its owner read it (`0o200`) is no obstacle.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: an entry just unpacked gets the mode its archive gives it"
+)]
 fn given_to(opened: &std::fs::File, path: &Path, mode: u32, mtime: i64) -> Result<(), Refused> {
     let seconds = u64::try_from(mtime).unwrap_or(0);
     let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
