@@ -68,7 +68,11 @@ grammar that reads it (`atomos_yaml::excerpt`), what is refused marked
 beneath it, and a suggestion for the mend (CONTRIBUTING §6, "The line,
 every value masked"). What this record kept out of an error stays out: no
 value of a field that may hold a secret, not even its length; no value in
-scope; and nothing after `vault:` of a refused reference. A file template is
+scope; and nothing after `vault:` of a refused reference. Under a field that
+may hold a secret, what is written there is its value whatever its shape: a
+table's keys are masked as its values are, and on each of its lines all from
+the first of the secret to the line's end (refined 2026-12-27 on the
+security review, as REQ-CONFIG-708 says). A file template is
 no configuration's YAML -- its text is any file's, and the grammar cannot
 tell its values from the rest -- so a template's error still quotes no line
 and no expression, as decided above.
