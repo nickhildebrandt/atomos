@@ -410,6 +410,7 @@ at the rates that measurement assumes.
 | crates/atomos-cli/src/ssh_hosts.rs | critical | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md); REQ-VAULT-219; REQ-VAULT-221; REQ-VAULT-223; REQ-VAULT-224; REQ-VAULT-225; REQ-VAULT-226; REQ-VAULT-227; REQ-VAULT-228; REQ-LOGIN-107; REQ-LOGIN-109; REQ-LOGIN-112; REQ-LOGIN-113 | admits machines' SSH host keys and their certificates from the project's vault; a wrong admission lets an impostor host be trusted |
 | crates/atomos-cli/src/testing/ | major | Q-144; Q-239 | atomos test's world, boots and disturbances; a fault fails a test run, visibly |
 | crates/atomos-cli/src/testing/breaking.rs | critical | Q-239 | breaks each claim that held and asks it again; a claim that still holds broken is a vacuous check this run exists to catch |
+| crates/atomos-cli/src/testing/concurrency.rs | critical | M0.146; REQ-TEST-852; REQ-TEST-853 | runs a project's machines' tests at once and ends with the first failure in the project's order; a failure lost passes a project whose claims failed |
 | crates/atomos-cli/src/testing/enrolling.rs | critical | [0062](../decisions/0062-an-ovmf-variable-store-of-our-own.md); REQ-SIGN-47; REQ-SIGN-73 | the test firmware's Secure Boot, always enforced; a fault lets an unsigned image pass its tests |
 | crates/atomos-cli/src/testing/leaving.rs | critical | Q-187 | what a run leaves out, listed as not asked; a claim left out silently passes the run |
 | crates/atomos-cli/src/testing/report.rs | critical | Q-144 | makes the two daemons' answers one verdict per claim; a lost or wrong answer passes a failed claim |
@@ -1080,6 +1081,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
 | crates/atomos-hardware/src/edid.rs | major | [0263](../decisions/0263-the-hardware-test-harness.md); M22.9; R22.41 | a display's EDID, the one reader the compositor and the hardware test harness's capture use -- input from outside the trust boundary; a fault is a monitor named, sized or shown in a mode wrongly, or a capture refused |
+| crates/atomos-hardware/src/free.rs | major | M0.146; REQ-TEST-852 | the memory a machine has free now, its control group's room among it, which atomos test sizes how many machines it boots at once by; a misread boots more machines than fit, or fewer, visibly |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |

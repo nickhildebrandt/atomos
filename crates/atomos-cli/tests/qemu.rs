@@ -200,9 +200,10 @@ use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
-    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
-    broken_and_mended, every_report, held_through_a_degraded_link, held_when_first_told,
-    left_unbroken, not_asked, release_tier, reported_alike, the_prober_held_its_own_claims,
+    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_command,
+    atomos_test_run, atomos_test_told, broken_and_mended, every_report,
+    held_through_a_degraded_link, held_when_first_told, left_unbroken, not_asked, release_tier,
+    reported_alike, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
     beside_its_own, claim_held, every_answer_the_summary_counts, every_claim_it_makes_about_itself,
@@ -1625,6 +1626,96 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
 }
 
 #[test]
+fn ctrl_c_stops_every_machine_a_project_s_test_started() {
+    // Ctrl-C stops all (M0.146, REQ-TEST-853): the project's two tests
+    // under way at once, each with its machines booted, a person's Ctrl-C
+    // -- SIGINT to the command's process group, as a terminal sends it --
+    // ends the command and every machine it started, its QEMU and its
+    // TPM's emulator, the prober's among them: none is left running,
+    // whichever group it was started in. Each is waited for as the kernel
+    // says it ends (its pidfd), within a start's while.
+    use std::io::{BufRead as _, Write as _};
+
+    use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
+
+    let at = workspace();
+    let project = with_its_vault(
+        NEIGHBOURS,
+        &[
+            "atomos.project.yaml",
+            "router.atomos.yaml",
+            "desk.atomos.yaml",
+        ],
+        &at.join("neighbours"),
+    );
+    let mut atomos = atomos_test_command(&project, &at, &["--yes", "--leave-out", "breaking"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("atomos test started");
+    // Its vault's passphrase, as a person types it.
+    atomos
+        .stdin
+        .take()
+        .expect("its input")
+        .write_all(format!("{PASSPHRASE}\n").as_bytes())
+        .expect("typed");
+    let said = atomos.stderr.take().expect("what it says");
+    let (lines, heard) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in std::io::BufReader::new(said).lines().map_while(Result::ok) {
+            if lines.send(line).is_err() {
+                return;
+            }
+        }
+    });
+    // A test's prober started: its machines booting, and its QEMU running.
+    let until = std::time::Instant::now() + Timeout::Scenario.duration();
+    let booted = atomos_testkit::said_lines::first_matching(
+        &heard,
+        |line| line.contains("Start the prober on "),
+        until,
+    );
+    let started = atomos_testkit::processes::descendants(atomos.id());
+    let machines = started
+        .iter()
+        .filter(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .is_ok_and(|name| name.starts_with("qemu-system"))
+        })
+        .count();
+    // Ctrl-C, sent whatever was seen, so that nothing of the command
+    // outlives the test: what has not ended within a start's while is
+    // killed by the wait, its group with it.
+    let group = Pid::from_child(atomos.id()).expect("its process ID");
+    let sent = kill_process_group(group, Signal::INT);
+    let ran_on: Vec<_> = started
+        .iter()
+        .filter(|process| {
+            atomos_testkit::processes::ended_within(**process, Timeout::Start.duration())
+                != Ok(true)
+        })
+        .collect();
+    let ended = atomos_testkit::run::ended(&atomos, Timeout::Start);
+    let status = atomos.wait().expect("reaped");
+    drop(heard);
+    reader.join().expect("what it said, read");
+    assert!(booted.is_some(), "no machine started");
+    assert!(machines > 0, "no QEMU among what it started: {started:?}");
+    assert_eq!(sent, Ok(()), "Ctrl-C sent");
+    assert!(
+        ran_on.is_empty(),
+        "{ran_on:?}, of what it started, ran on after Ctrl-C"
+    );
+    assert!(
+        ended.expect("waited for"),
+        "atomos test ran on after Ctrl-C"
+    );
+    assert!(!status.success(), "{status:?}");
+}
+
+#[test]
 fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // Each machine of the project built once, and each tested with the other
     // booted beside it, a switch on the network they share: the router serves
@@ -1677,6 +1768,37 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     let mut arguments = vec!["--yes", "--leave-out", "breaking", "--leave-out", "disk"];
     arguments.extend(asked.iter().map(String::as_str));
     let (said, passed) = atomos_test_told(&project, &deep, &arguments, &[PASSPHRASE]);
+    // The two machines' tests planned before the first boot (M0.146), the
+    // router's -- the longer -- first: beside each other where this machine
+    // carries both, as a build machine does; one after the other only where
+    // the memory free or the processors idle could not carry two, which
+    // the plan says with what two could need, more than there is.
+    let planned = said
+        .lines()
+        .position(|line| line.starts_with("note: The machines' tests run "))
+        .unwrap_or_else(|| panic!("the plan, said:\n{said}"));
+    let first_boot = said
+        .lines()
+        .position(|line| line.contains("Start the prober on "))
+        .unwrap_or_else(|| panic!("a boot, said:\n{said}"));
+    assert!(planned < first_boot, "the plan said after a boot:\n{said}");
+    let plan = said
+        .lines()
+        .nth(planned)
+        .and_then(|line| line.strip_prefix("note: The machines' tests run "))
+        .unwrap_or_default();
+    if let Some(why) = plan.strip_prefix(&format!(
+        "all at once, the longest first: router and {desk} -- "
+    )) {
+        assert!(why.starts_with("they need "), "{plan}");
+    } else {
+        let why = plan
+            .strip_prefix(&format!(
+                "one at a time, the longest first: router, then {desk} -- 2 at once could need "
+            ))
+            .unwrap_or_else(|| panic!("neither at once nor bounded: {plan}"));
+        more_than_there_is(why);
+    }
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
@@ -2319,4 +2441,37 @@ fn every_page_of_the_manual_with_steps_for_stage_3_is_followed_as_written() {
     // Each page whose transcripts build or boot, every transcript of it in
     // its order, each command as the page writes it (decision 0072).
     every_page_followed();
+}
+
+/// That `why`, the end of a plan's "2 at once could need ...", names more
+/// than this machine had: memory beyond what was free (`20.0 GiB, and 18.0
+/// GiB is free`) or processors beyond those idle (`8 processors, and 7 of
+/// the 64 are idle`) -- each as said, rounded to its tenth, never less.
+fn more_than_there_is(why: &str) {
+    if let Some((need, idle)) = why.split_once(" processors, and ") {
+        let need: u64 = need.parse().unwrap_or_else(|_| panic!("{why}"));
+        let (idle, _) = idle
+            .split_once(" of the ")
+            .unwrap_or_else(|| panic!("{why}"));
+        let idle: u64 = idle.parse().unwrap_or_else(|_| panic!("{why}"));
+        assert!(need > idle, "{why}");
+        return;
+    }
+    let (need, free) = why
+        .strip_suffix(" is free")
+        .and_then(|why| why.split_once(", and "))
+        .unwrap_or_else(|| panic!("neither memory nor processors: {why}"));
+    let tenths = |said: &str| {
+        let (number, unit) = said.split_once(' ').unwrap_or_else(|| panic!("{why}"));
+        let (whole, tenth) = number.split_once('.').unwrap_or((number, "0"));
+        let tenths: u128 = format!("{whole}{tenth}")
+            .parse()
+            .unwrap_or_else(|_| panic!("{why}"));
+        let power = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
+            .iter()
+            .position(|known| *known == unit)
+            .unwrap_or_else(|| panic!("{why}"));
+        tenths * 1024_u128.pow(u32::try_from(power).expect("a few"))
+    };
+    assert!(tenths(need) >= tenths(free), "{why}");
 }

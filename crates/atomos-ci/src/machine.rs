@@ -2,11 +2,12 @@
 
 //! The machine a run is on: the cores and the memory it may use, as the
 //! kernel says them -- the processors this process may run on and the
-//! limits of its control group included -- and the key its times are kept
-//! under. Nothing here assumes a machine: the same run fits a laptop of 8
+//! limits of its control group included, read by the workspace's one
+//! reader of them, [`atomos_hardware::free`] -- and the key its times are
+//! kept under. Nothing here assumes a machine: the same run fits a laptop of 8
 //! cores and a build VM of 64, only slower (the owner, 2026-12-20).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// What a run may use of the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,10 @@ pub enum Error {
         /// The file.
         path: String,
     },
+    /// A limit of the run's control group, or of one above it, says what
+    /// the kernel does not write there.
+    #[error("the limits of the run's control groups could not be read")]
+    Groups(#[source] atomos_hardware::inventory::Unread),
     /// The machine's host name could not be read.
     #[error("the machine's host name could not be read from {path}")]
     Hostname {
@@ -127,45 +132,6 @@ pub fn cores(told: &Told, available: usize) -> Result<usize, Error> {
     }
 }
 
-/// The total memory `/proc/meminfo`'s text says, in bytes.
-#[must_use]
-pub fn total_memory(meminfo: &str) -> Option<u64> {
-    meminfo.lines().find_map(|line| {
-        let rest = line.strip_prefix("MemTotal:")?;
-        let kibibytes: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
-        kibibytes.checked_mul(1024)
-    })
-}
-
-/// The tightest memory limit of the control group `cgroup` -- the path
-/// `/proc/self/cgroup`'s line `0::` names -- and of those above it, as the
-/// files `memory.max` under `root` say them; none where none is set. A
-/// path that climbs (`..`) or names the current directory (`.`) is no
-/// control group's: the kernel writes neither, and the files read stay
-/// under `root`.
-#[must_use]
-pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
-    let own = cgroup
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))?
-        .trim_start_matches('/');
-    if own.split('/').any(|part| part == ".." || part == ".") {
-        return None;
-    }
-    let mut group = root.join(own);
-    let mut tightest: Option<u64> = None;
-    loop {
-        if let Ok(text) = std::fs::read_to_string(group.join("memory.max"))
-            && let Ok(limit) = text.trim().parse::<u64>()
-        {
-            tightest = Some(tightest.map_or(limit, |tightest| tightest.min(limit)));
-        }
-        if group == root || !group.pop() || !group.starts_with(root) {
-            return tightest;
-        }
-    }
-}
-
 /// The key of the machine the kernel names `name`: the name, in lower case
 /// as host names compare, where it is an LDH name by the one rule of one
 /// ([`atomos_dns::name::is_ldh_name`]: a kernel's host name is often one
@@ -177,17 +143,12 @@ pub fn key(name: &str) -> Option<String> {
     atomos_dns::name::is_ldh_name(name).then(|| name.to_ascii_lowercase())
 }
 
-/// Where the kernel says what a machine has: its files.
+/// Where the kernel says what a machine has: its files, under a root --
+/// `/proc` and `/sys/fs/cgroup` beneath it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kernel {
-    /// `/proc/meminfo`.
-    pub meminfo: PathBuf,
-    /// `/proc/self/cgroup`.
-    pub cgroup: PathBuf,
-    /// The root of the control groups, `/sys/fs/cgroup`.
-    pub groups: PathBuf,
-    /// `/proc/sys/kernel/hostname`, the machine's name.
-    pub hostname: PathBuf,
+    /// The root the kernel's files are under: `/` for this machine's.
+    pub root: PathBuf,
 }
 
 impl Kernel {
@@ -195,11 +156,20 @@ impl Kernel {
     #[must_use]
     pub fn this() -> Self {
         Self {
-            meminfo: PathBuf::from("/proc/meminfo"),
-            cgroup: PathBuf::from("/proc/self/cgroup"),
-            groups: PathBuf::from("/sys/fs/cgroup"),
-            hostname: PathBuf::from("/proc/sys/kernel/hostname"),
+            root: PathBuf::from("/"),
         }
+    }
+
+    /// `/proc/meminfo`, what the machine's memory is.
+    #[must_use]
+    pub fn meminfo(&self) -> PathBuf {
+        self.root.join("proc/meminfo")
+    }
+
+    /// `/proc/sys/kernel/hostname`, the machine's name.
+    #[must_use]
+    pub fn hostname(&self) -> PathBuf {
+        self.root.join("proc/sys/kernel/hostname")
     }
 }
 
@@ -220,16 +190,19 @@ pub fn measured(told: &Told) -> Result<Machine, Error> {
 ///
 /// A count told that is no number, or memory the files do not say.
 pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Machine, Error> {
-    let meminfo = kernel.meminfo.display().to_string();
-    let text = std::fs::read_to_string(&kernel.meminfo).map_err(|source| Error::Memory {
+    let file = kernel.meminfo();
+    let meminfo = file.display().to_string();
+    let text = std::fs::read_to_string(&file).map_err(|source| Error::Memory {
         path: meminfo.clone(),
         source,
     })?;
-    let total = total_memory(&text).ok_or(Error::NoTotal { path: meminfo })?;
-    let cgroup = std::fs::read_to_string(&kernel.cgroup).unwrap_or_default();
-    let memory = group_limit(&kernel.groups, &cgroup).map_or(total, |limit| limit.min(total));
-    let path = kernel.hostname.display().to_string();
-    let name = std::fs::read_to_string(&kernel.hostname).map_err(|source| Error::Hostname {
+    let total = atomos_hardware::free::total(&text).ok_or(Error::NoTotal { path: meminfo })?;
+    let memory = atomos_hardware::free::limited(&kernel.root)
+        .map_err(Error::Groups)?
+        .map_or(total, |limit| limit.min(total));
+    let file = kernel.hostname();
+    let path = file.display().to_string();
+    let name = std::fs::read_to_string(&file).map_err(|source| Error::Hostname {
         path: path.clone(),
         source,
     })?;
@@ -246,7 +219,7 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{Kernel, Told, cores, group_limit, key, measured, measured_by, total_memory};
+    use super::{Kernel, Told, cores, key, measured, measured_by};
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -279,51 +252,6 @@ mod tests {
             );
         }
         assert!(cores(&told(None, Some("x")), 8).is_err());
-    }
-
-    #[test]
-    fn the_memory_is_the_kernel_s_total() {
-        let meminfo = "MemFree:  100 kB\nMemTotal:       131072 kB\nMemAvailable: 5 kB\n";
-        assert_eq!(total_memory(meminfo), Some(131_072 * 1024));
-        assert_eq!(total_memory("MemFree: 1 kB\n"), None);
-        assert_eq!(total_memory("MemTotal: many kB\n"), None);
-        assert_eq!(total_memory("MemTotal: 12 MB\n"), None);
-    }
-
-    #[test]
-    fn the_tightest_limit_of_the_group_and_those_above_it_holds() {
-        let root = tempfile::tempdir().expect("a directory of the test's own");
-        let leaf = root.path().join("user.slice/session.scope");
-        std::fs::create_dir_all(&leaf).expect("made");
-        std::fs::write(root.path().join("user.slice/memory.max"), "17179869184\n")
-            .expect("written");
-        std::fs::write(leaf.join("memory.max"), "max\n").expect("written");
-        let cgroup = "0::/user.slice/session.scope\n";
-        assert_eq!(group_limit(root.path(), cgroup), Some(17_179_869_184));
-        std::fs::write(leaf.join("memory.max"), "8589934592\n").expect("written");
-        assert_eq!(group_limit(root.path(), cgroup), Some(8_589_934_592));
-        assert_eq!(
-            group_limit(root.path(), "1:name=systemd:/\n"),
-            None,
-            "no unified group"
-        );
-        assert_eq!(
-            group_limit(root.path(), "0::/elsewhere\n"),
-            None,
-            "no limit set"
-        );
-        // A path that climbs out of the root reads nothing outside it: the
-        // limit beside the root is no group's of it.
-        let inner = root.path().join("inner");
-        std::fs::create_dir_all(&inner).expect("made");
-        std::fs::write(root.path().join("memory.max"), "4096\n").expect("written");
-        assert_eq!(group_limit(&inner, "0::/../x\n"), None, "climbs");
-        assert_eq!(
-            group_limit(&inner, "0::/./x\n"),
-            None,
-            "names the directory"
-        );
-        assert_eq!(group_limit(&inner, "0::/x\n"), None, "stays under it");
     }
 
     #[test]
@@ -367,34 +295,33 @@ mod tests {
     fn a_machine_is_measured_by_its_kernel_s_files() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = |name: &str| directory.path().join(name);
+        std::fs::create_dir_all(at("proc/self")).expect("made");
+        std::fs::create_dir_all(at("proc/sys/kernel")).expect("made");
         let kernel = Kernel {
-            meminfo: at("meminfo"),
-            cgroup: at("cgroup"),
-            groups: at("groups"),
-            hostname: at("hostname"),
+            root: directory.path().to_path_buf(),
         };
         let measured =
             |told: &Told| measured_by(told, 8, &kernel).map_err(|error| atomos_error::said(&error));
-        let path = at("meminfo").display().to_string();
+        let path = at("proc/meminfo").display().to_string();
         assert!(
             measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
                 "the machine's memory could not be read from {path}: "
             )))
         );
-        std::fs::write(at("meminfo"), "MemFree: 1 kB\n").expect("written");
+        std::fs::write(at("proc/meminfo"), "MemFree: 1 kB\n").expect("written");
         assert_eq!(
             measured(&told(None, None)),
             Err(format!("{path} says no MemTotal"))
         );
         // 16 GiB, and no name: none to keep its times under.
-        std::fs::write(at("meminfo"), "MemTotal: 16777216 kB\n").expect("written");
-        let hostname = at("hostname").display().to_string();
+        std::fs::write(at("proc/meminfo"), "MemTotal:       16777216 kB\n").expect("written");
+        let hostname = at("proc/sys/kernel/hostname").display().to_string();
         assert!(
             measured(&told(None, None)).is_err_and(|error| error.starts_with(&format!(
                 "the machine's host name could not be read from {hostname}: "
             )))
         );
-        std::fs::write(at("hostname"), "../elsewhere\n").expect("written");
+        std::fs::write(&hostname, "../elsewhere\n").expect("written");
         assert_eq!(
             measured(&told(None, None)),
             Err(format!(
@@ -402,21 +329,33 @@ mod tests {
             ))
         );
         // Its name keys it.
-        std::fs::write(at("hostname"), "builder\n").expect("written");
+        std::fs::write(&hostname, "builder\n").expect("written");
         let machine = measured_by(&told(None, None), 8, &kernel).expect("measured");
         assert_eq!(
             (machine.cores, machine.memory, machine.key.as_str()),
             (8, 16 << 30, "builder")
         );
-        // A group's limit bounds it.
-        std::fs::write(at("cgroup"), "0::/ci\n").expect("written");
-        std::fs::create_dir_all(at("groups/ci")).expect("made");
-        std::fs::write(at("groups/ci/memory.max"), "8589934592\n").expect("written");
+        // A group's limit bounds it, and the tightest above it holds:
+        // what either uses already does not count.
+        std::fs::write(at("proc/self/cgroup"), "0::/ci/job\n").expect("written");
+        std::fs::create_dir_all(at("sys/fs/cgroup/ci/job")).expect("made");
+        std::fs::write(at("sys/fs/cgroup/ci/memory.max"), "8589934592\n").expect("written");
+        std::fs::write(at("sys/fs/cgroup/ci/job/memory.max"), "max\n").expect("written");
         let machine = measured_by(&told(None, Some("4")), 8, &kernel).expect("measured");
         assert_eq!(
             (machine.cores, machine.memory, machine.key.as_str()),
             (4, 8 << 30, "builder")
         );
+        // A limit larger than the machine has: the machine's.
+        std::fs::write(at("sys/fs/cgroup/ci/memory.max"), "68719476736\n").expect("written");
+        let machine = measured_by(&told(None, None), 8, &kernel).expect("measured");
+        assert_eq!(machine.memory, 16 << 30);
+        // A limit the kernel does not write so: refused, never guessed.
+        std::fs::write(at("sys/fs/cgroup/ci/memory.max"), "8 GiB\n").expect("written");
+        assert!(measured(&told(None, None)).is_err_and(|error| {
+            error.starts_with("the limits of the run's control groups could not be read")
+                && error.contains("8 GiB")
+        }));
         assert!(measured(&told(Some("x"), None)).is_err());
     }
 

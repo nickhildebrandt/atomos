@@ -45,11 +45,25 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ],
         &at.join("backed-up"),
     );
+    // One test at a time, as asked (M0.146): the number a person gives
+    // reaches the plan, which says it is theirs.
     let (said, passed) = atomos_test_told(
         &project,
         &at,
-        &["--yes", "--leave-out", "disturbing"],
+        &["--yes", "--leave-out", "disturbing", "--parallel", "1"],
         &[PASSPHRASE],
+    );
+    let plan = said
+        .lines()
+        .find_map(|line| line.strip_prefix("note: The machines' tests run "))
+        .unwrap_or_else(|| panic!("the plan, said:\n{said}"));
+    assert!(
+        [
+            "one at a time, the longest first: keeper, then files -- --parallel 1 asks for no more",
+            "one at a time, the longest first: files, then keeper -- --parallel 1 asks for no more"
+        ]
+        .contains(&plan),
+        "{plan}"
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");

@@ -178,7 +178,7 @@ pub fn machine() -> String {
         .count();
     let memory = std::fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|text| crate::machine::total_memory(&text))
+        .and_then(|text| atomos_hardware::free::total(&text))
         .map_or(String::from("memory unknown"), |bytes| {
             format!("{} GiB", bytes >> 30)
         });

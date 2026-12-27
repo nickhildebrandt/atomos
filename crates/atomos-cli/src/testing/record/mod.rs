@@ -25,11 +25,11 @@ mod junit;
 mod stream;
 mod tap;
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
@@ -721,24 +721,31 @@ pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
 /// written from it: the events as they happen, the others whole each time
 /// the record grows -- so that a run stopped midway leaves every report as
 /// it was when it stopped, and a project's run one record of all its
-/// machines.
+/// machines, each machine's entries together whichever of its machines'
+/// tests ran at once (roadmap M0.146): what each says is taken in whole,
+/// under one lock, a test at a time.
 pub(crate) struct Recording {
     reports: Vec<Report>,
-    record: RefCell<Record>,
+    made: Mutex<Made>,
+}
+
+/// What a [`Recording`] has made so far.
+struct Made {
+    record: Record,
     /// What the run saw of each machine's surface: the ports that took a
     /// connection while a test of the project's was asked, by the test.
-    surface: RefCell<surface::Record>,
-    streams: RefCell<Vec<stream::Stream>>,
+    surface: surface::Record,
+    streams: Vec<stream::Stream>,
     /// What the streams said of a claim as it was heard, not yet taken into
     /// the record, by its test's id: the entry its last attempt said, and
     /// that attempt's number.
-    pending: RefCell<BTreeMap<String, (Entry, u32)>>,
+    pending: BTreeMap<String, (Entry, u32)>,
     /// The tests whose execution the streams ended, by their ids: each
     /// once.
-    ended: RefCell<BTreeSet<String>>,
+    ended: BTreeSet<String>,
     /// Why the stream could not be written as a line was heard, where it
     /// could not.
-    unwritten: RefCell<Option<anyhow::Error>>,
+    unwritten: Option<anyhow::Error>,
 }
 
 /// The recordings this process has begun, each run's id its own however
@@ -798,21 +805,21 @@ impl Recording {
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(Self {
             reports: reports.to_vec(),
-            record: RefCell::new(Record::begun(&run, started)),
-            surface: RefCell::new(surface::Record::default()),
-            streams: RefCell::new(streams),
-            pending: RefCell::new(BTreeMap::new()),
-            ended: RefCell::new(BTreeSet::new()),
-            unwritten: RefCell::new(None),
+            made: Mutex::new(Made {
+                record: Record::begun(&run, started),
+                surface: surface::Record::default(),
+                streams,
+                pending: BTreeMap::new(),
+                ended: BTreeSet::new(),
+                unwritten: None,
+            }),
         })
     }
 
-    /// `said` by every event stream.
-    fn streamed(
-        &self,
-        said: impl Fn(&mut stream::Stream) -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        self.streams.borrow_mut().iter_mut().try_for_each(said)
+    /// What it has made so far, held for this caller alone: a test that
+    /// panicked while it held it left it as whole as its last step did.
+    fn made(&self) -> MutexGuard<'_, Made> {
+        self.made.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// A line a daemon said, as it arrives: its entry said by the event
@@ -825,49 +832,21 @@ impl Recording {
         let Some(entry) = entry else {
             return;
         };
+        let made = &mut *self.made();
         let id = entry.test_id();
-        if self.ended.borrow().contains(&id) {
+        if made.ended.contains(&id) {
             return;
         }
-        let attempt = match self.pending.borrow().get(&id) {
+        let attempt = match made.pending.get(&id) {
             Some((said, _)) if *said == entry => return,
             Some((_, attempt)) => attempt + 1,
             None => 1,
         };
         let now = SystemTime::now();
-        let written = self.streamed(|stream| stream.attempt(&entry, attempt, now));
-        self.pending.borrow_mut().insert(id, (entry, attempt));
+        let written = made.streamed(|stream| stream.attempt(&entry, attempt, now));
+        made.pending.insert(id, (entry, attempt));
         if let Err(error) = written {
-            self.unwritten.borrow_mut().get_or_insert(error);
-        }
-    }
-
-    /// `entry`, the record's last word on its claim, said by the event
-    /// streams: an attempt of its own where the last said otherwise or none
-    /// was said, and its execution's end -- once.
-    fn concluded(&self, entry: &Entry, now: SystemTime) -> Result<(), Error> {
-        let id = entry.test_id();
-        if !self.ended.borrow_mut().insert(id.clone()) {
-            return Ok(());
-        }
-        let said = self.pending.borrow_mut().remove(&id);
-        let (attempt, said_otherwise) = match said {
-            Some((said, attempt)) if said == *entry => (attempt, false),
-            Some((_, attempt)) => (attempt + 1, true),
-            None => (1, true),
-        };
-        if said_otherwise {
-            self.streamed(|stream| stream.attempt(entry, attempt, now))?;
-        }
-        self.streamed(|stream| stream.ended(entry, attempt, now))
-    }
-
-    /// Why the event stream could not be written while a machine was
-    /// watched, where it could not.
-    fn unwritten(&self) -> Result<(), Error> {
-        match self.unwritten.borrow_mut().take() {
-            Some(error) => Err(error),
-            None => Ok(()),
+            made.unwritten.get_or_insert(error);
         }
     }
 
@@ -878,35 +857,15 @@ impl Recording {
     ///
     /// A report that cannot be written.
     pub(crate) fn add(&self, entries: Vec<Entry>) -> Result<(), Error> {
-        self.unwritten()?;
+        let made = &mut *self.made();
+        made.unwritten()?;
         let now = SystemTime::now();
         for entry in &entries {
-            self.concluded(entry, now)?;
+            made.concluded(entry, now)?;
         }
-        {
-            let mut record = self.record.borrow_mut();
-            record.entries.extend(entries);
-            record.stopped_ms = milliseconds(now);
-        }
-        self.written()
-    }
-
-    /// What was heard of `machine`'s claims -- of every machine's, where
-    /// none is named -- and not taken into the record since, taken in as
-    /// it was last heard: what a test stopped midway answered.
-    fn settled(&self, machine: Option<&str>, now: SystemTime) -> Result<(), Error> {
-        let heard: Vec<Entry> = self
-            .pending
-            .borrow()
-            .values()
-            .filter(|(entry, _)| machine.is_none_or(|machine| entry.machine == machine))
-            .map(|(entry, _)| entry.clone())
-            .collect();
-        for entry in &heard {
-            self.concluded(entry, now)?;
-        }
-        self.record.borrow_mut().entries.extend(heard);
-        Ok(())
+        made.taken_in(entries);
+        made.record.stopped_ms = milliseconds(now);
+        self.written(made)
     }
 
     /// What stopped `machine`'s test, taken into the record and said by
@@ -916,39 +875,38 @@ impl Recording {
     ///
     /// A report that cannot be written.
     pub(crate) fn fault(&self, machine: &str, message: &str) -> Result<(), Error> {
-        self.unwritten()?;
+        let made = &mut *self.made();
+        made.unwritten()?;
         let fault = Fault {
             machine: machine.to_owned(),
             message: message.to_owned(),
         };
         let now = SystemTime::now();
-        self.settled(Some(machine), now)?;
-        self.streamed(|stream| stream.fault(&fault, now))?;
-        {
-            let mut record = self.record.borrow_mut();
-            record.faults.push(fault);
-            record.stopped_ms = milliseconds(now);
-        }
-        self.written()
+        made.settled(Some(machine), now)?;
+        made.streamed(|stream| stream.fault(&fault, now))?;
+        made.record.faults.push(fault);
+        // Each machine's faults together, as its entries are.
+        made.record
+            .faults
+            .sort_by(|one, other| one.machine.cmp(&other.machine));
+        made.record.stopped_ms = milliseconds(now);
+        self.written(made)
     }
 
     /// Whether nothing of the run was recorded yet: no claim heard or
     /// taken in, and no fault.
     pub(crate) fn untouched(&self) -> bool {
-        let record = self.record.borrow();
-        record.entries.is_empty() && record.faults.is_empty() && self.pending.borrow().is_empty()
+        let made = self.made();
+        made.record.entries.is_empty() && made.record.faults.is_empty() && made.pending.is_empty()
     }
 
     /// Whether `machine` has a claim that failed, in the record or as it
     /// was last heard: what a failed test of it says why by.
     pub(crate) fn failed(&self, machine: &str) -> bool {
         let failed = |entry: &Entry| entry.machine == machine && entry.outcome.status() == "failed";
-        self.record.borrow().entries.iter().any(failed)
-            || self
-                .pending
-                .borrow()
-                .values()
-                .any(|(entry, _)| failed(entry))
+        let made = self.made();
+        made.record.entries.iter().any(failed)
+            || made.pending.values().any(|(entry, _)| failed(entry))
     }
 
     /// The run ended: what was heard and not taken in since taken in, the
@@ -958,15 +916,15 @@ impl Recording {
     ///
     /// A report that cannot be written.
     pub(crate) fn finished(&self) -> Result<(), Error> {
-        self.unwritten()?;
+        let made = &mut *self.made();
+        made.unwritten()?;
         let now = SystemTime::now();
-        self.settled(None, now)?;
-        self.record.borrow_mut().stopped_ms = milliseconds(now);
-        let streams = std::mem::take(&mut *self.streams.borrow_mut());
-        for mut stream in streams {
-            stream.closed(&self.record.borrow(), now)?;
+        made.settled(None, now)?;
+        made.record.stopped_ms = milliseconds(now);
+        for mut stream in std::mem::take(&mut made.streams) {
+            stream.closed(&made.record, now)?;
         }
-        self.written()
+        self.written(made)
     }
 
     /// Whether a coverage record is asked for: what the run saw of each
@@ -984,20 +942,20 @@ impl Recording {
     ///
     /// A report that cannot be written.
     pub(crate) fn connected(&self, connections: Vec<Connection>) -> Result<(), Error> {
-        let held = std::mem::take(&mut *self.surface.borrow_mut());
-        *self.surface.borrow_mut() = held.joined(connections);
-        self.written()
+        let made = &mut *self.made();
+        made.surface = std::mem::take(&mut made.surface).joined(connections);
+        self.written(made)
     }
 
-    /// Every report but the event stream, written whole from the record.
-    fn written(&self) -> Result<(), Error> {
-        let record = self.record.borrow();
+    /// Every report but the event stream, written whole from what `made`
+    /// holds.
+    fn written(&self, made: &Made) -> Result<(), Error> {
         for report in &self.reports {
             let text = match report.format {
-                ReportFormat::Ctrf => ctrf::document(&record),
-                ReportFormat::Junit => junit::document(&record),
-                ReportFormat::Tap => tap::document(&record),
-                ReportFormat::Coverage => self.surface.borrow().json(),
+                ReportFormat::Ctrf => ctrf::document(&made.record),
+                ReportFormat::Junit => junit::document(&made.record),
+                ReportFormat::Tap => tap::document(&made.record),
+                ReportFormat::Coverage => made.surface.json(),
                 ReportFormat::Events => continue,
             };
             report_written(&report.file, report.format, &text)?;
@@ -1008,7 +966,75 @@ impl Recording {
     /// The record as it is now.
     #[cfg(test)]
     pub(crate) fn record(&self) -> Record {
-        self.record.borrow().clone()
+        self.made().record.clone()
+    }
+}
+
+impl Made {
+    /// `said` by every event stream.
+    fn streamed(
+        &mut self,
+        said: impl Fn(&mut stream::Stream) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.streams.iter_mut().try_for_each(said)
+    }
+
+    /// `entry`, the record's last word on its claim, said by the event
+    /// streams: an attempt of its own where the last said otherwise or none
+    /// was said, and its execution's end -- once.
+    fn concluded(&mut self, entry: &Entry, now: SystemTime) -> Result<(), Error> {
+        let id = entry.test_id();
+        if !self.ended.insert(id.clone()) {
+            return Ok(());
+        }
+        let said = self.pending.remove(&id);
+        let (attempt, said_otherwise) = match said {
+            Some((said, attempt)) if said == *entry => (attempt, false),
+            Some((_, attempt)) => (attempt + 1, true),
+            None => (1, true),
+        };
+        if said_otherwise {
+            self.streamed(|stream| stream.attempt(entry, attempt, now))?;
+        }
+        self.streamed(|stream| stream.ended(entry, attempt, now))
+    }
+
+    /// Why the event stream could not be written while a machine was
+    /// watched, where it could not.
+    fn unwritten(&mut self) -> Result<(), Error> {
+        match self.unwritten.take() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    /// `entries` taken into the record, after every earlier one of their
+    /// machines and before every later machine's: each machine's entries
+    /// together, in the order they were taken in, and the machines in the
+    /// order of their names -- the same record whichever of their tests
+    /// ran at once.
+    fn taken_in(&mut self, entries: Vec<Entry>) {
+        self.record.entries.extend(entries);
+        self.record
+            .entries
+            .sort_by(|one, other| one.machine.cmp(&other.machine));
+    }
+
+    /// What was heard of `machine`'s claims -- of every machine's, where
+    /// none is named -- and not taken into the record since, taken in as
+    /// it was last heard: what a test stopped midway answered.
+    fn settled(&mut self, machine: Option<&str>, now: SystemTime) -> Result<(), Error> {
+        let heard: Vec<Entry> = self
+            .pending
+            .values()
+            .filter(|(entry, _)| machine.is_none_or(|machine| entry.machine == machine))
+            .map(|(entry, _)| entry.clone())
+            .collect();
+        for entry in &heard {
+            self.concluded(entry, now)?;
+        }
+        self.taken_in(heard);
+        Ok(())
     }
 }
 
@@ -2198,6 +2224,64 @@ mod tests {
                 "a failed claim says why"
             );
             assert_eq!(said(asked.ended(Ok(()))), Ok(()));
+        }
+
+        /// Verifies: REQ-TEST-853. Technique: metamorphic. Oracle: relation
+        /// -- the record of two machines' tests taken in at once, each
+        /// round of each beside the other's, is the record of the same
+        /// rounds taken in one machine after the other.
+        #[test]
+        fn machines_tested_at_once_leave_the_record_of_machines_tested_one_after_the_other() {
+            let run = kept_run();
+            let rounds = |machine: &str| {
+                let first = subject(run.path()).first(&answered());
+                (0..4)
+                    .map(|_| {
+                        first
+                            .iter()
+                            .cloned()
+                            .map(|mut entry| {
+                                machine.clone_into(&mut entry.machine);
+                                entry
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let machines = ["router", "desk"];
+            let alone = Recording::new(&[], SystemTime::now()).expect("begun");
+            for machine in machines {
+                for round in rounds(machine) {
+                    alone.add(round).expect("nothing to write");
+                }
+            }
+            let together = Recording::new(&[], SystemTime::now()).expect("begun");
+            std::thread::scope(|scope| {
+                for machine in machines {
+                    let together = &together;
+                    let rounds = rounds(machine);
+                    scope.spawn(move || {
+                        for round in rounds {
+                            together.add(round).expect("nothing to write");
+                        }
+                    });
+                }
+            });
+            let (alone, together) = (alone.record(), together.record());
+            assert_eq!(together.entries, alone.entries);
+            let machines: Vec<&str> = together
+                .entries
+                .iter()
+                .map(|entry| entry.machine.as_str())
+                .collect();
+            let changes = machines
+                .windows(2)
+                .filter(|pair| pair[0] != pair[1])
+                .count();
+            assert_eq!(
+                (machines.first(), machines.last(), changes),
+                (Some(&"desk"), Some(&"router"), 1)
+            );
         }
 
         #[test]

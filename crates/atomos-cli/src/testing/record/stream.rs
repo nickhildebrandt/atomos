@@ -454,7 +454,7 @@ mod tests {
         )
         .expect("begun");
         // The file taken away from under it: what it writes goes nowhere.
-        if let Some(stream) = recording.streams.borrow_mut().first_mut() {
+        if let Some(stream) = recording.made().streams.first_mut() {
             stream.file = std::fs::File::open(&path).expect("opened to read");
         }
         let entries = subject(run.path()).first(&answered());

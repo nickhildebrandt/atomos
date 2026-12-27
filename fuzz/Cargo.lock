@@ -265,6 +265,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-hardware",
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",

@@ -2127,6 +2127,41 @@ it ([the cache](build/cache.md#it-does-not-grow-without-bound)).
 Machines on a bond, and a network dialed through a provider another machine
 of the project is on too, are not booted together yet.
 
+**The machines' tests run beside each other** (rule 3.3, roadmap M0.146):
+each is a world of its own -- the machine, the others beside it, the prober,
+in a directory of its own with its own switches, disks, firmware and keys --
+so as many run at once as this machine carries. What a test needs is the
+memory and the processors of every machine it boots at once, each with what
+QEMU takes beside it; what this machine has is measured once, before the
+first boot: the memory free (`MemAvailable`, or the room left in the
+command's control group where that is less) and the processors idle, of
+those it may run on -- the share of two seconds the kernel counts them idle
+(`/proc/stat`), times their number. A processor another program keeps busy
+is no room: two tests at once on a host busy with other work would share
+its busy processors, and each would take longer, its claims bounded by time
+with less of them. Where how busy they are cannot be read, the tests run one
+at a time, which the plan says. As many run at once as *any* so many of the
+tests fit beside each other, so that no order they end in overcommits it;
+one at least, as a test always ran. The longest starts first -- by the claims it asks: once, twice again for
+each disturbance, while degraded and once clear, and once more where it is
+broken -- and each next as one ends. The plan is said before the first boot,
+here on a build machine that other work kept busy (measurement 0426):
+
+```text
+note: The machines' tests run one at a time, the longest first: router, then desk -- 2 at once could need 6 processors, and 3 of the 64 are idle
+```
+
+Where both fit, it says `all at once`, and what they need of what is free
+and idle.
+
+`--parallel <count>` lowers the number, never raises it. Whatever runs at
+once, each test asks the same claims of the same machines, the record keeps
+each machine's entries together, a test that fails stops none of the others,
+and the first failure in the project's order is the command's. Ctrl-C stops
+them all, as it stops one: every QEMU the command starts is in its process
+group, which a terminal's Ctrl-C signals whole -- and the effect stage holds
+it, every machine of a project's tests under way ended by it.
+
 One machine of such a project -- `atomos test desk`, or the file that
 describes it -- is tested alone, and the others are built and booted beside
 it as in the project's test: what it asks of them -- a router's clock over
@@ -2453,7 +2488,9 @@ a failed run keeps: any tool that reads pcap reads them.
 
 `atomos test` keeps one record of the run as the answers arrive, and writes
 every report it is asked for from it (decision 0277 §6). A project's run is
-one record of all its machines. An entry is one claim in one phase -- the
+one record of all its machines, each machine's entries together and the
+machines in the order of their names, as JUnit's suites are -- the same
+record whichever of their tests ran at once. An entry is one claim in one phase -- the
 first round, the round after each disturbance (`after:<disturbance>`, by its
 `--leave-out` word), the breaking run (`breaking`) -- and holds. A degraded
 link, `delay` or `loss`, is asked through as well as after: its phase holds
@@ -2732,6 +2769,7 @@ that is removed.
 | Option | |
 | --- | --- |
 | `--memory <MiB>` | The image's memory, instead of its UKI three times and a gibibyte, or its floor's where that is more |
+| `--parallel <count>` | For a project: at most so many of its machines' tests at once, fewer than [it sizes](#a-project) from this machine's free memory and idle processors; never more |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--program <name>=<path>` | Where a program of atomos's own is, as [`atomos build`](#atomos-build-config) takes it: `atomos-init` and `atomos-time`, which the prober is built with too, as every image is, `atomos-testd`, the daemon laid over it and over the image, and, for a configuration, the programs its image carries; each beside this program when not said |

@@ -13,6 +13,7 @@
 mod booting;
 mod breaking;
 mod building;
+mod concurrency;
 mod connections;
 mod daemon_line;
 mod disturbing;
@@ -37,7 +38,7 @@ mod timekeeping;
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
-use std::num::NonZeroU64;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -788,17 +789,18 @@ fn built_then_tested(
 /// `atomos test <project>`: every machine of the project built once, then
 /// each tested with the others booted beside it on the segments they share
 /// (docs/planning/the-project-test-world.md) -- the builds kept until the
-/// last test is done, as each is booted again beside the next. With
-/// `under_test`, that machine alone is tested, the others built to be booted
-/// beside it.
+/// last test is done, as each is booted again beside the next -- as many
+/// tests at once as the host carries and `parallel` allows, at most
+/// ([`concurrency`]). With `under_test`, that machine alone is tested, the
+/// others built to be booted beside it.
 ///
 /// # Errors
 ///
-/// As [`test()`], for any of them -- each tested whether one before it
-/// failed or not, and the first failure said.
+/// As [`test()`], for any of them -- each tested whether another failed or
+/// not, and the first failure, in the project's order, said.
 pub(crate) fn project(
     places: &[crate::reading::Place],
-    under_test: Option<&str>,
+    (under_test, parallel): (Option<&str>, Option<NonZeroUsize>),
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<(), Error> {
@@ -813,14 +815,14 @@ pub(crate) fn project(
     // collection once the test ends, whether it passed or not.
     let held = (places, asked.building.cache_size);
     crate::cache::Commanding::holding(asked.building.cache, held, Some(output), |command| {
-        built_and_tested(places, under_test, (asked, command), output)
+        built_and_tested(places, (under_test, parallel), (asked, command), output)
     })
 }
 
 /// [`project`]'s machines built, in the cache `command` holds, then tested.
 fn built_and_tested(
     places: &[crate::reading::Place],
-    under_test: Option<&str>,
+    (under_test, parallel): (Option<&str>, Option<NonZeroUsize>),
     (asked, command): (&Asked<'_>, &crate::cache::Commanding),
     output: &Output,
 ) -> Result<(), Error> {
@@ -834,7 +836,9 @@ fn built_and_tested(
             built_for_a_test(place, (asked, command), output)?,
         ));
     }
-    let mut failed = None;
+    // Each test with the machines it boots beside the one it tests, and
+    // what it needs of the host at once.
+    let mut tests = Vec::with_capacity(built.len());
     for (index, (name, machine)) in built.iter().enumerate() {
         if under_test.is_some_and(|only| only != *name) {
             continue;
@@ -846,19 +850,48 @@ fn built_and_tested(
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>, Error>>()?;
         let neighbours = machine.sampled(neighbours, output)?;
+        let need = needed(&carried(&machine.made.uki)?, &neighbours, asked);
+        tests.push((*name, (*name, machine, neighbours), need));
+    }
+    let room = (parallel, concurrency::Room::here);
+    concurrency::tested(&tests, room, output, |(name, machine, neighbours)| {
         let run = workspace(command.root(), machine.place.file())?;
-        if let Err(error) = machine.tested(&run, (&neighbours[..], Some(*name)), asked, output) {
-            output.note(&format!("{name}: {}", atomos_error::said(error.as_ref())));
-            failed.get_or_insert(error);
-        }
-    }
-    if let Some(error) = failed {
-        return Err(error);
-    }
+        machine.tested(&run, (&neighbours[..], Some(*name)), asked, output)
+    })?;
     for (_, done) in &built {
         building::passed(&done.run)?;
     }
     Ok(())
+}
+
+/// What the test of the image that carries `carried` needs of the host
+/// at once, with `neighbours` booted beside it, as `asked`: the image in
+/// its memory, every neighbour in its own and the prober in its, where the
+/// image has wires; and its claims asked once, twice again for each
+/// disturbance -- while degraded and once clear -- and once more where
+/// the breaking run asks them.
+fn needed(carried: &Carried, neighbours: &[Neighbour], asked: &Asked<'_>) -> concurrency::Need {
+    let image = (
+        asked.memory.unwrap_or(carried.memory).get(),
+        carried.processors.get(),
+    );
+    let prober = (!carried.wires.is_empty()).then_some((PROBER_MEMORY.get(), 1));
+    let beside = neighbours.iter().map(|neighbour| {
+        (
+            neighbour.carried.memory.get(),
+            neighbour.carried.processors.get(),
+        )
+    });
+    let disturbances =
+        disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours));
+    let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+    let breaking = u64::from(asked.breaking && !carried.fitted);
+    let rounds = 1 + 2 * count(disturbances.len()) + breaking;
+    concurrency::Need::of(
+        std::iter::once(image).chain(prober).chain(beside),
+        count(carried.claims.lines().count()),
+        rounds,
+    )
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
@@ -1411,6 +1444,63 @@ mod tests {
         assert!(!world.leases && !world.resolves, "{world:?}");
     }
 
+    /// Verifies: REQ-TEST-852. Technique: partition. Oracle: specification
+    /// -- the image in its memory or the one the command line names, each
+    /// machine beside it in its own, the prober where the image has a wire,
+    /// each with what QEMU takes beside it; its claims asked once, twice
+    /// again for each disturbance, once more where it is broken.
+    #[test]
+    fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
+        use crate::command_line::arguments::LeftOut;
+        use crate::testing::concurrency::HYPERVISOR;
+
+        let directory = a_project_s_directory(&["desk"]);
+        let at = directory.path();
+        let desk = a_machine_beside(&at.join("desk"), &at.join("keys"), "desk");
+        let beside = std::slice::from_ref(&desk);
+        let asking = crate::vault::Asking::new(true);
+        let mebibytes = |count: u64| count << 20;
+        // No wire: no prober. Every disturbance but the clock's applies to
+        // a machine of no network -- its cables, its disk, a reset and a
+        // reboot -- and it is broken: ten rounds of its three claims.
+        let alone = wired("", "a:1\nb:2\nc:3\n", Vec::new());
+        let asked = super::Asked {
+            memory: std::num::NonZeroU64::new(2048),
+            left_out: &[LeftOut::Time],
+            ..asked_plainly(&asking)
+        };
+        let need = super::needed(&alone, beside, &asked);
+        assert_eq!(
+            need.memory,
+            mebibytes(2048 + desk.carried.memory.get()) + 2 * HYPERVISOR
+        );
+        assert_eq!(
+            need.processors,
+            1 + u64::from(desk.carried.processors.get())
+        );
+        assert_eq!(need.asks, 3 * 10);
+        // On a wire, the prober beside them, in its memory and a processor
+        // of its own; neither disturbed nor broken, one round.
+        let on_a_wire = wired("", "a:1\n", vec![wire("52:54:00:00:00:02", "lan")]);
+        let asked = super::Asked {
+            breaking: false,
+            left_out: &[LeftOut::Disturbing],
+            ..asked_plainly(&asking)
+        };
+        let need = super::needed(&on_a_wire, beside, &asked);
+        assert_eq!(
+            need.memory,
+            mebibytes(
+                on_a_wire.memory.get() + desk.carried.memory.get() + super::PROBER_MEMORY.get()
+            ) + 3 * HYPERVISOR
+        );
+        assert_eq!(
+            need.processors,
+            2 + u64::from(desk.carried.processors.get())
+        );
+        assert_eq!(need.asks, 1);
+    }
+
     /// The machine `name` of a project as one booted beside the machine
     /// under test has it ([`super::Built::beside`]), of its build in
     /// `directory` with the db key in `keys`: an image that carries no
@@ -1724,13 +1814,15 @@ mod tests {
             (said, errors)
         };
         assert_eq!(errors(Ok(()), false), (None, Vec::new()));
+        // Each machine's fault, the machines in the order of their names
+        // (roadmap M0.146: the same record whichever ran at once).
         assert_eq!(
             errors(Err(anyhow::anyhow!("the build failed")), false),
             (
                 Some("the build failed".to_owned()),
                 vec![
-                    "gw: the build failed".to_owned(),
-                    "dmz: the build failed".to_owned()
+                    "dmz: the build failed".to_owned(),
+                    "gw: the build failed".to_owned()
                 ]
             )
         );

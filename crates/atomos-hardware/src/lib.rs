@@ -27,7 +27,10 @@
 //!   its serials taken out of it for a capture;
 //! - [`memory`]: a share of the memory the machine has, which the kernel's
 //!   tables an image sizes by it -- the ARC, the connection table -- are
-//!   given at every start.
+//!   given at every start;
+//! - [`free`]: the memory a machine has free now, its control group's room
+//!   among it, which `atomos test` sizes how many machines it boots at once
+//!   by.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -45,6 +48,7 @@ pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
 pub mod edid;
+pub mod free;
 pub mod inventory;
 pub mod judged;
 pub mod level;

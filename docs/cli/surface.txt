@@ -232,6 +232,7 @@ atomos ssh trust
 atomos test
     [FILE]
     --memory <MEMORY>
+    --parallel <COUNT>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --program <NAME=PATH>...

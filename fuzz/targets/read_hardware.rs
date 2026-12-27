@@ -5,14 +5,58 @@
 //! each file of sysfs and efivarfs they read -- a memory block's size, a
 //! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
 //! EUI-64, a device's `uevent`, the Secure Boot variables -- the list of
-//! processors online in `/sys/devices/system/cpu/online`, and the record
-//! the hardware unit leaves in `/run` for the writer, which reads it
+//! processors online in `/sys/devices/system/cpu/online`, the memory free
+//! in `/proc/meminfo` and the control group's limit, use, page cache and
+//! path that `atomos test` sizes its boots by (roadmap M0.146) -- with the
+//! memory in all and the processors' ticks of `/proc/stat` -- and the
+//! record the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
 //! text. Whatever it is, each reader refuses it or reads what it says, the
 //! same each time -- never a crash -- and a record read is written again
 //! line for line.
 
-use atomos_hardware::{cpulist, inventory, sysfs};
+use atomos_hardware::{cpulist, free, inventory, sysfs};
+
+/// What `free` reads of a text: each value read is in the text, as the
+/// kernel writes it.
+fn free_said(text: &str) {
+    // `/proc/meminfo`'s memory available, in whole kibibytes, from
+    // a line of the file; a group's page cache to give back, from a
+    // line of its `memory.stat`; and the group `/proc/self/cgroup`
+    // names, a path down from the root that never climbs.
+    if let Some(bytes) = free::available(text) {
+        assert_eq!(bytes % 1024, 0);
+        assert!(text.contains(&format!("{} kB", bytes / 1024)));
+    }
+    if let Some(bytes) = free::inactive_file(text) {
+        assert!(text.contains(&format!("inactive_file {bytes}")));
+    }
+    if let Some(group) = free::group(text) {
+        assert!(text.contains(&format!("0::/{group}")));
+        assert!(group.split('/').all(|part| part != ".." && part != "."));
+    }
+    // The memory in all, as the memory available is read; and the
+    // processors' ticks of `/proc/stat`: never more busy than all,
+    // a processor at least, and no more idle between a reading and
+    // itself or a later one than there are.
+    if let Some(bytes) = free::total(text) {
+        assert_eq!(bytes % 1024, 0);
+        assert!(text.contains(&format!("{} kB", bytes / 1024)));
+    }
+    if let Some(ticks) = free::ticks(text) {
+        assert!(ticks.busy <= ticks.all);
+        assert!(ticks.processors >= 1);
+        assert_eq!(free::idle(ticks, ticks), None);
+        let later = free::Ticks {
+            busy: ticks.busy,
+            all: ticks.all.saturating_add(1),
+            processors: ticks.processors,
+        };
+        if later.all > ticks.all {
+            assert!(free::idle(ticks, later).is_some_and(|idle| idle <= ticks.processors));
+        }
+    }
+}
 
 /// One run: read the text with the reader the first byte chooses, and hold
 /// what is read to what it says.
@@ -66,6 +110,16 @@ fn exercise(data: &[u8]) {
             if let Some(kind) = sysfs::device_type(&text) {
                 assert!(text.contains(&format!("DEVTYPE={kind}")));
             }
+            // A control group's limit and use, each the kernel's one way of
+            // writing it.
+            match free::limit(&text) {
+                Some(free::Limit::Bytes(bytes)) => assert_eq!(format!("{bytes}\n"), text),
+                Some(free::Limit::Unlimited) => assert_eq!(text, "max\n"),
+                None => {}
+            }
+            if let Some(bytes) = free::current(&text) {
+                assert_eq!(format!("{bytes}\n"), text);
+            }
             // The two variables, the bytes after the first split where it
             // says.
             if let Some((cut, variables)) = rest.split_first() {
@@ -80,6 +134,7 @@ fn exercise(data: &[u8]) {
                 assert!(count >= 1);
                 assert_eq!(cpulist::read(&text), Ok(count));
             }
+            free_said(&text);
         }
         _ => {
             if let Ok(read) = inventory::read(&text) {

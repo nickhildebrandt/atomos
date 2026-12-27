@@ -1045,7 +1045,7 @@ entered by the block that adds it.
 | M0.142 | - | in force | owed: DESKTOP, TEST |
 | M0.155 | - | in force | REQ-CI-468; owed: TEST |
 | M0.145 | - | in force | owed: MODULE, TEST |
-| M0.146 | - | in force | owed: TEST |
+| M0.146 | - | in force | REQ-TEST-852, REQ-TEST-853 |
 | M0.147 | - | in force | REQ-CI-501 |
 | M0.150 | - | in force | REQ-CI-373, REQ-CI-575; owed: TEST |
 | M0.151 | - | in force | owed: DATABASE |

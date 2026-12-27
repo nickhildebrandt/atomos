@@ -37,6 +37,12 @@ atomos-error = { workspace = true }
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
 atomos-frametrace = { workspace = true }
+# What the machine has: its memory, and the limit of the driver's control
+# group and of every group above it, which the jobs are planned within --
+# the one reader of `/proc/meminfo` and the control groups' files (the
+# core technologies' rule, 2026-12-26); a leaf of hex, serde and thiserror,
+# so that the driver still builds while the product does not.
+atomos-hardware = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }

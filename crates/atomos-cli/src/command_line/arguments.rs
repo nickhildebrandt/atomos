@@ -8,7 +8,7 @@
 //! them ([`crate::command_line::command`]), so that neither can describe an option the
 //! parser does not take.
 
-use std::num::NonZeroU64;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -1260,6 +1260,14 @@ pub struct TestArguments {
     /// UKI's size.
     #[arg(long)]
     pub memory: Option<NonZeroU64>,
+
+    /// For a project: at most this many of its machines tested at once.
+    /// Defaults to as many as fit, each test with every machine it boots,
+    /// in the memory free and the processors idle when the tests start --
+    /// one at a time where how busy the processors are cannot be read.
+    /// Lowers the number, never raises it.
+    #[arg(long, value_name = "COUNT")]
+    pub parallel: Option<NonZeroUsize>,
 
     /// Where the prober is built and kept, with every other build's
     /// results. Defaults to the user cache.

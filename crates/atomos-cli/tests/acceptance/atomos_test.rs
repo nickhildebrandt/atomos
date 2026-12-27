@@ -229,6 +229,34 @@ fn keyed(image: &Path, arguments: &[&str]) {
     }
 }
 
+/// `atomos test` of `image` with `arguments`, as [`atomos_test_run`]
+/// starts it -- its keys made, its cache shared, every program handed --
+/// to be started by its test and driven while it runs: the command, its
+/// standard input, output and error the caller's to set, in a process
+/// group of its own, as a shell runs a command in the foreground, so that
+/// a signal to that group is what a person's Ctrl-C sends it and reaches
+/// nothing of the test's.
+pub(crate) fn atomos_test_command(
+    image: &Path,
+    at: &Path,
+    arguments: &[&str],
+) -> std::process::Command {
+    use std::os::unix::process::CommandExt as _;
+    shared_with_every_test(&at.join("cache"));
+    keyed(image, arguments);
+    let mut command = atomos_testkit::run::command(crate::common::released::alone());
+    command
+        .env(atomos_testkit::run::STATE_HOME, crate::common::state())
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .env("ATOMOS_TEST_CLOCK", "real")
+        .args(["test".as_ref(), image.as_os_str()])
+        .args(["--cache".as_ref(), at.join("cache").as_os_str()])
+        .args(every_program("test"))
+        .args(arguments)
+        .process_group(0);
+    command
+}
+
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`

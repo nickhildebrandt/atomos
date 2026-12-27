@@ -442,7 +442,7 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
             environment: environment.word().to_owned(),
             surroundings: surroundings.said(),
             tested_by: tested_by.map(str::to_owned),
-            host: host(&machine::Kernel::this().hostname),
+            host: host(&machine::Kernel::this().hostname()),
             invocation: format!("{commit}-{}", environment.word()),
             times: (started, now()),
         },
