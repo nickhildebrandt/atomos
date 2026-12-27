@@ -30,15 +30,15 @@
 //!
 //! How much memory that is, only the machine knows: `atomos-init` works the
 //! floor and the workload's bounds out of the memory at every start and lays
-//! them over the two slices (`atomos_init::layers`). What the machine holds
-//! of its own while it runs -- the kernel, systemd and the base's services,
-//! as the requirements measured them for this configuration
-//! ([`atomos_config::requirements::own`]) -- the image carries beside them
-//! ([`atomos_config::layers::OWN_MEMORY_TEXT`]), and the workload's bound
-//! leaves it where it is more than the floor, the room and what the other
-//! slices keep (decision 0152 §5, amended 2026-12-27). There is no field: the rule is the same on every
-//! machine, and a machine with nothing above the base has an empty workload
-//! slice.
+//! them over the two slices (`atomos_init_interface::layers`). What the
+//! machine holds of its own while it runs -- the kernel, systemd and the
+//! base's services, as the requirements measured them for this
+//! configuration ([`atomos_config::requirements::own`]) -- the image
+//! carries beside them ([`atomos_config::layers::OWN_MEMORY_TEXT`]), and
+//! the workload's bound leaves it where it is more than the floor, the room
+//! and what the other slices keep (decision 0152 §5, amended 2026-12-27).
+//! There is no field: the rule is the same on every machine, and a machine
+//! with nothing above the base has an empty workload slice.
 
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -51,7 +51,7 @@ use crate::systemd::slices;
 use crate::systemfile;
 
 /// The step's input that says what the machine holds of its own, as the
-/// image carries it ([`atomos_config::layers::Own::text`]).
+/// image carries it ([`atomos_init_interface::layers::Own::text`]).
 const OWN: &str = "own";
 
 /// The name the configuration and the build log use.
