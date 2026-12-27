@@ -221,7 +221,7 @@ fn observed_project(project: &str) -> String {
 /// The long run's router's card on the network it provides, after which
 /// [`OBSERVED`]'s router has a card on `admin`.
 const BEHIND_ROUTER_LAN: &str =
-    "  - network: lan\n    role: provider\n    socket: \"52:54:00:00:33:02\"\n    tagged: false\n";
+    "  - network: lan\n    role: provider\n    socket: '52:54:00:00:33:02'\n    tagged: false\n";
 
 /// The address of the router's card on `admin`.
 pub(crate) const OBSERVED_ADMIN: &str = "52:54:00:00:33:03";
@@ -233,7 +233,7 @@ fn observed_router(router: &str) -> String {
         router,
         BEHIND_ROUTER_LAN,
         &format!(
-            "{BEHIND_ROUTER_LAN}  - network: admin\n    socket: \"{OBSERVED_ADMIN}\"\n    \
+            "{BEHIND_ROUTER_LAN}  - network: admin\n    socket: '{OBSERVED_ADMIN}'\n    \
              tagged: false\n"
         ),
     );

@@ -522,7 +522,9 @@ impl Fixture {
 
     /// The rows kept in the history's `stages.tsv`: tier, result, name --
     /// each of seven fields, its processor time a number of seconds, or of
-    /// eight where its stage counts its work, a whole number of units.
+    /// eight where its stage counts its work, a whole number of units; or of
+    /// six, a failed stage's with a job that never started, whose processor
+    /// time is not accounted.
     fn kept(&self) -> Vec<(String, String, String)> {
         self.rows()
             .iter()
@@ -541,22 +543,27 @@ impl Fixture {
 
     /// The fields of each row of the history's `stages.tsv`, held to its
     /// form: seven, its processor time a number of seconds, or eight of a
-    /// stage that counts its work, whose eighth is a whole number.
+    /// stage that counts its work, whose eighth is a whole number; or six,
+    /// a failed stage's with a job that never started.
     fn rows(&self) -> Vec<Vec<String>> {
         std::fs::read_to_string(self.history().join("stages.tsv"))
             .unwrap_or_default()
             .lines()
             .map(|line| {
                 let fields: Vec<String> = line.split('\t').map(str::to_owned).collect();
-                assert!(fields.len() == 7 || fields.len() == 8, "{line}");
-                assert!(fields[6].parse::<f64>().is_ok(), "{line}");
-                if let Some(work) = fields.get(7) {
-                    assert!(
-                        ["commit", "secrets"].contains(&fields[5].as_str())
-                            && work.parse::<u64>().is_ok(),
-                        "{line}"
-                    );
-                }
+                assert!(
+                    match fields.as_slice() {
+                        [_, _, _, _, _, _, processor] => processor.parse::<f64>().is_ok(),
+                        [_, _, _, _, _, stage, processor, work] => {
+                            processor.parse::<f64>().is_ok()
+                                && ["commit", "secrets"].contains(&stage.as_str())
+                                && work.parse::<u64>().is_ok()
+                        }
+                        [_, _, _, _, result, _] => result == "failed",
+                        _ => false,
+                    },
+                    "{line}"
+                );
                 fields
             })
             .collect()
@@ -669,17 +676,18 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-cryptography.log",
         "contract-suites.log",
         "contract-obsolete.log",
+        "contract-canonical.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Seven jobs, each started and ended: clippy's three -- the shell
+    // Eight jobs, each started and ended: clippy's three -- the shell
     // script's passes, the products' refusals and the compositor's protocol
-    // code held to no reachable panic -- and the contract stage's four --
+    // code held to no reachable panic -- and the contract stage's five --
     // the shell script's checks, the cryptography audit, the test targets'
-    // suites and the tests on their way out. The fixture's list is empty:
-    // no line says a test left out.
+    // suites, the tests on their way out and the configuration's canonical
+    // form. The fixture's list is empty: no line says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 14, "{events}");
+    assert_eq!(events.lines().count(), 16, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
