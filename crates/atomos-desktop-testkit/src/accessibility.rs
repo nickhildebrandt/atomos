@@ -25,18 +25,29 @@ pub enum Error {
     /// golden, or it could not be read or written.
     #[error(transparent)]
     Golden(#[from] atomos_testkit::golden::Error),
+    /// The view could not be recorded as a reference of the look.
+    #[error("the view could not be recorded as a reference of the look")]
+    Reference(#[source] crate::reference::Error),
 }
 
 /// Holds a [`tree`] to its golden byte for byte, or, with `ATOMOS_BLESS=1`,
 /// writes it as the golden where it is not that golden's bytes, as
-/// [`atomos_testkit::golden::compared`] does.
+/// [`atomos_testkit::golden::compared`] does; in a run that records the
+/// look's references, records the tree as its reference and judges
+/// nothing.
 ///
 /// # Errors
 ///
 /// When the tree differs from its golden -- said as a unified diff, the
 /// golden the old text -- or there is no golden, and the run does not
-/// bless; when the golden cannot be read, or, blessing, written.
+/// bless; when the golden cannot be read, or, blessing, written; when the
+/// view could not be recorded as a reference.
 pub fn compare(tree: &str, golden: &Path) -> Result<(), Error> {
+    // A run that records the look's references judges nothing: the view is
+    // recorded as the session draws it.
+    if let Some(capture) = crate::reference::Capture::asked().map_err(Error::Reference)? {
+        return crate::reference::tree(&capture, tree, golden).map_err(Error::Reference);
+    }
     let mode = atomos_testkit::golden::Mode::asked();
     atomos_testkit::golden::compared(mode, golden, tree.as_bytes(), |_| None)?;
     Ok(())
@@ -93,6 +104,7 @@ pub fn tree(root: &impl IsA<gtk::Accessible>) -> String {
         }
         written.push('\n');
     });
+    crate::reference::told(root.as_ref(), &written);
     written
 }
 
@@ -160,7 +172,7 @@ fn composite(control: &gtk::Widget, part: &gtk::Widget) -> bool {
 
 /// Calls `visit` for an accessible and, depth first, each one under it
 /// that is shown.
-fn walk(
+pub(crate) fn walk(
     accessible: &gtk::Accessible,
     depth: usize,
     visit: &mut impl FnMut(&gtk::Accessible, usize),
@@ -208,7 +220,7 @@ fn texted(accessible: &gtk::Accessible) -> bool {
 }
 
 /// The text a widget shows of its own: a label's, a button's, an entry's.
-fn text_of(widget: &gtk::Widget) -> Option<String> {
+pub(crate) fn text_of(widget: &gtk::Widget) -> Option<String> {
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
         return Some(label.label().into());
     }
