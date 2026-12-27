@@ -54,10 +54,10 @@
 use std::fmt::Write as _;
 
 use atomos_app_profile::AppProfile;
+use atomos_arguments::APP_SERVICE_NAME;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_peer::unit::APP_SERVICE_OPTION;
 
 use crate::systemfile::SystemFile;
 
@@ -174,7 +174,8 @@ pub enum Unit {
     /// service that owns its identifier on the session bus (`Type=dbus`),
     /// which the bus starts by the unit for a launcher's call (decision
     /// 0239), and nothing else starts. Its program runs as a `GApplication`
-    /// service (`--gapplication-service`, decision 0239's consequence once
+    /// service (`--gapplication-service`, the switch every app's tree takes,
+    /// `atomos_arguments::APP_SERVICE`; decision 0239's consequence once
     /// the session no longer starts every app): started by the bus, it
     /// shows the window its first call asks -- `Activate` its window,
     /// `Open` the file's -- and no other. Stopped with the graphical
@@ -300,7 +301,7 @@ impl Unit {
                 let _ = writeln!(
                     out,
                     "ExecStart={}",
-                    super::command_line(&[program.clone(), APP_SERVICE_OPTION.to_owned()])
+                    super::command_line(&[program.clone(), format!("--{APP_SERVICE_NAME}")])
                 );
                 let _ = writeln!(out, "Slice=app.slice");
                 for line in APP_ENDS {

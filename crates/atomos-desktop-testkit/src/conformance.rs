@@ -90,6 +90,7 @@ pub fn violations(
         crate_directory,
     ));
     found.extend(command_line::unread(program.command_line, crate_directory));
+    found.extend(command_line::unserved(program.command_line));
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
     found.extend(sidebar::violations(window, true));
     found.extend(properties::violations(window));

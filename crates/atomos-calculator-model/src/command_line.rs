@@ -19,7 +19,8 @@
 //! then GLib reads them.
 
 use atomos_arguments::{
-    Argument, Choice, Command, FAILURE, Flag, Invocation, Kind, Program, SUCCESS, USAGE,
+    APP_SERVICE, Argument, Choice, Command, FAILURE, Flag, Invocation, Kind, Program, SUCCESS,
+    USAGE,
 };
 
 use crate::workspace::view::View;
@@ -60,7 +61,7 @@ static ROOT: Command = Command {
                   in the first start's process, a new tab opened there in the view and with \
                   the equation it names. With --solve, prints the answer in this process, \
                   without a window, and ends.",
-    flags: &[&VIEW, &SOLVE, &EQUATION],
+    flags: &[&VIEW, &SOLVE, &EQUATION, &APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-calculator",

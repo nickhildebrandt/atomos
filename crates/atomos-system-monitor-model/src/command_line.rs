@@ -12,7 +12,9 @@
 //! the desktop's own application library takes the hand-over to the one
 //! instance; until then GLib reads them.
 
-use atomos_arguments::{Command, FAILURE, Flag, Invocation, Letter, Program, SUCCESS, USAGE};
+use atomos_arguments::{
+    APP_SERVICE, Command, FAILURE, Flag, Invocation, Letter, Program, SUCCESS, USAGE,
+};
 
 /// The System Monitor's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -41,7 +43,7 @@ static ROOT: Command = Command {
                   later start shows the window of the first, at the tab it names; of several, \
                   Processes comes before Resources before File Systems. The tab named is \
                   shown, not kept as the one to open at next.",
-    flags: &[&PROCESSES, &RESOURCES, &FILE_SYSTEMS],
+    flags: &[&PROCESSES, &RESOURCES, &FILE_SYSTEMS, &APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-system-monitor",
