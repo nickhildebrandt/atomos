@@ -156,6 +156,10 @@ fn a_checkout_replaces_what_nobody_changed_and_leaves_what_neither_names() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_person_s_change_is_named_and_nothing_is_written() {
     // Technique: partition over what a person did since the version a
     // directory was taken from -- a file edited, made executable, removed,
@@ -301,6 +305,10 @@ fn a_version_whose_objects_are_missing_or_damaged_is_refused() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn what_the_working_directory_cannot_show_or_take_is_said_by_its_path() {
     // Technique: fault injection over the working directory -- a socket
     // where the version has a file, a directory that cannot be listed, a
@@ -636,6 +644,10 @@ fn a_link_is_followed_through_the_version_as_the_kernel_would_follow_it() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_checkout_cut_short_is_finished_by_running_it_again() {
     // Technique: fault injection -- a checkout cut short after its first
     // step by a directory nobody may write in, then run again from the same
@@ -705,6 +717,10 @@ fn a_checkout_cut_short_is_finished_by_running_it_again() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_checkout_cut_short_while_it_takes_away_is_finished_by_running_it_again() {
     // Technique: fault injection -- a checkout cut short by a directory
     // nobody may write in after it took away a file a directory replaces
@@ -897,6 +913,10 @@ fn a_link_a_run_cut_short_staged_is_swept_and_nothing_else_is() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn what_is_neither_version_s_nor_a_cut_s_leftover_is_refused_by_its_path() {
     // Technique: fault injection and equivalence partitions -- a directory
     // both versions have that cannot be listed, where the sweep looks for

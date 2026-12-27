@@ -1169,10 +1169,6 @@ impl Sandbox {
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
     /// the programs seeing the tree at `times` and the places `read_only`
     /// read-only.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
-    )]
     fn ran(
         &self,
         shape: Shape,
@@ -1246,6 +1242,10 @@ impl Sandbox {
         // The person building's alone, as the sandbox's own directory is: what
         // the build fetched for the programs is kept there, and nobody else's
         // to read or change (sandbox-security.md, R14).
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a person's command: the build's package directory, its builder's alone"
+        )]
         std::fs::set_permissions(
             &packages,
             std::os::unix::fs::PermissionsExt::from_mode(0o700),
@@ -1263,6 +1263,10 @@ impl Sandbox {
         // and reaches the tree on disk as what modules change does, staged
         // before the next run -- if there is one.
         let before = image.mark();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
+        )]
         image
             .undergo(&gone, left)
             .map_err(|error| self.unreadable(&error))?;
@@ -2593,6 +2597,10 @@ fn parent_in_the_tree<'a>(
 ///
 /// Best effort: a file that cannot be handed back is in a directory of this
 /// build's own, which goes with it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a person's command: what the build's programs made goes back to its builder"
+)]
 fn give_back(directory: &Path) {
     let _ = std::os::unix::fs::lchown(directory, Some(0), Some(0));
     let Ok(entries) = std::fs::read_dir(directory) else {

@@ -3,7 +3,7 @@
 //! What a build gives its steps' programs in place of a network (§15.5).
 #![expect(
     clippy::disallowed_methods,
-    reason = "the tests of what a build gives its programs run the dpkg step and a recipe through it (§7a rule 17)"
+    reason = "made here: the tests of what a build gives its programs run the dpkg step and a recipe through it (§7a rule 17)"
 )]
 
 use std::collections::BTreeMap;

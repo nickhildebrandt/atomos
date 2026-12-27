@@ -195,10 +195,18 @@ mod tests {
         ));
         // A place of its kind on which no directory can be made.
         let closed = tempfile::tempdir_in("/dev/shm").expect("a directory of the test's own");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, closed to provoke"
+        )]
         std::fs::set_permissions(closed.path(), std::fs::Permissions::from_mode(0o500))
             .expect("closed");
         let at = |_: Place| closed.path().to_path_buf();
         let refused = super::temporaries(&[3], &at);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, opened again"
+        )]
         std::fs::set_permissions(closed.path(), std::fs::Permissions::from_mode(0o700))
             .expect("opened");
         assert!(matches!(

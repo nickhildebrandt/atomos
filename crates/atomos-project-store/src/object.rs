@@ -300,6 +300,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_write_cut_short_leaves_no_object_under_its_name() {
         // Technique: fault injection -- the write staged whole and refused
         // its link into place (the object's directory may not be written),

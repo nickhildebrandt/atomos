@@ -1195,6 +1195,10 @@ mod tests {
             &std::fs::metadata(&share).unwrap().permissions(),
         );
         assert_eq!(mode & 0o7777, 0o555, "{}", share.display());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the tree it laid again for its cleanup"
+        )]
         std::fs::set_permissions(&share, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
     }

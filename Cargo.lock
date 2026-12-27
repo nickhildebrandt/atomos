@@ -1326,6 +1326,7 @@ dependencies = [
  "atomos-manual-pictures",
  "atomos-namespace",
  "atomos-openapi",
+ "atomos-programs",
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-testkit",

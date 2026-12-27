@@ -131,6 +131,10 @@ fn remaining(stopped: &Stopped) -> Option<&Record> {
 
 /// Closes the folder `path` to new names and removals.
 fn closed(path: &Path) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a folder of the test's own scratch tree, closed to provoke"
+    )]
     sure(fs::set_permissions(path, fs::Permissions::from_mode(0o555)));
 }
 
@@ -1154,6 +1158,10 @@ fn a_restore_is_undone_in_one_step_and_redone_by_the_same_swap() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_restore_s_undo_stopped_between_its_halves_leaves_both_files() {
     // The step's two halves in their order: the copy goes to the trash
     // first, then the file comes back. Cancelled before it begins, nothing

@@ -25,6 +25,10 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 /// # Errors
 ///
 /// The directory could not be made, or given its mode: its path and why.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the probe's own directory in /run, root's alone"
+)]
 pub(crate) fn directory(directory: &Path) -> Result<(), String> {
     let mut alone = DirBuilder::new();
     alone.mode(0o700);
@@ -95,6 +99,10 @@ mod tests {
         file(&path, b"first, and longer\n").expect("written");
         assert_eq!(mode_of(&path), 0o600);
         assert_eq!(std::fs::read(&path).expect("read"), b"first, and longer\n");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test widens the file it just made"
+        )]
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("widened");
         file(&path, b"second\n").expect("written over");
         assert_eq!(std::fs::read(&path).expect("read"), b"second\n");
@@ -120,6 +128,10 @@ mod tests {
         std::fs::create_dir_all(&beside).expect("made as any directory is");
         assert_eq!(mode_of(&parent), mode_of(&beside));
         assert_eq!(mode_of(&made), 0o700);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test widens the directory it just made"
+        )]
         std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o755)).expect("widened");
         directory(&made).expect("made again");
         assert_eq!(mode_of(&made), 0o700);

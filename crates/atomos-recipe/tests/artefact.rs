@@ -172,9 +172,17 @@ fn a_tree_is_read_as_the_artefact_it_is() {
     let top = tempfile::TempDir::new().expect("a directory");
     let at = |path: &str| top.path().join(path);
     std::fs::create_dir_all(at("usr/lib")).expect("its directories");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the tree it just wrote its modes"
+    )]
     std::fs::set_permissions(at("usr/lib"), std::fs::Permissions::from_mode(0o750))
         .expect("its mode");
     std::fs::write(at("usr/lib/libz.so.1.3"), b"bytes").expect("a file");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the tree it just wrote its modes"
+    )]
     std::fs::set_permissions(
         at("usr/lib/libz.so.1.3"),
         std::fs::Permissions::from_mode(0o640),

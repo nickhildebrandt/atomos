@@ -265,6 +265,10 @@ fn exported_on(class: &'static str, pool: String) -> std::thread::JoinHandle<()>
 ///
 /// Verifies: ZF-9
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_pool_is_made_found_imported_and_let_go_and_each_refusal_is_said_by_zfs_s_reason() {
     let Some(mut scratch) = Scratch::handed() else {
         return;
@@ -368,6 +372,10 @@ fn a_pool_is_made_found_imported_and_let_go_and_each_refusal_is_said_by_zfs_s_re
 /// kernel's own queue limit: a disk whose `discard_max_bytes` is 0 takes
 /// none.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_scrub_is_refused_while_one_runs_and_cut_by_an_export_a_trim_waited_for_and_a_disk_without_discards_is_said()
  {
     let Some(mut scratch) = Scratch::handed() else {
@@ -438,6 +446,10 @@ fn a_scrub_is_refused_while_one_runs_and_cut_by_an_export_a_trim_waited_for_and_
 
 /// A dataset below a pool that is not there: refused, said by the
 /// kernel's reason.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn made_below_no_pool(zfs: &Zfs) {
     let orphan = told(zfs.make("atomos-none/plain", None, &[]));
     assert!(
@@ -450,6 +462,10 @@ fn made_below_no_pool(zfs: &Zfs) {
 /// Below the pool `pool`, a dataset made with a reservation of its own,
 /// read back as made; one the pool has no room for refuses the making
 /// whole: nothing is made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn made_with_a_reservation(zfs: &Zfs, pool: &str) {
     let kept = format!("{pool}/kept");
     zfs.make(&kept, None, &[Made::Refreservation(1 << 20)])
@@ -473,6 +489,10 @@ fn made_with_a_reservation(zfs: &Zfs, pool: &str) {
 /// A history of more than 1 MiB, which libzfs reads 1 MiB at a time,
 /// read whole from `pool`: each record a property of 8000 bytes set on
 /// `opened`, twice over 1 MiB.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn read_whole_past_one_read(zfs: &Zfs, pool: &str, opened: &Dataset<'_>) {
     let filler = "x".repeat(8000);
     for round in 0..260 {
@@ -495,6 +515,10 @@ fn read_whole_past_one_read(zfs: &Zfs, pool: &str, opened: &Dataset<'_>) {
 /// each property set locally as it is made, in the one call
 /// (D-20261225-0413-3: a hub's tree made once, with its properties) --
 /// and sees a second making of it refused.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn made_apart(zfs: &Zfs, apart: &str) {
     zfs.make(apart, None, &[Made::Apart]).expect("made apart");
     let set = Run::new("zfs")
@@ -528,6 +552,10 @@ fn made_apart(zfs: &Zfs, apart: &str) {
 /// history longer than one read of libzfs's, 1 MiB. Oracle: OpenZFS 2.4.5
 /// itself, and `zfs` of the same release.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn datasets_are_made_keyed_and_set_and_each_refusal_is_said_by_zfs_s_reason() {
     let Some(mut scratch) = Scratch::handed() else {
         return;
@@ -642,6 +670,10 @@ impl Moded {
     fn set(node: std::path::PathBuf, mode: u32) -> Self {
         use std::os::unix::fs::PermissionsExt as _;
         let before = std::fs::metadata(&node).expect("its mode").permissions();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives a node it holds the mode the case asks"
+        )]
         std::fs::set_permissions(&node, std::fs::Permissions::from_mode(mode)).expect("set");
         Self { node, mode: before }
     }
@@ -649,6 +681,10 @@ impl Moded {
 
 impl Drop for Moded {
     fn drop(&mut self) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives a node it holds its mode back"
+        )]
         let _ = std::fs::set_permissions(&self.node, self.mode.clone());
     }
 }
@@ -661,6 +697,10 @@ impl Drop for Moded {
 /// says `LPC_EACCESS` to a caller that is not root alone; and the same
 /// search with the right, which finds the pool.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_device_a_search_may_not_open_is_said_and_never_taken_for_no_pool() {
     if let Some(device) = std::env::var_os(DENIED) {
         let zfs = Zfs::open().expect("ZFS opens where it is");
@@ -722,6 +762,10 @@ fn a_device_a_search_may_not_open_is_said_and_never_taken_for_no_pool() {
 /// another for itself alone, another pool's already. Oracle: OpenZFS 2.4.5
 /// itself, which refuses each by its own reason, and never forces it.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_member_too_small_held_or_another_pool_s_is_refused_by_zfs_s_reason() {
     use atomos_syscall::fs::{Mode, OFlags};
     let Some(mut scratch) = Scratch::handed() else {
@@ -795,6 +839,10 @@ fn shape(config: &NvList) -> String {
 /// first partition `zpool create` lays on each whole disk it is given,
 /// where ours is then made too, so that both are of the same devices.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_raidz_is_laid_out_as_zpool_create_lays_it_out() {
     let Some(mut scratch) = Scratch::handed() else {
         return;
@@ -870,6 +918,10 @@ fn a_raidz_is_laid_out_as_zpool_create_lays_it_out() {
 /// a pool no longer imported; the coordinator's ruling of 2026-12-25 for
 /// the waits: 10 ms first, each twice the one before, 5 s in all.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the binding's own test makes the scratch pool and what it holds, and changes them"
+)]
 fn a_pool_with_a_dataset_mounted_is_not_let_go() {
     let Some(mut scratch) = Scratch::handed() else {
         return;

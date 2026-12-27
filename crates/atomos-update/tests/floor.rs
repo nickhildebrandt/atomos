@@ -810,6 +810,10 @@ fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
     let machine = Machine::new(None);
     let context = on_the_emulator(&machine, &emulator, today());
     let mode = |path: &Path, mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes and opens the places of its own machine"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
     };
     let anchor = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));

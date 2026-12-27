@@ -102,6 +102,10 @@ mod tests {
         std::fs::create_dir(from.path().join("empty")).expect("an empty directory");
         let uncommon = from.path().join("machines/key");
         std::fs::write(&uncommon, "the key's bytes").expect("a file");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the fixture's file, given a mode no usual umask gives"
+        )]
         std::fs::set_permissions(&uncommon, std::fs::Permissions::from_mode(0o604))
             .expect("a mode no usual umask gives");
         let mode_of =

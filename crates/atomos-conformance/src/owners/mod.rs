@@ -94,6 +94,8 @@ use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
+pub(crate) use lifted::Reading;
+
 pub mod debt;
 mod dependencies;
 mod harness;

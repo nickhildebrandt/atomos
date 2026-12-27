@@ -479,6 +479,10 @@ fn a_step_that_writes_the_time_is_found_by_the_comparison_and_never_by_a_shared_
 }
 
 /// Every folder below `directory`, `directory` too, given `mode`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn folders_given(directory: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode)).expect("its mode");
