@@ -108,7 +108,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile, SystemLink};
@@ -283,6 +283,7 @@ impl Legacy for Identity {
         .writes(Place::path(TARGET))
         .writes(Place::path(MACHINE_ID))
         .writes(Place::path(DBUS_MACHINE_ID))
+        .writes(Place::path(atomos_image_names::ESP))
         .declared("name", at(&config.name))
         .with("name", config.name.value.to_string())
         // In the step because it is what `VERSION_ID` says: an image built
@@ -415,6 +416,12 @@ impl Legacy for Identity {
                     .to_owned(),
             },
         )?;
+        // Where the machine's ID is kept, mounted over before systemd
+        // starts: the image's own, as every other mount point of the root.
+        let laid = build
+            .image
+            .put(atomos_image_names::ESP, Entry::directory(0o755));
+        laid.map_err(|source| Error::tree(ID, "making the ESP's mount point", source))?;
 
         forget_the_machine(build.image)
     }

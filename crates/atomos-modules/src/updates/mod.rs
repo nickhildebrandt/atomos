@@ -237,7 +237,13 @@ impl Legacy for Updates {
         // beside systemd-boot where the machine takes updates.
         apt::install(build, &Request::declared(step)?)?;
         // Decided here, as its unit asks: required by `boot-complete.target`.
-        systemd::presets::enable(build.image, ID, CHECK)?;
+        systemd::presets::enable(
+            build.image,
+            ID,
+            CHECK,
+            "a version on trial is marked good only after a start in which no unit failed \
+             (decision 0067)",
+        )?;
         systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
         let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),

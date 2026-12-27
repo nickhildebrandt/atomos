@@ -2470,6 +2470,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-http",
  "atomos-image",
+ "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-installer",

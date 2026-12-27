@@ -44,7 +44,7 @@ pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
 /// ID -- the GUID of each pool it created, `atomos-pools`' record (Q-370) --
 /// and the UKIs an update writes and `systemd-bless-boot` marks good, at the
 /// path the Boot Loader Specification names for the ESP (decision 0061).
-pub const RUNNING_AT: &str = "/efi";
+pub const RUNNING_AT: &str = atomos_image_names::ESP;
 
 /// The options the running machine's ESP is mounted with: its files root's
 /// alone.

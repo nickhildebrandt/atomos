@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, First, Service, Timer, Watch};
+use atomos_modules::systemd::{self, Activation, AtBoot, First, Service, Stage, Timer, Watch};
 use atomos_program_manifest::ProgramManifest;
 
 use common::units::{BUILDER, directives, monthly, timed, unit_of};
@@ -84,7 +84,7 @@ fn a_timed_service_that_starts_with_the_timers_is_wanted_by_timers_target() {
         &mut rootfs,
         BUILDER,
         &Timer {
-            first: First::WithTheTimers,
+            first: First::WithTheTimers("a test's reason"),
             ..monthly(&service)
         },
     )
@@ -99,13 +99,25 @@ fn a_timed_service_that_starts_with_the_timers_is_wanted_by_timers_target() {
     assert_eq!(
         unit,
         unit_of(&Service {
-            wanted_by: vec!["timers.target".to_owned()],
+            activation: Activation {
+                at_boot: Some(AtBoot {
+                    stage: Stage::Timers,
+                    because: "a test's reason",
+                }),
+                with: Vec::new(),
+            },
             ..timed()
         }),
     );
     assert_eq!(
         directives(&unit).get("WantedBy").map(String::as_str),
         Some("timers.target")
+    );
+    assert_eq!(
+        directives(&unit)
+            .get(systemd::STARTED_BECAUSE)
+            .map(String::as_str),
+        Some("a test's reason")
     );
     for (link, unit) in [
         ("timers.target.wants/thing.timer", "../thing.timer"),
@@ -133,7 +145,13 @@ fn a_timed_service_a_target_waits_for_is_refused_with_nothing_written() {
     for (service, held) in [
         (
             Service {
-                wanted_by: vec!["multi-user.target".to_owned()],
+                activation: Activation {
+                    at_boot: Some(AtBoot {
+                        stage: Stage::MultiUser,
+                        because: "a test's reason",
+                    }),
+                    with: Vec::new(),
+                },
                 ..timed()
             },
             "multi-user.target",
@@ -149,7 +167,7 @@ fn a_timed_service_a_target_waits_for_is_refused_with_nothing_written() {
             "boot-complete.target",
         ),
     ] {
-        for first in [First::AtItsDate, First::WithTheTimers] {
+        for first in [First::AtItsDate, First::WithTheTimers("a test's reason")] {
             let mut rootfs = Rootfs::new();
             let error = systemd::timer(
                 &mut rootfs,

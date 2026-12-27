@@ -4,8 +4,8 @@
 //! as a service needs it (decision 0054, M19.6): the mount units the unit
 //! writer writes for what ZFS keeps, apart from the services it renders.
 
-use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Service};
+use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+use atomos_modules::systemd::{self, Service, Stage};
 use atomos_program_manifest::{Device, ProgramManifest};
 
 /// A dataset of the pool `data` at `/srv/papers`, needing its import.
@@ -355,7 +355,7 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     // As the storage module's runs: root, for what it makes.
     program.user = atomos_program_manifest::User::Root(atomos_program_manifest::Root::Storage);
     program.limits.time = Some("3min".to_owned());
-    let mut import = Service::declared(program).wanted_by("local-fs.target");
+    let mut import = Service::declared(program).at_boot(Stage::LocalFileSystems, "a test's reason");
     import.early = true;
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &import)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -380,5 +380,72 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
         verified.status.success(),
         "{}",
         String::from_utf8_lossy(&verified.stderr)
+    );
+}
+
+#[test]
+fn the_place_a_mount_covers_beside_var_is_laid_in_the_image() {
+    // STD-STRUCT-27: a start makes no directory beside /var for a mount,
+    // and a mount that failed leaves the image's empty directory, not the
+    // writable layer, to what is written into it.
+    let laid = |rootfs: &Rootfs, path: &str| {
+        rootfs
+            .entry(path)
+            .map(|entry| (matches!(entry.content, Content::Directory), entry.mode))
+    };
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(&mut rootfs, systemd::ID, &papers())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(laid(&rootfs, "/srv/papers"), Some((true, 0o755)));
+
+    // As systemd writes the path, and a directory a module laid there
+    // already is kept as it is.
+    let mut rootfs = Rootfs::new();
+    rootfs
+        .directory("/srv/kept", 0o700, Owner::ROOT)
+        .expect("a directory");
+    for path in ["//srv/./papers/", "/srv/kept"] {
+        systemd::mount(
+            &mut rootfs,
+            systemd::ID,
+            &systemd::Mount {
+                what: "/dev/disk/by-label/papers".to_owned(),
+                path: path.to_owned(),
+                kind: String::new(),
+                options: Vec::new(),
+                because: "The filesystem papers".to_owned(),
+            },
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    assert_eq!(laid(&rootfs, "/srv/papers"), Some((true, 0o755)));
+    assert_eq!(laid(&rootfs, "/srv/kept"), Some((true, 0o700)));
+
+    // Below /var every start writes, and nothing is laid.
+    let mut rootfs = Rootfs::new();
+    let below = systemd::Dataset {
+        path: "/var/lib/papers".to_owned(),
+        ..papers()
+    };
+    systemd::dataset(&mut rootfs, systemd::ID, &below)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(laid(&rootfs, "/var/lib/papers"), None);
+    for (path, place) in [
+        ("/srv//papers", Some("/srv/papers")),
+        ("/variable", Some("/variable")),
+        ("/var", None),
+        ("/var/lib/papers", None),
+    ] {
+        assert_eq!(systemd::laid_place(path).as_deref(), place, "{path}");
+    }
+
+    // A place the image already holds a link at is refused, naming it.
+    let mut rootfs = Rootfs::new();
+    rootfs.link("/srv", "/var/srv").expect("a link");
+    let refused = systemd::dataset(&mut rootfs, systemd::ID, &papers()).expect_err("refused");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("laying the mount's place /srv/papers"),
+        "{said}"
     );
 }

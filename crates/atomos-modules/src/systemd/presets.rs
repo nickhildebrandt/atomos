@@ -17,10 +17,12 @@
 //!
 //! - the unit builder decides every unit of the machine's own as it links
 //!   it -- a service, its socket, a timer, a mount, a boot's check -- under
-//!   the module that asked for it ([`decide`]);
+//!   the module that asked for it (`decide`);
 //! - a module that runs a unit a package ships decides it here and enables
-//!   it in one call ([`enable`]): its line, then the links the unit's own
-//!   `[Install]` section asks for;
+//!   it in one call ([`enable`]), with why it starts without being asked
+//!   (STD-PERF-13), which the package's unit cannot say: the reason's line
+//!   above its own, then the links the unit's own `[Install]` section asks
+//!   for;
 //! - the package facility, after every run of dpkg, applies the preset to
 //!   the units the packages of that run ship ([`apply`]), as Fedora's
 //!   `%systemd_post` does at an install: whatever a maintainer script
@@ -28,7 +30,8 @@
 //!   has them.
 //!
 //! The root's own decisions are the package facility's and this module's,
-//! written before the root's packages are installed ([`decide`]).
+//! written before the root's packages are installed ([`decide_shipped`]),
+//! each with its reason.
 //!
 //! The preset is a registry every module that runs a package's unit adds
 //! its line to, as the account files are one every module that makes an
@@ -53,7 +56,7 @@ use crate::systemfile::{self, SystemFile};
 pub const PRESET: &str = "/usr/lib/systemd/system-preset/00-atomos.preset";
 
 /// `step`, which links units of the machine's own and so decides them
-/// ([`decide`]), declared to read and write the preset: what it adds its
+/// (`decide`), declared to read and write the preset: what it adds its
 /// lines to is the preset as the steps before it left it (Q-106). A step
 /// that says nothing of what it reads reads the preset already.
 #[must_use]
@@ -87,20 +90,40 @@ pub fn read_to_enable(unit: &str) -> Vec<Place> {
         .collect()
 }
 
-/// The decisions of the preset: each module's units, by the module.
-type Decisions = BTreeMap<String, BTreeSet<String>>;
+/// What a reason's line says between a unit's name and its reason, after
+/// the comment's `# `: `# sshd-keygen.service starts because ...`.
+const STARTS_BECAUSE: &str = " starts because ";
 
-/// Decide that `module` runs `unit`, a unit's name -- an instance's for a
-/// template's instance, `getty@tty1.service`: its line in [`PRESET`], and
-/// nothing linked yet. What the root decides before its packages are
-/// installed; a module that runs a unit after its install calls [`enable`].
+/// The decisions of the preset: each module's units, by the module, each
+/// with why it starts without being asked where the module enabled a
+/// package's unit ([`enable`]).
+type Decisions = BTreeMap<String, BTreeMap<String, Option<String>>>;
+
+/// Decide that `module` runs `unit`, a unit of the machine's own the
+/// builder links -- an instance's name for a template's instance,
+/// `getty@tty1.service`: its line in [`PRESET`], and nothing linked yet.
+/// The unit's own file says why it starts (`X-AtomosStartedBecause=`); a
+/// unit a package ships is decided with its reason, by [`decide_shipped`]
+/// before its install and by [`enable`] after it, and by nothing else, so
+/// that no such unit starts without one (STD-PERF-13).
 ///
 /// # Errors
 ///
 /// [`Error::Unsupported`] for a unit -- or another instance of its
 /// template -- another module decided already, or a preset not as this
 /// module writes it; [`Error::Tree`] naming the file.
-pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Error> {
+pub(super) fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Error> {
+    decided(image, module, unit, None)
+}
+
+/// `decide` `unit` for `module`, with why it starts where `because` says
+/// one: a decision of the module's own keeps the reason it was given.
+fn decided(
+    image: &mut Rootfs,
+    module: ModuleId,
+    unit: &str,
+    because: Option<&str>,
+) -> Result<(), Error> {
     let mut decisions = read(image)?;
     // A template's instances are one line, its first: the template is one
     // module's, whichever of its instances another would run.
@@ -108,7 +131,7 @@ pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Er
         preset::split_instance(name).map_or_else(|| name.to_owned(), |(template, _)| template)
     };
     if let Some((other, _)) = decisions.iter().find(|(other, units)| {
-        other.as_str() != module.word() && units.iter().any(|own| file(own) == file(unit))
+        other.as_str() != module.word() && units.keys().any(|own| file(own) == file(unit))
     }) {
         return Err(Error::Unsupported {
             module: ID,
@@ -118,10 +141,14 @@ pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Er
             ),
         });
     }
-    decisions
+    let reason = decisions
         .entry(module.word().to_owned())
         .or_default()
-        .insert(unit.to_owned());
+        .entry(unit.to_owned())
+        .or_default();
+    if let Some(because) = because {
+        *reason = Some(because.to_owned());
+    }
     systemfile::install(
         image,
         &SystemFile {
@@ -132,20 +159,84 @@ pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Er
     )
 }
 
-/// Run `unit`, a unit a package ships, for `module`: [`decide`] it, and
-/// make the links its `[Install]` section asks for, as `systemctl preset`
-/// makes them.
-///
-/// For the services that come with a package: the unit is the package's
-/// and nothing here writes it, but whether it starts is this project's,
-/// decided where systemd reads it.
+/// A unit a package ships that a module decides before the package is
+/// installed, and why it starts without being asked (STD-PERF-13), which
+/// the package's unit cannot say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shipped {
+    /// The unit's name.
+    pub unit: &'static str,
+    /// Why it starts without being asked, one line as it stands.
+    pub because: &'static str,
+}
+
+/// The units of `shipped`, in order: what a module says its package units
+/// are (`Module::package_units`).
+#[must_use]
+pub const fn units_of<const N: usize>(shipped: &[Shipped; N]) -> [&'static str; N] {
+    let mut units = [""; N];
+    let mut index = 0;
+    while index < N {
+        units[index] = shipped[index].unit;
+        index += 1;
+    }
+    units
+}
+
+/// `decide` `shipped` for `module`, before its package is installed,
+/// with its reason on the line above its own.
 ///
 /// # Errors
 ///
-/// As [`decide`]; [`Error::Unsupported`] for a unit the image has no file
-/// of, and for one whose links cannot be made as systemd would.
-pub fn enable(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Error> {
-    decide(image, module, unit)?;
+/// As `decide`; [`Error::Unsupported`] for a reason that is not one line
+/// as it stands.
+pub fn decide_shipped(
+    image: &mut Rootfs,
+    module: ModuleId,
+    shipped: &Shipped,
+) -> Result<(), Error> {
+    reasoned(module, shipped.unit, shipped.because)?;
+    decided(image, module, shipped.unit, Some(shipped.because))
+}
+
+/// `because`, as `module` says why it runs `unit` at every start: one line
+/// as it stands.
+fn reasoned(module: ModuleId, unit: &str, because: &str) -> Result<(), Error> {
+    if super::is_reason(because) {
+        return Ok(());
+    }
+    Err(Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the {module} module runs {unit} at every start because {because:?}, which is not \
+             one line that says why as it stands (STD-PERF-13)"
+        ),
+    })
+}
+
+/// Run `unit`, a unit a package ships, for `module`, because `because`:
+/// `decide` it, say why it starts without being asked on a line of its
+/// own above its line (STD-PERF-13), and make the links its `[Install]`
+/// section asks for, as `systemctl preset` makes them.
+///
+/// For the services that come with a package: the unit is the package's
+/// and nothing here writes it, but whether it starts is this project's,
+/// decided where systemd reads it, with the reason the unit's own
+/// `X-AtomosStartedBecause=` would say.
+///
+/// # Errors
+///
+/// As `decide`; [`Error::Unsupported`] for a reason that is not one line
+/// as it stands, a unit the image has no file of, and one whose links
+/// cannot be made as systemd would.
+pub fn enable(
+    image: &mut Rootfs,
+    module: ModuleId,
+    unit: &str,
+    because: &str,
+) -> Result<(), Error> {
+    reasoned(module, unit, because)?;
+    decided(image, module, unit, Some(because))?;
     let file =
         preset::split_instance(unit).map_or_else(|| unit.to_owned(), |(template, _)| template);
     if preset::unit_file(image, &file).is_none() {
@@ -234,25 +325,29 @@ fn render(decisions: &Decisions) -> String {
     );
     for (module, units) in decisions {
         let _ = writeln!(out, "\n{GROUP}{module}{GROUP_END}");
-        // A template's instances on one line, as the template's.
-        let mut lines: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-        for unit in units {
-            match preset::split_instance(unit) {
-                Some((template, Some(instance))) => {
-                    lines.entry(template).or_default().push(instance);
-                }
-                _ => {
-                    lines.entry(unit.clone()).or_default();
-                }
-            }
+        // A template's instances on one line, as the template's, each
+        // reason on a line of its own above it.
+        let mut lines: BTreeMap<String, (Vec<&str>, Vec<String>)> = BTreeMap::new();
+        for (unit, because) in units {
+            let (pattern, instance) = match preset::split_instance(unit) {
+                Some((template, Some(instance))) => (template, Some(instance)),
+                _ => (unit.clone(), None),
+            };
+            let (instances, reasons) = lines.entry(pattern).or_default();
+            instances.extend(instance);
+            reasons.extend(
+                because
+                    .iter()
+                    .map(|because| format!("# {unit}{STARTS_BECAUSE}{because}\n")),
+            );
         }
-        for (pattern, instances) in lines {
+        for (pattern, (instances, reasons)) in lines {
             let rule = Rule {
                 verb: Verb::Enable,
                 pattern,
                 instances: instances.into_iter().map(str::to_owned).collect(),
             };
-            let _ = writeln!(out, "{}", rule.line());
+            let _ = writeln!(out, "{}{}", reasons.concat(), rule.line());
         }
     }
     out.push_str("\ndisable *\n");
@@ -271,12 +366,21 @@ fn read(image: &Rootfs) -> Result<Decisions, Error> {
     };
     let text = String::from_utf8_lossy(bytes);
     let mut module: Option<String> = None;
+    let mut reasons: Vec<(String, String, String)> = Vec::new();
     for line in text.lines() {
         if let Some(name) = line
             .strip_prefix(GROUP)
             .and_then(|rest| rest.strip_suffix(GROUP_END))
         {
             module = Some(name.to_owned());
+            continue;
+        }
+        if let (Some(owner), Some((unit, because))) = (
+            &module,
+            line.strip_prefix("# ")
+                .and_then(|rest| rest.split_once(STARTS_BECAUSE)),
+        ) {
+            reasons.push((owner.clone(), unit.to_owned(), because.to_owned()));
             continue;
         }
         if line.is_empty() || line.starts_with('#') || line == "disable *" {
@@ -291,11 +395,25 @@ fn read(image: &Rootfs) -> Result<Decisions, Error> {
         }
         let units = decisions.entry(owner.clone()).or_default();
         if rule.instances.is_empty() {
-            units.insert(rule.pattern.clone());
+            units.insert(rule.pattern.clone(), None);
         }
         for instance in &rule.instances {
-            units.insert(rule.pattern.replacen("@.", &format!("@{instance}."), 1));
+            units.insert(
+                rule.pattern.replacen("@.", &format!("@{instance}."), 1),
+                None,
+            );
         }
+    }
+    for (owner, unit, because) in reasons {
+        let Some(reason) = decisions
+            .get_mut(&owner)
+            .and_then(|units| units.get_mut(&unit))
+        else {
+            return Err(unwritten(format!(
+                "{unit} starts because {because:?}, and the {owner} module runs no {unit}"
+            )));
+        };
+        *reason = Some(because);
     }
     Ok(decisions)
 }
@@ -307,7 +425,7 @@ mod tests {
     use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{PRESET, apply, decide, enable, read};
+    use super::{PRESET, Shipped, apply, decide, decide_shipped, enable, read, units_of};
 
     /// The preset's text.
     fn text(image: &Rootfs) -> String {
@@ -394,6 +512,7 @@ mod tests {
             "enable a.service\n",
             "# The units the x module runs:\ndisable a.service\n",
             "# The units the x module runs:\nstart a.service\n",
+            "# The units the x module runs:\n# c.service starts because it must\nenable a.service\n",
         ] {
             let mut image = Rootfs::new();
             image
@@ -409,6 +528,99 @@ mod tests {
         }
     }
 
+    /// Requirement: STD-PERF-13 -- a package's unit a module starts says why
+    /// on the line above its own, and keeps it as the preset is written
+    /// again. Technique: equivalence partitioning -- a reason, the unit
+    /// decided again, another unit decided after it, a reason that is no
+    /// line as it stands. Oracle: `systemd.preset(5)`, a `#` line is a
+    /// comment.
+    #[test]
+    fn a_package_s_unit_a_module_enables_says_why_above_its_line() {
+        let mut image = Rootfs::new();
+        image
+            .write(
+                "/usr/lib/systemd/system/zed.service",
+                b"[Install]\nWantedBy=zfs.target\n",
+                0o644,
+            )
+            .expect("written");
+        enable(
+            &mut image,
+            ModuleId::new("storage"),
+            "zed.service",
+            "it says a pool's faults",
+        )
+        .expect("enabled");
+        decide(&mut image, ModuleId::new("storage"), "zed.service").expect("again");
+        decide(&mut image, ModuleId::new("storage"), "a.service").expect("another");
+        assert!(
+            text(&image).ends_with(
+                "# The units the storage module runs:\nenable a.service\n\
+                 # zed.service starts because it says a pool's faults\nenable zed.service\n\n\
+                 disable *\n"
+            ),
+            "{}",
+            text(&image)
+        );
+        assert_eq!(
+            read(&image).expect("read")["storage"]["zed.service"].as_deref(),
+            Some("it says a pool's faults")
+        );
+        for because in ["", " it", "it\nmust", "100%"] {
+            let said = enable(&mut image, ModuleId::new("storage"), "zed.service", because)
+                .expect_err(because)
+                .to_string();
+            assert!(
+                said.contains("which is not one line that says why"),
+                "{said}"
+            );
+        }
+    }
+
+    /// Requirement: STD-PERF-13 -- a unit a module decides before its
+    /// package is installed says why it starts, as one it enables does, and
+    /// the module's package units are its units, in order. Technique:
+    /// equivalence partitioning -- a reason, and one that is no line.
+    /// Oracle: `systemd.preset(5)`, a `#` line is a comment.
+    #[test]
+    fn a_unit_decided_before_its_package_says_why_above_its_line() {
+        let shipped = [
+            Shipped {
+                unit: "fstrim.timer",
+                because: "it trims",
+            },
+            Shipped {
+                unit: "b.service",
+                because: "it must",
+            },
+        ];
+        assert_eq!(units_of(&shipped), ["fstrim.timer", "b.service"]);
+        let mut image = Rootfs::new();
+        decide_shipped(&mut image, ModuleId::new("apt"), &shipped[0]).expect("decided");
+        assert!(
+            text(&image).ends_with(
+                "# The units the apt module runs:\n# fstrim.timer starts because it trims\n\
+                 enable fstrim.timer\n\ndisable *\n"
+            ),
+            "{}",
+            text(&image)
+        );
+        let said = decide_shipped(
+            &mut image,
+            ModuleId::new("apt"),
+            &Shipped {
+                unit: "c.service",
+                because: "it\tmust",
+            },
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            said.contains("the apt module runs c.service at every start because \"it\\tmust\""),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_module_s_unit_is_enabled_as_its_install_section_says_and_noted_as_the_builder_s() {
         let mut image = Rootfs::new();
@@ -419,7 +631,13 @@ mod tests {
                 0o644,
             )
             .expect("written");
-        enable(&mut image, ModuleId::new("ssh"), "ssh.service").expect("enabled");
+        enable(
+            &mut image,
+            ModuleId::new("ssh"),
+            "ssh.service",
+            "it is asked",
+        )
+        .expect("enabled");
         for link in [
             "/etc/systemd/system/multi-user.target.wants/ssh.service",
             "/etc/systemd/system/sshd.service",
@@ -427,9 +645,14 @@ mod tests {
             let entry = image.entry(link).expect("linked");
             assert!(crate::systemd::placed_by_the_builder(link, entry), "{link}");
         }
-        let said = enable(&mut image, ModuleId::new("health"), "smartmontools.service")
-            .expect_err("refused")
-            .to_string();
+        let said = enable(
+            &mut image,
+            ModuleId::new("health"),
+            "smartmontools.service",
+            "it watches",
+        )
+        .expect_err("refused")
+        .to_string();
         assert!(
             said.contains(
                 "the health module runs smartmontools.service, and the image has no unit file \

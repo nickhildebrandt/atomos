@@ -67,8 +67,45 @@ const SAID: &str = "outlived ";
 /// The boot the breaker says, which no witness held.
 const BROKEN: &str = "broken";
 
-/// The claims of every place this machine's services keep state in.
+/// The claims of the state model: that a start wrote beside the image only
+/// where the model says, and those of every place this machine's services
+/// keep state in.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    std::iter::once(written_where_declared(config))
+        .chain(places(config))
+        .collect()
+}
+
+/// `state:written_where_declared` (STD-STRUCT-27): every path the start
+/// wrote in the root's writable layer lies below `/var`, is one the model
+/// declares beside it ([`crate::state::BESIDE_VAR`]), or is a person's home,
+/// which their session writes, beside `/var` where the configuration says
+/// so. Where a filesystem is mounted -- a dataset of a pool's, or one of
+/// `mounts` -- is no such path: the image lays its place, so that a start
+/// makes nothing there, and what a mount that failed lets be written into
+/// it is in the layer, which breaks this. Broken by its kind: what the
+/// daemon recorded of the layer as it started given a path the model
+/// declares nowhere.
+fn written_where_declared(config: &Config) -> Expectation {
+    // Every home is under `/home`, beside `/var` (`schema::users::HOMES`).
+    let homes = config.users.iter().filter_map(crate::schema::User::home);
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "state:written_where_declared".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("(always)"),
+        check: Check::WritesDeclared {
+            declared: crate::state::BESIDE_VAR
+                .iter()
+                .map(|written| written.path.to_owned())
+                .chain(homes)
+                .collect(),
+        },
+    }
+}
+
+/// The claims of every place this machine's services keep state in.
+fn places(config: &Config) -> Vec<Expectation> {
     let places = config.state_places();
     let Some(pool) = config.state_holder() else {
         return places

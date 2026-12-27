@@ -47,7 +47,7 @@ fn a_nul_in_its_commands(service: &Service) -> Option<String> {
 /// systemd ignores with a warning nobody reads at boot, a word that is not the
 /// word, a working directory with its last space gone.
 pub(super) fn unsayable(service: &Service) -> Option<String> {
-    if let Some(problem) = unsayable_session(service) {
+    if let Some(problem) = unsayable_session(service).or_else(|| service.activation.unsayable()) {
         return Some(problem);
     }
     if let Some(problem) =
@@ -330,10 +330,10 @@ fn unsayable_listening(service: &Service) -> Option<String> {
                     .to_owned(),
             );
         }
-        if !service.wanted_by.is_empty() {
+        if !service.activation.is_on_demand() {
             return Some(
                 "it accepts connections, so it is a template started for each one by its \
-                 socket, and no target can want it"
+                 socket, and no other unit can want it"
                     .to_owned(),
             );
         }

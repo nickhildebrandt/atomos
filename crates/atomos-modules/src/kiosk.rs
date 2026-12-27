@@ -104,7 +104,7 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Service};
+use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -709,7 +709,12 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
             service.bound_to.push(compositor.clone());
             service.after.push(compositor);
         }
-        None => service = service.wanted_by("multi-user.target"),
+        None => {
+            service = service.at_boot(
+                Stage::MultiUser,
+                "what the kiosk shows is on its console from the start",
+            );
+        }
     }
     // What it shows may be on the network the machine joins, or served by a
     // service of its own.
@@ -773,7 +778,10 @@ fn compositor(shown: &Shown<'_>) -> Service {
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))
     .collect();
-    let mut service = Service::declared(manifest).wanted_by("multi-user.target");
+    let mut service = Service::declared(manifest).at_boot(
+        Stage::MultiUser,
+        "the kiosk's screen is shown from the start",
+    );
     service.wants.push(format!("{PROGRAM_UNIT}.service"));
     service
 }

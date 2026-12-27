@@ -185,7 +185,10 @@ roadmap M5.157.
   instead -- change the project and publish it -- while a scale, an
   eviction, `exec`, `logs` and `debug` stay theirs (roadmap M5.88, Q-396,
   [measurement 0400](../measurements/0400-workloads-confined-in-k3s.md));
-  the kubelet at TLS 1.3; secrets encrypted in etcd
+  the kubelet at TLS 1.3, and its and the controller manager's
+  `FlexVolume` directory below `/var` (`/var/lib/kubelet/volumeplugins`),
+  which Kubernetes makes at every start where it is not -- by default in
+  the image's `/usr/libexec` (STD-STRUCT-27); secrets encrypted in etcd
   with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
   TLS 1.3 for its clients and its peers.
 

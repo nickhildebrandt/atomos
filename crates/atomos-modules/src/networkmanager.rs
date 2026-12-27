@@ -217,11 +217,22 @@ pub fn own_the_interfaces(
     // wait for the network with it; the script runner it names as well is
     // not in the image (`atomos_config::expectations::DISPATCHER_NOT_UNPACKED`),
     // and `Also=` enables nothing that has no file, as `systemctl` does.
-    systemd::presets::enable(build.image, crate::networks::ID, UNIT)?;
+    systemd::presets::enable(
+        build.image,
+        crate::networks::ID,
+        UNIT,
+        "every network the machine is on is brought up by it, and an update reaches the \
+         machine through one (Q-383)",
+    )?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
-    systemd::presets::enable(build.image, crate::networks::ID, ONLINE)?;
+    systemd::presets::enable(
+        build.image,
+        crate::networks::ID,
+        ONLINE,
+        "what waits for the network to be online waits for NetworkManager to say it is",
+    )?;
     // The one the package runs beside its daemon stands where it does: the
     // wait for the network (decision 0152).
     systemd::place(build.image, ONLINE, Layer::Network)?;

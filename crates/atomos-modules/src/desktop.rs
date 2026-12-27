@@ -209,7 +209,9 @@ use atomos_program_manifest::{
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
-use crate::systemd::{self, Accepting, Address, Answers, Framing, Listening, Service, Starts};
+use crate::systemd::{
+    self, Accepting, Address, Answers, Framing, Listening, Service, Stage, Starts,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -1336,7 +1338,11 @@ pub fn power() -> Service {
         .program(&atomos_programs::POWER, &[])
         .reaching(Network::Unix)
     })
-    .wanted_by("multi-user.target");
+    .at_boot(
+        Stage::MultiUser,
+        "the power profile is held, and an empty battery powers the machine off, whether or not \
+         a person asks anything of it",
+    );
     service.listening = Some(Listening {
         path: atomos_config::expectations::POWER_SOCKET.to_owned(),
         framing: Framing::Stream,
@@ -2017,7 +2023,10 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     // executable -- what `MemoryDenyWriteExecute` forbids, and llvmpipe
     // dies of. Without the file it does not start.
     program.environment_file = Some(DRAWING_FILE.to_owned());
-    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    let mut service = Service::declared(program).at_boot(
+        Stage::MultiUser,
+        "the machine's person is logged in on its first console as it starts",
+    );
     let drawing = format!("{DRAWING}.service");
     service.requires.push(drawing.clone());
     service.after.push(drawing);
@@ -2152,7 +2161,10 @@ fn session_manager(person: &str, uid: Option<u32>) -> Service {
             at: SESSION_MANAGER_BUS.to_owned(),
         });
     }
-    let mut service = Service::declared(program).wanted_by(&format!("{SESSION}.service"));
+    let mut service = Service::declared(program).with(
+        &format!("{SESSION}.service"),
+        "the session's apps ask for its name as they start up",
+    );
     service.before = vec![format!("{SESSION}.service")];
     if let Some(uid) = uid {
         let manager = format!("user@{uid}.service");
@@ -2636,7 +2648,15 @@ mod tests {
         let service = session_manager("ada", Some(1000));
         assert_eq!(service.program.kind, Kind::Notify);
         assert_eq!(service.before, [format!("{SESSION}.service")]);
-        assert_eq!(service.wanted_by, [format!("{SESSION}.service")]);
+        assert_eq!(service.activation.at_boot, None);
+        assert_eq!(
+            service.activation.wanted_by(),
+            [format!("{SESSION}.service")]
+        );
+        assert_eq!(
+            service.activation.reasons(),
+            ["the session's apps ask for its name as they start up"]
+        );
         assert_eq!(service.program.user, User::Fixed("ada".to_owned()));
         assert_eq!(service.program.slice, Slice::Account(1000));
         assert_eq!(service.bound_to, ["user-runtime-dir@1000.service"]);

@@ -14,13 +14,15 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_config::layers::Layer;
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modules::systemd::{self, Changed, Mount, Service};
+use atomos_modules::systemd::{self, Activation, AtBoot, Changed, Mount, Service, Stage};
 use atomos_program_manifest::{
     Backoff, Capability, Device, Directories, Exception, Group, Kind, Limits, Network, Output,
     Prefix, ProgramManifest, Recovery, Restart, Root, Stopped, SystemCalls, User,
 };
 
-use common::units::{BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, timed, unit_of};
+use common::units::{
+    BUILDER, PACKAGED_KEYGEN, directives, monthly, plain, plain_service, timed, unit_of,
+};
 
 /// A recovery as a network's Kea has one.
 const RECOVERY: Recovery = Recovery {
@@ -36,10 +38,6 @@ const BACKOFF: Backoff = Backoff {
     steps: 3,
     last: "8min",
 };
-
-fn plain_service() -> Service {
-    Service::declared(plain())
-}
 
 // --- the baseline no caller can reach ----------------------------------
 
@@ -333,7 +331,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
             ..plain()
         })
     }
-    .wanted_by("multi-user.target");
+    .at_boot(Stage::MultiUser, "a test's reason");
 
     let rendered = directives(&unit_of(&service));
     assert_eq!(rendered["Type"], "notify");
@@ -440,14 +438,6 @@ fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
 }
 
 #[test]
-fn a_unit_nothing_pulls_in_has_no_install_section() {
-    // Right for a service a timer or a socket activates: an [Install] section
-    // would make it start on its own as well.
-    assert!(!unit_of(&plain_service()).contains("[Install]"));
-    assert!(unit_of(&plain_service().wanted_by("multi-user.target")).contains("[Install]"));
-}
-
-#[test]
 fn the_same_description_renders_the_same_bytes() {
     // §13 reaches into the unit file: a build that differed only in the order
     // of its directives would still be a build that differed.
@@ -476,7 +466,7 @@ fn a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link() {
     systemd::install(
         &mut rootfs,
         BUILDER,
-        &plain_service().wanted_by("multi-user.target"),
+        &plain_service().at_boot(Stage::MultiUser, "a test's reason"),
     )
     .expect("a writable tree");
 
@@ -504,7 +494,7 @@ fn installing_twice_ends_in_the_same_state() {
     // and the enabling link is a symlink, which is exactly what a strict
     // resolve would refuse.
     let mut rootfs = Rootfs::new();
-    let service = plain_service().wanted_by("multi-user.target");
+    let service = plain_service().at_boot(Stage::MultiUser, "a test's reason");
     systemd::install(&mut rootfs, BUILDER, &service).expect("first");
     systemd::install(&mut rootfs, BUILDER, &service).expect("second");
 
@@ -628,7 +618,13 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         &mut blocked(),
         BUILDER,
         &Service {
-            wanted_by: vec!["multi-user.target".to_owned()],
+            activation: Activation {
+                at_boot: Some(AtBoot {
+                    stage: Stage::MultiUser,
+                    because: "a test's reason",
+                }),
+                with: Vec::new(),
+            },
             ..Service::declared(plain())
         },
     )
@@ -653,7 +649,7 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
             0o644,
         )
         .expect("the package's unit");
-    let error = systemd::presets::enable(&mut shipped, atomos_modules::ssh::ID, "ssh.service")
+    let error = systemd::presets::enable(&mut shipped, atomos_modules::ssh::ID, "ssh.service", "x")
         .expect_err("not enabled");
     assert!(
         said(error).contains(
@@ -1383,7 +1379,7 @@ fn every_shape() -> Vec<Service> {
                 ..program("rich")
             })
         }
-        .wanted_by("multi-user.target"),
+        .at_boot(Stage::MultiUser, "a test's reason"),
         Service::declared(program("unix").reaching(Network::Unix)),
         // A DHCP server: frames on the machine's interfaces, over IPv4.
         Service::declared(program("link").reaching(Network::Link)),

@@ -180,9 +180,10 @@ fn service() -> Service {
     program.standard_error = Output::JournalAndConsole;
     program.standard_output = Output::JournalAndConsole;
     program.limits.time = Some(INSTALL_LIMIT.to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by(SETUP_TARGET);
+    let mut service = Service::declared(program).in_layer(Layer::Agent).with(
+        SETUP_TARGET,
+        "a machine started from atomos Setup's medium is installed as it reaches its setup",
+    );
     service.early = true;
     service.after = vec!["sysinit.target".to_owned()];
     service.then_starts = Some(RESTART.to_owned());

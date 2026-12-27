@@ -80,7 +80,7 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Accepting, Address, Answers, Service};
+use crate::systemd::{self, Accepting, Address, Answers, Service, Stage};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -141,7 +141,10 @@ fn unit(journal: &str) -> Service {
         atomos_config::schema::vault::KEYRING_UNIT.to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
-    service.wanted_by("multi-user.target")
+    service.at_boot(
+        Stage::MultiUser,
+        "the journal is shipped as it is written, which nothing asks for",
+    )
 }
 
 /// atomos-node's shipper of the journal, as the build knows it (decision
@@ -189,7 +192,10 @@ fn metrics_unit() -> Service {
         "atomos-keyring.service".to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
-    service.wanted_by("multi-user.target")
+    service.at_boot(
+        Stage::MultiUser,
+        "the metrics are read and shipped as time passes, which nothing asks for",
+    )
 }
 
 /// atomos-node's shipper of the metrics, as the build knows it (decision

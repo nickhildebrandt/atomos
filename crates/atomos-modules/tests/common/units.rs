@@ -40,6 +40,11 @@ pub(crate) fn plain() -> ProgramManifest {
     ProgramManifest::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
 }
 
+/// A service of the program that asks for nothing.
+pub(crate) fn plain_service() -> Service {
+    Service::declared(plain())
+}
+
 /// Unbound's unit, atomos's own, as the build writes it and the running
 /// machine's claim asks systemd for it.
 pub(crate) const UNBOUND_UNIT: &str = atomos_config::expectations::RESOLVER_UNIT;

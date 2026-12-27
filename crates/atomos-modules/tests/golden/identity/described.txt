@@ -1,3 +1,4 @@
+== /efi  directory, 0755, 0:0
 == /etc/atomos/hardware-floor  file, 0644, 0:0
 # Written by atomos: the least the configuration alone holds this machine to, which atomos Setup holds it to before it installs it and the hardware's reader at every start where it takes updates (Q-513, decision 0099).
 # Changes here are replaced on the next build; change the configuration instead.

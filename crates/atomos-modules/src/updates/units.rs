@@ -27,7 +27,7 @@ use atomos_program_manifest::{
     Shown, Stopped, Succeeding, User,
 };
 
-use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Starts};
+use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Stage, Starts};
 
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
@@ -86,6 +86,7 @@ pub(super) fn fallback_deadline() -> Deadline<'static> {
         description: "Start a version on trial again whose boot did not complete",
         after: &[KEYRING_UNIT],
         span: TRIAL_WINDOW,
+        because: "a version on trial whose boot never completes runs out of tries (decision 0067)",
     }
 }
 
@@ -542,9 +543,11 @@ fn renewal() -> Service {
         None,
     );
     program.own_run = Some(Vec::new());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the cluster's turn this server restarted on is held under a lease of its own at every \
+         start, however long the start took",
+    );
     service.after = vec![atomos_config::project::K3S_UNIT.to_owned()];
     service
 }
@@ -571,9 +574,11 @@ fn rejoin() -> Service {
         Some(REJOIN_STANDING),
     );
     program.own_run = Some(Vec::new());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the cluster's turn is given back at every start, once this server is back and the \
+         quorum whole",
+    );
     service.early = true;
     service.requires = ["basic.target", "boot-complete.target"]
         .map(str::to_owned)
@@ -661,9 +666,10 @@ fn floor(settable: bool) -> Service {
     // A minute of tries, two minutes for the clock where a version below
     // the minimum waits for it, and what reads them.
     program.limits.time = Some("5min".to_owned());
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the version that runs is held to the minimum the TPM keeps at every start",
+    );
     service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
     service.after = service.wants.clone();
     service.before = vec!["boot-complete.target".to_owned()];
@@ -746,8 +752,15 @@ fn raise(settable: bool) -> Service {
     program.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
     let mut service = Service::declared(program)
         .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target")
-        .wanted_by(atomos_config::schema::time::SYNCHRONISED_TARGET);
+        .at_boot(
+            Stage::MultiUser,
+            "each start raises the minimum version to the version marked good, after the start is \
+             complete, so that no trial waits for it",
+        )
+        .with(
+            atomos_config::schema::time::SYNCHRONISED_TARGET,
+            "a raise the clock held back runs once the clock is synchronised",
+        );
     service.early = true;
     service.requisite = vec![FLOOR.to_owned()];
     service.after = vec![
@@ -784,9 +797,10 @@ fn hardware() -> Service {
     .reaching(Network::Interfaces);
     program.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = true;
-    let mut service = Service::declared(program)
-        .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "a reader's fault or Secure Boot turned off is said at every start, on every machine",
+    );
     service.after = vec![FLOOR.to_owned()];
     service.starts = Starts::Unlimited;
     service
