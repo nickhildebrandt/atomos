@@ -366,6 +366,168 @@ path-exclude /usr/lib/systemd/system/alsa-state.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-restore.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-state.service
 
+# Files of packages that stay which no atomos machine runs, or whose work
+# atomos does itself (the owner, D-20261226-1707). Each package keeps the
+# rest.
+
+# pppd's scripts and the directories Debian's scripts run behind them, with
+# every package's hook in them (ppp's, chrony's): pppd runs ip-pre-up,
+# ip-up, ip-down, ipv6-up and ipv6-down only where they exist, and it is no
+# error where they do not (pppd(8), SCRIPTS). NetworkManager's plugin in
+# pppd takes the session's addresses, routes and name servers itself.
+path-exclude /etc/ppp/ip-*
+path-exclude /etc/ppp/ipv6-*
+
+# The hooks of ifupdown, ifplugd and pm-utils, which no image carries --
+# NetworkManager brings every link up, and the service manager suspends --
+# with every package's hook in them (wpasupplicant's, chrony's), and
+# wpasupplicant's roaming of ifupdown behind its hooks: the scripts they
+# run, the library those read and the program only they call, with its
+# manual page.
+path-exclude /etc/network/if-*.d
+path-exclude /etc/network/if-*.d/*
+path-exclude /etc/ifplugd
+path-exclude /etc/ifplugd/*
+path-exclude /usr/lib/pm-utils
+path-exclude /usr/lib/pm-utils/*
+path-exclude /etc/wpa_supplicant/ifupdown.sh
+path-exclude /etc/wpa_supplicant/action_wpa.sh
+path-exclude /etc/wpa_supplicant/functions.sh
+path-exclude /usr/sbin/wpa_action
+path-exclude /usr/share/man/*/wpa_action.8.gz
+
+# wireguard-tools' wg-quick, a bash script, with its units, its manual
+# page and its completion: a tunnel is NetworkManager's connection, and of
+# wireguard-tools atomos runs only wg.
+path-exclude /usr/bin/wg-quick
+path-exclude /usr/lib/systemd/system/wg-quick@.service
+path-exclude /usr/lib/systemd/system/wg-quick.target
+path-exclude /usr/share/man/*/wg-quick.8.gz
+path-exclude /usr/share/bash-completion/completions/wg-quick
+
+# systemd-networkd, its generator and its wait, which no image starts:
+# NetworkManager configures every link (decisions 0032 and 0121). Their
+# programs and units, networkd's client, bus and polkit files, its settings
+# and the networks Debian ships for it, with their manual pages and
+# completions, go; with the units, the credentials they would import
+# (decision 0337). The links udev reads beside them (*.link) stay, and so
+# do networkd's account and its runtime directories, which systemd's own
+# script makes at the install.
+path-exclude /usr/lib/systemd/systemd-network*
+path-exclude /usr/lib/systemd/system/systemd-network*
+path-exclude /usr/lib/systemd/network/*.network
+path-exclude /usr/lib/systemd/network/*.network.example
+path-exclude /usr/bin/networkctl
+path-exclude /etc/systemd/networkd.conf
+path-exclude /usr/share/dbus-1/system.d/org.freedesktop.network1.conf
+path-exclude /usr/share/dbus-1/system-services/org.freedesktop.network1.service
+path-exclude /usr/share/polkit-1/actions/org.freedesktop.network1.policy
+path-exclude /usr/share/polkit-1/rules.d/systemd-networkd.rules
+path-exclude /usr/share/man/*/networkctl.1.gz
+path-exclude /usr/share/man/*/systemd-networkd.8.gz
+path-exclude /usr/share/man/*/systemd-networkd.service.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online.service.8.gz
+path-exclude /usr/share/man/*/systemd-networkd-wait-online@.service.8.gz
+path-exclude /usr/share/man/*/systemd-network-generator.8.gz
+path-exclude /usr/share/man/*/systemd-network-generator.service.8.gz
+path-exclude /usr/share/man/*/networkd.conf.5.gz
+path-exclude /usr/share/man/*/networkd.conf.d.5.gz
+path-exclude /usr/share/man/*/systemd.network.5.gz
+path-exclude /usr/share/man/*/systemd.netdev.5.gz
+path-exclude /usr/share/man/*/org.freedesktop.network1.5.gz
+path-exclude /usr/share/bash-completion/completions/networkctl
+path-exclude /usr/share/zsh/vendor-completions/_networkctl
+
+# systemd's System V compatibility: the generator that makes a unit of an
+# init script, and the helper systemctl hands one to. No image has an init
+# script (above).
+path-exclude /usr/lib/systemd/system-generators/systemd-sysv-generator
+path-exclude /usr/lib/systemd/systemd-sysv-install
+path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
+
+# systemd's debug shell, a root shell on tty9 without a password, which no
+# atomos machine starts: the unit's file goes, and the hardening's mask of
+# it and its claim stay as a second wall (decision 0337; the coordinator,
+# 2026-12-26). A mask needs no file of the unit to hold.
+path-exclude /usr/lib/systemd/system/debug-shell.service
+
+# The example scripts of the packages' documentation -- each file whose
+# first line names its interpreter, by its path or by a pattern that names
+# such files alone in its package -- which teach how to set a machine up
+# by hand, where an atomos machine is set up by its project. The rest of
+# each package's documentation stays, its other examples too: nftables'
+# rulesets and chrony's settings are read, not run.
+path-exclude /usr/share/doc/adduser/examples/adduser.local
+path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm
+path-exclude /usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules
+path-exclude /usr/share/doc/mawk/examples/*
+path-exclude /usr/share/doc/nftables/examples/ct_helpers.nft
+path-exclude /usr/share/doc/nftables/examples/load_balancing.nft
+path-exclude /usr/share/doc/nftables/examples/nat.nft
+path-exclude /usr/share/doc/nftables/examples/overview.nft
+path-exclude /usr/share/doc/nftables/examples/secmark.nft
+path-exclude /usr/share/doc/nftables/examples/sets_and_maps.nft
+path-exclude /usr/share/doc/nftables/examples/sysvinit/nftables.init
+path-exclude /usr/share/doc/nftables/examples/workstation.nft
+path-exclude /usr/share/doc/passwd/examples/passwd.expire.cron
+path-exclude /usr/share/doc/ppp/examples/popp
+path-exclude /usr/share/doc/ppp/examples/scripts/autopppd
+path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-down.sample
+path-exclude /usr/share/doc/ppp/examples/scripts/ipv6-up.sample
+path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_dump
+path-exclude /usr/share/doc/ppp/examples/scripts/lcp_rtt_exporter
+path-exclude /usr/share/doc/ppp/examples/scripts/plog
+path-exclude /usr/share/doc/ppp/examples/scripts/poff
+path-exclude /usr/share/doc/ppp/examples/scripts/pon
+path-exclude /usr/share/doc/ppp/examples/userscripts-down
+path-exclude /usr/share/doc/ppp/examples/userscripts-up
+path-exclude /usr/share/doc/smartmontools/examples/Example*
+path-exclude /usr/share/doc/socat/examples/*
+path-exclude /usr/share/doc/util-linux/examples/getopt-example.bash
+path-exclude /usr/share/doc/wireguard-tools/examples/dns-hatchet/apply.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/extract-handshakes/extract-handshakes.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/json/wg-json
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client-quick.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/client.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/ncat-client-server/server.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/reresolve-dns/reresolve-dns.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-client.sh
+path-exclude /usr/share/doc/wireguard-tools/examples/synergy/synergy-server.sh
+
+# Helpers no program of an image calls. OpenSSH's session clean-up, which
+# only the example unit of its documentation runs; OpenSSL's Perl scripts of a certificate
+# authority and a timestamp client, with their manual pages; libgcrypt's
+# clean-up of stale libraries, which its package runs at an upgrade alone,
+# and an image is installed whole (Q-319); groff's font generator, run by
+# the makefile beside it when the PostScript fonts are made anew.
+path-exclude /usr/lib/openssh/ssh-session-cleanup
+path-exclude /usr/lib/ssl/misc
+path-exclude /usr/lib/ssl/misc/*
+path-exclude /usr/share/man/*/CA.pl.1ssl.gz
+path-exclude /usr/share/man/*/tsget.1ssl.gz
+path-exclude /usr/share/libgcrypt20
+path-exclude /usr/share/libgcrypt20/*
+path-exclude /usr/share/groff/*/font/devps/generate/afmname
+
+# pam_namespace's script and its helper with the helper's unit: the module
+# runs the script only for a directory its settings do not mark `noinit`,
+# and every line atomos writes does (the memory module); the unit has no
+# [Install], and only the package's script starts it, where systemd runs,
+# which it does not in the build. The module itself stays.
+path-exclude /etc/security/namespace.init
+path-exclude /usr/sbin/pam_namespace_helper
+path-exclude /usr/lib/systemd/system/pam_namespace.service
+
+# man-db's cron jobs, where no image has cron: its index is made with the
+# image, as above.
+path-exclude /etc/cron.daily/man-db
+path-exclude /etc/cron.weekly/man-db
+
+# The packages' hooks of reportbug, which no image carries.
+path-exclude /usr/share/bug
+path-exclude /usr/share/bug/*
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
@@ -1686,6 +1848,283 @@ mod tests {
         }
     }
 
+    /// The paths of the network's scripts and services in
+    /// [`the_files_no_machine_runs_are_left_out_and_their_neighbours_kept`]:
+    /// pppd's, ifupdown's and its kin's, wg-quick's and networkd's; `true`
+    /// where dpkg leaves the path out.
+    const NETWORK_PATHS: &[(&str, bool)] = &[
+        // pppd's scripts and the directories behind them, every
+        // package's hook in them; pppd, its options and its peers kept.
+        ("/etc/ppp/ip-up", true),
+        ("/etc/ppp/ip-down", true),
+        ("/etc/ppp/ip-pre-up", true),
+        ("/etc/ppp/ip-pre-up.d", true),
+        ("/etc/ppp/ip-up.d", true),
+        ("/etc/ppp/ip-up.d/0000usepeerdns", true),
+        ("/etc/ppp/ip-up.d/chrony", true),
+        ("/etc/ppp/ip-down.d/chrony", true),
+        ("/etc/ppp/ipv6-up", true),
+        ("/etc/ppp/ipv6-down", true),
+        ("/etc/ppp/ipv6-up.d", true),
+        ("/etc/ppp/ipv6-down.d", true),
+        ("/etc/ppp", false),
+        ("/etc/ppp/options", false),
+        ("/etc/ppp/peers", false),
+        ("/etc/ppp/peers/provider", false),
+        ("/etc/ppp/pap-secrets", false),
+        ("/usr/sbin/pppd", false),
+        ("/usr/lib/pppd/2.5.2/pppoe.so", false),
+        // ifupdown's, ifplugd's and pm-utils' hooks, and wpasupplicant's
+        // roaming of ifupdown behind them; the supplicant, its client,
+        // its units and its manual kept.
+        ("/etc/network/if-up.d", true),
+        ("/etc/network/if-up.d/wpasupplicant", true),
+        ("/etc/network/if-pre-up.d/wpasupplicant", true),
+        ("/etc/network/if-down.d/wpasupplicant", true),
+        ("/etc/network/if-post-down.d/wpasupplicant", true),
+        ("/etc/network/if-up.d/chrony", true),
+        ("/etc/network/if-post-down.d/chrony", true),
+        ("/etc/ifplugd", true),
+        ("/etc/ifplugd/action.d/action_wpa", true),
+        ("/usr/lib/pm-utils", true),
+        ("/usr/lib/pm-utils/sleep.d/60_wpa_supplicant", true),
+        ("/etc/wpa_supplicant/ifupdown.sh", true),
+        ("/etc/wpa_supplicant/action_wpa.sh", true),
+        ("/etc/wpa_supplicant/functions.sh", true),
+        ("/usr/sbin/wpa_action", true),
+        ("/usr/share/man/man8/wpa_action.8.gz", true),
+        ("/etc/network", false),
+        ("/etc/network/interfaces", false),
+        ("/etc/wpa_supplicant", false),
+        ("/usr/sbin/wpa_supplicant", false),
+        ("/usr/sbin/wpa_cli", false),
+        ("/usr/share/man/man8/wpa_cli.8.gz", false),
+        ("/usr/lib/systemd/system/wpa_supplicant.service", false),
+        (
+            "/usr/lib/NetworkManager/conf.d/no-mac-addr-change.conf",
+            false,
+        ),
+        // wg-quick, its units, its manual page and its completion; wg's
+        // kept.
+        ("/usr/bin/wg-quick", true),
+        ("/usr/lib/systemd/system/wg-quick@.service", true),
+        ("/usr/lib/systemd/system/wg-quick.target", true),
+        ("/usr/share/man/man8/wg-quick.8.gz", true),
+        ("/usr/share/bash-completion/completions/wg-quick", true),
+        ("/usr/bin/wg", false),
+        ("/usr/share/man/man8/wg.8.gz", false),
+        ("/usr/share/bash-completion/completions/wg", false),
+        ("/usr/share/doc/wireguard-tools/README.Debian", false),
+        // networkd, its generator and its wait; the links udev reads,
+        // the network targets, resolved and udev's own kept.
+        ("/usr/lib/systemd/systemd-networkd", true),
+        ("/usr/lib/systemd/systemd-networkd-wait-online", true),
+        ("/usr/lib/systemd/systemd-network-generator", true),
+        ("/usr/lib/systemd/system/systemd-networkd.service", true),
+        ("/usr/lib/systemd/system/systemd-networkd.socket", true),
+        (
+            "/usr/lib/systemd/system/systemd-networkd-wait-online@.service",
+            true,
+        ),
+        (
+            "/usr/lib/systemd/system/systemd-networkd-persistent-storage.service",
+            true,
+        ),
+        (
+            "/usr/lib/systemd/system/systemd-network-generator.service",
+            true,
+        ),
+        ("/usr/lib/systemd/network/80-container-ve.network", true),
+        ("/usr/lib/systemd/network/80-wifi-ap.network.example", true),
+        ("/usr/bin/networkctl", true),
+        ("/etc/systemd/networkd.conf", true),
+        (
+            "/usr/share/dbus-1/system.d/org.freedesktop.network1.conf",
+            true,
+        ),
+        (
+            "/usr/share/dbus-1/system-services/org.freedesktop.network1.service",
+            true,
+        ),
+        (
+            "/usr/share/polkit-1/actions/org.freedesktop.network1.policy",
+            true,
+        ),
+        ("/usr/share/polkit-1/rules.d/systemd-networkd.rules", true),
+        ("/usr/share/man/man1/networkctl.1.gz", true),
+        ("/usr/share/man/man8/systemd-networkd.8.gz", true),
+        ("/usr/share/man/man8/systemd-networkd.service.8.gz", true),
+        (
+            "/usr/share/man/man8/systemd-networkd-wait-online@.service.8.gz",
+            true,
+        ),
+        ("/usr/share/man/man8/systemd-network-generator.8.gz", true),
+        ("/usr/share/man/man5/networkd.conf.5.gz", true),
+        ("/usr/share/man/man5/networkd.conf.d.5.gz", true),
+        ("/usr/share/man/man5/systemd.network.5.gz", true),
+        ("/usr/share/man/man5/systemd.netdev.5.gz", true),
+        ("/usr/share/man/man5/org.freedesktop.network1.5.gz", true),
+        ("/usr/share/bash-completion/completions/networkctl", true),
+        ("/usr/share/zsh/vendor-completions/_networkctl", true),
+        ("/usr/lib/systemd/network/80-container-ve.link", false),
+        ("/usr/lib/systemd/network/99-default.link", false),
+        ("/usr/lib/systemd/network", false),
+        ("/etc/systemd/network", false),
+        ("/usr/lib/systemd/system/network-online.target", false),
+        ("/usr/lib/systemd/system/network.target", false),
+        ("/usr/lib/systemd/systemd-resolved", false),
+        ("/usr/lib/systemd/systemd-udevd", false),
+        ("/usr/lib/sysusers.d/systemd-network.conf", false),
+        ("/usr/share/man/man5/systemd.link.5.gz", false),
+        (
+            "/usr/share/dbus-1/system.d/org.freedesktop.resolve1.conf",
+            false,
+        ),
+    ];
+
+    /// The paths of the other files in
+    /// [`the_files_no_machine_runs_are_left_out_and_their_neighbours_kept`]:
+    /// System V's, the documentation's example scripts, the helpers, `pam_namespace`'s,
+    /// man-db's cron jobs and reportbug's hooks; `true` where dpkg leaves the
+    /// path out.
+    const OTHER_PATHS: &[(&str, bool)] = &[
+        // systemd's System V compatibility; its other generators kept.
+        (
+            "/usr/lib/systemd/system-generators/systemd-sysv-generator",
+            true,
+        ),
+        ("/usr/lib/systemd/systemd-sysv-install", true),
+        ("/usr/share/man/man8/systemd-sysv-generator.8.gz", true),
+        (
+            "/usr/lib/systemd/system-generators/systemd-getty-generator",
+            false,
+        ),
+        // systemd's debug shell; the generator that would ask for it, which
+        // the hardening masks, its manual page and the gettys kept.
+        ("/usr/lib/systemd/system/debug-shell.service", true),
+        (
+            "/usr/lib/systemd/system-generators/systemd-debug-generator",
+            false,
+        ),
+        ("/usr/share/man/man8/systemd-debug-generator.8.gz", false),
+        ("/usr/lib/systemd/system/getty@.service", false),
+        ("/usr/lib/systemd/system/debug-shell.service.d", false),
+        // The example scripts of the packages' documentation; the rest
+        // of it kept, its other examples too.
+        ("/usr/share/doc/nftables/examples/nat.nft", true),
+        (
+            "/usr/share/doc/nftables/examples/sysvinit/nftables.init",
+            true,
+        ),
+        ("/usr/share/doc/ppp/examples/scripts/pon", true),
+        ("/usr/share/doc/ppp/examples/userscripts-up", true),
+        ("/usr/share/doc/passwd/examples/passwd.expire.cron", true),
+        (
+            "/usr/share/doc/util-linux/examples/getopt-example.bash",
+            true,
+        ),
+        ("/usr/share/doc/adduser/examples/adduser.local", true),
+        ("/usr/share/doc/wireguard-tools/examples/json/wg-json", true),
+        (
+            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules",
+            true,
+        ),
+        (
+            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/postrm",
+            true,
+        ),
+        ("/usr/share/doc/mawk/examples/primes.awk", true),
+        ("/usr/share/doc/smartmontools/examples/Example1", true),
+        ("/usr/share/doc/socat/examples/daemon.sh", true),
+        ("/usr/share/doc/nftables/examples", false),
+        ("/usr/share/doc/nftables/examples/all-in-one.nft", false),
+        ("/usr/share/doc/nftables/examples/sysvinit/README", false),
+        ("/usr/share/doc/ppp/examples/peers-pppoe", false),
+        ("/usr/share/doc/ppp/examples/scripts/pon.1", false),
+        ("/usr/share/doc/chrony/examples/chrony.conf.example1", false),
+        ("/usr/share/doc/smartmontools/examples/README", false),
+        (
+            "/usr/share/doc/wireguard-tools/examples/dns-hatchet/README",
+            false,
+        ),
+        (
+            "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/control",
+            false,
+        ),
+        (
+            "/usr/share/doc/openssh-client/examples/ssh-session-cleanup.service",
+            false,
+        ),
+        ("/usr/share/doc/adduser/examples/adduser.conf", false),
+        ("/usr/share/doc/nftables", false),
+        ("/usr/share/doc/nftables/copyright", false),
+        ("/usr/share/doc/nftables/changelog.Debian.gz", false),
+        ("/usr/share/doc/mysql-common/frozen-mode/README", false),
+        ("/usr/share/man/man8/nft.8.gz", false),
+        // The helpers no program of an image calls, and their kin kept.
+        ("/usr/lib/openssh/ssh-session-cleanup", true),
+        ("/usr/lib/ssl/misc", true),
+        ("/usr/lib/ssl/misc/CA.pl", true),
+        ("/usr/lib/ssl/misc/tsget", true),
+        ("/usr/lib/ssl/misc/tsget.pl", true),
+        ("/usr/share/man/man1/CA.pl.1ssl.gz", true),
+        ("/usr/share/man/man1/tsget.1ssl.gz", true),
+        ("/usr/share/libgcrypt20", true),
+        ("/usr/share/libgcrypt20/clean-up-unmanaged-libraries", true),
+        ("/usr/share/groff/1.23.0/font/devps/generate/afmname", true),
+        ("/usr/lib/openssh/sftp-server", false),
+        ("/usr/lib/ssl", false),
+        ("/usr/lib/ssl/openssl.cnf", false),
+        ("/usr/lib/ssl/certs", false),
+        ("/usr/bin/openssl", false),
+        ("/usr/bin/c_rehash", false),
+        ("/usr/share/man/man1/openssl.1ssl.gz", false),
+        (
+            "/usr/share/groff/1.23.0/font/devps/generate/Makefile",
+            false,
+        ),
+        ("/usr/share/groff/1.23.0/tmac/an.tmac", false),
+        ("/usr/share/mysql-common/configure-symlinks", false),
+        // pam_namespace's script, helper and the helper's unit; the
+        // module and its settings kept.
+        ("/etc/security/namespace.init", true),
+        ("/usr/sbin/pam_namespace_helper", true),
+        ("/usr/lib/systemd/system/pam_namespace.service", true),
+        ("/etc/security/namespace.conf", false),
+        ("/etc/security/namespace.d", false),
+        ("/usr/lib/x86_64-linux-gnu/security/pam_namespace.so", false),
+        // man-db's cron jobs; apt's and dpkg's, which go with the
+        // package tooling, and man-db itself kept.
+        ("/etc/cron.daily/man-db", true),
+        ("/etc/cron.weekly/man-db", true),
+        ("/etc/cron.daily/apt-compat", false),
+        ("/etc/cron.daily/dpkg", false),
+        ("/usr/bin/man", false),
+        // reportbug's hooks.
+        ("/usr/share/bug", true),
+        ("/usr/share/bug/libvdpau1", true),
+        ("/usr/share/bug/network-manager", true),
+        ("/usr/share/bug/tar/control", true),
+        ("/usr/share/bugs", false),
+        ("/usr/share", false),
+    ];
+
+    /// Verifies: REQ-IMAGE-346. Technique: partition. Oracle: specification.
+    ///
+    /// The files of packages that stay which no atomos machine runs, or
+    /// whose work atomos does itself (the owner, D-20261226-1707), pattern
+    /// by pattern: the paths trixie's packages ship inside each pattern are
+    /// left out; what lies beside them in the same package or directory,
+    /// and the directory above, is kept. The specification is the
+    /// requirement read with dpkg(1)'s filters: the last that matches
+    /// decides, by fnmatch(3) with no flags, whose `*` takes a `/` too.
+    #[test]
+    fn the_files_no_machine_runs_are_left_out_and_their_neighbours_kept() {
+        for &(path, out) in NETWORK_PATHS.iter().chain(OTHER_PATHS) {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
     /// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_set_id_program_without_a_caller_is_left_out_and_one_with_a_caller_is_kept() {
@@ -1748,10 +2187,12 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Whatever a package names inside a directory of scripts no
-        /// machine runs is left out, at any depth and by any name; and
-        /// whatever it names in a directory beside them is kept (oracle:
-        /// fnmatch(3) with no flags, whose `*` takes any run, `/` too).
+        /// Verifies: REQ-IMAGE-346. Technique: property. Oracle: fnmatch(3)
+        /// with no flags, whose `*` takes any run, `/` too.
+        ///
+        /// Whatever a package names inside a directory of files no machine
+        /// runs is left out, at any depth and by any name; and whatever it
+        /// names in a directory beside them is kept.
         #[test]
         fn any_name_inside_a_left_out_directory_is_left_out_and_beside_it_kept(
             name in "[A-Za-z0-9._+-]{1,12}(/[A-Za-z0-9._+-]{1,12}){0,3}",
@@ -1762,11 +2203,28 @@ mod tests {
                 "/etc/X11/Xsession.d",
                 "/etc/X11/Xreset.d",
                 "/etc/X11/xinit",
+                "/etc/ppp/ip-up.d",
+                "/etc/ppp/ipv6-down.d",
+                "/etc/network/if-pre-up.d",
+                "/etc/ifplugd",
+                "/usr/lib/pm-utils",
+                "/usr/share/doc/mawk/examples",
+                "/usr/share/doc/socat/examples",
+                "/usr/lib/ssl/misc",
+                "/usr/share/libgcrypt20",
+                "/usr/share/bug",
             ] {
                 let path = format!("{directory}/{name}");
                 proptest::prop_assert!(super::left_out(&path), "{} is unpacked", path);
             }
-            for directory in ["/etc/X11/app-defaults", "/etc/X11/Xresources", "/etc/default"] {
+            for directory in [
+                "/etc/X11/app-defaults",
+                "/etc/X11/Xresources",
+                "/etc/default",
+                "/etc/ppp/peers",
+                "/etc/systemd/network",
+                "/etc/security/limits.d",
+            ] {
                 let path = format!("{directory}/{name}");
                 proptest::prop_assert!(!super::left_out(&path), "{} is left out", path);
             }

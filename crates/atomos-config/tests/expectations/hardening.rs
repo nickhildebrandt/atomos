@@ -1190,7 +1190,8 @@ fn the_ways_in_from_outside_were_read_at_the_systemd_the_image_takes() {
         std::collections::BTreeSet::from([SYSTEMD_READ_AT]),
         "the image takes another systemd than decision 0337's lists were read at: read \
          systemd's sources at it again -- every unit with ImportCredential= into \
-         CREDENTIAL_IMPORTS, every generator acting on a credential into MASKED_GENERATORS, \
+         CREDENTIAL_IMPORTS, or into CREDENTIAL_IMPORTS_NOT_SHIPPED where dpkg leaves it out \
+         of every image, every generator acting on a credential into MASKED_GENERATORS, \
          every Varlink socket of mode 0666 into VARLINK_FOR_ROOT -- and, from systemd 261 on \
          (GHSA-m8q3-73v4-wvg7, GHSA-3jgj-3phh-hx5j, GHSA-5rm9-cc37-35gq fixed), drop the \
          advisories' mitigations: debug-shell.service from MASKED_UNITS, VARLINK_FOR_ROOT, and \
@@ -1300,5 +1301,69 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
             }
         );
         assert_eq!(claim.breaker, Breaker::OfItsKind);
+    }
+}
+
+/// Verifies: REQ-SEC-243. Technique: partition. Oracle: decision 0337,
+/// its note of 2026-12-26.
+///
+/// networkd's two units, which would take `network.*` and which no image
+/// carries, are claimed absent on every image: systemd finds no file of
+/// either, broken by one added where it reads units first; and neither is
+/// claimed closed beside it.
+#[test]
+fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each() {
+    use atomos_config::expectations::{
+        AbsentImporter, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED,
+    };
+    let expectations = claims("");
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    assert_eq!(
+        CREDENTIAL_IMPORTS_NOT_SHIPPED
+            .iter()
+            .map(|importer| importer.unit)
+            .collect::<Vec<_>>(),
+        [
+            "systemd-network-generator.service",
+            "systemd-networkd.service"
+        ]
+    );
+    for &AbsentImporter { unit, takes } in CREDENTIAL_IMPORTS_NOT_SHIPPED {
+        // Each field what it names: a unit's name, and a credential's.
+        assert!(unit.ends_with(".service") && !unit.contains(' '), "{unit}");
+        assert!(takes.starts_with("network."), "{takes}");
+        assert!(
+            CREDENTIAL_IMPORTS.iter().all(|import| import.unit != unit),
+            "{unit} is claimed both closed and absent"
+        );
+        let claim = find(&format!("hardening:importer_not_shipped/{unit}"));
+        assert_eq!(
+            claim.check,
+            Check::CommandOutputContains {
+                argv: ["systemctl", "show", "--property=LoadState", unit]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: "LoadState=not-found".to_owned(),
+            }
+        );
+        assert_eq!(claim.level, Level::Two);
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("a breaker of commands: {:?}", claim.breaker);
+        };
+        assert!(
+            breaks.contains(&format!("/etc/systemd/system/{unit}"))
+                && breaks.contains("ImportCredential=network.*")
+                && breaks.ends_with("systemctl daemon-reload"),
+            "{breaks}"
+        );
+        assert!(
+            mends.starts_with("rm ") && mends.ends_with("systemctl daemon-reload"),
+            "{mends}"
+        );
     }
 }

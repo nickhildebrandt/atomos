@@ -65,7 +65,7 @@ pay for:
 | --- | --- | --- | --- |
 | `manuals:not_shipped/man-db.service` | L3 | `systemctl show --property=LoadState man-db.service` says `LoadState=not-found` | The service the timer would start is not in the image either |
 | `manuals:not_shipped/man-db.timer` | L3 | `systemctl show --property=LoadState man-db.timer` says `LoadState=not-found` | The index is made with the image, and no timer remakes it on a machine that rebuilds nothing: systemd finds no file of the timer anywhere it reads units |
-| `manuals:readable` | L3 | `man -w nft` prints a path under `/usr/share/man/` | A manual page can be found on the running machine — the pages are there *and* the reader is. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too. `-w` asks where the page is rather than formatting it: the same question, with no pager in the way. The needle is the path rather than the name, because `man` says `No manual entry for nft` when it finds nothing |
+| `manuals:readable` | L3 | `man --pager=cat nft` prints `SYNOPSIS` on a line of its own | A manual page can be read on the running machine, formatted -- the pages are there, *and* the reader, *and* groff with every file it needs: a groff file left out of the image wrongly fails it, where finding the page alone (`man -w`) would not. `nft` because the [firewall](firewall.md) is on every machine, so its page always is too; `cat` stands in for the pager. The needle is a heading as groff sets it: the page's source says `.SH "SYNOPSIS"`, and `man` says `No manual entry for nft` when it finds nothing. Broken by moving the page aside |
 
 The claim is made about every image, from no field ("from manuals (default)").
 

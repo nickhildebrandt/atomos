@@ -293,7 +293,7 @@ entered by the block that adds it.
 | Q-052 | amended 2026-12-20 | superseded by [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | owed: NET, INSTALL |
 | Q-053 | amended 2026-12-14 | in force in part; superseded in part by M5.4 | owed: NET |
 | Q-054 | amended by [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | in force in part; superseded in part by Q-122, [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | owed: CONFIG, INSTALL |
-| Q-055 | amended 2026-12-20 | in force in part; superseded in part by [0105](../decisions/0105-the-message-catalogues-are-ours.md) | owed: IMAGE, BUILD |
+| Q-055 | amended 2026-12-20 | in force in part; superseded in part by [0105](../decisions/0105-the-message-catalogues-are-ours.md) | REQ-IMAGE-352; owed: IMAGE, BUILD |
 | Q-056 | - | in force | owed: TEST |
 | Q-057 | - | in force | REQ-SEC-16; owed: IMAGE |
 | Q-058 | - | in force | REQ-PERM-11; owed: CONFIG |
@@ -1322,6 +1322,7 @@ entered by the block that adds it.
 | M4.117 | - | in force | owed: SCAN |
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
 | M4.205 | - | in force | REQ-FIREWALL-215 |
+| M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |

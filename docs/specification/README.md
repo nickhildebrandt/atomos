@@ -653,9 +653,10 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/expectations/delivery.rs | critical | REQ-BOOT-56, x76 | the root's and the machine ID's claims |
 | crates/atomos-config/src/expectations/firewall.rs | critical | REQ-FIREWALL-8; REQ-FIREWALL-15; REQ-FIREWALL-43; REQ-FIREWALL-45; REQ-FIREWALL-49; REQ-FIREWALL-53; REQ-FIREWALL-87; REQ-FIREWALL-91; REQ-FIREWALL-93 | derives the claims that catch a ruleset with a hole, the forged-source and bogon drops among them: a missing claim lets a gate pass that should fail |
 | crates/atomos-config/src/expectations/hardening/command_line.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); Q-267 | the claims that the running kernel took the image's command line, each word the last of its name |
-| crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the confinement claims on every image |
+| crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126; REQ-SEC-243 | the confinement claims on every image |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | major | REQ-LOGIN-141 | asks a booted machine for no log file but the journal's and `wtmp.db` |
+| crates/atomos-config/src/expectations/manuals.rs | major | REQ-IMAGE-352 | the claim that every image's manual pages read, formatted |
 | crates/atomos-config/src/expectations/socket_started.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the claims of a unit held under a ceiling that its socket starts: its socket active and listening where it is to |
 | crates/atomos-config/src/expectations/ssh.rs | critical | REQ-LOGIN-89; REQ-LOGIN-92; REQ-LOGIN-111 | the claims asked of a booted machine |
 | crates/atomos-config/src/expectations/state.rs | critical | REQ-PERM-155 | the claim's reads and writes in a kept place, as its owner and never root |
@@ -1406,7 +1407,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/ | major | CONTRIBUTING §5a; CONTRIBUTING §12 | the module standard library; most modules fail a build or a service visibly |
 | crates/atomos-modules/data/debian-archive-keyring.pgp | critical | REQ-SIGN-2 | the trust anchor of Debian's archive |
 | crates/atomos-modules/src/account.rs | critical | CONTRIBUTING §5a; [0026](../decisions/0026-the-accounts-debian-makes.md); REQ-LOGIN-92; REQ-LOGIN-127; REQ-LOGIN-131; REQ-PERM-1; REQ-PERM-4; REQ-PERM-6; REQ-PERM-7; REQ-PERM-8; REQ-PERM-9; REQ-PERM-28; REQ-PERM-30 | the one place a user or group comes into existence; a wrong id or membership grants an account another's rights |
-| crates/atomos-modules/src/apt.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0034](../decisions/0034-apt-reaches-no-network.md); REQ-SIGN-2; REQ-SIGN-28; REQ-LOGIN-141; REQ-IMAGE-342 | the one place a Debian package is installed, by dpkg in the sandbox from verified packages; a fault installs an unverified package |
+| crates/atomos-modules/src/apt.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0034](../decisions/0034-apt-reaches-no-network.md); REQ-SIGN-2; REQ-SIGN-28; REQ-LOGIN-141; REQ-IMAGE-342; REQ-IMAGE-346 | the one place a Debian package is installed, by dpkg in the sandbox from verified packages; a fault installs an unverified package |
 | crates/atomos-modules/src/backup/ | critical | Q-454; [0058](../decisions/0058-the-backup-role.md) | raw ZFS sends pulled by a keyless hub, its programs run with ZFS's delegated powers alone; a fault discloses a pool's data or loses the backup |
 | crates/atomos-modules/src/backup/mod.rs | critical | REQ-PERM-158 | the mark unit's account and its one capability |
 | crates/atomos-modules/src/browser.rs | major | Q-109; Q-465 | Chromium by Debian's packages for kiosks and desktops |

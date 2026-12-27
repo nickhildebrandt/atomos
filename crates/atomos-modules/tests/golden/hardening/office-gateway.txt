@@ -97,20 +97,6 @@ SocketMode=0600
 # journal.forward_to_socket: the journal sent to a socket of the credential's
 [Service]
 ImportCredential=
-== /etc/systemd/system/systemd-network-generator.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that systemd-network-generator.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# network.*: networkd's links, devices and networks, beside the image's own
-[Service]
-ImportCredential=
-== /etc/systemd/system/systemd-networkd.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that systemd-networkd.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# network.wireguard.*: the private key of a WireGuard device of networkd's
-[Service]
-ImportCredential=
 == /etc/systemd/system/systemd-sysctl.service.d/15-atomos-credentials.conf  file, 0644, 0:0
 # Written by atomos: that systemd-sysctl.service imports no credential the machine was handed.
 # Changes here are replaced on the next build; change the configuration instead.

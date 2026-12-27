@@ -1096,13 +1096,23 @@ fn what_owners_debian_gives(
 }
 
 /// The packages of the reference images that ship a file dpkg's filters
-/// leave out, each with that file: every package with a System V init
+/// leave out, each with such a file: every package with a System V init
 /// script on the gateway, the pooled, the vaulted or the desktop image,
 /// x11-common's scripts of an X session, and base-files' of the message of
-/// the day, which the root holds; and alsa-utils', which every image with a
+/// the day, which the root holds; alsa-utils', which every image with a
 /// sound card holds, its udev rule and its units of a card's stored state
-/// with their links (M4.165).
+/// with their links (M4.165); and the files no atomos machine runs, or
+/// whose work atomos does itself (the owner, D-20261226-1707) -- pppd's
+/// hooks and those of ifupdown, ifplugd and pm-utils with what only they
+/// run, wg-quick, networkd, systemd's System V helper and its debug shell,
+/// the example scripts of the packages' documentation, the helpers no
+/// program calls, `pam_namespace`'s script and helper, man-db's cron jobs
+/// and reportbug's hooks -- for each pattern one package of the images
+/// that ships a file it takes, or more where they differ in kind
+/// (reportbug's hooks: libvdpau1's directory, network-manager's control
+/// file, udev's script), not every such package.
 const LEFT_OUT: &[(&str, &str)] = &[
+    ("adduser", "/usr/share/doc/adduser/examples/adduser.local"),
     ("alsa-utils", "/usr/lib/udev/rules.d/90-alsa-restore.rules"),
     ("alsa-utils", "/usr/lib/systemd/system/alsa-restore.service"),
     ("alsa-utils", "/usr/lib/systemd/system/alsa-state.service"),
@@ -1115,45 +1125,127 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "/usr/lib/systemd/system/sound.target.wants/alsa-state.service",
     ),
     ("base-files", "/etc/update-motd.d/10-uname"),
+    (
+        "ca-certificates",
+        "/usr/share/doc/ca-certificates/examples/ca-certificates-local/debian/rules",
+    ),
     ("chrony", "/etc/init.d/chrony"),
+    ("chrony", "/etc/network/if-up.d/chrony"),
+    ("chrony", "/etc/ppp/ip-up.d/chrony"),
     ("console-setup-linux", "/etc/init.d/console-setup.sh"),
     ("console-setup-linux", "/etc/init.d/keyboard-setup.sh"),
     ("dbus", "/etc/init.d/dbus"),
+    (
+        "groff-base",
+        "/usr/share/groff/1.23.0/font/devps/generate/afmname",
+    ),
     ("kea-dhcp4-server", "/etc/init.d/kea-dhcp4-server"),
+    (
+        "libgcrypt20",
+        "/usr/share/libgcrypt20/clean-up-unmanaged-libraries",
+    ),
+    ("libpam-modules", "/etc/security/namespace.init"),
+    ("libpam-modules-bin", "/usr/sbin/pam_namespace_helper"),
+    (
+        "libpam-modules-bin",
+        "/usr/lib/systemd/system/pam_namespace.service",
+    ),
+    ("libvdpau1", "/usr/share/bug/libvdpau1"),
+    ("man-db", "/etc/cron.daily/man-db"),
+    ("man-db", "/etc/cron.weekly/man-db"),
+    ("mawk", "/usr/share/doc/mawk/examples/primes.awk"),
+    ("network-manager", "/usr/share/bug/network-manager/control"),
+    ("nftables", "/usr/share/doc/nftables/examples/nat.nft"),
     ("openssh-server", "/etc/init.d/ssh"),
+    ("openssh-server", "/usr/lib/openssh/ssh-session-cleanup"),
+    ("openssl", "/usr/lib/ssl/misc/CA.pl"),
+    (
+        "passwd",
+        "/usr/share/doc/passwd/examples/passwd.expire.cron",
+    ),
+    ("ppp", "/etc/ppp/ip-up"),
+    ("ppp", "/etc/ppp/ip-up.d/0000usepeerdns"),
+    ("ppp", "/usr/share/doc/ppp/examples/scripts/pon"),
     ("procps", "/etc/init.d/procps"),
     ("smartmontools", "/etc/init.d/smartmontools"),
+    (
+        "smartmontools",
+        "/usr/share/doc/smartmontools/examples/Example1",
+    ),
+    ("socat", "/usr/share/doc/socat/examples/daemon.sh"),
+    ("systemd", "/usr/lib/systemd/system/debug-shell.service"),
+    ("systemd", "/usr/lib/systemd/systemd-networkd"),
+    (
+        "systemd",
+        "/usr/lib/systemd/system/systemd-networkd.service",
+    ),
+    ("systemd", "/usr/lib/systemd/systemd-sysv-install"),
+    ("udev", "/usr/share/bug/udev/script"),
     ("unbound", "/etc/init.d/unbound"),
+    (
+        "util-linux",
+        "/usr/share/doc/util-linux/examples/getopt-example.bash",
+    ),
+    ("wireguard-tools", "/usr/bin/wg-quick"),
+    (
+        "wireguard-tools",
+        "/usr/lib/systemd/system/wg-quick@.service",
+    ),
+    ("wpasupplicant", "/etc/network/if-up.d/wpasupplicant"),
+    (
+        "wpasupplicant",
+        "/usr/lib/pm-utils/sleep.d/60_wpa_supplicant",
+    ),
+    ("wpasupplicant", "/usr/sbin/wpa_action"),
     ("x11-common", "/etc/init.d/x11-common"),
     ("x11-common", "/etc/X11/Xsession"),
 ];
 
-/// Verifies: REQ-IMAGE-342. Technique: partition. Oracle: reference.
+/// Whether dpkg's `status` says `package` is installed and nothing of it
+/// left to do.
+fn dpkg_finished(status: &str, package: &str) -> bool {
+    status.split("\n\n").any(|stanza| {
+        stanza
+            .lines()
+            .any(|line| line == format!("Package: {package}"))
+            && stanza
+                .lines()
+                .any(|line| line == "Status: install ok installed")
+    })
+}
+
+/// Verifies: REQ-IMAGE-342, REQ-IMAGE-346. Technique: partition. Oracle: reference.
 ///
 /// What dpkg's filters keep out of packages that stay -- the scripts no
 /// atomos machine runs (the owner, D-20261223-0745), each a conffile of its
-/// package, and alsa-utils' rule and units, which the drivers module's own
-/// rule replaces (M4.165) -- each file of [`LEFT_OUT`], its package
-/// installed by real dpkg into the root: each package dpkg finished, its
-/// list names the file, the filters dpkg read leave the file out, and the
-/// package's files in the image are exactly those its list names less those
-/// the filters leave out (dpkg lists a file it filtered).
+/// package, alsa-utils' rule and units, which the drivers module's own
+/// rule replaces (M4.165), and the files no machine runs or whose work
+/// atomos does itself (D-20261226-1707) -- each file of [`LEFT_OUT`], its
+/// package installed by real dpkg into the root: each package dpkg
+/// finished, its list names the file, the filters dpkg read leave the file
+/// out, and the package's files in the image are exactly those its list
+/// names less those the filters leave out (dpkg lists a file it filtered).
 ///
 /// The oracle is dpkg(1), the last matching filter deciding by fnmatch(3)
-/// with no flags, for the packages dpkg unpacks. base-files is essential:
-/// the extractor lays it and `filtered` prunes it with the package
-/// facility's own matcher before dpkg installs it again. A path that matcher
-/// took away wrongly, dpkg brings back; one it kept wrongly, dpkg leaves as
-/// it is, and [`fnmatch`], a copy of that matcher, predicts it kept too --
-/// for that half of base-files the oracle is the copy, not dpkg.
+/// with no flags, for the packages dpkg unpacks. The root's packages,
+/// base-files and the rest of the required ones, the extractor lays and
+/// `filtered` prunes with the package facility's own matcher before dpkg
+/// installs them again: a path that matcher took away wrongly, dpkg brings
+/// back; one it kept wrongly, dpkg leaves as it is, and [`fnmatch`], a copy
+/// of that matcher, predicts it kept too -- for that half of the root's
+/// packages the oracle is the copy, not dpkg.
 fn what_dpkg_leaves_out_of_packages_that_stay(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
+    let root = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone())
+        .expect("a tree the image can hold");
+    let in_the_root =
+        String::from_utf8_lossy(root.read("/var/lib/dpkg/status").unwrap_or_default()).into_owned();
     let mut asked: Vec<&str> = LEFT_OUT
         .iter()
         .map(|(package, _)| *package)
-        .filter(|package| *package != "base-files")
+        .filter(|package| !dpkg_finished(&in_the_root, package))
         .collect();
     asked.dedup();
     let tree = match install_of(entries, sandbox, &asked) {
@@ -1187,14 +1279,7 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
     LEFT_OUT
         .iter()
         .map(|&(package, file)| {
-            let finished = status.split("\n\n").any(|stanza| {
-                stanza
-                    .lines()
-                    .any(|line| line == format!("Package: {package}"))
-                    && stanza
-                        .lines()
-                        .any(|line| line == "Status: install ok installed")
-            });
+            let finished = dpkg_finished(&status, package);
             // A package of one architecture keeps its list under its name, one
             // that may be installed for several under its name and architecture.
             let list = [

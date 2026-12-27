@@ -26,13 +26,16 @@ pub(super) fn derive() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("manuals"),
             check: Check::CommandOutputContains {
-                // `-w` asks where the page is rather than formatting it, which is
-                // the same question with no pager in the way.
-                argv: vec!["man".to_owned(), "-w".to_owned(), "nft".to_owned()],
-                // The path, not the name: `man` says `No manual entry for nft` when
-                // it finds nothing, and a needle that appears in the failure is a
-                // claim that proves nothing.
-                needle: "/usr/share/man/".to_owned(),
+                // The page formatted, as somebody at the console reads it: man
+                // finds it, groff sets it, and `cat` stands in for the pager. A
+                // groff file left out of the image wrongly fails it, which a
+                // `man -w` that only finds the page never would.
+                argv: vec!["man".to_owned(), "--pager=cat".to_owned(), "nft".to_owned()],
+                // A heading on a line of its own, as groff sets it: the page's
+                // source says `.SH "SYNOPSIS"`, and `man` says `No manual entry
+                // for nft` when it finds nothing -- a needle that appears in a
+                // failure is a claim that proves nothing.
+                needle: "\nSYNOPSIS\n".to_owned(),
             },
         },
         // And the index the pages need is made when the image is, not by a
