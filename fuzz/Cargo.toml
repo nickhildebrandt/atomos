@@ -745,6 +745,8 @@ atomos-ipp = { path = "../crates/atomos-ipp" }
 # printers and the print rights it is handed (`read_print_request`,
 # `read_print_directory`, decision 0249).
 atomos-printd = { path = "../crates/atomos-printd" }
+# The most printers the device directory holds (`read_print_directory`).
+atomos-printd-interface = { path = "../crates/atomos-printd-interface" }
 # atomos's own YAML reader: its events, its typed reading and its places
 # (`read_yaml`), and the judge the editor's target holds the editor to
 # (`edit`), independent of the editor's model of the text.
