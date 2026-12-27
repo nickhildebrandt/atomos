@@ -29,6 +29,13 @@ blocks laid on it"). Over a train's change of 2,394 paths those two
 lowerings did not hold: 104.3 to 105.4 s as the VM was and 155.0 to
 157.6 s with every processor busy, so the train withdrew them and the
 bound stays develop's **230 s** ("On a train's change, two loads apart").
+Since block rulescost (2026-12-27), whose mends left every rule's
+findings as they were, `lint/rules` spends 14 to 27 % less over a small
+change and 17 to 22 % less over a train's, paired with the base on one
+loaded VM: 37.0 to 44.3 s and 65.2 to 81.7 s, still above 35 s, and 34.6
+to 35.9 s over a small change at a load of 0.4 to 0.8 a core; by the figure
+over every build VM's 1,277 whole runs since the bound last stepped, 228.3
+s, stage 1 is under its bound by 0.8 % ("The reading's cost").
 On line J (dc72c38ca), before
 those rules joined, stage 1 spent 55.6 to 86.9 s and the bound was 115 s
 ("On the driver's own jobs"). Before the stages became the driver's
@@ -459,6 +466,281 @@ the change rule of makeshifts the one parse beside it, of a few files.
 rests on the file and the Shell's, was made one of a file's reach; over
 this change it still read every file, the change having touched the
 Shell's.
+
+## The reading's cost
+
+The block rulescost (2026-12-27, roadmap M0.520) profiled `lint/rules`
+rule by rule and mended what each rule spent of its own. The profile was a
+build of the driver with a timer around each rule and around each first
+lexing and parsing of a file (a scratch build, not kept): for each rule
+the clock, its own part -- what it spent less the files it lexed or
+parsed first for the others -- the files it was handed, lexed and parsed.
+Two changes were read against develop 9cf6fc58702: a small one, its last
+three commits (56 paths), and a train's, its last 150 (3,012 paths, 312,241
+lines added), `ATOMOS_CI_TIER=commit cargo xtask job lint/rules` with the
+base named, three runs each, on build VMs at a load of 30 to 190 on their
+64 processors, under `nice -n 19` as the gates run.
+
+Where the time went, on the base. Over the small change the job spent 55.6
+to 58.4 s of the processor: the index read 2.0 s, the change 1.6 s, the
+rules 48 to 54 s -- the lexing of 6,045 Rust files once, 3.4 s; their
+parse once, 9.6 to 10.5 s; the rules' own walks, 32 to 36 s; and 4 s in
+freeing what the run had read, a file's tokens and syntax tree at a time,
+as the job ended. Over the train's change it spent 92 to 98 s: the change
+read 11 to 15 s, the rules' own walks 52 to 61 s, the rules over a change
+3.7 to 5.2 s. The five dearest rules, by their own part over the small
+change, and why:
+
+| Rule | Own | Why |
+|---|---:|---|
+| C-NAMES-1 | 5.2 s | every identifier of every Rust file judged anew against the foreign words, the same few thousand words again and again |
+| C-ORACLES-2 | 4.0 s | an index of every item and call of the crates, each identifier written out as a new string |
+| C-PANIC-1 | 3.2 s | every attribute's body parsed as a `syn::Meta` to find a lint level, every line of documentation among them |
+| C-INVENTORY-3 | 2.9 s | the crates' test code derived anew (four rules derived it, 0.45 s each), each file searched for its words a window at a time |
+| C-OWNERS-1 | 2.9 s | every file's tokens walked to the owners' table; the first reader of most files, it paid 3.4 s of lexing and 1.1 s of parsing for the others besides |
+
+Over the train's change the dearest were the change's reading -- for each
+of the 150 commits Git listed the whole tree to find its symbolic links,
+28,450 entries, and each entry was written out as four strings -- and the
+rules that judge file by file reading the 1,505 Rust files it touched,
+eight of them (C-HELPERS-2 to 5, C-DIGEST-1, C-HARDENING-2 and 3,
+R22.61) each lexing the same files into the same lexemes anew.
+
+What was mended, no rule thinned, none moved, none dropped:
+
+- What more than one rule derives from the whole tree is derived once a
+  run (`atomos_conformance::syntax::derived`): the crates' test code.
+- What more than one rule derives from a file's tokens is derived once a
+  run, for the bytes first read at its path (`syntax::from_tokens`): the
+  lexemes, of every token and of the code outside the tests, which eight
+  rules read.
+- C-NAMES-1 judges each identifier once a run for the files that have no
+  rows of their own; C-ORACLES-2 writes each identifier into one buffer;
+  C-PANIC-1 and the readers of a test's attributes pass over a
+  `name = value` attribute, documentation among them, which is no list and
+  no path, without parsing it; the search for a rule's word in a file is
+  `memchr`'s, as search's (decision 0205); the place of a token is asked
+  of its file only where a bound is passed; R22.61, the lock's names,
+  judges a file by the file alone, as its findings rest on it, and so
+  reads only the files a change touched; a part of the tree is found by
+  its paths' order, not by a filter over every path.
+- The job leaves what the run read to the process, which ends with the
+  run and gives the system its memory back whole
+  (`syntax::Ending::WithTheProcess`): 4 s of freeing, a twelfth of the
+  job. Every other caller frees it as before.
+- The change's reading reads each entry of Git's listing where it lies and
+  writes out only the links, as the whole tree's listing is read for its
+  links alone.
+
+**Every rule kept its findings.** Every rule's findings over its own
+breakers and passers, read whole and as a change touching their files,
+and every set's over one tree with planted breaks -- the base's tree with
+every breaker's files laid over it, read whole and as the change of those
+files -- were written out by the base's code and by the change's: 9,953
+lines each, identical (MD5 757529cd89671cf4fe3a1cba7a4b840c both; the
+planted tree's lint set 1,972 findings, unsafe 285, docs 165, deps 56).
+The job's own findings over the two changes were identical too.
+
+After, the base's driver and the change's, each built in `tooling`, run
+in turn on one VM (atomos-build13, 64 processors, a load of 88 to 156 as
+the runs began and ended), so that each pair shares its load -- the job's
+processor time, its own and its children's (`/usr/bin/time`):
+
+| Pair | Change | Base | This block | Less |
+|---|---|---:|---:|---:|
+| 1 | small, 56 paths | 52.4 s | 38.8 s | 26 % |
+| 2 | small | 51.5 s | 44.3 s | 14 % |
+| 3 | small | 50.4 s | 37.0 s | 27 % |
+| 1 | a train's, 3,012 paths | 98.0 s | 81.7 s | 17 % |
+| 2 | a train's | 91.9 s | 71.8 s | 22 % |
+| 3 | a train's | 81.4 s | 65.2 s | 20 % |
+
+At that load `lint/rules` is not under 35 s: 37.0 to 44.3 s over the small
+change and 65.2 to 81.7 s over the train's. Its costliest rules now, by
+the line the job says (the first reader of a file pays for it): C-OWNERS-1
+5.2 to 6.9 s, C-ORACLES-2 3.2 to 3.6 s, C-JOURNAL-1, C-SURFACE-1,
+C-PROCESS-2 and C-DIGEST-1 1.9 to 3.2 s each.
+
+What is left. The train's change still costs `lint/rules` more than 35 s:
+its rules of a file's reach walk 1,505 files each, and a walk of a file's
+tokens copies every token -- proc-macro2's own tokens, outside a compiler,
+are copied whenever a stream that another holds is read, an allocation
+for every identifier and literal -- so each such rule pays for the copy as
+much as for its own question. The next step is the lexemes' way for the
+rest: one flat reading of each file's tokens a run, which every rule
+walks by reference. Peak memory is the run's whole reading kept: 4.9 GiB
+over the small change, as before, and 6.7 GiB over the train's, against
+5.1 GiB, the lexemes of the files it touched kept beside the tokens. glibc's
+allocator, held to a large heap step (`GLIBC_TUNABLES` with `top_pad` and
+no trimming), spent 2 to 5 s less in the kernel in some pairs and more in
+others; it was not taken.
+
+**Rule by rule, after** (the review's fix round). The same timer, now
+around each first derivation of a file's lexemes too, built on a copy of
+the block's tree on the VM alone, ran `lint/rules` three times in a row on
+atomos-build19 (64 processors) on 2026-12-27 from 17:44 to 17:46 UTC, over
+a small change: develop 4d6b2d724d2's last three commits and the block's
+own files, 165 paths, 62 of them Rust, read against `HEAD~3`. The load a
+core, `/proc/loadavg`'s first figure over the 64 processors, was 0.79 at
+the first run's start and 0.60 at its end, 0.60 and 0.41 about the second,
+0.41 and 0.37 about the third. The job spent 35.9, 34.6 and 35.5 s of the
+processor (its own and its children's, `/usr/bin/time`): the index read
+1.2 to 1.8 s, the change 1.0 to 1.6 s, the rules 31.5 to 32.4 s of the
+clock on their thread -- 2.4 to 2.7 s of it lexing 6,313 Rust files once,
+6.2 to 7.7 s parsing them once, 1.1 to 1.3 s deriving 4,141 files' lexemes
+once, and 21.0 to 21.6 s the rules' own walks. Each rule, by the median
+clock of the three runs: its own part (the clock less the files it was the
+first to lex, parse or derive lexemes of, which every later rule reads
+shared); the files it was handed, the index's 28,935 or the part a change
+touched; the files it lexed and parsed first; and how many syntax trees,
+token streams and lexemes it walked, first or shared -- a parse reads the
+file's tokens, and is counted among the streams. The counts were the same
+in the three runs; every run found nothing.
+
+| Rule | Clock | Least to most | Own | Handed | Lexed first | Parsed first | Trees walked | Streams walked | Lexemes read |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| C-OWNERS-1 | 5.04 s | 4.88 to 5.42 s | 1.87 s | 28,935 | 6,251 | 751 | 753 | 7,064 | 0 |
+| C-DISPATCH-1 | 4.09 s | 4.02 to 5.28 s | 0.15 s | 28,935 | 0 | 3,891 | 4,098 | 3,891 | 0 |
+| C-ORACLES-2 | 2.72 s | 2.54 to 2.75 s | 2.62 s | 28,935 | 0 | 270 | 5,831 | 270 | 0 |
+| C-DATA-1 | 2.44 s | 2.42 to 2.44 s | 2.44 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-NAMES-1 | 1.59 s | 1.44 to 1.70 s | 1.59 s | 28,935 | 0 | 0 | 0 | 6,312 | 0 |
+| C-BUDGET-1 | 1.50 s | 1.49 to 1.50 s | 1.50 s | 28,935 | 0 | 0 | 0 | 5,836 | 0 |
+| C-INVENTORY-3 | 1.29 s | 1.16 to 2.01 s | 1.29 s | 28,935 | 0 | 0 | 0 | 5,093 | 0 |
+| C-RUSTDOC-1 | 1.22 s | 1.18 to 1.32 s | 1.22 s | 28,935 | 0 | 0 | 0 | 5,838 | 0 |
+| C-HARDENING-2 | 1.08 s | 1.06 to 1.24 s | 0.02 s | 28,935 | 0 | 0 | 0 | 4,036 | 4,077 |
+| C-JOURNAL-1 | 1.08 s | 1.04 to 1.21 s | 0.61 s | 28,935 | 0 | 320 | 1,514 | 320 | 0 |
+| C-ERROR-8 | 0.93 s | 0.81 to 1.56 s | 0.93 s | 28,935 | 0 | 0 | 0 | 1,423 | 0 |
+| C-PORTS-1 | 0.87 s | 0.86 to 0.95 s | 0.69 s | 28,935 | 0 | 145 | 751 | 4,243 | 0 |
+| C-PANIC-1 | 0.86 s | 0.72 to 0.90 s | 0.86 s | 28,935 | 0 | 0 | 0 | 4,065 | 0 |
+| C-TESTCODE-2 | 0.78 s | 0.74 to 0.80 s | 0.78 s | 28,935 | 0 | 0 | 0 | 4,091 | 0 |
+| C-ERROR-1 | 0.44 s | 0.41 to 0.50 s | 0.44 s | 28,935 | 0 | 0 | 4,098 | 0 | 0 |
+| C-FORMATS-3 | 0.39 s | 0.38 to 0.41 s | 0.39 s | 28,935 | 0 | 0 | 4,098 | 0 | 0 |
+| C-TESTCODE-5 | 0.38 s | 0.37 to 0.48 s | 0.11 s | 28,935 | 0 | 279 | 1,018 | 279 | 0 |
+| C-FORM-2 | 0.34 s | 0.31 to 0.40 s | 0.01 s | 28,935 | 0 | 460 | 1,458 | 460 | 0 |
+| C-TESTCODE-7 | 0.30 s | 0.28 to 0.36 s | 0.15 s | 28,935 | 0 | 123 | 225 | 123 | 0 |
+| C-SHIPPING-1 | 0.29 s | 0.28 to 0.30 s | 0.29 s | 28,935 | 0 | 0 | 4,098 | 0 | 0 |
+| C-RECORDS-1 | 0.26 s | 0.26 to 0.32 s | 0.26 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-ERROR-3 | 0.22 s | 0.21 to 0.24 s | 0.22 s | 28,935 | 0 | 0 | 4,058 | 0 | 0 |
+| C-ERROR-5 | 0.22 s | 0.21 to 0.29 s | 0.22 s | 28,935 | 0 | 0 | 4,142 | 0 | 0 |
+| C-ERROR-4 | 0.22 s | 0.21 to 0.23 s | 0.22 s | 28,935 | 0 | 0 | 4,058 | 0 | 0 |
+| C-TEST-44 | 0.21 s | 0.21 to 0.22 s | 0.21 s | 28,935 | 0 | 0 | 101 | 0 | 0 |
+| C-CODE-44 | 0.19 s | 0.19 to 0.20 s | 0.19 s | 28,935 | 0 | 0 | 32 | 0 | 0 |
+| C-RULES-1 | 0.16 s | 0.15 to 0.19 s | 0.16 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-INVENTORY-1 | 0.15 s | 0.13 to 0.34 s | 0.15 s | 28,935 | 0 | 0 | 0 | 176 | 0 |
+| C-SURFACE-1 | 0.13 s | 0.12 to 0.18 s | 0.13 s | 28,935 | 0 | 0 | 4,057 | 0 | 0 |
+| C-PROCESS-2 | 0.12 s | 0.12 to 0.16 s | 0.01 s | 62 | 0 | 58 | 62 | 58 | 0 |
+| C-LICENCE-2 | 0.08 s | 0.08 to 0.08 s | 0.08 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-TESTCODE-3 | 0.07 s | 0.06 to 0.08 s | 0.07 s | 28,935 | 0 | 0 | 0 | 1,515 | 0 |
+| C-FORM-3 | 0.07 s | 0.07 to 0.08 s | 0.02 s | 62 | 62 | 0 | 0 | 62 | 0 |
+| C-ERROR-7 | 0.06 s | 0.05 to 0.10 s | 0.06 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| R15.3 | 0.06 s | 0.06 to 0.06 s | 0.06 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-HELPERS-3 | 0.06 s | 0.05 to 0.06 s | 0.00 s | 62 | 0 | 0 | 0 | 61 | 61 |
+| C-TESTCODE-4 | 0.04 s | 0.04 to 0.04 s | 0.04 s | 64 | 0 | 0 | 0 | 62 | 0 |
+| C-GENERATED-1 | 0.04 s | 0.04 to 0.04 s | 0.04 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-WAITS-1 | 0.04 s | 0.04 to 0.06 s | 0.01 s | 28,935 | 0 | 14 | 16 | 14 | 0 |
+| C-LINTS-1 | 0.03 s | 0.03 to 0.04 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| C-LANGUAGE-1 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 165 | 0 | 0 | 0 | 0 | 0 |
+| R22.61 | 0.03 s | 0.03 to 0.03 s | 0.00 s | 128 | 0 | 0 | 0 | 42 | 42 |
+| C-FORM-4 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| C-TESTCODE-1 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| C-FORM-5 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| C-NAMES-3 | 0.03 s | 0.02 to 0.03 s | 0.03 s | 62 | 0 | 0 | 3 | 62 | 0 |
+| C-BINARIES-1 | 0.03 s | 0.02 to 0.03 s | 0.03 s | 63 | 0 | 0 | 0 | 62 | 0 |
+| C-ERROR-2 | 0.03 s | 0.02 to 0.04 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
+| C-MACROS-1 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 64 | 0 | 0 | 0 | 62 | 0 |
+| C-FORMATS-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 28,935 | 0 | 0 | 0 | 1 | 0 |
+| C-PROTECTION-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 28,935 | 0 | 0 | 0 | 62 | 0 |
+| C-GOLDEN-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 62 | 0 | 0 | 48 | 0 | 0 |
+| C-SPEC-1 | 0.02 s | 0.02 to 0.04 s | 0.02 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-SPEC-2 | 0.02 s | 0.02 to 0.04 s | 0.02 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-TESTCODE-6 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 62 | 0 | 0 | 28 | 0 | 0 |
+| C-SPEC-3 | 0.02 s | 0.02 to 0.04 s | 0.02 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-MOTION-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
+| C-PROCESS-3 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 63 | 0 | 1 | 43 | 1 | 0 |
+| C-COMMIT-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 165 | 0 | 0 | 0 | 0 | 0 |
+| R9.5 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-ERROR-6 | 0.01 s | 0.01 to 0.02 s | 0.01 s | 62 | 0 | 0 | 62 | 0 | 0 |
+| R1.8 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| R23.4 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
+| C-HELPERS-4 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 61 |
+| C-CHECKSUMS-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 474 | 0 | 0 |
+| C-NAMES-2 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 63 | 0 | 0 | 43 | 0 | 0 |
+| C-RUSTDOC-2 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
+| C-UNICODE-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-FORM-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-SECRET-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
+| C-EXAMPLES-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 189 | 0 | 0 |
+| C-HARDENING-3 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 43 |
+| C-BEHAVIOUR-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-DIGEST-1 | 0.01 s | 0.01 to 0.01 s | 0.00 s | 63 | 0 | 0 | 0 | 1 | 63 |
+| C-ACCURACY-1 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 53 | 0 | 0 |
+| C-NAMES-4 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-HELPERS-5 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 0 | 61 |
+| C-YAML-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 1 | 1 | 1 | 0 |
+| C-FORMATS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 57 | 0 |
+| C-LENGTH-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 63 | 0 | 0 | 0 | 0 | 0 |
+| C-MODULES-2 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 0 | 82 | 0 |
+| C-HELPERS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 7 | 0 | 0 |
+| C-HELPERS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 1 | 43 |
+| C-BENCH-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
+| C-GENERATED-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-HARDENING-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
+| C-INVENTORY-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-MODULES-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-ORACLES-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-PROCESSOR-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| C-REFUSALS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 10 | 0 | 0 |
+| C-TEMPORARY-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+
+**What each set's job holds.** The largest resident set of each set's
+job, the same build without the timer, on the same VM just before: over
+the whole tree (the feature tier) and over the small change and a train's
+(develop's last 150 commits, the commit tier), one run each at a load a
+core of 2.05 to 0.66:
+
+| Set | Whole tree | Small change | Train's change |
+|---|---:|---:|---:|
+| lint | 6.95 GiB | 5.74 GiB | 7.05 GiB |
+| unsafe | 1.88 GiB | 1.88 GiB | 1.88 GiB |
+| docs | 1.90 GiB | 1.90 GiB | 1.90 GiB |
+| deps | 0.45 GiB | 0.45 GiB | 0.45 GiB |
+
+A run keeps every file's tokens and syntax tree it read to its end, for
+every rule reads them shared; the driver allots each set's job the most it
+held, to the quarter gibibyte above (`atomos_ci::plan::rules_need`): 7.25
+GiB the lint set's, 2 GiB the unsafe and docs sets', half a gibibyte the
+deps set's, which the driver's other jobs of its own are allotted.
+
+**Stage 1's room over every build VM.** By the figure its bound's steps are
+written with, `cargo xtask stage-one` (`docs/ci.md`), over every build VM's
+histories as they stood on 2026-12-27 at 17:35 UTC: 827 histories on 21
+VMs, a history a lane under `/srv/work/history/<lane>/<machine>/` (one VM
+did not answer); four of them hold no whole run since the bound last
+stepped (fe56331966f, 2026-12-26). The histories of a VM hold copies of one
+another's runs -- the same row, field for field, in up to 75 of them --
+which counted 27,974 runs where there were 1,277; the command now counts a
+run once on its machine. The 1,277 runs, each another lane's gate on its
+own tree before this block's mends, by machine:
+
+| VM | Runs | VM | Runs | VM | Runs |
+|---|---:|---|---:|---|---:|
+| atomos-build2 | 70 | atomos-build11 | 125 | atomos-build17 | 10 |
+| atomos-build3 | 89 | atomos-build12 | 107 | atomos-build18 | 77 |
+| atomos-build5 | 106 | atomos-build13 | 63 | atomos-build19 | 95 |
+| atomos-build7 | 27 | atomos-build14 | 101 | atomos-build20 | 86 |
+| atomos-build8 | 37 | atomos-build15 | 75 | atomos-build21 | 68 |
+| atomos-build10 | 100 | atomos-build16 | 41 | atomos-build4, 22, 23, 24 | 0 |
+
+They spent 81.8 to 1,046.4 s, five of them above 230 s; their level 143.3
+s, one spread 28.3 s, the level and three spreads 228.3 s -- under the
+bound of 230 s by 0.8 %, no 20 % of room. None of these rows keeps its
+load: a whole run's row keeps the load a core at its start and end since
+this fix round, and the figure is said in each band of the start's as
+well (below 0.5 a core, 0.5 to 1, above 1), so that the next step is read
+by the load its runs were made under; the end's counts the run's own jobs
+too. With this block's mends a run spends 7 to 20 s
+less in `lint/rules` at a load like theirs; the rest of the way to 35 s and
+to 20 % of room is the shared walk of each file's tokens, roadmap M0.524.
 
 ## Limitations
 
