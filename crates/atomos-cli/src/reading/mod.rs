@@ -317,6 +317,44 @@ impl Located {
     }
 }
 
+/// The project file in `directory`, where there is one.
+fn project_in(directory: &Path) -> Option<PathBuf> {
+    let file = directory.join(atomos_config::project::FILE);
+    file.is_file().then_some(file)
+}
+
+/// The project a command's scope names (`-p`, CLI-022): the file in the
+/// directory named, the project's file named itself, or -- where nothing
+/// is named -- the one in the working directory; or what is named, where
+/// it is neither a directory nor a project's file, for the command to read
+/// as its own (a machine's file, an image) or refuse. The one resolver of
+/// a project named as scope, which every command that takes one reads it
+/// by.
+///
+/// # Errors
+///
+/// A directory named, or the working directory, that holds no project.
+pub(crate) fn scoped(named: Option<&Path>) -> Result<Result<PathBuf, &Path>, Error> {
+    match named {
+        Some(named) if named.is_dir() => match project_in(named) {
+            Some(project) => Ok(Ok(project)),
+            None => anyhow::bail!(
+                "{} holds no {}: a project is a directory with one; `atomos init` makes one",
+                named.display(),
+                atomos_config::project::FILE
+            ),
+        },
+        Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
+            Ok(Ok(named.to_owned()))
+        }
+        Some(named) => Ok(Err(named)),
+        None => match project_in(Path::new(".")) {
+            Some(project) => Ok(Ok(project)),
+            None => anyhow::bail!(no_project_here()),
+        },
+    }
+}
+
 /// [`places`], and what is to be said of the project's administrators' keys
 /// (Q-389): each that expires within a month, or expired and renews itself
 /// still -- the key of the person at the keyboard in a warning of its own --
@@ -396,30 +434,16 @@ enum Given {
 
 /// What `named` is ([`located`]), its files not read yet.
 fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
-    let project_in = |directory: &Path| {
-        let file = directory.join(atomos_config::project::FILE);
-        file.is_file().then_some(file)
-    };
-    let (project, only) = match named {
-        Some(named) if named.is_dir() => match project_in(named) {
-            Some(project) => (project, Only::Every),
-            None => anyhow::bail!(
-                "{} holds no {}: a project is a directory with one; `atomos init` makes one",
-                named.display(),
-                atomos_config::project::FILE
-            ),
-        },
-        Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
-            (named.to_owned(), Only::Every)
-        }
+    let (project, only) = match scoped(named)? {
+        Ok(project) => (project, Only::Every),
         // An image built already -- a file, or a device that holds one -- is
         // booted as it is, whatever is beside it.
-        Some(named) if named.exists() && !configuration(named)? => {
+        Err(named) if named.exists() && !configuration(named)? => {
             return Ok(Given::Alone(Place::File(named.to_owned())));
         }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
-        Some(named) if named.exists() || named.components().count() > 1 => {
+        Err(named) if named.exists() || named.components().count() > 1 => {
             match (
                 project_in(crate::program::directory_of(named)),
                 named.file_name().and_then(|file| file.to_str()),
@@ -428,7 +452,7 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
                 _ => return Err(alone(named)),
             }
         }
-        Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
+        Err(machine) => match (project_in(Path::new(".")), machine.to_str()) {
             (Some(project), Some(name)) => (project, Only::Called(name.to_owned())),
             _ => anyhow::bail!(
                 "{} is neither a file nor a machine of a project here: the working directory \
@@ -436,10 +460,6 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
                 machine.display(),
                 atomos_config::project::FILE
             ),
-        },
-        None => match project_in(Path::new(".")) {
-            Some(project) => (project, Only::Every),
-            None => anyhow::bail!(no_project_here()),
         },
     };
     Ok(Given::Project(project, only))

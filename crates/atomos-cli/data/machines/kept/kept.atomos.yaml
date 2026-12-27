@@ -12,6 +12,14 @@
 # build after the first.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
+users:
+  - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
 
 networks:
   - network: lan
@@ -19,11 +27,6 @@ networks:
     address: dhcp
     socket: pci-0000:00:10.0
     tagged: false
-
-users:
-  - name: ada
-    shell: /bin/bash  # the login shell of the person
-    service: false
 
 ssh:
   reachable_from: [lan]
@@ -34,19 +37,16 @@ ssh:
     - user: root
       keys: [generate]
 
-# Versions an administrator pushes reach it from the network it is
-# administered on: nobody's network here is the project's own, so none
-# is derived (decision 0098).
-updates:
-  reachable_from: [lan]
+vault:
+  unlock: hypervisor
 
-acknowledge:
-  - warning: root-over-ssh
-    digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
-    because: the test logs in as root with the key its build made
-  - warning: data-without-backup
-    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
-    because: the test's disk is thrown away with the test
+pools:
+  - name: data
+    disks: 1
+    datasets:
+      - name: home
+        path: /srv/home
+    capacity: 1GiB
 
 # The operator's own tests (Q-186), one of each kind a machine answers of
 # itself, asked once on the running machine and broken where they can be.
@@ -68,7 +68,7 @@ tests:
     process: sshd
   - name: not-forwarding
     sysctl: net.ipv4.ip_forward
-    value: "0"
+    value: '0'
   # A module the machine loads itself: OpenZFS's, for its pool.
   - name: zfs-loaded
     kernel: zfs
@@ -84,7 +84,7 @@ tests:
     group: sudo
   - name: systemd-installed
     package: systemd
-    version: "25"
+    version: '25'
   # A link the build makes: D-Bus's machine ID, the one the machine has.
   - name: machine-id-linked
     link: /var/lib/dbus/machine-id
@@ -97,16 +97,16 @@ tests:
     disk: /srv/home
     free: 1MiB
 
-pools:
-  - name: data
-    capacity: 1GiB
-    disks: 1
-    datasets:
-      - name: home
-        path: /srv/home
+acknowledge:
+  - warning: root-over-ssh
+    digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
+    because: the test logs in as root with the key its build made
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the test's disk is thrown away with the test
 
-vault:
-  unlock: hypervisor
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lan]

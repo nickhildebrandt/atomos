@@ -44,6 +44,21 @@ fn isolation_unwritten(path: &str, network: &ProjectNetwork) -> Result<(), Error
 }
 
 impl Project {
+    /// The organisation's authorities the project's machines trust for
+    /// its domain alone, read from `authorities` at `path` as they stand
+    /// now ([`super::authorities::read`]).
+    pub(super) fn trusted_authorities(
+        &self,
+        path: &str,
+    ) -> Result<Vec<super::authorities::Authority>, Error> {
+        super::authorities::read(
+            path,
+            &self.authorities,
+            self.domain.as_ref(),
+            super::authorities::now(),
+        )
+    }
+
     /// Its fields on their own terms.
     pub(super) fn check(&self, path: &str) -> Result<(), Error> {
         units::named(path, "name", &self.name, NAME, "names the project")?;
@@ -54,12 +69,7 @@ impl Project {
         if let Some(domain) = &self.domain {
             crate::schema::validate_domain(path, domain)?;
         }
-        super::authorities::read(
-            path,
-            &self.authorities,
-            self.domain.as_ref(),
-            super::authorities::now(),
-        )?;
+        self.trusted_authorities(path)?;
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
@@ -509,7 +519,7 @@ impl Project {
             );
             units::named(path, "machines.name", &host_name, longest, becomes)?;
             if let Some(file) = &machine.file {
-                let fine = file.value.ends_with(".atomos.yaml")
+                let fine = file.value.ends_with(super::IMAGE_SUFFIX)
                     && !file.value.starts_with('/')
                     && !file.value.split('/').any(|part| part == "..");
                 if !fine {
