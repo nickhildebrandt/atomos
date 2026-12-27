@@ -6,7 +6,8 @@ use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
     Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, Origin, UDF_SIGNATURES,
-    UDISKS_PACKAGE, Why, blocklist, graphics_device_rules, udisks_declared, udisks_mount_options,
+    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
+    udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use indoc::indoc;
 
@@ -1338,6 +1339,41 @@ fn every_machine_holds_the_graphics_cards_to_no_person() {
             .any(|line| line == r#"SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess""#),
         "{}",
         graphics_device_rules()
+    );
+}
+
+/// Verifies: REQ-IMAGE-353. Technique: partition. Oracle: specification.
+#[test]
+fn every_machine_lets_an_nvidia_card_no_driver_takes_sleep() {
+    // Decision 0407: udev's rule laid whole on every machine, matching the
+    // display functions of NVIDIA's vendor as they are added -- never as a
+    // driver binds one, which none does -- the card the firmware booted on
+    // excepted, and broken by the file changed.
+    let expectations = claims("");
+    let claim = claim(
+        &expectations,
+        "hardening:graphics_device/nvidia_left_to_sleep",
+    );
+    assert_eq!(
+        claim.check,
+        Check::FileEquals {
+            path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
+            content: undriven_graphics_rules().trim().to_owned(),
+        }
+    );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
+    assert_eq!(claim.level, Level::Two);
+    let written = undriven_graphics_rules();
+    let rules: Vec<&str> = written
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            r#"ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x0300*", ATTR{boot_vga}=="0", ATTR{power/control}="auto""#,
+            r#"ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03*", ATTR{class}!="0x0300*", ATTR{power/control}="auto""#
+        ]
     );
 }
 

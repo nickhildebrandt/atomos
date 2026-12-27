@@ -1,0 +1,8 @@
+memory 17179869184
+cores 8
+capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+capabilities-not-known none
+secure-boot on
+flaws known
+disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported:the\x20disk\x20declares\x20no\x20zones\x2c\x20and\x20its\x20model\x20is\x20on\x20no\x20maker's\x20list not-reported:only\x20ATA's\x20IDENTIFY\x20says\x20it\x2c\x20and\x20the\x20disk\x20is\x20no\x20ATA\x20disk no-raid namespace=1 controller=0000:04:00.0 port=pci-0000:04:00.0-nvme-1
+graphics 0000:01:00.0 10de:2520
