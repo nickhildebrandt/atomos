@@ -23,6 +23,7 @@ use atomos_frametrace::latency;
 use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::trace;
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Verdict};
 
 use super::Captured;
 use super::archive::Archive;
@@ -33,7 +34,6 @@ use crate::injection::{self, Device, Drive, Hardware, Pointing, Recording, Typin
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Record, Verdict};
 
 /// A drive that keeps every trace it records.
 #[derive(Debug)]
@@ -145,7 +145,7 @@ pub fn measured<D: Pointing + Typing + Recording>(
 fn put(
     archive: &mut Archive,
     evidence: &mut Vec<String>,
-    record: &Record,
+    record: &Conclusion,
     traces: &[String],
     motions: bool,
 ) -> usize {
@@ -173,7 +173,15 @@ fn put(
     }
     let verdict = match record.verdict {
         Verdict::Held | Verdict::Recorded => "held",
-        other => other.word(),
+        other @ (Verdict::Failed
+        | Verdict::Unmet
+        | Verdict::NotAsked
+        | Verdict::NotBuilt
+        | Verdict::HeldWhileBroken
+        | Verdict::NotBreakable
+        | Verdict::Invalid
+        | Verdict::Unjudged
+        | Verdict::Undecided) => other.word(),
     };
     evidence.push(format!(
         "{} {verdict}, {} traces kept",

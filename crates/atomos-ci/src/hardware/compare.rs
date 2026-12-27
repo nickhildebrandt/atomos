@@ -45,8 +45,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_output::Output;
 use atomos_statistics::{Level, differed};
+use atomos_test_record::Verdict;
 
-use super::record::{Row, Verdict};
+use super::record::Row;
 use super::{Error, Options};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
@@ -641,9 +642,10 @@ pub fn made(comparison: &Comparison, output: &Output) -> u8 {
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     use proptest::prelude::*;
 
-    use super::super::record::{Measure, Record, Row, Unit, Verdict};
+    use super::super::record::Row;
     use super::{
         Apart, Comparison, Drift, FIGURES, Judgement, MOST_RUNS, Scale, compared, figures, judged,
         read, rows,
@@ -659,7 +661,7 @@ mod tests {
             harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
             status: Some(0),
             renderer: super::super::record::UNKNOWN.to_owned(),
-            record: Record {
+            record: Conclusion {
                 claim: claim.to_owned(),
                 requirements: vec!["M22.353".to_owned()],
                 verdict,
