@@ -738,3 +738,120 @@ console keeps a login's fifth: its program is its session's leader in the
 session's scope, whose drop-in holds every login to a fifth, and Debian's
 `pam_systemd` sets no swap bound a scope of its own would need. Both are
 roadmap M22.286's open part, the text kiosk with M22.182's mechanism.
+
+## Amendment of 2026-12-27: the compositor off transparent huge pages, and what it frees given back
+
+**What train U found.** The compositor's login session, read in the
+person's second login with every app stopped, held 190 to 212 MiB on the
+base without block appsondemand, 223 to 247 MiB with it, and 251.5 MiB in
+U's line, past the `compositor` row's 250. The extra was the compositor's
+anonymous memory, 107 to 116 MiB against 141 to 169 MiB; its heap and its
+file mappings were the same.
+
+**What the compositor holds, by name.** Five runs of the desktop's QEMU
+test `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`
+with a diagnostic compositor -- never committed -- that said every two
+seconds its textures, the C library's account of its allocator
+(`mallinfo2`), its windows and their contents, and its anonymous memory by
+mapping (`/proc/self/smaps`): on e5bdacdde66's parent, on e5bdacdde66, and
+on train U's 327397a150. All numbers are of the last compositor at the
+reading.
+
+| Run | The compositor's login session | The session's `anon` | Of it in huge pages (`anon_thp`) |
+| --- | --- | --- | --- |
+| e5bdacdde66's parent, atomos-build20 | 210.8 MiB | 164.2 MB | 115.3 MB |
+| e5bdacdde66, atomos-build16 | 239.0 MiB | 193.7 MB | 151.0 MB |
+| 327397a150 | 174.8 MiB | 126.2 MB | 60.8 MB |
+
+In every run the compositor held the same of its own at the reading: 10
+textures of 302 KiB in all, an arena of about 26 MiB, and 773 to 775
+mapped allocations of 201 to 207 MiB of address space -- 773 of them made
+at its start, before any client connected, 768 of them its GL context's
+caches of texture tiles, 262,368 bytes each, found above ("What a part
+holds"), of which it touches a page or two. No window, content or texture
+of an app that had gone was held. What varied was how much of those mappings was
+resident: 55 MiB at each compositor's start, then rising in steps of
+2 MiB every few seconds with nothing drawn and nothing changed --
+`khugepaged`, which with `max_ptes_none` 511 makes each 2 MiB with one
+page touched a huge page, 2 MiB held. In the parent's run the first
+session's compositor went from 55 to 231 MiB, all 231 MiB mapped; at the
+reading the last
+compositor had run 69 s on the parent and held 115 MiB of those mappings,
+84 s with e5bdacdde66 and held 142 MiB. What the session's `anon` held
+outside huge pages was 39 to 65 MB in every run. So the compositor's
+figure is the time since its start, not what its clients did:
+e5bdacdde66's steps before the reading took longer.
+
+**What was mended.** The compositor keeps its memory off transparent huge
+pages from its start (`PR_SET_THP_DISABLE`, REQ-COMPOSITOR-11), before
+Mesa or any client takes any. And it fixes the threshold from which the C
+library maps an allocation on its own at glibc's first, 128 KiB
+(`M_MMAP_THRESHOLD`, REQ-COMPOSITOR-10). glibc raises the threshold, by
+itself, to the size of each mapped allocation freed; the next textures of
+that size then come from its heap, which keeps what they free. In a run
+that opened and closed every app twenty times, the arena went from 19.7 to
+43.4 MiB after the second round with 18.9 MiB in use in both; with the
+threshold fixed it stayed at 19.7 MiB.
+
+**What remains, and is no leak.** One anonymous mapping of 1,028 KiB --
+a buffer of 1 MiB -- fills by some 56 KiB a round of every app opened and
+closed, and once full it is freed and a new one begun (rounds 18 to 20 of
+three runs). Read from the running compositor at round 8, it held vertex
+data written one after another -- positions between -1 and 1 and colours,
+as floats -- up to 440 KiB into it: Mesa's buffer of the vertices the
+compositor's draws upload, which it takes anew once full. The test of
+REQ-COMPOSITOR-10 therefore judges a slope over the rounds, as
+`atomos_testkit::retained` judges a heap, never two readings: a figure
+read at one round may lie anywhere in that buffer's cycle, up to 1 MiB.
+
+**After.** The same QEMU test on 327397a150 with the mend, 2026-12-27,
+the figure read where train U read it:
+
+| Run | The compositor's login session |
+| --- | --- |
+| off huge pages alone, atomos-build16 | 143.1 MiB |
+| off huge pages alone, atomos-build11 | 143.2 MiB |
+| off huge pages alone, atomos-build20 | 142.8 MiB |
+| both, atomos-build11 | 136.7 MiB |
+| both, atomos-build13 | 136.8 MiB |
+| both, atomos-build20 | 136.8 MiB |
+
+From 190 to 251.5 MiB before, the spread now 0.1 MiB. Each of these runs
+went on to fail later at the change of the machine's zone
+(`desktop_shell.rs:1268`, the Clocks' line not said within 30 s), as train
+U's own effect run of 327397a150 did without the mend. The `compositor`
+row's budget by the table's rule would be 155 MiB: the largest run, 136.8,
+plus a tenth is 150.5, which rounds up to 155. It stays at 250 MiB until
+the coordinator takes the lower figure.
+
+In the test of REQ-COMPOSITOR-10, every app opened and closed twenty
+times, the compositor grew 29 to 39 KiB a round over the rounds after the
+first in three runs, and four rounds each keeping one more app open grew
+it 2,375 to 2,380 KiB a round. Without the mend the same test grew it
+1,275 and 1,492 KiB a round, huge pages filling, and its control grew it
+nothing: the heap that kept the earlier windows' textures took the new
+ones.
+
+**The time to an app's first frame.** From the start of the app's unit to
+the first frame shown with its window, both read from the journal's
+monotonic clock (a diagnostic compositor's line, never committed), in the
+test of REQ-COMPOSITOR-10 -- every app opened together each round, but those
+its control keeps open: 234 starts a run, two runs each.
+
+| Compositor | Run | Median | 10th percentile | 90th percentile |
+| --- | --- | --- | --- | --- |
+| with the mend | atomos-build15 | 2,362 ms | 1,117 ms | 3,073 ms |
+| with the mend | atomos-build18 | 2,600 ms | 1,436 ms | 3,242 ms |
+| without | atomos-build3 | 2,320 ms | 991 ms | 3,093 ms |
+| without | atomos-build7 | 2,662 ms | 1,410 ms | 3,338 ms |
+
+The two runs of each differ by more than the two compositors do; of the
+time, from the window's mapping to its first frame shown, the compositor's
+own share had a median of 553 and 614 ms with the mend and 560 and 673 ms
+without. No worse.
+
+**The rest of the desktop.** The shell's parts draw with softpipe too, and
+the same filling made the overview grow from 309 to 447 MiB above. They
+are not mended here: whether each program of the desktop that draws in
+software keeps itself off huge pages, or the image's `max_ptes_none` is
+lowered for all, is a choice for the image as a whole.
