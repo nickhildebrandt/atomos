@@ -22,6 +22,7 @@ mod imp;
 
 use std::time::Duration;
 
+use atomos_clocks_model::alarm::{self, Identifiers};
 use atomos_clocks_model::clock_face::Format;
 use atomos_clocks_model::locale::Words;
 use atomos_desktop_kit::journal;
@@ -37,6 +38,18 @@ glib::wrapper! {
     pub struct Clock(ObjectSubclass<imp::Clock>);
 }
 
+/// Why the system's clock could not be started.
+#[derive(Debug, thiserror::Error)]
+pub enum Unstarted {
+    /// The kernel refused the wall clock's timer.
+    #[error(transparent)]
+    Timer(#[from] Error),
+    /// The key of the identifiers of what is made on it could not be
+    /// drawn.
+    #[error(transparent)]
+    Identifiers(#[from] alarm::Error),
+}
+
 impl Clock {
     /// The system's clock: the machine's wall clock and zone, watched.
     ///
@@ -45,15 +58,18 @@ impl Clock {
     /// before the first frame, as a rule -- and where it cannot be read, it
     /// keeps UTC and the journal says why. The move is a change of zone
     /// like any other, which reschedules every alarm in it (F6), also one
-    /// kept while Clocks was closed and the machine moved.
+    /// kept while Clocks was closed and the machine moved. What is made on
+    /// it is identified by a key drawn from the kernel's randomness.
     ///
     /// # Errors
     ///
-    /// [`Error::Timer`] where the kernel refuses the wall clock's timer.
-    pub fn system(words: Words) -> Result<Self, Error> {
+    /// [`Unstarted::Timer`] where the kernel refuses the wall clock's
+    /// timer, [`Unstarted::Identifiers`] where its randomness.
+    pub fn system(words: Words) -> Result<Self, Unstarted> {
         let clock: Self = glib::Object::new();
         let _ = clock.imp().words.set(words);
         let system = SystemClock::system(TimeZone::UTC, clock.listener())?;
+        let _ = clock.imp().identifiers.set(Identifiers::drawn()?);
         system.set_wall(Wall::Every(Period::Minute));
         clock.imp().system.replace(system);
         clock.reread_zone();
@@ -61,11 +77,19 @@ impl Clock {
     }
 
     /// A clock that stands at `wall` in `zone`, `boot` after the machine
-    /// started, until it is moved.
+    /// started, until it is moved, what is made on it identified by
+    /// `identifiers`.
     #[must_use]
-    pub fn fixed(wall: Timestamp, zone: TimeZone, boot: Duration, words: Words) -> Self {
+    pub fn fixed(
+        wall: Timestamp,
+        zone: TimeZone,
+        boot: Duration,
+        words: Words,
+        identifiers: Identifiers,
+    ) -> Self {
         let clock: Self = glib::Object::new();
         let _ = clock.imp().words.set(words);
+        let _ = clock.imp().identifiers.set(identifiers);
         clock
             .imp()
             .system
@@ -159,6 +183,23 @@ impl Clock {
             .unwrap_or_else(Words::english)
     }
 
+    /// A new identifier, of an alarm, a timer or a stopwatch made on the
+    /// clock.
+    ///
+    /// # Panics
+    ///
+    /// On a clock neither constructor made: both give it its identifiers,
+    /// so one without them is a defect of the code. An item identified by
+    /// nothing would be refused by every reader of a record
+    /// (`atomos_clocks_model::record`) and lost unsaid at the next read.
+    #[must_use]
+    pub fn new_id(&self) -> String {
+        self.imp().identifiers.get().map_or_else(
+            || unreachable!("Clock::system and Clock::fixed both give the clock its identifiers"),
+            Identifiers::new_id,
+        )
+    }
+
     /// Moves the machine to `zone`: every time shown is in it from now on,
     /// and alarms are rescheduled in it (F6).
     pub fn set_zone(&self, zone: TimeZone) {
@@ -233,6 +274,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_clocks_model::alarm::Identifiers;
     use atomos_clocks_model::locale::Words;
     use atomos_system_clock::{Event, Fault};
     use jiff::Timestamp;
@@ -247,6 +289,7 @@ mod tests {
             TimeZone::UTC,
             Duration::from_secs(5),
             Words::english(),
+            Identifiers::drawn().expect("the kernel's randomness"),
         );
         let ticks = Rc::new(Cell::new(0));
         let counted = Rc::clone(&ticks);
@@ -271,6 +314,7 @@ mod tests {
             TimeZone::UTC,
             Duration::from_secs(5),
             Words::english(),
+            Identifiers::drawn().expect("the kernel's randomness"),
         );
         let met = Rc::new(Cell::new(false));
         let noted = Rc::clone(&met);
@@ -295,11 +339,36 @@ mod tests {
             TimeZone::UTC,
             Duration::from_secs(5),
             Words::english(),
+            Identifiers::drawn().expect("the kernel's randomness"),
         );
         clock.withhold_boot(true);
         assert_eq!(clock.boot(), None);
         clock.advance(Duration::from_secs(1));
         clock.withhold_boot(false);
         assert_eq!(clock.boot(), Some(Duration::from_secs(6)));
+    }
+
+    /// What is made on a clock is identified anew each time.
+    #[test]
+    fn what_is_made_on_a_clock_is_identified_anew_each_time() {
+        let clock = Clock::fixed(
+            Timestamp::UNIX_EPOCH,
+            TimeZone::UTC,
+            Duration::ZERO,
+            Words::english(),
+            Identifiers::drawn().expect("the kernel's randomness"),
+        );
+        let (first, second) = (clock.new_id(), clock.new_id());
+        assert_eq!(first.len(), 32);
+        assert_ne!(first, second);
+    }
+
+    /// A clock neither constructor made identifies nothing: asked for an
+    /// identifier, it stops at the defect rather than answer one every
+    /// reader of a record refuses.
+    #[test]
+    #[should_panic(expected = "both give the clock its identifiers")]
+    fn a_clock_no_constructor_made_identifies_nothing() {
+        let _ = glib::Object::new::<Clock>().new_id();
     }
 }
