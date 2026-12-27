@@ -315,6 +315,7 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
         // the stage that asked: a row of the clock's alone.
         processor: None,
         work: None,
+        load: None,
     };
     history::append(history, &row).map_err(Error::Unkept)
 }

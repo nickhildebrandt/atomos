@@ -36,6 +36,7 @@ cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what 
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
+cargo xtask stage-one <history>...  # stage 1's processor figure over the runs kept since its bound stepped
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
@@ -633,14 +634,19 @@ its time to the process that reaps it. Each job's is said in the run's
 summary beside the clock's and kept in `events.jsonl`; a stage's is its
 jobs' together, kept beside its time on the clock as the seventh field of
 its row of `stages.tsv`, the history's lines of six -- the shell script's,
-of acceptance tests and test steps -- saying the clock's alone.
+of acceptance tests and test steps -- saying the clock's alone. A whole
+run's row has two more, nine in all: the machine's load a core at the run's
+start and at its end -- the one-minute load average of `/proc/loadavg` over
+the machine's processors online -- since a run's processor time rises on a
+loaded machine, its caches and its cores' siblings shared.
 
 ```text
   each job, a program  --wait4-->  its processor time
           |                                 |
           v                                 v
   a stage: its jobs'          stages.tsv: when, tier, tree, clock,
-  together                    result, stage, processor [, work]
+  together                    result, stage, processor [, work]; a
+                              whole run's the load a core beside it
           |                                 |
           v                                 v
   the judge, on the processor:      the deadline, on the clock:
@@ -681,7 +687,20 @@ sibling thread busy, above the most that load alone made it spend
 red is the work's, never the machine's, by that measurement and not by a
 retry. Roadmap M0.213 steps it down to the goal, the owner's grant of
 2026-12-23 ("the bound first at today's value and then step by step to 60
-seconds, but mind the VMs' load").
+seconds, but mind the VMs' load"). A step is written with one figure,
+never one run's: `cargo xtask stage-one <stages.tsv>...` reads the build
+VMs' histories and takes every whole run of the commit tier kept since
+the bound last stepped -- the last commit that wrote a bound other than
+its parent's, a change of the comment alone none -- their count by
+machine, the directory each history lies in naming its machine, and a run
+that several histories of its machine hold row for row counted once (a
+build VM's lanes' histories hold copies of one another's runs); the least
+and the most, their median level and robust spread (1.4826 times the
+median distance from it), and the level and three spreads against the
+bound in force, the room it leaves; and the same again in each band of the
+load a core the runs started under -- the end's, kept beside it, counts the
+run's own jobs too: below 0.5, 0.5 to 1, above 1, and the runs kept before
+the load was.
 
 Each stage's time, each acceptance test's and each test step's are kept
 under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is

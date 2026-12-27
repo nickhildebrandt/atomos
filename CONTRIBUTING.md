@@ -9630,7 +9630,12 @@ stage 1 was measured at on the build VMs, idle and loaded, with that
 spread ([measurement
 0220](docs/measurements/0220-the-processor-time-of-stage-1.md)), so that
 load alone never reddens it, and roadmap M0.213 steps it down to the
-goal -- the owner's grant of 2026-12-23 (0279 section 5).
+goal -- the owner's grant of 2026-12-23 (0279 section 5). Each step is
+written with the figure of `cargo xtask stage-one` over the build VMs'
+histories since the last one -- the level and three robust spreads of
+every whole run of the commit tier kept since, with their count by
+machine, and in each band of the load a core they started under, which a
+whole run's row keeps -- never with one run.
 
 **What the tiers set.** Outside the release
 tier -- the `effect` stage named alone -- an acceptance test leaves out

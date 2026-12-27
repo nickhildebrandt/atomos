@@ -292,7 +292,7 @@ fn inventory(tree: &Tree) -> (Inventory, Vec<Finding>) {
         }
         let mut found = [false; 4];
         found[1] = is_test_target(within);
-        if bytes.windows(4).any(|word| word == b"test") {
+        if syntax::holds(bytes, b"test") {
             match syntax::lexed(path, bytes, ID) {
                 Ok((_, tokens)) => {
                     let (unit, property) = tested(tokens);

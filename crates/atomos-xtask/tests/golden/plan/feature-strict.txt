@@ -6,9 +6,9 @@ on 8 cores and the machine's memory
                              the block's commit messages, read with git, the driver's own program: cargo xtask job commit/messages
    2  format/rustfmt         1 core, 0.50 GiB; the feature tier runs it
                              cargo fmt --all -- --check
-   3  lint/rules             1 core, 0.50 GiB; the feature tier runs it
+   3  lint/rules             1 core, 7.25 GiB; the feature tier runs it
                              the repository's rules over the index, the driver's own program: cargo xtask job lint/rules
-   4  unsafe/rules           1 core, 0.50 GiB; the feature tier runs it
+   4  unsafe/rules           1 core, 2 GiB; the feature tier runs it
                              the repository's rules over the index, the driver's own program: cargo xtask job unsafe/rules
    5  deps/legacy            1 core, 1 GiB; the feature tier runs it
                              bash ci/legacy.sh deps
@@ -32,7 +32,7 @@ on 8 cores and the machine's memory
                              the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask job deps/binding
   15  secrets/scan           1 core, 0.50 GiB; the feature tier runs it
                              the scope's files and every version its commits wrote, read with git, the driver's own program: cargo xtask job secrets/scan
-  16  docs/rules             1 core, 0.50 GiB; the feature tier runs it
+  16  docs/rules             1 core, 2 GiB; the feature tier runs it
                              the repository's rules over the index, the driver's own program: cargo xtask job docs/rules
   17  docs/style             1 core, 0.50 GiB; the feature tier runs it
                              vale over manual/src, in manual/, the driver's own program: cargo xtask job docs/style

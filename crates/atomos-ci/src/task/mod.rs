@@ -40,6 +40,10 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
+//! - `cargo xtask stage-one <history>...` -- stage 1's processor time
+//!   over the whole runs of the commit tier the machines' stage histories
+//!   kept since its bound last stepped: their count, level and spread, and
+//!   the figure its bound's next step is written with ([`crate::times`]);
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
@@ -114,7 +118,7 @@ use atomos_syscall_process::file::{At, OpenHow};
 use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
-use crate::judging::{deadlines, judge};
+use crate::judging::{deadlines, judge, stage_one_figure};
 use crate::machine::{self, Machine, Told};
 use crate::model::{Stage, Tier, kept_word};
 use crate::oracle_tools;
@@ -183,6 +187,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
+        "stage-one" => stage_one_figure(rest),
         "suites" => suites(rest),
         "programs" => crate::programs::main(rest),
         "control-groups" => crate::control_groups::main(rest),
@@ -266,6 +271,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the deadline of each name on standard input, by its runs\n\
     \x20 deadlines --replay <history>...\n\
     \x20                    stage histories replayed against the deadlines of the jobs\n\
+    \x20 stage-one <history>...\n\
+    \x20                    stage 1's processor time over the histories' whole runs of the\n\
+    \x20                    commit tier since its bound stepped, against the bound\n\
     \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
     \x20                    the control groups of a run of acceptance tests: its guests\n\
     \x20                    weighed above its builds, each test's killed when it ends\n\
@@ -1254,7 +1262,9 @@ fn pipeline(
     let left = crate::obsolete::for_run(root, plan, named.as_deref())?;
     environment.extend(crate::obsolete::environment(&left));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
-    let began = std::time::Instant::now();
+    // The machine's load a core as the run starts, kept with its end's
+    // beside a whole run's processor time, which rises with it.
+    let (opened_under, began) = (times::load_now(), std::time::Instant::now());
     let setting = Setting {
         root,
         driver: &driver,
@@ -1269,12 +1279,14 @@ fn pipeline(
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
-    let took = began.elapsed();
+    // Its end's read as its jobs ended, with its time: before a stage of
+    // it is run again.
+    let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
     let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
     said.notes.extend(again);
-    times::kept_whole(plan, &ran.done, &history, &tree, (took, &said))?;
+    times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
     let signal = interrupted.load(Ordering::SeqCst);
     Ok(summarised(
         plan,
