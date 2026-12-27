@@ -20,19 +20,21 @@ kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08"
-follows = "0.6.0"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 licence = "Apache-2.0 OR MIT"
 name = "hayro-font"
-source = "crates.io"
-version = "0.6.0"
+published = "0.6.0"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3"
-follows = "0.1.2"
+follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 licence = "Apache-2.0 OR MIT"
 name = "hayro-cmap"
-source = "crates.io"
-version = "0.1.2"
+published = "0.1.2"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 
 [dependencies]
 atomos-budget = { workspace = true }
