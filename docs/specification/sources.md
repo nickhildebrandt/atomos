@@ -46,7 +46,7 @@ entered by the block that adds it.
 | [0025](../decisions/0025-each-package-checksummed-and-an-sbom.md) | amended by [0046](../decisions/0046-cyclonedx-only.md) | in force in part; superseded in part by [0046](../decisions/0046-cyclonedx-only.md), [0039](../decisions/0039-linked-against-debian.md) | REQ-SIGN-27; owed: DEP |
 | [0026](../decisions/0026-the-accounts-debian-makes.md) | - | in force | REQ-PERM-2, REQ-PERM-3, REQ-PERM-4, REQ-PERM-5; owed: CONFIG |
 | [0027](../decisions/0027-every-disk-from-one-layout.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force in part; superseded in part by Q-324, Q-427, [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | owed: IMAGE |
-| [0028](../decisions/0028-one-way-of-speaking.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-STATUS-8, REQ-VAULT-241; owed: CLI |
+| [0028](../decisions/0028-one-way-of-speaking.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-CLI-282, REQ-STATUS-8, REQ-VAULT-241; owed: CLI |
 | [0029](../decisions/0029-a-btrfs-writer-of-our-own.md) | - | superseded by [0054](../decisions/0054-zfs-the-one-filesystem.md) | owed: IMAGE, STORAGE, BUILD |
 | [0030](../decisions/0030-the-template-engine-is-ours.md) | amended 2026-12-23 | in force | REQ-TEMPLATE-1, REQ-TEMPLATE-2, REQ-TEMPLATE-3, REQ-TEMPLATE-4, REQ-TEMPLATE-5, REQ-TEMPLATE-6, REQ-TEMPLATE-8, REQ-TEMPLATE-9; owed: CONFIG |
 | [0031](../decisions/0031-the-vault-opened-at-boot.md) | amended 2026-12-27 | in force in part; superseded in part by [0063](../decisions/0063-one-machine-type.md), Q-499 | REQ-BOOT-127, REQ-VAULT-77, REQ-VAULT-80, REQ-VAULT-81, REQ-VAULT-82, REQ-VAULT-83, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-231, REQ-VAULT-234, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-VAULT-258 |
@@ -90,7 +90,7 @@ entered by the block that adds it.
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-24 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
-| [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
+| [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | REQ-DOCS-267; owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
 | [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
@@ -1113,7 +1113,7 @@ entered by the block that adds it.
 | M3.5 | 2026-12-16 | in force | REQ-VAULT-244, REQ-VAULT-245; owed: IDENTITY, CLI |
 | M3.6 | - | in force | owed: CONFIG, CLI |
 | M3.7 | 2026-12-22 | superseded by M3.27 | owed: CONFIG |
-| M3.8 | 2026-12-14 | in force | owed: CONFIG, DOCS |
+| M3.8 | 2026-12-14 | in force | REQ-DOCS-267; owed: CONFIG, DOCS |
 | M3.9 | - | in force | REQ-VAULT-231, REQ-VAULT-233; owed: CONFIG |
 | M3.10 | 2026-12-12 | in force | owed: CONFIG, FLEET |
 | M3.11 | - | in force | owed: CONFIG, NET |
@@ -2417,7 +2417,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-SYSCALL-103 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
 | CONTRIBUTING §8 | amended 2026-12-17 | in force | REQ-CI-506; owed: DOCS |
-| CONTRIBUTING §8a | - | in force | REQ-CI-349, REQ-CI-530, REQ-CI-534; owed: DOCS |
+| CONTRIBUTING §8a | - | in force | REQ-CI-349, REQ-CI-530, REQ-CI-534, REQ-DOCS-267; owed: DOCS |
 | CONTRIBUTING §8b | - | in force | REQ-SIGN-135; owed: DOCS |
 | CONTRIBUTING §9 | amended 2026-12-20 | in force | REQ-CI-331, REQ-CI-334, REQ-CI-335, REQ-CI-336, REQ-CI-339, REQ-CI-505, REQ-CI-507 |
 | CONTRIBUTING §10 | - | in force | REQ-CI-330, REQ-CI-482, REQ-CI-503, REQ-CI-604, REQ-CI-788, REQ-CI-795 |
