@@ -1541,6 +1541,7 @@ impl Desktop {
                     root: icon,
                     at: place.location,
                     clip: None,
+                    shadow: false,
                     into: Some(place),
                     opacity,
                 });
@@ -1614,6 +1615,7 @@ impl Desktop {
                     root: title,
                     at: place.location,
                     clip: None,
+                    shadow: false,
                     into: Some(place),
                     opacity,
                 });

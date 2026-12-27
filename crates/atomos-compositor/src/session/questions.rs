@@ -86,7 +86,7 @@ impl<S: Screen> Session<S> {
             } => {
                 // In front and not leaving: a background session shows no
                 // question (decision 0293 rules 2 to 4).
-                let front = self.in_front && self.switching_until_us.is_none();
+                let front = self.in_front && self.switching.is_none();
                 let admitted =
                     questions
                         .book()

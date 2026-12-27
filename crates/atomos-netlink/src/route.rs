@@ -1079,6 +1079,7 @@ mod tests {
             state,
             multicast: true,
             promote_secondaries: None,
+            port: None,
         }
     }
 

@@ -47,7 +47,7 @@ use atomos_output::Output;
 
 use super::record::{Row, Verdict};
 use super::{Error, Options};
-use atomos_statistics::{Level, compared, differed};
+use atomos_statistics::{Level, differed};
 
 /// The confidence of every interval: 99 %, since some hundred figures are
 /// compared at once and 95 % would call some five of them by chance.
@@ -215,7 +215,7 @@ impl Scale {
     /// ratio has a value of nought or below.
     fn interval(self, before: &[f64], after: &[f64]) -> Option<Interval> {
         match self {
-            Self::Ratio(_) => compared(before, after, CONFIDENCE)
+            Self::Ratio(_) => atomos_statistics::compared(before, after, CONFIDENCE)
                 .ok()
                 .map(|shift| Interval {
                     estimate: shift.factor,
