@@ -197,7 +197,7 @@ method	atomos_https::Client::connecting_to	crates/atomos-escl/tests/client.rs	wh
 # is which. An error's name is made from a text by atomos-dbus alone, as
 # it reads a message, and by the bus's controller, which reads the name the
 # launcher relays off its own wire.
-method	atomos_dbus::names::ErrorName::read	crates/atomos-bus/src/controller.rs,crates/atomos-dbus/src/message.rs,crates/atomos-dbus/src/names.rs,fuzz/targets/read_dbus_names.rs	where-depended	an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, and the launcher's relayed one on the bus's controller; a name atomos coins is a ReverseDomainName (decision 0319)
+method	atomos_dbus::names::ErrorName::read	crates/atomos-bus-policy/src/document.rs,crates/atomos-bus-policy/src/tests.rs,crates/atomos-bus-policy/src/wire.rs,crates/atomos-bus/src/controller.rs,crates/atomos-dbus/src/message.rs,crates/atomos-dbus/src/names.rs,fuzz/targets/read_dbus_names.rs	where-depended	an error's name is read from a text only off a wire: a message's header, as atomos-dbus reads it, the launcher's relayed one on the bus's controller, and a policy file's error rule, as the bus's policy compiler reads it and hands it on; a name atomos coins is a ReverseDomainName (decision 0319)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)

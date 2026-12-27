@@ -56,10 +56,18 @@ fn main() -> ExitCode {
             );
         })
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
-        // Watched as well: the breakers read what the agent sent.
+        // Watched as well: the breakers read what the agent sent. And
+        // polkitd may ask an agent -- a connection known by its unique
+        // name alone -- as polkit's policy file lets its user; the test's
+        // connections are all its own user, so the default context's here.
         .system_bus(
             Configuration::system()
                 .owning(interface::AUTHORITY)
+                .policy(&format!(
+                    "<busconfig><policy context=\"default\"><allow send_interface=\"{}\"/>\
+                     </policy></busconfig>",
+                    interface::INTERFACE
+                ))
                 .monitored(),
         )
         .run()
