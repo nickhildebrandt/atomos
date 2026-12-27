@@ -70,7 +70,7 @@ fn started_by_the_bus() {
     ] {
         let served = activation::started_by_the_bus(
             Path::new(env!("CARGO_BIN_EXE_atomos-files")),
-            application::PROGRAM.identifier,
+            application::PROGRAM.identifier.word(),
             request,
             |_| {},
         );
