@@ -5,8 +5,9 @@
 //! one entry each, an instance of the catalogue's [`CLOCK_STEPPED`] or
 //! [`CLOCK_STATUS_SET`] with its datum in a field of its own, said by the
 //! steerer ([`crate::program`]) and read back by the journal's retention
-//! ([`crate::retention`]), which finds the entries by their `MESSAGE_ID`
-//! and reads the field -- never the prose, which may be reworded. The
+//! ([`crate::retention`]), which finds the entries by their `MESSAGE_ID`,
+//! judged by `atomos_journal::identity` as every reader of an entry's
+//! identity judges it, and reads the field -- never the prose, which may be reworded. The
 //! fields and their words are here alone, so that what is read is what was
 //! said.
 //!
