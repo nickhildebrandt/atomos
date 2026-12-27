@@ -15,6 +15,12 @@ domain = "tools"
 kind = "own"
 
 [dependencies]
+# A QEMU test's consoles in its record, gzip, read back by the workspace's
+# one decoder of a compressed stream (C-FORMATS-1), within its bounds, to
+# compare two runs' claims (`records`): a leaf of this project's on
+# Debian's compression libraries alone, so that the driver still builds
+# while the product does not.
+atomos-archive-decoder = { workspace = true }
 # Cargo's files and the hash read with them, a leaf (R9-4): the workspace's
 # one reader of a Cargo lock, each side of a lock a fold merges read with
 # it (decision 0252), the resolved features' writer and inputs, which
@@ -85,6 +91,10 @@ atomos-synthetic = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# The test daemons' answer line, by the one definition both sides of the
+# workspace write and read it by: a claim's id and how long it took, read
+# from a QEMU test's consoles to compare two runs' records (`records`).
+atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin.
@@ -113,6 +123,9 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# The consoles of the records the tests make, gzip, as the test kit packs
+# them: the workspace's one encoder.
+atomos-archive-encoder = { workspace = true }
 # The digest a test's file stands for in the watch's survey: the
 # workspace's one FNV-1a (roadmap M0.296).
 atomos-crc = { workspace = true }
