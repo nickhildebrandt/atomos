@@ -367,6 +367,14 @@ cargo xtask history verify  exits 0 1 3
     --tier=TIER (commit|feature|after-landing|release|none)
     one of --tier
 
+cargo xtask icons
+
+cargo xtask icons update  exits 0 1 3
+    --release=RELEASE
+    --sha256=SHA256
+    one of --release
+    one of --sha256
+
 cargo xtask intrusion-rules
 
 cargo xtask intrusion-rules update  exits 0 1 3

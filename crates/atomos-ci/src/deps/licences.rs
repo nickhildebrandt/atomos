@@ -9,17 +9,21 @@
 //! Apache-2.0, its ports of GNOME GPL-3.0-or-later (decision 0103), and a
 //! program carries the licence that follows from what it links:
 //!
-//! 1. **A member's own licence** is one of five: `Apache-2.0`, atomos's;
+//! 1. **A member's own licence** is one of six: `Apache-2.0`, atomos's;
 //!    `GPL-3.0-or-later`, a port's, with an `ATTRIBUTION.md` beside its
-//!    manifest; `MPL-2.0`, a crate adopted from code under it, which is
-//!    copyleft of the file, so that every file the crate follows keeps it
-//!    (decision 0415), with an `ATTRIBUTION.md` beside its manifest;
-//!    `MIT OR Apache-2.0`, a shared part that a program under another
-//!    licence links, offered under MIT beside Apache-2.0 (D-20261230-0011-4),
-//!    with an `ATTRIBUTION.md` beside its manifest that says its every
-//!    file's origin, read before the offer (D-20261230-0011-3); or
-//!    `Apache-2.0 AND GPL-3.0-or-later`, a package that holds files under
-//!    each -- the fuzz targets, of which one feeds a port.
+//!    manifest; `GPL-3.0-or-later AND LGPL-3.0-only`, a crate that holds
+//!    the ports' work and the Adwaita icon theme's under the LGPL, version
+//!    3 (decision 0103's grant) -- the icon pack --, with an
+//!    `ATTRIBUTION.md` too; `MPL-2.0`, a crate adopted from code under it,
+//!    which is copyleft of the file, so that every file the crate follows
+//!    keeps it (decision 0415), with an `ATTRIBUTION.md` beside its
+//!    manifest; `MIT OR Apache-2.0`, a shared part that a program under
+//!    another licence links, offered under MIT beside Apache-2.0
+//!    (D-20261230-0011-4), with an `ATTRIBUTION.md` beside its manifest that
+//!    says its every file's origin, read before the offer
+//!    (D-20261230-0011-3); or `Apache-2.0 AND GPL-3.0-or-later`, a package
+//!    that holds files under each -- the fuzz targets, of which one feeds a
+//!    port.
 //! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
 //!    reach into the program it is part of -- permissive, weak copyleft
 //!    (the file or the library), strong copyleft (the whole program) -- and
@@ -85,8 +89,16 @@ pub const ADOPTED: &str = "MPL-2.0";
 /// offered so one by one, never all of atomos.
 pub const SHARED: &str = "MIT OR Apache-2.0";
 
+/// The licence the Adwaita icon theme is taken under (decision 0103's
+/// grant): the GNU LGPL, version 3, of its two alternatives.
+pub const ADWAITA: &str = "LGPL-3.0-only";
+
+/// A crate's that holds the ports' work and the Adwaita icon theme's: the
+/// icon pack (decision 0393).
+pub const THEMED: &str = "GPL-3.0-or-later AND LGPL-3.0-only";
+
 /// The licences a member may be under.
-const OWN: [&str; 5] = [ATOMOS, DESKTOP, BOTH, ADOPTED, SHARED];
+const OWN: [&str; 6] = [ATOMOS, DESKTOP, THEMED, BOTH, ADOPTED, SHARED];
 
 /// The decision every finding of a shared part is under.
 const OFFERED: &str = "D-20261230-0011-4";
@@ -733,7 +745,8 @@ fn judged(
             ));
             return None;
         }
-        if licence == DESKTOP && !attributed.contains(&package.manifest_path) {
+        if (licence == DESKTOP || licence == THEMED) && !attributed.contains(&package.manifest_path)
+        {
             found.push(format!(
                 "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
             ));
@@ -1074,7 +1087,8 @@ impl Program<'_> {
 }
 
 /// The members of `workspaces` licensed `licence` -- [`DESKTOP`], the
-/// ports', or [`SHARED`], the shared parts' --, by name, in order.
+/// ports', [`THEMED`], the icon pack's, or [`SHARED`], the shared parts'
+/// --, by name, in order.
 #[must_use]
 pub fn members_under(workspaces: &[(&str, &Metadata)], licence: &str) -> Vec<String> {
     let mut found: Vec<String> = workspaces
@@ -1101,7 +1115,8 @@ mod tests {
 
     use super::{
         ADOPTED, ATOMOS, BOTH, Beside, Class, Computed, DESKTOP, Held, LICENCES, Policy, SHARED,
-        Unread, alternatives, chosen, classed, conveyed, held, listed, members_under, sharable,
+        THEMED, Unread, alternatives, chosen, classed, conveyed, held, listed, members_under,
+        sharable,
     };
     use crate::deps::metadata::{
         Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
@@ -1429,7 +1444,7 @@ mod tests {
             &[],
             &["tool"],
             &[
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)",
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, GPL-3.0-or-later AND LGPL-3.0-only, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)",
             ],
             &[],
         ),
@@ -1736,13 +1751,19 @@ mod tests {
     #[test]
     fn a_gpl_member_without_its_attribution_is_said() {
         // Requirement: a port says where it comes from (decision 0103).
-        // Technique: one breaker. Oracle: the finding written by hand.
-        let metadata = graph(&[("app", DESKTOP, "lib", None)], &[], &["app"]);
+        // Technique: one breaker of each licence that carries a port's
+        // work. Oracle: the findings written by hand.
+        let metadata = graph(
+            &[("app", DESKTOP, "lib", None), ("pack", THEMED, "lib", None)],
+            &[],
+            &["app", "pack"],
+        );
         let held = held(&[("case", &metadata)], &policy(), &Beside::default());
         assert_eq!(
             held.found,
             [
-                "case: app is licensed GPL-3.0-or-later and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
+                "case: app is licensed GPL-3.0-or-later and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)",
+                "case: pack is licensed GPL-3.0-or-later AND LGPL-3.0-only and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
             ]
         );
     }
@@ -1765,6 +1786,32 @@ mod tests {
                 "case: query is licensed MPL-2.0 and has no ATTRIBUTION.md beside its manifest naming what it adopts (decision 0415)"
             ]
         );
+    }
+
+    #[test]
+    fn the_icon_pack_holds_the_theme_under_the_lgpl_beside_the_ports_work() {
+        // Requirement: a crate's licence expression names what is in it
+        // (decision 0393): the icon pack's, the ports' icons and the
+        // Adwaita theme's. Technique: one example, a port linking it.
+        // Oracle: no finding, the port conveyed under its own licence, and
+        // the members under each licence written by hand.
+        let metadata = graph(
+            &[("app", DESKTOP, "bin", None), ("pack", THEMED, "lib", None)],
+            &[("app", "pack", None)],
+            &["app", "pack"],
+        );
+        let workspaces = [("case", &metadata)];
+        let held = held(&workspaces, &policy(), &attributed(&["app", "pack"]));
+        assert_eq!(held.found, Vec::<String>::new());
+        assert!(
+            held.linking
+                .iter()
+                .all(|computed| computed.conveyed == DESKTOP && !computed.is_changed()),
+            "{:?}",
+            held.linking
+        );
+        assert_eq!(members_under(&workspaces, DESKTOP), ["app"]);
+        assert_eq!(members_under(&workspaces, THEMED), ["pack"]);
     }
 
     /// Verifies: REQ-DEP-286. Technique: partition -- an upstream offering
@@ -1914,7 +1961,7 @@ mod tests {
         let found = held(&[("case", &metadata)], &broken, &Beside::default()).found;
         let mut wanted = broken.departures();
         wanted.push(
-            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)"
+            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, GPL-3.0-or-later AND LGPL-3.0-only, Apache-2.0 AND GPL-3.0-or-later, MPL-2.0, MIT OR Apache-2.0: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later, an adoption of code under MPL-2.0, a shared part a program under another licence links MIT OR Apache-2.0 (CONTRIBUTING section 11, decisions 0103 and 0415, D-20261230-0011-4)"
                 .to_owned(),
         );
         assert_eq!(found, wanted);
