@@ -462,6 +462,9 @@ msgstr "Kataloog on tühi"
 msgid "Trash is Empty"
 msgstr "Prügikast on tühi"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Starred Files"
 msgstr "Tärniga faile pole"

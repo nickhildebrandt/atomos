@@ -53,10 +53,11 @@ use atomos_backup_moment::keeping::{self, Keeping};
 use atomos_mounts::Mount;
 use atomos_syscall::fs::{Access, AtFlags, CWD, StatxFlags};
 use atomos_syscall_process::Errno;
+use atomos_trash::Trash;
+use atomos_trash::directory::Trashed;
 
 use crate::conflict::{self, Appendix};
 use crate::operation::{self, Bounds, Item, Outcome, Progress, Stopped};
-use crate::trash::{self, Trash, Trashed};
 
 /// Where ZFS shows a dataset's snapshots beneath its root: its control
 /// directory's `snapshot`, one directory a snapshot, each mounted as it is
@@ -323,12 +324,13 @@ pub struct Replaced {
 pub enum Unreplaced {
     /// The file now could not be put in the trash: nothing was changed.
     #[error("the file now could not be put in the trash")]
-    Trash(#[source] trash::Error),
+    Trash(#[source] atomos_trash::Error),
     /// The file now is in the trash, and the copy of the version stopped.
     #[error("the file now is in the trash, and the version was not copied whole")]
     Copy {
-        /// The file now, in the trash.
-        trashed: Trashed,
+        /// The file now, in the trash, boxed: where it is names its trash
+        /// whole, and the error stays small.
+        trashed: Box<Trashed>,
         /// What the copy did before it stopped, boxed: a stopped copy
         /// carries its whole outcome, and the error stays small.
         #[source]
@@ -371,7 +373,7 @@ pub fn replace(
     ) {
         Ok(copied) => Ok(Replaced { trashed, copied }),
         Err(stopped) => Err(Unreplaced::Copy {
-            trashed,
+            trashed: Box::new(trashed),
             stopped: Box::new(stopped),
         }),
     }
