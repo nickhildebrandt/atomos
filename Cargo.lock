@@ -3741,6 +3741,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-semantics"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-session-manager"
 version = "0.1.0"
 dependencies = [

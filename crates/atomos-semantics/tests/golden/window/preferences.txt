@@ -1,0 +1,17 @@
+window "Preferences"
+  toolbar
+    heading "Preferences"
+    button "Main Menu" [expanded]
+  group "Editor"
+    switch "Wrap Lines" [focused, checked]
+    spin-button "Tab Width" 4 (1 to 32)
+    slider "Line Height" 1.25 (0.5 to 3)
+    separator
+    text-field "Font" [invalid] "Mono \"Bold\" 12"
+  list "Recent Files"
+    list-item "notes.txt" [selected]
+    list-item "archive.tar.gz"
+  password-field "Passphrase" masked
+  progress-bar "Indexing" [busy, read-only] 0.5 (0 to 1)
+  search-field "" "tab"
+  button "Apply" [disabled]
