@@ -81,8 +81,8 @@ pub enum Kind {
     DmiSerial,
     /// The firmware's UUID of the machine, DMI's `product_uuid`.
     ProductUuid,
-    /// A network interface's or a Bluetooth adapter's hardware address,
-    /// and the IPv6 interface identifier made of it.
+    /// A network interface's or a radio's hardware address, and the IPv6
+    /// interface identifier made of it.
     Mac,
     /// A disk's serial number.
     DiskSerial,

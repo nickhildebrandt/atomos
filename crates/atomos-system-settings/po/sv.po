@@ -41,17 +41,8 @@ msgstr "Nätverk"
 msgid "Control how you connect to the Internet"
 msgstr "Styr hur du ansluter till internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Nätverk;IP;LAN;Proxy;WAN;Bredband;Modem;Bluetooth;Blåtand;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Slå på samt av Bluetooth och anslut dina enheter"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "dela;delning;share;blåtand;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Nätverk;IP;LAN;Proxy;WAN;Bredband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Skärm­ar"
@@ -68,8 +59,8 @@ msgstr "Ljud"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Ändra ljudvolym, ingångar, utgångar och ljudhändelser"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kort;Mikrofon;Volym;Tona;Balans;Bluetooth;Headset;Ljud;Utgång;Ingång;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kort;Mikrofon;Volym;Tona;Balans;Headset;Ljud;Utgång;Ingång;"
 
 msgid "Power"
 msgstr "Ström"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_Namn"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Inget Bluetooth hittades"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Anslut en adapter för att använda Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth är avstängt"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Enheter"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

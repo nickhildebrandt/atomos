@@ -11,9 +11,9 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
 
     let config = on(
         "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
-        "hardware: [bluetooth, wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
+        "hardware: [wifi, audio, nvidia_graphics, intel_graphics, amd_graphics]\n",
     )
-    .expect("all six are categories");
+    .expect("all five are categories");
 
     // Sorted, not as written: two files that name the same hardware in a
     // different order are the same build (§13).
@@ -25,7 +25,6 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
             Hardware::NvidiaGraphics,
             Hardware::Audio,
             Hardware::Wifi,
-            Hardware::Bluetooth,
         ]
     );
     assert!(chosen(&[]).is_empty(), "and a file that names none says so");
@@ -55,8 +54,7 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
     let said = error.to_string();
     assert!(
         said.contains(":1:12:")
-            && said
-                .contains("amd_graphics, intel_graphics, nvidia_graphics, audio, wifi, bluetooth")
+            && said.contains("amd_graphics, intel_graphics, nvidia_graphics, audio, wifi")
             && !said.contains("radeon"),
         "{said}"
     );
@@ -71,8 +69,45 @@ fn the_three_graphics_vendors_and_nothing_else_need_a_graphics_stack() {
         (Hardware::NvidiaGraphics, true),
         (Hardware::Audio, false),
         (Hardware::Wifi, false),
-        (Hardware::Bluetooth, false),
     ] {
         assert_eq!(driver.is_graphics(), graphics, "{driver:?}");
+    }
+}
+
+#[test]
+fn bluetooth_is_refused_at_its_word_naming_the_decision() {
+    // atomos 1.0 has no Bluetooth (decision 0406): the word is no
+    // category, refused where it is written with why, and nothing is read
+    // in its place.
+    let error = alone("hardware: [audio, bluetooth]\n").expect_err("Bluetooth is no category");
+    let said = error.to_string();
+    assert!(
+        said.contains(":1:19:")
+            && said.contains("atomos 1.0 has no Bluetooth (decision 0406)")
+            && said.contains("keeps its Wi-Fi under `wifi`"),
+        "{said}"
+    );
+}
+
+#[test]
+fn every_category_reads_back_from_its_word_in_its_order() {
+    use atomos_config::schema::hardware::Hardware;
+    let mut sorted = Hardware::ALL;
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        Hardware::ALL,
+        "the order declared is the order of all"
+    );
+    for hardware in Hardware::ALL {
+        let config = on(
+            "sites:\n  - name: here\n    timezone: Europe/Vienna\n",
+            &format!("hardware: [{}]\n", hardware.word()),
+        )
+        .unwrap_or_else(|error| panic!("{}: {}", hardware.word(), atomos_error::said(&error)));
+        assert_eq!(
+            atomos_config::schema::hardware::chosen(&config.hardware),
+            [hardware]
+        );
     }
 }
