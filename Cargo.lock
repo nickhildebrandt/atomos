@@ -1143,6 +1143,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-palette",
+ "atomos-portal",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
