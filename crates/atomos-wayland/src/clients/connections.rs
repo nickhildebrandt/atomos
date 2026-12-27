@@ -712,10 +712,15 @@ mod tests {
             Bound::Holder(Holder::Process(Some(9))).to_string(),
             "a connection of process 9 was refused: it holds 16 connections, the most one may"
         );
+        // Every role keeps four of the 256: its two sockets, each again
+        // while it is started anew -- so a role added lowers the apps' share.
         assert_eq!(
             Bound::Shared(instance("org.example.App", 3)).to_string(),
-            "a connection of the sandboxed app org.example.App's instance 3 was refused: the \
-             compositor serves 212 connections besides the shell's, the most it serves"
+            format!(
+                "a connection of the sandboxed app org.example.App's instance 3 was refused: \
+                 the compositor serves {} connections besides the shell's, the most it serves",
+                256 - 4 * ShellRole::ALL.len()
+            )
         );
         assert_eq!(
             Bound::Full(Holder::Role(ShellRole::Lock)).to_string(),
