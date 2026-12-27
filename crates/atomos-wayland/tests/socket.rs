@@ -628,7 +628,7 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     let resumed = seen
         .iter()
         .find_map(|accepted| match accepted {
-            Accepted::Resumed((_, line)) => Some(line),
+            Accepted::Resumed((_, _, line)) => Some(line),
             _ => None,
         })
         .expect("accepting again said");

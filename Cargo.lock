@@ -629,8 +629,8 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-test-harness",
  "atomos-terminal-text",
+ "atomos-test-harness",
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
@@ -900,7 +900,7 @@ dependencies = [
  "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
- "atomos-dyndns",
+ "atomos-dyndns-interface",
  "atomos-error",
  "atomos-feeds",
  "atomos-gettext",
@@ -927,7 +927,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
- "atomos-time",
+ "atomos-time-interface",
  "atomos-tsv",
  "atomos-uri",
  "atomos-vault",
@@ -1351,6 +1351,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dyndns-interface",
  "atomos-error",
  "atomos-http",
  "atomos-https",
@@ -1368,6 +1369,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-dyndns-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-ecosystem"
@@ -2716,13 +2721,13 @@ dependencies = [
  "atomos-setting-lines",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-harness",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",
  "hex",
  "liblzma",
- "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",
@@ -4390,6 +4395,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-time-interface",
  "atomos-time-record",
  "atomos-version",
  "atomos-yaml",
@@ -4400,6 +4406,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-time-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-time-record"

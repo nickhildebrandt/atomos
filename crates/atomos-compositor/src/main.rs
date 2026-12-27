@@ -588,7 +588,7 @@ fn serve<S: session::Screen + 'static>(
         &locations.runtime_directory,
         &shown.join("; "),
     )?;
-    let socket_name = socket.as_ref().map(|socket| socket.name().to_owned());
+    let socket_name = socket.name().to_owned();
     // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
     // stop the compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, signals)?;
@@ -619,7 +619,7 @@ fn serve<S: session::Screen + 'static>(
     );
     // Said at once: what starts the compositor waits for this entry, or
     // for systemd to be told.
-    say_serving(&serving, socket_name.as_deref(), &outputs);
+    say_serving(&serving, Some(&socket_name), &outputs);
     told("READY=1", "ready");
     // Once its first frame is on every monitor: the apps the session's
     // target starts connect to it, and take no processor from that frame.
