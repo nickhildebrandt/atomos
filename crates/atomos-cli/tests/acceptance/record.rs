@@ -39,7 +39,7 @@ pub(crate) fn every_file_beside_the_record_is_the_one_it_names(stem: &Path, mach
     let at = beside("manifest.json");
     let record = std::fs::read_to_string(&at)
         .unwrap_or_else(|error| panic!("{}: {}", at.display(), atomos_error::said(&error)));
-    let manifest: serde_json::Value = serde_json::from_str(&record).expect("the record is JSON");
+    let manifest: atomos_json::Value = atomos_json::from_str(&record).expect("the record is JSON");
     assert_eq!(
         manifest["configuration"],
         machine,
@@ -53,7 +53,7 @@ pub(crate) fn every_file_beside_the_record_is_the_one_it_names(stem: &Path, mach
 /// format's file is by its ending, is the one it names, by size and by
 /// hash: answers each by its format, its file and its size.
 fn each_file_is_the_one_recorded(
-    manifest: &serde_json::Value,
+    manifest: &atomos_json::Value,
     file: impl Fn(&str) -> PathBuf,
 ) -> Vec<(String, PathBuf, u64)> {
     let outputs = manifest["outputs"].as_array().expect("a list of files");
@@ -792,6 +792,85 @@ fn each_step_took_what_its_line_said(
             .collect::<Vec<_>>(),
         "each step of the plan, by its module, run"
     );
+    one_clock(manifest, durations, steps);
+}
+
+/// One clock, one measurement (REQ-BUILD-17, roadmap M15.136): every step
+/// of the plan has exactly one time in `durations`, under the key its row
+/// in `steps` carries, its outcome the row's -- `cached` where its result
+/// came from the cache, which has no `cost` -- and no field but
+/// `durations` carries a time on the clock.
+fn one_clock(
+    manifest: &atomos_json::Value,
+    durations: &[atomos_json::Value],
+    steps: &[atomos_json::Value],
+) {
+    for step in steps {
+        let key = &step["key"];
+        let under: Vec<&atomos_json::Value> = durations
+            .iter()
+            .filter(|timing| timing["key"] == *key)
+            .collect();
+        let [timing] = under.as_slice() else {
+            panic!("one time under the key {key}: {under:#?}");
+        };
+        let cached = step["from_cache"] == atomos_json::json!(true);
+        assert_eq!(
+            timing["outcome"],
+            if cached { "cached" } else { "ran" },
+            "{key}"
+        );
+        assert_eq!(
+            (&timing["step"], &timing["module"]),
+            (&step["summary"], &step["module"]),
+            "{key}"
+        );
+        assert_eq!(step.get("cost").is_none(), cached, "{step}");
+    }
+    assert_eq!(
+        durations
+            .iter()
+            .filter(|timing| timing.get("key").is_some())
+            .count(),
+        steps.len(),
+        "a key only on a step of the plan's time"
+    );
+    let mut fields = Vec::new();
+    clocked(manifest, "", &mut fields);
+    assert_eq!(
+        fields,
+        Vec::<String>::new(),
+        "a time on the clock outside `durations`"
+    );
+}
+
+/// The fields below `value`, at `path`, that carry a time on the clock --
+/// microseconds, seconds or an elapsed time, but a processor's -- outside
+/// the record's `durations`.
+fn clocked(value: &atomos_json::Value, path: &str, fields: &mut Vec<String>) {
+    match value {
+        atomos_json::Value::Object(object) => {
+            for (name, inner) in object {
+                let at = format!("{path}/{name}");
+                if at == "/durations" {
+                    continue;
+                }
+                let timed = ["microseconds", "seconds", "elapsed"]
+                    .iter()
+                    .any(|word| name.contains(word));
+                if timed && !name.starts_with("processor") {
+                    fields.push(at.clone());
+                }
+                clocked(inner, &at, fields);
+            }
+        }
+        atomos_json::Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                clocked(item, &format!("{path}/{index}"), fields);
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The record a build writes beside the image (§13) is about that image and
