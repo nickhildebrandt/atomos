@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use atomos_ruleset::evaluation::{
     Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled,
 };
-use atomos_ruleset::rules::{self, Interval, states};
+use atomos_ruleset::rules::{self, Interval, protocols, states};
 use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE};
 
 /// A table holding `body`, its first line the table's.
@@ -241,6 +241,214 @@ fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
     ];
     for (text, expected) in cases {
         assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
+/// Two chains of the table on the way of what the machine sends, the first
+/// on `first` at its priority, the second on `second`: the first holds the
+/// SYN proxy's answer given a window, on line 4, and `before` on line 5;
+/// the second `after` on line 9.
+fn written_then(first: (&str, &str), before: &str, second: (&str, &str), after: &str) -> String {
+    table(&format!(
+        "chain a {{\ntype filter hook {} priority {}; policy accept;\n\
+         tcp sport 443 tcp window 0 notrack tcp window set 1\n{before}\n}}\n\
+         chain b {{\ntype filter hook {} priority {}; policy accept;\n{after}\n}}",
+        first.0, first.1, second.0, second.1
+    ))
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-215. Technique: partition -- a
+/// read of the window after its write in the same chain, in a later chain
+/// of the hook, in one of the same priority, on the postrouting hook, in
+/// the write's own rule, by the window's bits read raw, and parted from the
+/// write by an interface or by a port a translation may change -- and a
+/// write before the reassembly or in a chain of type `nat`. Oracle: specification (the kernel runs what the machine
+/// sends through the output hook's chains by their priorities, then the
+/// postrouting hook's, and a payload write is what every later read of the
+/// field sees; the evaluation runs none of it).
+#[test]
+fn a_window_read_after_its_write_on_what_the_machine_sends_is_refused_at_the_read() {
+    let refusal = |line: usize, written: usize| {
+        format!(
+            "line {line}: the window read on the way of what the machine sends after the rule at \
+             line {written} writes it, which the evaluation does not model"
+        )
+    };
+    // The write's chain on the output hook at `raw`; the read after it in
+    // the chain on `hook` at `priority`.
+    let after = |hook: &str, priority: &str, read: &str| {
+        written_then(("output", "raw"), "", (hook, priority), read)
+    };
+    let cases: Vec<(String, String)> =
+        vec![
+        (
+            written_then(("output", "raw"), "tcp window 1 counter", ("output", "0"), ""),
+            refusal(5, 4),
+        ),
+        (after("output", "0", "tcp window 0 counter"), refusal(9, 4)),
+        (after("output", "raw", "tcp window 0 counter"), refusal(9, 4)),
+        (after("postrouting", "-500", "tcp window 0 counter"), refusal(9, 4)),
+        // The same port, which a packet the write changed may be; another
+        // field, which does not part it; a port tested `!=`, which says
+        // nothing of the ports it holds.
+        (after("output", "0", "tcp sport 443 tcp window 0 counter"), refusal(9, 4)),
+        (after("output", "0", "tcp dport 80 tcp window 0 counter"), refusal(9, 4)),
+        (after("output", "0", "tcp sport != 80 tcp window 0 counter"), refusal(9, 4)),
+        // Another interface, which a new route may give the packet the
+        // write changed; another port, which a translation on the way may.
+        (
+            table(
+                "chain a {\ntype filter hook output priority raw; policy accept;\n\
+                 oifname \"a\" tcp sport 443 tcp window 0 notrack tcp window set 1\n}\n\
+                 chain b {\ntype filter hook output priority 0; policy accept;\n\
+                 oifname \"b\" tcp window 0 counter\n}",
+            ),
+            refusal(8, 4),
+        ),
+        (
+            table(
+                "chain a {\ntype filter hook output priority raw; policy accept;\n\
+                 tcp sport 443 tcp window 0 notrack tcp window set 1\n}\n\
+                 chain n {\ntype nat hook postrouting priority srcnat; policy accept;\n}\n\
+                 chain b {\ntype filter hook postrouting priority 200; policy accept;\n\
+                 tcp sport 80 tcp window 0 counter\n}",
+            ),
+            refusal(11, 4),
+        ),
+        // A translation anywhere: the kernel translates a connection's
+        // packets at its own places on every hook, whatever the chain's
+        // priority.
+        (
+            table(
+                "chain a {\ntype filter hook output priority raw; policy accept;\n\
+                 tcp sport 443 tcp window 0 notrack tcp window set 1\n}\n\
+                 chain b {\ntype filter hook output priority 0; policy accept;\n\
+                 tcp sport 80 tcp window 0 counter\n}\n\
+                 chain n {\ntype nat hook postrouting priority srcnat; policy accept;\n}",
+            ),
+            refusal(8, 4),
+        ),
+        // The window's bits read raw.
+        (
+            after("output", "0", "tcp dport 22 @th,96,32 0x1 counter"),
+            refusal(9, 4),
+        ),
+        (
+            table(
+                "chain a {\ntype filter hook output priority raw; policy accept;\n\
+                 tcp window set 1 tcp window 1 counter\n}",
+            ),
+            refusal(4, 4),
+        ),
+        // A chain the kernel runs for a connection's first packet alone.
+        (
+            table(
+                "chain n {\ntype nat hook input priority 100; policy accept;\n\
+                 tcp window set 1\n}",
+            ),
+            "line 4: a window written in a chain of type nat, which the evaluation does not \
+             model"
+                .to_owned(),
+        ),
+        (
+            chain("prerouting", "-400", "tcp window set 1"),
+            "line 6: a transport header written before the kernel reassembles fragments, which \
+             the evaluation does not model"
+                .to_owned(),
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-215. Technique: partition -- a
+/// read of the window before its write in the same chain, in an output
+/// chain of a lower priority, a write on the arriving way read after it,
+/// and the firewall's own form, the write with nothing after it. Oracle:
+/// specification (what the kernel runs before a write reads the window
+/// as it came; on the arriving way the evaluation follows the write).
+#[test]
+fn a_window_read_before_its_write_or_where_the_evaluation_follows_it_is_modelled() {
+    for text in [
+        written_then(
+            ("output", "raw"),
+            "",
+            ("output", "-400"),
+            "tcp window 0 counter",
+        ),
+        table(
+            "chain a {\ntype filter hook output priority raw; policy accept;\n\
+             tcp window 0 counter\ntcp sport 443 tcp window 0 notrack tcp window set 1\n}",
+        ),
+        written_then(
+            ("output", "raw"),
+            "",
+            ("output", "0"),
+            "tcp sport 443 counter",
+        ),
+        // The firewall's own form: the proxy's answer of each port given
+        // its window by a rule of its own, which no packet the other wrote
+        // reaches past its port -- on a machine that translates too, as the
+        // two are in one chain.
+        table(
+            "chain a {\ntype filter hook output priority raw; policy accept;\n\
+             tcp sport 443 tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack \
+             tcp window set 1\n\
+             tcp sport { 80, 8000-8080 } tcp flags & (fin|syn|rst|ack) == syn|ack \
+             tcp window 0 notrack tcp window set 1\n}\n\
+             chain n {\ntype nat hook postrouting priority srcnat; policy accept;\n}",
+        ),
+        written_then(
+            ("output", "raw"),
+            "",
+            ("postrouting", "0"),
+            "oifname \"b\" tcp sport 80 tcp window 0 counter",
+        ),
+        chain(
+            "input",
+            "0",
+            "tcp window set 1\ntcp window 1 counter\ntcp window 0 drop",
+        ),
+    ] {
+        assert!(evaluated(&text, &[]).is_ok(), "{text}");
+    }
+    // On the arriving way the write is followed: every TCP segment leaves
+    // the rule announcing the window written, so that `tcp window 0` after
+    // it drops none; what is not TCP has no window to write and keeps
+    // every one.
+    let evaluation = evaluated(
+        &chain("input", "0", "tcp window set 1\ntcp window 0 drop"),
+        &[],
+    )
+    .expect("modelled");
+    let space = evaluation.space();
+    let tcp = space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]);
+    let written = space.covering(Dimension::Window, &[Interval::of(1)]);
+    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| outcome.class.atoms(Dimension::Protocol) == &tcp),
+        "{outcomes:?}"
+    );
+    for outcome in &outcomes {
+        assert_eq!(outcome.fate, Fate::Accepted, "{outcome:?}");
+        let window = outcome.class.atoms(Dimension::Window);
+        if outcome.class.atoms(Dimension::Protocol) == &tcp {
+            assert_eq!(window, &written, "{outcome:?}");
+        } else {
+            assert!(
+                window.contains(
+                    space
+                        .covering(Dimension::Window, &[Interval::of(0)])
+                        .iter()
+                        .next()
+                        .expect("an atom")
+                ),
+                "{outcome:?}"
+            );
+        }
     }
 }
 
