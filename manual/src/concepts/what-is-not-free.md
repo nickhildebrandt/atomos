@@ -39,10 +39,15 @@ else:
 | The browser's codecs | Chromium, built with H.264 and AAC | A machine with a desktop session, and a kiosk that shows a page. |
 | Vulkan Video decoding | Mesa's Vulkan drivers, which decode H.264 and HEVC | A machine with a graphics category, while the base is Debian's. |
 
-A virtual machine takes no microcode and no general firmware. The Linux
-kernel does not load microcode when it runs under a hypervisor, because the
-host applies its own processor's updates. Virtual hardware needs no
-firmware.
+A virtual machine takes no microcode and no firmware at all, whatever
+hardware category it names. The Linux kernel does not load microcode when it
+runs under a hypervisor, because the host applies its own processor's
+updates, and virtual hardware needs no firmware.
+
+This has a limit: a card passed through to a virtual machine, a graphics
+card or a wireless card, gets no firmware from atomos. Bringing such a card
+up is yours to do; atomos builds the virtual machine as if all its hardware
+were virtual.
 
 ## Their terms
 
@@ -65,16 +70,17 @@ firmware.
   That judgement is the project's: atomos ships the codecs and no patent
   licence with them.
 
-Until atomos builds its base itself, the parts come from Debian's archive,
-the firmware and the microcode from its `non-free-firmware` component, and
-each package's copyright file names its licence. Once the base is atomos's
-own, they come from their makers' official releases: firmware from
-linux-firmware's tagged releases, microcode from Intel's and AMD's.
+The firmware and the microcode come from their makers' official
+releases: firmware from linux-firmware's tagged releases and SOF's,
+microcode from Intel's release and linux-firmware's `amd-ucode/` (roadmap
+M24.15). Until atomos builds its base itself, the video drivers and the
+codecs come from Debian's archive, and each package's copyright file names
+its licence.
 
 ## What is never in
 
-- NVIDIA's own driver. atomos drives NVIDIA cards with the free nouveau
-  driver, with the signed firmware nouveau loads.
+- NVIDIA's own driver, and NVIDIA's graphics altogether: atomos 1.0
+  supports no NVIDIA graphics card (D-20261227-1051).
 - Anything whose maker does not allow it to be passed on.
 - Proprietary code in atomos's own programs: what atomos's own source
   builds on is open source, whatever its image carries for the hardware.
