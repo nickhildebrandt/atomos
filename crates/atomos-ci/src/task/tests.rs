@@ -11,14 +11,33 @@ use std::time::{Duration, SystemTime};
 use atomos_output::Output;
 
 use super::{
-    Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-    read_setup, summarised, summary_of, withheld_into,
+    Command, Error, Misused, NO_BUS, failures_of, fix, fixed, handed_release, outcome_said,
+    read_command, read_setup, summarised, summary_of, withheld_into,
 };
 use crate::machine::Machine;
-use crate::model::{Stage, Tier};
+use crate::model::{Role, Stage, Tier};
 use crate::plan::{self, Asked, GIB};
 use crate::run::{Done, Outcome};
 use crate::times::Said;
+use crate::tools::Scope;
+
+/// Verifies: REQ-SIGN-211, REQ-RELEASE-113. Technique: partition.
+/// Oracle: docs/ci.md's command lines -- what of a release links the
+/// product, its describing and its verifying, is handed to
+/// atomos-manual-build, and the rest of `release` stays the driver's
+/// (decision 0200).
+#[test]
+fn a_release_is_described_and_verified_by_the_program_that_links_the_product() {
+    let words =
+        |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
+    assert!(handed_release(&words(&[
+        "describe", "a.deb", "0.1.0", "c", "o"
+    ])));
+    assert!(handed_release(&words(&["verify", "released"])));
+    for own in [&["request"][..], &["build", "main", "/b"], &["fetch"], &[]] {
+        assert!(!handed_release(&words(own)), "{own:?}");
+    }
+}
 
 #[test]
 fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
@@ -611,30 +630,64 @@ fn a_part_is_asked_of_the_effect_stage_alone() {
     );
 }
 
+/// `setup --for` names stages, groups and roles, a role bound to a host
+/// by this one command (D-20261224-0010): none, a stage, stages, each
+/// role, an unknown role, nothing after `--for`, a word twice.
+///
+/// Verifies: REQ-CI-381. Technique: partition. Oracle: specification.
 #[test]
 fn setup_s_command_line_names_what_to_set_up_for() {
     let words =
         |words: &[&str]| -> Vec<String> { words.iter().map(|word| (*word).to_owned()).collect() };
-    assert_eq!(read_setup(&[]), Ok((false, Stage::ALL.to_vec())));
+    assert_eq!(read_setup(&[]), Ok((false, Scope::of(&Stage::ALL))));
     assert_eq!(
         read_setup(&words(&["--check", "--for", "package"])),
-        Ok((true, vec![Stage::Package]))
+        Ok((true, Scope::of(&[Stage::Package])))
     );
     assert_eq!(
         read_setup(&words(&["--for", "docs,docbuild"])),
-        Ok((false, vec![Stage::Docs, Stage::Docbuild]))
+        Ok((false, Scope::of(&[Stage::Docs, Stage::Docbuild])))
+    );
+    assert_eq!(
+        read_setup(&words(&["--for", "release-sign"])),
+        Ok((
+            false,
+            Scope {
+                stages: Vec::new(),
+                roles: vec![Role::ReleaseSign],
+            }
+        ))
+    );
+    assert_eq!(
+        read_setup(&words(&["--check", "--for", "release-build"])),
+        Ok((
+            true,
+            Scope {
+                stages: Role::ReleaseBuild.stages(),
+                roles: vec![Role::ReleaseBuild],
+            }
+        ))
     );
     let refused = |arguments: &[&str]| {
         read_setup(&words(arguments)).map_err(|error| atomos_error::said(&error))
     };
     assert_eq!(
         refused(&["--for"]),
-        Err("--for names no stage (a stage, or all, compile, workspace or tests)".to_owned())
+        Err(
+            "--for names nothing to set up for (a stage, a group -- all, compile, workspace or \
+             tests -- or a role, release-build, release-sign or release-publish)"
+                .to_owned()
+        )
     );
-    assert_eq!(
-        refused(&["--for", "pakage"]),
-        Err("unknown stage: pakage".to_owned())
-    );
+    for unknown in ["pakage", "release-signer"] {
+        assert_eq!(
+            refused(&["--for", unknown]),
+            Err(format!(
+                "unknown stage, group or role: {unknown} (a stage, all, compile, workspace, \
+                 tests, release-build, release-sign or release-publish)"
+            ))
+        );
+    }
     for (twice, word) in [
         (&["--check", "--check"][..], "--check"),
         (&["--for", "docs", "--for", "docs"], "--for"),
@@ -643,7 +696,7 @@ fn setup_s_command_line_names_what_to_set_up_for() {
         assert_eq!(
             refused(twice),
             Err(format!(
-                "setup takes [--check] [--for <stage>[,...]], not {word}"
+                "setup takes [--check] [--for <stage|role>[,...]], not {word}"
             ))
         );
     }

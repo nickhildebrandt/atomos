@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# The transport's return on the signer's host (decision 0115 §2 as amended
+# 2026-12-26): the signer's answer taken from the exchange directory and
+# brought over SFTP to the publishing builder's outbox. The
+# signer's host starts every connection; nothing reaches it. Run as the
+# transport's account, which holds no key of the release's: its SSH key is
+# loaded for this unit alone, and the builder is named in configuration
+# (/etc/atomos/release-builder: ATOMOS_RELEASE_BUILDER=<account>@<host>),
+# never in code.
+[Unit]
+Description=Return atomos's release signer's answer to the publishing builder (decision 0115)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atomos-release-transport
+Group=atomos-release
+EnvironmentFile=/etc/atomos/release-builder
+LoadCredential=atomos-release-transport-key:/etc/atomos/release-transport-key
+ExecStart=/usr/local/libexec/atomos/atomos-release-transport return --identity %d/atomos-release-transport-key --known-hosts /etc/atomos/release-known-hosts ${ATOMOS_RELEASE_BUILDER} /var/lib/atomos-release-sign
+Environment=PATH=/usr/bin:/bin
+# Seven files of a few KiB, one connection held to sftp's own bounds (as
+# the fetch's), the unit to three minutes. It writes nothing here but the answer it removes; its files are
+# bounded as the fetch's are.
+TimeoutStartSec=3min
+LimitFSIZE=1M
+MemoryMax=256M
+TasksMax=16
+UMask=0007
+RemoveIPC=yes
+ReadWritePaths=/var/lib/atomos-release-sign
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

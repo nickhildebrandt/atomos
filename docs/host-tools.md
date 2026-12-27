@@ -9,13 +9,15 @@ sudo apt install git build-essential rustup
 cargo xtask setup
 ```
 
-`cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, and the programs cargo installs as the person, at the versions pinned below. `cargo xtask setup --check` only says what is missing. `--for` names the stages or groups to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer is said by the setup, and the stages that need it do not start without it.
+`cargo xtask setup` installs what the machine lacks: the packages, Vale, the devices' access and the settings through `ci/host-setup.sh`, as root, the one part that needs it, the programs cargo installs as the person, at the versions pinned below, and a role's programs and jobs from the checkout, built as the person and installed as root through `sudo`. `cargo xtask setup --check` only says what is missing. `--for` names the stages, groups or roles to set up for -- `--for package` what building and packaging atomos needs, as the README does -- and none, every stage. Every run of `cargo xtask ci` looks first at what its stages need, and starts no job on a machine that lacks any of it. A device only the machine can offer and a file placed by hand are said by the setup, and what needs them does not start without them.
 
 The stages are named as `cargo xtask ci --list` names them, or by a group: `all`, every stage; `compile`, every stage that compiles; `workspace`, those that compile every crate, the atomos Desktop's among them -- clippy, docbuild, replay, affected, mechanism, coverage, flakes, fuzz and mutation; `tests`, those that run the crates' tests -- affected, mechanism, coverage, flakes and mutation.
 
+A role is a host's part in making a release (decision 0115), bound to a host by one command there, `cargo xtask setup --for <role>`, so that it moves to another host so. Set up for a role, a host has the rows that name it and those of every stage it runs: `release-build`, the publishing builder, runs stage 3 -- commit, format, lint, unsafe, deps, secrets, docs, contract, clippy, docbuild, replay, mechanism, coverage, flakes, effect, package, readme, bench, outstanding and measurements -- and builds the one release; `release-publish`, the publisher, has its own rows alone. `release-sign`, the signer's host, builds nothing and runs nothing of the driver: no setup is for it, its programs are built on the publishing builder and its owner lays its rows there by hand (docs/releases.md, "Setting up the release hosts"). A row a role alone names is never looked at by a run of `cargo xtask ci`.
+
 ## Debian's packages
 
-| Name | Version | Stages | Why |
+| Name | Version | Scope | Why |
 | --- | --- | --- | --- |
 | `git` | Debian 13's | all | the tree, its index and its history are read through Git |
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
@@ -23,7 +25,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
 | `coreutils` | Debian 13's | secrets, mechanism, bench, tests, contract | the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
-| `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
+| `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links -- the release's signer among its programs --, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
+| `libssl3t64` | Debian 13's | release-sign | OpenSSL's library, the one the signer's composite links at run time (section 4): on the signer's host the library alone, no headers, as nothing is built there (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, measurements, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
 | `libadwaita-1-dev` | Debian 13's | workspace, effect, package, measurements, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
 | `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, measurements, bench | GtkSourceView, the Calculator's display (decision 0104) |
@@ -87,7 +90,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `nghttp2-client` | Debian 13's | tests | nghttp, the HTTP/2 client of the ingress oracles |
 | `hyperfine` | Debian 13's | tests | the start-up times the desktop's measurements compare |
 | `linux-perf` | Debian 13's | tests | perf, which the measurements profile with |
-| `openssh-client` | Debian 13's | effect | ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077) |
+| `openssh-client` | Debian 13's | tests, effect, release-sign | ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); sftp, the transport's client, which the transport's tests run against a local sftp-server standing for the publishing builder, and by which the signer's host fetches the one build's request from the publishing builder and returns its answer: nothing reaches the signer (decision 0115 as amended 2026-12-26; archreview-r22 R22-12); the oracles ask Debian's pinned (decision 0077) |
+| `openssh-sftp-server` | Debian 13's | tests | sftp-server, /usr/lib/openssh/sftp-server, which the transport's tests start as `sftp -D` standing for the publishing builder, so that they run the real sftp client against it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
 | `ssh-audit` | Debian 13's | tests | the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182) |
 | `bind9-utils` | Debian 13's | tests | dig and delv, the resolver's oracles |
 | `wireguard-tools` | Debian 13's | tests | wg, the WireGuard oracles' peer |
@@ -99,7 +103,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `swtpm` | Debian 13's | tests, effect, measurements, readme, bench | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
 | `swtpm-tools` | Debian 13's | tests, effect, measurements, readme, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |
 | `tpm2-tools` | Debian 13's | effect | what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077) |
-| `openssl` | Debian 13's | tests, bench | OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49) |
+| `openssl` | Debian 13's | tests, bench | OpenSSL's command, with which tests make keys and certificates of their own and hold atomos-cryptography's keys and TLS to OpenSSL's; and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49) |
 | `socat` | Debian 13's | tests, effect, measurements | the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067) |
 | `busybox-static` | Debian 13's | tests | the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it |
 | `publicsuffix` | Debian 13's | tests | the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137) |
@@ -118,10 +122,11 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
 | `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
+| `openssh-server` | Debian 13's | release-build | the SSH server whose internal-sftp, in a chroot, is the one way the signer's host reaches the outbox (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
 
 ## Programs cargo installs
 
-| Name | Version | Stages | Why |
+| Name | Version | Scope | Why |
 | --- | --- | --- | --- |
 | `cargo-deny` | 0.20.2 | deps, tests | licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it |
 | `cargo-audit` | 0.22.2 | deps | known vulnerabilities (CONTRIBUTING section 4) |
@@ -134,13 +139,13 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 ## Programs a script installs
 
-| Name | Version | Stages | Why |
+| Name | Version | Scope | Why |
 | --- | --- | --- | --- |
 | `vale` | 3.31.0 | docs, docbuild | the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package |
 
 ## Devices
 
-| Name | Version | Stages | Why |
+| Name | Version | Scope | Why |
 | --- | --- | --- | --- |
 | `/dev/kvm` | -- | effect, measurements, readme, bench | every acceptance test's machines run under KVM (section 15.9) |
 | `/dev/vhost-net` | -- | effect, measurements, bench | the virtual 10 GbE links between test machines are fast only with vhost-net |
@@ -148,7 +153,40 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 
 ## Settings
 
-| Name | Version | Stages | Why |
+| Name | Version | Scope | Why |
 | --- | --- | --- | --- |
 | `subordinate-ids` | -- | tests, effect, measurements, bench | a range of 65536 subordinate IDs the build sandbox maps (decision 0055) |
 | `perf-events` | -- | tests | perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it |
+
+## Jobs of systemd
+
+| Name | Version | Scope | Why |
+| --- | --- | --- | --- |
+| `sysusers.d/atomos-release.conf` | -- | release-build, release-sign | the group that shares the exchange and the outbox, and the transport's account on both hosts; the signer is a dynamic user of the group (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-fetch.service` | -- | release-sign | the transport's fetch of the one build's request from the publishing builder's outbox, by sftp as the transport's account (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-fetch.timer` | -- | release-sign | when the transport looks for a request: the signer's host reaches the publishing builder, never the other way (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-sign.path` | -- | release-sign | starts the signer when a fetched request is there, or a request it took and did not answer, which it takes up again (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-sign.service` | -- | release-sign | the signer's unit, the one that loads the release key by `LoadCredential=`, and the tier verdict's key, without which it does not start (decision 0115 as amended 2026-12-26; archreview-r22 R22-12; D-20261223-0652-2; D-20261223-0229) |
+| `atomos-release-return.path` | -- | release-sign | starts the return when the signer's answer is there (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-return.service` | -- | release-sign | the transport's return of the signer's answer to the publishing builder's outbox, by sftp as the transport's account (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `tmpfiles.d/atomos-release-sign.conf` | -- | release-sign | the directories the request and the answer pass through on the signer's host, each the account's that writes it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `tmpfiles.d/atomos-release-outbox.conf` | -- | release-build | the outbox on the publishing builder, the chroot the transport's account reaches by SFTP alone, and the request and answer directories in it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `sshd_config.d/atomos-release.conf` | -- | release-build | the SSH server's part for the transport's account: internal-sftp alone, chrooted to the outbox, its one key the one placed (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+
+## Programs of the workspace
+
+| Name | Version | Scope | Why |
+| --- | --- | --- | --- |
+| `atomos-release-signer` | -- | release-build, release-sign | on the signer's host, the one process that opens the release key, started for one request at a time by its unit, a copy of the publishing builder's, built nowhere there; on the publishing builder, its `verify`, which checks the signer's answer before the release is published (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `atomos-release-transport` | -- | release-build, release-sign | on the signer's host, the transport's `fetch` and `return`, run as the transport's account, never with the key, a small program of its own whose closure its tests hold; built on the publishing builder, from which the owner copies it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+
+## Files placed by hand
+
+| Name | Version | Scope | Why |
+| --- | --- | --- | --- |
+| `/etc/atomos/release-key` | -- | release-sign | the release key's 32-byte seed, root's alone, mode 0600, loaded by `LoadCredential=` for the signer's unit only (D-20261223-0652-2) |
+| `/etc/atomos/release-verdict-key.pem` | -- | release-sign | the public key of the gate's signed tier verdict, without which the signer's unit does not start: placed only once the verdict exists, so that no release is signed before it can be checked (D-20261223-0229; the coordinator, 2026-12-27) |
+| `/etc/atomos/release-transport-key` | -- | release-sign | the transport account's SSH key to the publishing builder, root's alone, mode 0600, loaded by `LoadCredential=` for the transport's units (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `/etc/atomos/release-builder` | -- | release-sign | the publishing builder's SSH destination, `ATOMOS_RELEASE_BUILDER=<account>@<host>`, the transport's EnvironmentFile: hosts and accounts in configuration, never in code (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `/etc/atomos/release-known-hosts` | -- | release-sign | the publishing builder's host key, the one the transport's sftp takes (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |
+| `/etc/atomos/release-transport.keys` | -- | release-build | the signer's host's public SSH key, the only key the transport's account takes (decision 0115 as amended 2026-12-26; archreview-r22 R22-12) |

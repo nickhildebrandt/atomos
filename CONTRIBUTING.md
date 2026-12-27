@@ -1563,6 +1563,9 @@ can test.
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
+| `atomos-release-record` | What a release's one build attests and its signature covers (decision 0115 as amended 2026-12-24, roadmap M2.14): the build's list of sums, its in-toto statement of SLSA provenance checked against the commit, CHECKS.txt written from the two, and the exchange through which the lane hands a request to the release signer and takes its answer; a pure leaf the CI's driver, the signer and the reader of a published release (`cargo xtask release verify`) share; never shipped |
+| `atomos-release-signer` | The release signer (decision 0115 as amended 2026-12-26, roadmap M2.14): the one program that opens the release key, a file the owner keeps loaded as its unit's credential, on a host that builds nothing, refused where it is not root's and not started before the tier verdict's key is configured; it takes one typed request, checks the one build's statement against its commit and list itself, writes CHECKS.txt, and signs the list and CHECKS.txt with Q-410's composite in process, or says why not; and checks an answer as the lane does before anything is published; never shipped |
+| `atomos-release-transport` | The release's transport (decision 0115 as amended 2026-12-26, roadmap M2.14): on the signer's host, as an account of its own and never with the key, the one build's request fetched from the publishing builder's outbox by SFTP and the signer's answer returned, the signer's host starting every connection; a small program of its own, so that nothing of the CI's driver runs on the key's host; never shipped |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
@@ -1577,7 +1580,7 @@ can test.
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the PDF engine's corpus surveyed and fetched: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, and a release's bill of materials and guide written beside its package and a published release verified: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -2166,6 +2169,27 @@ inherited from the workspace, each by the crate it is:
   build: whoever builds a line hands it each recipe's moment, key and
   digest, the release signer signs through its requests, and a reader
   holds what it fetched to the release key through it.
+- `atomos-release-record` depends on nothing of this project but
+  `atomos-dns`, by whose one reader of a host name's text a builder's host
+  is checked. It links no C library: the CI's driver, which links none,
+  the release signer, which links OpenSSL, and `atomos-manual-build`, which
+  reads a published release for `release verify`, share its one definition
+  of a release's list, statement, `CHECKS.txt` and exchange (decision
+  0115).
+- `atomos-release-signer` depends on `atomos-cryptography`, whose
+  composite signs and whose SHA-256 names the statement, on
+  `atomos-release-record`, `atomos-secret`, `atomos-syscall-process`
+  (a name moved the one way), `atomos-error` and `atomos-version`, and on
+  nothing else: the process that opens the release key holds as little
+  code as it can, its whole closure a golden list its tests hold. The lane
+  starts it to verify an answer; `atomos-manual-build` alone links it, for
+  its verifier, which checks a published release as the lane checks an
+  answer (decision 0115).
+- `atomos-release-transport` depends on `atomos-release-record`, whose
+  exchange it carries, `atomos-syscall-process` (the exchange's lock, a
+  name moved the one way), `atomos-error` and `atomos-version`, and on
+  nothing else: nothing of the CI's driver runs on the signer's host, and
+  its whole closure is a golden list its tests hold. Nothing depends on it.
 - `atomos-recipe` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 pins a release and keys a recipe,
   `atomos-hardware`, whose one baseline every recipe is compiled for
@@ -2961,8 +2985,12 @@ inherited from the workspace, each by the crate it is:
   and takes a release's XML out of its tarball (roadmap M22.74), with
   `atomos-archive` for a member's kind, and on `atomos-pdf-lab`, whose
   survey writes the PDF corpus's table and whose store it fills (decision
-  0254 section 8); nothing
-  depends on it. It runs in the repository, never on a
+  0254 section 8), and on `atomos-release-record` and
+  `atomos-release-signer`, through whose types it reads a published
+  release's list of sums and statement and checks them against its commit,
+  and by whose verifier it checks the release's files and their signatures
+  for `release verify` -- the one check of a release's signature, never a
+  second (decision 0115); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
@@ -7657,10 +7685,14 @@ English alone (the owner, 2026-12-20).
   step is to publish a release by building the site with the directory it
   signed (roadmap M14.47), so that nothing on the page is edited by hand.
   A release is held to its own
-  `SHA256SUMS`, which lists exactly its five files -- the package, the bill
-  of materials, the provenance, `INSTALL.txt` and `CHECKS.txt` -- of one
-  version, the bill of materials', a semantic version that names one
-  directory; it is copied beneath `releases/<version>/`. The
+  `SHA256SUMS`, which lists exactly its three artefacts -- the package, the
+  bill of materials and `INSTALL.txt` -- of one version, the bill of
+  materials', a semantic version that names one directory, read in its one
+  form by `atomos-release-record`; beside them `SHA256SUMS.sig`,
+  `CHECKS.txt` and `CHECKS.txt.sig`, and the one build's statement,
+  `provenance.<host>.json`, the one layout of
+  [docs/releases.md](docs/releases.md); it is copied beneath
+  `releases/<version>/`. The
   release key's fingerprints are computed from `docs/release-key-*.pem` and
   held to the ones [docs/releases.md](docs/releases.md) publishes.
 - **Nothing comes from another site.** No font, script, style sheet,
@@ -8599,13 +8631,20 @@ Q-516 and decision 0059's split. Until then they run where the table says.
   QEMU tests, named one at a time, before the block is handed over, and
   stage 3's acceptance tests in QEMU, with everything else of stage 3 that
   boots an image.
-- **The release VM**, `atomos-build4` -- a build VM of its own, reserved
-  for the release lane and addressed by its name alone -- makes the releases
-  and the nightly builds, where time does not matter.
-- **The test laptop** signs: the release key (today Ed25519 with ML-DSA-87,
-  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
-  signs the release's checksums after checking them against the provenance.
-  Beside that it is the machine of the hardware tests -- suspend, battery,
+- **The publishing builder**, the role `release-build` -- today the release
+  VM, `atomos-build4`, a build VM of its own, reserved for the release lane
+  and addressed by its name alone -- makes the releases and the nightly
+  builds, where time does not matter.
+- **The signer's host**, the role `release-sign`, builds nothing and keeps
+  the release key, a file the owner keeps (D-20261223-0652-2), for the
+  release signer alone; it fetches each request from the publishing
+  builder and returns the answer, and nothing reaches it ([decision
+  0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+  as amended 2026-12-26). Each role is bound to a host by `cargo xtask
+  setup --for <role>`.
+- **The test laptop** keeps the test key sealed in its TPM, for tests and
+  signing no release, until 2026-12-31 (D-20261222-2202), and is the
+  machine of the hardware tests -- suspend, battery,
   power, the GPU's reset, a dock, the display's fluidity -- asked by
   `cargo xtask hardware` from the development machine, which copies the
   harness's program, built on a build VM, into the laptop's `/run` for

@@ -1,35 +1,41 @@
 # What a machine needs to develop and test atomos, beyond Debian 13's
-# defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
-# `cargo xtask ci` looks first at the rows its stages need and starts no job
-# on a machine that lacks one; `cargo xtask setup` installs what it lacks --
-# the packages, Vale, the devices' access and the settings by ci/host-setup.sh
-# as root, the programs cargo installs as the person -- and docs/host-tools.md
-# is written from it.
+# defaults, and what a host needs to make a release in a role, in one list
+# (decision 0200; the owner, 2026-12-20). Every run of `cargo xtask ci` looks
+# first at the rows its stages need and starts no job on a machine that
+# lacks one; `cargo xtask setup` installs what it lacks -- the packages, Vale,
+# the devices' access and the settings by ci/host-setup.sh as root, the
+# programs cargo installs as the person, a role's programs of the workspace
+# and jobs of systemd from the checkout, built as the person and installed as
+# root through sudo -- and docs/host-tools.md is written from it.
 #
-# A row: its kind (package, cargo, program, device, setting), its name, the
-# version pinned or -, the stages that need it -- stage names, `all`,
-# `compile` for every stage that compiles, `workspace` for those that
-# compile every crate, the Desktop's apps among them (clippy, docbuild,
-# replay, affected, mechanism, coverage, flakes, fuzz, mutation), `tests` for
-# those that run the crates' tests (affected, mechanism, coverage, flakes
-# and mutation, whose baseline and mutants run them) -- comma-separated,
+# A row: its kind (package, cargo, program, device, setting, job, own,
+# placed), its name, the version pinned or -, its scope -- what needs it:
+# stage names, `all`, `compile` for every stage that compiles, `workspace`
+# for those that compile every crate, the Desktop's apps among them (clippy,
+# docbuild, replay, affected, mechanism, coverage, flakes, fuzz, mutation),
+# `tests` for those that run the crates' tests (affected, mechanism,
+# coverage, flakes and mutation, whose baseline and mutants run them), and
+# the roles `release-build`, `release-sign` and `release-publish` (below),
+# each written `release-<part>` -- comma-separated,
 # and why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker and rustup, which `cargo xtask`
 # itself is built with: the driver links no C library (docs/host-tools.md).
-# `cargo xtask setup --for <stage>` sets up what the stages named need, as a
-# run of them checks it; README's build and package, `--for package`.
-# Data: each row is a tool a machine needs and the stages that need it.
+# `cargo xtask setup --for <stage|role>` sets up what the stages or roles
+# named need, as a run of them checks it; README's build and package,
+# `--for package`.
+# Data: each row is a tool a machine needs and the stages or roles that need it.
 # kind: data
-# columns:	kind	name	version	stages	why
+# columns:	kind	name	version	scope	why
 package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
 package	build-essential	-	all	the C compiler and linker every Rust program is linked by, the driver's own among them
 package	coreutils	-	secrets,mechanism,bench,tests,contract	the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49)
 package	pkg-config	-	compile	every -sys crate asks it for Debian's library (CONTRIBUTING section 3)
-package	libssl-dev	-	compile,deps	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
+package	libssl-dev	-	compile,deps	OpenSSL, the one cryptography library (section 4), which atomos-cryptography links -- the release's signer among its programs --, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261)
+package	libssl3t64	-	release-sign	OpenSSL's library, the one the signer's composite links at run time (section 4): on the signer's host the library alone, no headers, as nothing is built there (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
 # The libraries the workspace links, each Debian's (CONTRIBUTING section 3);
 # those the programs of a release link, for the effect, package and bench
 # stages too, which build them -- the Desktop's with the release.
@@ -97,7 +103,8 @@ package	tshark	-	tests	the packets the network oracles dissect
 package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
 package	hyperfine	-	tests	the start-up times the desktop's measurements compare
 package	linux-perf	-	tests	perf, which the measurements profile with
-package	openssh-client	-	effect	ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
+package	openssh-client	-	tests,effect,release-sign	ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); sftp, the transport's client, which the transport's tests run against a local sftp-server standing for the publishing builder, and by which the signer's host fetches the one build's request from the publishing builder and returns its answer: nothing reaches the signer (decision 0115 as amended 2026-12-26; archreview-r22 R22-12); the oracles ask Debian's pinned (decision 0077)
+package	openssh-sftp-server	-	tests	sftp-server, /usr/lib/openssh/sftp-server, which the transport's tests start as `sftp -D` standing for the publishing builder, so that they run the real sftp client against it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
 package	ssh-audit	-	tests	the oracle the test daemon's SSH auditor is held to: every algorithm it fails or warns about, the auditor finds too (roadmap M4.182)
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
@@ -109,7 +116,7 @@ package	chromium	-	docbuild	the browser the manual's width, colours and diagrams
 package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
 package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
 package	tpm2-tools	-	effect	what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077)
-package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
+package	openssl	-	tests,bench	OpenSSL's command, with which tests make keys and certificates of their own and hold atomos-cryptography's keys and TLS to OpenSSL's; and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
 package	socat	-	tests,effect,measurements	the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067)
 package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
 package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
@@ -143,3 +150,39 @@ device	/dev/vhost-net	-	effect,measurements,bench	the virtual 10 GbE links betwe
 device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
 setting	subordinate-ids	-	tests,effect,measurements,bench	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
 setting	perf-events	-	tests	perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it
+# The roles of the hosts that make a release (decision 0115 as amended
+# 2026-12-26; archreview-r22 R22-12): each a host's part, bound to a host by
+# one command there, `cargo xtask setup --for <role>`, so that it moves to
+# another host so. `release-build`, the publishing builder, runs stage 3 and
+# builds the one release: set up for it, a host has every row of the release
+# tier's stages, what the release links among them, and the rows below that
+# name it -- the signer's host's programs among them, built there.
+# `release-sign`, the signer's host, builds nothing and runs nothing of the
+# driver, so no setup is for it: the rows that name it say what it holds,
+# and its owner lays them there by hand, its programs copied from the
+# publishing builder (docs/releases.md, "Setting up the release hosts").
+# `release-publish`, the publisher, is named and has no row yet (M2.27).
+# No run of `cargo xtask ci` looks at a row a role alone names. A job is a
+# file of ci/jobs, by its path there; own, a program of the workspace, by
+# its crate's name, installed to /usr/local/libexec/atomos; placed, a file
+# the owner or the coordinator places by hand, by its path, which no setup
+# gives (docs/releases.md, "Setting up the release hosts").
+job	sysusers.d/atomos-release.conf	-	release-build,release-sign	the group that shares the exchange and the outbox, and the transport's account on both hosts; the signer is a dynamic user of the group (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+own	atomos-release-signer	-	release-build,release-sign	on the signer's host, the one process that opens the release key, started for one request at a time by its unit, a copy of the publishing builder's, built nowhere there; on the publishing builder, its `verify`, which checks the signer's answer before the release is published (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+own	atomos-release-transport	-	release-build,release-sign	on the signer's host, the transport's `fetch` and `return`, run as the transport's account, never with the key, a small program of its own whose closure its tests hold; built on the publishing builder, from which the owner copies it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	atomos-release-fetch.service	-	release-sign	the transport's fetch of the one build's request from the publishing builder's outbox, by sftp as the transport's account (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	atomos-release-fetch.timer	-	release-sign	when the transport looks for a request: the signer's host reaches the publishing builder, never the other way (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	atomos-release-sign.path	-	release-sign	starts the signer when a fetched request is there, or a request it took and did not answer, which it takes up again (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	atomos-release-sign.service	-	release-sign	the signer's unit, the one that loads the release key by `LoadCredential=`, and the tier verdict's key, without which it does not start (decision 0115 as amended 2026-12-26; archreview-r22 R22-12; D-20261223-0652-2; D-20261223-0229)
+job	atomos-release-return.path	-	release-sign	starts the return when the signer's answer is there (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	atomos-release-return.service	-	release-sign	the transport's return of the signer's answer to the publishing builder's outbox, by sftp as the transport's account (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	tmpfiles.d/atomos-release-sign.conf	-	release-sign	the directories the request and the answer pass through on the signer's host, each the account's that writes it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+placed	/etc/atomos/release-key	-	release-sign	the release key's 32-byte seed, root's alone, mode 0600, loaded by `LoadCredential=` for the signer's unit only (D-20261223-0652-2)
+placed	/etc/atomos/release-verdict-key.pem	-	release-sign	the public key of the gate's signed tier verdict, without which the signer's unit does not start: placed only once the verdict exists, so that no release is signed before it can be checked (D-20261223-0229; the coordinator, 2026-12-27)
+placed	/etc/atomos/release-transport-key	-	release-sign	the transport account's SSH key to the publishing builder, root's alone, mode 0600, loaded by `LoadCredential=` for the transport's units (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+placed	/etc/atomos/release-builder	-	release-sign	the publishing builder's SSH destination, `ATOMOS_RELEASE_BUILDER=<account>@<host>`, the transport's EnvironmentFile: hosts and accounts in configuration, never in code (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+placed	/etc/atomos/release-known-hosts	-	release-sign	the publishing builder's host key, the one the transport's sftp takes (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+package	openssh-server	-	release-build	the SSH server whose internal-sftp, in a chroot, is the one way the signer's host reaches the outbox (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	tmpfiles.d/atomos-release-outbox.conf	-	release-build	the outbox on the publishing builder, the chroot the transport's account reaches by SFTP alone, and the request and answer directories in it (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+job	sshd_config.d/atomos-release.conf	-	release-build	the SSH server's part for the transport's account: internal-sftp alone, chrooted to the outbox, its one key the one placed (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)
+placed	/etc/atomos/release-transport.keys	-	release-build	the signer's host's public SSH key, the only key the transport's account takes (decision 0115 as amended 2026-12-26; archreview-r22 R22-12)

@@ -522,6 +522,7 @@ dependencies = [
  "atomos-output",
  "atomos-programs",
  "atomos-qemu",
+ "atomos-release-record",
  "atomos-secret-patterns",
  "atomos-synthetic",
  "atomos-syscall-process",
@@ -1911,8 +1912,11 @@ dependencies = [
  "atomos-pdf-lab",
  "atomos-png",
  "atomos-programs",
+ "atomos-release-record",
+ "atomos-release-signer",
  "atomos-removal",
  "atomos-s3-generator",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-wayland-scanner",
@@ -2898,6 +2902,55 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-signer"
+version = "0.1.0"
+dependencies = [
+ "atomos-ci",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oci",
+ "atomos-qemu",
+ "atomos-release-record",
+ "atomos-release-transport",
+ "atomos-secret",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-transport"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-release-record",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
  "thiserror",
 ]
 
@@ -4033,6 +4086,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-release-record",
  "atomos-syscall-process",
  "atomos-testkit",
  "serde_json",

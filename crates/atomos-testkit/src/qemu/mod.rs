@@ -139,6 +139,20 @@ impl Firmware {
         Self { variables, verdict }
     }
 
+    /// The firmware of a PC as it is sold, for a distribution's own image
+    /// that starts from a shim Microsoft signs -- Ubuntu's, Debian's: its
+    /// store, written into `workspace`, enrols Microsoft's UEFI CA of 2023
+    /// in PK, KEK and db, and the one of 2011 in db beside it
+    /// ([`Self::enrolled_beside`]), as every PC sold trusts them.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::enrolled`].
+    #[must_use]
+    pub fn sold(workspace: &Path) -> Self {
+        Self::enrolled_beside(MICROSOFT_UEFI_CA_2023, &[MICROSOFT_UEFI_CA_2011], workspace)
+    }
+
     /// This firmware with its store changed as `changed` changes it -- a
     /// boot entry of the test's own, Secure Boot no longer enforced, as a
     /// machine's owner may leave it (decision 0102) -- written into
@@ -168,6 +182,20 @@ impl Firmware {
         }
     }
 }
+
+/// "Microsoft Corporation UEFI CA 2011", as Microsoft publishes it at
+/// `https://go.microsoft.com/fwlink/p/?linkid=321194`: 1556 bytes, SHA-256
+/// `48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507`
+/// (fetched and compared 2026-12-24).
+const MICROSOFT_UEFI_CA_2011: &[u8] =
+    include_bytes!("../../data/firmware/microsoft-uefi-ca-2011.der");
+
+/// "Microsoft UEFI CA 2023", as Microsoft publishes it at
+/// `https://go.microsoft.com/fwlink/?linkid=2239872`: 1448 bytes, SHA-256
+/// `f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901`
+/// (fetched and compared 2026-12-24).
+const MICROSOFT_UEFI_CA_2023: &[u8] =
+    include_bytes!("../../data/firmware/microsoft-uefi-ca-2023.der");
 
 /// How much memory a machine gets when nobody says, in mebibytes.
 ///

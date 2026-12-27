@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	c2c59eec6eb5ac55
+inputs	523004e32db753a1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -182,6 +182,9 @@ workspace	atomos-recipe 0.1.0	-
 workspace	atomos-recovery 0.1.0	-
 workspace	atomos-reflect 0.1.0	-
 workspace	atomos-release-index 0.1.0	-
+workspace	atomos-release-record 0.1.0	-
+workspace	atomos-release-signer 0.1.0	-
+workspace	atomos-release-transport 0.1.0	-
 workspace	atomos-removal 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
@@ -738,6 +741,9 @@ workspace-tests	atomos-recipe 0.1.0	-
 workspace-tests	atomos-recovery 0.1.0	-
 workspace-tests	atomos-reflect 0.1.0	-
 workspace-tests	atomos-release-index 0.1.0	-
+workspace-tests	atomos-release-record 0.1.0	-
+workspace-tests	atomos-release-signer 0.1.0	-
+workspace-tests	atomos-release-transport 0.1.0	-
 workspace-tests	atomos-removal 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
@@ -1246,6 +1252,8 @@ release	atomos-realtime 0.1.0	-
 release	atomos-recipe 0.1.0	-
 release	atomos-recovery 0.1.0	-
 release	atomos-reflect 0.1.0	-
+release	atomos-release-record 0.1.0	-
+release	atomos-release-signer 0.1.0	-
 release	atomos-removal 0.1.0	-
 release	atomos-resample 0.1.0	-
 release	atomos-revision 0.1.0	-
@@ -1834,6 +1842,8 @@ atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
 atomos-manual-build	atomos-recovery 0.1.0	-
 atomos-manual-build	atomos-reflect 0.1.0	-
+atomos-manual-build	atomos-release-record 0.1.0	-
+atomos-manual-build	atomos-release-signer 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-

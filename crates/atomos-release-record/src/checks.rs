@@ -18,13 +18,12 @@
 //! anything ran is in it.
 //!
 //! Every word it takes from the statement was checked before
-//! ([`crate::release::provenance::released`]): the commit is one as Git
+//! ([`crate::provenance::released`]): the commit is one as Git
 //! names one, the version and the stage-3 run are as files are named, and
 //! the builder's host is a host's name.
 
-use crate::release::provenance::{Release, Statement};
-use crate::release::sign::SUMS;
-use crate::release::sums::Digest;
+use crate::provenance::{Release, Statement};
+use crate::sums::{Digest, SUMS};
 
 /// What the signature attests, signed with the list of sums.
 pub const CHECKS: &str = "CHECKS.txt";
@@ -89,9 +88,8 @@ fn text(release: &Release, statement_sum: &Digest) -> String {
 #[cfg(test)]
 mod tests {
     use super::{CHECKS, published, statement_name};
-    use crate::release::provenance::{Made, Release, Statement, released};
-    use crate::release::sign::SUMS;
-    use crate::release::sums::{Digest, Entry, Sums};
+    use crate::provenance::{Made, Release, Statement, released};
+    use crate::sums::{Digest, Entry, SUMS, Sums};
 
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
     const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";

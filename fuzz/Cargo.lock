@@ -336,6 +336,7 @@ dependencies = [
  "atomos-intake",
  "atomos-output",
  "atomos-programs",
+ "atomos-release-record",
  "atomos-secret-patterns",
  "atomos-synthetic",
  "atomos-syscall-process",
@@ -911,6 +912,7 @@ dependencies = [
  "atomos-recovery",
  "atomos-reflect",
  "atomos-release-index",
+ "atomos-release-record",
  "atomos-replication",
  "atomos-resample",
  "atomos-revision",
@@ -1891,6 +1893,17 @@ dependencies = [
  "atomos-cryptography",
  "atomos-ledger",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-dns",
+ "hex",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

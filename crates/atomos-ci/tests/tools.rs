@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use atomos_ci::model::Stage;
+use atomos_ci::model::{Role, Stage};
 use atomos_ci::tools::{self, Kind, Tool};
 
 /// The list, `tools::LIST` in the repository.
@@ -92,13 +92,7 @@ fn every_stage_that_builds_the_programs_needs_the_schemas_compiler() {
 fn the_list_reads_and_names_every_kind_a_stage_needs() {
     let tools = listed();
     assert!(tools.len() > 50, "{} rows", tools.len());
-    for kind in [
-        Kind::Package,
-        Kind::Cargo,
-        Kind::Program,
-        Kind::Device,
-        Kind::Setting,
-    ] {
+    for kind in Kind::ALL {
         assert!(
             tools.iter().any(|tool| tool.kind == kind),
             "no row of kind {}",
@@ -106,7 +100,11 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
         );
     }
     for tool in &tools {
-        assert!(!tool.stages.is_empty(), "{} names no stage", tool.name);
+        assert!(
+            !tool.stages.is_empty() || !tool.roles.is_empty(),
+            "{} names no stage and no role",
+            tool.name
+        );
         assert_eq!(
             tool.version.is_some(),
             matches!(tool.kind, Kind::Cargo | Kind::Program),
@@ -123,6 +121,94 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
             "{name} is every stage's"
         );
     }
+}
+
+/// The jobs of systemd the list names, `tools::JOBS` in the repository.
+const JOBS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/jobs");
+
+/// Every job a role is set up with is a file of the repository's
+/// `ci/jobs/`, which the setup installs byte for byte (D-20261224-0010):
+/// every `job` row of the repository's list, against the repository's
+/// tree.
+///
+/// Verifies: REQ-CI-382. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_job_the_list_names_is_a_file_of_ci_jobs() {
+    assert!(Path::new(JOBS).ends_with(tools::JOBS));
+    let jobs: Vec<Tool> = listed()
+        .into_iter()
+        .filter(|tool| tool.kind == Kind::Job)
+        .collect();
+    assert!(!jobs.is_empty(), "no job listed");
+    for job in jobs {
+        let file = Path::new(JOBS).join(&job.name);
+        assert!(file.is_file(), "{} is no file", file.display());
+    }
+}
+
+/// The publishing builder, set up for its role, has what the release it
+/// builds links and packages -- every row the effect and package stages
+/// need (R13-1 failed on a missing -lpam, libpam0g-dev a `compile` row)
+/// -- and the signer's host what it signs and fetches by, the library the
+/// programs copied to it link, OpenSSL's, which atomos-openssl's `#[link]`
+/// names, and nothing of a stage and nothing to build with
+/// (D-20261224-0010; decision 0115 as amended 2026-12-26): every row of
+/// the repository's list against each role's scope.
+///
+/// Verifies: REQ-CI-381. Technique: exhaustive. Oracle: specification.
+#[test]
+fn the_publishing_builder_s_group_holds_what_the_release_links_and_packages() {
+    let build = tools::scope(Role::ReleaseBuild.word()).expect("a role");
+    let sign = tools::scope(Role::ReleaseSign.word()).expect("a role");
+    let tools = listed();
+    let mut held = 0;
+    for tool in tools.iter().filter(|tool| {
+        tool.stages
+            .iter()
+            .any(|stage| matches!(stage, Stage::Effect | Stage::Package))
+    }) {
+        assert!(tool.needed_by(&build), "{} is the release's", tool.name);
+        held += 1;
+    }
+    assert!(held > 20, "{held} rows of the effect and package stages");
+    let pam = tools
+        .iter()
+        .find(|tool| tool.name == "libpam0g-dev")
+        .expect("libpam0g-dev is listed");
+    assert!(pam.needed_by(&build));
+    assert_eq!(sign.stages, []);
+    for name in [
+        "atomos-release-signer",
+        "atomos-release-transport",
+        "openssh-client",
+        "libssl3t64",
+        "/etc/atomos/release-key",
+        "/etc/atomos/release-verdict-key.pem",
+    ] {
+        let row = tools
+            .iter()
+            .find(|tool| tool.name == name)
+            .unwrap_or_else(|| panic!("{name} is listed"));
+        assert!(row.needed_by(&sign), "{name} is the signer's host's");
+    }
+    // Nothing is built on the signer's host: neither the headers of the
+    // library its programs link nor the driver.
+    for name in ["libssl-dev", "atomos-xtask"] {
+        assert!(
+            tools
+                .iter()
+                .filter(|tool| tool.name == name)
+                .all(|row| !row.needed_by(&sign)),
+            "{name} is not the signer's host's"
+        );
+    }
+    // The publishing builder checks the signer's answer with the signer's
+    // own `verify`.
+    let signer = tools
+        .iter()
+        .find(|tool| tool.name == "atomos-release-signer")
+        .expect("atomos-release-signer is listed");
+    assert!(signer.needed_by(&build));
 }
 
 /// The repository's root: the list's path, its own name taken off its

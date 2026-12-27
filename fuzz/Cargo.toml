@@ -83,6 +83,9 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # timelines (`read_bench_timeline`), and a test job's log read for its
 # tests (`read_ci_test_log`, decision 0259 §9).
 atomos-ci = { path = "../crates/atomos-ci" }
+# A release's list of sums, its statement and CHECKS.txt
+# (`read_release_statements`, decision 0115).
+atomos-release-record = { path = "../crates/atomos-release-record" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
 # roadmap M3.155).

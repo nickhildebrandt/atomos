@@ -1,0 +1,46 @@
+[package]
+name = "atomos-release-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The release's transport (decision 0115 as amended 2026-12-26, roadmap M2.14): on the signer's host, as an account of its own and never with the key, the one build's request fetched from the publishing builder's outbox by SFTP and the signer's answer returned, the signer's host starting every connection; a small program of its own, so that nothing of the CI's driver runs on the key's host; never shipped"
+
+[package.metadata.atomos]
+domain = "tools"
+# What this crate's program is to atomos's one table of programs
+# (crates/atomos-programs): a program of the release's hosts, in no image.
+host = "tool"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[bin]]
+name = "atomos-release-transport"
+path = "src/main.rs"
+
+[dependencies]
+# An error said with every cause under it, as every program says its last
+# word (§5d rule 39).
+atomos-error = { workspace = true }
+# The exchange's names, its bounded reader that follows no link, and a
+# list's names: one definition for the lane, the transport and the signer.
+atomos-release-record = { workspace = true }
+# The exchange's lock, one fetch or return at a time, and a name moved the
+# one way (§5d rule 52).
+atomos-syscall-process = { workspace = true }
+# Which atomos made it, `--version` (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A program a test starts, written by a process of its own (§5d rule 36),
+# and every wait of a test bounded by its category (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# Directories of the tests' own: an outbox, an exchange.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

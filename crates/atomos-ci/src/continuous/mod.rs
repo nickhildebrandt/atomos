@@ -295,7 +295,7 @@ pub fn imported(
     output: &Output,
 ) -> Result<ExitCode, Failure> {
     let listed = tools::read_file(&root.join(tools::LIST)).map_err(Failure::Tools)?;
-    let missing = tools::missing(&listed, &[Stage::Fuzz]);
+    let missing = tools::missing(root, &listed, &[Stage::Fuzz]);
     if !missing.is_empty() {
         return Err(Failure::Missing {
             said: tools::said_missing(&missing),

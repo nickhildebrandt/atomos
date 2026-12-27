@@ -130,23 +130,6 @@ const UIDMAP: [Pinned; 2] = [
     },
 ];
 
-/// Microsoft's UEFI CAs, of 2011 and of 2023, which sign the shims
-/// distributions start from: in db, as a PC sold has them.
-///
-/// "Microsoft Corporation UEFI CA 2011", as Microsoft publishes it at
-/// `https://go.microsoft.com/fwlink/p/?linkid=321194`: 1556 bytes, SHA-256
-/// `48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507`
-/// (fetched and compared 2026-12-24).
-const MICROSOFT_UEFI_CA_2011: &[u8] =
-    include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2011.der");
-
-/// "Microsoft UEFI CA 2023", as Microsoft publishes it at
-/// `https://go.microsoft.com/fwlink/?linkid=2239872`: 1448 bytes, SHA-256
-/// `f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901`
-/// (fetched and compared 2026-12-24).
-const MICROSOFT_UEFI_CA_2023: &[u8] =
-    include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2023.der");
-
 /// What lets atomos start with an audit library at all: room for its
 /// libraries' thread-local storage beside the audit library's, which glibc
 /// otherwise has too little of (`cannot allocate memory in static TLS
@@ -328,8 +311,9 @@ fn started_on_ubuntu(
         .and_then(|file| file.set_len(40 << 30))
         .expect("the person's disk, sparse");
 
-    let firmware =
-        Firmware::enrolled_beside(MICROSOFT_UEFI_CA_2023, &[MICROSOFT_UEFI_CA_2011], &at);
+    // Microsoft's UEFI CAs, of 2011 and of 2023, which sign the shims
+    // distributions start from: in db, as a PC sold has them.
+    let firmware = Firmware::sold(&at);
     let machine = Machine::start(
         &firmware,
         &at,

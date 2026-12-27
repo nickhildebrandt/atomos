@@ -2,7 +2,8 @@
 
 //! The pipeline's words: its stages, in the order they run, and the tiers
 //! -- the three stages of the test strategy (decision 0059) -- that run
-//! each (CONTRIBUTING.md §10).
+//! each (CONTRIBUTING.md §10), and the roles a host is bound to in making
+//! a release.
 
 use std::fmt;
 use std::str::FromStr;
@@ -243,6 +244,101 @@ impl FromStr for Stage {
     }
 }
 
+/// A role a host is bound to in making a release (decision 0115 as amended
+/// 2026-12-26; archreview-r22 R22-12): what the host does, named apart from
+/// the host that does it, so that a role moves to another host by one
+/// command there, `cargo xtask setup --for <role>` -- or, for the signer's
+/// host, which builds nothing, by the owner's steps from the rows that name
+/// it (docs/releases.md, "Setting up the release hosts").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Role {
+    /// The publishing builder: it runs stage 3, every stage of the release
+    /// tier, and builds the one release.
+    ReleaseBuild,
+    /// The signer's host: it builds no release, runs no stage and builds
+    /// nothing at all; it fetches the one build's request from the
+    /// publishing builder, signs it with the release key, which never
+    /// leaves it, and returns the answer.
+    ReleaseSign,
+    /// The publisher: it puts a signed release where it is published, the
+    /// project's website (roadmap M14.47, M2.27). Named so that a host is
+    /// bound to it as to the others; no row names it until the publish
+    /// step is the repository's.
+    ReleasePublish,
+}
+
+impl Role {
+    /// Every role.
+    pub const ALL: [Self; 3] = [Self::ReleaseBuild, Self::ReleaseSign, Self::ReleasePublish];
+
+    /// What every role's word begins with, and no stage's or group's: the
+    /// one thing `ci/host-setup.sh` knows of the roles, so that a row whose
+    /// scope names roles alone is none of a stage's there, whatever roles
+    /// there come to be.
+    pub const PREFIX: &str = "release-";
+
+    /// The word the role is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::ReleaseBuild => "release-build",
+            Self::ReleaseSign => "release-sign",
+            Self::ReleasePublish => "release-publish",
+        }
+    }
+
+    /// The stages a host of the role runs, in the pipeline's order: the
+    /// publishing builder's, every stage of the release tier; the signer's
+    /// host's and the publisher's, none.
+    #[must_use]
+    pub fn stages(self) -> Vec<Stage> {
+        match self {
+            Self::ReleaseBuild => Stage::ALL
+                .into_iter()
+                .filter(|stage| stage.runs_in(Tier::Release))
+                .collect(),
+            Self::ReleaseSign | Self::ReleasePublish => Vec::new(),
+        }
+    }
+
+    /// Whether `cargo xtask setup` may set a host up for the role there:
+    /// not the signer's host, where nothing is built and nothing of the
+    /// driver runs (decision 0115 as amended 2026-12-26) -- its programs
+    /// are built on the publishing builder and its rows laid by the owner.
+    #[must_use]
+    pub fn set_up_by_the_driver(self) -> bool {
+        !matches!(self, Self::ReleaseSign)
+    }
+
+    /// Every role's word, as a person reads a list of them.
+    #[must_use]
+    pub fn words() -> String {
+        let [rest @ .., last] = Self::ALL.map(Self::word);
+        format!("{} or {last}", rest.join(", "))
+    }
+}
+
+/// A word that is no role's.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("unknown role: {word} (expected {})", Role::words())]
+pub struct Unroled {
+    /// The word.
+    pub word: String,
+}
+
+impl FromStr for Role {
+    type Err = Unroled;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|role| role.word() == word)
+            .ok_or_else(|| Unroled {
+                word: word.to_owned(),
+            })
+    }
+}
+
 /// The tier a run's times are kept and judged under (decision 0200,
 /// defect D10 of the CI research): the tier named, or the commit tier for a
 /// whole run named by none; for stages named alone, the cheapest tier that
@@ -270,7 +366,70 @@ pub fn kept_word(tier: Option<Tier>) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Stage, Tier, kept_under, kept_word};
+    use super::{Role, Stage, Tier, kept_under, kept_word};
+
+    /// A role moves to another host by one command, which names it by its
+    /// word (D-20261224-0010): every role reads back from its word, a word
+    /// of none is refused, and the publishing builder runs the release
+    /// tier as `Stage::tiers` says it.
+    ///
+    /// Verifies: REQ-CI-381. Technique: exhaustive, partition. Oracle: specification.
+    #[test]
+    fn every_role_reads_back_from_its_word_and_runs_its_tier_s_stages() {
+        for role in Role::ALL {
+            assert_eq!(role.word().parse::<Role>(), Ok(role));
+        }
+        assert_eq!(
+            "release-sgn"
+                .parse::<Role>()
+                .map_err(|error| error.to_string()),
+            Err(
+                "unknown role: release-sgn (expected release-build, release-sign or release-publish)"
+                    .to_owned()
+            )
+        );
+        let release: Vec<Stage> = Stage::ALL
+            .into_iter()
+            .filter(|stage| stage.tiers().contains(&Tier::Release))
+            .collect();
+        assert_eq!(Role::ReleaseBuild.stages(), release);
+        assert_eq!(Role::ReleaseSign.stages(), []);
+        assert_eq!(Role::ReleasePublish.stages(), []);
+    }
+
+    /// Verifies: REQ-CI-6092. Technique: exhaustive over the roles, the
+    /// stages and the groups. Oracle: the one rule `ci/host-setup.sh` reads
+    /// a row's scope by -- a word of [`Role::PREFIX`] is a role's, and no
+    /// other word is -- and the signer's host, which builds nothing, set up
+    /// by no driver (decision 0115 as amended 2026-12-26).
+    #[test]
+    fn every_role_and_no_stage_or_group_is_written_with_the_roles_prefix() {
+        for role in Role::ALL {
+            assert!(role.word().starts_with(Role::PREFIX), "{role:?}");
+            assert_eq!(role.set_up_by_the_driver(), role != Role::ReleaseSign);
+        }
+        for stage in Stage::ALL {
+            assert!(!stage.word().starts_with(Role::PREFIX), "{stage:?}");
+        }
+        for group in ["all", "compile", "workspace", "tests"] {
+            assert!(!group.starts_with(Role::PREFIX), "{group}");
+        }
+        let script = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../ci/host-setup.sh"
+        ))
+        .expect("ci/host-setup.sh");
+        assert!(
+            script.contains(&format!("word[i] !~ /^{}/", Role::PREFIX)),
+            "ci/host-setup.sh tells a role's row by the prefix alone"
+        );
+        for role in Role::ALL {
+            assert!(
+                !script.contains(role.word()),
+                "ci/host-setup.sh names {role:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_stage_and_tier_reads_back_from_its_word() {

@@ -3,7 +3,8 @@
 **Date:** 2026-12-18 · **Status:** superseded in part 2026-12-24 by the
 owner (voice, 00:10, D-20261224-0010): a release is built once, and the
 second, independent build as a condition of the signature is struck;
-amended 2026-12-23 by 0300; accepted 2026-12-18: the release build on a
+amended 2026-12-26 within it (the hosts' roles, the signer's own program
+and the transport; below); amended 2026-12-23 by 0300; accepted 2026-12-18: the release build on a
 virtual machine of its own and the test laptop freed for hardware tests by
 the owner's voice (a new Azure VM for the releases, its price approved,
 and the laptop the builder's to use on its own); the independent rebuild
@@ -15,6 +16,65 @@ by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: the rule covers
 every atomos version, the base included; signed autonomously once every
 test and analysis is green) · **Superseded in part by:** the owner's word
 of 2026-12-24 00:10 (D-20261224-0010)
+
+> **Amended 2026-12-26** (the block releasedeploy, roadmap M2.14; within
+> the owner's decisions D-20261223-0229, D-20261223-0652-2 and
+> D-20261224-0010; archreview-r22 R22-12, r23 R23-3/R23-4, r30 R30-10):
+>
+> - **Roles, not hosts.** Where this record names `atomos-build4`, the
+>   router VM or the test laptop, read the roles: the **publishing
+>   builder**, which runs stage 3 and builds the one release (`cargo xtask
+>   setup --for release-build`; `atomos-build4` until 2027-02-28); the
+>   **signer's host**, which builds nothing, runs nothing of the CI's
+>   driver and keeps the key -- no setup is for it: the owner lays the
+>   rows that name `release-sign` there, its two programs, the signer and
+>   the transport, built on the publishing builder and copied (the
+>   coordinator, 2026-12-27); the machine is the owner's to name; and the
+>   **publisher**, which serves the release (`release-publish`, named, no
+>   row yet, roadmap M2.27). A role moves to another host by binding it
+>   there and one line of the signer's host's configuration. The router VM's rebuild is struck
+>   (2026-12-24); the test laptop signs no release (2026-12-23).
+> - **§2, who starts the exchange.** The signer's host fetches and sends
+>   back, as §2 said, and nothing reaches it: its transport, a small
+>   program of its own (`atomos-release-transport`, its closure a golden
+>   list) run as an account of its own without the key, starts every
+>   connection -- every 5 minutes
+>   it takes the publishing builder's request by SFTP from an outbox to
+>   which sshd holds it (`internal-sftp`, no shell), and it returns the
+>   answer once the signer wrote it. The lane on the builder never waits:
+>   it asks, and a later run takes and checks the answer, or withdraws a
+>   request unanswered within the hour. What leaves the signer is the
+>   answer alone.
+> - **§2 and §5, the signer and the key.** The signer is a program of its
+>   own, `atomos-release-signer`, the one process that opens the key; the
+>   CI's driver, the project's widest tool, never does. The key is the
+>   file the owner keeps (D-20261223-0652-2), Q-410's composite of
+>   ML-DSA-87 and ECDSA P-384 as its 32-byte seed, at one path on the
+>   signer's host, root's alone, loaded by the service manager for the
+>   signer's unit alone (`LoadCredential=`), refused where it is not root's
+>   or others may read it; it is never sealed to a PCR's value. The signer
+>   takes one typed request (`sign-release`; the release index's are the
+>   next), and a request it took before a stop it takes up again itself. The signer signs in process,
+>   `SHA256SUMS` under `atomos/release-sums/v1` and `CHECKS.txt` under
+>   `atomos/release-checks/v1` (decision 0353), each as `<file>.sig`; the
+>   Ed25519 and ML-DSA-87 halves sealed to the laptop's TPM stay its test
+>   key until 2026-12-31. No agent's account runs on the signer's host or
+>   holds a key to it, so that the signer's program is the one process there
+>   that opens the key's file.
+> - **The owner's key step waits for the gate's signed tier verdict**
+>   (D-20261223-0229; the coordinator's ruling of 2026-12-27): the signer's
+>   unit does not start until the verdict's public key is placed beside
+>   the release key (`/etc/atomos/release-verdict-key.pem`), and the owner
+>   makes the key and places that file only once the signer checks the
+>   verdict -- signed by the gate's host over the tree's digest -- with the
+>   version, the revocation list and a rate limit (the block
+>   releaseverdict; docs/releases.md, "The owner's key step").
+> - **What stays open:** those conditions of decision 0300 point 8 -- the
+>   test host's signed tier verdict, the rate limit, the revocation list,
+>   each recipe bump traced to its feed item -- have no input yet (roadmap
+>   M2.14's remainder, the block releaseverdict); log before sign and the module
+>   certificate are M24.11's; the check of a published release's
+>   signatures by a user is atomos's own verifier's, not built yet.
 
 > **Superseded in part 2026-12-24** (the owner, voice, 00:10, in a call
 > with QA; D-20261224-0010). His words: "Ja, doppelter Bau streichen, auf

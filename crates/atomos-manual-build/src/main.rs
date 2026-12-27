@@ -2,11 +2,11 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab` and `generate`, which `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `pdf-lab`, `generate` and `release describe|verify`, which `cargo xtask`
+//! hands to this program, built in the product's own debug profile beside
+//! the crates it links, so that the CI's driver links none of them.
 //!
-//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eight tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -17,7 +17,10 @@
 //! from its pinned sources and fetched by its digests (decision 0254
 //! section 8, roadmap M22.193); and every file of the repository
 //! generated from the tree, written again or compared with what its
-//! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
+//! generator writes (`ci/generated.tsv`, STD-STRUCT-15); and what a release
+//! says of itself -- its bill of materials and guide, written beside its
+//! Debian package, and a published release checked as a person checks it
+//! (roadmap M0.345).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -34,6 +37,7 @@ mod generated;
 mod manual;
 mod oracles;
 mod pdf_lab;
+mod release;
 mod site;
 mod wayland;
 
@@ -92,6 +96,12 @@ enum Task {
         #[command(subcommand)]
         what: WaylandTask,
     },
+    /// What a release says of itself, beside its Debian package.
+    Release {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: ReleaseTask,
+    },
     /// The PDF engine's corpus, `crates/atomos-pdf-lab/data/corpus.tsv`
     /// (decision 0254 section 8).
     PdfLab {
@@ -126,6 +136,34 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+/// What can be done with a release.
+#[derive(Debug, Subcommand)]
+enum ReleaseTask {
+    /// Write the release's bill of materials, `atomos-<version>.cdx.json`,
+    /// and its guide, `INSTALL.txt`, beside its Debian package: read from
+    /// the package as it is, at the time `SOURCE_DATE_EPOCH` names.
+    Describe {
+        /// The Debian package, `atomos_<debian-version>_amd64.deb`.
+        package: PathBuf,
+        /// The release's version, `0.1.0-nightly.20261213`.
+        version: String,
+        /// The commit its programs were built from.
+        commit: String,
+        /// The directory both files go into.
+        into: PathBuf,
+    },
+    /// Check a published release in its directory, in a checkout of its
+    /// commit: every sum, its statement against the list and the commit,
+    /// `CHECKS.txt` and the signatures of `SHA256SUMS` and `CHECKS.txt` by
+    /// the signer's verifier with the release key's public half
+    /// `docs/release-key.pem`, and its bill and guide as `describe` writes
+    /// them for its package.
+    Verify {
+        /// The release's directory.
+        directory: PathBuf,
+    },
 }
 
 /// What can be done with the PDF engine's corpus.
@@ -209,8 +247,10 @@ enum SiteTask {
         /// `target/manual/html`, where that builds it.
         #[arg(long)]
         manual: Option<PathBuf>,
-        /// A release's directory -- its files, `SHA256SUMS` and both
-        /// signatures -- for the download page to offer: a build to
+        /// A release's directory -- its artefacts, `SHA256SUMS`,
+        /// `CHECKS.txt`, each beside its signature, and the build's
+        /// statement, as docs/releases.md lays one out -- for the download
+        /// page to offer: a build to
         /// publish, which refuses the placeholder address, a build dated by
         /// no day and one without an Impressum.
         #[arg(long)]
@@ -264,6 +304,9 @@ enum Error {
     /// The PDF corpus's.
     #[error(transparent)]
     PdfLab(#[from] pdf_lab::Error),
+    /// A release's.
+    #[error(transparent)]
+    Release(#[from] release::Error),
 }
 
 /// What can be done with the manual.
@@ -458,6 +501,7 @@ fn run(
             output,
             download,
         ),
+        Task::Release { what } => release_task(what, &plain(&source.join("..")), output),
         Task::PdfLab { what } => {
             pdf_lab::task(what, lab, (&plain(&source.join("..")), target), output)
                 .map_err(Error::from)
@@ -468,6 +512,63 @@ fn run(
             driver,
         } => generate_task((*check, names, driver), &plain(&source.join("..")), output),
     }
+}
+
+/// `release describe` and `release verify`, in the checkout at
+/// `workspace`; a release described at the time `SOURCE_DATE_EPOCH` names.
+fn release_task(what: &ReleaseTask, workspace: &Path, output: &Output) -> Result<(), Error> {
+    let epoch = std::env::var("SOURCE_DATE_EPOCH").ok();
+    release_at(what, workspace, epoch.as_deref(), output)
+}
+
+/// `release describe` and `release verify`, in the checkout at
+/// `workspace`, whose release key a release is held to; a release
+/// described at the time `epoch` says.
+fn release_at(
+    what: &ReleaseTask,
+    workspace: &Path,
+    epoch: Option<&str>,
+    output: &Output,
+) -> Result<(), Error> {
+    match what {
+        ReleaseTask::Describe {
+            package,
+            version,
+            commit,
+            into,
+        } => {
+            let built = release::describe::epoch(epoch).map_err(release::Error::Epoch)?;
+            let described = release::describe::describe(
+                &release::describe::Asked {
+                    package: package.clone(),
+                    version: version.clone(),
+                    commit: commit.clone(),
+                    built,
+                },
+                into,
+            )?;
+            output.note(&format!(
+                "described {}: {} and {}",
+                package.display(),
+                described.bill.display(),
+                described.guide.display()
+            ));
+        }
+        ReleaseTask::Verify { directory } => {
+            let verified = release::verify::verify(workspace, directory)?;
+            output.note(&format!(
+                "atomos {} ({}): each of its three artefacts holds its sum in SHA256SUMS; its \
+                 statement attests them and the commit, CHECKS.txt is the one written of them, \
+                 and the signatures of SHA256SUMS and CHECKS.txt verify with the release key \
+                 {} ({}); the bill and the guide are what atomos writes for its package",
+                verified.version,
+                verified.commit,
+                release::verify::PUBLIC_KEY,
+                verified.key,
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The generated files of the workspace at `workspace` that the generators
@@ -791,7 +892,7 @@ mod tests {
             "{start}"
         );
         assert!(
-            download.contains("releases/0.1.0-nightly.1/atomos-0.1.0-nightly.1.provenance.json"),
+            download.contains("releases/0.1.0-nightly.1/provenance.atomos-build4.json"),
             "{download}"
         );
         assert!(built.join("manual/index.html").is_file());
@@ -819,7 +920,7 @@ mod tests {
         let download =
             std::fs::read_to_string(elsewhere.join("public/download/index.html")).expect("a page");
         assert!(
-            download.contains("<code>atomos-&lt;version&gt;.provenance.json</code>"),
+            download.contains("<code>provenance.&lt;host&gt;.json</code>"),
             "{download}"
         );
         assert!(
@@ -1107,6 +1208,67 @@ mod tests {
         );
         // Nor a program with no directory above its own.
         assert!(target_of(Path::new("atomos-manual-build"), None).is_err());
+    }
+
+    /// Verifies: REQ-RELEASE-113, REQ-SIGN-211. Technique: scenario.
+    /// Oracle: the files' names docs/releases.md gives, and the refusals'
+    /// kinds -- `release describe` writes the bill and guide beside the
+    /// package at the time `SOURCE_DATE_EPOCH` names and refuses where none
+    /// is named; `release verify` checks a release in the checkout above
+    /// the manual.
+    #[test]
+    fn a_release_is_described_beside_its_package_and_verified_in_its_checkout() {
+        use crate::release::{self, tests as fixture};
+
+        let output = Output::new(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let package = directory
+            .path()
+            .join(release::package_file(fixture::VERSION));
+        std::fs::write(&package, fixture::deb(&fixture::files())).expect("written");
+        let describe = super::ReleaseTask::Describe {
+            package,
+            version: fixture::VERSION.to_owned(),
+            commit: fixture::COMMIT.to_owned(),
+            into: directory.path().to_owned(),
+        };
+        let (checkout, key) = fixture::keyed();
+        assert!(matches!(
+            super::release_at(&describe, checkout.path(), None, &output),
+            Err(Error::Release(release::Error::Epoch(_)))
+        ));
+        super::release_at(&describe, checkout.path(), Some("1797156000"), &output)
+            .expect("described");
+        assert!(
+            directory
+                .path()
+                .join(release::bill(fixture::VERSION))
+                .is_file()
+        );
+        assert!(directory.path().join(release::GUIDE).is_file());
+
+        let source = checkout.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let registry = oracles::tests::registry(false);
+        let verify = |directory: &Path| {
+            run(
+                &Task::Release {
+                    what: super::ReleaseTask::Verify {
+                        directory: directory.to_owned(),
+                    },
+                },
+                (&source, target.path()),
+                &output,
+                (&registry, &nothing, &crate::pdf_lab::Lab::pinned()),
+            )
+        };
+        fixture::signed(directory.path(), &key);
+        verify(directory.path()).expect("verified");
+        // A directory that holds no list of sums: refused by the list.
+        assert!(matches!(
+            verify(target.path()),
+            Err(Error::Release(release::Error::File { .. }))
+        ));
     }
 
     #[test]

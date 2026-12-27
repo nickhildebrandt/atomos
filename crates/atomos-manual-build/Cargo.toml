@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and the PDF engine's corpus surveyed and fetched: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
+description = "The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, and a release's bill of materials and guide written beside its package and a published release verified: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -44,13 +44,14 @@ atomos-cli = { workspace = true }
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
-# 0074).
+# 0074); a published release's public key read, and its files' SHA-256.
 atomos-cryptography = { workspace = true }
 # The oracles' packages (decision 0077): resolved, pinned in a lock list,
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages;
 # and a Wayland release's tarball held to its signature by the keys the
-# pins name (roadmap M22.74).
+# pins name (roadmap M22.74); a release's package read by the same reader,
+# and its bill of materials written by the writer of every image's (M2.6).
 atomos-engine = { workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
@@ -78,6 +79,13 @@ atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# A published release's list of sums and statement read, and checked
+# against its commit, through the types the signer reads them with
+# (decision 0115).
+atomos-release-record = { workspace = true }
+# A published release's files and signatures checked by the signer's own
+# verifier, the one check of a release's signature (decision 0115).
+atomos-release-signer = { workspace = true }
 # An earlier list's tree taken away whole, as the command line takes a kept
 # version away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }
@@ -120,6 +128,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A release key's seed of the test's own, which a published release of the
+# tests is signed with.
+atomos-secret = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }

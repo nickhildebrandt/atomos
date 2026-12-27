@@ -6,13 +6,13 @@
 {%- set package = release.package if release else "atomos_<debian-version>_amd64.deb" %}
 {%- set what = {
   "package": "The Debian package for Debian 13 on amd64: the command line, the programs it puts into the images it builds, its manual pages and shell completions, and the atomos Manual.",
-  "materials": "Its bill of materials: every component it is built from, in CycloneDX 1.7.",
-  "provenance": "How it was built: an in-toto statement with SLSA's provenance, naming the commit, the lock list's hash and the toolchain.",
+  "materials": "Its bill of materials: every program it holds, by the SHA-256 of its bytes, with the crates each is built from, in CycloneDX 1.7.",
   "install": "These checks and the installation, with the release's own file names.",
-  "checks": "What was checked before it was published: every stage of the run it comes from.",
   "sums": "The SHA-256 of each file above it.",
-  "ed25519": "The list of sums, signed with the release key's Ed25519 half.",
-  "mldsa87": "The list of sums, signed with the release key's ML-DSA-87 half."
+  "sums-signature": "The list of sums, signed with the release key.",
+  "checks": "What the signature attests: the commit, the build and the stage-3 run that tested it, its statement by its SHA-256, and the list of sums.",
+  "checks-signature": "What the signature attests, signed with the release key.",
+  "provenance": "How it was built: an in-toto statement with SLSA's provenance, naming the commit, the lock list's hash, the toolchain and the stage-3 run that tested it."
 } %}
 <div class="page">
   <h1 class="page__title">Download atomos</h1>
@@ -52,23 +52,19 @@
 
   <section aria-labelledby="check-title">
     <h2 id="check-title">Check it, then install it</h2>
-    <p data-claim="post_quantum">A release carries two signatures of its list of sums: Ed25519, which every tool has checked for a decade, and ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break. Take it only where both hold. That is the release key of today; for 1.0 it is made again to sign as everything atomos signs, ML-DSA-87 and ECDSA P-384 in one composite signature (RFC&nbsp;10073), and this page then shows the new key. You need OpenSSL&nbsp;3.5 or newer, which Debian&nbsp;13 has, in a directory with the release's files and both keys.</p>
+    <p data-claim="post_quantum">A release carries one signature of its list of sums and one of <code>CHECKS.txt</code>, each a composite of ML-DSA-87 (FIPS&nbsp;204), which a quantum computer is not known to break, and ECDSA P-384, which every tool has checked for decades (RFC&nbsp;10073). Take it only where both halves of both hold. OpenSSL's command does not check a composite signature; atomos's own verifier does, in a checkout of the release's commit.</p>
     <ol class="steps">
-      <li>
-        <p><strong>The keys are the release key's.</strong> Each command prints a fingerprint; they must be the two below, in this order.</p>
-        <pre class="shell" tabindex="0"><code>openssl pkey -pubin -in release-key-ed25519.pem -outform DER | sha256sum
-openssl pkey -pubin -in release-key-mldsa87.pem -outform DER | sha256sum</code></pre>
-      </li>
-      <li>
-        <p><strong>Both signatures hold.</strong> Each must say <code>Signature Verified Successfully</code>. If either does not, or either is missing, it is not a release: do not use it.</p>
-        <pre class="shell" tabindex="0"><code>openssl pkeyutl -verify -rawin -pubin -inkey release-key-ed25519.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.ed25519.sig
-openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
-    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig</code></pre>
-      </li>
       <li>
         <p><strong>Every file is the one signed.</strong> Every line must end in <code>OK</code>.</p>
         <pre class="shell" tabindex="0"><code>sha256sum -c SHA256SUMS</code></pre>
+      </li>
+      <li>
+        <p><strong>The statement is the one attested.</strong> Its SHA-256 must be the one <code>CHECKS.txt</code> names for it.</p>
+        <pre class="shell" tabindex="0"><code>sha256sum provenance.*.json</code></pre>
+      </li>
+      <li>
+        <p><strong>Both signatures hold.</strong> In a checkout of the release's commit, atomos's verifier checks every file and both signatures with the release key's public half there, <code>docs/release-key.pem</code>. If it refuses, or a signature is missing, it is not a release: do not use it.</p>
+        <pre class="shell" tabindex="0"><code>cargo xtask release verify &lt;directory&gt;</code></pre>
       </li>
       <li>
         <p><strong>Install it with apt</strong>, which fetches what it depends on from Debian.</p>
@@ -79,7 +75,7 @@ openssl pkeyutl -verify -rawin -pubin -inkey release-key-mldsa87.pem \
 
   <section aria-labelledby="key-title">
     <h2 id="key-title">The release key</h2>
-    <p>Its private halves were made on the machine that signs releases and are sealed to its TPM; they open for the one service that signs a release's list of sums. The fingerprint of each public half is the SHA-256 of its DER form. The repository holds the same files, so you can compare them.</p>
+    <p>The release key is a composite one, a file its owner keeps on a host that builds nothing; its public half is <code>docs/release-key.pem</code> in the repository, with its fingerprint in <code>docs/releases.md</code>, once the owner has made it. Until then this page offers the test key, of an Ed25519 and an ML-DSA-87 half, which signs no release. The fingerprint of each public half is the SHA-256 of its DER form. The repository holds the same files, so you can compare them.</p>
     <div class="table">
       <table>
         <caption class="visually-hidden">The two public halves of the release key and their fingerprints</caption>

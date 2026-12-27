@@ -61,9 +61,9 @@
 //!   with every secret withheld by the one redaction of evidence
 //!   (`atomos_secret_patterns::withheld`), which the effect stage's runner
 //!   keeps a failed test's output through;
-//! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
-//!   tools, from `ci/tools.tsv`, of the stages named or of every stage
-//!   ([`crate::tools`]);
+//! - `cargo xtask setup [--check] [--for <stage|role>[,...]]` -- the
+//!   host's tools, from `ci/tools.tsv`, of the stages and roles named or of
+//!   every stage ([`crate::tools`]);
 //! - `cargo xtask fold rows|locks|numbers <path>...` and `fold check
 //!   --onto <stack> <commit>` -- a batch folded ([`crate::fold`]);
 //! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
@@ -73,9 +73,14 @@
 //! - `cargo xtask bless <package> <test> [<filter>...]` and `bless --verify
 //!   <list>` -- golden files written by a test's own run, and listed
 //!   ([`crate::bless`]);
-//! - `cargo xtask release build|compare|request|sign ...` -- a release
-//!   built once and signed as that build, and two builds compared byte for
-//!   byte ([`crate::release`], decision 0115);
+//! - `cargo xtask release build|compare|request ...` -- a release built
+//!   once and asked to be signed as that build, and two builds compared
+//!   byte for byte ([`crate::release`], decision 0115);
+//! - `cargo xtask release describe|verify ...` -- what a release says of
+//!   itself, its bill of materials and guide, written beside its package,
+//!   and a published release checked against its key and its package:
+//!   handed to `atomos-manual-build`, as they link the product
+//!   ([`HANDED_RELEASE`]);
 //! - `cargo xtask release programs [--measured] [--unchanged] [--tested]
 //!   [--target-dir <directory>] [--messages <file>]` -- every program a
 //!   release carries, built the one way a release builds them, from the
@@ -163,6 +168,19 @@ pub const NO_BUS: &str = "unix:path=/dev/null/atomos-tests-are-given-no-bus";
 /// the machine's journald by its socket.
 pub const NO_JOURNAL_STREAM: &str = "";
 
+/// The commands of `release` handed to `atomos-manual-build`: they link
+/// the product -- the engine's writer of bills and its reader of Debian
+/// packages -- which the driver links none of (decision 0200).
+pub const HANDED_RELEASE: [&str; 2] = ["describe", "verify"];
+
+/// Whether `cargo xtask release` with the words `rest` is a command
+/// handed to `atomos-manual-build` ([`HANDED_RELEASE`]), not the driver's
+/// own ([`crate::release`]).
+fn handed_release(rest: &[String]) -> bool {
+    rest.first()
+        .is_some_and(|command| HANDED_RELEASE.contains(&command.as_str()))
+}
+
 /// The task that runs a job of the driver's own work as a program of its
 /// own ([`crate::plan::Work::is_own`]).
 pub const JOB: &str = "job";
@@ -202,6 +220,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "continuous" => crate::continuous::main(rest),
         "frametrace" => crate::frametrace::main(rest),
         "hardware" => crate::hardware::main(rest),
+        "release" if handed_release(rest) => manual(&arguments),
         "release" => crate::release::main(rest),
         "unicode" => crate::unicode::main(rest),
         "features" => crate::features::main(rest),
@@ -289,9 +308,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    run, each whole, an empty one too, and each share removed\n\
     \x20 withhold <from> <to>\n\
     \x20                    <from> written to <to> with every secret withheld, as evidence is\n\
-    \x20 setup [--check] [--for <stage>[,...]]\n\
-    \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
-    \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
+    \x20 setup [--check] [--for <stage|role>[,...]]\n\
+    \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages,\n\
+    \x20                    groups (all, compile, workspace, tests) or roles named, or every stage's\n\
     \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
     \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
     \x20                    three ways, and the stack checked after a block's commit is picked\n\
@@ -301,13 +320,18 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
     \x20                    golden files written by a test's own run, each listed with its\n\
     \x20                    object; and a list's files checked against it where they arrived\n\
-    \x20 release build|compare|request|sign ...\n\
-    \x20                    a release built once and signed as that build, and two builds\n\
-    \x20                    compared byte for byte (decision 0115)\n\
+    \x20 release build|compare|request ...\n\
+    \x20                    a release built once and asked to be signed as that build, and two\n\
+    \x20                    builds compared byte for byte (decision 0115)\n\
     \x20 release programs [--measured] [--unchanged] [--tested] [--target-dir <directory>]\n\
     \x20                  [--messages <file>]\n\
     \x20                    every program a release carries, built the one way a release\n\
     \x20                    builds them, from the release set (decision 0318)\n\
+    \x20 release describe <package> <version> <commit> <into>\n\
+    \x20 release verify <directory>\n\
+    \x20                    a release's bill of materials and guide written beside its package,\n\
+    \x20                    and a published release checked against its key and its package\n\
+    \x20                    (atomos-manual-build)\n\
     \x20 unicode <directory>\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\
@@ -533,11 +557,18 @@ pub enum Misused {
     /// A stage that is none.
     #[error(transparent)]
     Stage(#[from] crate::model::Unstaged),
+    /// A word of `setup --for` that is no stage, group or role.
+    #[error(transparent)]
+    Scope(#[from] tools::Unscoped),
     /// `setup --for` with nothing after it.
-    #[error("--for names no stage (a stage, or all, compile, workspace or tests)")]
+    #[error(
+        "--for names nothing to set up for (a stage, a group -- all, compile, workspace or tests \
+         -- or a role, {})",
+        crate::model::Role::words()
+    )]
     NoScope,
     /// A word `setup` does not take, or takes once.
-    #[error("setup takes [--check] [--for <stage>[,...]], not {0}")]
+    #[error("setup takes [--check] [--for <stage|role>[,...]], not {0}")]
     Setup(String),
     /// `--write-gaps` with another stage than the coverage stage, or a
     /// tier: a gate never writes what it judges.
@@ -1086,6 +1117,7 @@ fn pipeline(
     // tool found halfway through a run.
     let listed = tools::read_file(&root.join(tools::LIST))?;
     let missing = tools::missing(
+        root,
         &listed,
         &plan.jobs.iter().map(|job| job.stage).collect::<Vec<_>>(),
     );
@@ -2043,33 +2075,37 @@ fn shares(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `setup`'s command line read: whether only to look, and the stages to
-/// set up for -- every stage where `--for` names none.
+/// `setup`'s command line read: whether only to look, and what to set up
+/// for -- the stages and roles `--for` names, or every stage where it
+/// names none.
 ///
 /// # Errors
 ///
 /// What is wrong with it, said.
-pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
+pub fn read_setup(arguments: &[String]) -> Result<(bool, tools::Scope), Misused> {
     let mut check = false;
-    let mut stages: Option<Vec<Stage>> = None;
+    let mut scope: Option<tools::Scope> = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         match word.as_str() {
             "--check" if !check => check = true,
-            "--for" if stages.is_none() => {
+            "--for" if scope.is_none() => {
                 let named = words.next().ok_or(Misused::NoScope)?;
-                stages = Some(tools::scope(named)?);
+                scope = Some(tools::scope(named)?);
             }
             other => return Err(Misused::Setup(other.to_owned())),
         }
     }
-    Ok((check, stages.unwrap_or_else(|| Stage::ALL.to_vec())))
+    Ok((
+        check,
+        scope.unwrap_or_else(|| tools::Scope::of(&Stage::ALL)),
+    ))
 }
 
 /// `cargo xtask setup`.
 fn setup(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
-    let (check, stages) = match read_setup(arguments) {
+    let (check, scope) = match read_setup(arguments) {
         Ok(read) => read,
         Err(error) => {
             usage_error(&atomos_error::said(&error));
@@ -2083,7 +2119,7 @@ fn setup(arguments: &[String]) -> ExitCode {
             Ok(tools::setup(
                 &root,
                 check,
-                &stages,
+                &scope,
                 &output,
                 &tools::Host::this,
             )?)
@@ -2096,7 +2132,8 @@ fn setup(arguments: &[String]) -> ExitCode {
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...` and `pdf-lab ...`, handed to their program in the product's own debug
+/// `wayland ...`, `pdf-lab ...` and `release describe|verify ...`, handed
+/// to their program in the product's own debug
 /// profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
     let ran = Program::cargo()

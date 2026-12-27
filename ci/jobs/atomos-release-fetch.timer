@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# The transport's fetch, every five minutes (decision 0115 §2 as
+# amended 2026-12-26): the builder cannot tell the signer's host that a
+# request waits, since nothing reaches that host, so the host asks on a
+# schedule. A request waits five minutes at most for its fetch, since a
+# security fix is out only once it is signed (D-20261222-2237); the lane
+# withdraws a request unanswered within the hour.
+[Unit]
+Description=Fetch the publishing builder's request for atomos's release signer, every 5 minutes (decision 0115)
+
+[Timer]
+OnCalendar=*:00/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

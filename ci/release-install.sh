@@ -3,7 +3,7 @@
 #
 # A release, installed as a user installs it (roadmap M2): a new Debian 13
 # machine, booted from Debian's own cloud image, is given the release's files
-# and the release key's public halves and nothing else, and runs the commands
+# and nothing else, and runs the commands
 # its INSTALL.txt shows -- each line that starts with "$ ", as written, with
 # the lines that continue it -- in order, in the directory it was given them
 # in. Every command has to succeed, each output INSTALL.txt says a command
@@ -14,8 +14,10 @@
 #
 # <package> is the release's Debian package, atomos_<version>_amd64.deb
 # (decision 0069), which INSTALL.txt installs with apt.
-# <directory> holds what a user downloads: the release's files and
-# release-key-ed25519.pem and release-key-mldsa87.pem. Exit 0: it installed
+# <directory> holds what a user downloads: the release's files. The
+# signatures are composite ones, which OpenSSL's command does not check:
+# INSTALL.txt leaves them to `cargo xtask release verify` in a checkout of
+# the release's commit, which runs no command here. Exit 0: it installed
 # and ran. 1: something INSTALL.txt says did not hold, or atomos did not run.
 # 2: it could not run here -- a tool, KVM, or the pinned image.
 #
@@ -43,7 +45,7 @@ for tool in qemu-system-x86_64 qemu-img xorriso ssh scp ssh-keygen python3 sha25
     command -v "$tool" >/dev/null 2>&1 || { echo "release-install: $tool is not installed" >&2; exit 2; }
 done
 [ -w /dev/kvm ] || { echo "release-install: /dev/kvm is not there to use" >&2; exit 2; }
-for file in INSTALL.txt "$package" release-key-ed25519.pem release-key-mldsa87.pem; do
+for file in INSTALL.txt "$package"; do
     [ -f "$release/$file" ] || refused "$release has no $file"
 done
 
@@ -74,8 +76,6 @@ if not out:
     sys.exit("INSTALL.txt shows no command")
 print("\n".join(out))
 EOF
-expected="$(sed -n 's/^    \([0-9a-f]\{64\}\)  -$/\1/p' "$release/INSTALL.txt")"
-[ "$(printf '%s\n' "$expected" | grep -c .)" -eq 2 ] || refused "INSTALL.txt does not show the two keys' fingerprints"
 say "INSTALL.txt shows $(wc -l <"$commands") commands"
 
 dir="$WORK/release-install"
@@ -104,11 +104,6 @@ cat "$dir/install.out"
 [ "$status" -eq 0 ] || refused "a command INSTALL.txt shows failed on a new Debian 13"
 
 # What INSTALL.txt says the checks print.
-for fingerprint in $expected; do
-    grep -qx "$fingerprint  -" "$dir/install.out" || refused "a key's fingerprint is not the one INSTALL.txt shows"
-done
-[ "$(grep -c '^Signature Verified Successfully$' "$dir/install.out")" -eq 2 ] \
-    || refused "the two signatures were not both verified"
 ! grep -E '^[^$].*: FAILED' "$dir/install.out" | grep -q . || refused "sha256sum -c found a file that is not the one listed"
 
 # atomos, installed so: its version, and an example's configuration checked.

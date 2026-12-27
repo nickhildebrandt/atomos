@@ -7,13 +7,15 @@
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
-# every row:
+# every row a stage needs (a release host's role is set up by
+# `cargo xtask setup --for <role>` alone, the signer's host's by its owner):
 #
 #     sudo bash ci/host-setup.sh [--slots <count>] [<name> ...]
 #
 # --slots <count> makes the machine a gate host that runs up to <count>
 # gates at once, each as a Unix user of its own (below, "A gate host's
-# slots"); the rows named, or every row, are set up as without it.
+# slots"); the rows named, or every row a stage needs, are set up as
+# without it.
 #
 # It touches nothing of the machine's network: every measurement and test
 # runs in a network namespace of its own or in a virtual machine, never in
@@ -40,12 +42,25 @@ if [ "${1:-}" = --slots ]; then
     shift 2
 fi
 
+# The rows a stage needs: those whose scope names more than the roles of
+# the hosts that make a release, which `cargo xtask setup --for <role>`
+# alone sets up. A role's word is the one thing written with the roles'
+# prefix (atomos_ci::model::Role::PREFIX, held by its tests): this script
+# names no role.
+staged() {
+    awk -F '\t' '!/^#/ && NF == 5 {
+        n = split($4, word, ",")
+        for (i = 1; i <= n; i++) {
+            if (word[i] !~ /^release-/) { print $2; next }
+        }
+    }' "$here/tools.tsv"
+}
+
 # The rows to set up: those named, each a name of the list; none named,
-# every row.
+# every row a stage needs.
 declare -A wanted=()
 if [ "$#" -eq 0 ]; then
-    while IFS= read -r name; do wanted[$name]=1; done \
-        < <(awk -F '\t' '!/^#/ && NF == 5 { print $2 }' "$here/tools.tsv")
+    while IFS= read -r name; do wanted[$name]=1; done < <(staged)
 else
     for name in "$@"; do
         if ! awk -F '\t' -v name="$name" '!/^#/ && $2 == name { found = 1 } END { exit !found }' \
@@ -102,17 +117,24 @@ fi
 # alone). The advisories' refresh needs the person's cargo-deny and
 # cargo-audit, which `cargo xtask setup` installs after this script: where
 # they are not there yet, the timers are installed and refresh it once they
-# are.
-runuser -l "$who" -c \
-    "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
-     && cd $(printf '%q' "$checkout") \
-     && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
-            cargo xtask schedule run advisory-snapshot .; \
-        else \
-            echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
-        fi \
-     && cargo xtask schedule run toolchain-snapshot \
-     && cargo xtask schedule install"
+# are. A host set up for a role alone -- the signer's host -- runs no stage
+# and is given none of them.
+for_a_stage=no
+while IFS= read -r name; do
+    if named "$name"; then for_a_stage=yes; fi
+done < <(staged)
+if [ "$for_a_stage" = yes ]; then
+    runuser -l "$who" -c \
+        "export XDG_RUNTIME_DIR=/run/user/$(id -u "$who") \
+         && cd $(printf '%q' "$checkout") \
+         && if command -v cargo-deny >/dev/null && command -v cargo-audit >/dev/null; then \
+                cargo xtask schedule run advisory-snapshot .; \
+            else \
+                echo 'host-setup: the advisory snapshot is not refreshed now: cargo-deny or cargo-audit is not installed yet (cargo xtask setup installs them); its timer refreshes it'; \
+            fi \
+         && cargo xtask schedule run toolchain-snapshot \
+         && cargo xtask schedule install"
+fi
 
 # Vale, which Debian does not package, at the version and hash the manual's
 # style check is pinned to (decision 0073).

@@ -150,7 +150,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
+| atomos-release-record | yes | no -- a library of records alone, held by its unit tests and, as its three users read and write them, by atomos-ci's tests/release.rs, the signer's tests/released.rs and atomos-manual-build's tests of `release verify`, which reads a published release end to end | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |
+| atomos-release-signer | yes | yes | yes | no -- every byte it reads from a request is read by atomos-release-record's readers, which read_release_statements fuzzes; the key is a fixed-length file it reads whole |
+| atomos-release-transport | yes | yes | no -- a fixed protocol of a few names, its states each held by the transport tests against a local SFTP server | no -- every byte it takes from the builder is read by atomos-release-record's readers, which read_release_statements fuzzes, bounded by its unit |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-openraster | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |

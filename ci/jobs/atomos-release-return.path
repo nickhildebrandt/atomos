@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# The signer's answer, moved into the exchange directory whole, starts its
+# return to the publishing builder (decision 0115 §2 as amended
+# 2026-12-26).
+[Unit]
+Description=Return atomos's release signer's answer, once it is there (decision 0115)
+
+[Path]
+PathExists=/var/lib/atomos-release-sign/answer
+
+[Install]
+WantedBy=paths.target

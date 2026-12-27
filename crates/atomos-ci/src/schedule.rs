@@ -82,13 +82,14 @@ pub enum Place {
     GateMachines,
     /// The router's VM, which runs it as a service of its own.
     RouterVm,
-    /// The release VM, which runs the release lane's steps as units of
-    /// their own (decision 0115).
-    ReleaseVm,
-    /// The test laptop, which keeps the release key: a file whose security
-    /// the owner looks after (D-20261223-0652-2), opened as an encrypted
-    /// credential.
-    TestLaptop,
+    /// The publishing builder, the role `release-build` (`cargo xtask
+    /// setup --for release-build`), which builds the release once and asks
+    /// for its signature (decision 0115 as amended 2026-12-26).
+    PublishingBuilder,
+    /// The signer's host, the role `release-sign`, which builds nothing and
+    /// keeps the release key, a file whose security the owner looks after
+    /// (D-20261223-0652-2), loaded as the signer's credential.
+    SignerHost,
 }
 
 impl Place {
@@ -98,9 +99,11 @@ impl Place {
         match self {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
-            Self::ReleaseVm => "the release VM, `atomos-build4`",
-            Self::TestLaptop => {
-                "the test laptop, which keeps the release key, a file the owner looks after"
+            Self::PublishingBuilder => {
+                "the publishing builder (`release-build`), `atomos-build4` until it moves"
+            }
+            Self::SignerHost => {
+                "the signer's host (`release-sign`), which keeps the release key, a file the owner looks after"
             }
         }
     }
@@ -228,23 +231,41 @@ pub const RELEASE_BUILD: Job = Job {
     ),
     schedule: Schedule::Upon("after each green stage-3 run, as its last step"),
     needs: "stage 3's checkout and the programs it tested",
-    place: Place::ReleaseVm,
+    place: Place::PublishingBuilder,
 };
 
-/// The release signed as its one build (decision 0115 as amended on
-/// 2026-12-24).
+/// The release asked to be signed as its one build, and the answer taken
+/// (decision 0115 as amended on 2026-12-24 and 2026-12-26).
 pub const RELEASE_SIGNATURE: Job = Job {
     name: "release-signature",
     title: "Release signature",
-    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
-    work: Work::Lane("cargo xtask release request <commit> <build> /var/lib/atomos-release-sign"),
-    schedule: Schedule::Upon("once the release build of a candidate is there"),
-    needs: "the release key, a file the owner keeps, opened as an encrypted credential",
-    place: Place::TestLaptop,
+    does: "the release build checked against its commit and held to the publication's precondition, its `SHA256SUMS` and `provenance.json` put in the outbox the signer's host fetches from; a later run takes the answer once it is there and has `atomos-release-signer verify` check it against `docs/release-key.pem`; ends 4 while the answer is not there, and withdraws a request unanswered within the hour",
+    work: Work::Lane(
+        "cargo xtask release request <commit> <build> /var/lib/atomos-release-transport/outbox",
+    ),
+    schedule: Schedule::Upon(
+        "once the release build of a candidate is there, and again until it is answered",
+    ),
+    needs: "the release signer's program, installed by `cargo xtask setup --for release-build`",
+    place: Place::PublishingBuilder,
+};
+
+/// The transport between the publishing builder and the signer's host,
+/// and the signer (decision 0115 §2 as amended on 2026-12-26).
+pub const RELEASE_TRANSPORT: Job = Job {
+    name: "release-transport",
+    title: "Release transport and signer",
+    does: "the publishing builder's request fetched over SFTP into the signer's exchange directory (`ci/jobs/atomos-release-fetch.{timer,service}`), signed by `atomos-release-signer` on its arrival, or taken up again after a stop (`ci/jobs/atomos-release-sign.{path,service}`), and the answer returned on its arrival (`ci/jobs/atomos-release-return.{path,service}`); the signer's host starts every connection",
+    work: Work::Lane(
+        "atomos-release-transport fetch --identity <key> --known-hosts <file> <builder> /var/lib/atomos-release-sign",
+    ),
+    schedule: Schedule::Upon("every 5 minutes, by its timer"),
+    needs: "the release key, a file the owner keeps, loaded as the signer's credential; the tier verdict's public key, without which the signer does not start; the transport's SSH key; the rows of `release-sign`, laid by the owner with the two programs built on the publishing builder (docs/releases.md)",
+    place: Place::SignerHost,
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 7] = [
+pub const JOBS: [Job; 8] = [
     FUZZING,
     MUTATION,
     ADVISORY_SNAPSHOT,
@@ -252,6 +273,7 @@ pub const JOBS: [Job; 7] = [
     TECHNOLOGY_CHOICES,
     RELEASE_BUILD,
     RELEASE_SIGNATURE,
+    RELEASE_TRANSPORT,
 ];
 
 /// The job that refreshes `kind`'s snapshot.
@@ -1020,7 +1042,7 @@ mod tests {
             .collect();
         assert_eq!(
             lane.iter().map(|job| job.name).collect::<Vec<_>>(),
-            ["release-build", "release-signature"]
+            ["release-build", "release-signature", "release-transport"]
         );
         let table = table();
         for job in &lane {
@@ -1055,11 +1077,16 @@ mod tests {
         );
         assert_eq!(Schedule::Upon("once").calendar(), None);
         assert_eq!(Schedule::Upon("once").cron(), None);
-        assert!(table.contains("| the release VM, `atomos-build4` |"));
         assert!(table.contains(
-            "| the test laptop, which keeps the release key, a file the owner looks after |"
+            "| the publishing builder (`release-build`), `atomos-build4` until it moves |"
         ));
-        assert!(table.contains("| once the release build of a candidate is there |"));
+        assert!(table.contains(
+            "| the signer's host (`release-sign`), which keeps the release key, a file the owner looks after |"
+        ));
+        assert!(table.contains(
+            "| once the release build of a candidate is there, and again until it is answered |"
+        ));
+        assert!(table.contains("| every 5 minutes, by its timer |"));
     }
 
     /// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-649, REQ-CI-650. Technique:

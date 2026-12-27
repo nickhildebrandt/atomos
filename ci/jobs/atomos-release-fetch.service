@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# The transport's fetch on the signer's host (decision 0115 §2 as amended
+# 2026-12-26): the publishing builder's request taken over SFTP into the
+# signer's exchange directory, an answer still here returned first. The
+# signer's host starts every connection; nothing reaches it. Run as the
+# transport's account, which holds no key of the release's: its SSH key is
+# loaded for this unit alone, and the builder is named in configuration
+# (/etc/atomos/release-builder: ATOMOS_RELEASE_BUILDER=<account>@<host>),
+# never in code.
+[Unit]
+Description=Fetch the publishing builder's request for atomos's release signer (decision 0115)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=atomos-release-transport
+Group=atomos-release
+EnvironmentFile=/etc/atomos/release-builder
+LoadCredential=atomos-release-transport-key:/etc/atomos/release-transport-key
+ExecStart=/usr/local/libexec/atomos/atomos-release-transport fetch --identity %d/atomos-release-transport-key --known-hosts /etc/atomos/release-known-hosts ${ATOMOS_RELEASE_BUILDER} /var/lib/atomos-release-sign
+Environment=PATH=/usr/bin:/bin
+# Four files of a few KiB, after an answer still here is returned: two
+# connections at most, each held to sftp's own bounds (connected within
+# atomos_release_transport::CONNECT, the server's liveness asked every
+# 15 s), the unit to five minutes. Every file it writes is bounded, so that a builder offering
+# more than a request holds fills nothing (exchange::LONGEST_FILE).
+TimeoutStartSec=5min
+LimitFSIZE=1M
+MemoryMax=256M
+TasksMax=16
+UMask=0007
+RemoveIPC=yes
+ReadWritePaths=/var/lib/atomos-release-sign
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

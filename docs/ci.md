@@ -39,6 +39,8 @@ cargo xtask suites list          # every test in its suite and the stages that r
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
 cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
+cargo xtask release describe <deb> <version> <commit> <into>  # the release's bill and guide, beside its package
+cargo xtask release verify <directory>        # a published release checked against its key and package
 cargo xtask adopted register .   # the releases adopted code follows, from the manifests
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
@@ -1321,7 +1323,8 @@ and a file the list took away to being gone.
 ## A release, built once and signed as tested
 
 *(Decision 0115, 2026-12-18, as amended 2026-12-24 by the owner's word
-D-20261224-0010; built 2026-12-22, roadmap M2.14, M2.8, M2.10.)* A
+D-20261224-0010 and on 2026-12-26; built 2026-12-22, roadmap M2.14,
+M2.8, M2.10.)* A
 signature of the release key says that the files it covers are atomos at
 a commit, as stage 3 tested them. A release is built once: the programs
 stage 3 built for its own tests are packaged, nothing is compiled for the
@@ -1339,21 +1342,49 @@ release's bytes with a build CI made of the same commit for its own tests
 is not built: `release compare` is its tool, and no CI build writes the
 list and statement it takes yet.
 
+*(Deployed 2026-12-26, the block releasedeploy: the roles, the signer
+and the transport as programs of their own; decision 0115's amendment of
+that day; fix round 1, 2026-12-27.)* Two hosts, each bound to a role, so
+that a role moves to another host by binding it there: the publishing
+builder by one command, the signer's host -- which builds nothing and runs
+nothing of the driver -- by its owner's steps from the rows that name it
+(docs/releases.md, "Setting up the release hosts"). A third role, the
+publisher (`release-publish`), is named and holds no row yet (M2.27).
+
+| Role | Setup | What it does | What it holds |
+| --- | --- | --- | --- |
+| publishing builder | `cargo xtask setup --for release-build` | stage 3, then `release build` and `release request` | every row of the release tier's stages, the outbox, the transport's account held to SFTP, the signer's program to verify an answer, and the signer's host's two programs, built here |
+| signer's host | none: the owner lays the rows that name `release-sign`, the two programs copied from the publishing builder; `cargo xtask setup --for release-sign` refuses | `atomos-release-transport fetch`, the signer, `atomos-release-transport return` | the release key's file, the tier verdict's public key, the transport's SSH key, the two programs; it builds nothing |
+
 ```text
-  release VM, after a green stage 3:
+  publishing builder, after a green stage 3:
     release build --environment reference --tested-by <run> <commit>
     (stage 3's tested programs packaged, nothing compiled)
         |  <commit>/: artefacts, SHA256SUMS, provenance.json
         v
-  signing machine: release request <commit> <build> (the lane's account)
-    the statement checked against the commit and the list;
-    held until the release set is a root
+  publishing builder: release request <commit> <build> <outbox>
+    the statement checked against the commit, its version and lock list
+    against the repository; held until the release set is a root
+        |  outbox/request          (ends 4: asked, not answered yet)
+        v
+  signer's host, every 5 min: atomos-release-transport fetch
+    (the transport's account)
+    request -> taken on the builder, by SFTP; the four files fetched
         |  /var/lib/atomos-release-sign/request
         v
-  signing machine: release sign                     (its own unit)
-    the key opened for it alone; checks again;
-    writes CHECKS.txt; signs it and SHA256SUMS with both
-    halves, or says why not
+  signer's host: atomos-release-signer sign      (its own unit, the key)
+    not started without the tier verdict's key; takes up a request it
+    took before a stop; checks again; writes CHECKS.txt; signs it and
+    SHA256SUMS with the composite, each under its namespace, or says why
+    not
+        |  /var/lib/atomos-release-sign/answer
+        v
+  signer's host: atomos-release-transport return (the transport's account)
+        |  outbox/answer on the builder, by SFTP
+        v
+  publishing builder: release request <commit> <build> <outbox>, again
+    atomos-release-signer verify: every file the one written from the
+    same build, each signature by docs/release-key.pem   (ends 0: signed)
 
   the repeatability test, the release tier's package stage:
     ci/package-check.sh: a second package of the commit, in a second
@@ -1390,7 +1421,16 @@ list and statement it takes yet.
   makes -- the workspace's version at the commit, a nightly of its day,
   and its `Cargo.lock` -- before it asks the key. The statement is the
   lane's own words, unsigned: the checks catch a lane's mistake, not a
-  lane's operator.
+  lane's operator. What catches the operator is the gate's tier verdict,
+  signed by the gate's host over the tree's digest, which the signer is to
+  check with the version, a revocation list and a rate limit before it
+  signs (D-20261223-0229; the block releaseverdict). Until that exists the
+  signer does not run at all: its unit loads the verdict's public key
+  (`/etc/atomos/release-verdict-key.pem`, `LoadCredential=`), the manager
+  starts no unit whose credential is not there, and the signer itself
+  refuses without it, before it opens the key or takes a request. The
+  owner places that key, and so takes the key step, only once the verdict
+  exists (docs/releases.md, "The owner's key step").
 - **Builds are repeatable** (Q-328). The package check's second package,
   of the same commit on the same machine, is the test that runs. The
   comparison of the release's build with a build CI made of the same
@@ -1427,32 +1467,98 @@ list and statement it takes yet.
   (`<commit>.work/elsewhere/target-rebuilt`) until its next build. No job
   runs the comparison: it waits for a CI build that writes its inputs
   (roadmap M2.8).
-- **The signer signs and does nothing else** (0115, §5). Its unit has
-  systemd open the two private halves -- a file whose security the owner
-  looks after (D-20261223-0652-2) -- from the encrypted credential store
-  for it alone (`LoadCredentialEncrypted=`); it runs as a dynamic
-  user of the lane's group, with no network, no capability and the system
-  read-only, writes only the exchange directory, and asks no program but
-  `openssl`, which is handed the checked bytes on its standard input, never
-  a file of the shared directory (`systemd-analyze security --offline`,
-  2026-12-22: exposure 0.4, "safe"). It reads no file of a request beyond
-  1 MiB, and is ended when the lane stops waiting. The lane makes the
-  request's directories `2770` and its files `0660`, whatever its own
-  mask, so that the signer, a member of the group only, can take the
-  request in and remove it; from its hand-over on the request is the
-  signer's, which moves it aside, answers, and removes it. The lane then
-  checks the answer: every file is the one the lane writes from the same
-  inputs, and each signature verifies against the public half in the
-  repository's `docs/`. A request the signer never took gives way to the
-  next; the lane removes the signer's answers.
+- **The signer signs and does nothing else** (0115 as amended
+  2026-12-26). It is a program of its own, `atomos-release-signer`, built
+  on the publishing builder and copied to the signer's host, whose
+  crate links the one cryptography crate, the release's records and
+  little else -- its whole closure a golden list its tests hold -- so that
+  the process that holds the key holds nothing else. Its unit has the
+  manager load the release key -- a file whose security the owner looks
+  after (D-20261223-0652-2), `/etc/atomos/release-key`, root's alone --
+  into the unit's own credentials directory (`LoadCredential=`, read as
+  PID 1). The manager makes that copy the unit's alone whatever the file
+  allows -- root's, 0400, with an access control list that lets the
+  dynamic user read it, whose mask the group's bits show (0440,
+  `-r--r-----+`, as the deployed pair saw it) -- so the signer is named
+  the file as well and looks at both: it refuses a key whose file is a
+  link, no regular file, not root's or open to others than root, a copy
+  open to more than that reading, or either that is not a 32-byte seed,
+  reads the seed
+  into memory that is wiped when it goes, and never copies, prints or
+  logs it. It signs in
+  process with Q-410's composite, ML-DSA-87 with ECDSA P-384
+  (`atomos_cryptography::signature`), asks no program, and ends after one
+  request. It runs as a dynamic user of the release's group, with no
+  network, no capability and the system read-only, writes only the
+  exchange directory, and reads no file of a request beyond 1 MiB. A
+  request says what it asks (`kind`), and the signer takes only a kind
+  it gives, each a typed request checked its own way -- today
+  `sign-release` alone (`atomos_release_record::exchange::Request`), the
+  release index's next (M24.7). It takes the request in (`signing/`),
+  answers in a directory of its own moved into place whole (`answer/`),
+  and removes the request. A signer stopped between any two of these
+  steps -- killed, its host gone down -- is started again by its path
+  unit, which watches `signing/` as well as `request/`, and takes the
+  request up again itself, never a person: where its answer was moved
+  into place, it removes the request it took, which was all that was
+  left; where not, it puts the request back and signs it as if it had just
+  come, removing an answer it had begun.
+- **Nothing reaches the signer's host** (0115 §2 as amended 2026-12-26).
+  Its transport, a small program of its own (`atomos-release-transport`,
+  nothing of the CI's driver, its closure a golden list), built on the
+  publishing builder and run as an account of its own without the key,
+  starts every connection: every 5 minutes `atomos-release-transport
+  fetch` renames the builder's `request` to `taken` by SFTP and fetches
+  its four files by their names, which starts the signer; the answer's
+  arrival starts `atomos-release-transport return`, which puts the
+  answer's files -- each named as an answer's
+  files are -- into a part of the outbox named for its commit, renames it
+  `answer`, and removes what it took. On the builder sshd holds the
+  transport's account to `internal-sftp` in a directory of its own
+  (`ci/jobs/sshd_config.d/atomos-release.conf`): no shell, no command, no
+  forwarding; what it makes is the outbox's group's (`-u 0007`), so the
+  lane removes an answer it brought, and it is answered only the requests
+  a fetch and a return make (`-p`): no link made or read, no mode
+  changed. Every connection is non-interactive and holds the builder to
+  its known host key; the builder's address and account are the signer's
+  host's configuration (`/etc/atomos/release-builder`), never the code's.
+  What a fetch brings is given the exchange's modes, whatever the
+  builder's files allowed, and nothing of a request or an answer that is
+  a link is read, on either host. The units bound every file the
+  transport writes (`LimitFSIZE=1M`) and every run (`TimeoutStartSec=`);
+  a fetch and a return run one at a time, under the exchange's lock; a
+  return that fails, or whose unit did not start, keeps the answer, and
+  the next fetch returns it first. A request unanswered on the signer's
+  host past 10 minutes -- a signer that fails each time it is started --
+  or an answer naming no commit is said by every fetch, never repaired by
+  the transport: the error names the signer's journal and what to remove.
+- **The lane never waits.** Each run of `release request` says where the
+  request is and takes no step it need not: it writes the request (status
+  4), says it is waiting while the answer is not there (status 4), and
+  withdraws a request unanswered within the hour, saying so (status 1),
+  so that its next run asks again. A refusal, or an answer that does not
+  verify, stays the commit's answer, said by every run, until a person
+  removes it: asked again, the same build is answered the same way. An
+  answer of the commit asked is checked by the signer's own program
+  without the key,
+  `atomos-release-signer verify` as `cargo xtask setup --for
+  release-build` installs it: no refusal, the commit asked, every file the
+  one written from the same build, and each signature verified by
+  `docs/release-key.pem`. The lane makes the request's directories `2770`
+  and its files `0660`, whatever its own mask, so that the transport, a
+  member of the group only, can take it and remove it. A request, a
+  request taken or an answer of another commit gives way to a new
+  request.
 - **What a signature attests is written beside it** (0115, §4; the
   coordinator's ruling of 2026-12-22). The signer writes `CHECKS.txt`
   itself, from the statement it checked and the build's list and nothing
   else, so the same inputs give the same bytes: the commit and the
-  version, the build -- the release VM, which packaged what stage-3 run
-  `<run>` tested -- its statement by its file's name and SHA-256, and the
-  artefacts. It signs `CHECKS.txt` with `SHA256SUMS`, each with both
-  halves (`<file>.<half>.sig`); the statement is published beside them,
+  version, the build -- the publishing builder, which packaged what
+  stage-3 run `<run>` tested -- its statement by its file's name and
+  SHA-256, and the artefacts. It signs `SHA256SUMS` under
+  `atomos/release-sums/v1` and `CHECKS.txt` under
+  `atomos/release-checks/v1` (decision 0353), each signature beside its
+  file as `<file>.sig`; the statement is published beside them,
   unsigned, as `provenance.<host>.json`, covered through the sum
   `CHECKS.txt` names. Where anything in the statement is wrong or
   missing, nothing is written and nothing signed.
@@ -1465,10 +1571,81 @@ list and statement it takes yet.
   attest its commit is known before the first signature.
 
 `release compare` ends with 0 where the two builds agree, `release
-request` where the build was signed; either with 1 where they do not
-agree, the build does not attest its commit, or a step failed; `release
-request` with 2 where the build is attested and the signature is held;
-and both with 3 on a usage error.
+request` where the build was signed; each with 1
+where the builds do not agree, the build does not attest its commit, the
+answer is no signature of it, the request went unanswered, or a step
+failed; `release request` with 2 where the build is attested and the
+signature is held, and with 4 where it is asked and not answered yet; and
+each with 3 on a usage error. `atomos-release-signer` ends with 0 where it
+signed, said the public half or verified, 1 where it refused or failed --
+no tier verdict's key configured among it --, 2 where there was no
+request, and 3 on a usage error. `atomos-release-transport` ends with 0
+where it carried what there was (or found nothing to carry), 1 where a
+step failed, and 3 on a usage error.
+
+### What a release says of itself
+
+*(Roadmap M0.345, 2026-12-24; brought onto the one build and the composite
+key 2026-12-27.)* A release's bill of materials and its guide are
+artefacts of its one build, listed in its `SHA256SUMS` and signed with it:
+`ci/release-package.sh`, which every build runs, writes them beside the
+package it made with `cargo xtask release describe <package> <version>
+<commit> <into>` -- run there as the `atomos-manual-build` the effect stage
+built, so that nothing is compiled. Both commands are handed to
+`atomos-manual-build`, as the manual is, because they link the product
+(the engine's writer of bills and its reader of Debian packages), which
+the driver links none of (decision 0200).
+
+- **`atomos-<version>.cdx.json`**, CycloneDX 1.7, read from the package as
+  it is: the package by its SHA-256 and its package URL; every program of
+  the release it holds -- the command line, every program atomos's one
+  table (`atomos-programs`) places beside it, and the atomos Desktop's --
+  by the SHA-256 of the bytes the package holds and its place there, with
+  the crates the list beside it names (`/usr/lib/atomos/crates`, roadmap
+  M4.102) within it. The same writer as an image's bill
+  (`atomos_engine::sbom`), so that a program is described alike in the
+  package and in every image built with it; held to CycloneDX's own
+  schema by its tests (decision 0119). A package without a program of the
+  table, without a program's list, or whose command line names another
+  commit is refused, and nothing is written.
+- **`INSTALL.txt`**: the release's files, the checks a person makes with
+  `sha256sum` -- every artefact, and the statement against `CHECKS.txt` --
+  and the installation, each command ready to type; the signatures it
+  leaves to `release verify`, as OpenSSL's command does not check a
+  composite signature, and it names the public half,
+  `docs/release-key.pem`, and the page that publishes its fingerprint
+  rather than the fingerprint itself, which inside the signed files would
+  vouch for the key by the key.
+
+`cargo xtask release verify <directory>`, run in a checkout of the
+release's commit, checks a published release in the one layout [the
+releases](releases.md) name and the signer's answer leaves:
+
+- `SHA256SUMS` is a list in its one form (`atomos-release-record`'s, the
+  reader the signer reads it with) that lists exactly the release's three
+  artefacts, the package, its bill and its guide, of one version, each
+  there with its SHA-256;
+- the release publishes one statement, `provenance.<host>.json`, its one
+  build's (D-20261224-0010), which attests the list and the commit the
+  bill names as the signer holds it to them
+  (`atomos_release_record::provenance::released`);
+- `SHA256SUMS`, `CHECKS.txt` and the statement are the files the signer
+  writes of that build, byte for byte, and the signature of `SHA256SUMS`
+  and of `CHECKS.txt` each verifies with the release key's public half in
+  the checkout, `docs/release-key.pem` -- checked by the signer's own
+  verifier (`atomos_release_signer::verify::signed`), the one check of a
+  release's signature, which the lane runs on an answer. A `CHECKS.txt`
+  unsigned, forged or signed by another key, the two signatures swapped,
+  and a statement missing, doubled or swapped for another are each
+  refused;
+- the bill and the guide written again from the package at the commit and
+  time the bill names are byte for byte the published ones -- so that the
+  bill is the writer's own, and names exactly what the package holds.
+
+`describe` ends with 0 where both files are written and 1 where it
+refuses, having left neither written -- each is written beside its place
+first and moved into it once both are; `verify` with 0 where the release
+holds and 1 where it does not, naming the file and why.
 
 ## The repository's move
 
@@ -1634,8 +1811,9 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
-| Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
+| Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the publishing builder (`release-build`), `atomos-build4` until it moves |
+| Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-transport/outbox`: the release build checked against its commit and held to the publication's precondition, its `SHA256SUMS` and `provenance.json` put in the outbox the signer's host fetches from; a later run takes the answer once it is there and has `atomos-release-signer verify` check it against `docs/release-key.pem`; ends 4 while the answer is not there, and withdraws a request unanswered within the hour | once the release build of a candidate is there, and again until it is answered | the release signer's program, installed by `cargo xtask setup --for release-build` | the publishing builder (`release-build`), `atomos-build4` until it moves |
+| Release transport and signer | `atomos-release-transport fetch --identity <key> --known-hosts <file> <builder> /var/lib/atomos-release-sign`: the publishing builder's request fetched over SFTP into the signer's exchange directory (`ci/jobs/atomos-release-fetch.{timer,service}`), signed by `atomos-release-signer` on its arrival, or taken up again after a stop (`ci/jobs/atomos-release-sign.{path,service}`), and the answer returned on its arrival (`ci/jobs/atomos-release-return.{path,service}`); the signer's host starts every connection | every 5 minutes, by its timer | the release key, a file the owner keeps, loaded as the signer's credential; the tier verdict's public key, without which the signer does not start; the transport's SSH key; the rows of `release-sign`, laid by the owner with the two programs built on the publishing builder (docs/releases.md) | the signer's host (`release-sign`), which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
 
 The release lane's steps (decision 0115) are jobs of the same definition,

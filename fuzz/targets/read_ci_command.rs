@@ -73,13 +73,16 @@ fn exercise(data: &[u8]) {
         }
         Ok(Command::List) | Err(_) => {}
     }
-    if let Ok((_, stages)) = read_setup(&words) {
-        assert!(!stages.is_empty(), "a setup is for some stage");
+    if let Ok((_, asked)) = read_setup(&words) {
+        assert!(!asked.is_empty(), "a setup is for some stage or role");
     }
     if let Some(first) = words.first()
-        && let Ok(stages) = scope(first)
+        && let Ok(asked) = scope(first)
     {
-        assert!(!stages.is_empty(), "a scope names a stage: {first:?}");
+        assert!(
+            !asked.is_empty(),
+            "a scope names a stage or a role: {first:?}"
+        );
     }
     if let Ok(bench::Command::Run(asked)) = bench::read(&words) {
         // Six to fifty, even: five are the fewest that reach 99 %, and an
