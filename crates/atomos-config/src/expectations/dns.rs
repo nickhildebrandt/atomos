@@ -13,7 +13,7 @@
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, answers, dropped_in,
-    dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
+    dropped_on_the_way_out, dropped_on_the_way_out_and, quoted, request_taken, world,
 };
 use crate::schema::Config;
 use crate::schema::dns::{Forwarding, RESOLVER_UNIT, Resolution, TLS_PORT};
@@ -325,7 +325,7 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
                      'flags: qr aa rd;' && {}",
                     super::reading::says(
                         &format!("--boot --unit={RESOLVER_UNIT} --output=cat"),
-                        &[&super::quoted(&format!(
+                        &[&quoted(&format!(
                             "rpz: applied [{word}] {canary}. rpz-nxdomain"
                         ))],
                         super::reading::LATE
@@ -1027,4 +1027,29 @@ fn asks_itself(origin: Origin) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// Where a breaker tells the resolver something for a moment: read after
+/// what atomos wrote, from the directory Unbound's configuration reads last.
+const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
+
+/// A breaker that tells the resolver `lines` for a moment -- a fragment of
+/// Unbound's configuration, read after what atomos wrote -- and takes them
+/// back: read again each time (`systemctl reload`), which forgets what it
+/// remembered and what it was told of the leases' names, told it again
+/// within seconds by the service that reads Kea's leases. Readable by
+/// all, whatever the breaker's mask: Unbound reads its configuration again as
+/// its own user, and one it cannot read ends it at the reload (decision
+/// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
+/// mended, not the one claim the breaker asks of it.
+fn told_the_resolver(lines: &[&str]) -> Breaker {
+    let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
+    Breaker::Commands {
+        breaks: format!(
+            "printf '%s\\n' {} > {BROKEN_RESOLVER} && chmod 0644 {BROKEN_RESOLVER} && systemctl \
+             reload {RESOLVER_UNIT}",
+            words.join(" ")
+        ),
+        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
+    }
 }
