@@ -25,6 +25,7 @@ use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{announce, until_within};
 use atomos_encoding::codec::SoundCodec;
 use atomos_encoding::container::Container;
@@ -37,9 +38,9 @@ use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
 
 use super::{
-    Answers, BACK, FRONT, TESTED, act, asked_turn, closed, drained, files, fresh_settings, opened,
-    opened_with, part, places, provider, recorded_for, running, said, scratch, streaming, toasted,
-    turn, until,
+    Answers, BACK, FRONT, TESTED, act, asked_turn, bounds, closed, drained, drawn_and_named, files,
+    fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
+    scratch, streaming, toasted, turn, until,
 };
 
 /// A JPEG at a picture's recommended step.
@@ -1030,17 +1031,28 @@ fn mp4_cut_off() {
     closed(&window);
 }
 
-/// A video as it starts: its time shown over the picture, the shutter a
-/// stop button and the modes out of reach. Its picture waits for M22.412,
-/// which mends where the time sits and holds the tick the test draws at.
+/// Verifies: R4.3, R15.3. Technique: scenario. Oracle: specification.
+///
+/// A video as it starts: its time shown over the picture, 24 pixels above
+/// the bottom bar and clear of the round stop button, the shutter a stop
+/// button and the modes out of reach.
+///
+/// The time shown is how long the recorded frames run, not the clock's
+/// seconds: the camera's frames are held from before the start, so every
+/// tick of the window's clock shows 0:00 while the picture is drawn. The
+/// hold stays below the stall's bound (`pipeline::STALL_FLOOR`, 5 s for the
+/// test camera's 30 frames a second): a camera held past it fails, which
+/// the state says before the hold ends.
 fn recording_shown() {
     let root = scratch("recording-shown-");
     let window = opened(places(root.path()), &[FRONT]);
-    started(&window);
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    let held = provider::held();
+    act(&window, "win.shutter", None);
+    assert_eq!(window.state(), State::Recording);
     assert!(part::<gtk::Revealer>(&window, "recording_revealer").reveals_child());
     let label: gtk::Label = part(&window, "recording_label");
     assert!(label.is_visible());
-    assert!(label.label().starts_with("0\u{2236}"), "{}", label.label());
     let shutter: gtk::Button = part(&window, "shutter");
     assert_eq!(
         shutter.tooltip_text().as_deref(),
@@ -1048,6 +1060,37 @@ fn recording_shown() {
     );
     assert!(shutter.has_css_class("recording"));
     assert!(!part::<adw::ToggleGroup>(&window, "mode_toggles").is_sensitive());
+    // Laid out, the time's lower edge is 24 pixels above the bar's upper
+    // one, which the toolbar view tells, and it lies above the stop
+    // button.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let toolbar: adw::ToolbarView = part(&window, "toolbar");
+    let content = bounds(&toolbar, &window);
+    let bar_top =
+        f64::from(content.y() + content.height()) - f64::from(toolbar.bottom_bar_height());
+    let time = bounds(&label, &window);
+    let time_bottom = f64::from(time.y() + time.height());
+    #[expect(
+        clippy::float_cmp,
+        reason = "a laid-out edge is a whole number of pixels, which an f64 holds exactly"
+    )]
+    let above = time_bottom == bar_top - 24.0;
+    assert!(
+        above,
+        "the time ends at {time_bottom}, the bar begins at {bar_top}"
+    );
+    assert!(time_bottom <= f64::from(bounds(&shutter, &window).y()));
+    assert_eq!(label.label(), "0\u{2236}00");
+    drawn_and_named(&window, "recording");
+    let quiet = held.last_frame_left().elapsed();
+    assert_eq!(
+        window.state(),
+        State::Recording,
+        "the camera's frames were held {quiet:?}, past the stall's bound of {:?}",
+        atomos_camera::pipeline::STALL_FLOOR
+    );
+    drop(held);
+    recorded_for(&window, 0);
     act(&window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
     assert!(!part::<gtk::Revealer>(&window, "recording_revealer").reveals_child());
