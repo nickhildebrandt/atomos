@@ -52,9 +52,9 @@ use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
 use atomos_syscall::process::{Resource, Rlimit, setrlimit};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::transcript;
 
@@ -232,7 +232,7 @@ fn main() -> ExitCode {
             under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count,
         ),
     ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit_code()
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

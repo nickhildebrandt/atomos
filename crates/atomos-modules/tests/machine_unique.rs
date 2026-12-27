@@ -21,6 +21,8 @@
 
 use std::process::ExitCode;
 
+use atomos_test_harness::{Threads, Trial};
+
 /// What this binary answers to when it is the inside of a sandbox.
 const SENTINEL: &str = "__sandbox";
 
@@ -38,6 +40,9 @@ const CERTIFICATE: &str = "/etc/ssl/certs/ssl-cert-snakeoil.pem";
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = std::path::PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -48,7 +53,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    the_plain_package_builds()
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test("the_plain_package_builds", || {
+            if the_plain_package_builds() == ExitCode::SUCCESS {
+                Ok(())
+            } else {
+                Err("a claim above failed".into())
+            }
+        })]
+    })
 }
 
 /// Build [`PLAIN`], and ask the image what it carries.
@@ -92,7 +105,6 @@ fn the_plain_package_builds() -> ExitCode {
                 "FAILED: the build of postgresql-17 as a plain package: {}",
                 atomos_error::said(&error)
             );
-            println!("test result: FAILED. 0 passed; 1 failed;");
             return ExitCode::FAILURE;
         }
     };
@@ -108,18 +120,16 @@ fn the_plain_package_builds() -> ExitCode {
     image
         .write(atomos_programs::SETUP.path, b"\x7fELF", 0o755)
         .expect("atomos Setup's install program laid");
-    let (mut passed, mut failed) = (1, 0);
+    let mut failed = 0;
     println!("ok: postgresql-17 as a plain package builds");
     for (claim, holds) in what_the_image_carries(&image) {
         if holds {
             println!("ok: {claim}");
-            passed += 1;
         } else {
             println!("FAILED: {claim}");
             failed += 1;
         }
     }
-    println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS
     } else {

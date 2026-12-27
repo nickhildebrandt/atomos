@@ -115,6 +115,10 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The harness of a `harness = false` target whose tests run in a network of
+# their own, which the program's main thread enters before any thread is
+# made; and a performance budget's trial.
+atomos-test-harness = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }
@@ -132,9 +136,6 @@ hex = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
-# The harness of a `harness = false` target whose tests run in a network of
-# their own, entered before any thread is made (decision 0104).
-libtest-mimic = { workspace = true }
 # The two requests that make a network of a test's own -- the loopback up,
 # an address on it -- in the kernel's route netlink messages, by the crates
 # the atomos Network Manager writes its own with (decision 0121).

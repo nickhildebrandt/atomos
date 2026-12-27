@@ -33,6 +33,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -57,12 +58,12 @@ use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::budget::held::{self, Count, Held, Measure};
 use atomos_testkit::budget::{self, Absolute, Statistic};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 use moxcms::ColorProfile;
 
 use common::{difference, frames, images};
@@ -120,7 +121,7 @@ const OVERHEAD_PERCENT: u64 = 160;
 /// The screen a first frame is made for.
 const SCREEN: (u32, u32) = (2560, 1600);
 
-fn main() {
+fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
@@ -198,9 +199,7 @@ fn main() {
     ];
     // One test at a time: the budget is processor time, which a test
     // tracing or starting helpers beside it would inflate.
-    let mut options = Arguments::from_args();
-    options.test_threads = Some(1);
-    libtest_mimic::run(&options, tests).exit();
+    atomos_test_harness::main(Threads::Main, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

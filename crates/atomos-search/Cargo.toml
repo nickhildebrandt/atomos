@@ -62,14 +62,15 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The mount table the namespaced test's feed service judges its home by.
 atomos-mounts = { workspace = true }
+# The tests the namespaced target lists and runs, with libtest's options
+# and output, on the main thread, which entered the namespaces (decision
+# 0104).
+atomos-test-harness = { workspace = true }
 # A session bus of the test's own -- atomos's own broker, as the images run
 # it -- the program run as its unit runs it, a test's timeouts, and the
 # configuration every property test runs by, its failing cases kept beside
 # the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The tests the namespaced target lists and runs, with libtest's
-# arguments and output (decision 0104).
-libtest-mimic = { workspace = true }
 # Property tests over the index, its file and a result's identifier (§7:
 # every parser boundary); the afl targets are fuzz/targets/
 # read_search_names.rs and read_result_id.rs.

@@ -45,6 +45,7 @@ use std::process::ExitCode;
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::programs::{self, Built, Inputs, Means, Program};
 use atomos_engine::store::Cache;
+use atomos_test_harness::{Threads, Trial};
 
 mod common;
 
@@ -136,11 +137,13 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = std::path::PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -151,15 +154,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice();
-    println!(
-        "ok: the image programs are built in trixie, in a namespace, linking nothing else, the \
-         same twice"
-    );
-    // libtest's summary, which the stages count a run's tests by: a run
-    // that says none counts as one that ran nothing.
-    println!("test result: ok. 1 passed; 0 failed;");
-    ExitCode::SUCCESS
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test(
+            "the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice",
+            || {
+                the_image_programs_are_built_in_trixie_in_a_namespace_linking_nothing_else_the_same_twice();
+                Ok(())
+            },
+        )]
+    })
 }
 
 /// The claims, each an assertion: a failed one ends the test with what it

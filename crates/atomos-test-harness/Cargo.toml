@@ -1,0 +1,51 @@
+[package]
+name = "atomos-test-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic)"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "14e6ba06f0ade6e504aff834d7c34298e5155c6baca353cc6a4aaff2f9fd7f33"
+follows = "0.8.2"
+licence = "MIT OR Apache-2.0"
+name = "libtest-mimic"
+source = "crates.io"
+version = "0.8.2"
+
+# A test program on the harness, started as cargo and the CI start one:
+# its own tests run on the harness, and each starts it again as a fixture.
+[[test]]
+harness = false
+name = "program"
+
+[dependencies]
+# A test program's words, read with libtest's grammar by atomos's one
+# reader of command lines (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+# The run said on standard output, coloured by the one colour policy
+# (decision 0156), and a refused command line on standard error (§6b).
+atomos-output = { workspace = true }
+# What `--version` says, as every program of atomos says it (decision 0068).
+atomos-version = { workspace = true }
+
+[dev-dependencies]
+# A failure said whole, with its causes (§5d rule 39).
+atomos-error = { workspace = true }
+# The one way a test starts a program, the fixture among them, and how long
+# a test waits for another (§5d rules 35 and 45).
+atomos-testkit = { workspace = true }
+# The reading held to any words of libtest's grammar (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -387,8 +387,8 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
         );
     }
     // The colour where a release does not build it: asked by a member the
-    // program does not link, and by the program's tests -- as libtest-mimic
-    // asks for clap's defaults.
+    // program does not link, and by the program's tests -- as a test's own
+    // dependency may ask for clap's defaults.
     let repository = Repository::standing_in(
         &without,
         &format!("{CLAP} }}"),

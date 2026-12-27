@@ -38,6 +38,7 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -217,11 +218,13 @@ fn median(times: &mut [Duration]) -> Duration {
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = std::path::PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -232,9 +235,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed();
-    println!("ok: an environment is whole by dpkg, mmdebstrap's set, and timed");
-    ExitCode::SUCCESS
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test(
+            "an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed",
+            || {
+                an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed();
+                Ok(())
+            },
+        )]
+    })
 }
 
 /// The claims, each an assertion, and the times.

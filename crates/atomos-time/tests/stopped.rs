@@ -16,21 +16,21 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{NtsClient, Server};
 use atomos_syscall_process::process::{Signal, kill_process};
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::timeout::Timeout;
 use atomos_time::configuration::Configuration;
 use atomos_time::hypervisor::Device;
 use atomos_time::program::Context;
 use atomos_time::synchronise::{stop_signal, synchronise};
-use libtest_mimic::{Arguments, Failed, Trial};
 
-fn main() {
-    // Before libtest-mimic starts a thread: every one it starts blocks it.
+fn main() -> ExitCode {
+    // Before the harness starts a thread: every one it starts blocks it.
     stop_signal().expect("SIGTERM blocked, and its signalfd made");
     let tests = vec![Trial::test(
         "a_sigterm_ends_the_round_s_long_wait_at_once",
         a_sigterm_ends_the_round_s_long_wait_at_once,
     )];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {

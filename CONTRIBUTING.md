@@ -1814,6 +1814,7 @@ can test.
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
+| `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3505,6 +3506,12 @@ inherited from the workspace, each by the crate it is:
   value whose file its keeper reads and replaces.
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
+  `atomos-test-harness` depends on `atomos-arguments`, which reads a test
+  program's words with libtest's grammar, on `atomos-output`, through which
+  it says the run in the one colour policy, and on `atomos-version`, whose
+  line it says to `--version`, and on nothing else of this project. It is
+  harness: a development dependency, or a dependency of the harness crates
+  `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -4046,7 +4053,9 @@ rule.
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
-   too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
+   too (decision 0104). `atomos-test-harness`, the runner of the targets of
+   `harness = false` (roadmap M3.224), is harness too: a development
+   dependency, or a dependency of those two. So is `atomos-cyclonedx`, the check of a bill of
    materials against CycloneDX's own schema (decision 0119), and so is
    `atomos-report-oracles`, the check of `atomos test`'s reports against
    their formats' own specifications (decision 0277 §6).

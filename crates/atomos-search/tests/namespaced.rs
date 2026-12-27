@@ -70,9 +70,9 @@ use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_syscall_process::thread::UnshareFlags;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The tmpfs the test mounts over `/tmp` in its own mount namespace: what
 /// it makes there goes with the namespace.
@@ -106,11 +106,21 @@ const SCRATCH_SOCKET: &str = "/tmp/feed-scratch";
 const BOUND: Duration = Timeout::Answer.duration();
 
 fn main() -> ExitCode {
-    let mut arguments = Arguments::from_args();
-    // One test at a time: the namespaces are the process's.
-    arguments.test_threads = Some(1);
-    let entered = if arguments.list { Ok(()) } else { namespaces() };
-    let tests = [
+    // One test at a time, on this thread: the namespaces are the process's.
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() {
+            Ok(())
+        } else {
+            namespaces()
+        };
+        trials(&entered)
+    })
+}
+
+/// The tests, each failing with why where the namespaces were not
+/// `entered`.
+fn trials(entered: &Result<(), String>) -> Vec<Trial> {
+    [
         (
             "a_home_s_dataset_is_granted_marked_walked_and_followed_and_the_service_sheds_its_capabilities",
             a_home_s_dataset_is_granted_marked_walked_and_followed as fn(),
@@ -130,8 +140,7 @@ fn main() -> ExitCode {
             Ok(())
         })
     })
-    .collect();
-    libtest_mimic::run(&arguments, tests).exit_code()
+    .collect()
 }
 
 /// `test` run on a thread of its own, its panic the caller's: what it
