@@ -1,0 +1,1097 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `mjw`:
+# 1092 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,780	\u{20}<b>Kenep</b> button ber si aseh nep ik noi
+360,890	%'d files “%s” along copy bomlo
+360,890	%'d files “%s” along terek bomlo
+360	%OB
+360	%OB %Y
+360	%R
+360	%R %a
+360	%R:%S
+360	%R:%S %a
+360	%R:%S_%e %B
+360	%R:%S_%e %B, %a
+360,1024	%R_%e %b
+360	%R_%e %b, %B
+360,800	%a %l∶%M %p
+360	%d
+360,980	%d %%
+360,800	%d %b %Y
+360,800	%d %b %l∶%M %p
+360,980	%d background removed
+360,980	%d backgrounds removed
+360,800	%d dpi
+360,800	%d dpi (default)
+360,800	%d dpi (draft)
+360,800	%d dpi (high resolution)
+360,890	%d file moved to trash
+360,890	%d file unstarred
+360,890	%d files moved to trash
+360,890	%d files unstarred
+360	%d-bit
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360	%e %B, %Y
+360	%e %B, %Y, %A
+360	%l:%M %p
+360	%l:%M %p %a
+360	%l:%M %p_%e %b
+360	%l:%M %p_%e %b, %a
+360	%l:%M:%S %p
+360	%l:%M:%S %p %a
+360	%l:%M:%S %p_%e %b
+360	%l:%M:%S %p_%e %b, %a
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Text Editor
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (new)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360	%u of %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minute
+360,870	10 minutes
+360,870	15 m
+360,870	15 minutes
+360	16-bit
+360,870	2 m
+360,870	20 minutes
+360,870	3 m
+360,870	30 m
+360,870	30 minutes
+360	32-bit
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutes
+360	64-bit
+360	8-bit
+360	=
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,870	A_arm kethap
+360,980	About
+360	About %u year ago
+360	About %u years ago
+360	Absolute Value
+360	Absolute Value [||]
+360,800	Ac_tive Processes
+360,1024	Accessibility
+360	Accuracy value
+360	Acres
+360,890	Actions
+360,1050	Adap
+360	Add [+]
+360	Additional Functions
+360,980,1050	Adim
+360	Administrator
+360,1050	Ajo
+360,870	Ala_rms
+360,870	Alarm
+360,870	Alarm Aseh
+360,870	Alarm apor bi se pangthur noi:
+360,870	Alarm kethap
+360,800	All Pro_cesses
+360,800	Amek apun
+360,800	Amek-akhor
+360,980	Amek-akhor kiri
+360,870,890	Amen
+360,890	Amen lkelar
+360,1050	Anerlo
+360	Angle
+360	Angle Unit: %s
+360,890	Aphi kedam
+360,890	Aphrang kedam
+360,870	Apor
+360,870	Apor lit lo !
+360	Appearance
+360	Area
+360,800	Arjan
+360	Arni
+360,980	Arni pen Apor
+360,1050	Arni-Kangsam
+360,870	Arni-chelut
+360,870	Arni-ketet
+360,1050	Arnivang palodep
+360	Aseh
+360,780	Aseh microphone pen nep si rot thu
+360,780	Aseh-kenep kimi
+360,780,800,870,890,980,1050	Ason-amung paklang
+360	Astronomical Units
+360,890	Athak kedam
+360	Atomic & Nuclear
+360	Atomic Mass Unit
+360	Atur
+360,780	Audio formats support an:
+360,780	Audio;Application;Record;
+360,800	Available
+360	Average
+360	Avogadro’s Number
+360,800	Awe
+360,870	B
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;
+360	Backspace
+360,980	Balance
+360	Bar,bar
+360	Bars
+360	Base-10 Exponential
+360	Base-2 Exponential
+360	Basic
+360,980	Battery
+360,870	Beep-Beep
+360	Behavior
+360,870	Bhomkuru
+360,870	Bhomta
+360,870	Bhomti
+360	Binary
+360	Binary Logarithm
+360	Bits
+360	Bitwise AND
+360	Bitwise Exclusive NOR
+360	Bitwise Exclusive OR
+360	Bitwise NAND
+360	Bitwise NOR
+360	Bitwise NOT
+360	Bitwise OR
+360,980	Bluetooth
+360,980	Bluetooth bon-chek
+360,980	Bluetooth ingpu si nangli hormu pen pachepho noi
+360,980	Bluetooth longle
+360	Boltzmann Constant
+360,1050	Botor
+360,1050	Botor pen palodep birta
+360,1050	Botor;Palodep
+360	British Gallons
+360	British Pints
+360	British Thermal Units
+360	Built-in Keywords
+360	Bytes
+360,800	CPU
+360,800	CPU Time
+360,800	CPU alir
+360,800	CPU%d
+360	C_alculate
+360	Cables
+360,800	Cache %s
+360	Calculate Result
+360	Calculator
+360	Calculator Athe
+360	Calories
+360,800,890,980	Cancel
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;
+360	Ceiling
+360	Ceiling (⌈⌉)
+360	Ceiling [Ctrl+[]]
+360	Celsius
+360	Centimetres
+360	Centuries
+360	Change Base
+360	Change Sign
+360	Change Word Size
+360,780	Channels dotang
+360	Character
+360,980	Charge cherui bom
+360,980	Charge plenglo
+360,980	Charge-bom
+360,980	Che charge-che
+360,780	Cheklo %d aphrang
+360,980	Chepho
+360,980	Chepho bomlo
+360,980	Chepho un-eh det
+360,890	Chokche do chet “%s” folder semar hut.
+360,780	Chu cheklo
+360,780	Chu ning
+360,780	Chu rui
+360	Clear Display
+360	Clear Display [Escape]
+360,980	Clock;Timezone;Location;
+360,890	Close Window or Tab
+360,890	Close _Other Tabs
+360	Col
+360	Combination
+360	Common Logarithm
+360	Comparison (Kronecker Delta)
+360	Complex
+360	Complex Argument
+360	Complex Conjugate
+360	Compounding Term
+360	Constants
+360	Conversion
+360	Convert to
+360,890	Copy
+360,890	Copy %zu
+360	Cosine
+360	Cost
+360,890	Could Not Display “%s”
+360,890	Could not determine original location of “%s”\u{20}
+360,890	Could not rename “%s” because a process is using it. If it's open in another application, close it before renaming it.
+360	Ctrm
+360,890	Cu_t
+360	Cubic Metres
+360,890	Cut
+360,870	D
+360	Ddb
+360	Decades
+360	Decimal
+360	Defined Functions
+360	Defined Variables
+360	Degree (°)
+360	Degrees
+360	Degrees (Decimal)
+360	Degrees (D°M′S″)
+360	Degrees, Minutes, Seconds
+360	Delete
+360,890	Deleting %'d file
+360,890	Deleting %'d files
+360,890	Deleting “%s”
+360	Deletion
+360	Desktop Publishing Points
+360,800	Details
+360,800	Device
+360,980	Devices
+360	Digital Storage
+360,800	Directory
+360,980	Disabled
+360	Discard Changes to “%s”?
+360,800	Disk
+360	Divide (÷)
+360	Divide [/]
+360,1024	Diya tha, laso pot damde det. Ephong vi thu ik tha.
+360,800	Document Scanner
+360	Documents
+360	Double Declining Depreciation
+360	Double-Declining Depreciation
+360	Draft
+360	Draft: %s
+360	Dunthu cheklo
+360	Duration
+360,870	Durmi
+360	Earth Acceleration
+360	Edit
+360	Editing
+360	Electromagnetism
+360	Electron Mass
+360	Electron Volts
+360	Elementary Charge
+360,890	Empty _Trash
+360,890	Emptying Trash
+360	Enabled completions
+360,800	End %d Selected Processes?
+360,800	End %s?
+360,800	End Selected Process?
+360	Energy
+360,890	Enter Location
+360	Equation
+360	Ergs
+360	Euler’s Number
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360	Exponent [^ or **]
+360,800	FD
+360,780	FLAC
+360	Factorial [!]
+360	Factorize
+360	Factorize [Ctrl+F]
+360,980	Fade
+360	Fahrenheit
+360	Fathoms
+360	Feet
+360	Feet per Second
+360,800	File Systems
+360,890	File amen ding ong.
+360,890	File amen dotang lo.
+360,890	File amen pangcheng long “.” bi pute, che matu edpo.
+360,890	File amen pangcheng long “.” bi pute, matu ed po.
+360,890	File amen “.” lapen “..” bi longle.
+360,800	File save un-eh
+360,800	File-men
+360	File: %s
+360,890	Filename Kimi
+360,890	Files
+360,800	Files Kangpu
+360,890	Files _Athe
+360	Financial
+360	Financial Term
+360	Fine-Structure Constant
+360,800	Flags
+360,800	Flatbed long pen kado-kado page
+360	Floor
+360	Floor (⌊⌋)
+360	Floor [Alt+[]]
+360,890	Folder Kimi
+360,890	Folder Semar
+360,890	Folder amen ding oh.
+360,890	Folder ke angse
+360	Foot-Pounds
+360,800	Force Stop %d Selected Processes?
+360,800	Force Stop %s?
+360,800	Force Stop Selected Process?
+360	Fractional Component
+360,800	Free
+360	Frequency
+360	Fullscreen
+360	Function “%s” is missing arguments
+360	Function “%s” is not defined
+360	Function “%s” takes %d argument
+360	Function “%s” takes %d arguments
+360	Function “%s” takes 1 argument
+360	Function “%s” takes 1 or 2 arguments
+360	Function “%s” takes at least 2 arguments
+360	Future Value
+360	Fv
+360,780,800,870,890,980,1050	General
+360,870	Ghori
+360,870	Ghuri
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360	Gigahertz
+360	Go
+360,890	Go to Next Tab
+360,890	Go to Previous Tab
+360	Golden Ratio
+360	Gpm
+360	Gradians
+360	Grams
+360	Gravitation
+360	Gravitational Constant
+360	Greatest Common Divisor
+360,890	Grid View
+360	Gross Profit Margin
+360	Group [()]
+360	Group digits
+360,870	Guitar
+360	Hectares
+360	Hectopascal,hectopascal,hPa
+360	Hectopascals
+360,780,800,870,890,980,1050	Help Paklang
+360	Hertz
+360	Hexadecimal
+360,800	High
+360,800	High Pik
+360,870	Hodai
+360,890	Home
+360	Hong ke-tet…
+360,1024	Hovang chokche
+360	Hovang nangji
+360	Hyperbolic Cosine
+360	Hyperbolic Sine
+360	Hyperbolic Tangent
+360,800	ID
+360	Identity
+360	Imaginary Component
+360	Imaginary Unit
+360	Impedance of Vacuum
+360	Inch of Mercury,inch of mercury,inHg
+360	Inches
+360	Inches of Mercury
+360	Indentation
+360,800	Information Fields
+360	Inghong tha
+360,800	Inode
+360	Insert Character Code
+360	Integer Component
+360	Internal precision
+360	Inverse (⁻¹)
+360	Inverse Cosine
+360	Inverse Hyperbolic Cosine
+360	Inverse Hyperbolic Sine
+360	Inverse Hyperbolic Tangent
+360	Inverse Modifier [Shift]
+360	Inverse Sine
+360	Inverse Tangent
+360	Inverse [Ctrl+I]
+360,800	JPEG (compressed)
+360	Jakong pen ingchir noi
+360,870	Joike lapen lang mesen ghori application. Ladak pirthe ghori's, alarms, stopwatch lapen timer do.
+360,780,800,870	Jor Teron
+360,800,890,980	Jor Teron <jor.teron@gmail.com>
+360	Joule,J,joule,joules
+360	Joules
+360	KJ,kilojoules,kilojoule
+360,800	K_ejud
+360,890	Kadokawe Kangpu
+360,800	Kadokawe kelo tang
+360,800	Kadokawe kelong tang
+360,780,800,870,890,1050	Kanghap
+360,890	Kangpu
+360,890	Kelang
+360	Kelvin
+360,780	Kenep
+360,800,890	Kerap
+360	Kerap Paklang
+360,870	Keth_ap
+360,780,870,1024	Kethan
+360,1024	Kethe amek
+360,800	Kethum tewar
+360,980	Keyboard
+360	Keyboard Entry
+360,780,800,870,890,980,1050	Keyboard Shortcuts
+360	Kibibits
+360	Kibibytes
+360,800	Kill failed on %i: %s
+360	Kilobits
+360	Kilobytes
+360	Kilocalories
+360	Kilograms
+360	Kilohertz
+360	Kilojoules
+360	Kilometers per Hour
+360	Kilometres
+360	Kilopascal,kilopascal,kPa
+360	Kilopascals
+360	Kilowatt-Hours
+360,870	Kimi Alarm
+360,870	Kimi Timer
+360	Kimi Wi_ndow
+360	Kimi Wi_ndow kangpu
+360,890	Kimi _Folder
+360,800	Kiri
+360	Kiri phan ketok
+360	Knots
+360,1050	Kurwangthu Botor long!
+360	Lakha bomlo
+360,890	Lang un eh “%s”
+360,890	Lason thot folder amen do.
+360,890	Last _Modified
+360,800	Le_gal
+360	Least Common Multiple
+360	Left Shift [<<]
+360	Length
+360	Life
+360	Light Speed
+360	Light Years
+360	Lines
+360,890	List View
+360,1024	List long awe?
+360	Litres
+360	Ln
+360	Ln %u, Col %u
+360,800	Lobom
+360	Location
+360	Logarithm
+360,1024	Login Window
+360,800	Longbom
+360,800	Low
+360,800	Low Pik
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	Mac OS Classic (CR)
+360,780,800,890,980,1050	Main Menu
+360	Margin
+360	Mass
+360	Mathematics
+360	Maximum Value
+360	Mebibits
+360	Mebibytes
+360	Median
+360	Megabits
+360	Megabytes
+360	Megahertz
+360	Megajoules
+360,870	Meh-akar
+360,800	Memory
+360,800	Memory Maps
+360,800	Memory lapen Swap
+360,800	Men
+360,800,870	Menu Kangpu
+360	Meters per Second
+360	Metres
+360	Metric Cups
+360	Micrograms
+360	Microlitres
+360	Micrometres
+360	Microphone
+360	Microseconds
+360	Miles
+360	Miles per Hour
+360	Milligrams
+360	Millilitres
+360	Millimeter of Mercury,millimeter of mercury,mmHg
+360	Millimeters of Mercury
+360	Millimetres
+360	Milliseconds
+360	Minimum Value
+360,870	Minute Isi
+360,870	Minutes
+360,870	Minutes Hini
+360,870	Minutes Kethom
+360,870	Minutes Krepho
+360,870	Minutes Pho
+360,870	Minutes Pjikep ra Pho
+360,870	Minutes Thongkep
+360,890	Modified
+360	Modular Exponentiation
+360	Modulus Divide
+360	Molar Gas Constant
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;
+360,780	Mono
+360	Months
+360,890	Move Tab Left
+360,890	Move Tab Right
+360	Movements
+360	Multiply (×)
+360	Multiply [*]
+360,890	Muluk
+360,870	Nangli laso alarm do edlo.
+360	Nanometres
+360	Nanoseconds
+360,800	Nat lo files save po
+360	Natural Exponential
+360	Natural Logarithm
+360	Nautical Miles
+360,890	Navigation
+360,800,980	Network
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;
+360,780	Ni %d aphrang
+360	Nibbles
+360,800	Nice
+360,870	Ning karong
+360	Ningkan
+360,780	Ningkan %d aphrang
+360,1050	Non
+360,870	Non timezone
+360,1050	Nonhet si Update
+360,800	Normal
+360	Nth Root
+360	Number Base
+360	Number format
+360	Number of Periods
+360	Number of _Decimals
+360,980	Nung-arjan
+360,980	Nung-arjan kethan
+360,800	Object
+360	Octal
+360,890	Open Context Menu
+360,800	Open Files
+360,780	Opus
+360	Ounces
+360,800	PDF (multi-page document)
+360,800	PNG (lossless)
+360,800	Pacherui
+360	Page %N of %Q
+360,800	Page I_si
+360,1024	Pamep
+360	Pamep…
+360,800,870	Pangcheng
+360	Parsecs
+360,800,870	Pasang
+360,870	Pasang lap
+360	Pascal,pascal,Pa
+360	Pascals
+360,1024	Password
+360,890	Paste
+360,890	Patet un eh “%s”
+360,780	Pause
+360	Payment Period
+360	Pebibits
+360	Pebibytes
+360	Percentage [%]
+360	Perform arithmetic, scientific or financial calculations
+360,980	Performance mode activated by “%s”
+360	Period
+360	Periodic Interest Rate
+360	Periodic Payment
+360,890	Permanently Delete %'d Selected Item?
+360,890	Permanently Delete %'d Selected Items?
+360	Permeability of Vacuum
+360	Permittivity of Vacuum
+360	Permutation
+360	Petabits
+360	Petabytes
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Pinap
+360,800	Pini %l∶%M %p
+360,870	Pirthe
+360,870	Pirthe apor kelang aphan Ghori, lapen alarms, stopwatch pen timer ta do
+360,1050	Pirthe botor birta
+360,870	Pirthe ghori
+360,870	Pirthe ghori kethap
+360	Plain Text
+360	Planck’s Constant
+360,780	Play
+360	Pmt
+360	Population Standard Deviation
+360	Population Variance
+360,870	Porphai
+360,870	Porphai %s ephrang
+360,870	Porphai Isi
+360,1050	Porphai palodep
+360,870	Potula
+360	Pound per Square Inch,pound per square inch,psi
+360	Pounds
+360	Pounds per Square Inch
+360,980	Power
+360,980	Power Saver mode activated by “%s”
+360,800	Preferences
+360,980	Preferences;Settings;
+360	Present Value
+360	Pressure
+360	Principal
+360,800	Priority
+360,800	Process ID
+360,800	Processes
+360	Programming
+360	Programming Mode
+360	Proton Mass
+360	Pv
+360,800,980	Quit
+360,870	R_esume
+360	Rack Units
+360	Radians
+360	Rankine
+360	Rate
+360,800	Reading
+360	Real Component
+360,890	Redo
+360,800,1050	Refresh
+360,890	Refresh View
+360,800	Release version paklang
+360	Remove
+360,890	Rena_me
+360,870	Repeat
+360	Replace
+360,870	Reset
+360,800	Resources
+360	Result Format
+360,890	Results longle
+360,890	Ri bomlo…
+360	Right Shift [>>]
+360,1050	Rongsopi kethap tang botor birta paklang
+360,870,1050	Rongsopi kiri
+360,1050	Rongsopi mate Det kiri
+360	Round
+360	Round [[]]
+360	Rounding
+360	Rui %V
+360,780	Rui %d aphrang
+360,870	Rui-arni
+360,870	Rui-kejut arni
+360,800	Running
+360	Sai
+360	Sai (WiP)
+360	Salvage
+360	Sample Standard Deviation
+360	Sample Variance
+360,870	Sang-thip
+360	Save
+360	Save Changes to “%s”?
+360,800	Scan bom
+360,800	Scan pangcheng un-eh
+360,800	Scan phan chesik ding lo
+360,800	Scan un-eh det
+360,800	Scanner ri bomlo…
+360,800,890,980	Search
+360,890	Search Current Folder
+360,870	Seconds
+360,980	Seh
+360,890	Select
+360,890	Select _All
+360	Selections
+360,890	Semar
+360,870	Set Timer
+360,980	Settings
+360,890	Show All Ta_bs
+360,890	Show All Tabs
+360,800	Show Memory and Swap in IEC
+360,890	Show Sidebar
+360,800	Show _All File Systems
+360,890	Show _Hidden Files
+360,800	Show memory and swap in IEC
+360	Show trailing zeroes
+360,890	Show/Hide Hidden Files
+360,890	Show/Hide Sidebar
+360	Signum
+360	Sine
+360,890	Size
+360,800	Sleeping
+360	Sln
+360,870	Snooze
+360,890	Son %'d files “%s” along copy bomlo
+360,890	Son %'d files “%s” along terek bomlo
+360,890	Sort
+360,780	Sound Recorder
+360,780	Sound Recorder aseh rai nei, lasi nangli rai tene det pu tameh matha nangne, athe aseh kenep rai nei.
+360	Space
+360	Speed
+360	Square (²)
+360	Square Centimetres
+360	Square Feet
+360	Square Kilometers
+360	Square Metres
+360	Square Miles
+360	Square Millimetres
+360	Square Root
+360	Square Root (√)
+360	Square Root [Ctrl+R]
+360	Square [Ctrl+2]
+360,870	St_art
+360	Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm
+360	Standard Atmospheres
+360,890	Starred
+360	Statistics
+360,800	Status
+360,980	Status chinine
+360	Stefan-Boltzmann Constant
+360,780	Stereo
+360	Stone
+360,800	Stopped
+360,870	Stopwatch
+360	Straight Line Depreciation
+360	Straight-Line Depreciation
+360	Subscript Mode [Alt]
+360	Subtract [-]
+360,980	Subwoofer
+360	Sum
+360	Sum of Squares
+360	Sum of the Years Digits Depreciation
+360	Sum-of-the-Years’-Digits Depreciation
+360	Sundry
+360	Superscript Mode [Ctrl]
+360	Suspend
+360,800	Swap
+360	Swap Endianness
+360	Switch Conversion Units
+360	Switch to Binary
+360	Switch to Decimal
+360,800	Switch to File Systems
+360	Switch to Hexadecimal
+360	Switch to Octal
+360,800	Switch to Processes
+360,800	Switch to Resources
+360	Syd
+360,980	System
+360,800	System Monitor
+360,870	T
+360	Tab
+360,890	Tab Kangpu
+360,890	Tab Kimi
+360,890	Tab kimi long kangpu
+360,870	Tang e_d-lo
+360	Tangent
+360	Tau
+360	Tebibits
+360	Tebibytes
+360	Temperature
+360,800	Temporarily Stop %d Selected Processes?
+360,800	Temporarily Stop %s?
+360,800	Temporarily Stop Selected Process?
+360	Terabits
+360	Terabytes
+360	Terahertz
+360	Term
+360	Text Editor
+360,890	The name “%s” is already used in this location. Please use a different name.
+360,890	The name “%s” is not valid. Please use a different name.
+360,890	The-bi
+360,870	Thelang
+360,870	Theman
+360,890	There is no “%s” in this location. Perhaps it was just moved or deleted?
+360,890	There was an error copying the file into %s.
+360,890	There was an error creating the directory in %s.
+360,890	There was an error moving the file into %s.
+360	Thermodynamics
+360,890	This will open %d separate tab and window.
+360,890	This will open %d separate tab.
+360,890	This will open %d separate tabs and windows.
+360,890	This will open %d separate tabs.
+360,890	This will open %d separate window.
+360,890	This will open %d separate windows.
+360,870	Timer
+360,870	Timer Kimi
+360	Tonnes
+360,800	Total
+360,800	Total Read
+360,800	Total Written
+360	Trailing _Zeroes
+360,890	Trash
+360,890	Trash Angse
+360,890	Trash Kangpu
+360,890	Trash long kelo
+360,890	Trash pen van thu noi
+360,890	Trashing %'d file
+360,890	Trashing %'d files
+360,890	Trashing “%s”
+360	Trigonometry
+360	Troy Ounces
+360	Troy ounce,Troy ounces,ozt
+360,780,870	Tumi
+360,800	Tumi %l∶%M %p
+360	Two’s Complement
+360,800	Type
+360,870	U
+360	US Gallons
+360	US Pints
+360	US Quarts
+360	UTF-16 Encoding
+360	UTF-8 Encoding
+360,890	Unable to find “%s”. Please check the spelling and try again.
+360,890	Undo
+360,890	Unhandled error message: %s
+360	Unicode Code Point
+360,800	Uninterruptible
+360	Unix/Linux (LF)
+360	Unknown unit “%s”
+360	Unknown variable “%s”
+360	Unsigned Right Shift [>>>]
+360,870	Urmi
+360,800	Used
+360,800	User
+360,1024	Username
+360,980	Users
+360,800	VM End
+360,800	VM Start
+360	Variables and Constants
+360,890	View Options
+360,870	Vo
+360,870	Vo hangmir
+360	Volume
+360,1050	Weather _Athe
+360	Weeks
+360,980	Wi-Fi
+360,780,800,870,980,1050	Window Kanghap
+360,890	Window Kimi
+360	Windows
+360	Windows (CR+LF)
+360,890	Windows kimi long kangpu
+360,890	Windows lapen Tabs
+360,980	Wired
+360	Words
+360,800	Writing
+360	Yards
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360,890	You do not have the permissions necessary to rename “%s”.
+360	Zebibits
+360	Zebibytes
+360	Zettabits
+360	Zettabytes
+360,800	Zombie
+360	Zoom
+360	[FILES…]
+360,890	[URI…]
+360,890	_A-Z
+360,870	_About Clocks
+360,800	_About System Monitor
+360,980	_Amen
+360	_Ason-amung
+360	_Automatic
+360,800,870,890	_Cancel
+360,870	_Clear
+360,800	_Close
+360,890	_Copy
+360,800	_Custom
+360,890	_Delete
+360,890	_Delete Permanently
+360	_Encoding
+360,800	_End Process
+360	_Engineering
+360,800	_Feeder long kado-kawe page
+360,800	_File Systems
+360,890	_First Modified
+360	_Fixed
+360,890	_Folder amen
+360	_Group Digits
+360,800,870,980	_Help
+360	_Insert
+360,890	_Kangpu
+360,890	_Keyboard Shortcuts
+360,870	_Lap
+360,800	_Letter
+360,800	_My Processes
+360,800	_None
+360	_Open
+360,800	_Open Files
+360,800,870	_Pasang
+360,890	_Paste
+360,800,890	_Preferences
+360,800	_Processes
+360,890	_Redo
+360,890	_Redo Copy
+360,890	_Redo Copy %d item
+360,890	_Redo Copy %d items
+360,890	_Redo Create Folder
+360,890	_Redo Duplicate
+360,890	_Redo Duplicate %d item
+360,890	_Redo Duplicate %d items
+360,890	_Redo Move
+360,890	_Redo Move %d item
+360,890	_Redo Move %d items
+360,800	_Refresh
+360	_Replace
+360,800	_Resources
+360,870	_Sang-thip
+360	_Save
+360,800	_Scan
+360	_Scientific
+360,870	_Stopwatch
+360,890	_Tab kimi long ingpu noi
+360,870	_Timer
+360,890,980	_Undo
+360,890	_Undo Copy
+360,890	_Undo Copy %d item
+360,890	_Undo Copy %d items
+360,890	_Undo Create Folder
+360,890	_Undo Duplicate
+360,890	_Undo Duplicate %d item
+360,890	_Undo Duplicate %d items
+360,890	_Undo Move
+360,890	_Undo Move %d item
+360,890	_Undo Move %d items
+360,890	_Windows kimi long ingpu noi
+360,890	_Z-A
+360	acre,acres
+360	arni,arni
+360	au
+360	bit,bits,b
+360	btu,BTU
+360	byte,bytes,B
+360	cable,cables,cb
+360	calculation;arithmetic;scientific;financial;
+360	calories,calorie,cal
+360	centimetre,centimetres,cm,cms
+360	century,centuries
+360	cm²
+360	cup,cups,cp
+360	decade,decades
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	degree,degrees,deg
+360	electronvolt,electronvolts,ev
+360	ergs,erg
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360	fathom,fathoms,ftm
+360,800	file
+360	foot,feet,ft
+360	foot-pound,foot-pounds,ft-lb,ft-lbs
+360	fps,feet per second,feetps
+360	gallon,gallons,gal
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360	gradian,gradians,grad
+360	gram,grams,gramme,grammes,g
+360	hectare,hectares,ha
+360	hertz,Hz
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	in
+360	inch,inches,in
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	kilocalories,kilocalorie,kcal
+360	kilogram,kilograms,kilogramme,kilogrammes,kg,kgs
+360	kilohertz,kHz
+360	kilometers per hour,kmph,kmh,kph
+360	kilometre,kilometres,km,kms
+360	km²
+360	kt,kn,nd,knot,knots
+360	kwh,kWh,kilowatt-hour,kilowatthour
+360	lightyear,lightyears,ly
+360	litre,litres,litre,litres,L
+360,800	local socket
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	meter,meters,m
+360	meters per second,mps
+360	microgram,micrograms,microgramme,microgrammes,μg,ug
+360	micrometre,micrometres,um
+360	microsecond,microseconds,us,μs
+360	mile,miles,mi
+360	milesph,miles per hour,mi/h,miph,mph
+360	milligram,milligrams,milligramme,milligrammes,mg
+360	millilitre,millilitres,millilitre,millilitres,mL,cm³
+360	millimetre,millimetres,mm
+360	millisecond,milliseconds,ms
+360	minute,minutes
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	month,months
+360	m²
+360	m³
+360	nanometre,nanometres,nm
+360	nanosecond,nanoseconds,ns
+360	nibble,nibbles
+360	ningkan, ningkan
+360	nmi
+360	ounce,ounces,oz
+360	parsec,parsecs,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360	pint,pints,pt
+360,800	pipe
+360	point,pt,points,pts
+360	porphai,porphai
+360	pound,pounds,lb,lbs
+360	quart,quarts,qt
+360	radian,radians,rad
+360	second,seconds,s
+360,980	share;sharing;bluetooth;obex;
+360	stone,st,stones
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360,870	time;timer;alarm;world clock;stopwatch;time zone;
+360	to
+360	tonne,tonnes
+360	week,weeks
+360	write;notepad;
+360	x
+360	yard,yards,yd
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,890	“%s” amen aphan “%s” amen lar no: %s
+360,890	“%s” amen ding ong. Amen kaprek en tha.
+360	“%s” ingpu un-eh
+360,890	“%s” locations are not supported.
+360,890	“%s” long copy ji pu hut chokche dokok.
+360,890	“%s” moved to trash
+360,800	“%s” phan alir chongvai
+360,890	“%s” phan “%s” along copy bomlo
+360,890	“%s” phan “%s” along terek bomlo
+360,890	“%s” unstarred
