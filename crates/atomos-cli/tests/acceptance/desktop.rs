@@ -377,7 +377,7 @@ pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Mac
 /// outline a key press makes GTK show, which it hides three seconds after
 /// the last key (`gtk_window_set_focus_visible`; measured, the Clocks'
 /// "Add Alarm..." outlined from 0.6 to 3.8 seconds after `Alt+2`).
-pub(crate) const STILL_FOR: Duration = Duration::from_secs(4);
+const STILL_FOR: Duration = Duration::from_secs(4);
 
 /// How often the screen is looked at while it settles, from the start of
 /// one picture to the next's -- or as often as QEMU's `screendump` allows,
