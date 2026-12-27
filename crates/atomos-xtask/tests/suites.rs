@@ -305,14 +305,14 @@ fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
         "crates/atomos-alpha/Cargo.toml",
         &manifest(
             "atomos-alpha",
-            "\n[features]\nnetwork = []\nbluetooth = []\n\n[[test]]\nname = \"built\"\nharness = false\nrequired-features = [\"bluetooth\"]\n",
+            "\n[features]\nnetwork = []\nshortwave = []\n\n[[test]]\nname = \"built\"\nharness = false\nrequired-features = [\"shortwave\"]\n",
         ),
     );
     let refused = planted.suites(&["network"]);
     assert_eq!(refused.code, Some(1), "{}", refused.all());
     assert!(
         refused.errors.contains(
-            "atomos-alpha/built (crates/atomos-alpha/tests/built.rs) is gated on bluetooth"
+            "atomos-alpha/built (crates/atomos-alpha/tests/built.rs) is gated on shortwave"
         ),
         "{}",
         refused.errors
