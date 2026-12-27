@@ -87,6 +87,7 @@
 
 mod action;
 mod description;
+mod dev;
 mod error;
 mod handoff;
 mod hermetic;
@@ -95,6 +96,7 @@ mod locks;
 mod mounts;
 mod own;
 mod probe;
+mod read_only;
 mod realise;
 mod recipe;
 pub mod room;
@@ -120,9 +122,10 @@ use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
+use self::error::{OrUnavailable, unavailable};
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
 use self::locks::{in_use, lock_file};
-use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
+use self::mounts::{mount_the_system, place, place_making};
 use self::probe::Machine;
 use self::said::recipe_said;
 use self::security_modules::confine_the_programs;
@@ -135,7 +138,8 @@ pub use description::Description;
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
-pub use realise::{Access, Laid, Realisation, Realised, Release, clash};
+pub(crate) use realise::crates_tree;
+pub use realise::{Access, Crate, Laid, Realisation, Realised, Release, clash};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -233,11 +237,6 @@ const ANSWER: &str = "answer";
 /// the upper layer, because a mount is not a change to the tree it is
 /// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
-
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
-/// one by one, and nothing that reaches its disks, its terminals or its
-/// shared memory.
-const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// Where a build instrumented for coverage writes its record of what ran.
 ///
@@ -909,6 +908,7 @@ impl Sandbox {
             &[command.to_vec()],
             (environment, room),
             Times::Laid,
+            &[],
         );
         let said = ran.and_then(|()| {
             std::fs::read(&answer).map_err(|source| Error::Io {
@@ -1133,17 +1133,40 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
     ) -> Result<(), Error> {
+        self.run_reading(image, commands, (environment, bound), &[])
+    }
+
+    /// [`Self::run`], the programs seeing the places `read_only` names
+    /// read-only, each by its absolute path -- what they read and must never
+    /// change, the crates a cargo build compiles, which cargo holds to
+    /// nothing once unpacked: bound read-only over themselves before the
+    /// first program starts, so that a write there is refused by the kernel
+    /// (measurement 0399). They only ever narrow what a build may write.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::run`]; and a name that is no place of the tree refused
+    /// before any program runs.
+    pub fn run_reading(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        (environment, bound): (&BTreeMap<String, String>, Room),
+        read_only: &[String],
+    ) -> Result<(), Error> {
         self.ran(
             Shape::Packages,
             image,
             commands,
             (environment, bound),
             Times::Laid,
+            read_only,
         )
     }
 
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
-    /// the programs seeing the tree at `times`.
+    /// the programs seeing the tree at `times` and the places `read_only`
+    /// read-only.
     #[expect(
         clippy::disallowed_methods,
         reason = "what the programs in the sandbox left -- the package manager's and its scripts' -- goes into the tree as that filesystem has it, systemd's directories open to it (ci/owners.tsv)"
@@ -1155,6 +1178,7 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
         times: Times,
+        read_only: &[String],
     ) -> Result<(), Error> {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
@@ -1216,6 +1240,7 @@ impl Sandbox {
         std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
         std::fs::write(self.work.join(ROOM), self::room::written(bound)).map_err(at)?;
         let _ = std::fs::remove_file(self.work.join(HELD));
+        read_only::named(&self.work, read_only).map_err(at)?;
         let packages = self.packages();
         std::fs::create_dir_all(&packages).map_err(at)?;
         // The person building's alone, as the sandbox's own directory is: what
@@ -2066,6 +2091,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             ),
         })?;
     }
+    read_only::unbound(&merged, &mounted.read_only)?;
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
     atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
@@ -2844,7 +2870,14 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             Times::Laid
         };
         let ran = self
-            .ran(Shape::Packages, image, commands, (environment, room), times)
+            .ran(
+                Shape::Packages,
+                image,
+                commands,
+                (environment, room),
+                times,
+                &[],
+            )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         atomos_journal::event!(
             Debug,
@@ -2941,27 +2974,6 @@ fn roomed(
              may write (`Step::bounded`, Q-308), and this one said nothing, so nothing ran"
         ))
     })
-}
-
-/// The sandbox unavailable: `what` could not be done, and `error` is why,
-/// said with every cause under it (§5d rule 39).
-fn unavailable(what: impl std::fmt::Display, error: &dyn std::error::Error) -> Error {
-    Error::Unavailable {
-        why: format!("{what}: {}", said(error)),
-    }
-}
-
-/// A step of the sandbox's that failed, said as [`unavailable`] says it:
-/// `map_err` with it, written once rather than as a closure at every step.
-trait OrUnavailable<T> {
-    /// The value, or the sandbox unavailable: `what` could not be done.
-    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error>;
-}
-
-impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
-    fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
-        self.map_err(|error| unavailable(what, &error))
-    }
 }
 
 /// What `file` holds, read to `largest` bytes at most: where it reaches the

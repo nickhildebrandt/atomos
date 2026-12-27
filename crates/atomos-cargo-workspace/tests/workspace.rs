@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The readers of a manifest and of the lock over this repository's own:
+//! The reader of a manifest, and the lock's one reader (`atomos_cargo::lock`),
+//! over this repository's own:
 //! the root manifest, every member's, and both locks -- the workspace's and
 //! the fuzz targets' -- read whole, and what they say of one another
 //! agreeing, as Cargo wrote the locks from the manifests.
@@ -8,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo::lock::{self, Lock};
 use atomos_cargo_workspace::manifest::{self, Manifest};
 use atomos_cargo_workspace::members;
 

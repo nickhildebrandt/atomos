@@ -577,7 +577,7 @@ type Moded<'a> = (&'a String, u32);
 /// # Errors
 ///
 /// [`io::Error`] from the first path whose mode could not be set, naming it.
-pub(super) fn give_modes(root: &Path, manifest: &Manifest) -> Result<(), io::Error> {
+pub(crate) fn give_modes(root: &Path, manifest: &Manifest) -> Result<(), io::Error> {
     // A link has no mode of its own, and setting one would follow it.
     let (directories, rest): (Vec<Moded<'_>>, Vec<Moded<'_>>) = manifest
         .entries

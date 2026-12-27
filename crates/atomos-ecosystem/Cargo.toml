@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json` read within its bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256 -- or a refusal naming the entry and why, with no input or output"
+description = "A project's dependencies as its language's ecosystem pins them (decision 0326 point 21): npm's `package-lock.json`, Cargo's `Cargo.lock` and Go's `go.sum` with `go.mod` read within their bounds, each entry a download pinned by its hash -- HTTPS from the registry or a host the project declares, SHA-512 or SHA-256, Go's `h1:` over a module's files -- or a refusal naming the entry and why, and a pinned crate unpacked as Cargo's directory source reads it, with no input or output"
 
 [package.metadata.atomos]
 domain = "build"
@@ -15,6 +15,20 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# A member's kind in a crate's tar, the formats' own (decision 0135).
+atomos-archive = { workspace = true }
+# A crate's gzip undone by the workspace's one bounded decoder (roadmap
+# M4.80), held to what a crate may unpack to.
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# gzip by its one name, which the decoder reads by (the coordinator's
+# ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
+# A crate's tar and a Go module's zip read by the one reader of each
+# (decision 0135), under its bounds against hostile input.
+atomos-archive-read = { workspace = true }
+# Cargo.lock read by the workspace's one reader of a lock, and a crate's
+# checksum file written by the one writer of it (decision 0200, R9-4).
+atomos-cargo = { workspace = true }
 # A hash as npm's lock writes it, Subresource Integrity's base64, read by
 # the policy's one reader of base64 (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -32,6 +46,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's crates packed as Cargo packs one, a tar inside gzip, by the
+# workspace's one encoder.
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

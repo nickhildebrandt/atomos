@@ -245,9 +245,7 @@ impl<'t> Resolver<'t> {
         let packages = LOCKS
             .iter()
             .filter_map(|lock| tree.file(lock))
-            .filter_map(|bytes| {
-                atomos_cargo_workspace::lock::read(&String::from_utf8_lossy(bytes)).ok()
-            })
+            .filter_map(|bytes| atomos_cargo::lock::read(&String::from_utf8_lossy(bytes)).ok())
             .flat_map(|lock| lock.packages.into_iter().map(|package| package.name))
             .collect();
         Self { tree, packages }

@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use atomos_engine::sandbox::{self, Access, Laid, Realisation, Realised, Release};
+use atomos_engine::sandbox::{self, Access, Crate, Laid, Realisation, Realised, Release};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_recipe::outputs::Outputs;
 use atomos_recipe::plan::{Plan, Step};
@@ -60,14 +60,30 @@ const CONFIGURATION: &[u8] = b"CONFIG_A=y\n";
 /// A certificate a kernel's modules are trusted by, handed by its SHA-256.
 const CERTIFICATE: &[u8] = b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n";
 
+/// The crate `itoa 1.0.15`, as crates.io serves one: `src/lib.rs` below
+/// its folder, a tar inside gzip.
+fn itoa() -> Vec<u8> {
+    archived("itoa-1.0.15", &[("src/lib.rs", b"//! itoa\n")])
+}
+
+/// The SHA-256 of `bytes`, as a lock writes a checksum.
+fn checksum_of(bytes: &[u8]) -> String {
+    hex::encode(atomos_cryptography::digest::content(bytes))
+}
+
 /// `plan` realised in a sandbox in `work` on the shell's root, its release
-/// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa-1.0.15` pinned
-/// beside it, [`CONFIGURATION`] and [`CERTIFICATE`] beside them by their
+/// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa 1.0.15` pinned
+/// by `pinned`, [`CONFIGURATION`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
 /// `/opt/cc` whose programs run, and `/tools` carried holding `kept`; a
 /// tree laid over the root holding `/over/root.txt`, and one laid over the
 /// input holding `/lib/libover.a`.
 fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
+    realised_pinned(work, plan, &checksum_of(&itoa()))
+}
+
+/// [`realised`], the crate pinned by `pinned`.
+fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, sandbox::Error> {
     let root = with_a_shell();
     let (configuration, certificate) = (Sha256::of(CONFIGURATION), Sha256::of(CERTIFICATE));
     let (configured, certified) = (
@@ -75,7 +91,7 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
         atomos_recipe_runner::handed(&certificate),
     );
     let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
-    let pinned = archived("itoa-1.0.15", &[("src/lib.rs", b"//! itoa\n")]);
+    let itoa = itoa();
     let mut input = Rootfs::new();
     input
         .write("/lib/libz.a", b"!<arch>\n", 0o644)
@@ -143,10 +159,6 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
                 bytes: &release,
             },
             Release {
-                file: "itoa-1.0.15.crate",
-                bytes: &pinned,
-            },
-            Release {
                 file: &configured,
                 bytes: CONFIGURATION,
             },
@@ -156,10 +168,11 @@ fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
             },
         ],
         certificate: Some(certificate),
-        crates: &[atomos_recipe_runner::Crate {
-            directory: "itoa-1.0.15".to_owned(),
-            file: "itoa-1.0.15.crate".to_owned(),
-            sha256: "ab".repeat(32),
+        crates: &[Crate {
+            name: "itoa",
+            version: "1.0.15",
+            sha256: pinned.to_owned(),
+            bytes: &itoa,
         }],
         laid: &laid,
         jobs: 2,
@@ -269,7 +282,10 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
     assert_eq!(
         text(tools, "/.cargo-checksum.json"),
-        format!("{{\"files\":{{}},\"package\":\"{}\"}}", "ab".repeat(32))
+        format!(
+            "{{\"files\":{{}},\"package\":\"{}\"}}",
+            checksum_of(&itoa())
+        )
     );
     assert!(realised.effective.is_none(), "no record held");
     assert!(directories(work).is_empty(), "nothing is left");
@@ -406,6 +422,51 @@ pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
     assert!(
         matches!(refused, sandbox::Error::Io { .. })
             && said.contains("two releases of the build are named hello-1.0.tar.gz"),
+        "{said}"
+    );
+    assert!(directories(work).is_empty(), "nothing is left");
+}
+
+/// Verifies: REQ-ECOSYSTEM-11.
+///
+/// Measurement 0399, answered by construction (requirement: the crates a
+/// cargo build compiles are laid unpacked and read-only, never scratch, so
+/// that a crate changed between its laying and its compiling cannot occur;
+/// technique: fault injection -- each write a build script could try into
+/// a laid crate, and a crate whose bytes are not the ones its lock pins;
+/// oracle: `mount(2)`'s `MS_RDONLY`, `EROFS`, and the sandbox's refusal
+/// naming the crate before anything ran). Nothing is left in `work`.
+pub(super) fn a_laid_crate_is_read_only_and_only_the_one_pinned(work: &Path) {
+    for script in [
+        "echo changed >> /crates/itoa-1.0.15/src/lib.rs",
+        "touch /crates/itoa-1.0.15/made-by-a-build-script",
+        "rm /crates/itoa-1.0.15/.cargo-checksum.json",
+        "mkdir /crates/another-1.0.0",
+    ] {
+        let plan = plan(vec![Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "sh", "-c", script]),
+        }]);
+        match realised(work, &plan) {
+            Err(sandbox::Error::Refused { status, .. }) => {
+                assert!(
+                    status.contains("step 1 of the plan failed"),
+                    "{script}: {status}"
+                );
+            }
+            other => panic!("{script}: {other:?}"),
+        }
+        assert!(directories(work).is_empty(), "{script}: nothing is left");
+    }
+    let plan = plan(vec![Step::Write {
+        path: "/destination/never".to_owned(),
+        lines: words(&["not taken"]),
+    }]);
+    let refused = realised_pinned(work, &plan, &"0".repeat(64)).expect_err("another crate");
+    let said = atomos_error::said(&refused);
+    assert!(
+        matches!(refused, sandbox::Error::Io { .. })
+            && said.contains("the crate itoa 1.0.15: the crate has the SHA-256"),
         "{said}"
     );
     assert!(directories(work).is_empty(), "nothing is left");
