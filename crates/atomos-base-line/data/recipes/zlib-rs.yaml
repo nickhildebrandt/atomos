@@ -6,6 +6,7 @@
 # behind a nightly compiler's c_variadic (libz-rs-sys/Cargo.toml:29), and
 # the version script names them unbuilt (--undefined-version).
 name: zlib-rs
+project: zlib-rs
 version: 0.6.10
 tag: v0.6.10
 released: 2026-12-15T19:16:05Z
