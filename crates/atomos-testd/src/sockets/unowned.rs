@@ -31,6 +31,10 @@ const MADE: u16 = ACKNOWLEDGED | 0x400 | 0x200;
 /// # Errors
 ///
 /// The kernel's refusal, or why it could not be asked.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon makes and takes away a VXLAN device over route netlink, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 fn asked(message: RouteNetlinkMessage, flags: u16) -> Result<(), std::io::Error> {
     let socket = super::machine::netlink(ROUTE)?;
     let request = Requests::default().framed(message, flags);
