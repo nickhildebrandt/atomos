@@ -40,6 +40,7 @@ mod ports;
 pub(crate) mod ppp;
 mod provider;
 pub(crate) mod reflect;
+mod speaking;
 mod ssh;
 mod standing;
 pub(crate) mod starvation;
@@ -1970,6 +1971,32 @@ mod tests {
                 rest: Vec::new(),
             }
         );
+    }
+
+    /// A socket of the loopback's, as a test's stand-in for a raw one: what
+    /// it sends goes to a port, and what it receives is the datagram alone,
+    /// as a packet socket's is the packet.
+    pub(super) fn datagrams() -> (std::net::UdpSocket, std::net::SocketAddrV4) {
+        let socket =
+            std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket of the loopback");
+        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+            panic!("an IPv4 address");
+        };
+        (socket, at)
+    }
+
+    /// An answer of `flags` and `window` from `from` to `to`, as the kernel
+    /// hands it a packet socket.
+    pub(super) fn answer(
+        from: std::net::SocketAddrV4,
+        to: std::net::SocketAddrV4,
+        flags: u8,
+        window: u16,
+    ) -> Vec<u8> {
+        let mut packet = atomos_testd::segment::syn(from, to, 7).to_vec();
+        packet[33] = flags;
+        packet[34..36].copy_from_slice(&window.to_be_bytes());
+        packet
     }
 
     /// A prober on `sides` that has started nothing.
