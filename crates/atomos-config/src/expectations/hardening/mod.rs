@@ -2162,8 +2162,8 @@ const ONCE: [&str; 4] = [
 /// card of a bond -- and is done (decision 0086), which
 /// `ingress:privilege_unheld` holds to having no process left; or the
 /// journal's retention, which its timer starts every hour; or the unit that
-/// lays a cluster's authorities down before k3s starts, which k3s is part
-/// of: stopped, it would stop k3s with it.
+/// lays a cluster's authorities down before k3s starts, which k3s requires:
+/// stopped, it would stop k3s with it.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == crate::project::AUTHORITIES_UNIT

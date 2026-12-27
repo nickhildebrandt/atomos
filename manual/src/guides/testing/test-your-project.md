@@ -104,9 +104,9 @@ to write it for your forge's coverage view: the lines and functions of your
 project's own files that ran -- the files your machine's `files:` entries
 copy from the project, each by its path in the project. Measured or not,
 the run passes or fails as without it: how much ran holds nothing back. A
-coverage run leaves out the two disturbances that start your machine again,
-`reset` and `reboot`, as each would lose what ran before it, and says so:
-run once more without `--coverage` for their claims.
+coverage run leaves out the disturbances that start your machine again,
+`alone`, `reset` and `reboot`, as each would lose what ran before it, and
+says so: run once more without `--coverage` for their claims.
 
 The image the run boots tells each service where its runtime writes what
 ran. Once every claim was asked, each service is stopped -- runtimes write
