@@ -35,9 +35,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use atomos_hardware::free;
 use atomos_syscall_process::control_group::{self, Group};
 
-use crate::machine::{Kernel, available_memory, total_memory};
+use crate::machine::Kernel;
 
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
@@ -196,8 +197,8 @@ impl Host {
                     what,
                 })
         };
-        let available = said(available_memory(&meminfo), "MemAvailable in kilobytes")?;
-        let total = said(total_memory(&meminfo), "MemTotal in kilobytes")?;
+        let available = said(free::available(&meminfo), "MemAvailable in kilobytes")?;
+        let total = said(free::total(&meminfo), "MemTotal in kilobytes")?;
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
             let mut least: Option<u64> = None;
             for (group, bound) in groups {
