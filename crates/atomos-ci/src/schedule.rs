@@ -430,8 +430,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
 /// `configuration` it reads the pin's with) and the register of technology
 /// choices' (`atomos_conformance::technology_register`, with the page's reader
-/// and the day's, which the job `technology-choices` counts its looks by), and
-/// the reader of upstream versions the snapshot orders the index's releases by
+/// and the day's, which the job `technology-choices` counts its looks by), the
+/// one reader of a lock (`atomos-cargo`'s `lock`), which the snapshot reads an
+/// adopted crate's `Cargo.lock` with, and the reader of upstream versions the snapshot orders the index's releases by
 /// (`atomos_intake::version`) -- a program that cannot read a line's
 /// declarations, pin or register fails every refresh or look of that line
 /// until it is renewed, and one that orders versions otherwise than the line
@@ -442,7 +443,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
 /// `atomos-directories`, where a person's directories are) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 18] = [
+pub const CODE: [(&str, &[u8]); 19] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
@@ -481,6 +482,10 @@ pub const CODE: [(&str, &[u8]); 18] = [
     (
         "crates/atomos-cargo/src/configuration.rs",
         atomos_cargo::configuration::SOURCE,
+    ),
+    (
+        "crates/atomos-cargo/src/lock.rs",
+        atomos_cargo::lock::SOURCE,
     ),
     (
         "crates/atomos-intake/src/version.rs",
@@ -2168,6 +2173,7 @@ mod tests {
             "crates/atomos-conformance/src/origin/sums.rs",
             "crates/atomos-toolchain-file/src/lib.rs",
             "crates/atomos-cargo/src/configuration.rs",
+            "crates/atomos-cargo/src/lock.rs",
             "crates/atomos-ci/src/snapshot/index.rs",
         ] {
             assert!(

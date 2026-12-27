@@ -9,11 +9,12 @@
 //! (`atomos_engine::sandbox`, decision 0056; one id, a read-only root,
 //! roadmap M24.6), once the sandbox's root is the programs' own:
 //!
-//! - the recipe's release, every release unpacked beside it and every
-//!   crate a cargo build compiles, laid read-only under [`RELEASES`] by the
-//!   sandbox, are unpacked where the plan builds from them ([`unpack`]):
-//!   the release into [`SOURCE`], a crate into its directory below
-//!   [`CRATES`] with the checksum cargo's directory source holds it to;
+//! - the recipe's release and every release unpacked beside it, laid
+//!   read-only under [`RELEASES`] by the sandbox, are unpacked where the
+//!   plan builds from them ([`unpack`]): the release into [`SOURCE`]. The
+//!   crates a cargo build compiles are no release of these: the sandbox
+//!   lays them unpacked, read-only, at `atomos_recipe::plan::CRATES` before
+//!   the first step, so that no step changes one (measurement 0399);
 //! - a kernel's configuration and the certificate its modules are trusted
 //!   by, laid beside the releases by their SHA-256 ([`handed`]), are held
 //!   to it and written where the plan says ([`Step::Configure`],
@@ -51,7 +52,6 @@
 //! let order = Order {
 //!     release: None,
 //!     certificate: None,
-//!     crates: &[],
 //!     variables: &[],
 //!     steps: &steps,
 //!     jobs: 2,
@@ -86,7 +86,7 @@ use std::path::{Path, PathBuf};
 use atomos_recipe::checks;
 use atomos_recipe::effective;
 use atomos_recipe::options;
-use atomos_recipe::plan::{CRATES, SOURCE, SWITCHES, Step};
+use atomos_recipe::plan::{SOURCE, SWITCHES, Step};
 use atomos_recipe::symbols;
 use atomos_recipe::value::Sha256;
 
@@ -103,8 +103,8 @@ pub fn protocol() -> [u8; 32] {
     atomos_cryptography::digest::framed("atomos recipe protocol", &[&epoch::PROTOCOL])
 }
 
-/// Where the sandbox lays the releases a plan unpacks -- the recipe's own,
-/// those beside it and every crate -- read-only, each by its file's name.
+/// Where the sandbox lays the releases a plan unpacks -- the recipe's own
+/// and those beside it -- read-only, each by its file's name.
 pub const RELEASES: &str = "/releases";
 
 /// The name under [`RELEASES`] of a file a build is handed by its
@@ -169,18 +169,6 @@ pub struct Ended {
 /// it, and say how it ended.
 pub type Start<'a> = dyn FnMut(Program<'_>) -> Result<Ended, std::io::Error> + 'a;
 
-/// A crate a cargo build compiles, as its release's `Cargo.lock` pins it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Crate {
-    /// Its directory below [`CRATES`]: `<name>-<version>`.
-    pub directory: String,
-    /// Its `.crate` file, by its name under [`RELEASES`].
-    pub file: String,
-    /// The SHA-256 its `Cargo.lock` records of the `.crate`, in hex: what
-    /// cargo's directory source holds it to.
-    pub sha256: String,
-}
-
 /// What a plan is carried out with: its steps, its variables, and what of
 /// [`RELEASES`] it unpacks first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,8 +181,6 @@ pub struct Order<'a> {
     /// the one its key was given -- laid under [`RELEASES`] by [`handed`];
     /// none for a build that is no kernel's.
     pub certificate: Option<Sha256>,
-    /// The crates a cargo build compiles.
-    pub crates: &'a [Crate],
     /// The plan's variables, in order.
     pub variables: &'a [(String, String)],
     /// The plan's steps, in order.
@@ -214,15 +200,6 @@ pub enum Failed {
     #[error("the programs' home {} could not be made", path.display())]
     Home {
         /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// The checksum file cargo's directory source holds a crate to.
-    #[error("cargo's checksum file {} could not be written", path.display())]
-    Checksum {
-        /// The file.
         path: PathBuf,
         /// What the system said.
         #[source]
@@ -379,8 +356,7 @@ pub fn variables(order: &Order<'_>) -> Vec<(String, String)> {
 /// # Errors
 ///
 /// [`Failed`]: the programs' home that could not be made, what could not
-/// be unpacked first, cargo's checksum file of a crate that could not be
-/// written, or the first step that failed, and why.
+/// be unpacked first, or the first step that failed, and why.
 pub fn carry_out(root: &Path, order: &Order<'_>, start: &mut Start<'_>) -> Result<(), Failed> {
     let at = |path: &str| root.join(path.trim_start_matches('/'));
     let home = at(HOME);
@@ -390,21 +366,6 @@ pub fn carry_out(root: &Path, order: &Order<'_>, start: &mut Start<'_>) -> Resul
     })?;
     if let Some(release) = order.release {
         laid(&at(RELEASES).join(release), release, &at(SOURCE)).map_err(Failed::Unpacked)?;
-    }
-    for each in order.crates {
-        let into = at(CRATES).join(&each.directory);
-        laid(&at(RELEASES).join(&each.file), &each.file, &into).map_err(Failed::Unpacked)?;
-        // Cargo's directory source holds a crate to the checksum its lock
-        // records, and lists no file of it to hold besides.
-        let checksum = atomos_cargo::vendored::checksum_file(&each.sha256);
-        // Made anew: a crate that carries a file of the name is refused.
-        let path = into.join(atomos_cargo::vendored::CHECKSUM_FILE);
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .and_then(|mut file| std::io::Write::write_all(&mut file, &checksum))
-            .map_err(|cause| Failed::Checksum { path, cause })?;
     }
     let variables = variables(order);
     for (place, step) in order.steps.iter().enumerate() {

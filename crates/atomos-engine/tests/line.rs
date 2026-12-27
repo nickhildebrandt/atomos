@@ -121,14 +121,16 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
 }
 
 /// What a plan's build was handed: its own release's file, every release
-/// by its file and with its bytes, the certificate its kernel's modules
-/// are trusted by, and each tree laid with how it is laid.
+/// by its file and with its bytes, every crate by its name, version and
+/// SHA-256, the certificate its kernel's modules are trusted by, and each
+/// tree laid with how it is laid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Handed {
     release: Option<String>,
     releases: Vec<String>,
     bytes: BTreeMap<String, Vec<u8>>,
     certificate: Option<Sha256>,
+    crates: Vec<String>,
     laid: Vec<(String, Access)>,
 }
 
@@ -194,6 +196,9 @@ impl<'a> Builder<'a> {
                     .map(|release| (release.file.to_owned(), release.bytes.to_vec()))
                     .collect(),
                 certificate: realisation.certificate,
+                crates: (realisation.crates.iter())
+                    .map(|each| format!("{} {} {}", each.name, each.version, each.sha256))
+                    .collect(),
                 laid: (realisation.laid.iter())
                     .map(|laid| (laid.path.to_owned(), laid.access))
                     .collect(),
@@ -723,11 +728,22 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
         .inputs = input;
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&written.recipes);
+    // A cargo recipe's crates come beside its releases, each by the file
+    // crates.io serves it as: handed as a crate, never as a release.
     let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
-        Ok(vec![
+        let mut files = vec![
             (format!("{}.tar.gz", recipe.name), b"own".to_vec()),
             ("beside.tar.xz".to_owned(), b"beside".to_vec()),
-        ])
+        ];
+        if let Build::Cargo(cargo) = &recipe.build {
+            files.extend(cargo.crates().iter().map(|each| {
+                (
+                    atomos_ecosystem::cargo::file_name(each.name.as_str(), each.version.as_str()),
+                    b"crate".to_vec(),
+                )
+            }));
+        }
+        Ok(files)
     };
     run_line_releasing(&written, &cache(directory.path()), &builder, &released)
         .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
@@ -739,6 +755,14 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
         "its own first"
     );
     assert_eq!(curl.releases, ["curl.tar.gz", "beside.tar.xz"]);
+    assert_eq!(curl.crates, Vec::<String>::new(), "no cargo recipe");
+    let zlib = builder.handed_to("zlib-rs");
+    assert_eq!(zlib.releases, ["zlib-rs.tar.gz", "beside.tar.xz"]);
+    assert_eq!(
+        zlib.crates,
+        ["libc 0.2.172 d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa"],
+        "its one crate, by its pin"
+    );
     assert!(
         curl.laid
             .contains(&("/inputs/zstd".to_owned(), Access::Linked)),

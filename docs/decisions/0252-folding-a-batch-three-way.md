@@ -213,6 +213,11 @@ that `atomos-epoch` and the driver both link; a fold reads each side of a
 lock with `atomos_cargo::lock`. The rule of the amendment above stands as
 it is: no program a release ships links `atomos-epoch`
 (`check_epoch_unshipped`), and now nothing but the build scripts does.
+*(2026-12-28: `check_epoch_unshipped` is gone with the shell's checks; the
+`deps` stage's rule C-CRATES-4 holds the same rule, for `atomos-epoch`,
+`atomos-cargo-workspace` and `toml` alike, and a fold still reads each side
+of a lock with `atomos_cargo::lock`, its one reader -- decision 0200 as
+amended 2026-12-28.)*
 
 ## Amended 2026-12-27: a cell is merged sentence by sentence, never word by word
 

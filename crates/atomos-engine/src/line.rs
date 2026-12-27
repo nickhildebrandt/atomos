@@ -53,7 +53,7 @@ use atomos_recipe::toolchain::{LLVM, Toolchain};
 use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
-use crate::sandbox::{Access, Laid, Realisation, Realised, Release};
+use crate::sandbox::{Access, Crate, Laid, Realisation, Realised, Release};
 use crate::store::Cache;
 
 /// The tokens one node holds while it runs, and the parallelism its build
@@ -682,11 +682,8 @@ impl<'a> Job<'a> {
             // not carry refuses the build before a release is fetched.
             let handed = self.handed(recipe, certificate.map(|(_, sha256, pem)| (sha256, pem)))?;
             let files = (self.releases)(recipe)?;
-            let released: Vec<Release<'_>> = (files.iter())
-                .map(|(file, bytes)| Release { file, bytes })
-                .chain((handed.files.iter()).map(|(file, bytes)| Release { file, bytes }))
-                .collect();
-            let crates = crates_of(recipe);
+            let (crates, mut released) = crates_of(recipe, &files);
+            released.extend((handed.files.iter()).map(|(file, bytes)| Release { file, bytes }));
             let mut laid = vec![Laid {
                 path: LLVM,
                 tree: self.grounds.llvm,
@@ -820,23 +817,36 @@ fn unbuilt(what: &str, cause: crate::sandbox::Error) -> Unmade {
     }
 }
 
-/// The crates `recipe`'s cargo build compiles, as the sandbox lays them.
-fn crates_of(recipe: &Recipe) -> Vec<atomos_recipe_runner::Crate> {
-    let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build else {
-        return Vec::new();
+/// What `recipe`'s build is handed of `files`, the releases and crates it
+/// was given by their files' names: each crate its cargo build compiles, by
+/// its name, version and SHA-256, with its `.crate` -- the sandbox unpacks
+/// it, read-only -- and every other file a release laid under the
+/// releases' place.
+fn crates_of<'a>(
+    recipe: &'a Recipe,
+    files: &'a [(String, Vec<u8>)],
+) -> (Vec<Crate<'a>>, Vec<Release<'a>>) {
+    let pinned: &[atomos_recipe::system::Crate] = match &recipe.build {
+        atomos_recipe::system::Build::Cargo(cargo) => cargo.crates(),
+        _ => &[],
     };
-    cargo
-        .crates()
-        .iter()
-        .map(|each| {
-            let directory = format!("{}-{}", each.name, each.version);
-            atomos_recipe_runner::Crate {
-                file: format!("{directory}.crate"),
-                directory,
+    let mut crates = Vec::new();
+    let mut released = Vec::new();
+    for (file, bytes) in files {
+        let named = pinned.iter().find(|each| {
+            *file == atomos_ecosystem::cargo::file_name(each.name.as_str(), each.version.as_str())
+        });
+        match named {
+            Some(each) => crates.push(Crate {
+                name: each.name.as_str(),
+                version: each.version.as_str(),
                 sha256: each.sha256.to_string(),
-            }
-        })
-        .collect()
+                bytes,
+            }),
+            None => released.push(Release { file, bytes }),
+        }
+    }
+    (crates, released)
 }
 
 /// Why what the store keeps of a node is no build's result.

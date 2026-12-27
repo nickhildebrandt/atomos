@@ -151,3 +151,7 @@ libadwaita-1-0
 libglib2.0-data
 libgtksourceview-5-common
 libgweather-4-common
+# Go, Debian's: what builds a project's modules from the module proxy atomos
+# laid from its go.sum, in a namespace with no network (decision 0326 point
+# 21, roadmap M15.92). Its proxy is read; no other is asked.
+golang-go
