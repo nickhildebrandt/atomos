@@ -1,17 +1,19 @@
 == brotli 1.2.1 (v1.2.1, cmake build, check: none: the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz)
+tuning: kept -- its project's release: CMake's Release, its own default; its first measurement (row 9) is not taken, and nothing departs without one
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:39@v1.2.1 CMakeLists.txt:110-117@v1.2.1 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
 switch -DBROTLI_BUILD_TOOLS=OFF -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS OFF
 switch -DBROTLI_BUILD_FOR_PACKAGE=OFF -- CMakeLists.txt:41-45@v1.2.1 CMakeLists.txt:106-109@v1.2.1 CMakeLists.txt:136-140@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_FOR_PACKAGE OFF
 environment SOURCE_DATE_EPOCH=1792610854
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
     BUILD_SHARED_LIBS ON
     BROTLI_BUILD_TOOLS OFF
     BROTLI_BUILD_FOR_PACKAGE OFF
@@ -37,6 +39,8 @@ output development file /usr/share/man/man3/encode.h.3 0644
 output development file /usr/share/man/man3/types.h.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == curl 8.24.0 (curl-8_24_0, autotools build, check: make test TFLAGS=-n)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure:5393,5399@curl-8_24_0 m4/curl-compilers.m4:208,720-737@curl-8_24_0
 switch --with-openssl -- configure.ac:260-270@curl-8_24_0 m4/curl-openssl.m4:217@curl-8_24_0 -- decision D-20261223-0229-4 -- held: define USE_OPENSSL 1
 switch --without-gnutls -- configure.ac:272-279@curl-8_24_0 m4/curl-gnutls.m4:103@curl-8_24_0 -- decision D-20261223-0229-4 -- held: define USE_GNUTLS not defined
 switch --without-mbedtls -- configure.ac:281-288@curl-8_24_0 m4/curl-mbedtls.m4:46,73@curl-8_24_0 -- decision D-20261223-0229-4 -- held: define USE_MBEDTLS not defined
@@ -154,6 +158,8 @@ output development file /usr/bin/wcurl 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make test TFLAGS=-n
 == expat 2.11.0 (R_2_11_0, autotools build, check: make check)
+tuning: kept -- its project's release: Autoconf's -O2; -O3 measured no gain (measurement 0449)
+release flags -O2 -- configure:5294,5300@R_2_11_0
 switch --without-xmlwf -- configure.ac:211-215@R_2_11_0 -- row M24.18 -- held: conditional WITH_XMLWF false
 switch --without-examples -- configure.ac:217-221@R_2_11_0 -- row M24.18 -- held: conditional WITH_EXAMPLES false
 switch --with-tests -- configure.ac:223-230@R_2_11_0 Makefile.am:43-45@R_2_11_0 tests/Makefile.am:39-40@R_2_11_0 -- row M24.18 -- held: conditional WITH_TESTS true
@@ -202,6 +208,8 @@ output development file /usr/share/doc/expat/changelog 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == gmp 6.3.0 (gmp-6.3.0, autotools build, check: make check)
+tuning: kept -- its project's release flags for its CPU, taken as they are but for the machine options the line's level sets; no measurement has been made for this recipe
+release flags -O2 -pedantic -fomit-frame-pointer -- configure.ac:221-225@gmp-6.3.0 configure.ac:468-469@gmp-6.3.0 configure.ac:1720-1723@gmp-6.3.0 configure.ac:2259@gmp-6.3.0
 switch --build=haswell-pc-linux-gnu -- doc/gmp.texi:663-679@gmp-6.3.0 configure.ac:1957-1962@gmp-6.3.0 configure.ac:281-282@gmp-6.3.0 -- decision 0301 -- held: define HAVE_HOST_CPU_haswell 1
 switch --disable-fat -- configure.ac:238-245@gmp-6.3.0 configure.ac:3233@gmp-6.3.0 -- decision 0301 -- held: define WANT_FAT_BINARY not defined
 switch --disable-cxx -- configure.ac:129-135@gmp-6.3.0 configure.ac:2601@gmp-6.3.0 -- row M24.18 -- held: conditional WANT_CXX false
@@ -209,8 +217,8 @@ switch --disable-static -- configure.ac:2816@gmp-6.3.0 configure.ac:2830@gmp-6.3
 environment SOURCE_DATE_EPOCH=1690719513
 environment CC=gcc
 environment CXX=g++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -pedantic -fomit-frame-pointer -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --enable-option-checking=fatal --build=haswell-pc-linux-gnu --disable-fat --disable-cxx --disable-static
@@ -234,6 +242,8 @@ output development file /usr/share/info/gmp.info-2 0644 licence GFDL-1.3-or-late
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == jemalloc 5.4.0 (5.4.0, autotools build, check: make check)
+tuning: kept -- its project's release flags, its configure's own -O3 -funroll-loops, taken as they are; no measurement has been made for this recipe
+release flags -O3 -funroll-loops -- configure.ac:31-43@5.4.0 configure.ac:1456-1462@5.4.0
 switch --disable-cxx -- configure.ac:315-324@5.4.0 configure.ac:379-381@5.4.0 -- decision D-20261223-0556-4 -- held: define JEMALLOC_ENABLE_CXX not defined
 switch --disable-prof -- configure.ac:1540-1550@5.4.0 configure.ac:1648-1653@5.4.0 -- decision D-20261223-0556-4 -- held: define JEMALLOC_PROF not defined
 switch --disable-dss -- configure.ac:1672-1699@5.4.0 -- decision D-20261223-0206 -- held: define JEMALLOC_DSS not defined
@@ -246,8 +256,8 @@ switch --with-lg-vaddr=48 -- configure.ac:541-544@5.4.0 configure.ac:621@5.4.0 -
 environment SOURCE_DATE_EPOCH=1789669890
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O3 -funroll-loops -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-cxx --disable-prof --disable-dss --disable-static --enable-libdl --enable-syscall --with-lg-page=12 --with-lg-hugepage=21 --with-lg-vaddr=48
@@ -271,6 +281,8 @@ output development file /usr/lib/pkgconfig/jemalloc.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == kbd 2.10.0 (v2.10.0, autotools build, check: make check)
+tuning: kept -- its project's release flags, its configure's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure:4999,5005@v2.10.0 configure.ac:101-110@v2.10.0
 switch --disable-vlock -- configure.ac:242-268@v2.10.0 src/vlock/Makefile.am:5-11@v2.10.0 -- row M24.19 -- held: conditional VLOCK false
 switch --disable-compress -- configure.ac:228-240@v2.10.0 data/Makefile.am:13-46@v2.10.0 src/libkbdfile/kbdfile.c:24-29@v2.10.0 -- row M24.19 -- held: conditional ENABLE_COMPRESS false
 switch --without-zlib -- configure.ac:270-283@v2.10.0 -- row M24.19 -- held: conditional USE_ZLIB false
@@ -376,6 +388,7 @@ output left out /usr/share/man
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == libbz2-rs 0.2.8 (v0.2.8, cargo build, check: none: the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
+tuning: kept -- the workspace's release profile; no measurement is named for it
 environment SOURCE_DATE_EPOCH=1797362862
 environment CC=clang
 environment CXX=clang++
@@ -400,6 +413,8 @@ output development link /usr/lib/libbz2.so -> libbz2.so.1.0
 output development file /usr/include/bzlib.h 0644
 effective /effective/switches read from /effective/cargo-tree, cargo tree's features
 == libcap-ng 1.0 (v1.0, autotools build, check: make -C src check)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure.ac:49@v1.0
 switch --disable-static -- configure.ac:41@v1.0 -- row M24.18 -- held: checked whether to build static libraries no
 switch --without-python3 -- configure.ac:391-400@v1.0 configure.ac:471-487@v1.0 -- decision D-20261213-0000-4 -- held: conditional USE_PYTHON3 false
 switch --disable-cap-audit -- configure.ac:76-79@v1.0 configure.ac:98-113@v1.0 configure.ac:215@v1.0 -- decision D-20261223-0556-4 -- held: conditional BUILD_CAP_AUDIT false
@@ -441,6 +456,8 @@ output development directory /usr/share/man
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make -C src check
 == libcap 2.78 (libcap-2.78, makefile build, check: make test, with the build's variables)
+tuning: kept -- its project's release flags, its Make.Rules' -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- Make.Rules:82-83@libcap-2.78
 switch SHARED=yes -- Make.Rules:115-118@libcap-2.78 libcap/Makefile:43-52,113-136,156-163@libcap-2.78 -- row M24.18 -- held: SHARED yes
 switch PTHREADS=no -- Make.Rules:125-148@libcap-2.78 libcap/Makefile:47-57,160-162,173-181@libcap-2.78 -- decision D-20261223-0556-4 -- held: PTHREADS no
 switch USE_GPERF=no -- Make.Rules:99-106@libcap-2.78 libcap/Makefile:59-62,88-90,141-142@libcap-2.78 -- row M24.18 -- held: USE_GPERF no
@@ -470,6 +487,8 @@ output development file /usr/lib/pkgconfig/libcap.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
 check: run in /source: make --directory=libcap test CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
 == libffi 3.8.3 (v3.8.3, autotools build, check: make check)
+tuning: kept -- no level of its project's own: its configure discards Autoconf's -O2, which the line names; no measurement has been made for this recipe
+release flags -O2 -- configure:5276,5282@v3.8.3 configure.ac:36-48@v3.8.3
 switch --enable-exec-static-tramp -- configure.ac:404-423@v3.8.3 src/tramp.c:188-209@v3.8.3 -- row M24.18 -- held: define FFI_EXEC_STATIC_TRAMP 1
 switch --disable-docs -- configure.ac:345-349@v3.8.3 Makefile.am:11-19@v3.8.3 -- decision D-20261223-0309 -- held: conditional BUILD_DOCS false
 switch --disable-static -- configure.ac:58@v3.8.3 m4/ltoptions.m4:214-245@v3.8.3 -- row M24.18 -- held: checked whether to build static libraries no
@@ -504,6 +523,8 @@ output development file /usr/share/man/man3/ffi_prep_cif_var.3 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == libgcrypt 1.12.5 (libgcrypt-1.12.5, autotools build, check: make check)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
+release flags -O2 -- configure:4952,4958,6136,6142@libgcrypt-1.12.5
 switch --disable-doc -- configure.ac:4568-4573@libgcrypt-1.12.5 -- decision D-20261223-0309 -- held: conditional BUILD_DOC false
 switch --enable-aesni-support -- configure.ac:622-628@libgcrypt-1.12.5 configure.ac:3597-3600@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AESNI_SUPPORT 1
 switch --enable-shaext-support -- configure.ac:630-636@libgcrypt-1.12.5 configure.ac:3601-3604@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_SHAEXT_SUPPORT 1
@@ -553,6 +574,7 @@ output development file /usr/bin/mpicalc 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == libpsl 0.23.3 (0.23.3, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release; no measurement is named for it
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
 switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-5,51@0.23.3 -- row M24.18 -- held: builtin true
 switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261223-0309 -- held: docs false
@@ -560,12 +582,13 @@ switch -Dtests=true -- meson_options.txt:21-22@0.23.3 meson.build:186-189@0.23.3
 environment SOURCE_DATE_EPOCH=1786727419
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
-run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
     auto_features disabled
     runtime no
     builtin true
@@ -586,6 +609,8 @@ output development file /usr/share/man/man1/psl-make-dafsa.1 0644
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 check: run in /build: meson test
 == libseccomp 2.6.2 (v2.6.2, autotools build, check: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
+release flags -O2 -- configure:4148,4154@v2.6.2
 switch --disable-python -- configure.ac:111-124@v2.6.2 -- decision D-20261213-0000-4 -- held: conditional ENABLE_PYTHON false
 switch --disable-static -- configure.ac:59@v2.6.2 m4/ltoptions.m4:214-245@v2.6.2 -- row M24.18 -- held: checked whether to build static libraries no
 environment SOURCE_DATE_EPOCH=1795206333
@@ -649,6 +674,8 @@ output development file /usr/share/man/man3/seccomp_version.3 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live
 == libtirpc 1.3.8 (libtirpc-1-3-8, autotools build, check: none: the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24))
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
+release flags -O2 -- configure:4420,4426@libtirpc-1-3-8
 switch --disable-gssapi -- configure.ac:35-62@libtirpc-1-3-8 -- decision D-20261220-0000-39 -- held: conditional GSS false
 switch --disable-authdes -- configure.ac:64-70@libtirpc-1-3-8 src/Makefile.am:41-43@libtirpc-1-3-8 -- row M24.18 -- held: conditional AUTHDES false
 switch --disable-rpcdb -- configure.ac:80-91@libtirpc-1-3-8 -- row M24.18 -- held: conditional RPCDB false
@@ -703,6 +730,8 @@ output development file /usr/share/man/man3/rtime.3t 0644
 output development file /usr/share/man/man5/netconfig.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 == libxcrypt 4.5.2 (v4.5.2, autotools build, check: make check)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure:4674,4680@v4.5.2
 switch --enable-hashes=yescrypt -- configure.ac:413-439@v4.5.2 lib/hashes.conf:42@v4.5.2 -- decision D-20261213-0000-9 -- held: output hashes_enabled ,yescrypt,
 switch --disable-obsolete-api -- configure.ac:355-390@v4.5.2 configure.ac:531@v4.5.2 -- decision D-20261213-0000-9 -- held: conditional ENABLE_OBSOLETE_API false
 switch --disable-xcrypt-compat-files -- configure.ac:342-353@v4.5.2 configure.ac:519-521@v4.5.2 configure.ac:533-534@v4.5.2 -- decision D-20261213-0000-9 -- held: conditional ENABLE_XCRYPT_COMPAT_FILES false
@@ -743,6 +772,7 @@ output development file /usr/share/man/man5/crypt.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == linux 7.3.10 (v7.3.10, kernel build, check: none: a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); the kernel's claims are held on a booted machine (roadmap M24.16))
+tuning: kept -- its own configuration's optimisation, Kbuild's -O2 without LTO, taken as it is; no measurement has been made for this recipe
 switch CONFIG_SECURITY=y -- security/Kconfig:73@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY=y
 switch CONFIG_SECURITYFS=y -- security/Kconfig:91@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITYFS=y
 switch CONFIG_SECURITY_LANDLOCK=y -- security/landlock/Kconfig:3@v7.3.10 -- row M24.13 -- held: CONFIG_SECURITY_LANDLOCK=y
@@ -1380,14 +1410,16 @@ output left out /usr/lib/kernel-test-modules
 output left out /usr/lib/modules/7.3.10/modules.order
 effective /effective/switches read from /source/.config, the kernel's .config
 == lz4 1.11.1 (v1.11.1, makefile build, check: make in tests test-lz4-essentials, with the build's variables)
+tuning: kept -- its project's release flags, its Makefile's -O3, taken as they are; no measurement has been made for this recipe
+release flags -O3 -- lib/Makefile:52@v1.11.1 lib/Makefile:149-151@v1.11.1
 switch BUILD_SHARED=yes -- lib/Makefile:46,209-211,224-225,312-324@v1.11.1 lib/README.md:151@v1.11.1 -- row M24.18 -- held: BUILD_SHARED yes
 switch BUILD_STATIC=no -- lib/Makefile:47,153-157,177-179,296-311@v1.11.1 lib/README.md:152@v1.11.1 -- row M24.18 -- held: BUILD_STATIC no
 switch MULTITHREAD=1 -- lib/Makefile:65-115@v1.11.1 lib/README.md:153-157@v1.11.1 -- row M24.18 -- held: MULTITHREAD 1
 environment SOURCE_DATE_EPOCH=1794289748
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
@@ -1412,6 +1444,8 @@ output development directory /usr/bin
 effective /effective/switches read from /effective/make-database, GNU make's data base
 check: run in /source: make --directory=tests test-lz4-essentials CC=clang CXX=clang++ BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
 == mpfr 4.2.2 (mpfr-4.2.2, autotools build, check: make check)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
+release flags -O2 -- configure.ac:368-421@mpfr-4.2.2 configure:5518,5524@mpfr-4.2.2
 switch --enable-thread-safe -- configure.ac:206-214@mpfr-4.2.2 acinclude.m4:583-640@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
 switch --disable-shared-cache -- configure.ac:216-225@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
 switch --disable-decimal-float -- configure.ac:268-278@mpfr-4.2.2 acinclude.m4:642-731@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_DECIMAL_FLOATS not defined
@@ -1446,6 +1480,8 @@ output development directory /usr/share/doc/mpfr
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == ncurses 6.6 (v6_6, autotools build, check: none: ncurses has no suite the shipped library runs: make check links ncurses/'s debug drivers, of which hardscroll and hashmap need a library configured --with-trace (tty/hardscroll.c:305-310), which adds 38 exports to libtinfow and 10 to libncursesw, and runs report_ctype against the uninstalled shared library without a library path (ncurses/Makefile.in:369-374); the header targets are one shell loop whose status is its last compile's (include/Makefile.in:166-175); test/'s programs are interactive)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure:2503,2509@v6_6
 switch --with-shared -- configure.in:301-307@v6_6 -- row M24.18 -- held: checked if you want to build shared libraries yes
 switch --without-normal -- configure.in:309-315@v6_6 -- row M24.18 -- held: checked if you want to build static libraries no
 switch --without-debug -- configure.in:317-323@v6_6 -- row M24.18 -- held: checked if you want to build debug libraries no
@@ -1554,6 +1590,8 @@ output development file /usr/lib/pkgconfig/menuw.pc 0644
 output development file /usr/lib/pkgconfig/formw.pc 0644
 effective /effective/switches read from /source/config.log, Dickey autoconf's config.log
 == openssl 3.5.10 (openssl-3.5.10, make build, check: make test)
+tuning: kept -- its project's release: its Configure's -O3; its first measurement (row 4) is not taken, and nothing departs without one
+release flags -O3 -- Configurations/10-main.conf:679-685,705-706,888-889@openssl-3.5.10 Configure:1463-1496@openssl-3.5.10
 switch --openssldir=/etc/ssl -- INSTALL.md:357@openssl-3.5.10 -- row M18.12 -- not held: configdata.pm --options records features, not a value: where the value points is shown by what the build installs there
 switch enable-ktls -- Configure:495,612@openssl-3.5.10 -- decision D-20261210-0000-2 -- held: ktls enabled
 switch enable-ec_nistp_64_gcc_128 -- Configure:475,605@openssl-3.5.10 -- decision D-20261210-0000-2 -- held: ec_nistp_64_gcc_128 enabled
@@ -1593,8 +1631,8 @@ switch no-dtls1-method -- Configure:422,565-569@openssl-3.5.10 -- decision D-202
 environment SOURCE_DATE_EPOCH=1796135136
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 run in /source: ./Configure linux-x86_64 --prefix=/usr --libdir=/usr/lib --openssldir=/etc/ssl enable-ktls enable-ec_nistp_64_gcc_128 enable-tls1 enable-tls1_1 enable-legacy enable-md4 enable-des enable-rc4 enable-deprecated no-aria no-bf no-camellia no-cast no-comp no-docs no-ec2m no-engine no-gost no-idea no-mdc2 no-psk no-quic no-rc2 no-rc5 no-seed no-sm2 no-sm3 no-sm4 no-srp no-weak-ssl-ciphers no-whirlpool no-ssl3 no-ssl3-method no-dtls1 no-dtls1-method
@@ -1652,6 +1690,7 @@ output development file /usr/lib/pkgconfig/openssl.pc 0644
 effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
 check: run in /source: make test
 == pcre2 10.50 (pcre2-10.50, cmake build, check: ctest --output-on-failure)
+tuning: kept -- its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:348@pcre2-10.50 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
 switch -DBUILD_STATIC_LIBS=OFF -- CMakeLists.txt:350@pcre2-10.50 -- row M24.18 -- held: BUILD_STATIC_LIBS OFF
 switch -DPCRE2_BUILD_PCRE2_8=ON -- CMakeLists.txt:352@pcre2-10.50 -- row M24.18 -- held: PCRE2_BUILD_PCRE2_8 ON
@@ -1665,13 +1704,14 @@ switch -DPCRE2_SYMVERS=ON -- CMakeLists.txt:502-504@pcre2-10.50 -- row M24.18 --
 environment SOURCE_DATE_EPOCH=1797328417
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=ON -DPCRE2_SYMVERS=ON
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=ON -DPCRE2_SYMVERS=ON
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
     BUILD_SHARED_LIBS ON
     BUILD_STATIC_LIBS OFF
     PCRE2_BUILD_PCRE2_8 ON
@@ -1811,6 +1851,7 @@ output development file /usr/share/man/man3/pcre2unicode.3 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 check: run in /build: ctest --output-on-failure
 == systemd 263 (v263, meson build, check: meson test)
+tuning: kept -- its project's release: meson's buildtype release and its mode release; its first measurement (row 12, LTO) is not taken, and nothing departs without one
 switch -Dmode=release -- meson_options.txt:12-13@v263 meson.build:58-59,647-652@v263 -- row M24.78 -- held: mode release
 switch -Dexperimental=disabled -- meson_options.txt:14-15@v263 meson.build:61-65@v263 -- row M24.78 -- held: experimental disabled
 switch -Dsplit-bin=true -- meson_options.txt:142-143@v263 meson.build:104-110,140,785-803@v263 -- row M24.78 -- held: split-bin true
@@ -1911,12 +1952,13 @@ switch -Dsystemd-resolve-uid=127 -- meson_options.txt:426-427@v263 meson.build:1
 environment SOURCE_DATE_EPOCH=1797518573
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
-run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dmode=release -Dexperimental=disabled -Dsplit-bin=true -Dinitrd=false -Dcompat-sysv-interfaces=false -Ddefault-user-shell=/bin/sh -Dinstall-sysconfdir=false -Dstatus-unit-format-default=description -Dsysupdated=disabled -Dbinfmt=false -Dcoredump=false -Denvironment-d=false -Dfirstboot=false -Dhibernate=false -Dhostnamed=false -Dkernel-install=false -Dldconfig=false -Dmachined=false -Dnetworkd=false -Dnss-myhostname=false -Doomd=false -Dportabled=false -Dquotacheck=false -Dstoragetm=false -Dsysext=false -Dsysinstall=false -Dtimesyncd=false -Duserdb=false -Dutmp=false -Dvarlink-monitord=false -Dxdg-autostart=false -Dima=false -Dipe=false -Dsmack=false -Didn=false -Dresolve=true -Dmountfsd=true -Dnsresourced=true -Dacl=enabled -Dapparmor=enabled -Dblkid=enabled -Dbootloader=enabled -Dbpf-framework=enabled -Dkmod=enabled -Dlibcrypt=enabled -Dlibmount=enabled -Dmeasure=enabled -Dnss-resolve=enabled -Dopenssl=enabled -Dpam=enabled -Dpcre2=enabled -Dpolkit=enabled -Dreport=enabled -Dseccomp=enabled -Dsleep=enabled -Dtpm2=enabled -Dxkbcommon=enabled -Dzstd=enabled -Ddefault-compression=zstd -Ddns-over-tls=false -Ddefault-mdns=resolve -Ddefault-llmnr=no -Ddns-servers= -Dvmlinux-h=disabled -Dsbat-distro= -Dbashcompletiondir=no -Dzshcompletiondir=no -Drpmmacrosdir=no -Dsshconfdir=no -Dsshdconfdir=no -Dshellprofiledir=no -Ddbus-interfaces-dir=no -Dadm-gid=4 -Daudio-gid=29 -Dcdrom-gid=24 -Dclock-gid=16 -Ddialout-gid=20 -Ddisk-gid=6 -Dempower-gid=14 -Dinput-gid=17 -Dkmem-gid=15 -Dkvm-gid=18 -Dlp-gid=7 -Drender-gid=19 -Dsgx-gid=23 -Dtape-gid=26 -Dtty-gid=5 -Dusers-gid=100 -Dutmp-gid=43 -Dvideo-gid=44 -Dwheel-gid=11 -Dsystem-alloc-uid-min=100 -Dsystem-uid-max=999 -Dsystem-alloc-gid-min=100 -Dsystem-gid-max=999 -Dsystemd-journal-gid=921 -Dsystemd-resolve-uid=127
 hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
     auto_features disabled
     mode release
     experimental disabled
@@ -2220,6 +2262,8 @@ output left out /usr/lib/systemd/system/systemd-nsresourced.socket
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 check: run in /build: meson test
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
+release flags -O2 -- configure:5101,5107,7497,7503@v2.42.4
 switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
 switch --enable-libblkid -- configure.ac:1357-1361@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBBLKID true
@@ -2304,6 +2348,8 @@ output development file /usr/lib/pkgconfig/uuid.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == xz 5.8.5 (v5.8.5, autotools build, check: make check)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it beyond 0218's level
+release flags -O2 -- configure:6880,6886@v5.8.5
 switch --disable-xz -- configure.ac:496-499@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZ false
 switch --disable-xzdec -- configure.ac:501-505@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZDEC false
 switch --disable-lzmadec -- configure.ac:507-512@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMADEC false
@@ -2380,6 +2426,7 @@ output development file /usr/lib/liblzma.la 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 check: run in /source: make check
 == zlib-rs 0.6.10 (v0.6.10, cargo build, check: none: the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
+tuning: kept -- the workspace's release profile; its first measurements (row 8) are not taken, and nothing departs without one
 switch gz -- libz-rs-sys-cdylib/Cargo.toml:41@v0.6.10 -- row M24.18 -- held: gz enabled
 environment SOURCE_DATE_EPOCH=1797362165
 environment CC=clang
@@ -2408,6 +2455,8 @@ output development file /usr/include/zlib.h 0644
 output development file /usr/include/zconf.h 0644
 effective /effective/switches read from /effective/cargo-tree, cargo tree's features
 == zstd 1.6.0 (v1.6.0, makefile build, check: make in tests check, with the build's variables)
+tuning: kept -- its project's release flags, its Makefile's -O3, taken as they are; no measurement has been made for this recipe
+release flags -O3 -- lib/libzstd.mk:29@v1.6.0 lib/libzstd.mk:90-102@v1.6.0
 switch ZSTD_LEGACY_SUPPORT=0 -- lib/libzstd.mk:31-32@v1.6.0 lib/README.md:97-103@v1.6.0 -- row M24.18 -- held: ZSTD_LEGACY_SUPPORT 0
 switch ZSTD_LIB_DEPRECATED=0 -- lib/Makefile:18,43-45@v1.6.0 -- row M24.18 -- held: ZSTD_LIB_DEPRECATED 0
 switch ZSTD_LIB_COMPRESSION=1 -- lib/Makefile:15,21-24,35-37@v1.6.0 -- row M24.18 -- held: ZSTD_LIB_COMPRESSION 1
@@ -2416,8 +2465,8 @@ switch ZSTD_LIB_DICTBUILDER=1 -- lib/Makefile:17,47-49@v1.6.0 -- row M24.18 -- h
 environment SOURCE_DATE_EPOCH=1795475515
 environment CC=clang
 environment CXX=clang++
-environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
-environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O3 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment PKG_CONFIG_LIBDIR=
 environment LC_ALL=C
@@ -2442,3 +2491,14 @@ output development file /usr/include/zdict.h 0644
 output development file /usr/lib/pkgconfig/libzstd.pc 0644
 effective /effective/switches read from /effective/make-database, GNU make's data base
 check: run in /source: make --directory=tests check CC=clang CXX=clang++ ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1
+== binutils 2.47 (binutils-2_47, the toolchain's)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for a build tool of the toolchain
+release flags -O2 -- configure:5013,5019@binutils-2_47
+== gcc 16.2.0 (releases/gcc-16.2.0, the toolchain's)
+tuning: kept -- its project's release: Autoconf's -O2 and its C runtime libraries' -O2; no measurement is named for a build tool of the toolchain
+release flags -O2 -- configure:5036,5042@releases/gcc-16.2.0 configure:3004-3013@releases/gcc-16.2.0
+== glibc 2.44 (21db70be62061aceded28ef1aa62606fde934463, the toolchain's)
+tuning: departs -- remove -ftrivial-auto-var-init=zero by measurement 0355
+release flags -O2 -- configure:3653,3659@21db70be62061aceded28ef1aa62606fde934463 configure.ac:1459@21db70be62061aceded28ef1aa62606fde934463
+== linux-headers 7.3.10 (v7.3.10, the toolchain's)
+tuning: kept -- nothing of it is compiled: the kernel's headers, installed

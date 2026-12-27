@@ -25,12 +25,12 @@
 //! | Kind | The record | What a switch is held to |
 //! |---|---|---|
 //! | `kernel` | `.config` after `make olddefconfig` | its line, `CONFIG_X=y` or `# CONFIG_X is not set` (an absent symbol is not set) |
-//! | `meson` | `meson-info/intro-buildoptions.json`, configured with `-Dauto_features=disabled` | its option's value, an `auto` feature as `auto_features` makes it |
+//! | `meson` | `meson-info/intro-buildoptions.json`, configured with `--buildtype=release -Dauto_features=disabled`, both held | its option's value, an `auto` feature as `auto_features` makes it |
 //! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable, check's result or line of `configure`'s summary the switch names ([`Symbol`]), a definition, an output variable or a result by its value |
 //! | `autotools` of Dickey's autoconf | its `config.log`, the script held to taking every switch before it runs | the definition or check's result the switch names |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
 //! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
-//! | `cmake` | `CMakeCache.txt` | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
+//! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
@@ -51,6 +51,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::Layout;
+use super::profile::{CMAKE_RELEASE, MESON_RELEASE};
 use super::system::{Build, Symbol, Toggle};
 
 /// The record a build system writes of what it took, one per kind of
@@ -987,27 +988,37 @@ impl Requested {
 
     /// Every switch of `build` its record holds
     /// ([`crate::system::Switch::held`]), and what the plan itself asks of
-    /// it: meson's `auto_features=disabled`, a Makefile's directory
-    /// variables with `layout`'s directories. A switch the record holds no
-    /// form of, as its recipe says, is passed over.
+    /// it: meson's `auto_features=disabled` and the release configuration
+    /// -- meson's `buildtype=release`, `CMake`'s `CMAKE_BUILD_TYPE=Release`
+    /// -- which a project's own `default_options` or a cache entry it
+    /// forces could otherwise replace unseen; a Makefile's directory
+    /// variables with `layout`'s directories. The build type is held, not
+    /// the flags a project sets for it. A switch the record holds no form
+    /// of, as its recipe says, is passed over.
     #[must_use]
     pub fn all(build: &Build, layout: &Layout) -> Vec<Self> {
-        let mut requested: Vec<Self> = Vec::new();
-        match build {
-            Build::Meson(_) => requested.push(Self {
-                switch: "-Dauto_features=disabled".to_owned(),
-                key: "auto_features".to_owned(),
-                value: Some("disabled".to_owned()),
-            }),
-            Build::Makefile(makefile) => {
-                requested.extend(makefile.directories().iter().map(|directory| Self {
+        // The plan's own option, as it passes it, and the entry and value
+        // its record keeps of it.
+        let passed = |switch: &str, key: &str, value: &str| Self {
+            switch: switch.to_owned(),
+            key: key.to_owned(),
+            value: Some(value.to_owned()),
+        };
+        let mut requested: Vec<Self> = match build {
+            Build::Meson(_) => vec![
+                passed(MESON_RELEASE, "buildtype", "release"),
+                passed("-Dauto_features=disabled", "auto_features", "disabled"),
+            ],
+            Build::Cmake(_) => vec![passed(CMAKE_RELEASE, "CMAKE_BUILD_TYPE", "Release")],
+            Build::Makefile(makefile) => (makefile.directories().iter())
+                .map(|directory| Self {
                     switch: directory.spelled(layout),
                     key: directory.variable.to_string(),
                     value: Some(directory.value(layout)),
-                }));
-            }
-            _ => {}
-        }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         requested.extend(
             build
                 .switches()
@@ -1309,9 +1320,17 @@ mod tests {
         let toggles = [("enable", "a"), ("disable", "b")];
         assert_eq!(
             said(&switched("meson", &toggles, "")),
-            ["auto_features disabled", "a enabled", "b disabled"]
+            [
+                "buildtype release",
+                "auto_features disabled",
+                "a enabled",
+                "b disabled"
+            ]
         );
-        assert_eq!(said(&switched("cmake", &toggles, "")), ["a ON", "b OFF"]);
+        assert_eq!(
+            said(&switched("cmake", &toggles, "")),
+            ["CMAKE_BUILD_TYPE Release", "a ON", "b OFF"]
+        );
         assert_eq!(
             said(&switched("kernel", &toggles, "")),
             ["CONFIG_a=y", "# CONFIG_b is not set"]
@@ -1323,8 +1342,11 @@ mod tests {
                 header(kind)
             ))
         };
-        assert_eq!(said(&valued("meson")), ["auto_features disabled", "c v"]);
-        assert_eq!(said(&valued("cmake")), ["c v"]);
+        assert_eq!(
+            said(&valued("meson")),
+            ["buildtype release", "auto_features disabled", "c v"]
+        );
+        assert_eq!(said(&valued("cmake")), ["CMAKE_BUILD_TYPE Release", "c v"]);
         assert_eq!(said(&valued("kernel")), ["CONFIG_c=\"v\""]);
         let cargo = build(
             "cargo:\n  directory: x\n  switches:\n    - enable: gz\n      verified_in: [a:1]\n      \
@@ -1887,16 +1909,19 @@ mod tests {
             "--enable-x: requested 1, effective defined as nothing"
         );
         let cmake = switched("cmake", &[("enable", "DEPENDENT")], "");
+        // The build type the plan passes and holds, as a language declares
+        // it.
+        let release = "CMAKE_BUILD_TYPE:STRING=Release\n";
         held(
             &cmake,
             &Requested::all(&cmake, &LAYOUT),
-            "DEPENDENT:BOOL=ON\n",
+            &format!("{release}DEPENDENT:BOOL=ON\n"),
         )
         .expect("taken as asked");
         let Err(Refused::Differs(differ)) = held(
             &cmake,
             &Requested::all(&cmake, &LAYOUT),
-            "DEPENDENT:INTERNAL=ON\n",
+            &format!("{release}DEPENDENT:INTERNAL=ON\n"),
         ) else {
             panic!("a hidden option is refused");
         };

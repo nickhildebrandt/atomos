@@ -179,6 +179,15 @@ build:
         reason: {row: M24.18}
         checked: if you want to build test-programs
         records: "no"
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it.
+  kept: "its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:2503,2509"]
 check:
   none: "ncurses has no suite the shipped library runs: make check links ncurses/'s debug drivers, of which hardscroll and hashmap need a library configured --with-trace (tty/hardscroll.c:305-310), which adds 38 exports to libtinfow and 10 to libncursesw, and runs report_ctype against the uninstalled shared library without a library path (ncurses/Makefile.in:369-374); the header targets are one shell loop whose status is its last compile's (include/Makefile.in:166-175); test/'s programs are interactive"
 outputs:

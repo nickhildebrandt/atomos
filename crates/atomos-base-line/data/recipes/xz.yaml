@@ -119,6 +119,16 @@ build:
         reason: {row: M24.18}
         checked: whether to build static libraries
         records: "no"
+profile:
+  # Tuning row (M24.55): measurement 0218 found x86-64-v3 against v2
+  # within the noise; basebuildplan section 5.2 names no further
+  # measurement for it (row 7).
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it beyond 0218's level"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:6880,6886"]
 check:
   command: [make, check]
 outputs:

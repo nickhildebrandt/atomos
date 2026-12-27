@@ -32,7 +32,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. |
-| `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
+| `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
 | `check` | The project's own test command, run after the build is installed, under a key of its own; for a `makefile` build its test `targets` with where its Makefile says them (`verified_in`), made with the build's compiler and variables, so the test builds what the library was built with -- in the build's own directory (libcap's `make test`), or in the `directory` of the release named (zstd's and lz4's `tests`, whose Makefiles build the library's sources again for their programs; there the build's directory variables are not given, as that Makefile may name them otherwise: lz4's `LIBDIR := ../lib`); or `none` with the reason. A recipe that says none of them, or more than one, does not parse, and targets of another kind's build are refused. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart` from a command, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
@@ -438,12 +438,17 @@ recipes to it:
   `-Dauto_features=disabled`, its record held; enabling its feature whose
   dependency no host has failed at configure ("Dependency ... not found",
   exit 1); without `auto_features` the same project looked for it and went
-  on.
+  on. Made again with the plan's `--buildtype=release` (atomos-build16,
+  2026-12-27): the record holds `buildtype` `release`, `optimization` 3.
 - A CMake project (`tests/fixtures/effective/cmake`): an option, a cached
   value, a variable no part of the project, which CMake keeps
   `UNINITIALIZED` and warns of, and a dependent option given `ON` whose
   dependency is unmet: the cache holds `EFFECTIVE_DEPENDENT:INTERNAL=ON`
-  and the project built with `OFF`.
+  and the project built with `OFF`. Made again with the plan's
+  `-DCMAKE_BUILD_TYPE=Release` and C enabled (atomos-build16, 2026-12-27,
+  CMake 3.31.6): enabling a language declares
+  `CMAKE_BUILD_TYPE:STRING=Release`, while a project of no language keeps
+  it `UNINITIALIZED`, which the hold refuses.
 - zlib-rs 0.6.10: `cargo tree` with the recipe's features from the
   release's own lock; the root takes `gz` (and its `default` features).
 - Linux 7.3.10: `CONFIG_DEBUG_INFO_BTF=y`, a quoted `CONFIG_LSM` and
@@ -578,24 +583,70 @@ reason is not.
 
 ## The build profile
 
-One value for every recipe, `atomos_recipe::profile::PROFILE`; a recipe names no
-flag of its own.
+Every recipe is built as its project releases it, with atomos's common part
+on top ([decision 0300](../decisions/0300-the-exit-from-debian.md), point
+10, as ruled on 2026-12-24; roadmap M24.55). Several projects switch their
+release behaviour on their build type, not on the flags -- HarfBuzz's and
+Mesa's `b_ndebug=if-release`, dav1d's `trim_dsp`, GLib's release
+definitions -- so one level for every recipe would build what no upstream
+releases.
 
-- **C and C++**: `-O2`; `-g`, separated after the install into a debug
-  artefact that is never shipped; the OpenSSF compiler-hardening set --
+- **The project's release configuration.** Meson is set up with
+  `--buildtype=release` (its `optimization` 3, no debug information of its
+  own), `CMake` with `CMAKE_BUILD_TYPE=Release` (`-O3 -DNDEBUG` after the
+  environment's flags), each build system's own. An autotools build's, or
+  a make build's (a project's own configuration program, OpenSSL's
+  `Configure`), configuration sets its flags only where the environment
+  names none -- Autoconf's `AC_PROG_CC` sets `-g -O2` only where `CFLAGS` is
+  unset, OpenSSL's `Configure` takes its target's `-O3` only where the
+  environment's `CFLAGS` is empty (`Configure:1463-1496@openssl-3.5.10`) --
+  so the line's `CFLAGS` would replace them: the recipe names them as its
+  `release` flags -- those that make code: warnings make none, and the
+  common part's `-g` is not named twice -- with where its release sets
+  them, and the plan passes them first. A recipe of another kind that
+  names release flags, or an autotools or make recipe that names none or
+  names no optimisation level among them, does not parse. Rust takes the workspace's own `[profile.release]`, set
+  through cargo's `CARGO_PROFILE_RELEASE_*` variables; a test holds the
+  two equal.
+- **Meson's and `CMake`'s release by their option alone.** The plan passes
+  the build type and holds it to the build's record, as it does meson's
+  `auto_features`: a project's `default_options`, or a cache entry it
+  forces, cannot build another build type unseen. The hold reads the build
+  type, not the flags a project sets for it -- a project that forces its
+  own `CMAKE_C_FLAGS_RELEASE` into the cache, or sets `CMAKE_BUILD_TYPE` as
+  a plain variable rather than a cache entry, is not seen by it -- so each
+  recipe's citations of its build files say what its release sets. No
+  switch sets the build type (`buildtype`, `CMAKE_BUILD_TYPE`) or any other
+  setting of the build system's own rather than its project's: meson's
+  base options (`b_`), compiler arguments (`_args`) and build machine's
+  (`build.`), `CMake`'s variables (`CMAKE_`), Autoconf's compiler and flag
+  variables (`CC`, `CFLAGS`, `LDFLAGS` and their kin). Such a recipe
+  departs from its level by its build system's own option -- a switch of
+  `optimization`, `debug`, `b_lto`, `b_pgo` or `b_ndebug`, of
+  `CMAKE_C_FLAGS_RELEASE` (and its linker kin) or
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION` -- whose reason is the measurement;
+  with any other reason it does not parse. A departure that adds a level
+  does not parse either, for a reason of each kind: meson passes its
+  `optimization` before the environment's flags, so a `CFLAGS` level
+  would be a second way to the one choice; `CMake` passes its build type's
+  flags after the environment's, so a `CFLAGS` level would change nothing.
+- **atomos's common part**, `atomos_recipe::profile::PROFILE`, for C and
+  C++: `-g`, separated after the install into a debug artefact that is
+  never shipped; the OpenSSF compiler-hardening set --
   `-D_FORTIFY_SOURCE=3`, `-D_GLIBCXX_ASSERTIONS`,
   `-fstack-protector-strong`, `-fstack-clash-protection`,
   `-fcf-protection=full`, `-ftrivial-auto-var-init=zero`,
   `-fstrict-flex-arrays=3`; `-ffunction-sections -fdata-sections` and
   `-Wl,--gc-sections`; `-Wl,-z,relro,-z,now,-z,noexecstack` and
-  `-Wl,--as-needed`. No LTO, no PGO.
-- **Rust**: the workspace's own `[profile.release]`, set through cargo's
-  `CARGO_PROFILE_RELEASE_*` variables; a test holds the two equal.
+  `-Wl,--as-needed`. It names no optimisation: that is the project's. LTO
+  and PGO as the project's release has them; any other only by a measured
+  departure.
 - **The processor's level** is atomos's one baseline, x86-64-v3
   (`atomos_hardware::level::BASELINE`, decision 0301): `-march=x86-64-v3`
   first on every compile line, `-C target-cpu=x86-64-v3` for Rust. A setting that chooses a processor
   (`-march`, `-mtune`, `-mcpu`, `target-cpu`) or its features (any `-m`
-  machine option, `target-feature`) does not parse in a recipe.
+  machine option, `target-feature`) does not parse in a recipe, its release
+  flags included.
   The kernel takes the level by Kbuild's own variable for a builder's C
   flags, `KCFLAGS=-march=x86-64-v3`: its Makefile appends `KCFLAGS` after
   the architecture's flags (`Makefile:1234@v7.3.10`, after
@@ -613,17 +664,53 @@ flag of its own.
   OpenSSL's provider modules for want of a `main`), and `-fPIE` after a
   build system's own `-fPIC` compiles a library's objects for a program.
 
+So a compile line reads: the baseline, the project's release flags (where
+its build system has no option for them), atomos's common part, then the
+recipe's departures. An autotools recipe's line is what it was under the
+former one `-O2` for every recipe; a meson or `CMake` recipe's release now
+optimises as its project's does, and OpenSSL's is its own `-O3` again,
+which the former line's `CFLAGS` had replaced.
+
 The kernel takes neither: a kernel recipe with a departure or a
 constraint does not parse, since nothing of the profile reaches its build.
 A Rust departure sets each key of cargo's profile once: it removes the
 default before it adds another value.
 
+### The tuning row, departures and constraints
+
+Every recipe carries its **tuning row** (M24.55; the owner, 2026-12-24
+00:25: each project tuned on its own): `kept`, why its project's release
+configuration stands without a departure, or its departures. A recipe that
+says neither, or both, does not parse; the golden of the line's plans
+prints each row.
+
 A recipe changes the profile in two ways only. A **departure** removes or
 adds settings and carries the number of the measurement that justifies it
-(M24.55 writes them); one without a measurement does not parse. A
-**constraint** removes a default the release cannot take, with where its
-own build files say so. A test holds every compile line to exactly the
-baseline, the profile, and the recipe's departures and constraints.
+-- one of the profile's, or a switch whose `reason` is a measurement (an
+upstream's own LTO switch, say); one without a measurement does not parse,
+and a test holds every departure's number to a record of
+[the measurements](../measurements/README.md). The rule a measurement is
+judged by is fixed before it is taken: a speed departure (`-O3` where the
+release does not use it, LTO by upstream's own switch, PGO only where
+upstream supports it, with a pinned profile) when the recipe's own
+benchmark or atomos's everyday scenario using it falls in processor time
+by 3 % or more and its build is still bit for bit the same on the same
+machine -- the project's own test suite is no condition, since foreign
+suites are not run (D-20261225-0414-8), and what holds the result are
+atomos's own tests of the finished system; a size departure (`-Os`) when
+the image shrinks by 5 % or more at no measured speed loss; a hardening
+flag of the common part dropped for a recipe only when it costs more than
+1 % of processor time on that recipe's scenario (Q-340), named then as a
+security departure. Where a measurement cannot resolve the effect, nothing
+departs. A departure that removes the optimisation level (Rust's
+`opt-level` too) puts another in its place, and no recipe names `-O0` or
+`opt-level=0`: an unoptimised build is slower, and `_FORTIFY_SOURCE` does
+nothing without optimisation (glibc's `features.h`). A **constraint**
+removes a default of the common part the release cannot take, with where
+its own build files say so; it needs no measurement, so it never removes
+the project's own release flags or a level. A test
+holds every compile line to exactly the baseline, the release flags, the
+profile, and the recipe's departures and constraints.
 
 ## The plan and its key
 
