@@ -1139,6 +1139,7 @@ dependencies = [
  "atomos-status",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-sysroot",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-systemd-client",
@@ -2313,6 +2314,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-removal"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-replication"
 version = "0.1.0"
 dependencies = [
@@ -2618,6 +2627,19 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "libc",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-sysroot"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-output",
+ "atomos-removal",
+ "atomos-syscall-process",
+ "hex",
  "thiserror",
 ]
 

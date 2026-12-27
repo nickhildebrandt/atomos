@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's sysroot: the libraries atomos builds itself, with their headers
+//! and pkg-config files, laid where a build of atomos's programs links
+//! against them -- never a library of the machine that builds (roadmap
+//! M24.8, its first slice).
+//!
+//! ## What it is
+//!
+//! A root of its own, `target/sysroot` beneath the workspace, whatever
+//! target directory cargo builds into (the variable [`VARIABLE`], which
+//! `.cargo/config.toml` sets for every build), laid out as an image lays the
+//! same files: the libraries in [`LIBRARIES`], their headers under
+//! `usr/include`, their pkg-config files in
+//! `usr/lib/x86_64-linux-gnu/pkgconfig`. It is made of **components**, each
+//! the result of one recipe of the build facility, by the step an image's
+//! build runs: OpenZFS's userland first, built by the same recipe, from the
+//! same release, held to the same signature and key, with the same
+//! switches. Its environment is held to the sysroot's own lock list, so the
+//! result is one with an image's where the image's lock list gives the same
+//! packages -- the key then is one -- and a build of its own where not:
+//! byte for byte the same as what every image ships once a release builds
+//! the userland once and every image takes it (roadmap M24.4).
+//!
+//! ## Pinned, checked, laid
+//!
+//! - **Pinned:** each component's pin ([`pin`]) names every file it lays by
+//!   its mode and SHA-256, and every link. The pins are this crate's own
+//!   data, `data/<component>.pin`, written by `cargo xtask sysroot pin` from
+//!   a build of the facility, and reviewed as every change of what atomos
+//!   links is.
+//! - **Checked:** a build script that links a library of the sysroot calls
+//!   [`link`], which holds the sysroot to the pin of every component, byte
+//!   for byte ([`laid::check`]). A sysroot missing, stale or changed ends
+//!   the build with one sentence naming [`SETUP`], the command that lays it.
+//!   This crate's program, `atomos-sysroot`, says the same of the sysroot
+//!   before anything compiles ([`verified`]): what `cargo xtask sysroot
+//!   check`, `cargo xtask setup --check` and the CI's driver run, at the cost
+//!   of compiling this crate alone.
+//! - **Laid:** `cargo xtask setup` -- and with it every run of the CI's
+//!   driver and every release build, before they compile -- lays a sysroot
+//!   that is not its pins: each component that is not is built by the
+//!   facility, or taken from its kept result, and the sysroot is laid whole,
+//!   refusing a result other than its pin ([`laid::lay`]).
+//!
+//! ## What a build is linked with
+//!
+//! [`link`] points the linker at a directory of its own in the build
+//! script's `OUT_DIR`, and names each library it links by the pinned file's
+//! own SHA-256 ([`linked_name`]): a name only that directory holds, so the
+//! linker takes the pinned file whatever other directories it searches and
+//! in whatever order, and a library of the machine's of the same name is
+//! never taken. The directory also holds a link to each library of the
+//! sysroot by the names the loader asks for; cargo puts it, being in the
+//! target directory, on the dynamic loader's path of every program it runs
+//! -- `cargo test`, `cargo run`, and the programs a test starts -- so the
+//! tests run against the sysroot's libraries too. A program as shipped
+//! carries no run path: on an image the loader finds the libraries where the
+//! image's package puts them.
+//!
+//! ## Adding a component
+//!
+//! A component is a pin in [`COMPONENTS`] and the recipe that makes it. The
+//! components already there are not built again: one laid as its pin is
+//! carried over from the sysroot, and one that is not is laid from its own
+//! kept result, under its own key.
+//!
+//! This library is what a build script, the program `atomos-sysroot` beside
+//! it, the workspace's own tasks (`atomos-manual-build`) and the fuzz target
+//! of the pin's reader link (CONTRIBUTING.md §5d, rule 4).
+
+#![forbid(unsafe_code)]
+
+pub mod laid;
+pub mod pin;
+
+use std::path::{Path, PathBuf};
+
+use crate::pin::Pin;
+
+/// The variable that names the sysroot: `.cargo/config.toml` sets it to
+/// `target/sysroot` below the workspace, for every build and every program
+/// cargo runs.
+pub const VARIABLE: &str = "ATOMOS_SYSROOT";
+
+/// The command that lays the sysroot.
+pub const SETUP: &str = "cargo xtask setup";
+
+/// Where the sysroot's libraries are, below it: Debian's multiarch place,
+/// where an image puts them.
+pub const LIBRARIES: &str = "usr/lib/x86_64-linux-gnu";
+
+/// The directory below a build script's `OUT_DIR` the linker is pointed at.
+pub const LINKED: &str = "sysroot-libraries";
+
+/// Every component of the sysroot, by its pin's text: the recipe's name and
+/// what it lays.
+pub const COMPONENTS: &[(&str, &str)] = &[("openzfs", include_str!("../data/openzfs.pin"))];
+
+/// Why the sysroot cannot be linked against.
+#[derive(Debug, thiserror::Error)]
+pub enum Unlinkable {
+    /// The build was not given a variable it needs: [`VARIABLE`], which
+    /// `.cargo/config.toml` sets for every build, or `OUT_DIR`, which cargo
+    /// gives every build script.
+    #[error(
+        "{0} is not set: `.cargo/config.toml` names the sysroot, and cargo gives a build script its OUT_DIR"
+    )]
+    Unnamed(&'static str),
+    /// A pin of this crate does not read.
+    #[error("the pin of {component}")]
+    Pin {
+        /// Which.
+        component: &'static str,
+        /// What is wrong with it.
+        #[source]
+        source: pin::Malformed,
+    },
+    /// A library asked for is in no component, or its development link
+    /// leads to no file of its pin.
+    #[error("no component of the sysroot lays a file for lib{0}.so")]
+    Unknown(String),
+    /// The sysroot is not its pins'.
+    #[error(transparent)]
+    Stale(#[from] laid::Stale),
+    /// An earlier directory the linker was pointed at could not be taken
+    /// away.
+    #[error(transparent)]
+    Removed(#[from] atomos_removal::Error),
+    /// The directory the linker is pointed at could not be made.
+    #[error("making {}", path.display())]
+    Linked {
+        /// Where.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// Every component's pin.
+///
+/// # Errors
+///
+/// [`Unlinkable::Pin`] for a pin that does not read.
+pub fn components() -> Result<Vec<Pin>, Unlinkable> {
+    COMPONENTS
+        .iter()
+        .map(|(component, text)| {
+            pin::read(text).map_err(|source| Unlinkable::Pin { component, source })
+        })
+        .collect()
+}
+
+/// Whether `path`, of a recipe's result, is laid into the sysroot: what a
+/// compile and a link of a program read -- the headers, every shared
+/// library with its links, and the pkg-config files. Not a static archive
+/// or a libtool file: atomos links dynamically, one copy per library (§3).
+#[must_use]
+pub fn is_development(path: &str) -> bool {
+    if path.starts_with("usr/include/") {
+        return true;
+    }
+    let Some(name) = path
+        .strip_prefix(LIBRARIES)
+        .and_then(|rest| rest.strip_prefix('/'))
+    else {
+        return false;
+    };
+    match name.strip_prefix("pkgconfig/") {
+        Some(file) => {
+            !file.contains('/')
+                && file
+                    .rsplit_once('.')
+                    .is_some_and(|(_, suffix)| suffix == "pc")
+        }
+        None => {
+            !name.contains('/')
+                && name.starts_with("lib")
+                && name.split('.').skip(1).any(|suffix| suffix == "so")
+        }
+    }
+}
+
+/// The name the linker is given for the library `library` whose file has
+/// the SHA-256 `sha256`: `libzfs-<SHA-256>.so`, a name no directory but the
+/// one [`directives`] makes holds, so that the linker can take no other
+/// file, wherever else it searches and in whatever order.
+#[must_use]
+pub fn linked_name(library: &str, sha256: &[u8; 32]) -> String {
+    format!("lib{library}-{}.so", hex::encode(sha256))
+}
+
+/// What a build script says to cargo to link `libraries` -- `zfs` for
+/// `libzfs.so` -- against the sysroot at `sysroot` of `components`, with
+/// `out` its `OUT_DIR`: every component held to its pin first, then the
+/// directory the linker is pointed at made anew in `out`, and each of
+/// `libraries` linked dynamically by the pinned file's own path.
+///
+/// That directory holds a link to every library of the pins, by the names
+/// the loader asks for, for the programs cargo runs; and, for each of
+/// `libraries`, a link to its pinned file by [`linked_name`], which the
+/// linker is given verbatim (`-l:libzfs-<SHA-256>.so`). A library of the
+/// machine's -- the same name, even the same soname -- is in no directory
+/// the linker searches under that name, so no search order can bring it in.
+/// The linker drops a library a program calls nothing of (`--as-needed`).
+///
+/// # Errors
+///
+/// [`Unlinkable`]: a library no component lays, a sysroot not its pins',
+/// or the directory not made.
+pub fn directives(
+    components: &[Pin],
+    libraries: &[&str],
+    (sysroot, out): (&Path, &Path),
+) -> Result<Vec<String>, Unlinkable> {
+    let files = libraries
+        .iter()
+        .map(|library| {
+            components
+                .iter()
+                .find_map(|pin| pin.library(library))
+                .map(|(file, sha256)| (linked_name(library, sha256), file))
+                .ok_or_else(|| Unlinkable::Unknown((*library).to_owned()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut said = vec![format!("cargo:rerun-if-env-changed={VARIABLE}")];
+    let linked = out.join(LINKED);
+    let made = |source| Unlinkable::Linked {
+        path: linked.clone(),
+        source,
+    };
+    for pin in components {
+        laid::check(sysroot, pin)?;
+    }
+    atomos_removal::taken_away(&linked)?;
+    std::fs::create_dir_all(&linked).map_err(made)?;
+    for pin in components {
+        for path in pin.entries.keys() {
+            said.push(format!(
+                "cargo:rerun-if-changed={}",
+                sysroot.join(path).display()
+            ));
+            let Some(name) = path
+                .strip_prefix(LIBRARIES)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .filter(|name| !name.contains('/'))
+            else {
+                continue;
+            };
+            std::os::unix::fs::symlink(sysroot.join(path), linked.join(name)).map_err(made)?;
+        }
+    }
+    for (name, file) in &files {
+        std::os::unix::fs::symlink(sysroot.join(file), linked.join(name)).map_err(made)?;
+    }
+    said.push(format!(
+        "cargo:rustc-link-search=native={}",
+        linked.display()
+    ));
+    said.extend(
+        files
+            .iter()
+            .map(|(name, _)| format!("cargo:rustc-link-lib=dylib:+verbatim={name}")),
+    );
+    Ok(said)
+}
+
+/// The sysroot [`VARIABLE`] names, read with `variable`, held to every
+/// component's pin: what the program `atomos-sysroot` says before anything
+/// compiles, and what [`link`] holds a build to.
+///
+/// # Errors
+///
+/// [`Unlinkable`]: no sysroot named, a pin that does not read, or a
+/// sysroot not its pins'.
+pub fn verified(
+    variable: impl Fn(&'static str) -> Option<std::ffi::OsString>,
+) -> Result<PathBuf, Unlinkable> {
+    let sysroot = variable(VARIABLE)
+        .filter(|named| !named.is_empty())
+        .map(PathBuf::from)
+        .ok_or(Unlinkable::Unnamed(VARIABLE))?;
+    for pin in components()? {
+        laid::check(&sysroot, &pin)?;
+    }
+    Ok(sysroot)
+}
+
+/// What a build script says to cargo to link `libraries` -- `zfs` for
+/// `libzfs.so` -- against the sysroot [`VARIABLE`] names, its `OUT_DIR` as
+/// cargo gives it, each read with `variable`: the whole body of the
+/// script's `main` is
+///
+/// ```
+/// for line in atomos_sysroot::link(&["zfs"], std::env::var_os) {
+///     println!("{line}");
+/// }
+/// ```
+///
+/// A sysroot missing, stale or changed ends the build with one sentence
+/// that names [`SETUP`]: cargo's `cargo::error`, after which the script
+/// ends well, so that cargo says that sentence and not the script's whole
+/// output.
+#[must_use]
+pub fn link(
+    libraries: &[&str],
+    variable: impl Fn(&'static str) -> Option<std::ffi::OsString>,
+) -> Vec<String> {
+    let named = |name: &'static str| {
+        variable(name)
+            .filter(|named| !named.is_empty())
+            .map(PathBuf::from)
+            .ok_or(Unlinkable::Unnamed(name))
+    };
+    said(
+        named(VARIABLE).and_then(|sysroot| {
+            directives(&components()?, libraries, (&sysroot, &named("OUT_DIR")?))
+        }),
+    )
+}
+
+/// What a build script says to cargo for `directives`.
+#[must_use]
+pub fn said(directives: Result<Vec<String>, Unlinkable>) -> Vec<String> {
+    match directives {
+        Ok(lines) => lines,
+        Err(error) => vec![format!("cargo::error={}", refusal(&error))],
+    }
+}
+
+/// The one sentence a build that cannot link says: what is wrong, and the
+/// command that lays the sysroot.
+#[must_use]
+pub fn refusal(error: &Unlinkable) -> String {
+    format!(
+        "the sysroot cannot be linked against: {}; `{SETUP}` lays it",
+        atomos_error::said(error).replace('\n', " ")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COMPONENTS, LIBRARIES, components, is_development};
+
+    #[test]
+    fn every_component_s_pin_reads_and_is_named_as_its_recipe() {
+        // Requirement: the pins are this crate's data and read (module
+        // documentation). Technique: every pin read. Oracle: the table's
+        // name equals the pin's own.
+        let pins = components().expect("every pin reads");
+        for ((name, _), pin) in COMPONENTS.iter().zip(&pins) {
+            assert_eq!(*name, pin.component);
+        }
+    }
+
+    #[test]
+    fn the_sysroot_takes_headers_shared_libraries_and_pkg_config_files_alone() {
+        // Requirement: the sysroot holds headers, `.so` and pkg-config
+        // files (zfssysroot, item 1). Technique: equivalence classes of a
+        // result's paths. Oracle: §3, dynamic linking only.
+        for path in [
+            "usr/include/libzfs/libzfs.h",
+            "usr/include/libspl/sys/list.h",
+            "usr/lib/x86_64-linux-gnu/libzfs.so",
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7",
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+            "usr/lib/x86_64-linux-gnu/pkgconfig/libzfs.pc",
+        ] {
+            assert!(is_development(path), "{path} is laid");
+        }
+        for path in [
+            "usr/lib/x86_64-linux-gnu/libzfs.a",
+            "usr/lib/x86_64-linux-gnu/libzfs.la",
+            "usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
+            "usr/lib/x86_64-linux-gnu/pkgconfig/nested/libzfs.pc",
+            "usr/lib/x86_64-linux-gnu/pkgconfig/README",
+            "usr/lib/x86_64-linux-gnu/zfs.so",
+            "usr/sbin/zpool",
+            "usr/lib/systemd/system/zfs-zed.service",
+            LIBRARIES,
+        ] {
+            assert!(!is_development(path), "{path} is not laid");
+        }
+    }
+}
