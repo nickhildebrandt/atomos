@@ -2353,9 +2353,10 @@ fn started_by_the_bus() {
     }
     let home = scratch.path().join("unasked");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let unasked = activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA.word(), |command| {
-        command.env("XDG_DATA_HOME", &home);
-    });
+    let unasked =
+        activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA.word(), |command| {
+            command.env("XDG_DATA_HOME", &home);
+        });
     assert_eq!(unasked.exit, Some(0), "asked nothing: {}", unasked.errors);
     quiet("started by the bus, asked nothing", &unasked.errors);
 }
