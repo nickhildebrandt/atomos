@@ -567,7 +567,7 @@ async fn followed(window: &Window, page: &Page, sources: &Sources) -> (Followed,
     }));
     let changes: Rc<RefCell<BTreeSet<u32>>> = Rc::default();
     let streams: Rc<RefCell<Streams>> = Rc::default();
-    let bounded = bounding(&streams, &writer, window, sources.linked);
+    let bounded = bounding(&streams, &writer, window.downgrade(), sources.linked);
     page.insert_action_group(
         actions::GROUP,
         Some(&sound_actions(
@@ -664,20 +664,17 @@ fn metered(streams: &RefCell<Streams>, page: &Page, channel: u32, samples: &[u8]
 /// What holds the openings and drains `streams` sent on `writer` to the
 /// page's bound, `bound`: each, once the bound has passed and where it is
 /// still waited for, given up ([`Streams::expired`]), and a stream that
-/// did not start said on `window`. Called once requests may have been
-/// sent: before the page waits for the server's next packet, and after an
-/// action of the page's.
+/// did not start said on `window` while it is open. Called once requests
+/// may have been sent: before the page waits for the server's next packet,
+/// and after an action of the page's. Nothing is given up once the page's
+/// streams or its connection's writer are gone.
 fn bounding(
     streams: &Rc<RefCell<Streams>>,
     writer: &Rc<Writer>,
-    window: &Window,
+    window: glib::WeakRef<Window>,
     bound: Duration,
 ) -> Rc<dyn Fn()> {
-    let (streams, writer, window) = (
-        Rc::downgrade(streams),
-        Rc::downgrade(writer),
-        window.downgrade(),
-    );
+    let (streams, writer) = (Rc::downgrade(streams), Rc::downgrade(writer));
     Rc::new(move || {
         let Some(held) = streams.upgrade() else {
             return;
@@ -937,7 +934,7 @@ mod tests {
     use atomos_system_settings_model::sound::{self, Devices};
     use gio::prelude::*;
 
-    use super::{Answer, FRAME, Streams, Unstarted, sound_actions};
+    use super::{Answer, FRAME, Streams, Unstarted, bounding, sound_actions};
     use crate::pulse::Writer;
     use crate::settings::SCHEMA;
 
@@ -1378,6 +1375,64 @@ mod tests {
         expected.extend(pulse::packet(&Request::Close(Direction::Output, 6), 6));
         expected.extend(pulse::packet(&peaks(Direction::Output, "headphones"), 7));
         expected.extend(pulse::packet(&peaks(Direction::Output, "speakers"), 8));
+        assert_eq!(bytes, expected);
+    }
+
+    /// The page's bound passed: what it set on the default main context,
+    /// as GTK's main loop runs it, run until nothing is left.
+    fn passed() {
+        let context = glib::MainContext::default();
+        let acquired = context
+            .acquire()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        while context.iteration(false) {}
+        drop(acquired);
+    }
+
+    #[test]
+    fn a_stream_is_held_to_the_bound_only_while_the_page_holds_its_streams() {
+        // Requirement: decision 0241, every opening within the page's
+        // bound, and a page closed meanwhile gives nothing up. Technique:
+        // state transition (held to the bound, the bound passed with the
+        // window closed; the streams gone before the bound is set, and
+        // before it passes). Oracle: what the page sends and what it still
+        // waits for, by hand.
+        let bound = std::time::Duration::ZERO;
+        let held = Rc::new(RefCell::new(Streams::default()));
+        let bytes = written(|writer| {
+            held.borrow_mut()
+                .metered(writer, &devices("speakers", "microphone"));
+            let bounded = bounding(&held, writer, glib::WeakRef::new(), bound);
+            bounded();
+            assert!(held.borrow().sent.is_empty(), "each held to the bound");
+            passed();
+        });
+        // The bound passed: both openings given up, though no window is
+        // open to say the meter that did not start.
+        assert_eq!(held.borrow().opening.len(), 0, "{:?}", held.borrow());
+        assert_eq!(held.borrow().abandoned.len(), 2, "{:?}", held.borrow());
+        let mut expected = pulse::packet(&peaks(Direction::Output, "speakers"), 0);
+        expected.extend(pulse::packet(&peaks(Direction::Input, "microphone"), 1));
+        assert_eq!(bytes, expected);
+        // The streams gone: before the bound is set, nothing is held to
+        // it; before it passes, nothing is given up.
+        let bytes = written(|writer| {
+            let streams = Rc::new(RefCell::new(Streams::default()));
+            streams
+                .borrow_mut()
+                .metered(writer, &devices("speakers", "microphone"));
+            let bounded = bounding(&streams, writer, glib::WeakRef::new(), bound);
+            bounded();
+            let gone = Rc::new(RefCell::new(Streams::default()));
+            gone.borrow_mut().sent.push(9);
+            let unheld = bounding(&gone, writer, glib::WeakRef::new(), bound);
+            drop(gone);
+            unheld();
+            drop(streams);
+            passed();
+        });
+        let mut expected = pulse::packet(&peaks(Direction::Output, "speakers"), 0);
+        expected.extend(pulse::packet(&peaks(Direction::Input, "microphone"), 1));
         assert_eq!(bytes, expected);
     }
 }

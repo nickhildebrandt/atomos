@@ -686,4 +686,79 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         drop(acquired);
     }
+
+    #[test]
+    fn a_server_whose_answer_to_the_name_is_no_index_is_not_connected_to() {
+        // Requirement: decision 0241, a connection made only to a server
+        // that speaks the protocol. Technique: error guessing, a reply to
+        // the name without the client's index. Oracle: the protocol's
+        // frames (`pstream.c`) and `PA_COMMAND_SET_CLIENT_NAME`'s reply, an
+        // index (`pulse/context.c`), as the test above writes them.
+        let directory = atomos_testkit::shallow::directory("settings")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener
+                .accept()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let mut asked = Vec::new();
+            // The authentication answered with the version, the name with
+            // nothing.
+            for (tag, values) in [(0_u32, vec![b'L', 0, 0, 0, 35]), (1, Vec::new())] {
+                let mut descriptor = [0; DESCRIPTOR];
+                stream
+                    .read_exact(&mut descriptor)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let frame = pulse::frame(&descriptor)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let mut request = vec![0; frame.length];
+                stream
+                    .read_exact(&mut request)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                asked.push([descriptor.to_vec(), request].concat());
+                let mut reply = vec![b'L'];
+                reply.extend(pulse::command::REPLY.to_be_bytes());
+                reply.push(b'L');
+                reply.extend(tag.to_be_bytes());
+                reply.extend(values);
+                stream
+                    .write_all(&pulse::streams::data(pulse::INVALID, &reply))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            }
+            asked
+        });
+        let opened = glib::MainContext::new().block_on(Connection::opened(
+            &path,
+            "test",
+            "de.ts13.atomos.Test",
+            pulse::Events::DEVICES,
+            Timeout::Answer.duration(),
+        ));
+        // Judged before the server is waited for, which a connection never
+        // made leaves waiting.
+        match opened {
+            Err(Error::Protocol(_)) => {}
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+            Ok(_) => panic!("a connection made though the name was answered with no index"),
+        }
+        let asked = server
+            .join()
+            .unwrap_or_else(|_| panic!("the test's server panicked"));
+        let properties = std::collections::BTreeMap::from([
+            (String::from("application.name"), String::from("test")),
+            (
+                String::from("application.id"),
+                String::from("de.ts13.atomos.Test"),
+            ),
+        ]);
+        assert_eq!(
+            asked,
+            [
+                pulse::packet(&Request::Authenticate, 0),
+                pulse::packet(&Request::Name(properties), 1),
+            ]
+        );
+    }
 }
