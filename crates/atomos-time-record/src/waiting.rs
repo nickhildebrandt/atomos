@@ -57,7 +57,7 @@ pub const MARKER: &str = "synchronised";
 
 /// The marker the synchronising process keeps beside its status record
 /// while nothing this machine reaches can set its clock -- no server to
-/// ask, and no hypervisor's clock once udev had its patience to name it --
+/// ask, and no hypervisor's clock the kernel holds --
 /// so that a waiter ends at once, as after its time, rather than holding
 /// `time-sync.target` and every calendar timer behind it for its whole
 /// wait. A clock read later takes it away.
@@ -204,8 +204,14 @@ impl Woken for Watched {
 }
 
 /// Every event `changes` holds, read and let go: what changed is asked of
-/// the kernel, not of them.
-fn drained(changes: &OwnedFd) -> Result<(), Errno> {
+/// the kernel, not of them -- here, and by `atomos-time`'s wait for the
+/// hypervisor's clock.
+///
+/// # Errors
+///
+/// The kernel's error to a read of `changes` other than its having
+/// nothing more to tell.
+pub fn drained(changes: &OwnedFd) -> Result<(), Errno> {
     let mut events = [0_u8; 4096];
     loop {
         let read = atomos_syscall::io::read(changes, &mut events);
