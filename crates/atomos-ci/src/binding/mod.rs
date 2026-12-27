@@ -234,6 +234,24 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Signed,
         precondition: "PAM-6",
     },
+    // OpenZFS's libzfs, libzfs_core and libnvpair, which atomos-zfs alone
+    // depends on (decision 0054), from the project's sysroot: the crate's
+    // build script links them.
+    Binding {
+        path: "crates/atomos-zfs",
+        library: "OpenZFS",
+        licence: "under the CDDL-1.0",
+        source: Source::Sysroot {
+            component: "openzfs",
+            include: &["usr/include/libzfs", "usr/include/libspl"],
+        },
+        defines: &["_GNU_SOURCE"],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Unprefixed,
+        macros: Macros::Unsigned,
+        precondition: "ZF-1",
+    },
 ];
 
 /// What a binding is generated from, and the binding, under its crate.
