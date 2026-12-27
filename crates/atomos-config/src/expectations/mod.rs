@@ -77,7 +77,6 @@ use atomos_test_world::answer::Takes;
 
 use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
 use crate::schema::Config;
-use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
 pub use desktop::{
@@ -2074,28 +2073,43 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
     }
 }
 
-/// Where a breaker tells the resolver something for a moment: read after
-/// what atomos wrote, from the directory Unbound's configuration reads last.
-const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
-
-/// A breaker that tells the resolver `lines` for a moment -- a fragment of
-/// Unbound's configuration, read after what atomos wrote -- and takes them
-/// back: read again each time (`systemctl reload`), which forgets what it
-/// remembered and what it was told of the leases' names, told it again
-/// within seconds by the service that reads Kea's leases. Readable by
-/// all, whatever the breaker's mask: Unbound reads its configuration again as
-/// its own user, and one it cannot read ends it at the reload (decision
-/// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
-/// mended, not the one claim the breaker asks of it.
-fn told_the_resolver(lines: &[&str]) -> Breaker {
-    let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
+/// A breaker of a name the resolver answers a client on `network` (Q-230):
+/// the running Unbound told, through its control socket, what `network`'s
+/// view answers of `name` -- that it is nowhere, or, given `address`, that
+/// it is at that address alone -- by a zone of the name's own in that
+/// view; and the zone taken away again, with whatever it was given, which
+/// leaves the view as it was written.
+///
+/// The view is what a client on the network is answered from first
+/// (`view-first`, `atomos_modules::unbound::serve`). It holds the records
+/// of the names the network is told -- the machine's own, its pair's, its
+/// neighbours' -- in the one zone its records make, `.`, transparent, so
+/// that a zone of the server's alone is never asked for them from there;
+/// a name it holds no record of falls through to the server's zones. A
+/// zone of the name's own is the closest to the name in the view, whether
+/// or not the view holds it, and so answers it either way, as it says.
+/// Nothing is read again: the resolver answers throughout, so a client that
+/// asks while the name is broken is told the name does not exist, or the
+/// address, and is never left without an answer; and the service that
+/// tells Unbound the leases' names, which tells the server alone, leaves the
+/// view as the breaker made it. Told by the test daemon, over the
+/// resolver's control socket by atomos's own client: no image carries
+/// Debian's `unbound-control` (decision 0313).
+fn told_the_view(network: &str, name: &str, address: Option<&str>) -> Breaker {
+    // A name written whole, with its root's dot, is the same name.
+    let name = name.strip_suffix('.').unwrap_or(name);
+    let (view, zone) = (quoted(network), quoted(&format!("{name}.")));
+    let testd = reading::TESTD;
     Breaker::Commands {
-        breaks: format!(
-            "printf '%s\\n' {} > {BROKEN_RESOLVER} && chmod 0644 {BROKEN_RESOLVER} && systemctl \
-             reload {RESOLVER_UNIT}",
-            words.join(" ")
-        ),
-        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
+        breaks: match address {
+            None => format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
+            Some(address) => format!(
+                "{testd} view-local-zone {view} {zone} static && {testd} view-local-data {view} \
+                 {zone} {}",
+                quoted(address)
+            ),
+        },
+        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
     }
 }
 
