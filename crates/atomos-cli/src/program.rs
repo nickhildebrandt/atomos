@@ -56,6 +56,28 @@ pub fn refused_unread(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
     ))
 }
 
+/// The command `cli` names, run on the display `made` apart from the
+/// terminal's signals (`atomos_tui::apart`) -- or, where it could not be,
+/// refused before anything is done: the status `atomos` exits with.
+pub fn started(cli: &Cli, made: Result<Output, atomos_tui::Error>) -> ExitCode {
+    match made {
+        Ok(output) => run(cli, &output),
+        Err(error) => refused_to_start(&error),
+    }
+}
+
+/// The status atomos exits with where its display could not be made apart
+/// from the terminal's signals: `error` said, as every program says its
+/// last word (§5d rule 39), on a display without the indicator, and nothing
+/// done.
+fn refused_to_start(error: &atomos_tui::Error) -> ExitCode {
+    reading::failed(
+        &Output::new(false),
+        &anyhow::anyhow!(atomos_error::said(error)).context("atomos could not start"),
+    );
+    ExitCode::FAILURE
+}
+
 /// `refused`, where it is a refusal, said as every program says its last
 /// word (§5d rule 39), and the status that ends the program.
 fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
@@ -278,7 +300,10 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
             return register::admit(
                 &project,
                 (&act.machine, &admitting),
-                &vault::Performance::of(act.rehearsal, confirming.0),
+                &vault::Performance::of(
+                    act.rehearsal,
+                    vault::Sources::new(confirming.0, &act.unlocking),
+                ),
                 output,
             );
         }
@@ -293,20 +318,28 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
         &project,
         (&act.machine, kind),
         confirming,
-        &vault::Performance::of(act.rehearsal, confirming.0),
+        &vault::Performance::of(
+            act.rehearsal,
+            vault::Sources::new(confirming.0, &act.unlocking),
+        ),
         output,
     )
 }
 
 /// `atomos admin <verb>`: each verb, with the project it names or the one in
-/// the working directory.
+/// the working directory; every secret it reads named by the flags the verb
+/// takes (CLI-026, CLI-030).
 fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
+    let performance = |rehearsal, unlocking| {
+        vault::Performance::of(rehearsal, vault::Sources::new(yes, unlocking))
+    };
     match what {
         Administrators::Init {
             words,
             mail,
             sign_commits,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             admin::init(
@@ -314,7 +347,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 (&words[0], mail.as_deref()),
                 *sign_commits,
                 None,
-                &asking,
+                &asking(unlocking),
                 output,
             )
         }
@@ -324,11 +357,12 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             key,
             fingerprint,
             recovering,
+            unlocking,
         } => admitted(
             words,
             (appointing, key.as_deref(), fingerprint),
-            (recovering.recovery, recovering.recovery_key_file.as_deref()),
-            &asking,
+            (recovering.recovery, &recovering.recovery_key),
+            asking(unlocking),
             output,
         ),
         Administrators::Confirm {
@@ -336,10 +370,11 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             project,
             because,
             rehearsal,
+            unlocking,
         } => admin::recovery::confirmed(
             &reading::found(project.project.as_deref())?,
             (name, because),
-            &vault::Performance::of(*rehearsal, yes),
+            &performance(*rehearsal, unlocking),
             output,
         ),
         Administrators::Set {
@@ -348,30 +383,27 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             right,
             standing,
             rehearsal,
+            unlocking,
         } => admin::appointment::rights(
             &reading::found(project.project.as_deref())?,
             name,
             (right, standing.external),
-            &vault::Performance::of(*rehearsal, yes),
+            &performance(*rehearsal, unlocking),
             output,
         ),
         Administrators::Remove {
             words,
             rotate_recovery,
             writing,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
+            // clap gives the new key's flags only beside --rotate-recovery.
             admin::remove(
                 &config,
                 &words[0],
-                (
-                    *rotate_recovery,
-                    (
-                        writing.recovery_key_file.as_deref(),
-                        writing.blank_sheet_output.as_deref(),
-                    ),
-                ),
-                &asking,
+                (*rotate_recovery, admin::recovery::written(writing)),
+                &asking(unlocking).reading(&writing.typed_back),
                 output,
             )
         }
@@ -382,24 +414,26 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
 /// `atomos admin add`: the one `words` names, with the project it names or
 /// the one in the working directory, admitted to what `appointing` grants,
 /// by the key given or the one `fingerprint` vouches for -- under an
-/// owner's signature, or, for `recovery`, the recovery key's, read from
-/// `recovery_key_file` where one is named.
+/// owner's signature, or, for `recovery`, the recovery key's, its words
+/// typed or read from the file `recovery_key` names; every secret by
+/// `asking`.
 fn admitted(
     words: &[String],
     (appointing, key, fingerprint): (&AppointingArguments, Option<&str>, &[String]),
-    (recovery, recovery_key_file): (bool, Option<&Path>),
-    asking: &vault::Asking,
+    (recovery, recovery_key): (bool, &crate::command_line::arguments::RecoveryKeyReading),
+    asking: vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
     let (config, words) = reading::with_words(words, 1)?;
     let granting = admin::Granting::from(appointing);
     if recovery {
+        // clap gives --recovery-key-file only beside --recovery.
         return admin::recovery::admitted(
             &config,
             &words[0],
             (key, fingerprint),
-            (granting, recovery_key_file),
-            asking,
+            granting,
+            &asking.reading(recovery_key),
             output,
         );
     }
@@ -408,7 +442,7 @@ fn admitted(
         &words[0],
         (key, fingerprint),
         granting,
-        asking,
+        &asking,
         output,
     )
 }
@@ -416,45 +450,54 @@ fn admitted(
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
 /// directory; `yes` where nobody is there, and `named` the name `--yes` was
-/// given, which confirms a machine's vault deleted.
+/// given, which confirms a machine's vault deleted; the passphrase that
+/// opens the vault named by `--passphrase-file`, or typed (CLI-030).
 fn secrets(
     what: &Secrets,
     (yes, named): (bool, Option<&str>),
     output: &Output,
 ) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
         Secrets::Init {
             config,
             fingerprint,
-        } => vault::create(&found(config)?, fingerprint, &asking, output),
+            unlocking,
+        } => vault::create(&found(config)?, fingerprint, &asking(unlocking), output),
         Secrets::Set {
             words,
             file,
             generate,
             length,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             let given = if *generate {
                 vault::Given::Generated(*length)
             } else {
-                vault::Given::from(file.as_deref())
+                vault::Given::Chosen(file.as_deref())
             };
-            vault::set(&config, &words[0], given, &asking, output)
+            vault::set(&config, &words[0], given, &asking(unlocking), output)
         }
-        Secrets::Rename { words } => {
+        Secrets::Rename { words, unlocking } => {
             let (config, words) = reading::with_words(words, 2)?;
-            vault::rename(&config, (&words[0], &words[1]), &asking, output)
+            vault::rename(&config, (&words[0], &words[1]), &asking(unlocking), output)
         }
-        Secrets::Verify { config } => vault::verify(&found(config)?, &asking, output),
-        Secrets::Show { words, reveal } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            vault::show(&config, &words[0], *reveal, &asking, output)
+        Secrets::Verify { config, unlocking } => {
+            vault::verify(&found(config)?, &asking(unlocking), output)
         }
-        Secrets::Delete { words } => {
+        Secrets::Show {
+            words,
+            reveal,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::delete(&config, &words[0], named, &asking, output)
+            vault::show(&config, &words[0], *reveal, &asking(unlocking), output)
+        }
+        Secrets::Delete { words, unlocking } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::delete(&config, &words[0], named, &asking(unlocking), output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
     }
@@ -538,8 +581,14 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
         ..
     } = arguments;
     // One asker for the command: the project's vault's passphrase, asked
-    // once for every machine it builds.
-    let asking = vault::Asking::new(yes);
+    // once for every machine it builds; and, for an image whose vault opens
+    // at boot, that vault's, whose source is checked before anything is
+    // built.
+    let asking = vault::Asking::new(yes, &arguments.unlocking)
+        .opening_a_vault(arguments.vault_passphrase_file.as_deref());
+    if arguments.vault.is_some() {
+        asking.before_opening(&[vault::Opening::CopiedVault])?;
+    }
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     if !breaking && !unbroken.is_empty() {
         anyhow::bail!(
@@ -550,6 +599,15 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
     let reading::Located {
         places, reminders, ..
     } = reading::located(file.as_deref())?;
+    // Whether what the test's builds open can be opened, said before the
+    // first step (REQ-VAULT-241): one machine of a project of several is
+    // tested beside every other, each built ([`tested_as_asked`]).
+    let beside = match places.as_slice() {
+        [reading::Place::Machine { project, .. }] => reading::places(Some(project))?,
+        _ => Vec::new(),
+    };
+    let built = if beside.is_empty() { &places } else { &beside };
+    asking.before_opening(&derived::opening(built, arguments.keys.as_deref())?)?;
     let tested = tested(&places, arguments, &asking, output);
     reading::remind(output, &reminders);
     tested
@@ -800,10 +858,7 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
         (
             arguments.administrator.as_deref(),
             arguments.mail.as_deref(),
-            (
-                arguments.writing.recovery_key_file.as_deref(),
-                arguments.writing.blank_sheet_output.as_deref(),
-            ),
+            admin::recovery::written(&arguments.writing),
         ),
         (
             arguments.proprietary,
@@ -813,7 +868,7 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
                 people: arguments.people,
             },
         ),
-        yes,
+        &vault::Asking::new(yes, &arguments.unlocking).reading(&arguments.writing.typed_back),
         output,
     )
 }
@@ -852,6 +907,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         from_record,
         locked,
         recipes_only,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos build was not asked for");
@@ -878,7 +934,14 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
-    let asking = vault::Asking::new(yes);
+    let asking = vault::Asking::new(yes, unlocking);
+    // Whether what the builds of several machines open can be opened,
+    // said before the first is built (REQ-VAULT-241); one machine's build
+    // says it itself, once its programs and its vault's pair are found
+    // ([`build::build`]).
+    if places.len() > 1 {
+        asking.before_opening(&derived::opening(&places, keys.as_deref())?)?;
+    }
     // What the project derives, made before the first machine is
     // built: none is built before the root it trusts is there.
     if places.len() > 1 {
@@ -1106,6 +1169,24 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Requirement: 15-clisecrets -- where the display cannot be made apart
+    /// from the terminal's signals, atomos says why and fails, doing nothing.
+    /// Technique: the one refusal. Oracle: the status it ends with.
+    #[test]
+    fn a_display_not_made_apart_from_the_terminal_s_signals_fails_the_program() {
+        use clap::Parser as _;
+
+        let cli = crate::command_line::arguments::Cli::try_parse_from(["atomos", "validate"])
+            .expect("parsed");
+        assert_eq!(
+            super::started(
+                &cli,
+                Err(atomos_tui::Error::NotText("the test's secret".to_owned()))
+            ),
+            std::process::ExitCode::FAILURE
+        );
     }
 
     #[test]

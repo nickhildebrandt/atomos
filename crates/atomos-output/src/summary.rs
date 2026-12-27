@@ -56,10 +56,7 @@ impl Summary {
             .into_iter()
             .map(|cell| spaced(&crate::escaped(cell.into())))
             .collect();
-        match self.sections.last_mut() {
-            Some((_, section)) => section.rows.push(row),
-            None => self.untitled.rows.push(row),
-        }
+        self.pushed(row);
         self
     }
 
@@ -68,6 +65,36 @@ impl Summary {
         self.sections
             .push((crate::escaped(heading.into()), Section::default()));
         self
+    }
+
+    /// A summary under `title`, escaped already: a
+    /// [`crate::Disclosure`]'s marks, which escaping would not leave as
+    /// they are.
+    pub(crate) fn of_marks(title: String) -> Self {
+        Self {
+            title,
+            untitled: Section::default(),
+            sections: Vec::new(),
+        }
+    }
+
+    /// [`Summary::row`] of cells escaped already.
+    pub(crate) fn row_of_marks(&mut self, row: &[String]) {
+        self.pushed(row.iter().map(|cell| spaced(cell)).collect());
+    }
+
+    /// `row` in the section begun last -- before any heading, the rows
+    /// under the title.
+    fn pushed(&mut self, row: Vec<String>) {
+        match self.sections.last_mut() {
+            Some((_, section)) => section.rows.push(row),
+            None => self.untitled.rows.push(row),
+        }
+    }
+
+    /// [`Summary::section`] under a heading escaped already.
+    pub(crate) fn section_of_marks(&mut self, heading: String) {
+        self.sections.push((heading, Section::default()));
     }
 
     /// The summary in its frame, `width` wide.

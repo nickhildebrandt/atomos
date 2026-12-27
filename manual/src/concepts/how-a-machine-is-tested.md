@@ -291,8 +291,8 @@ console, is tested with a copy of its vault. The test opens the vault the
 image was built with -- for a machine of a project the one its project's
 vault keeps, which `atomos vault show <project> machines/<machine>/vault
 --reveal` prints, or the one `--vault` names for an image -- with its
-passphrase, asked for once, or
-read from standard input under `--yes`. It seals the copy again under a
+passphrase, asked for once, or read from the file `--vault-passphrase-file`
+names, `-` for standard input. It seals the copy again under a
 passphrase of the run's own. The master key stays the same, so the copy
 holds the same entries and the same key the device vault is
 wrapped with, under another wrapping.

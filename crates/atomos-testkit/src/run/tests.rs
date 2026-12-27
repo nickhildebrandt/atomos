@@ -436,6 +436,39 @@ fn both_streams_merged_interleave_as_a_terminal_shows_them() {
 }
 
 #[test]
+fn a_program_on_a_terminal_is_answered_once_it_asks_and_ends_at_the_end_of_input() {
+    // Requirement: `Run::on_a_terminal` -- the three streams a
+    // terminal's, what is typed typed once the program asked, and the
+    // terminal's end of input after the last. Technique: a shell that
+    // asks with the echo off, and reads to its end. Oracle: what it
+    // said and read, on the terminal.
+    let mut asked = false;
+    let said = ran(shell(
+        "test -t 0 && test -t 1 && test -t 2 || exit 9; stty -echo; printf 'word: '; \
+         read -r word; stty echo; echo; echo \"read $word\"; cat; echo ended",
+    )
+    .on_a_terminal()
+    .answering(move |said| {
+        if said.ends_with("word: ") && !asked {
+            asked = true;
+            return Answer::Typed("hidden\n".to_owned());
+        }
+        if said.contains("read hidden") {
+            return Answer::Last(String::new());
+        }
+        Answer::Waiting
+    }));
+    let text = String::from_utf8_lossy(&said.stdout).replace("\r\n", "\n");
+    assert_eq!(said.status.code(), Some(0), "{text}");
+    assert_eq!(text, "word: \nread hidden\nended\n");
+    assert_eq!(
+        String::from_utf8_lossy(&said.stderr),
+        "",
+        "all on the terminal"
+    );
+}
+
+#[test]
 fn both_streams_apart_are_kept_apart() {
     let said = ran(shell("echo one; echo two >&2; echo three"));
     assert_eq!(String::from_utf8_lossy(&said.stdout), "one\nthree\n");
@@ -1994,6 +2027,7 @@ fn an_answer_after_a_failed_write_types_nothing() {
                 Answer::Typed("more".to_owned())
             }
         }))),
+        end: &[],
     };
     typing.written();
     assert!(typing.pipe.is_none() && typing.pending.is_empty());
@@ -2003,4 +2037,70 @@ fn an_answer_after_a_failed_write_types_nothing() {
     assert!(typing.pending.is_empty() && typing.answerer.is_none());
     typing.written();
     assert!(typing.pipe.is_none());
+}
+
+/// Typing on a terminal, all written and nothing more to answer, types the
+/// terminal's end-of-file once, and only then is closed; on a pipe it is
+/// closed at once.
+#[test]
+fn a_terminal_s_input_ends_with_its_end_of_file_and_then_closes() {
+    // Requirement: `Run::on_a_terminal`'s end of input. Technique: state
+    // transition. Oracle: specification -- a terminal's line discipline
+    // ends a read at `VEOF`, `Ctrl-D`, at the start of a line, and closing
+    // the controlling side would not end it.
+    let (_reading, writing) = std::io::pipe().expect("a pipe");
+    let mut typing = Typing {
+        pipe: Some(writing),
+        pending: Vec::new(),
+        answerer: None,
+        end: super::END_OF_FILE,
+    };
+    typing.closed_once_typed();
+    assert_eq!(typing.pending, b"\x04");
+    assert!(typing.pipe.is_some() && typing.end.is_empty());
+    typing.written();
+    assert_eq!(typing.pending, b"");
+    typing.closed_once_typed();
+    assert!(typing.pipe.is_none());
+    let (_reading, writing) = std::io::pipe().expect("a pipe");
+    let mut piped = Typing {
+        pipe: Some(writing),
+        pending: Vec::new(),
+        answerer: None,
+        end: &[],
+    };
+    piped.closed_once_typed();
+    assert!(piped.pipe.is_none() && piped.pending.is_empty());
+}
+
+/// A pseudo-terminal's controlling side read at its end is a stream's end;
+/// any other error stands.
+#[test]
+fn a_terminal_s_controlling_side_at_its_end_reads_as_ended() {
+    // Requirement: `Run::on_a_terminal`'s end of output. Technique:
+    // equivalence partitioning of a read's errors. Oracle: specification --
+    // Linux answers a read of a pseudo-terminal's controlling side `EIO`
+    // once no process holds the terminal side.
+    /// A reading that answers one error.
+    struct Refusing(i32);
+    impl std::io::Read for Refusing {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from_raw_os_error(self.0))
+        }
+    }
+    let mut said = Vec::new();
+    let mut buffer = [0; 8];
+    let eio = atomos_syscall_process::Errno::IO.raw_os_error();
+    assert_eq!(
+        taken(&mut Refusing(eio), &mut buffer, &mut said).expect("an end"),
+        Taken::Ended
+    );
+    let ebadf = atomos_syscall_process::Errno::BADF.raw_os_error();
+    assert_eq!(
+        taken(&mut Refusing(ebadf), &mut buffer, &mut said)
+            .expect_err("refused")
+            .raw_os_error(),
+        Some(ebadf)
+    );
+    assert_eq!(said, b"");
 }
