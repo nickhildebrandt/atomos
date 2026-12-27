@@ -2,7 +2,7 @@
 
 //! The date menu's entry as the shell reads it (decision 0262): over the
 //! private bus, from a connection of the test's own,
-//! `de.ts13.atomos.Shell.DateMenu1.GetItems` at the application's path --
+//! `de.ts13.atomos.DesktopShell.DateMenu1.GetItems` at the application's path --
 //! the place shown, named as the search names it, described by the
 //! forecast held, asked with `Held` and never `Forecast` -- and
 //! `ItemsChanged` after a change of what it is worked out from.

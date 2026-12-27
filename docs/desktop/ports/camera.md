@@ -223,9 +223,9 @@ shutter: giostreamsrc (the wav in the program) ! wavparse ! audioconvert ! audio
   proposes dropping `camerabin` (#166); the media research cuts the bad
   plugins where it can (desktop-quality `media.md` §2).
 
-### The camera-in-use indicator: the contract with the shell
+### The camera-in-use indicator: the contract with the desktop shell
 
-Whether a camera is in use is read by the shell **from the PipeWire graph**,
+Whether a camera is in use is read by the desktop shell **from the PipeWire graph**,
 never told by the app: an app could not then hide its use, and every app
 -- the browser, a video call -- is shown alike. The contract is:
 
@@ -243,7 +243,7 @@ never told by the app: an app could not then hide its use, and every app
    `client-name` `de.ts13.atomos.Camera` (`window/mod.rs`, as upstream's
    `create_element`), which the graph shows beside the portal's name.
 
-The shell's reader of the graph -- the indicator in the top bar and its
+The desktop shell's reader of the graph -- the indicator in the top bar and its
 privacy menu -- is roadmap **M22.93**, with M22.12's top bar.
 
 ## 4. Windows

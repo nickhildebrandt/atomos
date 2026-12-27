@@ -284,7 +284,7 @@ fn windows_captions_and_the_dock() {
 /// overview, shown by the compositor with their windows, over a window's
 /// life -- shown, told again unchanged, retitled, its slot narrowed, shown
 /// no more, untitled -- the apps read again, and the overview left. The
-/// specification is atomos-shell-v1.xml's `set_caption` and `captions`:
+/// specification is atomos-desktop-shell-v1.xml's `set_caption` and `captions`:
 /// one caption a window the overview shows, its title no wider than its
 /// slot, its pictures at the display's scale, none while the overview is
 /// closed, and gnome-shell's `_getCaption` for a window of no title.
@@ -396,7 +396,7 @@ fn bytes_of<'a>(pictures: impl IntoIterator<Item = &'a Picture>) -> usize {
 }
 
 /// Verifies: R22.7. Technique: boundary-value. Oracle: specification
-/// (atomos-shell-v1.xml's `captions`, and the budget of
+/// (atomos-desktop-shell-v1.xml's `captions`, and the budget of
 /// [`CAPTIONS_BUDGET`]).
 ///
 /// One application's windows at the bound, each of the longest title:
