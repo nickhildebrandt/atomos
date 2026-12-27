@@ -326,6 +326,56 @@ pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
     raw::thread::prctl(libc::PR_SET_DUMPABLE, u64::from(dumpable)).map(drop)
 }
 
+/// `prctl(PR_GET_THP_DISABLE)`: whether the process's memory is kept off
+/// transparent huge pages ([`set_transparent_huge_pages_disabled`]).
+///
+/// # Errors
+///
+/// What the kernel answered, which for this question is nothing it is known
+/// to answer.
+pub fn transparent_huge_pages_disabled() -> Result<bool, Errno> {
+    raw::thread::prctl(libc::PR_GET_THP_DISABLE, 0).map(|set| set == 1)
+}
+
+/// `prctl(PR_SET_THP_DISABLE)`: the process's memory kept off transparent
+/// huge pages, or let on them again. Kept off, no page fault gives it a
+/// huge page and `khugepaged` collapses none of its ranges into one; the
+/// huge pages it holds already stay. The programs it executes and its
+/// children inherit it. For a process that reserves memory it touches
+/// sparsely: where huge pages are `always`, a range of 2 MiB with one page
+/// of it touched may be 2 MiB held.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_transparent_huge_pages_disabled(disabled: bool) -> Result<(), Errno> {
+    raw::thread::prctl(libc::PR_SET_THP_DISABLE, u64::from(disabled)).map(drop)
+}
+
+/// `mallopt(M_MMAP_THRESHOLD)`: every allocation of `bytes` or more mapped
+/// on its own by the C library's allocator, and given back to the kernel
+/// when it is freed, the threshold fixed. Without it glibc raises the
+/// threshold to the size of each mapped allocation freed, up to 32 MiB,
+/// so that the next allocations of that size come from the heap -- which
+/// keeps what they free for the process, resident, however long it runs.
+///
+/// # Errors
+///
+/// `EINVAL` for a threshold past what the C library's `int` holds, or
+/// one its allocator does not take.
+pub fn set_mapped_allocation_threshold(bytes: u32) -> Result<(), Errno> {
+    let bytes = libc::c_int::try_from(bytes).map_err(|_| Errno::INVAL)?;
+    took(raw::process::mallopt(libc::M_MMAP_THRESHOLD, bytes))
+}
+
+/// `mallopt(3)`'s answer as a result: it returns 1 where it took the value
+/// and 0, with no `errno` set, where it did not: older C libraries refused
+/// an `M_MMAP_THRESHOLD` past half their heap's largest size, and Debian
+/// 13's took 64 MiB, so no test of the call itself reaches the refusal.
+fn took(accepted: bool) -> Result<(), Errno> {
+    if accepted { Ok(()) } else { Err(Errno::INVAL) }
+}
+
 /// `umask(2)`: the mask of the permissions new files are made without set;
 /// the one before.
 #[must_use = "the mask before is what a caller puts back"]
@@ -970,6 +1020,100 @@ mod tests {
                 && owner().is_ok_and(|uid| uid == root)
         });
         assert_eq!(status, 0, "the user {user}, root as seen {root} ({map})");
+    }
+
+    /// Verifies: REQ-COMPOSITOR-11. Technique: state-transition. Oracle: observation.
+    ///
+    /// A process kept off transparent huge pages and let on them again, each
+    /// read back by `PR_GET_THP_DISABLE` and by the kernel's own word of the
+    /// process in `/proc/self/status` (`THP_enabled`).
+    #[test]
+    fn a_process_kept_off_huge_pages_says_so_and_its_status_shows_it() {
+        use linux_raw_sys::prctl as kernel;
+        assert_eq!(
+            libc::PR_GET_THP_DISABLE.cast_unsigned(),
+            kernel::PR_GET_THP_DISABLE
+        );
+        assert_eq!(
+            libc::PR_SET_THP_DISABLE.cast_unsigned(),
+            kernel::PR_SET_THP_DISABLE
+        );
+        let shown = || {
+            std::fs::read_to_string("/proc/self/status")
+                .ok()
+                .and_then(|status| {
+                    status
+                        .lines()
+                        .find_map(|line| line.strip_prefix("THP_enabled:"))
+                        .map(|value| value.trim().to_owned())
+                })
+        };
+        // In a child of its own, so that the test's process keeps the
+        // setting it was started with.
+        let status = forked(|| {
+            super::set_transparent_huge_pages_disabled(true).is_ok()
+                && super::transparent_huge_pages_disabled() == Ok(true)
+                && shown().as_deref() == Some("0")
+                && super::set_transparent_huge_pages_disabled(false).is_ok()
+                && super::transparent_huge_pages_disabled() == Ok(false)
+                && shown().as_deref() == Some("1")
+        });
+        assert_eq!(status, 0, "the kernel's word: {:?}", shown());
+    }
+
+    /// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle: observation.
+    ///
+    /// An allocation past the threshold, freed, is given back to the kernel
+    /// with the threshold fixed, and kept by the process without it -- glibc
+    /// raising the threshold past it at the first one freed --, each read
+    /// from the kernel's account of the process's anonymous memory
+    /// (`RssAnon` in `/proc/self/status`); and a threshold past what the C
+    /// library's `int` holds is refused.
+    #[test]
+    fn a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed() {
+        /// Large enough that no free space an arena of the test's holds
+        /// already could take it.
+        const LARGE: usize = 8 << 20;
+        let anonymous = || {
+            let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix("RssAnon:"))
+                .and_then(|value| value.trim().strip_suffix(" kB"))
+                .and_then(|kib| kib.trim().parse::<u64>().ok())
+        };
+        // Allocated whole, written, and freed; then the same once more: what
+        // the process holds after the second, beyond what it held after the
+        // first, in KiB; none where the kernel's account was not read.
+        let kept = || {
+            drop(std::hint::black_box(vec![1_u8; LARGE]));
+            let before = anonymous()?;
+            drop(std::hint::black_box(vec![1_u8; LARGE]));
+            Some(anonymous()?.saturating_sub(before))
+        };
+        let fixed = forked(|| {
+            super::set_mapped_allocation_threshold(128 << 10).is_ok()
+                && kept().is_some_and(|kib| kib < 1024)
+        });
+        assert_eq!(fixed, 0, "the threshold fixed, the second allocation kept");
+        let raised = forked(|| kept().is_some_and(|kib| kib >= 4096));
+        assert_eq!(raised, 0, "without it, the second allocation given back");
+        assert_eq!(
+            super::set_mapped_allocation_threshold(u32::MAX),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle:
+    /// specification (`mallopt(3)`: 1 where the value is taken, 0 where it
+    /// is not, and no `errno`).
+    ///
+    /// The allocator's answer, both of its classes: taken is no error, and
+    /// a value it did not take is refused as an invalid argument.
+    #[test]
+    fn the_allocator_s_answer_is_no_error_where_it_took_the_value_and_einval_where_not() {
+        assert_eq!(super::took(true), Ok(()));
+        assert_eq!(super::took(false), Err(Errno::INVAL));
     }
 
     /// Whom the kernel makes the owner of an undumpable process's `/proc`
