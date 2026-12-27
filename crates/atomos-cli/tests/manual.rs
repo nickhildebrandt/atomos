@@ -616,17 +616,23 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         "--title",
         "My first atomos image",
     ];
-    let ran = reader(common::released::alone(), &project, directory.path())
-        .args(arguments)
-        .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
-        .answering(
+    let ran = common::given(
+        reader(common::released::alone(), &project, directory.path()),
+        &arguments.map(std::ffi::OsStr::new),
+        &[
+            "true",
+            common::manual::PASSPHRASE,
+            common::manual::PASSPHRASE,
+        ],
+        Some(
             common::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),
-        )
-        .timeout(Timeout::Start)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = String::from_utf8_lossy(&ran.stdout);
+        ),
+    )
+    .timeout(Timeout::Start)
+    .output()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = common::said(&ran);
     assert!(ran.status.success(), "{said}");
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");
     let written = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");

@@ -24,6 +24,9 @@ mod editing;
 #[path = "admin/reference.rs"]
 mod reference;
 
+#[path = "admin/read_back.rs"]
+mod read_back;
+
 use std::path::Path;
 
 use atomos_secret::{Buffer, SecretBox};
@@ -996,9 +999,10 @@ fn an_atomos_started_past_the_tests_state_keeps_nothing_and_says_where_it_was_re
     let before = declared();
     let produced = atomos_testkit::run::Run::new(common::released::alone())
         .args(["admin", "init", "ada", "--mail", "ada@example.org"])
+        .args(["--passphrase-file", "-"])
         .current_dir(&*at)
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
-        .stdin(format!("{PHRASE}\n{PHRASE}\n"))
+        .stdin(format!("{PHRASE}\n"))
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1338,7 +1342,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "create",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first.display().to_string(),
         ],
         &[PHRASE],
@@ -1352,7 +1356,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
             "key",
             "rotate",
             "recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &second.display().to_string(),
         ],
         &[PHRASE],

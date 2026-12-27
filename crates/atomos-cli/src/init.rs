@@ -42,11 +42,10 @@ pub(crate) fn init(
         crate::admin::recovery::Writing<'_>,
     ),
     (proprietary, facts): (Option<bool>, &Facts),
-    yes: bool,
+    asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
     let directory = directory.unwrap_or(Path::new("."));
-    let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
         .with_context(|| format!("finding {}", directory.display()))?;
     // A configuration, or a project's vault without one: init makes the
@@ -77,11 +76,22 @@ pub(crate) fn init(
     agents_planned(&agents_file)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let mail = crate::admin::mail_of(mail)?;
-    crate::admin::recovery::free_both(writing)?;
+    // Where the recovery key goes, and every secret init reads -- a file
+    // named checked without being read -- found before anything is asked
+    // or written (CLI-044, CLI-026).
+    let passphrase = crate::vault::Unread::from(crate::admin::passphrase_asked(
+        &crate::vault::key_file()?,
+        asking,
+    ));
+    let destination = crate::admin::recovery::ready_to_make(
+        writing,
+        &[&passphrase],
+        (asking.sources(), output),
+    )?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     // The project's consent, asked before anything is written: no answer, no
     // project (Q-521).
-    let proprietary = consented(proprietary, yes, output)?;
+    let proprietary = consented(proprietary, asking.yes(), output)?;
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
         path: path.to_owned(),
@@ -100,7 +110,12 @@ pub(crate) fn init(
     // The files taken back out where either cannot be made, the vault by its
     // guard, so that init can be run again.
     let founded = crate::vault::Guard::taken(&project).and_then(|mut guard| {
-        match founding(&mut guard, (&administrator, mail, writing), asking, output) {
+        match founding(
+            &mut guard,
+            (&administrator, mail, &destination),
+            asking,
+            output,
+        ) {
             Ok(()) => Ok(()),
             Err(error) => Err(taken_back(guard, error)),
         }
@@ -167,14 +182,14 @@ fn next(summary: &mut Summary, facts: &Facts) {
 /// The project beside `guard` founded under it: its first administrator,
 /// `administrator` with their `mail`, the vault made encrypted to their key,
 /// and the project's recovery key, its words and its blank sheet written
-/// where `writing` names files.
+/// where `destination` names files.
 ///
 /// # Errors
 ///
 /// As `atomos admin init` and `atomos key create recovery`.
 fn founding(
     guard: &mut crate::vault::Guard,
-    (administrator, mail, writing): (&str, &str, crate::admin::recovery::Writing<'_>),
+    (administrator, mail, destination): (&str, &str, &crate::admin::recovery::Destination),
     asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -188,7 +203,7 @@ fn founding(
         output,
     )?;
     let own = crate::vault::administrator_key(asking)?;
-    crate::admin::recovery::made_with(guard, &own, writing, (asking, output))
+    crate::admin::recovery::made_with(guard, &own, destination, (asking, output))
 }
 
 /// `error`, a founding's, with the vault it made taken back by `guard`, or
@@ -226,9 +241,9 @@ still decode H.264 and H.265. false is a weakening the project then
 acknowledges (docs/warnings/proprietary-left-out.md).
 Does the project take what is proprietary?";
 
-/// The project's consent: as `given` with `--proprietary`, or asked --
-/// never under `--yes`, where nobody is, and where nothing answers for the
-/// person.
+/// The project's consent: as `given` with `--proprietary`, or asked on the
+/// terminal -- never under `--yes`, where nobody is, nor without a terminal:
+/// nothing answers for the person.
 fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Error> {
     if let Some(given) = given {
         return Ok(given);
@@ -247,7 +262,10 @@ fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool, Er
                 &["true", "false"],
             )
         })
-        .context("asking whether the project takes what is proprietary")?;
+        .context(
+            "asking whether the project takes what is proprietary: say --proprietary true or \
+             --proprietary false",
+        )?;
     Ok(answered == "true")
 }
 
@@ -1139,11 +1157,13 @@ mod tests {
     #[test]
     fn a_project_init_cannot_write_says_where() {
         let output = atomos_output::Output::new(false);
+        let unattended =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let empty = super::init(
             Some(Path::new("")),
             (Some("ada"), Some("ada@example.org"), (None, None)),
             (Some(false), &Facts::default()),
-            true,
+            &unattended,
             &output,
         )
         .unwrap_err();
@@ -1165,7 +1185,7 @@ mod tests {
             Some(&office),
             (Some("ada"), Some("ada@example.org"), (None, None)),
             (Some(false), &Facts::default()),
-            true,
+            &unattended,
             &output,
         )
         .unwrap_err();
