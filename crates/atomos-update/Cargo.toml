@@ -25,6 +25,9 @@ atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
 # TPM, through its module `tpm`, the one place atomos's code talks to one.
 atomos-cryptography = { features = ["tpm"], workspace = true }
+# The project's one name rule, which a manifest's and a report's project,
+# machine and administrators are held to: DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
 # voters of its etcd keep the quorum without it, the cluster's turn held:
