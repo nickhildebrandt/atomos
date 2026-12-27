@@ -14,6 +14,8 @@
 //! every window named is named in a session in use, under a name no other
 //! window of that session alive has; no session is in use twice; and a
 //! second client of the display is still served.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};
