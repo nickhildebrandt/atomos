@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Cargo's files that a shipped program reads, or that the workspace reads
-//! without a reading of TOML: the features cargo resolves in each build
+//! without a reading of TOML: the lock ([`lock`]), read strictly, every
+//! line one cargo writes and no reading of TOML -- the workspace's one
+//! reader of a `Cargo.lock`, its own and a project's that a shipped program
+//! builds alike; the features cargo resolves in each build
 //! root, as the CI's driver writes them down and the cache epochs read
 //! them, each line it cannot place refused with one error ([`resolved`],
 //! [`Error`], by this path alone: §5d rule 11), and what `cargo tree`
 //! answers they are read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
 //! every other line refused ([`configuration`]); and the checksum file of a
-//! crate laid as a directory source ([`vendored`]). A manifest, the lock
-//! and the workspace's members are read on the `toml` crate's document by
+//! crate laid as a directory source ([`vendored`]). A manifest and the
+//! workspace's members are read on the `toml` crate's document by
 //! `atomos-cargo-workspace`, which no shipped program links: this crate,
 //! which the image programs' build, the recipes and the recipe runner link,
 //! links no reading of TOML.
@@ -31,6 +34,7 @@
 #![forbid(unsafe_code)]
 
 pub mod configuration;
+pub mod lock;
 pub mod resolved;
 pub mod tree;
 pub mod vendored;

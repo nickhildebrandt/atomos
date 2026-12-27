@@ -425,14 +425,11 @@ crates/atomos-engine/src/progress.rs	replace Progress::ended with ()	1	80:9	2026
 crates/atomos-engine/src/progress.rs	replace Stages::bounds -> &[Bound] with Vec::leak(Vec::new())	1	212:9	2026-12-11	e2f31700
 crates/atomos-engine/src/recorded.rs	delete field recorded from struct Self expression in crate::build::Prepared::from_record	1	421:13	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/kept.rs	replace match guard error.kind() == io::ErrorKind::NotFound with true in directory	1	327:23	2026-12-11	90d38b14
-crates/atomos-engine/src/sandbox/mod.rs	delete ! in coverage::copied	2	268:16 284:16	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in discard	1	1408:40	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace != with == in first_process	2	1270:40 1377:40	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace && with || in <impl std::io::Read for Waiting<'_>>::read	1	894:38	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace && with || in coverage::copied	1	286:52	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace < with <= in Said::listen	1	2247:42	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace << with >>	1	202:41	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace <= with > in coverage::copied	1	286:67	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace <impl atomos_modulekit::Sandbox for Sandbox>::ask -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> with Ok(vec![0])	1	2355:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace <impl atomos_modulekit::Sandbox for Sandbox>::ask -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> with Ok(vec![1])	1	2355:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace <impl atomos_modulekit::Sandbox for Sandbox>::ask -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> with Ok(vec![])	1	2355:9	2026-12-11	e2f31700
@@ -443,7 +440,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace > with == in map_the_ids	1	1061:
 crates/atomos-engine/src/sandbox/mod.rs	replace > with >= in map_the_ids	1	1061:38	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::as_the_runner_writes_it -> Option<std::ffi::OsString> with None	1	231:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::as_the_runner_writes_it -> Option<std::ffi::OsString> with Some(Default::default())	1	231:9	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace coverage::copied with ()	1	252:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace coverage::copied_out with ()	1	239:9	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace discard -> std::io::Result<()> with Ok(())	1	1406:5	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace give_back with ()	1	1883:5	2026-12-11	e2f31700
@@ -457,15 +453,11 @@ crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std:
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in place_making	1	2181:27	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace match guard error.kind() == std::io::ErrorKind::WouldBlock with true in <impl std::io::Read for Waiting<'_>>::read	1	899:31	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace take_the_system_away -> Result<(), Error> with Ok(())	1	1638:5	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with & in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with & in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in parent_in_the_tree	5	1840:34 1840:66 1847:34 1847:66 1849:43	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with & in runner	2	1522:13 1523:13	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::enter	1	661:52	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in Sandbox::run	2	812:40 812:71	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in a_dev_of_its_own	3	2092:43 2132:43 2147:43	2026-12-11	e2f31700
-crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in coverage::copied	7	258:28 258:48 258:67 275:21 276:21 277:21 278:21	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in first_process	1	1339:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in mount_the_system	1	1925:55	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in namespaces	5	1152:13 1153:13 1154:13 1155:13 1159:13	2026-12-11	e2f31700

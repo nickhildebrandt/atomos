@@ -6,8 +6,8 @@
 //! every key and every value in the text -- so that a refusal names its
 //! line, and a reader that allows one spelling alone holds the text to it.
 //!
-//! A manifest and the lock are read for what they mean ([`crate::manifest`],
-//! [`crate::lock`]): any spelling TOML has of a statement is the statement.
+//! A manifest is read for what it means ([`crate::manifest`]): any
+//! spelling TOML has of a statement is the statement.
 //! Cargo's configuration and rustup's toolchain file are read for what
 //! they mean and in the one spelling the repository writes them
 //! ([`statements`]): each table by its header, each setting on a line of
@@ -58,7 +58,7 @@ impl<'t> Read<'t> {
         })
     }
 
-    /// TOML's first refusal, as a manifest's and the lock's [`Error`]:
+    /// TOML's first refusal, as a manifest's [`Error`]:
     /// its line, and TOML's own error as its source.
     pub(crate) fn error(&self, text: &str) -> Option<Error> {
         self.refusals.first().map(|refusal| {
@@ -135,29 +135,6 @@ pub(crate) fn has_header(text: &str, value: &Spanned<DeValue<'_>>) -> bool {
         }
         _ => false,
     }
-}
-
-/// The tables of `value` where it is an array of tables declared by their
-/// headers, `[[a.b]]` -- each item, with its place, a table -- and none
-/// otherwise: a value of another kind, an inline array, or one written
-/// `[[...]]` that holds another array.
-pub(crate) fn header_tables<'a, 't>(
-    text: &str,
-    value: &'a Spanned<DeValue<'t>>,
-) -> Option<Vec<(&'a Spanned<DeValue<'t>>, &'a DeTable<'t>)>> {
-    let DeValue::Array(array) = value.get_ref() else {
-        return None;
-    };
-    if !text.get(value.span()).unwrap_or_default().starts_with("[[") {
-        return None;
-    }
-    array
-        .iter()
-        .map(|item| match item.get_ref() {
-            DeValue::Table(table) => Some((item, table)),
-            _ => None,
-        })
-        .collect()
 }
 
 /// Whether `value`, a table, is an inline table, `{ ... }`.

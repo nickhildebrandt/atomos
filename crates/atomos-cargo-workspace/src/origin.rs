@@ -842,7 +842,7 @@ mod tests {
         assert_eq!(read(&manifest("")), Err(Error::Absent));
         assert!(matches!(
             read("[package]\nname = \"a\"\n[package\n"),
-            Err(Error::Toml(refused)) if refused.line() == Some(3)
+            Err(Error::Toml(refused)) if refused.line() == 3
         ));
         // A number out of its range is TOML's grammar all the same: the
         // document keeps it as written, and the origin beside it is read.
