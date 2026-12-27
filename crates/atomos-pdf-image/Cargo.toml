@@ -33,7 +33,7 @@ name = "heap"
 atomos-budget = { workspace = true }
 atomos-ccitt = { workspace = true }
 atomos-jbig2 = { workspace = true }
-# DCTDecode: atomos's one JPEG decoder (C-FORMATS-1), its scaled inverse
+# DCTDecode: atomos's one JPEG decoder (C-TECHNOLOGIES-1), its scaled inverse
 # DCT decoding a picture drawn small at a half, a quarter or an eighth.
 atomos-jpeg = { workspace = true }
 atomos-jpeg2000 = { workspace = true }

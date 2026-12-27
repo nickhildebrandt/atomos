@@ -30,6 +30,7 @@ fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -
 
 #[expect(
     clippy::disallowed_methods,
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "the harness answers the unit and the controller that started it: a JSON line on standard output, a word on standard error, never a person (decision 0263, CONTRIBUTING.md §6b)"
 )]
