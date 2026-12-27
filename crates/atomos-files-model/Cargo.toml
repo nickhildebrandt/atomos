@@ -29,6 +29,9 @@ source = "git+https://gitlab.gnome.org/GNOME/glib"
 version = "2.84.4"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The moment of a snapshot of the backup's, read from its name by the one
 # reader both sides share: when an earlier version was kept.
 atomos-backup-moment = { workspace = true }

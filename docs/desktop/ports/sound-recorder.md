@@ -50,7 +50,7 @@ the recording, the playback, the durations and the waveforms.
 | Upstream file (lines) | What it holds | Rust target |
 |---|---|---|
 | `src/main.ts` (34) | `main()` | app `main.rs` |
-| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs`; the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
+| `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs` and `command_line.rs` (the tree); the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
 | `src/window.ts` (254) | the window: empty, list or recorder page; the delete toasts and their undo; closing | app `window/`; model `deletions.rs` |
 | `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline), model `profile.rs`, `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
 | `src/recorderWidget.ts` (211) | the recorder page: time, waveform, the `recorder.*` actions, the delete question | app `recorder_page/`, `window/` (the question) |
@@ -151,6 +151,26 @@ GTK it raced GTK's writes to GLib's unlocked table of value
 transformations (measurement 0345). A GStreamer that cannot start is
 journaled, and each action that needs it fails and is said. Nothing else;
 the application is unique, and a second start presents the first window.
+
+The tree is declared in the model, `atomos-sound-recorder-model`'s
+`command_line` (`COMMAND_LINE`, D-20261223-0659-4), and is what the
+program will read its words by, as GNU's `getopt_long` reads them and
+before the toolkit sees any, once the own application library takes the
+hand-over to the first instance (uiapplication1); until then GLib reads
+the command line as above. The tree says `atomos-sound-recorder
+[OPTION]...`: no option of the Sound Recorder's own and no operand, so
+that every launch it takes is an activation, which shows the window.
+`--help` is written from the tree, in English as every atomos command
+line's help (CLI-074); `--version` prints `atomos-sound-recorder` and the
+version and exits 0; a word the tree does not take is refused on standard
+error in GNU's words, with status 2. Its unit tests read each word through
+it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken; the help of `--version`, which
+upstream did not mark for translation, goes with GLib's option parser, as
+the help is the tree's, in English.
 
 ## 7. Tests
 
