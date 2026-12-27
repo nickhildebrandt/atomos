@@ -55,7 +55,7 @@ something for it to own.
 | `shell` | `Login(path)`, or `None` for `/usr/sbin/nologin` |
 | `home` | `Own` (`/home/<name>`), `At(path)` for an account whose state lives elsewhere, or `None` (`/nonexistent`) |
 | `groups` | Groups it joins beside its own; each must exist |
-| `wanted` | The id it is to have where it is free: the one its name leads to, unless the configuration's other accounts moved it (Q-125) |
+| `wanted` | The id it is to have where it is free: the one its name leads to, unless the configuration's other accounts moved it (Q-125). An account numbered by its name -- the time service's steerer, `atomos-time-steer`, at 469 -- has that number or no image: moved, or the number held already, the build is refused, and no other account is given it (decision 0295) |
 
 `Account::person(name)` and `Account::service(name)` start from the two usual
 shapes; `with_shell`, `in_groups`, `wanting` and `at_home` change one thing
