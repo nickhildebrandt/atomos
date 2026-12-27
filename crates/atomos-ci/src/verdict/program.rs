@@ -894,7 +894,7 @@ exit 101
             foreign: vec!["atomos-files window closes: the base's".to_owned()],
         };
         assert_eq!(
-            super::said(&verdict),
+            super::said(&verdict, None),
             "the job's tests judged: 2 named, 2 run again in 2.0 s (decision 0259 \u{a7}9)\n\
              2 red(s) asked of the base in 4.0 s, 1 of them the base's\n\
              \x20 atomos-files window closes: the base's red: on the base it failed 5 of 5\n\
