@@ -45,8 +45,9 @@ pub struct Identified<'a> {
 /// The message `entry` is an instance of, and its own text: by its
 /// `MESSAGE_ID` where it has one -- an identifier the catalogue does not
 /// hold is no identity of atomos's --, else by the name at the head of its
-/// text where a program of atomos's said it ([`own_name`]). None for an
-/// entry of no message, and for one of a program not atomos's.
+/// text where a program of atomos's said it: its own message, or one
+/// every program, every app or a library says. None for an entry of no
+/// message, and for one of a program not atomos's.
 #[must_use]
 pub fn identity<'a>(entry: &Read<'a>) -> Option<Identified<'a>> {
     if let Some(id) = entry.id {
