@@ -1,0 +1,16 @@
+# Roadmap
+
+## M0 -- Foundation
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M0.7 | built, `a \| b` escaped | 1 | 100 | x |
+| M0.9 | `a | b` unescaped | 1 | 40 | x |
+| M0.10 | short |
+| M0.11 | no share | 1 | soon | x |
+| M0.12 | past a whole | 1 | 101 | x |
+| M0.7 | again | 1 | 0 | x |
+  | M0.15 | indented | 1 | 0040 | x |
+text | M0.16 | 1 | 0 | x |
+### Dropped or changed
+| M0.17 | not yet the table | 1 | 0 | x |
