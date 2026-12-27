@@ -458,16 +458,15 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
-    use atomos_journal::Recording;
     use atomos_journal::message::printd::{PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST};
     use atomos_journal::notify::Supervisor;
+    use atomos_journal::{Recording, SharedRecording};
     use atomos_peer::accounts::Accounts;
 
     use super::{
         Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
         encoded, ended, left,
     };
-    use crate::Shared;
     use crate::jobs::PATIENCE;
     use crate::printers::Network;
     use crate::service::{Places, Service};
@@ -621,7 +620,7 @@ mod tests {
     #[test]
     fn an_answer_that_cannot_be_written_is_said_and_answered_500() {
         let directory = tempfile::tempdir().expect("a directory");
-        let journal = Shared::default();
+        let journal = SharedRecording::default();
         let service = Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
