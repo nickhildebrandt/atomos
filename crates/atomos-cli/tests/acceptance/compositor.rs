@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The compositor's entries in a booted machine's journal, found by the
-//! catalogue's message each is an instance of -- its `MESSAGE_ID`
-//! (`atomos_journal::message::compositor`) -- and never by its prose
-//! (decision 0256). The compositor says its entries by journald's native
-//! protocol: the console, to which journald forwards an entry's text after
-//! the program's name, never says which message an entry is, so a test
-//! reads them with `journalctl` as root ([`read_by_root`], [`read_through`]), and waits
+//! catalogue's message each is an instance of
+//! (`atomos_journal::message::compositor`) -- by its `MESSAGE_ID`, or by
+//! the name at the head of its text where it said it on its stream, through
+//! the one function that finds an entry's identity
+//! (`atomos_journal::identity`) -- and never by its prose (decision 0256).
+//! The console, to which journald forwards an entry's text after the
+//! program's name, never says which message an entry is, so a test reads
+//! them with `journalctl` as root ([`read_by_root`], [`read_through`]), and waits
 //! for one as the console grows ([`awaited`]), each growth the event it is
 //! asked again on.
 
@@ -16,6 +18,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_journal::entry::FieldName;
+use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::FIELDS;
 use atomos_testkit::qemu::{Machine, plain};
@@ -38,13 +41,21 @@ pub(crate) const IDENTIFIER: &str = "atomos-compositor";
 pub(crate) const ON_THE_CONSOLE: &str = "atomos-compositor[";
 
 /// One entry of the compositor's, as `journalctl --output=json` writes it
-/// with the fields [`query`] asks for.
+/// with the fields [`query`] asks for, its message found
+/// ([`written_entries`]).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub(crate) struct CompositorEntry {
-    /// The identifier of the catalogue's message it is an instance of.
-    #[serde(rename = "MESSAGE_ID")]
-    pub(crate) message: String,
-    /// Its text.
+    /// Its `MESSAGE_ID`, where it was said natively.
+    #[serde(rename = "MESSAGE_ID", default)]
+    id: Option<String>,
+    /// The program that said it, `SYSLOG_IDENTIFIER`.
+    #[serde(rename = "SYSLOG_IDENTIFIER", default)]
+    identifier: Option<String>,
+    /// The catalogue's message it is an instance of, as
+    /// `atomos_journal::identity` finds it.
+    #[serde(skip)]
+    message: Option<&'static Message>,
+    /// Its text, without the name a stream's entry says at its head.
     #[serde(rename = "MESSAGE")]
     pub(crate) text: String,
     /// The process that said it.
@@ -67,7 +78,11 @@ impl CompositorEntry {
     #[must_use]
     pub(crate) fn said(message: &Message, text: &str) -> Self {
         Self {
-            message: message.id(),
+            id: Some(message.id()),
+            identifier: Some(IDENTIFIER.to_owned()),
+            message: atomos_journal::message::all()
+                .find(|(_, found)| found.id == message.id)
+                .map(|(_, found)| found),
             text: text.to_owned(),
             pid: String::new(),
             monotonic: String::new(),
@@ -89,7 +104,7 @@ impl CompositorEntry {
     /// Whether it is an instance of `message`.
     #[must_use]
     pub(crate) fn is(&self, message: &Message) -> bool {
-        self.message == message.id()
+        self.message.is_some_and(|found| found.id == message.id)
     }
 
     /// The name of the catalogue's message it is an instance of, where the
@@ -97,9 +112,23 @@ impl CompositorEntry {
     /// is shown beside its text.
     #[must_use]
     pub(crate) fn name(&self) -> &'static str {
-        atomos_journal::message::all()
-            .find(|(_, message)| message.id() == self.message)
-            .map_or("-", |(_, message)| message.name)
+        self.message.map_or("-", |message| message.name)
+    }
+
+    /// Its message found through `atomos_journal::identity`, and its text
+    /// without the name a stream's entry says at its head.
+    fn identified(mut self) -> Self {
+        let found = identity::identity(&Read {
+            id: self.id.as_deref(),
+            identifier: self.identifier.as_deref(),
+            text: &self.text,
+        })
+        .map(|found| (found.message, found.text.to_owned()));
+        if let Some((message, text)) = found {
+            self.message = Some(message);
+            self.text = text;
+        }
+        self
     }
 
     /// The time since the boot it was written at, as the console's stamp
@@ -151,46 +180,54 @@ pub(crate) fn of<'a>(
     entries.iter().filter(|entry| entry.is(message)).collect()
 }
 
-/// The script that writes the compositor's entries of this boot that are
-/// instances of any of `messages`, oldest first, one JSON object a line
-/// ([`CompositorEntry`]) with the compositor's own fields ([`FIELDS`]);
-/// nothing where there is none. journalctl takes several values of one
-/// field as any of them.
+/// The script that writes the compositor's entries of this boot, oldest
+/// first, one JSON object a line ([`CompositorEntry`]) with what tells
+/// each one's message (`MESSAGE_ID`, `SYSLOG_IDENTIFIER`, `MESSAGE`) and the
+/// compositor's own fields ([`FIELDS`]); nothing where there is none. Which
+/// message an entry is the reader asks ([`entries_of`]): a stream's entry
+/// carries no `MESSAGE_ID` for journalctl to match.
 #[must_use]
-pub(crate) fn query(messages: &[&Message]) -> String {
-    query_where("-b", messages)
+pub(crate) fn query() -> String {
+    query_where("-b")
 }
 
 /// [`query`], of the entries `selection` -- journalctl's options and
-/// matches: a boot, `--after-cursor=`, `_PID=` -- selects; of every message
-/// of the catalogue's where `messages` is empty.
+/// matches: a boot, `--after-cursor=`, `_PID=` -- selects.
 #[must_use]
-pub(crate) fn query_where(selection: &str, messages: &[&Message]) -> String {
-    let matches: Vec<String> = messages
-        .iter()
-        .map(|message| format!("MESSAGE_ID={}", message.id()))
-        .collect();
+pub(crate) fn query_where(selection: &str) -> String {
     let compositor_s = FIELDS;
     let fields: Vec<&str> = compositor_s.iter().map(FieldName::word).collect();
     format!(
-        "journalctl -q --no-pager --all -o json --output-fields=MESSAGE_ID,MESSAGE,_PID,{} \
-         {selection} SYSLOG_IDENTIFIER={IDENTIFIER} {} || true",
-        fields.join(","),
-        matches.join(" ")
+        "journalctl -q --no-pager --all -o json \
+         --output-fields=MESSAGE_ID,MESSAGE,SYSLOG_IDENTIFIER,_PID,{} {selection} \
+         SYSLOG_IDENTIFIER={IDENTIFIER} || true",
+        fields.join(",")
     )
 }
 
-/// The entries of `written`, what [`query`] wrote: each line that is one
-/// JSON object of an entry's. A line of another's -- SSH's warning -- and an
-/// entry whose text is not UTF-8, which journalctl writes as its bytes,
-/// are none.
+/// The entries of `written`, what [`query`] wrote, each with its message
+/// found ([`CompositorEntry::is`]): each line that is one JSON object of an
+/// entry's. A line of another's -- SSH's warning -- and an entry whose text
+/// is not UTF-8, which journalctl writes as its bytes, are none.
 #[must_use]
 pub(crate) fn written_entries(written: &str) -> Vec<CompositorEntry> {
     written
         .lines()
         .filter(|line| line.starts_with('{'))
-        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter_map(|line| serde_json::from_str::<CompositorEntry>(line).ok())
+        .map(CompositorEntry::identified)
         .collect()
+}
+
+/// The entries of `written` ([`written_entries`]) that are instances of any
+/// of `messages`; every one where `messages` is empty.
+#[must_use]
+pub(crate) fn entries_of(written: &str, messages: &[&Message]) -> Vec<CompositorEntry> {
+    let mut entries = written_entries(written);
+    if !messages.is_empty() {
+        entries.retain(|entry| messages.iter().any(|message| entry.is(message)));
+    }
+    entries
 }
 
 /// The entries of any of `messages`, oldest first, read by root on the
@@ -202,8 +239,8 @@ pub(crate) fn read_by_root(
     root: &Path,
     messages: &[&Message],
 ) -> Option<Vec<CompositorEntry>> {
-    let (ran, said) = logged_in_as("root", port, root, &query(messages));
-    ran.then(|| written_entries(&said))
+    let (ran, said) = logged_in_as("root", port, root, &query());
+    ran.then(|| entries_of(&said, messages))
 }
 
 /// The entries of any of `messages`, oldest first, that `as_root` -- a
@@ -213,7 +250,7 @@ pub(crate) fn read_through(
     as_root: &dyn Fn(&str) -> String,
     messages: &[&Message],
 ) -> Vec<CompositorEntry> {
-    written_entries(&as_root(&query(messages)))
+    entries_of(&as_root(&query()), messages)
 }
 
 /// Waits within `patience` until the entries of any of `messages` the
@@ -290,7 +327,7 @@ mod tests {
         COMPOSITOR_SERVING, COMPOSITOR_STOPPING, OUTPUT, OUTPUT_SIZE, SOCKET,
     };
 
-    use super::{CompositorEntry, first, of, query, written_entries};
+    use super::{IDENTIFIER, entries_of, first, of, query, written_entries};
 
     /// Verifies: decision 0256 (an entry read by its identity, its text
     /// whole, its fields apart). Technique: example -- an entry, SSH's warning beside it, and
@@ -305,10 +342,12 @@ mod tests {
              \"MESSAGE_ID\":\"{id}\",\"MESSAGE\":\"serving wayland-1 on Virtual-1\",\
              \"_PID\":\"612\",\"ATOMOS_COMPOSITOR_SOCKET\":\"wayland-1\",\
              \"ATOMOS_COMPOSITOR_OUTPUT\":[\"Virtual-1\",\"Virtual-2\"]}}\n\
-             {{\"__MONOTONIC_TIMESTAMP\":\"1\",\"MESSAGE_ID\":\"{id}\",\"MESSAGE\":[255]}}\n"
+             {{\"__MONOTONIC_TIMESTAMP\":\"1\",\"MESSAGE_ID\":\"{id}\",\"MESSAGE\":[255]}}\n\
+             {{\"__MONOTONIC_TIMESTAMP\":\"2\",\"SYSLOG_IDENTIFIER\":\"{IDENTIFIER}\",\
+             \"MESSAGE\":\"[compositor-stopping] stopping, as SIGTERM asked\"}}\n"
         );
         let entries = written_entries(&written);
-        assert_eq!(entries.len(), 1, "{entries:?}");
+        assert_eq!(entries.len(), 2, "{entries:?}");
         let serving = first(&entries, &COMPOSITOR_SERVING).expect("its entry");
         assert_eq!(serving.text, "serving wayland-1 on Virtual-1");
         assert_eq!(serving.pid, "612");
@@ -319,12 +358,26 @@ mod tests {
         assert_eq!(serving.field(&SOCKET), ["wayland-1"]);
         assert_eq!(serving.field(&OUTPUT), ["Virtual-1", "Virtual-2"]);
         assert_eq!(serving.field(&OUTPUT_SIZE), Vec::<&str>::new());
+        // The same message said on its stream: found by the name at the
+        // head of its text, which its text is then without.
+        let stopping = of(&entries, &COMPOSITOR_STOPPING);
         assert_eq!(
-            of(&entries, &COMPOSITOR_STOPPING),
-            Vec::<&CompositorEntry>::new()
+            stopping
+                .iter()
+                .map(|entry| (entry.name(), entry.text.as_str()))
+                .collect::<Vec<_>>(),
+            [("compositor-stopping", "stopping, as SIGTERM asked")]
         );
-        let asked = query(&[&COMPOSITOR_SERVING, &COMPOSITOR_STOPPING]);
-        assert!(asked.contains(&format!("MESSAGE_ID={id} MESSAGE_ID=")));
+        assert_eq!(
+            entries_of(&written, &[&COMPOSITOR_SERVING]),
+            [serving.clone()]
+        );
+        let asked = query();
+        assert!(!asked.contains("MESSAGE_ID="), "{asked}");
+        assert!(
+            asked.contains("MESSAGE_ID,MESSAGE,SYSLOG_IDENTIFIER,"),
+            "{asked}"
+        );
         assert!(asked.contains(",ATOMOS_COMPOSITOR_SOCKET,"), "{asked}");
     }
 }

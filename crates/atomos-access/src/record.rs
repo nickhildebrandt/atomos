@@ -17,7 +17,8 @@
 //! beside `MESSAGE`, the record said as a sentence, and the fields every
 //! entry of atomos carries (decision 0256): `MESSAGE_ID`, the catalogue's
 //! [`ACCESS_DECISION`], by which `journalctl MESSAGE_ID=...` lists every
-//! record and `journalctl -x` explains it, `PRIORITY`,
+//! record, a reader finds it (`atomos_journal::identity`, the one judge of
+//! an entry's identity) and `journalctl -x` explains it, `PRIORITY`,
 //! `SYSLOG_IDENTIFIER`, `CODE_FILE` and `CODE_LINE`. A record is an audit
 //! record of the journal's standard ([`Entry::audited`]): no limit leaves
 //! one out, however often a caller asks.
