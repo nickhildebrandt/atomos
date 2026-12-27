@@ -1,0 +1,27 @@
+the toolchain (critical path 2)
+brotli (critical path 1), after the toolchain
+curl (critical path 1), after the toolchain
+expat (critical path 1), after the toolchain
+gmp (critical path 1), after the toolchain
+jemalloc (critical path 1), after the toolchain
+kbd (critical path 1), after the toolchain
+libbz2-rs (critical path 1), after the toolchain
+libcap (critical path 1), after the toolchain
+libcap-ng (critical path 1), after the toolchain
+libffi (critical path 1), after the toolchain
+libgcrypt (critical path 1), after the toolchain
+libpsl (critical path 1), after the toolchain
+libseccomp (critical path 1), after the toolchain
+libtirpc (critical path 1), after the toolchain
+libxcrypt (critical path 1), after the toolchain
+linux (critical path 1), after the toolchain
+lz4 (critical path 1), after the toolchain
+mpfr (critical path 1), after the toolchain
+ncurses (critical path 1), after the toolchain
+openssl (critical path 1), after the toolchain
+pcre2 (critical path 1), after the toolchain
+systemd (critical path 1), after the toolchain
+util-linux-libraries (critical path 1), after the toolchain
+xz (critical path 1), after the toolchain
+zlib-rs (critical path 1), after the toolchain
+zstd (critical path 1), after the toolchain

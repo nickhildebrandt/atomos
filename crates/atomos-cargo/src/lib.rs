@@ -9,7 +9,8 @@
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
 //! read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
-//! every other line refused ([`configuration`]).
+//! every other line refused ([`configuration`]); and the checksum file of a
+//! crate laid as a directory source ([`vendored`]).
 //!
 //! A leaf, depending on nothing of this project but two other leaves: the
 //! one reader of tab-separated values, `atomos-tsv`, which the resolved
@@ -34,6 +35,7 @@ pub mod members;
 pub mod resolved;
 mod toml;
 pub mod tree;
+pub mod vendored;
 
 use std::path::PathBuf;
 

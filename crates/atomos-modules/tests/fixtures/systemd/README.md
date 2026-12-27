@@ -2,7 +2,7 @@
 
 `sysusers.d/` holds the three sysusers.d(5) files systemd v263 installs
 into `/usr/lib/sysusers.d/` when built by the line's recipe
-(`crates/atomos-recipe/data/recipes/systemd.yaml`): every group's id fixed
+(`crates/atomos-base-line/data/recipes/systemd.yaml`): every group's id fixed
 by the recipe's `<group>-gid` switches (decision 0026 as amended), the
 journal's group and the resolver's account by their ids under Q-125.
 

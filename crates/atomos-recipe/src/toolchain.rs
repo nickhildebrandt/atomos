@@ -5,16 +5,17 @@
 //! the root every other recipe of the line is compiled against (decision
 //! 0300; roadmap M24.5; the owner, D-20261224-0205).
 //!
-//! The toolchain is a recipe of its own kind: `data/toolchain.yaml` names
+//! The toolchain is a recipe of its own kind: the line's
+//! (`atomos-base-line`'s `data/toolchain.yaml`) names
 //! its environment -- the Debian stable packages it runs on, and what of
 //! them its releases ask for at least -- the compiler that builds its tools,
 //! the official LLVM release fetched finished (D-20261224-0014), and its
 //! passes, each a recipe of the line built in one of three places. Its
-//! [`Toolchain::key`] is made to be every other recipe's environment
-//! ([`super::key::Environment`]) once the build facility runs the passes
-//! (M24.4) -- nothing takes it yet: a changed environment, compiler, pass,
-//! switch, source, baseline or profile is to rebuild the whole line, and
-//! nothing else.
+//! [`Toolchain::key`] keys the toolchain in the line's run
+//! (`atomos_engine::line`, M24.4), whose artefact is every other recipe's
+//! environment ([`super::key::Environment`]): a changed environment,
+//! compiler, pass, switch, source, baseline or profile rebuilds the whole
+//! line, and nothing else.
 //!
 //! ## The passes
 //!
@@ -447,9 +448,10 @@ impl Toolchain {
         Ok(plans)
     }
 
-    /// The toolchain's key: what every other recipe of the line is to be
-    /// built with ([`super::key::Environment`]) once the build facility
-    /// runs the passes (M24.4); nothing calls it yet. It is made of the
+    /// The toolchain's key, under which the line's run keeps what its
+    /// passes built (`atomos_engine::line`, M24.4) -- what every other
+    /// recipe of the line is built with ([`super::key::Environment`]). It
+    /// is made of the
     /// Debian environment its packages are laid in (`environment`, the
     /// bootstrapper's: its output digest and its description's), the
     /// compiler's pin, the sysroot's links, every pass's recipe and place,
@@ -623,176 +625,5 @@ fn probed() -> Plan {
         outputs: Outputs::default(),
         effective: None,
         check: Vec::new(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Place, Toolchain, Unplanned};
-    use crate::line;
-
-    fn toolchain(text: &str) -> Toolchain {
-        atomos_yaml::read(text).expect("a toolchain")
-    }
-
-    const LINE: &str = include_str!("../data/toolchain.yaml");
-
-    /// The line's toolchain with `old`, which it holds, replaced by `new`.
-    fn changed(old: &str, new: &str) -> String {
-        assert!(LINE.contains(old), "{old}");
-        LINE.replacen(old, new, 1)
-    }
-
-    /// Requirement: a pass is a recipe of the line, of a kind the passes
-    /// build, with switches its build spells and a reason it is needed; and
-    /// some pass builds what the line ships (brief gnupart, items 1 and 2). Technique: decision table, one
-    /// breaker per refusal. Oracle: the refusal named, with the pass's
-    /// place in the order.
-    #[test]
-    fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
-        // The image recipes too, so that one of another kind can be named.
-        let mut recipes = line::toolchain_recipes().expect("the toolchain's recipes");
-        recipes.extend(line::recipes().expect("the line's recipes"));
-        let refused = |text: String| toolchain(&text).passes(&recipes).expect_err(&text);
-        let first = "  - recipe: linux-headers\n    place: sysroot\n";
-        let unknown = refused(changed(first, "  - recipe: bash\n    place: sysroot\n"));
-        assert_eq!(
-            atomos_error::said(&unknown),
-            "pass 1 builds bash, which is no recipe of the line"
-        );
-        let kind = refused(changed(first, "  - recipe: openssl\n    place: sysroot\n"));
-        assert_eq!(
-            kind,
-            Unplanned::Kind {
-                pass: 1,
-                recipe: "openssl".to_owned(),
-                build: "make",
-            }
-        );
-        assert_eq!(
-            atomos_error::said(&kind),
-            "pass 1 builds openssl, a make build: a pass is an autotools or headers build"
-        );
-        for written in [
-            "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
-            "    install:\n      targets: [all]\n      verified_in: [Makefile:1]\n",
-            "    own: false\n",
-            "    switches:\n      - enable: x\n        verified_in: [Makefile:1]\n        reason: {row: M24.5}\n",
-        ] {
-            let wrong = refused(changed(first, &format!("{first}{written}")));
-            assert_eq!(wrong, Unplanned::Headers { pass: 1 }, "{written}");
-        }
-        let in_the_tools = refused(changed(
-            first,
-            "  - recipe: linux-headers\n    place: tools\n",
-        ));
-        assert!(
-            atomos_error::said(&in_the_tools).contains("pass 1 installs the kernel's headers"),
-            "{}",
-            atomos_error::said(&in_the_tools)
-        );
-        let unreasoned = refused(changed(
-            "    because: \"the first C library is compiled against the kernel's interface\"\n",
-            "    because: \" \"\n",
-        ));
-        assert_eq!(unreasoned, Unplanned::Unreasoned { pass: 1 });
-        // A switch no build spells is refused as the file is read.
-        let switched = atomos_yaml::read::<Toolchain>(&changed(
-            "      - with: build-sysroot\n",
-            "      - variable: build-sysroot\n",
-        ))
-        .expect_err("a variable's name is a letter or _");
-        assert!(
-            atomos_error::said(&switched).contains("a variable's name is a letter or _"),
-            "{}",
-            atomos_error::said(&switched)
-        );
-        // One its recipe's build cannot hold is refused with its pass.
-        let symbol = refused(changed(
-            "      - with: build-sysroot\n        value: /sysroot\n",
-            "      - enable: build-sysroot\n        define: X\n",
-        ));
-        assert!(
-            matches!(&symbol, Unplanned::Switch { pass: 8, .. }),
-            "{symbol:?}"
-        );
-        assert!(
-            atomos_error::said(&symbol).contains("the build's record is unread"),
-            "{}",
-            atomos_error::said(&symbol)
-        );
-        // A pass's recipe with an input, which the toolchain's key would
-        // not hold.
-        let mut inputs = recipes.clone();
-        let binutils = inputs
-            .iter()
-            .position(|recipe| recipe.name.as_str() == "binutils")
-            .expect("binutils");
-        let text = format!(
-            "{}inputs:\n  - link: zlib-rs\n    verified_in: [configure.ac:1]\n",
-            include_str!("../data/recipes/binutils.yaml")
-        );
-        inputs[binutils] = crate::read("binutils", &text).expect("binutils with an input");
-        let fed = toolchain(LINE)
-            .passes(&inputs)
-            .expect_err("a pass with an input");
-        assert!(
-            matches!(&fed, Unplanned::Inputs { recipe, .. } if recipe == "binutils"),
-            "{fed:?}"
-        );
-        assert!(
-            atomos_error::said(&fed).contains("which declares inputs"),
-            "{}",
-            atomos_error::said(&fed)
-        );
-        let unshipped = refused(LINE.replace("place: destination", "place: sysroot"));
-        assert_eq!(unshipped, Unplanned::NothingShipped);
-        assert!(atomos_error::said(&unshipped).contains("destination"));
-        assert_eq!(
-            [Place::Tools, Place::Sysroot, Place::Destination].map(Place::word),
-            ["tools", "sysroot", "destination"]
-        );
-    }
-
-    /// Requirement: what the environment is asked is of a recipe a pass
-    /// builds and a package it is laid with or of Debian's required set it
-    /// names (brief gnupart, item 4; review of gnupart, finding 10).
-    /// Technique: decision table, one breaker per refusal. Oracle: the
-    /// refusal named.
-    #[test]
-    fn a_requirement_is_of_a_pass_and_of_a_package_laid() {
-        let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
-        let refused = |text: String| toolchain(&text).passes(&recipes).expect_err(&text);
-        let unrequired = refused(changed(
-            "      recipe: glibc\n      verified_in",
-            "      recipe: zlib-rs\n      verified_in",
-        ));
-        assert_eq!(
-            atomos_error::said(&unrequired),
-            "make is required by zlib-rs, which no pass builds"
-        );
-        let unlaid = refused(changed("    - make\n", ""));
-        assert_eq!(
-            atomos_error::said(&unlaid),
-            "make is required in the package make, which is neither of the environment's \
-             packages nor of Debian's required set it names"
-        );
-        // A package of the required set may be required (GNU sed, which
-        // glibc's INSTALL asks for), but only one the file names.
-        assert!(
-            toolchain(LINE)
-                .environment
-                .requires
-                .iter()
-                .any(|requirement| requirement.package.as_str() == "sed")
-        );
-        let unnamed = refused(changed("  required:\n    - sed\n", "  required:\n"));
-        assert_eq!(
-            unnamed,
-            Unplanned::Unlaid {
-                tool: "sed".to_owned(),
-                package: "sed".to_owned(),
-            }
-        );
     }
 }

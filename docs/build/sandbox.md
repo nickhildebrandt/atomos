@@ -311,6 +311,43 @@ the holder of every command a recipe ran. So:
   the subordinate ids cannot be mapped, that warden maps the builder's own
   id alone.
 
+### A recipe of the line: its plan carried out
+
+A recipe of the base line is no module's fixed commands: its plan
+(`atomos_recipe::plan::Plan`) names every variable and every step. The
+sandbox carries a plan out through a second door on the same shape,
+`Sandbox::realise` (roadmap M24.4) -- one id, the root read-only, the same
+warden -- and lays what the plan builds from where the plan names it:
+
+```text
+  /                 the build environment, read-only
+  /releases         the recipe's release, those beside it, its crates:
+                    read-only and noexec, each by its file's name
+  /inputs/<recipe>  each input's artefact, read-only; a link input noexec
+  /opt/llvm         the official LLVM, read-only
+  /tools /sysroot   a toolchain pass's places, as the pass before left them:
+                    writable, read back
+  /source /build /crates /tmp           writable, empty
+  /destination /debug /effective        writable, empty, read back
+```
+
+The steps are taken inside, by the namespace's programs' process once the
+root is its own, with the code of `atomos-recipe-runner`: a program --
+`Run`, `Capture` -- started by its path, no shell, with the plan's variables
+and the facility's (`PATH`, `HOME`, the parallelism, `LC_ALL=C.UTF-8`,
+`TZ=UTC`) and no other; every other step in Rust -- the release unpacked
+with its one top directory stripped and every member's time kept -- and
+held to unpacking to no more than 4 GiB (`LARGEST_UNPACKED`, the bound its
+signature is checked within: a pinned digest proves whose release it is,
+not that it is small), refused by name past it -- a file
+made, written, installed or linked, a configuring script held to taking
+every option, the build's record of its switches held and kept, the debug
+information split off. That crate is the one thing a recipe's key names
+of how it was built (its `protocol` part): it holds no recipe, so a recipe
+changed rebuilds no other. The first step that fails ends the build, named
+by its place in the plan; a guest's step, a check's, is refused, since no
+foreign project's suite runs in a build (D-20261225-0414-8).
+
 The range of ids below is the package path's alone, and leaves with dpkg at
 the exit's stage B5 (M24.29).
 

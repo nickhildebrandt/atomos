@@ -142,7 +142,7 @@ pub struct Record {
 
 /// A configuration's log of its checks: where the build leaves it, and
 /// its kind.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Logged {
     /// Where the build leaves it.
     pub path: String,
@@ -190,8 +190,9 @@ fn configured_in(autotools: &Autotools) -> &'static str {
     }
 }
 
-/// One step of a plan.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One step of a plan: what the runner that carries it out is handed, as
+/// the sandbox hands it over (`atomos-recipe-runner`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     /// A program run in a directory, with its arguments: no shell.
     Run {
@@ -225,10 +226,10 @@ pub enum Step {
         format: Format,
         /// The configuration's log of its checks.
         log: Option<Logged>,
-        /// Each entry the record is held to with its value, as the record
-        /// says it ([`Requested::said`]) -- in the plan, so that a
-        /// recipe's key changes with what its build is held to.
-        asked: Vec<String>,
+        /// Each entry the record is held to with its value -- in the plan,
+        /// and printed as the record says it ([`Requested::said`]), so that
+        /// a recipe's key changes with what its build is held to.
+        asked: Vec<Requested>,
     },
     /// A release beside the recipe's own, unpacked into a directory of the
     /// source tree, its top directory stripped.
@@ -353,7 +354,7 @@ impl fmt::Display for Step {
                 }
                 write!(formatter, ", and keep what it took as {SWITCHES}:")?;
                 for entry in asked {
-                    write!(formatter, "\n    {entry}")?;
+                    write!(formatter, "\n    {}", entry.said(*format))?;
                 }
                 Ok(())
             }
@@ -651,7 +652,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         .beside()
         .iter()
         .map(|beside| Step::Unpack {
-            file: beside.source.url.file().unwrap_or_default().to_owned(),
+            file: beside.source.url.file().to_owned(),
             into: format!("{SOURCE}/{}", beside.directory),
         })
         .collect();
@@ -908,7 +909,7 @@ impl Given<'_> {
             record: record.path.clone(),
             format,
             log: record.log.clone(),
-            asked: asked.iter().map(|entry| entry.said(format)).collect(),
+            asked,
         })
     }
 

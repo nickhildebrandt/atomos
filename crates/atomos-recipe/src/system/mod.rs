@@ -1196,8 +1196,9 @@ impl Kernel {
 }
 
 /// A kernel configuration the line carries: its file beside the recipes,
-/// pinned by its SHA-256, and where it was taken from.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// pinned by its SHA-256, and where it was taken from -- in a plan, handed
+/// to the runner as it was read.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Configuration {
     /// Its file in the line's configurations.
