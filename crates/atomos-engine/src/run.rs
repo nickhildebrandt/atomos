@@ -209,12 +209,13 @@ pub struct Report {
     pub outcomes: Vec<Outcome>,
 
     /// For every step of the plan, in its order, beside its outcome: what it
-    /// cost ([`crate::accounting`]) -- its time on the clock, and where it
-    /// ran and the build could measure them, what its programs spent of the
-    /// processor and held of the memory. Pushed with its outcome, so that
-    /// neither is had without the other; the manifest keeps it beside the
-    /// step's key.
-    pub costs: Vec<crate::accounting::Cost>,
+    /// cost ([`crate::accounting`]) where it ran -- what its programs spent
+    /// of the processor and held of the memory, where the build could
+    /// measure them -- and none where it came from the cache. Its time on
+    /// the clock is its line's, which the record's `durations` keep by its
+    /// key. Pushed with its outcome, so that neither is had without the
+    /// other; the manifest keeps it beside the step's key.
+    pub costs: Vec<Option<crate::accounting::Cost>>,
 
     /// For every step of the plan, in its order: the paths its module wrote
     /// itself -- as against what its programs did in the sandbox -- whether
@@ -1247,8 +1248,6 @@ pub fn watched(
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         progress.began(index);
-        // From its beginning: a step from the cache costs its restoring.
-        let started = std::time::Instant::now();
         let Planned {
             step,
             module,
@@ -1297,16 +1296,21 @@ pub fn watched(
             tracing::debug!("step {position}: {key}");
             report.reused.push(step.summary.clone());
             report.outcomes.push(Outcome::FromTheCache);
-            report
-                .costs
-                .push(crate::accounting::Cost::on_the_clock(started.elapsed()));
-            progress.ended(index, Ended::FromTheCache);
+            // Its time is the one its line says, by its key (REQ-BUILD-17):
+            // a step from the cache runs no program, and costs nothing else.
+            report.costs.push(None);
+            progress.ended(
+                index,
+                Ended::FromTheCache {
+                    key: key.to_string(),
+                },
+            );
             continue;
         }
 
         let miss = why_it_ran(cache, installed_afresh, stored.is_some());
         // Its programs, from here to its result kept, in a group of its own.
-        let begun = accounting.begin(started);
+        let begun = accounting.begin();
         // What the step uses while it runs is what its result is made of:
         // kept beside it, so that it stays as long as the result does.
         let scope = cache.scope();
@@ -1338,9 +1342,10 @@ pub fn watched(
         let cost = accounting.end(begun);
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
-        let (summary, took, paths) = (&step.summary, cost.elapsed(), changed.len());
+        // How long it took is its line's, the one clock of a build's steps.
+        let (summary, paths) = (&step.summary, changed.len());
         let kept_or_not = if kept.is_ok() { "kept" } else { "not kept" };
-        tracing::info!("step {position} of {total}, {summary:?}: ran in {took:.1?}");
+        tracing::info!("step {position} of {total}, {summary:?}: ran");
         tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
@@ -1352,9 +1357,14 @@ pub fn watched(
         }
         report.ran.push(step.summary.clone());
         report.outcomes.push(Outcome::Ran(miss));
-        report.costs.push(cost);
+        report.costs.push(Some(cost));
         report.wrote.push(by_module);
-        progress.ended(index, Ended::Ran);
+        progress.ended(
+            index,
+            Ended::Ran {
+                key: key.to_string(),
+            },
+        );
     }
     report.unmeasured = accounting.unmeasured();
     Ok(report)
