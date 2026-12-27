@@ -314,7 +314,17 @@ mod browsing {
     #[test]
     #[ignore = "an oracle: needs nftables, ip, nsenter, python3, mount and IPv6, and the mechanism stage runs it"]
     fn the_scan_service_s_browse_is_answered_through_the_ruleset() {
+        // The link the browse asks on is one the desktop joined at run time,
+        // which the firewall's owner adds to the links IPv6 is taken on
+        // (roadmap M21.19, M21.31): without it, IPv6 is dropped there
+        // before anything else asks (A-6, Q-570).
+        let empty = "\tset ipv6.links {\n\t\ttype ifname\n\t}\n";
         let written = written();
+        assert!(written.contains(empty), "{written}");
+        let written = written.replace(
+            empty,
+            "\tset ipv6.links {\n\t\ttype ifname\n\t\telements = { \"lan\" }\n\t}\n",
+        );
         let asked = |uid: u32| {
             let directory = tempfile::Builder::new()
                 .prefix("firewall-browse-")
@@ -487,6 +497,7 @@ mod walled {
                 ),
                 (atomos_feeds::floor::SETS, Included::Elements(Vec::new())),
             ],
+            &[],
             &Boundaries {
                 names: vec!["uplink".to_owned(), "private".to_owned()],
                 intervals: [0x0909_0909, 0x9570_7070]
