@@ -77,8 +77,8 @@
 # the two this file does: a transition at the namespace, and the
 # environment scrubbed across it.
 #
-# Where this file is kept is for the installation to say -- docs/cli.md
-# names it -- and nothing in it depends on it. Loaded, as root, by
+# Where this file is kept is for the installation to say -- the atomos
+# Manual's "Requirements" names it -- and nothing in it depends on it. Loaded, as root, by
 # `apparmor_parser -r <this file>`.
 
 abi <abi/4.0>,
