@@ -80,6 +80,7 @@ use crate::acceptance::desktop_served::{
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
+    the_undriven_graphics_rule_reads_in_udev,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
@@ -1186,7 +1187,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // hostile clients of the compositor (M22.8), every app of the kit
     // opened first: one that floods it and one past its objects, each ended
     // alone, the compositor built to unwind serving on with the apps on the
-    // screen -- every app then still running and drawing its picture. An app
+    // screen -- every app then still running and drawing its picture. The
+    // rule that lets an NVIDIA card no driver takes sleep read by udev, the
+    // machine's own card left as the kernel has it (decision 0407). An app
     // killed leaves no picture on the screen: its window, unchanged while its
     // process is stopped, is gone once it is killed, the time printed
     // (REQ-COMPOSITOR-2, M22.320).
@@ -1331,6 +1334,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, (&key, &root));
+    // The rule that lets an NVIDIA card sleep, as udev reads it, leaving
+    // the machine's own card as the kernel has it (decision 0407).
+    the_undriven_graphics_rule_reads_in_udev(&told.said().plain(), port, &root);
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
