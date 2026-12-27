@@ -418,18 +418,16 @@ pub(crate) fn atomos_build_answered(at: &Path, configuration: &str) -> Run {
     )
 }
 
-/// `build` with `typed` on its standard input, a line each, under `--yes`;
-/// as it is where nothing is typed.
+/// `build` handed `typed`'s one line, the passphrase, on its standard input
+/// under `--yes`, as a script hands it (`--passphrase-file -`, CLI-026); as
+/// it is where nothing is typed.
 fn answering(build: Run, typed: &[&str]) -> Run {
-    if typed.is_empty() {
-        build
-    } else {
-        build.args(["--yes"]).stdin(
-            typed
-                .iter()
-                .flat_map(|line| [*line, "\n"])
-                .collect::<String>(),
-        )
+    match typed {
+        [] => build,
+        [passphrase] => build
+            .args(["--yes", "--passphrase-file", "-"])
+            .stdin(format!("{passphrase}\n")),
+        more => panic!("a script hands one passphrase on standard input, not {more:?}"),
     }
 }
 

@@ -200,6 +200,43 @@ fn whole_pair(
     crate::vault::paired_as_kept(place.home(), name, kept_in)
 }
 
+/// Before the first step that writes: for a machine of a project whose
+/// vault opens at boot -- which carries a vault of its own, made from the
+/// project's, opened with the administrator's key -- the project's vault
+/// there to make it from; and whether the passphrase can be had wherever
+/// the build opens the key, given the keys directory `keys` -- that vault,
+/// a key the project's vault lacks, or the machine's SSH host certificate
+/// ([`crate::derived::opening`], CLI-026, REQ-VAULT-241). Said after the
+/// programs and the vault's pair are found, which ask nothing.
+///
+/// # Errors
+///
+/// No vault beside the project, said before anybody is asked for a
+/// passphrase of a vault that is not there; a passphrase that cannot be had.
+fn to_make_it_from(
+    place: &Place,
+    config: &atomos_config::schema::Config,
+    (keys, asking): (Option<&Path>, &crate::vault::Asking),
+) -> Result<(), Error> {
+    let opens = config
+        .vault_opened_at_boot()
+        .map(|vault| vault.value.unlock.value);
+    if let (Place::Machine { .. }, Some(way)) = (place, opens) {
+        let theirs = crate::vault::beside(place.home());
+        if !theirs.is_file() {
+            let makes = crate::vault::made_by(place)?;
+            anyhow::bail!(
+                "the machine's vault opens by its {} at boot, so the image carries a vault of \
+                 its own, made from the project's -- and there is no vault to make it from at \
+                 {}: {makes}, and `atomos vault set` puts the entries in",
+                way.word(),
+                theirs.display()
+            );
+        }
+    }
+    asking.before_opening(&crate::derived::opening(std::slice::from_ref(place), keys)?)
+}
+
 /// How the machine's vault opens, where it opens at boot -- and, for a
 /// machine of a project, the vault of its own it carries, made from the
 /// project's, whose passphrase is asked before anything takes minutes.
@@ -218,23 +255,10 @@ fn own_vault(
     let opens = config
         .vault_opened_at_boot()
         .map(|vault| vault.value.unlock.value);
-    let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
+    let (Place::Machine { name, .. }, Some(_)) = (place, opens) else {
         return Ok((opens, None));
     };
-    // Said before anybody is asked for a passphrase of a vault that is not
-    // there, with the step that makes it.
-    let theirs = crate::vault::beside(place.home());
-    if !theirs.is_file() {
-        let makes = crate::vault::made_by(place)?;
-        anyhow::bail!(
-            "the machine's vault opens by its {} at boot, so the image carries a vault of its \
-             own, made from the project's -- and there is no vault to make it from at {}: \
-             {makes}, and `atomos vault set` puts the entries in",
-            way.word(),
-            theirs.display()
-        );
-    }
-    crate::vault::asked_for_opening(place.home(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let own = route.step(
         format!(
             "Bring the machine's vault in {} up to date",
@@ -377,6 +401,11 @@ fn ready(
     // The machine's vault and its passphrase one pair before anything is
     // written: a build on another computer, without the vault, stops here.
     whole_pair(place, &read.config, &kept_in)?;
+    to_make_it_from(
+        place,
+        &read.config,
+        (asked.keys.map(PathBuf::as_path), asking),
+    )?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
