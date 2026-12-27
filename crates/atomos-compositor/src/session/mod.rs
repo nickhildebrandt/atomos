@@ -111,6 +111,7 @@ use crate::time::{callback_time, now_us};
 use switches::Switched;
 
 pub use captures::watch_read_backs;
+pub use switches::{Detail, DetailRefused};
 
 /// Where the session is, as the compositor's unit told it: by systemd's
 /// own interface for the unit's runtime directory and by the compositor's
@@ -1242,16 +1243,14 @@ impl<S: Screen> Session<S> {
     ) {
         for context in self.desktop.take_security_contexts() {
             let source = ContextListenerSource::new(context);
-            let app = source
-                .identity()
-                .app_id
-                .clone()
-                .unwrap_or_else(|| String::from("an unnamed app"));
+            // The socket by the one name its source was given, as every
+            // line names it (`atomos_wayland::naming`).
+            let socket = source.name().to_owned();
             if let Err(error) = listen(source) {
                 self.said.push((
                     Priority::Warning,
                     format!(
-                        "the sandbox's socket of {app} is given up, as the loop refused it: {}",
+                        "{socket} is given up, as the loop refused it: {}",
                         atomos_error::said(&error)
                     ),
                 ));
@@ -2663,21 +2662,16 @@ pub const CHECK_SIGNAL: Signal = Signal::USR1;
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
-/// The signal that switches the compositor's detail on, and off again:
-/// the diagnosis of clients' ends and of each frame
-/// ([`Session::set_diagnosing`]) and the attribution of frames to whom
-/// they are for ([`Session::set_attributing`], [`crate::attribution`]),
-/// both at the journal's debug level and off as the session starts:
-/// detail switched at run time, as systemd's own services switch theirs,
-/// never by a rebuild, and one switch for all of it until the machine's
-/// one switch for detail (roadmap M7.73) takes its place. It is what is
-/// sent to the compositor, as the person whose session it is, to learn
-/// who draws: a QEMU test of the desktop at rest, or whoever reads a
-/// machine's journal.
-pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
+/// A signal that means nothing to the compositor: SIGUSR2, blocked and
+/// read with the others so that it neither ends the compositor by its
+/// default action nor changes what it does -- no signal changes what a
+/// shipped program does (the coordinator's ruling Q1, 2026-12-27). What
+/// the compositor says beyond its own lines a test asks for at its start
+/// ([`Detail`]).
+pub const IGNORED_SIGNAL: Signal = Signal::USR2;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
-/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
+/// and [`IGNORED_SIGNAL`], blocked in the calling thread and read from a
 /// descriptor: made before any other thread starts -- Mesa starts its own
 /// with the screen -- so that every thread inherits the block, and no
 /// signal can end the process by its default action or go unread. SIGHUP
@@ -2694,7 +2688,7 @@ pub fn signals() -> Result<Signals, Error> {
         Signal::INT,
         Signal::HUP,
         CHECK_SIGNAL,
-        DIAGNOSIS_SIGNAL,
+        IGNORED_SIGNAL,
     ])?)
 }
 
@@ -2750,10 +2744,7 @@ pub fn event_loop<S: Screen + 'static>(
             session.set_checking(!session.switched.checking);
             return;
         }
-        if signal == DIAGNOSIS_SIGNAL {
-            let on = !session.switched.diagnosing;
-            session.set_attributing(on);
-            session.set_diagnosing(on);
+        if signal == IGNORED_SIGNAL {
             return;
         }
         session.ask_to_stop(&signal.to_string());

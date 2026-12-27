@@ -40,8 +40,8 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_showing,
-    a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
+    a_desktop_built, a_desktop_machine, a_desktop_machine_attacked, a_desktop_machine_laid,
+    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
@@ -727,9 +727,14 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
     // frames counts, over a rest between two turns of the bar's minute,
     // none but the bar's clock's minute and the System Monitor's samples
     // where its window is seen -- the overview opened before it counted as
-    // the compositor's animation.
+    // the compositor's animation. Attribution is asked for at the
+    // compositor's start by the test image's drop-in alone.
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let (mut machine, port, key) = a_desktop_machine_laid(
+        &at,
+        Display::VirtioVga,
+        &acceptance::desktop_rest::attributed_from_the_start(),
+    );
     acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
         &machine,
         port,

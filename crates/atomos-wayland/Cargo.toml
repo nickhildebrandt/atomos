@@ -45,6 +45,10 @@ atomos-journal = { workspace = true }
 # compositor's descriptors makes it fail.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# A name a client gave itself, or its sandbox gave it, said in a journal
+# line only in atomos's one quoted form of another's text, whole (`naming`,
+# roadmap M22.616).
+atomos-terminal-text = { workspace = true }
 # The protocols' server side, generated from their XML and checked in
 # (roadmap M22.74).
 atomos-wayland-protocols = { features = ["server"], workspace = true }

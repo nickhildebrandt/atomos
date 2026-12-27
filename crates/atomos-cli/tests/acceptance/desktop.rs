@@ -24,7 +24,7 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::building::{
-    built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
+    built_with_its_desktop, enrolled_firmware, its_raw_disk, laying, signing_keys, started_from,
 };
 use super::desktop_memory::readout;
 use super::desktop_overview::{course, watched};
@@ -85,7 +85,18 @@ pub(crate) fn a_desktop_machine_showing(
     at: &Path,
     display: machine::Display,
 ) -> (Machine, u16, PathBuf) {
-    let key = a_desktop_built(at);
+    a_desktop_machine_laid(at, display, &[])
+}
+
+/// [`a_desktop_machine_showing`], `laid` laid over its root at every boot
+/// (`atomos_test_image::fitting::Fitting::Laid`): a test's drop-in over a
+/// unit of the image's, which the image that ships never carries.
+pub(crate) fn a_desktop_machine_laid(
+    at: &Path,
+    display: machine::Display,
+    laid: &[atomos_test_image::fitting::Laid],
+) -> (Machine, u16, PathBuf) {
+    let key = a_desktop_built_laid(at, laid);
     let (machine, port) = a_desktop_started_showing(at, at, (display, Vec::new()));
     (machine, port, key)
 }
@@ -109,6 +120,12 @@ pub(crate) fn a_desktop_machine_attacked(at: &Path) -> (Machine, u16, PathBuf) {
 /// disk there, the one every start of it begins from, its first boot to
 /// come. Answers the key `ada` is logged in with.
 pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
+    a_desktop_built_laid(at, &[])
+}
+
+/// [`a_desktop_built`], its test image made again with `laid` laid over its
+/// root at every boot where it names anything ([`laying`]).
+fn a_desktop_built_laid(at: &Path, laid: &[atomos_test_image::fitting::Laid]) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -121,6 +138,9 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
+    if !laid.is_empty() {
+        laying(at, &configuration, laid);
+    }
     key
 }
 

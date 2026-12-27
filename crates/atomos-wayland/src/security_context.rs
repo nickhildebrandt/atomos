@@ -60,6 +60,7 @@ use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, 
 use crate::access::{Privilege, SandboxIdentity, permits};
 use crate::compositor::exhausted;
 use crate::locking::locked;
+use crate::naming::ClientName;
 use crate::quota;
 use crate::socket::{Accepted, Accepting};
 
@@ -398,9 +399,12 @@ impl ContextListenerSource {
             identity,
             live,
         } = context;
+        // Named once, here, as every line names a client: by the id the
+        // sandbox gave its app, quoted, or as an app that claims nothing
+        // yet (`crate::naming`).
         let name = format!(
             "the sandbox's socket of {}",
-            identity.app_id.as_deref().unwrap_or("an unnamed app")
+            ClientName::of_sandbox(&identity, None)
         );
         Self {
             accepting: Accepting::new(listener, &name),
@@ -416,6 +420,14 @@ impl ContextListenerSource {
     #[must_use]
     pub const fn identity(&self) -> &SandboxIdentity {
         &self.identity
+    }
+
+    /// What every line said of this socket calls it -- the backoff's of a
+    /// refused `accept(2)` and the compositor's own --: `the sandbox's
+    /// socket of` and its app's name ([`ClientName::of_sandbox`]).
+    #[must_use]
+    pub fn name(&self) -> &str {
+        self.accepting.name()
     }
 }
 

@@ -21,7 +21,7 @@ use std::os::unix::net::UnixStream;
 
 use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::{Headless, NAME};
-use atomos_compositor::session::Session;
+use atomos_compositor::session::{Detail, Session};
 use atomos_journal::Priority;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
@@ -272,6 +272,39 @@ fn a_client_whose_connection_a_copy_still_holds_keeps_its_picture_until_the_copy
     );
     // The copy closed: the connection ends, and the picture with it.
     gone_with_the_next_frame(&mut world, copy, &[GREEN_READ]);
+}
+
+/// Verifies: M22.320, M22.426. Technique: decision-table (no part, each
+/// part alone, both). Oracle: specification (`session::Detail`: each part
+/// asked for is on and said, the attribution first; one not asked for
+/// stays off and is not said).
+#[test]
+fn the_detail_asked_at_the_start_switches_on_its_parts_alone() {
+    for (attribution, diagnosis) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut world = World::new(60_000);
+        world.session.take_said();
+        world.session.set_detail(Detail {
+            attribution,
+            diagnosis,
+        });
+        assert_eq!(world.session.desktop().is_attributing(), attribution);
+        assert_eq!(world.session.is_diagnosing(), diagnosis);
+        let said: Vec<(Priority, String)> = world.session.take_said();
+        let mut expected = Vec::new();
+        if attribution {
+            expected.push((
+                Priority::Notice,
+                "the attribution of frames to whom they are for is on".to_owned(),
+            ));
+        }
+        if diagnosis {
+            expected.push((
+                Priority::Notice,
+                "the diagnosis of clients' ends and of each frame is on".to_owned(),
+            ));
+        }
+        assert_eq!(said, expected, "{attribution} {diagnosis}");
+    }
 }
 
 /// Verifies: REQ-COMPOSITOR-2. Technique: state-transition. Oracle: specification.

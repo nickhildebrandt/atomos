@@ -193,6 +193,44 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     );
 }
 
+/// Verifies: M22.426, M22.320. Technique: example. Oracle: specification
+/// (the coordinator's ruling Q1, 2026-12-27: the unit an image ships starts
+/// the compositor with no `--detail`, which only a test image's drop-in
+/// gives; broken by a drop-in that asks for the attribution).
+#[test]
+fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:compositor/as-shipped")
+        .unwrap_or_else(|| panic!("no claim that the compositor starts as it ships"));
+    let Check::CommandOutputExcludes { argv, needle } = claim.check else {
+        panic!("a command's output without a needle: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        [
+            "systemctl",
+            "show",
+            "--property=ExecStart",
+            "atomos-desktop.service"
+        ]
+    );
+    assert_eq!(needle, "--detail");
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    let drop_in = "'/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf'";
+    assert_eq!(
+        breaks,
+        format!(
+            "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
+             '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-compositor --detail \
+             attribution' > {drop_in} && systemctl daemon-reload"
+        )
+    );
+    assert_eq!(mends, format!("rm {drop_in} && systemctl daemon-reload"));
+}
+
 /// Requirement: what is claimed of the scan service follows whether the
 /// machine runs it (`schema::desktop::scans`): a desktop machine's claims
 /// name it where the Desktop root takes it, and not while it is not carried

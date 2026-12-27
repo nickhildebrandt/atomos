@@ -81,7 +81,7 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         "<3>unknown argument \"--fullscreen\"; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
+         --detail PARTS, --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
          --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH\n"
     );
 }
@@ -542,18 +542,25 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
     );
 }
 
-/// SIGUSR2 switches the attribution of frames on; the program's stop
-/// switches it off, so that what it counted last is said.
+/// The detail a test asks for at the start, `--detail` after the screen,
+/// is on from the start, each part said, the attribution first; the
+/// program's stop switches the attribution off, so that what it counted
+/// last is said.
 ///
-/// Verifies: M22.426. Technique: scenario. Oracle: the program's own
-/// lines.
+/// Verifies: M22.320, M22.426. Technique: scenario. Oracle: the program's
+/// own lines.
 #[test]
-fn sigusr2_switches_the_attribution_on_and_the_stop_switches_it_off() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-    let on = "<5>the attribution of frames to whom they are for is on";
-    assert_eq!(line_after(&mut program.lines, on), on);
+fn the_detail_asked_at_the_start_is_on_and_the_stop_says_what_was_counted_last() {
+    let mut program = started_on(
+        &["--detail".as_ref(), "attribution,diagnosis".as_ref()],
+        &[],
+    );
+    for wanted in [
+        "<5>the attribution of frames to whom they are for is on",
+        "<5>the diagnosis of clients' ends and of each frame is on",
+    ] {
+        assert_eq!(line_after(&mut program.lines, wanted), wanted);
+    }
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert!(
@@ -562,30 +569,25 @@ fn sigusr2_switches_the_attribution_on_and_the_stop_switches_it_off() {
     );
 }
 
-/// SIGUSR2 is the one switch of the compositor's detail: each switches the
-/// attribution of frames and the diagnosis of ends and frames together, on
-/// and off again, the attribution said first.
+/// SIGUSR2 means nothing to the compositor: it neither ends it by its
+/// default action nor switches anything on -- no signal changes what a
+/// shipped program does (the coordinator's ruling Q1, 2026-12-27).
 ///
-/// Verifies: M22.320, M22.426. Technique: state-transition. Oracle: the
-/// program's own lines.
+/// Verifies: M22.426. Technique: scenario, the signal the attribution was
+/// once switched by. Oracle: the program's own lines and its end.
 #[test]
-fn sigusr2_switches_the_diagnosis_and_the_attribution_on_and_off_again() {
-    let mut program = started();
-    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-        for wanted in [
-            format!("<5>the attribution of frames to whom they are for is {now}"),
-            format!("<5>the diagnosis of clients' ends and of each frame is {now}"),
-        ] {
-            assert_eq!(line_after(&mut program.lines, &wanted), wanted);
-        }
-    }
+fn sigusr2_changes_nothing_and_ends_nothing() {
+    let program = started();
+    signalled(&program, Signal::USR2);
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert_eq!(
         said.lines().next(),
         Some("<5>stopping, as SIGTERM asked"),
+        "{said}"
+    );
+    assert!(
+        !said.contains("attribution") && !said.contains("diagnosis"),
         "{said}"
     );
 }

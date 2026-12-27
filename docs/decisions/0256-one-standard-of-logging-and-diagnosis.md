@@ -349,16 +349,17 @@ they are for -- each client's surface by its damage or its frame
 callbacks, and the compositor's own pointer, animation and scene -- said
 once an interval of ten seconds as the catalogue's `frames-attributed`, at
 debug priority, its counts as fields. It is the detail §"Open" foresaw,
-and it follows the standard set there: a switch at run time, never a
-rebuild and never on by default. SIGUSR2 switches it on and off again,
-together with the compositor's diagnosis of clients' ends and of each
-frame (roadmap M22.320) -- one switch for the compositor's detail --, as
-SIGUSR1 already switches the compositor's check of every frame; switched
-off, nothing is counted, and what was counted is said. A signal and not
-systemd's `LogControl1`: the compositor serves no interface on the bus
-its unit's manager speaks on (its unit is the system's, its interfaces are
-on the person's bus, decision 0219), so `systemctl service-log-level`
-could not reach it. While on, an interval in which nothing was drawn and
+never a rebuild and never on by default. No signal changes what a shipped
+program does (the coordinator's ruling of 2026-12-27): a test asks for
+the detail as the compositor starts, by its argument `--detail` and its
+named parts -- `attribution`, and `diagnosis`, the compositor's diagnosis
+of clients' ends and of each frame (roadmap M22.320) -- which only a test
+image's drop-in over the compositor's unit gives. The unit the image
+ships has no such argument, and the machine claims so
+(`desktop:compositor/as-shipped`, `kiosk:compositor/as-shipped`); SIGUSR2
+means nothing to the compositor. At its stop, what was counted last is
+said. A switch at run time for the shipped program waits for the owner's
+answer. While on, an interval in which nothing was drawn and
 nothing committed says nothing, so that a desktop at rest stays asleep and
 its journal quiet. Nothing else changes: the priorities a program says
 unasked stay critical to info, and logging at them is never off.

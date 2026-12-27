@@ -86,11 +86,12 @@ rather than Smithay's.
 
 So is what has no counterpart in Smithay: which client sees which
 privileged global, each client dispatched on its own within a processor
-budget, the bounds themselves, atomos's private protocol with its shell,
-the one implementation of a selection that the clipboard and the primary
-selection share, and the reference compositor the fuzz targets drive the
-protocols with. The protocols' code is generated from their pinned XML
-and checked in, in `atomos-wayland-protocols` (decision 0112).
+budget, the bounds themselves, how the journal names a client, atomos's
+private protocol with its shell, the one implementation of a selection
+that the clipboard and the primary selection share, and the reference
+compositor the fuzz targets drive the protocols with. The protocols'
+code is generated from their pinned XML and checked in, in
+`atomos-wayland-protocols` (decision 0112).
 
 ## Not taken
 
@@ -210,6 +211,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
 - own -> `src/locking.rs`
+- own -> `src/naming.rs` -- how the compositor's journal names a client, by who gave the name, a name another gave quoted whole
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`

@@ -48,10 +48,13 @@
 //! profile builds it, or, as a warning, the whole compositor where it was
 //! built to abort. SIGUSR1 switches the check of every frame drawn by its
 //! damage against it drawn whole on, and off again
-//! (`atomos_compositor::compose`); SIGUSR2 its detail: the diagnosis of
-//! clients' ends and of each frame, and the attribution of its frames to
-//! whom they are for, said at debug priority
-//! (`atomos_compositor::attribution`). It serves its privileged interfaces on
+//! (`atomos_compositor::compose`). Its detail -- the diagnosis of clients'
+//! ends and of each frame, and the attribution of its frames to whom they
+//! are for (`atomos_compositor::attribution`), said at debug priority -- is
+//! asked for at its start, by `--detail PARTS` after the screen, which only
+//! a test image's drop-in gives (`atomos_compositor::session::Detail`); no
+//! signal changes what it does, and SIGUSR2 means nothing to it. It serves
+//! its privileged interfaces on
 //! the session's bus `--bus ADDRESS` names, where it names one
 //! (`interfaces`), which comes after the screen; and once it serves, as its
 //! session's display server, a desktop's starts on that bus the session's
@@ -88,7 +91,7 @@ use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::lock_record::{self, Record};
 use atomos_compositor::login_daemon::{self, Unreachable};
 use atomos_compositor::logind::{self, Logind};
-use atomos_compositor::session::{self, Seat, Session, SessionLocations};
+use atomos_compositor::session::{self, Detail, DetailRefused, Seat, Session, SessionLocations};
 use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{LoopHandle, Signals};
@@ -144,6 +147,8 @@ struct Asked {
     /// The session's target it starts on the session's bus once it serves,
     /// where the command line names one.
     session_target: Option<String>,
+    /// The detail a test asked for, where `--detail` names some.
+    detail: Detail,
 }
 
 /// Why the compositor did not start or stopped.
@@ -152,10 +157,16 @@ enum Error {
     /// An argument it does not know.
     #[error(
         "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
+         --detail PARTS, --session-target UNIT, --administrator-key CHORD, \
+         --blank-after SECONDS, --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
     )]
     Unknown(String),
+    /// `--detail` without its parts after it.
+    #[error("--detail needs its parts, separated by commas: attribution, diagnosis")]
+    NoDetail,
+    /// `--detail` with a part the compositor does not have, or one twice.
+    #[error(transparent)]
+    Detail(#[from] DetailRefused),
     /// `--device` without the path after it.
     #[error("--device needs the path of a DRM device")]
     NoDevicePath,
@@ -390,6 +401,7 @@ fn run() -> Result<u8, Error> {
         session_target: asked.session_target,
         firmware: None,
         record,
+        detail: asked.detail,
     };
     match asked.screen {
         Screen::Headless => {
@@ -447,8 +459,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM, SIGINT and SIGHUP, the check's SIGUSR1 and the detail's
-    /// SIGUSR2, blocked before
+    /// SIGTERM, SIGINT and SIGHUP, the check's SIGUSR1 and SIGUSR2, which
+    /// means nothing to it ([`session::IGNORED_SIGNAL`]), blocked before
     /// the screen's driver starts its threads.
     signals: Signals,
     /// The machine's keyboard layout.
@@ -466,6 +478,8 @@ struct Serving {
     firmware: Option<PathBuf>,
     /// A desktop's lock's record, kept.
     record: Option<Record>,
+    /// The detail a test asked for at the start.
+    detail: Detail,
 }
 
 /// Serves Wayland on `screen`, its keys read by `serving`'s keyboard from
@@ -491,6 +505,7 @@ fn serve<S: session::Screen + 'static>(
         session_target,
         firmware,
         record,
+        detail,
     } = serving;
     let shown: Vec<String> = screen
         .heads()
@@ -511,6 +526,8 @@ fn serve<S: session::Screen + 'static>(
     if let Some(record) = record {
         keep_lock(&mut session, record);
     }
+    // Before the first frame: what a test asked to be said of each.
+    session.set_detail(detail);
     let (priority, line) = session.serve_dmabuf();
     say(priority, &line);
     // The screen is taken through the handover frame (decision 0269), which
@@ -794,7 +811,8 @@ impl Preceding {
 }
 
 /// What the compositor was asked: by the command line's `arguments`, the
-/// screen first, where they name one; then the session's bus, where they
+/// screen first, where they name one; then the detail a test asks for,
+/// where they name it (`--detail`, [`Detail`]); then the session's bus, where they
 /// name one, and the session's target after it, where they name one -- a
 /// desktop's alone; then a kiosk's or a greeter's options, each once, where
 /// they name them; then the kiosk or the greeter, where they name one; by
@@ -817,6 +835,14 @@ fn asked(
         Screen::Device(PathBuf::from(arguments.next().ok_or(Error::NoDevicePath)?))
     } else {
         Screen::Device(PathBuf::from("/dev/dri/card0"))
+    };
+    let detail = if arguments
+        .next_if(|argument| argument == "--detail")
+        .is_some()
+    {
+        Detail::read(&arguments.next().ok_or(Error::NoDetail)?)?
+    } else {
+        Detail::default()
     };
     let bus = if arguments.next_if(|argument| argument == "--bus").is_some() {
         Some(arguments.next().ok_or(Error::NoBusAddress)?)
@@ -897,6 +923,7 @@ fn asked(
             bus,
         },
         session_target,
+        detail,
     })
 }
 
@@ -919,6 +946,7 @@ fn unread(argument: &str) -> Error {
     let known = [
         "--headless",
         "--device",
+        "--detail",
         "--bus",
         "--session-target",
         "--kiosk",
@@ -939,7 +967,7 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_compositor::kiosk::Kiosk;
-    use atomos_compositor::session::SessionLocations;
+    use atomos_compositor::session::{Detail, SessionLocations};
     use atomos_kiosk_options::Chord;
 
     use super::{Asked, Error, Preceding, Profile, Screen, asked, handed_bus};
@@ -975,6 +1003,7 @@ mod tests {
             profile: Profile::Desktop,
             locations: located(None),
             session_target: None,
+            detail: Detail::default(),
         }
     }
 
@@ -983,6 +1012,102 @@ mod tests {
         let card = Screen::Device(PathBuf::from("/dev/dri/card0"));
         assert_eq!(read(&[]).ok(), Some(desktop(card)));
         assert_eq!(read(&["--headless"]).ok(), Some(desktop(Screen::Headless)));
+    }
+
+    /// Verifies: M22.426, M22.320. Technique: partition (each part, both
+    /// in either order, beside a bus and a kiosk; the argument without its
+    /// parts, with a part the compositor does not have, an empty one, one
+    /// twice, and out of its place before the screen). Oracle: specification
+    /// (`--detail PARTS` after the screen, its named parts each once; none
+    /// asked, none on).
+    #[test]
+    fn the_detail_a_test_asks_for_follows_the_screen_by_its_named_parts() {
+        let both = Detail {
+            attribution: true,
+            diagnosis: true,
+        };
+        let bus = "unix:path=/run/atomos-desktop/bus";
+        for (arguments, detail, profile, bus) in [
+            (
+                &["--headless"][..],
+                Detail::default(),
+                Profile::Desktop,
+                None,
+            ),
+            (
+                &["--headless", "--detail", "attribution"][..],
+                Detail {
+                    attribution: true,
+                    diagnosis: false,
+                },
+                Profile::Desktop,
+                None,
+            ),
+            (
+                &["--headless", "--detail", "diagnosis"][..],
+                Detail {
+                    attribution: false,
+                    diagnosis: true,
+                },
+                Profile::Desktop,
+                None,
+            ),
+            (
+                &[
+                    "--headless",
+                    "--detail",
+                    "attribution,diagnosis",
+                    "--bus",
+                    bus,
+                ][..],
+                both,
+                Profile::Desktop,
+                Some(bus),
+            ),
+            (
+                &["--headless", "--detail", "diagnosis,attribution", "--kiosk"][..],
+                both,
+                Profile::Kiosk(Kiosk::default()),
+                None,
+            ),
+        ] {
+            assert_eq!(
+                read(arguments).ok(),
+                Some(Asked {
+                    screen: Screen::Headless,
+                    profile,
+                    locations: located(bus),
+                    session_target: None,
+                    detail,
+                }),
+                "{arguments:?}"
+            );
+        }
+        for (arguments, said) in [
+            (
+                &["--headless", "--detail"][..],
+                "--detail needs its parts, separated by commas: attribution, diagnosis",
+            ),
+            (
+                &["--detail", "record"][..],
+                "--detail has no part \"record\"; its parts: attribution, diagnosis, separated \
+                 by commas",
+            ),
+            (
+                &["--detail", "attribution,"][..],
+                "--detail has no part \"\"; its parts: attribution, diagnosis, separated by commas",
+            ),
+            (
+                &["--detail", "diagnosis,diagnosis"][..],
+                "--detail names diagnosis twice",
+            ),
+            (
+                &["--detail", "attribution", "--headless"][..],
+                "unexpected argument \"--headless\"",
+            ),
+        ] {
+            assert_eq!(refused(arguments), said, "{arguments:?}");
+        }
     }
 
     #[test]
@@ -1012,6 +1137,7 @@ mod tests {
                     profile,
                     locations: located(Some(bus)),
                     session_target: None,
+                    detail: Detail::default(),
                 }),
                 "{arguments:?}"
             );
@@ -1045,6 +1171,7 @@ mod tests {
                 profile: Profile::Desktop,
                 locations: located(Some(bus)),
                 session_target: Some(target.to_owned()),
+                detail: Detail::default(),
             })
         );
         for (arguments, said) in [
@@ -1151,8 +1278,9 @@ mod tests {
             (
                 &["--window"][..],
                 "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
-                 --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-                 --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
+                 --detail PARTS, --session-target UNIT, --administrator-key CHORD, \
+                 --blank-after SECONDS, --login-socket PATH, --kiosk, --greeter PATH, \
+                 --drawing PATH",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1179,6 +1307,7 @@ mod tests {
                 }),
                 locations: located(None),
                 session_target: None,
+                detail: Detail::default(),
             })
         );
         // Without a screen named, and without the kiosk's options.
@@ -1189,6 +1318,7 @@ mod tests {
                 profile: Profile::Kiosk(Kiosk::default()),
                 locations: located(None),
                 session_target: None,
+                detail: Detail::default(),
             })
         );
     }
@@ -1257,6 +1387,7 @@ mod tests {
                 },
                 locations: located(None),
                 session_target: None,
+                detail: Detail::default(),
             })
         );
     }

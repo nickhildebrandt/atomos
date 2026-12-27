@@ -168,6 +168,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(no_kiosk_login(origin()));
+    out.push(compositor_as_shipped(SESSION_UNIT, "desktop", origin()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -185,6 +186,47 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out
+}
+
+/// The unit of the desktop's session, the compositor's.
+const SESSION_UNIT: &str = "atomos-desktop.service";
+
+/// What starts the compositor with the detail a test asks for: its
+/// argument `--detail` (`atomos_compositor::session::Detail`).
+const DETAIL: &str = "--detail";
+
+/// `unit`, which starts the compositor, starts it as it ships: with no
+/// `--detail` -- the attribution of frames and the diagnosis of ends and
+/// frames, which only a test image's drop-in asks for, so that a machine in
+/// use says neither (the coordinator's ruling Q1, 2026-12-27: no signal,
+/// and no argument but a test's, changes what a shipped program does).
+/// Claimed as `<module>:compositor/as-shipped`, from `origin`. Broken by a
+/// drop-in that asks for the detail, which systemd reads as it is laid
+/// ([`super::dropped_in`]): what systemd starts next changes, the running
+/// compositor does not.
+pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) -> Expectation {
+    Expectation {
+        breaker: super::dropped_in(
+            unit,
+            Section::Service,
+            &format!(
+                "ExecStart=\nExecStart={} {DETAIL} attribution",
+                atomos_programs::COMPOSITOR.path
+            ),
+        ),
+        id: format!("{module}:compositor/as-shipped"),
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=ExecStart".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: DETAIL.to_owned(),
+        },
+    }
 }
 
 /// systemd knows no kiosk unit on a desktop's machine. Broken by adding

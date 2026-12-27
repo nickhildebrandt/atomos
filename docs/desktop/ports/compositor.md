@@ -403,32 +403,52 @@ Every **F** has a test that pins it, in the crate named.
   The check: a headless session checked frame by frame differs in no
   frame, and a buffer older than it says is caught, said and drawn whole
   again; SIGUSR1 switches it on and off, and switched on it draws the
-  next frame whole. SIGUSR2 switches the diagnosis on and off: at the
-  journal's debug level, each client whose connection ended, the surfaces
-  with a picture destroyed with it, and every frame drawn with its time,
+  next frame whole. The diagnosis, asked for at the start by the
+  argument `--detail diagnosis` that only a test image's drop-in gives
+  (no signal changes what a shipped program does): at the journal's
+  debug level, each client whose connection ended, the surfaces with a
+  picture destroyed with it, and every frame drawn with its time,
   damage, pixels drawn and elements (measurement 0329, roadmap M22.320). A frame drawn layer by layer in pieces is the frame drawn whole
   to the bit on softpipe, whose tile cache otherwise rounds a blend a
   step apart (measurement 0155). In the desktop's QEMU suite, a
   session's frames checked while its apps draw and a sentence is typed.
   A GBM back buffer's age, read by hand on a render node, and every
   decision around EGL's question (`atomos-graphics::age`).
-- Whom the frames are for (roadmap M22.426, `attribution`): SIGUSR2, the
-  one switch of the compositor's detail, with the diagnosis above,
-  switches on the attribution of every frame a head dispatches -- drawn,
-  or found to change nothing -- to a client's surface by its damage or by
+- Whom the frames are for (roadmap M22.426, `attribution`): the part
+  `attribution` of the one argument of the compositor's detail,
+  `--detail`, with the diagnosis above its other part, given by a test
+  image's drop-in alone (the claim `desktop:compositor/as-shipped` holds
+  the shipped unit without it), switches on the attribution of every
+  frame a head dispatches -- drawn, or found to change nothing -- to a
+  client's surface by its damage or by
   a frame callback alone, or to the compositor's own pointer, animation or
   scene, said each ten seconds in which anything was drawn or committed as
   the catalogue's `frames-attributed` at debug priority (decision 0256's
   amendment of 2026-12-25). Held by its unit and property tests (two
   heads among them), the headless session's windows tests (a window that
   draws and a hidden one that only asks; how each client and surface is
-  named), the program's test of the signal, the GTK tests of a page whose
+  named), the program's tests of the argument and of SIGUSR2 changing
+  nothing, the shipped unit's claim, the GTK tests of a page whose
   value changes under a resting pointer (a commit a sample, the kit's
   stopper of GTK's own motion, R22.11) and of what the stopper keeps
   (hover, cursor, tooltip), and in the desktop's QEMU suite a rest between
   two turns of the bar's minute with every app open, the System Monitor
   raised on its Resources page under the resting pointer, its breaker the
   kit without the stopper.
+- How the journal names a client (roadmap M22.616, `atomos-wayland`'s
+  `naming`, REQ-COMPOSITOR-4): by who gave the name, under its own word --
+  `role=` and the role the compositor granted a part of the shell, `app=`
+  and the id a sandbox gave an app, `claimed=` and the id an app's own
+  window claims -- never by a prefix in one text, and a name another gave
+  only in atomos's one quoted form of another's text, whole: its length is
+  the protocol's quotas' (an application id of 255 bytes, a longer one not
+  kept; a sandbox's metadata of 255, a longer one refused; a title of
+  1024), held where it enters, and a field of the program's own goes whole
+  (decision 0256). The attribution of frames, a window that does not
+  answer -- one with no window by who it is, `(no window)` -- and a
+  sandbox's socket name clients so; the socket's name is built once, where
+  its source is made, and every line of it says that one: the backoff's of
+  a refused `accept(2)` and the loop's refusal.
 - The frame time on the headless renderer against rules §20 is
   measurement 0106; with damage tracking, on the headless renderer and
   in the QEMU desktop,

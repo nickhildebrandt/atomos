@@ -133,8 +133,9 @@ The machine's `systemctl` had returned at 146 ms.
   wlroots' scene do, is roadmap M22.345; a part of the shell that keeps
   its place while it is started again, M22.346. Not measured here.
 - **The lines are kept.** What the probes said is the compositor's own
-  diagnosis since (roadmap M22.320): `SIGUSR2` switches on, and off
-  again, lines at the journal's debug level -- each client whose
+  diagnosis since (roadmap M22.320): the compositor's argument
+  `--detail diagnosis`, which a test image's drop-in alone gives, switches
+  on lines at the journal's debug level -- each client whose
   connection ended, by its process; how many surfaces with a picture were
   destroyed with it, which always asks every head for a frame; every
   frame drawn, with its time, damage, pixels drawn and elements. Off as

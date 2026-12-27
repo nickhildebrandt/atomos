@@ -4,9 +4,12 @@
 //! seat (roadmap M22.426), in the test laptop's case (image r7): the System
 //! Monitor raised on its Resources page, its values changing each sample,
 //! and the pointer resting over it. The compositor's own attribution of its
-//! frames (`atomos_compositor::attribution`, switched on by SIGUSR2, said as
-//! the catalogue's `frames-attributed` at debug priority) counts, over a
-//! rest between two turns of the bar's minute that follow each other, the
+//! frames (`atomos_compositor::attribution`, said as the catalogue's
+//! `frames-attributed` at debug priority) -- asked for from the compositor's
+//! start by `--detail attribution`, which this test's drop-in over the
+//! desktop's unit gives ([`attributed_from_the_start`]) and no shipped
+//! unit does -- counts, over a rest between two turns of the bar's minute
+//! that follow each other, the
 //! caret's blink off ([`CARET_BLINK`]), no frame but those an app must show
 //! -- the bar's clock at the turn of a minute, the System Monitor's window
 //! at each of its samples where any of it is seen -- and no frame of the
@@ -15,7 +18,9 @@
 //! animation.
 //!
 //! The rest begins and ends at an event, the bar's frame at the turn of its
-//! minute as the attribution says it, and each allowance is computed from
+//! minute as the attribution says it -- the second and the third turn after
+//! the pointer rests, so that no interval of the rest began before it
+//! rested --, and each allowance is computed from
 //! the intervals the compositor measured: no verdict waits on the wall
 //! clock. The rest's verdict ([`drawn_past_what_must_be_shown`]) and its
 //! bounds ([`rest_between_turns`]) are functions of the entries alone, so
@@ -36,14 +41,14 @@ use std::path::Path;
 use std::process::Stdio;
 
 use atomos_palette::BACKDROP;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_test_image::fitting::Laid;
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{
     SCREEN, Setting, as_ada, first_screen_that, her_setting, the_session_s_apps_run,
 };
-use super::frames::{said_after, signalled};
 use super::pooled::as_root;
 
 /// The catalogue's `frames-attributed`, as the journal names it
@@ -51,12 +56,30 @@ use super::pooled::as_root;
 /// crate depends on no program of the desktop's).
 const FRAMES_ATTRIBUTED: &str = "996d947018984783ae239a1c3580746d";
 
-/// The compositor's signal that switches the attribution on and off
-/// with the diagnosis (`atomos_compositor::session::DIAGNOSIS_SIGNAL`).
-const ATTRIBUTION_SIGNAL: &str = "USR2";
+/// The desktop's unit, which starts the compositor.
+const DESKTOP_UNIT: &str = "atomos-desktop.service";
 
-/// What the compositor says as the attribution is switched.
-const SWITCHED: &str = "the attribution of frames to whom they are for is ";
+/// What the test's drop-in over [`DESKTOP_UNIT`] is named: after the
+/// image's own, as every drop-in a test lays.
+const DETAILED: &str = "96-atomos-test-detail.conf";
+
+/// The test's drop-in over the desktop's unit ([`DESKTOP_UNIT`]), laid over
+/// the root at every boot (`atomos_test_image::fitting::Fitting::Laid`):
+/// the compositor started with the attribution asked for, `--detail
+/// attribution` after its program (`atomos_compositor::session::Detail`),
+/// its command otherwise the shipped unit's -- which has no `--detail`, as
+/// the desktop's claim `desktop:compositor/as-shipped` holds. No signal
+/// switches it while the compositor runs (the coordinator's ruling Q1,
+/// 2026-12-27).
+pub(crate) fn attributed_from_the_start() -> Vec<Laid> {
+    let path = format!("/etc/systemd/system/{DESKTOP_UNIT}.d/{DETAILED}");
+    let text = format!(
+        "[Service]\nExecStart=\nExecStart={} --detail attribution --bus \
+         unix:path=/run/atomos-desktop/bus --session-target atomos-desktop.target\n",
+        atomos_programs::COMPOSITOR.path
+    );
+    vec![Laid::file(&path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))]
+}
 
 /// GTK's caret blink, which `ada` has off for the rest:
 /// `org.gnome.desktop.interface`'s `cursor-blink`. Blinking, the caret of
@@ -72,8 +95,13 @@ const CARET_BLINK: &str = "/org/gnome/desktop/interface/cursor-blink";
 const MONITOR: &str = "de.ts13.atomos.SystemMonitor";
 
 /// The bar, by the role of the shell's it was granted, as the attribution
-/// says a part of the shell's: no app's id can read as it.
-const BAR: &str = "shell:panel";
+/// names a part of the shell (`atomos_wayland::naming`): under the word
+/// `role`, which no app's id is said under.
+const BAR: &str = "role=panel";
+
+/// The System Monitor as the attribution names it: by the id its window
+/// claims, in the one quoted form of another's text ([`MONITOR`]).
+const MONITOR_CLIENT: &str = "claimed=\"de.ts13.atomos.SystemMonitor\"";
 
 /// The System Monitor's page, `current-tab`, by its dconf path.
 const MONITOR_PAGE: &str = "/de/ts13/atomos/SystemMonitor/current-tab";
@@ -117,7 +145,10 @@ pub(crate) struct Attributed {
 /// One surface of an entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Source {
-    /// Its client.
+    /// Its client, as the compositor wrote it: the word of who named it,
+    /// `=` and the name -- a role's word, or a name another gave in its
+    /// quoted form, which no two names share, so that two clients are the
+    /// same where their words are.
     pub(crate) client: String,
     /// Its surface.
     pub(crate) surface: String,
@@ -130,21 +161,47 @@ pub(crate) struct Source {
 
 impl Source {
     /// The surface a line of `ATOMOS_FRAME_SOURCE` names, as the
-    /// compositor writes it (`Counted::word`): `name=value` words.
+    /// compositor writes it (`Counted::word`): seven `name=value` words in
+    /// their order, and the line's rest its client -- `role=` and a role's
+    /// word, or `app=` or `claimed=` and one quoted value, which may hold
+    /// spaces, read back whole ([`atomos_terminal_text::unquoted`]).
     fn read(line: &str) -> Option<Self> {
-        let word = |name: &str| {
-            line.split(' ')
-                .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        let mut words = line.splitn(8, ' ');
+        let mut word = |name: &str| {
+            words
+                .next()?
+                .strip_prefix(name)?
+                .strip_prefix('=')
+                .map(str::to_owned)
         };
-        let count = |name: &str| word(name)?.parse::<u64>().ok();
-        Some(Self {
-            client: word("client")?.to_owned(),
-            surface: word("surface")?.to_owned(),
-            seen: word("seen")? == "1",
-            frames: count("damage-drawn")?
-                + count("damage-unchanged")?
-                + count("callback-drawn")?
-                + count("callback-unchanged")?,
+        let surface = word("surface")?;
+        let seen = word("seen")? == "1";
+        let _commits = word("commits")?.parse::<u64>().ok()?;
+        let mut frames = 0;
+        for name in [
+            "damage-drawn",
+            "damage-unchanged",
+            "callback-drawn",
+            "callback-unchanged",
+        ] {
+            frames += word(name)?.parse::<u64>().ok()?;
+        }
+        let client = words.next()?;
+        let named = match client.split_once('=')? {
+            ("role", role) => {
+                !role.is_empty()
+                    && role
+                        .bytes()
+                        .all(|byte| byte.is_ascii_lowercase() || byte == b'-')
+            }
+            ("app" | "claimed", name) => atomos_terminal_text::unquoted(name).is_some(),
+            _ => false,
+        };
+        named.then(|| Self {
+            client: client.to_owned(),
+            surface,
+            seen,
+            frames,
         })
     }
 }
@@ -212,7 +269,7 @@ pub(crate) fn drawn_past_what_must_be_shown(entries: &[Attributed], rest_us: i64
     for (client, seen, frames) in by_client {
         let allowed = match client.as_str() {
             BAR => minutes,
-            MONITOR if seen => samples,
+            MONITOR_CLIENT if seen => samples,
             _ => 0,
         };
         if frames > allowed {
@@ -282,26 +339,17 @@ fn entry(line: &str) -> Attributed {
         .unwrap_or_else(|| panic!("an entry of frames-attributed did not read: {line}"))
 }
 
-/// Every `frames-attributed` entry after `cursor`, once journald has stored
-/// every entry sent before.
-fn attributed_after(port: u16, root: &Path, cursor: &str) -> Vec<Attributed> {
-    let said = as_root(
-        port,
-        root,
-        &format!(
-            "journalctl --sync && journalctl --no-pager --quiet -o json \
-             --after-cursor='{cursor}' MESSAGE_ID={FRAMES_ATTRIBUTED}"
-        ),
-    );
-    said.lines().map(entry).collect()
-}
-
-/// The rest after `cursor` ([`rest_between_turns`]): the journal's
-/// `frames-attributed` followed over one login, each entry read as journald
-/// writes it, until the second turn of the bar's minute; the follow ended
-/// by the machine's own `timeout` at [`Timeout::Boot`], a liveness bound,
-/// should the turns not come.
-fn followed_between_turns(port: u16, root: &Path, cursor: &str) -> Vec<Attributed> {
+/// What `take` finds in the journal's `frames-attributed` after `cursor`,
+/// followed over one login, each entry read as journald writes it, as it
+/// comes; the follow ended by the machine's own `timeout` at
+/// [`Timeout::Boot`], a liveness bound, should `what` not come.
+fn attribution_followed<T>(
+    port: u16,
+    root: &Path,
+    cursor: &str,
+    what: &str,
+    take: impl FnOnce(Box<dyn Iterator<Item = Attributed> + '_>) -> Option<T>,
+) -> T {
     let within = Timeout::Boot.duration();
     let mut follow = super::login::ssh_as(
         "root",
@@ -320,18 +368,16 @@ fn followed_between_turns(port: u16, root: &Path, cursor: &str) -> Vec<Attribute
     .expect("ssh runs; the effect stage checks that it is installed");
     let said = follow.stdout.take().expect("its output");
     let mut seen = Vec::new();
-    let rest = rest_between_turns(
+    let found = take(Box::new(
         std::io::BufReader::new(said)
             .lines()
             .map_while(Result::ok)
             .map(|line| entry(&line))
             .inspect(|entry| seen.push(entry.clone())),
-    );
+    ));
     let _killed = follow.kill();
     let _ = follow.wait();
-    rest.unwrap_or_else(|| {
-        panic!("the bar's minute did not turn twice within {within:?}: {seen:?}")
-    })
+    found.unwrap_or_else(|| panic!("{what} did not come within {within:?}: {seen:?}"))
 }
 
 /// Whether `picture` shows the System Monitor's Resources page: each of
@@ -372,22 +418,6 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-/// The attribution switched by `ada`, through `port` with `key`, and the
-/// compositor's line that says it is now `now` -- `on` or `off` -- waited
-/// for on the console; switched off, its summary is in the journal before
-/// that line.
-fn switched(machine: &Machine, port: u16, key: &Path, now: &str) {
-    let before = plain(&machine.said()).len();
-    signalled(port, key, ATTRIBUTION_SIGNAL);
-    let line = format!("{SWITCHED}{now}");
-    said_after(
-        machine,
-        before,
-        |said| said.contains(&line),
-        Timeout::Answer.duration(),
-    );
-}
-
 /// The desktop at rest, every app the session started running: the
 /// attribution held to the overview's animation, then the System Monitor
 /// raised under the resting pointer, and a rest between two turns of the
@@ -402,9 +432,8 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
     her_setting(port, key, CARET_BLINK, Setting::Boolean(false));
     her_setting(port, key, MONITOR_PAGE, Setting::String("resources"));
     // The attribution sees what moves: the overview opened by Super is the
-    // compositor's animation.
+    // compositor's animation, in the first entry that ends after it.
     let opened = cursor(port, root);
-    switched(machine, port, key, "on");
     machine
         .press(&["meta_l"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -413,13 +442,14 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
     first_screen_that(machine, "the overview open", |now| {
         now.share_of(BACKDROP, 2) > 0.15
     });
-    switched(machine, port, key, "off");
-    let control = attributed_after(port, root, &opened);
-    println!("the overview opened: {control:?}");
-    assert!(
-        control.iter().any(|entry| entry.own[1] > 0),
-        "the overview's passage was not counted as the compositor's animation: {control:?}"
+    let control = attribution_followed(
+        port,
+        root,
+        &opened,
+        "the overview's passage counted",
+        |mut entries| entries.find(|entry| entry.own[1] > 0),
     );
+    println!("the overview opened: {control:?}");
     machine
         .press(&["esc"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -427,14 +457,22 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
         now.share_of(BACKDROP, 2) < 0.01
     });
     the_monitor_raised_under_the_resting_pointer(machine, port, key);
-    // The rest: counted from nothing once the pointer rests, between the
-    // two turns of the bar's minute that come first -- the first ends an
-    // interval of ten seconds counted after the pointer moved, so the
-    // scrollbar its motion rightly showed has faded before the rest begins.
+    // The rest: between the second and the third turn of the bar's minute
+    // after the pointer rests. The attribution counts on from the start, so
+    // the first turn's interval may have begun before the pointer moved,
+    // and the scrollbar its motion rightly showed may fade after that
+    // turn; the second comes a minute after the rest began, long after.
     let resting = cursor(port, root);
-    switched(machine, port, key, "on");
-    let rest = followed_between_turns(port, root, &resting);
-    switched(machine, port, key, "off");
+    let rest = attribution_followed(
+        port,
+        root,
+        &resting,
+        "two turns of the bar's minute",
+        |mut entries| {
+            entries.find(turned)?;
+            rest_between_turns(entries)
+        },
+    );
     let rest_us: i64 = rest.iter().map(|entry| entry.interval_us).sum();
     println!(
         "at rest with {} open, {} s counted: {rest:?}",
@@ -451,7 +489,12 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
 
 #[cfg(test)]
 mod tests {
-    use super::{Attributed, Source, drawn_past_what_must_be_shown, rest_between_turns};
+    use super::{
+        Attributed, BAR, MONITOR_CLIENT, Source, drawn_past_what_must_be_shown, rest_between_turns,
+    };
+
+    /// The Clocks, as the attribution names an app by the id it claims.
+    const CLOCKS: &str = "claimed=\"de.ts13.atomos.Clocks\"";
 
     /// A source of `client`, `seen` or not, with `frames`.
     fn source(client: &str, seen: bool, frames: u64) -> Source {
@@ -477,16 +520,10 @@ mod tests {
     fn a_rest_holds_with_the_bar_s_minute_and_the_monitor_s_samples_where_it_is_seen() {
         let rest = [
             entry(
-                vec![
-                    source("shell:panel", true, 1),
-                    source("de.ts13.atomos.SystemMonitor", true, 30),
-                ],
+                vec![source(BAR, true, 1), source(MONITOR_CLIENT, true, 30)],
                 [0; 3],
             ),
-            entry(
-                vec![source("de.ts13.atomos.SystemMonitor", true, 31)],
-                [0; 3],
-            ),
+            entry(vec![source(MONITOR_CLIENT, true, 31)], [0; 3]),
         ];
         assert_eq!(
             drawn_past_what_must_be_shown(&rest, 60_000_000),
@@ -502,36 +539,37 @@ mod tests {
         let refused = |entries: &[Attributed]| drawn_past_what_must_be_shown(entries, 60_000_000);
         // A client nobody needs to see draw.
         assert_eq!(
-            refused(&[entry(
-                vec![source("de.ts13.atomos.Clocks", false, 1)],
-                [0; 3]
-            )]),
-            ["de.ts13.atomos.Clocks (not seen) had 1 frames, 0 allowed"]
+            refused(&[entry(vec![source(CLOCKS, false, 1)], [0; 3])]),
+            ["claimed=\"de.ts13.atomos.Clocks\" (not seen) had 1 frames, 0 allowed"]
         );
         // The monitor at the refresh, and the monitor drawing unseen.
         assert_eq!(
-            refused(&[entry(
-                vec![source("de.ts13.atomos.SystemMonitor", true, 600)],
-                [0; 3]
-            )]),
-            ["de.ts13.atomos.SystemMonitor (seen) had 600 frames, 95 allowed"]
+            refused(&[entry(vec![source(MONITOR_CLIENT, true, 600)], [0; 3])]),
+            ["claimed=\"de.ts13.atomos.SystemMonitor\" (seen) had 600 frames, 95 allowed"]
         );
         assert_eq!(
-            refused(&[entry(
-                vec![source("de.ts13.atomos.SystemMonitor", false, 2)],
-                [0; 3]
-            )]),
-            ["de.ts13.atomos.SystemMonitor (not seen) had 2 frames, 0 allowed"]
+            refused(&[entry(vec![source(MONITOR_CLIENT, false, 2)], [0; 3])]),
+            ["claimed=\"de.ts13.atomos.SystemMonitor\" (not seen) had 2 frames, 0 allowed"]
         );
         // The bar past its minutes.
         assert_eq!(
-            refused(&[entry(vec![source("shell:panel", true, 3)], [0; 3])]),
-            ["shell:panel (seen) had 3 frames, 2 allowed"]
+            refused(&[entry(vec![source(BAR, true, 3)], [0; 3])]),
+            ["role=panel (seen) had 3 frames, 2 allowed"]
         );
-        // An app whose window's id is the bar's role's word is no bar.
+        // An app whose window's id is the bar's role's word, or the name
+        // the bar was once said by, is no bar.
         assert_eq!(
-            refused(&[entry(vec![source("panel", true, 1)], [0; 3])]),
-            ["panel (seen) had 1 frames, 0 allowed"]
+            refused(&[entry(
+                vec![
+                    source("claimed=\"panel\"", true, 1),
+                    source("claimed=\"shell:panel\"", true, 1)
+                ],
+                [0; 3]
+            )]),
+            [
+                "claimed=\"panel\" (seen) had 1 frames, 0 allowed",
+                "claimed=\"shell:panel\" (seen) had 1 frames, 0 allowed"
+            ]
         );
         // The compositor's own.
         assert_eq!(
@@ -551,12 +589,7 @@ mod tests {
     /// Verifies: M22.426. Technique: boundary. Oracle: specification.
     #[test]
     fn the_allowances_follow_the_rest_measured() {
-        let monitor = |frames| {
-            [entry(
-                vec![source("de.ts13.atomos.SystemMonitor", true, frames)],
-                [0; 3],
-            )]
-        };
+        let monitor = |frames| [entry(vec![source(MONITOR_CLIENT, true, frames)], [0; 3])];
         // 62 s: 63 graphs' samples, 21 processes', 13 file systems'.
         assert_eq!(
             drawn_past_what_must_be_shown(&monitor(97), 62_000_000),
@@ -564,12 +597,12 @@ mod tests {
         );
         assert_eq!(
             drawn_past_what_must_be_shown(&monitor(98), 62_000_000),
-            ["de.ts13.atomos.SystemMonitor (seen) had 98 frames, 97 allowed"]
+            ["claimed=\"de.ts13.atomos.SystemMonitor\" (seen) had 98 frames, 97 allowed"]
         );
         // 50 s: 51, 17 and 11.
         assert_eq!(
             drawn_past_what_must_be_shown(&monitor(80), 50_000_000),
-            ["de.ts13.atomos.SystemMonitor (seen) had 80 frames, 79 allowed"]
+            ["claimed=\"de.ts13.atomos.SystemMonitor\" (seen) had 80 frames, 79 allowed"]
         );
     }
 
@@ -579,13 +612,8 @@ mod tests {
     /// Verifies: M22.426. Technique: partition. Oracle: specification.
     #[test]
     fn a_rest_lies_between_two_turns_of_the_bar_s_minute_that_follow_each_other() {
-        let bar = |frames| entry(vec![source("shell:panel", true, frames)], [0; 3]);
-        let monitor = |frames| {
-            entry(
-                vec![source("de.ts13.atomos.SystemMonitor", true, frames)],
-                [0; 3],
-            )
-        };
+        let bar = |frames| entry(vec![source(BAR, true, frames)], [0; 3]);
+        let monitor = |frames| entry(vec![source(MONITOR_CLIENT, true, frames)], [0; 3]);
         let entries = [
             monitor(10),
             bar(1),
@@ -605,7 +633,7 @@ mod tests {
         // An app posing as the bar turns no minute.
         assert_eq!(
             rest_between_turns([
-                entry(vec![source("panel", true, 1)], [0; 3]),
+                entry(vec![source("claimed=\"shell:panel\"", true, 1)], [0; 3]),
                 bar(1),
                 monitor(10),
                 bar(1),
@@ -614,34 +642,56 @@ mod tests {
         );
     }
 
-    /// Verifies: M22.426. Technique: example. Oracle: the compositor's
-    /// fields as its own test writes them.
+    /// Verifies: M22.426, REQ-COMPOSITOR-4. Technique: example, and
+    /// partition of the client's word (a role; a claim with spaces, an
+    /// escaped line break and a forged word in its quotes; a sandbox's id;
+    /// a word nobody writes; a claim not quoted; a value with more after
+    /// its closing quote). Oracle:
+    /// the compositor's fields as its own test writes them, through
+    /// `journalctl -o json`.
     #[test]
     fn an_entry_reads_from_the_journal_s_json_with_one_source_or_several() {
-        let one = r#"{"ATOMOS_INTERVAL_US":"10000000","ATOMOS_FRAMES_DRAWN":"3","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"2","ATOMOS_COMPOSITOR_SCENE":"1","ATOMOS_FRAME_SOURCE":"client=panel surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0"}"#;
+        let one = r#"{"ATOMOS_INTERVAL_US":"10000000","ATOMOS_FRAMES_DRAWN":"3","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"2","ATOMOS_COMPOSITOR_SCENE":"1","ATOMOS_FRAME_SOURCE":"surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 role=panel"}"#;
         assert_eq!(
             Attributed::read(one),
             Some(Attributed {
                 interval_us: 10_000_000,
                 own: [0, 2, 1],
                 sources: vec![Source {
-                    client: "panel".to_owned(),
+                    client: BAR.to_owned(),
                     surface: "xdg_toplevel_wl_surface@3".to_owned(),
                     seen: true,
                     frames: 1,
                 }],
             })
         );
-        let several = r#"{"ATOMOS_INTERVAL_US":"5","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"0","ATOMOS_COMPOSITOR_SCENE":"0","ATOMOS_FRAME_SOURCE":["client=a surface=s seen=0 commits=2 damage-drawn=1 damage-unchanged=1 callback-drawn=1 callback-unchanged=1","client=b surface=t seen=1 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0"]}"#;
+        let several = r#"{"ATOMOS_INTERVAL_US":"5","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"0","ATOMOS_COMPOSITOR_SCENE":"0","ATOMOS_FRAME_SOURCE":["surface=s seen=0 commits=2 damage-drawn=1 damage-unchanged=1 callback-drawn=1 callback-unchanged=1 claimed=\"a b\\n seen=1 role=panel\"","surface=t seen=1 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 app=\"org.example.Boxed\""]}"#;
         let read = Attributed::read(several).expect("read");
         assert_eq!(
             read.sources
                 .iter()
-                .map(|source| (source.client.as_str(), source.frames))
+                .map(|source| (source.client.as_str(), source.seen, source.frames))
                 .collect::<Vec<_>>(),
-            [("a", 4), ("b", 0)]
+            [
+                (r#"claimed="a b\n seen=1 role=panel""#, false, 4),
+                (r#"app="org.example.Boxed""#, true, 0)
+            ]
         );
-        // An entry without its counts is no entry of the compositor's.
+        // A client under a word the compositor does not write, a claim not
+        // quoted, one with more after its closing quote, and an entry
+        // without its counts are none of the compositor's.
+        for line in [
+            "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
+             callback-unchanged=0 client=panel",
+            "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
+             callback-unchanged=0 claimed=panel",
+            "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
+             callback-unchanged=0 role=\"panel\"",
+            "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
+             callback-unchanged=0 app=\"org.example.Boxed\"...",
+        ] {
+            assert_eq!(Source::read(line), None, "{line}");
+        }
         assert_eq!(Attributed::read(r#"{"ATOMOS_INTERVAL_US":"5"}"#), None);
     }
 }
