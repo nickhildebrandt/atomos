@@ -39,9 +39,15 @@
 //! window from the trigger would leave the passage's last blank or two
 //! unjudged where its first frame came a refresh or two after the
 //! trigger. Where that first new frame came a refresh late itself, the
-//! window ends a refresh late with it: the blank it adds, after the
-//! passage, counts as the one dropped at its start, which no window
-//! judges. (The overview's records of the GNOME comparison
+//! window ends a refresh late with it, as the passage does, which counts
+//! that lateness out: the late frame is the first frame's time, gated on
+//! its own, and no frame dropped. Where an idle display's trace holds no
+//! blank before that frame -- the vblank interrupt not running at rest --
+//! the blank a refresh before it is taken, never the frame's own, which
+//! judged a blank after the passage's end (roadmap M22.614: 179 of the
+//! 230 drops counted in the 399 openings on the test laptop whose frame
+//! records were whole, 2026-12-26).
+//! (The overview's records of the GNOME comparison
 //! night, 2026-12-25, were judged over 250 ms: their five passages short of
 //! a frame fit, by the arithmetic of their first frames, a frame lost in
 //! the 50 ms after their passage's end -- consistent, not proven, for
@@ -93,7 +99,7 @@ use atomos_frametrace::trace;
 use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
 
 use crate::command::Settings;
-use crate::injection::{self, Hardware, Recording, Typing};
+use crate::injection::{self, Blanks, Hardware, Recording, Typing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -452,7 +458,7 @@ fn ran(
     desktop: &Desktop,
     drive: &mut (impl Typing + Recording),
 ) -> Result<String, injection::Error> {
-    drive.record()?;
+    drive.record(Blanks::Every)?;
     let (opened, opening) = pressed(drive, animation.opening());
     let started = opening
         .and_then(|()| {
@@ -603,7 +609,7 @@ mod tests {
 
     use super::{ATOMOS, Animation, Error, REQUIREMENTS, RUNS, desktop, measured, run};
     use crate::command::Settings;
-    use crate::injection::{self, Drive, Recording, Typing};
+    use crate::injection::{self, Blanks, Drive, Recording, Typing};
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
 
@@ -679,8 +685,8 @@ mod tests {
     }
 
     impl Recording for Keyed {
-        fn record(&mut self) -> Result<(), injection::Error> {
-            self.asked.push("record".to_owned());
+        fn record(&mut self, blanks: Blanks) -> Result<(), injection::Error> {
+            self.asked.push(format!("record {blanks:?}"));
             if self.refuse_record {
                 return Err(injection::Error::Detached);
             }
@@ -740,7 +746,7 @@ mod tests {
             keyed.asked[..11],
             [
                 "attach",
-                "record",
+                "record Every",
                 &meta[0],
                 "pause 0",
                 "mark Trigger(\"overview\")",
@@ -850,7 +856,7 @@ mod tests {
             keyed.asked,
             [
                 "attach",
-                "record",
+                "record Every",
                 &alt[0],
                 &tab[0],
                 &tab[1],
@@ -1041,7 +1047,7 @@ mod tests {
             keyed.asked,
             [
                 "attach",
-                "record",
+                "record Every",
                 &meta[0],
                 "pause 0",
                 "mark Trigger(\"overview\")",
@@ -1063,7 +1069,7 @@ mod tests {
             unpressed.asked,
             [
                 "attach",
-                "record",
+                "record Every",
                 &meta[0],
                 "recorded",
                 "pause 1000000",
@@ -1075,7 +1081,7 @@ mod tests {
         unrecorded.refuse_record = true;
         let record = measured(Animation::WindowSwitcher, &ATOMOS, 1, &mut unrecorded);
         assert_eq!(record.verdict, Verdict::Invalid);
-        assert_eq!(unrecorded.asked, ["attach", "record", "detach"]);
+        assert_eq!(unrecorded.asked, ["attach", "record Every", "detach"]);
     }
 
     /// A switch that failed before Tab: Alt alone let go, nothing chosen
@@ -1092,7 +1098,7 @@ mod tests {
             before_tab.asked,
             [
                 "attach",
-                "record",
+                "record Every",
                 &alt[0],
                 &tab[0],
                 "recorded",
@@ -1109,7 +1115,7 @@ mod tests {
             tab_held.asked,
             [
                 "attach",
-                "record",
+                "record Every",
                 &alt[0],
                 &tab[0],
                 &tab[1],

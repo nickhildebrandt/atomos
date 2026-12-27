@@ -29,7 +29,7 @@ use super::archive::Archive;
 use crate::claims::animation::{self, Animation, Desktop};
 use crate::claims::latency as latency_claim;
 use crate::command::Settings;
-use crate::injection::{self, Device, Drive, Hardware, Pointing, Recording, Typing};
+use crate::injection::{self, Blanks, Device, Drive, Hardware, Pointing, Recording, Typing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -88,8 +88,8 @@ impl<D: Typing> Typing for Kept<D> {
 }
 
 impl<D: Recording> Recording for Kept<D> {
-    fn record(&mut self) -> Result<(), injection::Error> {
-        self.drive.record()
+    fn record(&mut self, blanks: Blanks) -> Result<(), injection::Error> {
+        self.drive.record(blanks)
     }
 
     fn mark(&mut self, marker: &Marker) -> Result<(), injection::Error> {
@@ -204,7 +204,7 @@ mod tests {
     use super::{Kept, animation, measured};
     use crate::claims::animation::ATOMOS;
     use crate::command::Settings;
-    use crate::injection::{self, Device, Drive, Pointing, Recording, Typing};
+    use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, Typing};
 
     /// A drive whose recorder hands out `traces` in turn, and refuses
     /// once they are gone; every device attaches.
@@ -245,7 +245,7 @@ mod tests {
     }
 
     impl Recording for Scripted {
-        fn record(&mut self) -> Result<(), injection::Error> {
+        fn record(&mut self, _blanks: Blanks) -> Result<(), injection::Error> {
             Ok(())
         }
 

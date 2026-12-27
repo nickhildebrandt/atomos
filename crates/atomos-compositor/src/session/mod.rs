@@ -2291,7 +2291,13 @@ impl<S: Screen> Session<S> {
     /// drawn asks as it is drawn, and its clock holds the next until it is
     /// shown; a frame that changed nothing asks once its time has come
     /// ([`Session::present`]), so that the next is one for the refresh
-    /// after it, never a second frame for the same time.
+    /// after it, never a second frame for the same time. Each is asked
+    /// ahead ([`FrameClock::schedule_update_ahead`]): due as the frame
+    /// before it is shown, for the next blank, with the whole refresh to
+    /// draw in -- what moves is drawn for the frame's presentation
+    /// whenever it is dispatched, and a passage redraws what moves anew in
+    /// every frame, the first after its start the costliest, where the
+    /// estimate was measured on the light frames of a rest.
     fn follow_motion(&mut self, index: usize, now_us: i64) {
         let moving = self.desktop.moving_areas();
         let view = self.heads[index].view;
@@ -2300,6 +2306,7 @@ impl<S: Screen> Session<S> {
             .any(|area| view.area().intersection(*area).is_some())
         {
             self.want_drawn(index, now_us);
+            self.heads[index].clock.schedule_update_ahead(now_us);
         }
     }
 
