@@ -156,26 +156,31 @@ fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
 
 /// What a booted image's test is handed beside the machines: the providers
 /// it dials, each with the network it is in front of, the links of its
-/// wires, and a member of its cluster booted beside it, where one is
-/// (decision 0148).
+/// wires, and the other members of its cluster booted beside it, none where
+/// there are none (decision 0148).
 pub(super) type Alongside<'a> = (
     &'a [(&'a str, &'a atomos_provider_simulator::Concentrator)],
     &'a Conditions,
-    Option<&'a qemu::Running>,
+    &'a [qemu::Running],
 );
 
 /// Of the machines started beside the image, in the order of their
-/// `names`, the first that is a member of `cluster` and not the `hub` that
-/// pulls the image's backups: the member a disturbance stops a while, kept
-/// apart from the hub's line, which is asked meanwhile (decision 0148).
-pub(super) fn member_of<'n>(
+/// `names`, each that is a member of `cluster` and not the `hub` that pulls
+/// the image's backups, by its place: the members a disturbance stops a
+/// while -- the first alone, or every one at the image's start (decision
+/// 0148, amended 2026-12-27) -- kept apart from the hub's line, which is
+/// asked meanwhile.
+pub(super) fn members_of<'n>(
     names: impl IntoIterator<Item = &'n str>,
     cluster: &[String],
     hub: Option<&str>,
-) -> Option<usize> {
+) -> Vec<usize> {
     names
         .into_iter()
-        .position(|name| Some(name) != hub && cluster.iter().any(|member| member == name))
+        .enumerate()
+        .filter(|(_, name)| Some(*name) != hub && cluster.iter().any(|member| member == name))
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// The networks the machines `neighbours` run -- each a provider's in the
@@ -529,11 +534,11 @@ impl Boot<'_> {
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
         // The neighbours down once it is waited for, and the switches
-        // between them with them, and those on the image's other wires; a
-        // member of its cluster beside it, where one is, which a
-        // disturbance takes away a while (decision 0148).
-        let wait = |member: Option<&qemu::Running>| {
-            let alongside: Alongside<'_> = (&dialled, &conditions, member);
+        // between them with them, and those on the image's other wires; the
+        // other members of its cluster beside it, which a disturbance takes
+        // away a while (decision 0148).
+        let wait = |members: &[qemu::Running]| {
+            let alongside: Alongside<'_> = (&dialled, &conditions, members);
             waited(&image, prober.as_ref(), alongside, begun)
         };
         let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
@@ -1220,7 +1225,7 @@ impl super::steps::Boots for Boot<'_> {
         self.booted(
             at,
             (false, Some(main)),
-            |image, prober, (dialled, links, member), begun| {
+            |image, prober, (dialled, links, members), begun| {
                 let Started {
                     mut running,
                     prober: mut prober_running,
@@ -1239,7 +1244,7 @@ impl super::steps::Boots for Boot<'_> {
                     cards: image.cards.len(),
                     prober: prober_running.as_mut(),
                     dialled,
-                    member,
+                    members,
                     failover: super::plan::failover(
                         &carried.networks,
                         &carried.wires,
@@ -1319,7 +1324,7 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    (dialled, links, member): Alongside<'_>,
+    (dialled, links, members): Alongside<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<Said, Error> {
     let route = output.route(format!("Test {display}"));
@@ -1401,7 +1406,7 @@ pub(super) fn asked_by_both(
                 cards: image.cards.len(),
                 prober: prober_running.as_mut(),
                 dialled,
-                member,
+                members,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world)
                     .map_err(|why| anyhow!("{display}: its networks, {why}"))?,
                 links,
@@ -1767,22 +1772,24 @@ mod tests {
     }
 
     #[test]
-    fn the_member_beside_the_image_is_the_first_neighbour_of_its_cluster_but_its_hub() {
+    fn the_members_beside_the_image_are_its_cluster_s_neighbours_but_its_hub() {
         // Technique: partition -- members of the cluster in another order
         // than the neighbours, the hub among them, none beside it, and no
-        // cluster. Oracle: decision 0148, a member stopped a while while the
-        // hub that pulls the image is asked meanwhile.
+        // cluster. Oracle: decision 0148, a member stopped a while -- every
+        // other member at the image's start, as amended 2026-12-27 -- while
+        // the hub that pulls the image is asked meanwhile.
         let cluster = ["node2".to_owned(), "node3".to_owned()];
         assert_eq!(
-            super::member_of(["gw", "node3", "node2"], &cluster, None),
-            Some(1)
+            super::members_of(["gw", "node3", "node2"], &cluster, None),
+            [1, 2]
         );
         assert_eq!(
-            super::member_of(["gw", "node3", "node2"], &cluster, Some("node3")),
-            Some(2)
+            super::members_of(["gw", "node3", "node2"], &cluster, Some("node3")),
+            [2]
         );
-        assert_eq!(super::member_of(["gw", "desk"], &cluster, None), None);
-        assert_eq!(super::member_of(["node2"], &[], None), None);
+        let none: [usize; 0] = [];
+        assert_eq!(super::members_of(["gw", "desk"], &cluster, None), none);
+        assert_eq!(super::members_of(["node2"], &[], None), none);
     }
 
     #[test]
@@ -2134,8 +2141,8 @@ mod tests {
         asked: (bool, Option<&super::steps::Main>),
     ) -> (Vec<String>, Vec<&'static str>, super::Begun) {
         std::fs::create_dir(at).expect("made");
-        boot.booted(at, asked, |image, prober, (dialled, _, member), begun| {
-            assert!(dialled.is_empty() && member.is_none(), "nothing beside");
+        boot.booted(at, asked, |image, prober, (dialled, _, members), begun| {
+            assert!(dialled.is_empty() && members.is_empty(), "nothing beside");
             let credentials = image
                 .credentials
                 .iter()
