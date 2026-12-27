@@ -40,17 +40,8 @@ msgstr "ネットワーク"
 msgid "Control how you connect to the Internet"
 msgstr "ネットワークへの接続方法を設定します"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;ネットワーク;インターネット;有線;プロキシー;プロキシ;ブロードバンド;モデム;ブルートゥース;VPN;ドメイン名;ドメインネームサーバー;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth のオン/オフやデバイスへの接続を行います"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;共有;シェアリング;ブルートゥース;オベックス;きょうゆう;しぇありんぐ;ぶるーとぅーす;kyouyuu;syearingu;buru-tolu-su;obekkusu;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;ネットワーク;インターネット;有線;プロキシー;プロキシ;ブロードバンド;モデム;VPN;ドメイン名;ドメインネームサーバー;"
 
 msgid "Displays"
 msgstr "ディスプレイ"
@@ -69,8 +60,8 @@ msgstr "サウンド"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "サウンドレベルや入力、出力、警告音を設定します"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;カード;マイク;音量;フェード;バランス;ブルートゥース;ヘッドセット;オーディオ;Sound;サウンド;アウトプット;インプット;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;カード;マイク;音量;フェード;バランス;ヘッドセット;オーディオ;Sound;サウンド;アウトプット;インプット;"
 
 msgid "Power"
 msgstr "電源"
@@ -420,36 +411,6 @@ msgstr "名前(_N)"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "システム構成または組織の ID サービスによって設定されています"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth が見つかりませんでした"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Bluetooth を使用するにはドングルを接続してください"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth がオフになっています"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "デバイスを接続するにはオンにしてください"
-
-msgid "Devices"
-msgstr "デバイス"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "デバイスを検索しています…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "未接続"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "未設定"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

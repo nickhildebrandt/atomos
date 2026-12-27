@@ -42,17 +42,8 @@ msgstr "الشبكة"
 msgid "Control how you connect to the Internet"
 msgstr "تحكم في اتصالك بالإنترنت"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
-
-msgid "Bluetooth"
-msgstr "بلوتوث"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "شغّل أو أغلق بلوتوث لتوصيل جهازك بالأجهزة الأخرى"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;مشاركة;شارك;بلوتوث;"
 
 msgid "Displays"
 msgstr "الشاشات"
@@ -69,7 +60,7 @@ msgstr "الصوت"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "غيّر شدة الصوت و أصوات التنبيهات"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 msgstr ""
 
 msgid "Power"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "الا_سم"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "لم يعثر على بلوتوث"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "بلوتوث مغلق"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "الأجهزة"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
