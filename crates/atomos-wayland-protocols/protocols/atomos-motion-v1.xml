@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atomos_motion_v1">
+  <copyright>
+    SPDX-License-Identifier: Apache-2.0
+
+    The atomos project's own protocol; written for atomos, derived from no
+    other protocol.
+  </copyright>
+
+  <description summary="the desktop's motions run on an app's layers by the compositor">
+    An app hands the compositor a motion to run on a layer of its window --
+    a subsurface it drew once -- so that the app sleeps while the layer
+    moves: a caret blinks, an overlay scroll bar fades out at rest, a
+    popover fades in as it opens, a marker moves to its place, a paused
+    time pulses. Each motion is one of the desktop's own (decision 0257,
+    the crate atomos-motion), named by its number: its duration and curve
+    are the motion's, and no app chooses another. The compositor computes
+    each frame's value as a pure function of the frame's predicted
+    presentation time and draws only what the layer's change damages; it
+    draws a frame for a motion only while the motion's value changes, and
+    only while a person can see the layer's window on a monitor that is
+    lit. What the compositor reads is numbers alone -- a motion's number, a
+    time and an offset -- each checked against its table and bounds, and a
+    request that holds one outside them is a protocol error.
+
+    A motion is applied to the layer and every surface of its subtree: an
+    opacity motion multiplies the opacity each is drawn at (with
+    wp_alpha_modifier_v1's factor, where one is set); an offset motion
+    draws them displaced by the share of its offset still to go. Input is
+    picked by the places the layers were committed at, never by where a
+    motion draws them.
+
+    Under the person's reduced motion, every motion takes its reduced form
+    (decision 0257, R20.10): a fade or a move lies at its end from its
+    start, a pulse is not played, and the caret's fades are at once.
+
+    Times are of the clock wp_presentation names, as its feedback gives
+    them: seconds in two halves of 32 bits and nanoseconds below a second.
+  </description>
+
+  <interface name="atomos_motion_manager_v1" version="1">
+    <description summary="runs the desktop's motions on a client's layers">
+      Bound by any client, as many times as it likes; the bounds below hold
+      for the client as a whole.
+    </description>
+
+    <enum name="error">
+      <entry name="not_subsurface" value="0"
+             summary="the surface named is no subsurface"/>
+      <entry name="motion_exists" value="1"
+             summary="the surface has a motion object already"/>
+      <entry name="invalid_motion" value="2"
+             summary="the motion's number is none of the table's"/>
+      <entry name="invalid_offset" value="3"
+             summary="an offset of a motion that moves nothing, none of one that does, or one past the bound"/>
+      <entry name="invalid_time" value="4"
+             summary="nanoseconds of a second or more, or seconds past the clock's range"/>
+      <entry name="too_many_repeating" value="5"
+             summary="more repeating motions than a client may hold"/>
+      <entry name="too_many_motions" value="6"
+             summary="more motions than a client may hold"/>
+    </enum>
+
+    <enum name="motion">
+      <description summary="the desktop's motions a layer runs">
+        Each motion of decision 0257's table that a layer runs, its
+        duration and curve its own.
+      </description>
+      <entry name="fade_in" value="0"
+             summary="from nothing to its own opacity, in 200 ms on the desktop's fade"/>
+      <entry name="fade_out" value="1"
+             summary="from its own opacity to nothing, in 200 ms on the desktop's fade, and left so"/>
+      <entry name="move" value="2"
+             summary="from its offset to its place, in 200 ms on the desktop's move"/>
+      <entry name="pulse" value="3"
+             summary="dimmed to 55 % and back by turns, a second each way, until it is stopped: repeating"/>
+      <entry name="caret" value="4"
+             summary="a caret's blink: shown 600 ms, then shown, fading out, hidden and fading in for 300 ms each, until 10 s after its start, then shown"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        The motions it ran are not affected.
+      </description>
+    </request>
+
+    <request name="run">
+      <description summary="run a motion on a layer">
+        Makes the motion object of surface, which runs motion on it from
+        the surface's next commit: double-buffered state, applied with the
+        surface's commit as wl_surface.commit applies the rest -- for a
+        synchronised subsurface, with its parent's.
+
+        The motion starts at the presentation time named, the clock's time
+        that the motion's first moment is shown at; all three of its
+        numbers nought name the presentation of the first frame that shows
+        the layer after the commit. Before its start the layer is drawn as
+        the motion starts it, after its end as the motion ends it, until
+        the motion object is destroyed.
+
+        surface must be a subsurface (not_subsurface), and have no motion
+        object (motion_exists). motion must be one of the table's
+        (invalid_motion). x and y are the offset in the surface's logical
+        pixels that a move starts at, each from -8192 to 8192 and not both
+        nought; for every other motion both are nought (invalid_offset).
+        tv_nsec must be below a second, and the time no later than the
+        clock's range of microseconds in 64 bits (invalid_time). A client
+        holds at most eight motion objects of repeating motions at a time
+        (too_many_repeating), and at most 64 motion objects of any motions
+        (too_many_motions).
+      </description>
+      <arg name="id" type="new_id" interface="atomos_motion_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="motion" type="uint" enum="motion" summary="the motion run"/>
+      <arg name="tv_sec_hi" type="uint" summary="the start's seconds, their high 32 bits"/>
+      <arg name="tv_sec_lo" type="uint" summary="the start's seconds, their low 32 bits"/>
+      <arg name="tv_nsec" type="uint" summary="the start's nanoseconds, below a second"/>
+      <arg name="x" type="int" summary="a move's offset across, in logical pixels"/>
+      <arg name="y" type="int" summary="a move's offset down, in logical pixels"/>
+    </request>
+  </interface>
+
+  <interface name="atomos_motion_v1" version="1">
+    <description summary="one motion of one layer">
+      What a run made: the motion of one surface, until it is destroyed.
+      Once its surface is destroyed it does nothing, and is still destroyed
+      by its client.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="stop the motion">
+        Stops the motion at once: the layer is drawn as it was committed
+        from the next frame on, and the surface may run another motion.
+      </description>
+    </request>
+
+    <event name="done">
+      <description summary="the motion ended">
+        The motion's end has come, of a motion that ends -- every one but a
+        pulse: its time is the motion's start and its duration, the
+        presentation time its end value is shown from. Sent once, when the
+        compositor's clock reaches that time, whether or not a person sees
+        the layer then; a motion whose start is its first frame's has no end
+        until a frame showed it. Nothing more is sent.
+      </description>
+      <arg name="tv_sec_hi" type="uint" summary="the end's seconds, their high 32 bits"/>
+      <arg name="tv_sec_lo" type="uint" summary="the end's seconds, their low 32 bits"/>
+      <arg name="tv_nsec" type="uint" summary="the end's nanoseconds, below a second"/>
+    </event>
+  </interface>
+</protocol>
