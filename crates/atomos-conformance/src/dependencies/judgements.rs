@@ -15,9 +15,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use atomos_roadmap::is_id as is_row;
 use atomos_tsv::list;
-
-use crate::roadmap::is_id as is_row;
 
 /// The list.
 pub(super) const LIST: &str = "ci/dependencies.tsv";

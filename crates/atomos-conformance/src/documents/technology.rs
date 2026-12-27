@@ -40,13 +40,14 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::PATH as ROADMAP;
+
 use super::missing;
 use crate::change::{Change, ChangeRule, Compared, Pair};
 use crate::day::Day;
 use crate::lists::questions::{is_question, questions};
 use crate::markdown::read;
 use crate::records::out_of_force;
-use crate::roadmap::{self, PATH as ROADMAP};
 use crate::technology_register::{LOOK_DAYS, REGISTER, Row, register};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -365,7 +366,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     };
     let mut findings = Vec::new();
     let roadmap = tree.file(ROADMAP).map(|bytes| {
-        roadmap::done(&String::from_utf8_lossy(bytes))
+        atomos_roadmap::done(&String::from_utf8_lossy(bytes))
             .into_keys()
             .collect::<BTreeSet<String>>()
     });

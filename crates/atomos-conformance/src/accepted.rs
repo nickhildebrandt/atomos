@@ -15,7 +15,7 @@
 //! (`# columns:`), every line as the form says, its scenario one
 //! of the bench's -- a `name` of `crates/atomos-ci/src/bench/scenario.rs`,
 //! read as the compiler reads it -- and its row one of the roadmap's
-//! milestones', as `crate::roadmap` reads them.
+//! milestones', as `atomos_roadmap` reads them.
 //!
 //! What it cannot see, said: whether a line's base is still `main`. That
 //! needs the repository's history, not the tree; the bench knows `main`, and
@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 use atomos_tsv::{Fields, Form, Refused};
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BENCH-1";
@@ -38,7 +38,7 @@ pub const LIST: &str = "ci/bench-accepted.tsv";
 const SCENARIOS: &str = "crates/atomos-ci/src/bench/scenario.rs";
 
 /// The roadmap, whose rows the lines name.
-const ROADMAP: &str = roadmap::PATH;
+const ROADMAP: &str = atomos_roadmap::PATH;
 
 /// What the rule reads.
 const PLACES: &[&str] = &[LIST, SCENARIOS, ROADMAP];
@@ -109,7 +109,7 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
             if base.len() != 40 || !base.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                 return Err(wrong(format!("{base} is no commit named in full")));
             }
-            if !roadmap::is_id(row) {
+            if !atomos_roadmap::is_id(row) {
                 return Err(wrong(format!("{row} is no roadmap row, as M15.49")));
             }
             if !named.insert(scenario) {
@@ -229,9 +229,9 @@ fn named(source: &syn::File) -> BTreeSet<String> {
 /// slowdown can be made by (the table of what was dropped or changed names
 /// a row again, and is not it).
 fn milestones(text: &str) -> BTreeSet<&str> {
-    roadmap::rows(text)
+    atomos_roadmap::rows(text)
         .into_iter()
-        .filter(|row| row.part == roadmap::Part::Milestones)
+        .filter(|row| row.part == atomos_roadmap::Part::Milestones)
         .map(|row| row.id)
         .collect()
 }
