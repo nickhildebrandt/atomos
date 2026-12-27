@@ -4,8 +4,10 @@
 //! kernel's `Documentation/admin-guide/cgroup-v2.rst`): the group a process
 //! is in, a group made beneath another and removed, a process moved into
 //! one, the controllers one hands down, and what the kernel accounts to
-//! one -- the one reader of `cpu.stat` ([`cpu_stat`]) and `memory.peak`
-//! ([`memory_peak`]) in atomos (the coordinator's ruling of 2026-12-23 and
+//! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
+//! ([`memory_peak`]) and `memory.stat` ([`memory_stat`]) in atomos, and of
+//! what a group has left of its bound ([`Group::memory_left`], [`bounded`])
+//! (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
 //! CI's driver still makes, moves and watches its tests' groups by its
@@ -19,6 +21,7 @@
 
 pub mod cpu_stat;
 pub mod memory_peak;
+pub mod memory_stat;
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +61,27 @@ pub enum Error {
         /// What the reader refused.
         #[source]
         source: memory_peak::Error,
+    },
+    /// A group's single-value file of memory -- `memory.current`, or
+    /// `memory.max` where it does not say `max` -- says no count of bytes
+    /// [`memory_peak::read`] can take: the kernel never writes it so.
+    #[error("{} says no count of bytes its reader can take", path.display())]
+    Uncounted {
+        /// The file.
+        path: PathBuf,
+        /// What the reader refused.
+        #[source]
+        source: memory_peak::Error,
+    },
+    /// A group's `memory.stat` says nothing [`memory_stat::reclaimable`]
+    /// can take: the kernel never writes it so.
+    #[error("{} says no memory the kernel takes back", path.display())]
+    MemoryStatUnread {
+        /// The file.
+        path: PathBuf,
+        /// What the reader refused.
+        #[source]
+        source: memory_stat::Error,
     },
     /// A file of the hierarchy says nothing its reader can take: the kernel
     /// never writes it so.
@@ -130,6 +154,33 @@ impl Hierarchy {
 #[must_use]
 pub fn listed_group(listed: &str) -> Option<&str> {
     listed.lines().find_map(|line| line.strip_prefix("0::"))
+}
+
+/// The group `group` names -- a path from the root of the hierarchy
+/// mounted at `mount`, as [`listed_group`] reads it -- and every group
+/// above it whose `memory.max` binds ([`Group::memory_bound`]), the
+/// nearest first, each with its bound in bytes: every bound the kernel
+/// holds the group's processes to. A path that climbs (`..`) or names the
+/// current directory (`.`) names none: the kernel writes neither, and the
+/// files read stay under `mount`. A group whose `memory.max` cannot be read
+/// binds nothing.
+#[must_use]
+pub fn bounded(mount: &Path, group: &str) -> Vec<(Group, u64)> {
+    let own = group.trim_start_matches('/');
+    if own.split('/').any(|part| part == ".." || part == ".") {
+        return Vec::new();
+    }
+    let mut path = mount.join(own);
+    let mut bounded = Vec::new();
+    loop {
+        let group = Group::at(&path);
+        if let Ok(Some(bound)) = group.memory_bound() {
+            bounded.push((group, bound));
+        }
+        if path == mount || !path.pop() || !path.starts_with(mount) {
+            return bounded;
+        }
+    }
 }
 
 /// A group of the unified hierarchy, by its directory.
@@ -265,6 +316,64 @@ impl Group {
         memory_peak::read(&read(&path)?).map_err(|source| Error::MemoryPeakUnread { path, source })
     }
 
+    /// What this group and those beneath it may hold at most, in bytes
+    /// (`memory.max`, a single-value file): none where it says `max`, no
+    /// bound.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller, and in the root --, [`Error::Uncounted`]
+    /// where it says neither `max` nor one count of bytes.
+    pub fn memory_bound(&self) -> Result<Option<u64>, Error> {
+        let path = self.0.join("memory.max");
+        let text = read(&path)?;
+        if text == "max\n" {
+            return Ok(None);
+        }
+        memory_peak::read(&text)
+            .map(Some)
+            .map_err(|source| Error::Uncounted { path, source })
+    }
+
+    /// What this group and those beneath it hold that the kernel cannot
+    /// take back at once, in bytes: `memory.current` less what its
+    /// `memory.stat` says it can ([`memory_stat::reclaimable`]) -- the
+    /// file pages on its reclaim lists and its reclaimable slab, as
+    /// `MemAvailable` counts them for the machine; its shared memory and
+    /// tmpfs held.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where either file cannot be read, [`Error::Uncounted`]
+    /// where `memory.current` is no count of bytes,
+    /// [`Error::MemoryStatUnread`] where `memory.stat` says none of what
+    /// the kernel takes back.
+    pub fn memory_held(&self) -> Result<u64, Error> {
+        let path = self.0.join("memory.current");
+        let current =
+            memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })?;
+        let path = self.0.join("memory.stat");
+        let reclaimable = memory_stat::reclaimable(&read(&path)?)
+            .map_err(|source| Error::MemoryStatUnread { path, source })?;
+        Ok(current.saturating_sub(reclaimable))
+    }
+
+    /// What this group and those beneath it may take more, in bytes: its
+    /// bound ([`Group::memory_bound`]) less what it holds
+    /// ([`Group::memory_held`]), nought where it holds more; none where it
+    /// has no bound.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::memory_bound`] and [`Group::memory_held`].
+    pub fn memory_left(&self) -> Result<Option<u64>, Error> {
+        match self.memory_bound()? {
+            Some(bound) => Ok(Some(bound.saturating_sub(self.memory_held()?))),
+            None => Ok(None),
+        }
+    }
+
     /// This group removed (`rmdir(2)`): it holds no process and no group.
     ///
     /// # Errors
@@ -310,7 +419,7 @@ mod tests {
     //! The group's own files held on a stand-in directory, laid as the
     //! kernel lays them; the kernel's own are `tests/own.rs`'s claims.
 
-    use super::{Error, Group, Hierarchy, listed_group};
+    use super::{Error, Group, Hierarchy, bounded, listed_group};
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
     /// (cgroups(7): the unified hierarchy's line of a process's list).
@@ -541,5 +650,136 @@ mod tests {
             "`..` names no group beneath another: a group's name is one part of a path, never \
              `.` or `..`"
         );
+    }
+
+    /// `group` laid bound at `max`, holding `current`, its `memory.stat`
+    /// `stat`.
+    fn memory(group: &std::path::Path, max: &str, current: u64, stat: &str) {
+        std::fs::create_dir_all(group).expect("made");
+        std::fs::write(group.join("memory.max"), format!("{max}\n")).expect("written");
+        std::fs::write(group.join("memory.current"), format!("{current}\n")).expect("written");
+        std::fs::write(group.join("memory.stat"), stat).expect("written");
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: scenario (atomos-build17's gate
+    /// slice at 2026-12-27T03:24:02Z under `user.slice`'s bound, as QA's
+    /// recorder kept it), partition (page cache and reclaimable slab; no
+    /// bound; more held than the bound). Oracle: specification
+    /// (cgroup-v2.rst, "memory.max", "memory.current", "memory.stat"): what
+    /// a group has left is its bound less what it holds beside the file
+    /// pages on its reclaim lists and its reclaimable slab.
+    #[test]
+    fn what_a_group_has_left_is_its_bound_less_what_the_kernel_cannot_take_back() {
+        let at = tempfile::tempdir().expect("a directory");
+        let gate = Group::at(at.path().join("gate.slice"));
+        memory(
+            gate.path(),
+            "243223302144",
+            242_598_453_248,
+            "anon 241747058688\nfile 38965248\nkernel 810414080\nshmem 0\n\
+             inactive_anon 113116106752\nactive_anon 128630951936\n\
+             inactive_file 16338944\nactive_file 18542592\nunevictable 0\n\
+             slab_reclaimable 194557800\n",
+        );
+        assert_eq!(gate.memory_held().expect("read"), 242_369_013_912);
+        let left = gate.memory_left().expect("read").expect("bound");
+        assert_eq!(left, 854_288_232);
+        assert!(
+            ((814 << 20)..(815 << 20)).contains(&left),
+            "814 MiB fit, 815 not"
+        );
+        // Page cache and reclaimable slab are taken back.
+        let cache = Group::at(at.path().join("cache"));
+        memory(
+            cache.path(),
+            "1000",
+            1000,
+            "anon 150\nfile 800\nactive_file 300\ninactive_file 500\nshmem 0\n\
+             slab_reclaimable 50\n",
+        );
+        assert_eq!(cache.memory_left().expect("read"), Some(850));
+        // No bound; more held than the bound.
+        let free = Group::at(at.path().join("free"));
+        memory(
+            free.path(),
+            "max",
+            5,
+            "active_file 0\ninactive_file 0\nslab_reclaimable 0\n",
+        );
+        assert_eq!(free.memory_bound().expect("read"), None);
+        assert_eq!(free.memory_left().expect("read"), None);
+        let full = Group::at(at.path().join("full"));
+        memory(
+            full.path(),
+            "4",
+            9,
+            "active_file 1\ninactive_file 0\nslab_reclaimable 0\n",
+        );
+        assert_eq!(full.memory_left().expect("read"), Some(0));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: fault-injection. Oracle:
+    /// specification: a file of a group's memory that cannot be read or
+    /// says nothing its reader takes is named, never taken for room.
+    #[test]
+    fn a_memory_file_that_cannot_be_read_or_says_nothing_is_named() {
+        let at = tempfile::tempdir().expect("a directory");
+        let group = Group::at(at.path().join("g"));
+        memory(group.path(), "64", 8, "anon 1\nfile 2\n");
+        let stat = group.path().join("memory.stat");
+        let unread = "it says no `active_file` as one count of bytes";
+        assert!(matches!(
+            group.memory_left(),
+            Err(Error::MemoryStatUnread { path, source })
+                if path == stat && source.to_string() == unread
+        ));
+        std::fs::write(group.path().join("memory.current"), "max\n").expect("written");
+        assert!(matches!(
+            group.memory_left(),
+            Err(Error::Uncounted { path, .. }) if path == group.path().join("memory.current")
+        ));
+        std::fs::write(group.path().join("memory.max"), "sixty\n").expect("written");
+        assert!(matches!(
+            group.memory_bound(),
+            Err(Error::Uncounted { path, .. }) if path == group.path().join("memory.max")
+        ));
+        std::fs::remove_file(group.path().join("memory.max")).expect("removed");
+        assert!(matches!(
+            group.memory_left(),
+            Err(Error::Io { what: "read", .. })
+        ));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition (bounds at the group,
+    /// above it and at the root; none; an unreadable bound; a path that
+    /// climbs or names `.`). Oracle: specification (cgroup-v2.rst,
+    /// "memory.max": a group's processes are held to every bound above
+    /// them).
+    #[test]
+    fn every_bound_from_the_group_to_the_root_is_read_the_nearest_first() {
+        let at = tempfile::tempdir().expect("a directory");
+        let mount = at.path().join("groups");
+        let user = mount.join("user.slice");
+        let gate = user.join("user-1036.slice/user@1036.service/gate.slice");
+        let run = gate.join("run.service");
+        std::fs::create_dir_all(&run).expect("made");
+        std::fs::write(mount.join("memory.max"), "100\n").expect("written");
+        std::fs::write(user.join("memory.max"), "243223302144\n").expect("written");
+        std::fs::write(user.join("user-1036.slice/memory.max"), "max\n").expect("written");
+        std::fs::write(gate.join("memory.max"), "256736296140\n").expect("written");
+        std::fs::write(run.join("memory.max"), "sixty\n").expect("written");
+        let listed = "/user.slice/user-1036.slice/user@1036.service/gate.slice/run.service";
+        assert_eq!(
+            bounded(&mount, listed),
+            vec![
+                (Group::at(&gate), 256_736_296_140),
+                (Group::at(&user), 243_223_302_144),
+                (Group::at(&mount), 100),
+            ]
+        );
+        for climbs in ["/user.slice/../user.slice", "/user.slice/./gate", "../x"] {
+            assert_eq!(bounded(&mount, climbs), Vec::new(), "{climbs}");
+        }
+        assert_eq!(bounded(&mount, "/nowhere"), vec![(Group::at(&mount), 100)]);
     }
 }
