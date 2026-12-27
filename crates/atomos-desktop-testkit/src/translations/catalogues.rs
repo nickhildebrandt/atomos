@@ -337,19 +337,24 @@ impl Catalogues {
         found
     }
 
-    /// Each translation of one of `messages` -- the messages a program
-    /// fills with `atomos_gettext::filled` -- that holds a placeholder the
-    /// filler does not read: filled with values, it has as many percent
-    /// signs as the filled original, each read, or written as the original
-    /// writes one. A fuzzy translation is not used, and not held.
+    /// Each translation of a message the program fills with
+    /// `atomos_gettext::filled` -- one of `program`, its own, or of the
+    /// kit's, [`atomos_desktop_kit::translation::MESSAGES`], which the kit
+    /// fills wherever it shows them -- that holds a placeholder the filler
+    /// does not read: filled with values, it has as many percent signs as
+    /// the filled original, each read, or written as the original writes
+    /// one. A fuzzy translation is not used, and not held.
     #[must_use]
-    pub fn unfilled_placeholders(&self, messages: &[Message]) -> Vec<String> {
+    pub fn unfilled_placeholders(&self, program: &[Message]) -> Vec<String> {
         let values = ["1", "2", "3", "4", "5", "6"];
         let percents = |text: &str| atomos_gettext::filled(text, &values).matches('%').count();
         let mut found = Vec::new();
         for language in &self.languages {
             for entry in &language.catalogue.entries {
-                let filled = messages.iter().any(|message| {
+                let mut messages = program
+                    .iter()
+                    .chain(&atomos_desktop_kit::translation::MESSAGES);
+                let filled = messages.any(|message| {
                     message.context == entry.context.as_deref()
                         && message.identifier == entry.identifier
                 });
@@ -1196,8 +1201,14 @@ mod tests {
         );
     }
 
+    /// Verifies: R9.4. Technique: partition (a program's filled message
+    /// translated with a placeholder too many, a fuzzy one, a plural
+    /// translated without its placeholder; the kit's filled message, which
+    /// no program names). Oracle: specification -- the filler's reading of
+    /// a placeholder, `atomos_gettext::filled`.
     #[test]
     fn a_translation_with_a_placeholder_the_program_does_not_fill_is_found() {
+        let kit = atomos_desktop_kit::translation::KEEP_RUNNING.message();
         let directory = directory();
         written(
             directory.path(),
@@ -1206,20 +1217,21 @@ mod tests {
                 ("Open", None, &["\u{d6}ffnen %f"], false),
                 ("Save", None, &["Speichern %f"], true),
                 ("%d file", Some("%d files"), &["%d Datei", "Dateien"], false),
+                (kit.identifier, None, &["_Weiterlaufen %f"], false),
             ]),
         );
         let catalogues = read(directory.path(), Mode::Compare);
+        let kit_s = "de: \"_Keep Running\" is filled as \"_Weiterlaufen %f\", a placeholder the \
+                     program does not fill; write the translation's placeholders as the original's";
         assert_eq!(
             catalogues.unfilled_placeholders(&[OPEN, SAVE, FILES]),
             [
                 "de: \"Open\" is filled as \"\u{d6}ffnen %f\", a placeholder the program does not fill; \
                  write the translation's placeholders as the original's",
+                kit_s,
             ]
         );
-        assert_eq!(
-            catalogues.unfilled_placeholders(&[SAVE]),
-            Vec::<String>::new()
-        );
+        assert_eq!(catalogues.unfilled_placeholders(&[SAVE]), [kit_s]);
     }
 
     #[test]
