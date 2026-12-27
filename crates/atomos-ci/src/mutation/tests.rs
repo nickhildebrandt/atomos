@@ -7,6 +7,8 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use atomos_syscall_process::supervision::{Exit, Stop, Waited};
+
 use super::{
     BASELINE_WITHIN, CHANGE_WITHIN, CORES_PER_COPY, DISK_PER_COPY, MEMORY_PER_COPY, MOST_COPIES,
     MOST_LANES, MUTANT_WITHIN, Part, Scope, Tally, Verdict, WHOLE_WITHIN, Work, arguments,
@@ -15,7 +17,6 @@ use super::{
 };
 use crate::continuous::mutants::Mutant;
 use crate::model::Tier;
-use crate::process::{Exit, Waited};
 use crate::run::Outcome;
 
 /// cargo-mutants' outcomes with the baseline's summary `summary`.
@@ -669,9 +670,7 @@ fn the_copies_runs_end_with_the_job() {
         0o755,
     );
     let stopping = setting(root, programs.path().to_str().expect("UTF-8"));
-    stopping
-        .stop
-        .store(true, std::sync::atomic::Ordering::SeqCst);
+    stopping.stop.set();
     let waited = super::mutated(&stopping, &log, &asked, copies.each(), &outputs);
     assert!(
         matches!(
@@ -852,7 +851,7 @@ fn setting(root: &Path, path: &str) -> super::Setting {
         build: root.join(crate::replay::BUILD),
         environment: vec![("PATH".to_owned(), path.to_owned())],
         jobserver: Some(jobserver::Client::new(1).expect("a jobserver")),
-        stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        stop: std::sync::Arc::new(Stop::new()),
     }
 }
 
@@ -1077,7 +1076,7 @@ fn one_commit_block() -> (
             ("CARGO_HOME".to_owned(), home.path().display().to_string()),
         ],
         jobserver: Some(jobserver::Client::new(1).expect("a jobserver")),
-        stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        stop: std::sync::Arc::new(Stop::new()),
     };
     let changed = Scope::Changed { base };
     (checkout, programs, home, asked, changed)
@@ -1121,7 +1120,7 @@ fn a_commit_whose_run_came_to_nothing_fails_and_one_asked_to_end_is_cancelled() 
         "#!/bin/sh\nexec /bin/sleep 60\n",
         0o755,
     );
-    asked.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    asked.stop.set();
     let (outcome, log) = ran(&asked, &changed);
     assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}: {log}");
 }
@@ -1223,9 +1222,9 @@ fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
 
 /// Verifies: REQ-CI-265. Technique: equivalence partitioning of how a
 /// wait for cargo-mutants ends -- a status, a signal noted, the job
-/// stopped, its time run out, no start. Oracle: the job's outcomes --
-/// cancelled where it was asked to end, failed where the run came to no
-/// result.
+/// stopped, its time run out, more said than its cap, no start. Oracle:
+/// the job's outcomes -- cancelled where it was asked to end, failed where
+/// the run came to no result.
 #[test]
 fn a_wait_that_came_to_no_status_is_the_job_s_outcome() {
     let scope = Scope::Core.said();
@@ -1246,6 +1245,11 @@ fn a_wait_that_came_to_no_status_is_the_job_s_outcome() {
     assert_eq!(
         ended(Ok(Waited::Overran), within, &scope),
         Err((Outcome::Failed(overran.clone()), vec![overran.clone()]))
+    );
+    let excess = "cargo-mutants said more than its cap and was ended: every mutant of the core";
+    assert_eq!(
+        ended(Ok(Waited::Excess), within, &scope),
+        Err((Outcome::Failed(excess.to_owned()), vec![excess.to_owned()]))
     );
     let nowhere = [
         Path::new("/nowhere").to_owned(),

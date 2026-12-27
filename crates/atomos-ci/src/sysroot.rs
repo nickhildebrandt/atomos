@@ -31,8 +31,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_syscall_process::supervision::{self, Deadline, Exit};
 
-use crate::process::{self, Exit, Program};
+use crate::process::{self, Program};
 
 /// How long `atomos-sysroot-check` may take to answer: cargo's build of it
 /// and of the crates it links where they are not yet built, then a read of
@@ -127,31 +128,30 @@ impl Held {
 ///
 /// # Errors
 ///
-/// [`crate::process::Error`]: a program that could not be started -- no
-/// file could be made for what it says -- or waited for, whose words could
-/// not be read back, that ran past its deadline and was ended (what it
-/// said relayed first), or that the driver ended on a signal it noted.
+/// [`supervision::Error`]: a program that could not be started -- no file
+/// could be made for what it says -- or waited for, whose words could not
+/// be read back, that ran past its deadline and was ended (what it said
+/// relayed first), or that the driver ended on a signal it noted.
 pub fn held(
     checking: &Program,
     laying: &Program,
     deadlines: (Duration, Duration),
     relay: &dyn Fn(&[u8]),
-) -> Result<Held, crate::process::Error> {
+) -> Result<Held, supervision::Error> {
     use std::io::{Read as _, Seek as _};
     let began = Instant::now();
     let mut processor = Duration::ZERO;
     let mut ran = |program: &Program, within: Duration| {
-        let mut log =
-            tempfile::tempfile().map_err(crate::process::Error::unstarted(program.said()))?;
+        let mut log = tempfile::tempfile().map_err(process::unstarted(program.said()))?;
         let mut started = program.start(&log, None)?;
-        let exit = started.finished(within, None);
+        let exit = started.finished(&mut Deadline::within(within), None);
         processor += started.processor().unwrap_or_default();
         // Read back from its start once the program has ended, so that what
         // it said is whole, an overrun's too, which is relayed at once.
         let mut said = Vec::new();
         log.rewind()
             .and_then(|()| log.read_to_end(&mut said))
-            .map_err(crate::process::Error::unwaited(program.said()))?;
+            .map_err(process::unwaited(program.said()))?;
         if exit.is_err() {
             relay(&said);
         }
@@ -236,7 +236,7 @@ pub fn laid(
     (checking, laying): (&Program, &Program),
     check: bool,
     output: &Output,
-) -> Result<bool, process::Error> {
+) -> Result<bool, supervision::Error> {
     let checked = checking.output(CHECKED_WITHIN)?;
     let lays = !check && checked.exit == NOT_ITS_PINS;
     if !lays {
@@ -267,10 +267,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_output::Output;
+    use atomos_syscall_process::supervision::Error;
     use atomos_testkit::timeout::Timeout;
 
     use super::{HELD, Held, PINS, answering, checking, declared, held, laid, laying};
-    use crate::process::{Error, Program};
+    use crate::process::Program;
 
     /// A stand-in of the check or the laying: `script` run by the shell.
     fn shell(script: &str) -> Program {

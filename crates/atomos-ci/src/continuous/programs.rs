@@ -38,17 +38,18 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cargo::configuration::{self, Processor};
+use atomos_syscall_process::supervision;
 
 use super::import::{Error, Judge, Selection, Verdict};
 use super::results;
 use super::tables::crashes::SAYS;
 use super::tables::field;
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// The clock's bound on one run of a target: a ceiling past which an input
 /// crashes the target by hanging it -- a run that ended later than it, by
 /// the time of its end, however late the judge looked
-/// ([`process::Started::overran`]).
+/// ([`supervision::Started::overran`]).
 pub const RUN_CEILING: Duration = Duration::from_secs(60);
 
 /// Cargo's configuration of a checkout, which names the processor the
@@ -172,13 +173,13 @@ impl Programs {
 
     /// `target` run once on `input`, within the run's ceiling: what it
     /// said, or none where it ran past it.
-    fn run(&self, target: &str, input: Vec<u8>) -> Result<Option<process::Said>, Error> {
+    fn run(&self, target: &str, input: Vec<u8>) -> Result<Option<supervision::Said>, Error> {
         match Program::new(self.directory.join(target))
             .input(input)
             .output(self.ceiling)
         {
             Ok(said) => Ok(Some(said)),
-            Err(process::Error::Overran { .. }) => Ok(None),
+            Err(supervision::Error::Overran { .. }) => Ok(None),
             Err(error) => Err(Error::Program(error)),
         }
     }
@@ -205,7 +206,7 @@ impl Programs {
 
     /// `program` run to its end within [`TOOL_CEILING`]: what it said,
     /// or its failure.
-    fn tool(program: &Program) -> Result<process::Said, Error> {
+    fn tool(program: &Program) -> Result<supervision::Said, Error> {
         let said = program.output(TOOL_CEILING)?;
         if said.exit.success() {
             Ok(said)
@@ -322,7 +323,7 @@ pub fn last_line(bytes: &[u8]) -> String {
 /// What a crashed program's errors say of why: Rust's panic -- its place,
 /// and its message, which Rust writes on the line after it -- or else its
 /// status and its last line.
-fn why_crashed(said: &process::Said) -> String {
+fn why_crashed(said: &supervision::Said) -> String {
     let text = String::from_utf8_lossy(&said.errors);
     let mut lines = text.lines();
     while let Some(line) = lines.next() {

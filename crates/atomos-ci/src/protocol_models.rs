@@ -38,8 +38,9 @@ use std::time::{Duration, Instant};
 
 use atomos_conformance::Tree;
 use atomos_conformance::formal_models::{self, Announced, Guard, MODELS, Model, Query};
+use atomos_syscall_process::supervision::{self, Exit};
 
-use crate::process::{self, Exit, Program};
+use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
 
@@ -299,7 +300,7 @@ pub enum Unproven {
     Unhanded(#[source] std::io::Error),
     /// It could not be started or waited for.
     #[error("could not be run")]
-    Unstarted(#[source] process::Error),
+    Unstarted(#[source] supervision::Error),
     /// It waited past the clock's bound.
     #[error("waited past {} s of the clock and was ended", .0.as_secs())]
     Overran(Duration),
@@ -324,10 +325,12 @@ pub enum Unproven {
 /// # Errors
 ///
 /// How it ended otherwise.
-pub fn summary(answered: Result<process::Said, process::Error>) -> Result<Vec<Verdict>, Unproven> {
+pub fn summary(
+    answered: Result<supervision::Said, supervision::Error>,
+) -> Result<Vec<Verdict>, Unproven> {
     let said = match answered {
         Ok(said) => said,
-        Err(process::Error::Overran { within, .. }) => return Err(Unproven::Overran(within)),
+        Err(supervision::Error::Overran { within, .. }) => return Err(Unproven::Overran(within)),
         Err(error) => return Err(Unproven::Unstarted(error)),
     };
     let output = String::from_utf8_lossy(&said.output);
@@ -482,13 +485,13 @@ mod tests {
     use std::path::Path;
 
     use atomos_conformance::formal_models::{Announced, read};
+    use atomos_syscall_process::supervision::{self, Exit, Said};
 
     use super::{
         CLOCK, Finding, MODELS, PROCESSOR, RULE, Variant, Verdict, checked, judged, models, run,
         summary, verdicts,
     };
     use crate::model::{Stage, Tier};
-    use crate::process::{self, Exit, Said};
     use crate::run::Outcome;
 
     /// A model of two queries and one guard, in the form the stage reads.
@@ -718,16 +721,17 @@ process 0
             Err("exited 0 without its summary: Completing...".to_owned())
         );
         assert_eq!(
-            said_of(Err(process::Error::Overran {
+            said_of(Err(supervision::Error::Overran {
                 program: "prlimit".to_owned(),
                 within: CLOCK,
+                said: Vec::new(),
             })),
             Err(format!(
                 "waited past {} s of the clock and was ended",
                 CLOCK.as_secs()
             ))
         );
-        let unstarted = said_of(Err(process::Error::Stopped {
+        let unstarted = said_of(Err(supervision::Error::Stopped {
             program: "prlimit".to_owned(),
         }));
         assert!(
