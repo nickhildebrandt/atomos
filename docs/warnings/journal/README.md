@@ -48,6 +48,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`camera-video-encoder-failed`](#camera-video-encoder-failed) | `atomos-camera` | A video's encoder failed, so the next one records it |
 | [`camera-capture-failed`](#camera-capture-failed) | `atomos-camera` | A picture could not be taken, or a video not recorded |
 | [`camera-not-handed-on`](#camera-not-handed-on) | `atomos-camera` | The Camera could not open a capture or a link in another app |
+| [`clipboard-history-not-served`](#clipboard-history-not-served) | `atomos-clipboard-history` | The clipboard history stopped |
+| [`clipboard-history-keeping`](#clipboard-history-keeping) | `atomos-clipboard-history` | The clipboard history keeps what is copied |
+| [`clipboard-history-copy-given`](#clipboard-history-copy-given) | `atomos-clipboard-history` | A copy was read and its stand-in given |
+| [`clipboard-history-copy-not-kept`](#clipboard-history-copy-not-kept) | `atomos-clipboard-history` | A copy was not kept |
+| [`clipboard-history-paste-refused`](#clipboard-history-paste-refused) | `atomos-clipboard-history` | A paste from the clipboard history was refused |
 | [`clocks-window-not-opened`](#clocks-window-not-opened) | `atomos-clocks` | The Clocks could not watch the system's clock and showed no window |
 | [`clocks-kernel-clock-refused`](#clocks-kernel-clock-refused) | `atomos-clocks` | The kernel refused the Clocks a clock or a timer |
 | [`clocks-zone-not-followed`](#clocks-zone-not-followed) | `atomos-clocks` | The Clocks could not follow the machine's time zone |
@@ -87,6 +92,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-frame-statistics`](#compositor-frame-statistics) | `atomos-compositor` | The compositor's frames over its run |
 | [`frame-rate-fell`](#frame-rate-fell) | `atomos-compositor` | An output showed fewer than half the frames of its refresh |
 | [`frames-presented`](#frames-presented) | `atomos-compositor` | The frames a monitor showed over a period |
+| [`frames-attributed`](#frames-attributed) | `atomos-compositor` | The compositor's frames, and whom they were for |
 | [`compositor-stopping`](#compositor-stopping) | `atomos-compositor` | The compositor stops, as it was asked |
 | [`compositor-drawing-decided`](#compositor-drawing-decided) | `atomos-compositor` | What the machine draws with was decided |
 | [`compositor-drawing-not-written`](#compositor-drawing-not-written) | `atomos-compositor` | The drawing units' environment could not be written |
@@ -163,10 +169,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-frame-dropped`](#compositor-frame-dropped) | `atomos-compositor` | A frame was dropped, as the screen is another session's |
 | [`compositor-damage-check`](#compositor-damage-check) | `atomos-compositor` | The check of every frame was switched on or off |
 | [`compositor-damage-differs`](#compositor-damage-differs) | `atomos-compositor` | A frame drawn by its damage was wrong |
-| [`compositor-diagnosis`](#compositor-diagnosis) | `atomos-compositor` | The diagnosis of clients' ends and frames was switched on or off |
+| [`compositor-diagnosis`](#compositor-diagnosis) | `atomos-compositor` | The compositor's debug detail was switched on or off |
 | [`compositor-client-connection-ended`](#compositor-client-connection-ended) | `atomos-compositor` | A client's connection ended |
 | [`compositor-pictures-destroyed`](#compositor-pictures-destroyed) | `atomos-compositor` | Surfaces showing a picture were destroyed |
 | [`compositor-frame-diagnosed`](#compositor-frame-diagnosed) | `atomos-compositor` | A frame was drawn |
+| [`compositor-frame-records`](#compositor-frame-records) | `atomos-compositor` | The records of the frames drawn |
+| [`compositor-frame-attribution`](#compositor-frame-attribution) | `atomos-compositor` | The attribution of frames was switched on or off |
 | [`compositor-screen-off`](#compositor-screen-off) | `atomos-compositor` | The screen is off for want of input |
 | [`compositor-screen-on`](#compositor-screen-on) | `atomos-compositor` | The screen is on again |
 | [`compositor-screen-not-off`](#compositor-screen-not-off) | `atomos-compositor` | The screen could not be turned off |
@@ -185,6 +193,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-window-not-told`](#compositor-window-not-told) | `atomos-compositor` | A window is not told to the shell |
 | [`compositor-shell-part-served`](#compositor-shell-part-served) | `atomos-compositor` | A part of the shell connected |
 | [`compositor-client-unit-unknown`](#compositor-client-unit-unknown) | `atomos-compositor` | A client's unit could not be told |
+| [`compositor-connection-closed-unread`](#compositor-connection-closed-unread) | `atomos-compositor` | The login screen's compositor closed a connection unread |
 | [`compositor-client-not-responding`](#compositor-client-not-responding) | `atomos-compositor` | A program does not respond |
 | [`compositor-shell-part-ended`](#compositor-shell-part-ended) | `atomos-compositor` | A part of the shell did not respond and was ended |
 | [`compositor-client-responding`](#compositor-client-responding) | `atomos-compositor` | A program responds again |
@@ -195,9 +204,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-drag-started`](#compositor-drag-started) | `atomos-compositor` | A drag began |
 | [`compositor-drag-ended`](#compositor-drag-ended) | `atomos-compositor` | A drag ended |
 | [`compositor-window-first-presented`](#compositor-window-first-presented) | `atomos-compositor` | An application's window was shown the first time |
-| [`compositor-greeter-started`](#compositor-greeter-started) | `atomos-compositor` | The login screen's greeter was started |
-| [`compositor-greeter-not-started`](#compositor-greeter-not-started) | `atomos-compositor` | The login screen's greeter could not be started |
-| [`compositor-greeter-ended`](#compositor-greeter-ended) | `atomos-compositor` | The login screen's greeter ended |
 | [`compositor-questions-given-up`](#compositor-questions-given-up) | `atomos-compositor` | The protected dialog's questions were given up |
 | [`compositor-question-refused`](#compositor-question-refused) | `atomos-compositor` | A connection for a question was refused |
 | [`compositor-kiosk-client-refused`](#compositor-kiosk-client-refused) | `atomos-compositor` | A second client of the kiosk was refused |
@@ -356,6 +362,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-attempts-unread`](#login-attempts-unread) | `atomos-login` | The failed attempts did not read, and every account waits an hour |
 | [`login-attempts-unread-unwritten`](#login-attempts-unread-unwritten) | `atomos-login` | The failed attempts did not read, nor could they be written anew |
 | [`login-connection-not-answered`](#login-connection-not-answered) | `atomos-login` | A connection to the login daemon is not answered |
+| [`login-connection-answered`](#login-connection-answered) | `atomos-login` | A connection to the login daemon is answered |
 | [`login-connections-full`](#login-connections-full) | `atomos-login` | A connection to the login daemon is refused, every place taken |
 | [`login-attempt-not-counted`](#login-attempt-not-counted) | `atomos-login` | An attempt to log in is not made, as it could not be counted |
 | [`login-attempt-not-settled`](#login-attempt-not-settled) | `atomos-login` | An attempt's verdict could not be kept |
@@ -464,7 +471,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`session-end-dialog-not-closed`](#session-end-dialog-not-closed) | `atomos-session-manager` | The shell's end-session dialog could not be closed |
 | [`session-end-made`](#session-end-made) | `atomos-session-manager` | The session's end was asked of logind |
 | [`session-end-not-made`](#session-end-not-made) | `atomos-session-manager` | The session's end was not made |
-| [`session-end-allowance-unknown`](#session-end-allowance-unknown) | `atomos-session-manager` | logind did not say whether the machine may end |
+| [`session-end-allowance-unknown`](#session-end-allowance-unknown) | `atomos-session-manager` | logind did not say whether the machine may end or sleep |
+| [`session-action-word-unknown`](#session-action-word-unknown) | `atomos-session-manager` | logind answered with a word not known whether the machine may act |
+| [`session-suspend-made`](#session-suspend-made) | `atomos-session-manager` | The machine's suspend was asked of logind |
+| [`session-suspend-not-made`](#session-suspend-not-made) | `atomos-session-manager` | The machine's suspend was not made |
+| [`session-action-caller-refused`](#session-action-caller-refused) | `atomos-session-manager` | A call that asked the machine's suspend, power-off or restart was refused |
 | [`settingsd-not-started`](#settingsd-not-started) | `atomos-settingsd` | The settings daemon could not start |
 | [`settingsd-ended`](#settingsd-ended) | `atomos-settingsd` | The settings daemon failed and ended |
 | [`settingsd-serving`](#settingsd-serving) | `atomos-settingsd` | The settings daemon serves the session |
@@ -523,6 +534,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`shell-keep-awake-not-held`](#shell-keep-awake-not-held) | `atomos-shell` | Keeping the machine awake was asked, and nothing is held |
 | [`shell-clock-timer-failed`](#shell-clock-timer-failed) | `atomos-shell` | The top bar's clock timer could not be set or read |
 | [`shell-zone-not-followed`](#shell-zone-not-followed) | `atomos-shell` | The top bar's clock does not follow the machine's zone |
+| [`shell-power-menu-entries`](#shell-power-menu-entries) | `atomos-shell` | The power menu offers the entries the entry names |
 | [`sound-recorder-recording-failed`](#sound-recorder-recording-failed) | `atomos-sound-recorder` | A recording failed |
 | [`sound-recorder-stream-not-ended`](#sound-recorder-stream-not-ended) | `atomos-sound-recorder` | A recording's stream did not end in time |
 | [`sound-recorder-recording-warned`](#sound-recorder-recording-warned) | `atomos-sound-recorder` | GStreamer warned while a recording ran |
@@ -542,6 +554,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`system-settings-layouts-not-read`](#system-settings-layouts-not-read) | `atomos-system-settings` | XKB's list of keyboard layouts could not be read |
 | [`system-settings-picture-not-read`](#system-settings-picture-not-read) | `atomos-system-settings` | The person's picture could not be read |
 | [`system-settings-change-refused`](#system-settings-change-refused) | `atomos-system-settings` | A change made in Settings was refused |
+| [`system-settings-level-not-followed`](#system-settings-level-not-followed) | `atomos-system-settings` | Settings could not follow a sound device's level |
+| [`system-settings-level-followed`](#system-settings-level-followed) | `atomos-system-settings` | Settings follows a sound device's level |
+| [`system-settings-speaker-test-not-played`](#system-settings-speaker-test-not-played) | `atomos-system-settings` | The speaker test's sound could not be played |
+| [`system-settings-speaker-test-played`](#system-settings-speaker-test-played) | `atomos-system-settings` | The speaker test's sound played |
 | [`system-settings-panel-unknown`](#system-settings-panel-unknown) | `atomos-system-settings` | A page of Settings was asked for that it has not |
 | [`text-editor-document-not-read`](#text-editor-document-not-read) | `atomos-text-editor` | A document could not be read into the Text Editor |
 | [`text-editor-document-not-saved`](#text-editor-document-not-saved) | `atomos-text-editor` | A document of the Text Editor could not be saved |
@@ -1214,6 +1230,66 @@ The Camera hands the last capture of its gallery to the app that opens its type,
 
 See that an app is installed for the type -- pictures, videos or web pages -- and that it starts on its own; then try again.
 
+## clipboard-history-not-served
+
+**The clipboard history stopped.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9404acfa90c0407ea9652395d71c8500`
+
+### What it says
+
+The clipboard history keeps what a program copied after the program closes, as a stand-in the compositor offers in its place. It could not start or could not go on, for the reason the entry says -- arguments it does not take, a process that stays dumpable, no connection to the compositor -- and ended: a copy of a program that closes is gone with it until the session starts the history again.
+
+### What to do
+
+Read the compositor's entries just before this one; where the history cannot connect, the session's compositor is not serving. Otherwise report the entry as a defect of atomos.
+
+## clipboard-history-keeping
+
+**The clipboard history keeps what is copied.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5e218cdcbd9c4f66b9456f6304a9d2fa`
+
+### What it says
+
+The clipboard history has its connection to the compositor and keeps, from now on, what a program copied after the program closes.
+
+### What to do
+
+Nothing: the entry records the history's start.
+
+## clipboard-history-copy-given
+
+**A copy was read and its stand-in given.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d290f2e8def648ef88d3d27baf89df42`
+
+### What it says
+
+A program copied text, and the clipboard history read it and gave the compositor its stand-in, to offer once the program closes. The entry says how long the copy is, never its text.
+
+### What to do
+
+Nothing: the entry records a copy kept.
+
+## clipboard-history-copy-not-kept
+
+**A copy was not kept.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=13dc9ebe2d774d4e8d5c82b1d1947d65`
+
+### What it says
+
+A program copied something the clipboard history does not keep, for the reason the entry says: of no kind of text it keeps, longer than it keeps, or not read whole. The copy is the program's alone and goes when it closes.
+
+### What to do
+
+Nothing: a copy of another kind or size is not the history's to keep.
+
+## clipboard-history-paste-refused
+
+**A paste from the clipboard history was refused.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4fd76226c11b4c758bc20b7ca61f13c8`
+
+### What it says
+
+A program asked to paste a copy the clipboard history holds, and the history refused it: as many pastes as it writes at once were being written, the program's descriptor could not be made non-blocking, or the copy asked for is not one it keeps. The program pasted nothing.
+
+### What to do
+
+Paste again; where it repeats with one paste at a time, report the entry as a defect of atomos.
+
 ## clocks-window-not-opened
 
 **The Clocks could not watch the system's clock and showed no window.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=455a00a8a6954beeae7b3194474fc128`
@@ -1664,11 +1740,11 @@ Nothing.
 
 ### What it says
 
-For a second, a monitor showed fewer than half as many new frames as it refreshes, while what it shows was changing: either what changed waited for the compositor, or a window that had drawn at least half the refresh a second before went on drawing, fewer. ATOMOS_OUTPUT names the monitor, ATOMOS_FRAMES_PRESENTED counts the frames it showed in that second and ATOMOS_FRAMES_WANTED the refreshes something waited at, ATOMOS_REFRESH_MILLIHERTZ is its refresh, and ATOMOS_CAUSE says why: gpu-reset (the GPU failed a frame: its driver reset the GPU or cancelled the work), mode-change (a monitor's mode or refresh was set anew), software-rendering (frames are drawn by the processor, for want of a graphics unit), gpu-drawing or processor-drawing (frames begun in time took longer than their chance allowed, mostly on the GPU or on the processor), late-start (the compositor began its frames too late, its loop busy elsewhere or not given the processor), display (frames drawn in time reached the screen late), or client (the window named by ATOMOS_APP_ID gave its frames slower while the compositor kept up). The entry is said once an episode begins; each output's frames-presented entry counts the episodes by cause and their time.
+For a second, a monitor showed fewer than half as many new frames as it refreshes, while what it shows was changing: either what changed waited for the compositor, or a window that had drawn at least half the refresh a second before went on drawing, fewer. ATOMOS_OUTPUT names the monitor, ATOMOS_FRAMES_PRESENTED counts the frames it showed in that second and ATOMOS_FRAMES_WANTED the refreshes something waited at, ATOMOS_REFRESH_MILLIHERTZ is its refresh, and ATOMOS_CAUSE says why: gpu-reset (the GPU failed a frame: its driver reset the GPU or cancelled the work), mode-change (a monitor's mode or refresh was set anew), software-rendering (frames are drawn by the processor, for want of a graphics unit), thermal-or-power (the GPU drawn on or a processor was held back for heat or for a limit of power: a reason the hardware held as the drop began, or one it counted since it was last asked), gpu-drawing or processor-drawing (frames begun in time took longer than their chance allowed, mostly on the GPU or on the processor), late-start (the compositor began its frames too late, its loop busy elsewhere or not given the processor), display (frames drawn in time reached the screen late), or client (the window named by ATOMOS_APP_ID gave its frames slower while the compositor kept up). Whatever the cause, ATOMOS_THROTTLE_REASONS names what held the hardware back, each part and the driver's reason, as card0/gt0:pl1 or core/0-1:thermal. The entry is said once an episode begins; each output's frames-presented entry counts the episodes by cause and their time.
 
 ### What to do
 
-Read the entries of the compositor and of the machine around it. For gpu-reset, the kernel's lines name the GPU's fault; for software-rendering, give the machine a graphics unit its image supports; for gpu-drawing, processor-drawing and late-start, see whether the machine was hot or busy at the time; for client, the application named is the one to look at.
+Read the entries of the compositor and of the machine around it. For gpu-reset, the kernel's lines name the GPU's fault; for software-rendering, give the machine a graphics unit its image supports; for thermal-or-power, the reasons named say whether heat or a limit of power held it back: let the machine breathe, clean its fans, or give it its power supply; for gpu-drawing, processor-drawing and late-start, see whether the machine was busy at the time; for client, the application named is the one to look at.
 
 ## frames-presented
 
@@ -1681,6 +1757,18 @@ The compositor counts the frames of each monitor and says them every ten minutes
 ### What to do
 
 Nothing: it is a record. Where it counts drops, their frame-rate-fell entries say why.
+
+## frames-attributed
+
+**The compositor's frames, and whom they were for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=996d947018984783ae239a1c3580746d`
+
+### What it says
+
+The compositor counted the frames its monitors drew, and those it found to change nothing, over an interval, and attributed each to what wanted it: a client's surface by its damage or by a frame callback it asked for, or the compositor's own pointer, animation or scene. ATOMOS_INTERVAL_US is the interval's length, ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the frames, each ATOMOS_COMPOSITOR_ field the compositor's own frames of one cause, and each ATOMOS_FRAME_SOURCE one surface: the surface, whether it was seen, its commits and its frames by cause and outcome, and last its client by who named it -- role= and the role the compositor granted a part of the shell, app= and the id a sandbox gave an app, or claimed= and the id an app's own window claims, each name an app or a sandbox gave quoted whole. No title and nothing a client shows is said. A desktop at rest says none.
+
+### What to do
+
+Nothing while a person works at the machine. Where frames are drawn with nobody at it, the surface with the most frames is the one that draws: a client asking for a frame callback at every refresh without changing anything animates something nobody sees.
 
 ## compositor-stopping
 
@@ -2576,11 +2664,11 @@ Nothing.
 
 ### What it says
 
-SIGUSR1 switched the check of every frame drawn by its damage against it drawn whole on or off, as the entry says. While it is on, each frame is drawn twice.
+The check of every frame drawn by its damage against it drawn whole was switched on or off, as the entry says: on at the compositor's start where its command line asks for it (--check-every-frame); no signal switches it while the compositor runs. While it is on, each frame is drawn twice.
 
 ### What to do
 
-Nothing; send SIGUSR1 again to switch it back.
+Nothing; it is a test's or a developer's tool, and a compositor started without the argument does not check.
 
 ## compositor-damage-differs
 
@@ -2596,15 +2684,15 @@ Report the entry as a defect of atomos, with what was on the screen.
 
 ## compositor-diagnosis
 
-**The diagnosis of clients' ends and frames was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c2052509f4514264814687917ab47dc5`
+**The compositor's debug detail was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c2052509f4514264814687917ab47dc5`
 
 ### What it says
 
-SIGUSR2 switched the diagnosis on or off, as the entry says. While it is on, each client whose connection ended, the surfaces showing a picture destroyed with it, and every frame drawn -- its time, the pixels damaged and drawn, its elements -- are said at the debug level.
+The compositor's debug detail was switched on or off, as the entry says: on at its start where its command line asks for it (--frame-records), off as it gives its screen up; no signal switches it while it runs. While it is on, each frame's record, each client whose connection ended, the surfaces showing a picture destroyed with it, every frame drawn -- its time, the pixels damaged and drawn, its elements -- and whom the frames are for are said at the debug level. None of it holds a window's title or anything a client drew.
 
 ### What to do
 
-Nothing; send SIGUSR2 again to switch it back.
+Nothing; it is a test's or a developer's tool, and a compositor started without the argument says none of it.
 
 ## compositor-client-connection-ended
 
@@ -2637,6 +2725,30 @@ Nothing.
 ### What it says
 
 While the diagnosis is on, the compositor says each frame it drew on the monitor the entry names: how long it took, the pixels damaged and drawn, and how many elements it held.
+
+### What to do
+
+Nothing.
+
+## compositor-frame-records
+
+**The records of the frames drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5c099a7f8b34bedb99bdcab0418c9dd`
+
+### What it says
+
+While its debug detail is on, the compositor keeps the record of every frame it draws -- what waited for it, when its drawing began, when it was committed and shown, or that its showing was not reported -- and says the records kept, a line each, once enough are kept, as the detail is switched off and as the compositor ends. None is kept while the session is locked or a greeter holds the screen: the times between the keys of a password are a secret.
+
+### What to do
+
+Nothing: it is a record a test or a developer reads.
+
+## compositor-frame-attribution
+
+**The attribution of frames was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b111c52bdc894e1aa7d68b9fa22af332`
+
+### What it says
+
+The compositor's attribution of each frame to what wanted it -- a client's surface or the compositor's own pointer, animation or scene -- was switched on or off with its debug detail, as the entry says. While it is on, the frames of each interval in which something was drawn are said as frames-attributed entries; switched off, what it counted last is said first.
 
 ### What to do
 
@@ -2792,7 +2904,7 @@ Nothing, where it is rare. An application named again and again sends more than 
 
 ### What it says
 
-The compositor disconnected the client the entry names, for the reason it says: the compositor failed in serving it, its requests kept the compositor longer than a client may, or it held more objects than a client may. Its windows are gone; every other client goes on.
+The compositor disconnected the client the entry names, for the reason it says: the compositor failed in serving it, its requests kept the compositor longer than a client may, it held more objects than a client may, or it sent a request its protocol forbids and was ended with the protocol's error. Its windows are gone; every other client goes on.
 
 ### What to do
 
@@ -2840,7 +2952,7 @@ Report the entry against the program whose window it is.
 
 ### What it says
 
-A client connected from a unit of the shell's own -- the top bar, the overview, the dock and the like -- and is served as that part, with what only it may do. The entry names the part, its process and its unit.
+A client connected from a unit of the shell's own -- the top bar, the overview, the dock and the like, the clipboard history, or on the login screen the greeter -- and is served as that part, with what only it may do. The entry names the part, its process and its unit.
 
 ### What to do
 
@@ -2857,6 +2969,18 @@ The compositor tells a part of the shell by the unit its process runs in, which 
 ### What to do
 
 Where a part of the shell is missing, log out and in again, and report the entry.
+
+## compositor-connection-closed-unread
+
+**The login screen's compositor closed a connection unread.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8f14b0478c14496a0c346f45eba1435`
+
+### What it says
+
+The compositor of the login screen serves the greeter's unit alone: a client that connected from any other unit, or whose unit could not be told, for the reason the entry then says, was closed before a byte of it was read.
+
+### What to do
+
+Nothing: no program but the greeter has anything to show on the login screen. Where the greeter itself is refused, its unit could not be told: report the entry.
 
 ## compositor-client-not-responding
 
@@ -2977,42 +3101,6 @@ The frame that first showed an application's window was presented. The entry nam
 ### What to do
 
 Nothing.
-
-## compositor-greeter-started
-
-**The login screen's greeter was started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e5c86960abca4906998cbf506f4c06a9`
-
-### What it says
-
-A greeter's compositor started the greeter from the program the entry names, on the connection it made for it, and serves it alone.
-
-### What to do
-
-Nothing.
-
-## compositor-greeter-not-started
-
-**The login screen's greeter could not be started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=20b35f30c53348bbb1d9930a13de9ce6`
-
-### What it says
-
-A greeter's compositor could not start the greeter from the program the entry names, for the reason it says, and ends: nobody can log in at the screen until the login daemon starts it again.
-
-### What to do
-
-The greeter is part of the image: where it is missing or cannot run, the image is damaged -- update it. Report the entry where it stays.
-
-## compositor-greeter-ended
-
-**The login screen's greeter ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=50d5f236ba8a45f68151cd24fad14919`
-
-### What it says
-
-The greeter ended as the entry says -- with its exit status, or by a signal -- and its compositor ends with it, with the greeter's status as its own.
-
-### What to do
-
-Nothing, where a person logged in. Where it ended by a signal or a failure, read the greeter's entries.
 
 ## compositor-questions-given-up
 
@@ -4910,6 +4998,18 @@ A process connected to the login daemon that it could not judge to be the greete
 
 Nothing, where no program of the machine is meant to ask the daemon; many of them are a process trying to reach it, whose unit the journal names by its other entries.
 
+## login-connection-answered
+
+**A connection to the login daemon is answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5cef48218fa34d24ba258cc7e506d901`
+
+### What it says
+
+The greeter, a lock screen or root connected to the login daemon, was judged as the entry's caller says, and is answered. Said once a connection at debug priority, as the connections not answered are said: a trace of who asks the daemon.
+
+### What to do
+
+Nothing: the entry records a connection answered.
+
 ## login-connections-full
 
 **A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
@@ -6210,15 +6310,63 @@ Where busy apps hold the end off, end them or save their work, and ask again. Wh
 
 ## session-end-allowance-unknown
 
-**logind did not say whether the machine may end.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83df028ef85140199e3eee7751ea693f`
+**logind did not say whether the machine may end or sleep.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83df028ef85140199e3eee7751ea693f`
 
 ### What it says
 
-The shell asks the session whether the person may power the machine off or restart it, and the session asks logind. logind did not answer, for the reason the entry says, so the answer is no: the shell does not offer the power-off or the restart until it asks again.
+The shell asks the session whether the person may power the machine off, restart it or suspend it, and the session asks logind. logind did not answer, for the reason the entry says, so the answer is no: the shell does not offer that action until it asks again.
 
 ### What to do
 
 Read logind's entries just before this one; where logind is running, the shell asks again when its menu opens.
+
+## session-action-word-unknown
+
+**logind answered with a word not known whether the machine may act.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b5f20f23bde445dac736da28a5506a0`
+
+### What it says
+
+The shell asks the session whether the person may suspend the machine, power it off or restart it, and the session asks logind, which answers with a word: yes, no, challenge or na. logind answered with the word the entry names, which the session does not know, so the answer is no: the shell does not offer the action until it asks again.
+
+### What to do
+
+Report the entry as a defect of atomos: logind's answers changed, and the session does not read them yet.
+
+## session-suspend-made
+
+**The machine's suspend was asked of logind.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=552dbefa766d4f0ba0ed49ba0ccacb4e`
+
+### What it says
+
+The shell's top bar asked the machine to suspend, and the session asked logind at once, with no dialog: logind took it, and suspends the machine once the apps' inhibitors let it.
+
+### What to do
+
+Nothing.
+
+## session-suspend-not-made
+
+**The machine's suspend was not made.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98ced2e10d2649a9847b0a79b44a355b`
+
+### What it says
+
+The shell's top bar asked the machine to suspend, and logind refused it or could not be asked, for the reason the entry says, with the polkit actions logind checks. The call that asked was refused with the reason, and the machine stays awake.
+
+### What to do
+
+Where logind refused, its words say why: most often polkit does not allow the person the suspend while others are logged in. Where logind could not be asked, read its entries just before this one.
+
+## session-action-caller-refused
+
+**A call that asked the machine's suspend, power-off or restart was refused.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=60fdd2ebb75e405daaeae96097cbe289`
+
+### What it says
+
+Only the shell's top bar, by its unit, may ask the session to suspend the machine, power it off or restart it. A call came from another, or its sender could not be told, for the reason the entry says, and it was refused: the machine goes on as it was.
+
+### What to do
+
+Nothing, where a program not meant to ask did. Where the shell's top bar was refused, report the entry as a defect of atomos.
 
 ## settingsd-not-started
 
@@ -6916,6 +7064,18 @@ The top bar's clock shows the time in the machine's time zone (/etc/localtime), 
 
 See that /etc/localtime names a zone the machine carries; then restart the top bar's unit.
 
+## shell-power-menu-entries
+
+**The power menu offers the entries the entry names.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f49904cc3844c89bf9475fd2110057d`
+
+### What it says
+
+The top bar's power menu shows suspend, restart, power off and log out, each offered or held back with the reason logind gave. Whenever what it offers changes, once the change has settled, the top bar says the entries as the person sees them: the one record of what a person was offered.
+
+### What to do
+
+Nothing: the entry records what the menu offered.
+
 ## sound-recorder-recording-failed
 
 **A recording failed.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dec987c8c8d945f18f0240bb67993e7b`
@@ -7143,6 +7303,54 @@ The person changed a setting on a page of Settings, and the service that holds i
 ### What to do
 
 Where the service says the person may not, nothing: the setting is not theirs to change. Otherwise make the change again, and read the entries of the service the entry names.
+
+## system-settings-level-not-followed
+
+**Settings could not follow a sound device's level.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e84e05a37cb4a4faf34c31171cd193e`
+
+### What it says
+
+The sound page shows the level of the output and the input it shows, each by a stream of its own from the sound server. The stream could not be opened or read, for the reason the entry says: the page shows the device without its meter.
+
+### What to do
+
+See whether the sound server runs and read its entries; open the page again once it does.
+
+## system-settings-level-followed
+
+**Settings follows a sound device's level.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ccd3397be0884ee88343acf35a6374d7`
+
+### What it says
+
+The sound page's meter of the output or the input it shows has its stream, or the level it reads rose above silence for the first time; the entry says which. A test of the desktop reads it.
+
+### What to do
+
+Nothing: the entry records what the page shows.
+
+## system-settings-speaker-test-not-played
+
+**The speaker test's sound could not be played.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ba419ef201745929c5ed6263d964c15`
+
+### What it says
+
+The sound page plays a sound through the speaker the person pressed. Its stream could not be opened, or the sound server did not say it played, for the reason the entry says: the person heard nothing, or not all of it.
+
+### What to do
+
+See whether the sound server runs and the output is the one meant; then press the speaker again.
+
+## system-settings-speaker-test-played
+
+**The speaker test's sound played.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8fc9643814a943dc988ead9527233db6`
+
+### What it says
+
+The sound server said the sound of the speaker test the person pressed played to its end. A test of the desktop reads it.
+
+### What to do
+
+Nothing: the entry records what the page did.
 
 ## system-settings-panel-unknown
 
