@@ -163,6 +163,21 @@ role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below)
 >   unread or the host's, and never where its finding may since have been
 >   mended (a flaw a later microcode, firmware or kernel mitigates: no
 >   reading contradicts `processor-vulnerable`).
+> - **One hold, in the hardware's crate** (the coordinator's ruling of
+>   2026-12-27, moving M8.45 onto the one installation of `atomos install`
+>   and atomos Setup): the hold -- the minimum, what is held until
+>   acknowledged, and the acknowledgement in advance that answers nothing
+>   -- is `atomos_hardware::judged::held`, which the installation's one
+>   sequence calls for both front ends, with the same sentence. It lives
+>   there and not with the configuration because no configuration is at
+>   hand when a machine is installed: the command line installs from the
+>   build's record, Setup from what the image declares
+>   (`/usr/lib/atomos/installation`), and each carries what the
+>   configuration acknowledged, by the finding's identifier, and what the
+>   rules judge by -- the record's `hardware_configuration`, the declared
+>   file's `microcode`. A record that says neither is refused, naming the
+>   build to make again; a declared file without an acknowledgement
+>   acknowledges nothing, and every rule is judged all the same.
 > - **The update stays this decision's**: it refuses only a shortfall of
 >   the minimum it adds.
 >

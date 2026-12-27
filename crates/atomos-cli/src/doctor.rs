@@ -43,7 +43,7 @@ use atomos_hardware::capability::Capability;
 use atomos_hardware::cpuid::Processor;
 use atomos_hardware::fitness::{self, Configuration, Image, NotJudged, Running};
 use atomos_hardware::inventory::Inventory;
-use atomos_hardware::judged::{self, Judgement, Shortfall};
+use atomos_hardware::judged::{self, Judgement, Shortfall, not_judged};
 use atomos_hardware::requirements::{Bound, Requirements};
 use atomos_hardware::sysfs::SecureBoot;
 use atomos_output::envelope::{self, Finding};
@@ -114,7 +114,11 @@ fn gathered(
         found.probed = Some(crate::build::sandbox_for(&root)?.probe());
         found.trust_store = Some(roots(atomos_cryptography::tls::Client::machine()));
         found.network = Some(crate::fetching::archive_reached()?);
-        found.processor = Some(processor.capabilities.contains(&Capability::MicroarchitectureLevel));
+        found.processor = Some(
+            processor
+                .capabilities
+                .contains(&Capability::MicroarchitectureLevel),
+        );
     }
     if asked(arguments, DoctorRole::Test) {
         let (kvm, firmware) = crate::testing::host();
@@ -334,20 +338,6 @@ fn held_as_a_target(arguments: &DoctorArguments, found: &Found, output: &Output)
     refuses || unenforced.is_some()
 }
 
-/// What the image needed of the machine and could not be judged, as one
-/// neutral line: none where everything it needed is known, or failed to
-/// read -- which `hardware-unread` warns of
-/// ([`atomos_config::requirements::said`]).
-pub(crate) fn not_judged(unknown: &[NotJudged]) -> Option<String> {
-    let neutral: Vec<String> = unknown
-        .iter()
-        .filter(|unknown| !unknown.unread())
-        .map(ToString::to_string)
-        .collect();
-    (!neutral.is_empty())
-        .then(|| format!("not judged, neither met nor short: {}", neutral.join("; ")))
-}
-
 /// What is wrong with Secure Boot in the state `state`: nothing where the
 /// firmware enforces it, or has none -- which the image's minimum, where
 /// one is named, says is short.
@@ -442,19 +432,22 @@ pub(crate) fn acknowledged(built: &Path) -> Result<(Acknowledged, Configuration)
 /// What the build at `built` needs of a machine, as the record beside it
 /// says it ([`required`], [`acknowledged`]): what an installation holds a
 /// machine to (decision 0099), the image's own word rather than the
-/// configuration's as it is now.
+/// configuration's as it is now -- the hardware's rules judging by what its
+/// configuration says, and by whether it is what runs on this machine
+/// ([`running`]).
 ///
 /// # Errors
 ///
 /// A record that does not read, or one that says neither.
 pub(crate) fn needs(built: &Path) -> Result<atomos_installer::installation::Needs, Error> {
-    let reasons = acknowledged(built)?.0.reasons;
+    let (acknowledged, configuration) = acknowledged(built)?;
     Ok(atomos_installer::installation::Needs {
         requirements: required(built)?,
-        acknowledged: atomos_hardware::judged::Dimension::ALL
-            .into_iter()
-            .filter(|dimension| reasons.contains_key(&dimension.finding()))
-            .collect(),
+        acknowledged: judged::Acknowledged::of(acknowledged.reasons.keys()),
+        image: Image {
+            configuration,
+            running: running(Path::new("/"), built),
+        },
     })
 }
 
@@ -585,7 +578,8 @@ pub(crate) mod tests {
     use atomos_config::requirements::Acknowledged;
     use atomos_hardware::capability::Capability;
     use atomos_hardware::cpuid::Processor;
-    use atomos_hardware::fitness::Running;
+    use atomos_hardware::fitness::{Configuration, Running};
+    use atomos_hardware::inventory::Inventory;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
 
@@ -1203,7 +1197,8 @@ pub(crate) mod tests {
         let uki = directory.path().join("machine.efi");
         a_build(&uki, Some(&needing(2 * GIB, 4)), Some(&acknowledging(true)));
         let examined = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
-        let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined)).expect("written");
+        let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
+            .expect("written");
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
         // The hardware's rules (D-20261224-0220): the root lists no flaws,
         // so nothing is raised, and the flaws are carried as not judged.
@@ -1226,8 +1221,15 @@ pub(crate) mod tests {
         std::fs::write(flaws.join("spec_store_bypass"), "Vulnerable\n").expect("written");
         let vulnerable =
             found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
-        let answer: serde_json::Value =
-            serde_json::from_str(&answered(&[], &atomos_engine::host::Found::default(), Some(&vulnerable)).expect("written")).expect("json");
+        let answer: serde_json::Value = serde_json::from_str(
+            &answered(
+                &[],
+                &atomos_engine::host::Found::default(),
+                Some(&vulnerable),
+            )
+            .expect("written"),
+        )
+        .expect("json");
         assert_eq!(
             answer["result"]["raised"][0]["rule"],
             "processor-vulnerable"
@@ -1248,6 +1250,56 @@ pub(crate) mod tests {
                 .any(|said| said.warning.id() == "hardware-unread"),
             "{:?}",
             unread.said
+        );
+    }
+
+    /// Requirement: decision 0099 as amended 2026-12-24 and the
+    /// coordinator's ruling of 2026-12-27 -- `atomos install` holds a
+    /// machine by what the build recorded: what its configuration
+    /// acknowledges of the hardware, a dimension and a rule alike, and what
+    /// the hardware's rules judge by, with whether the image runs where it
+    /// is installed -- so that it refuses an acknowledgement this machine is
+    /// known not to raise, by the one hold atomos Setup holds by too.
+    /// Technique: example of a record acknowledging a dimension and a rule.
+    /// Oracle: the record's `hardware_warnings` and
+    /// `hardware_configuration`, and the hold's sentence.
+    #[test]
+    fn an_installation_is_held_by_what_the_record_acknowledges_and_its_rules_judge_by() {
+        use atomos_hardware::judged::{Dimension, Unmet, held, judged};
+
+        let directory = tempfile::tempdir().expect("directory");
+        let root = directory.path().join("root");
+        a_machine(&root, 8);
+        let uki = directory.path().join("machine.efi");
+        let mut acknowledged = acknowledging(true);
+        acknowledged.reasons.insert(
+            "processor-vulnerable".to_owned(),
+            "the maker's newest firmware brings no fix".to_owned(),
+        );
+        a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledged));
+        let at = uki.with_extension("manifest.json");
+        let mut record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+        record["hardware_configuration"] = serde_json::json!({ "microcode": true });
+        std::fs::write(&at, record.to_string()).expect("written");
+        let needs = super::needs(&uki).expect("read");
+        assert_eq!(
+            needs.acknowledged.dimensions,
+            [Dimension::Processors].into()
+        );
+        assert_eq!(needs.acknowledged.rules, ["processor-vulnerable"].into());
+        assert_eq!(needs.image.configuration, Configuration { microcode: true });
+        // The machine the tests run on runs no build of this record.
+        assert_eq!(needs.image.running, Running::Another);
+        // One processor, of the one recommended: the acknowledgement of a
+        // machine below it answers nothing, and the hold refuses it.
+        let inventory = Inventory::of(&root, &processor()).expect("read");
+        let judgement = judged(&needs.requirements, Some(&needs.image), &inventory);
+        assert_eq!(
+            held(&judgement, &inventory, &needs.acknowledged),
+            Err(Unmet::Stale(vec![
+                "below-recommended-processors".to_owned()
+            ]))
         );
     }
 

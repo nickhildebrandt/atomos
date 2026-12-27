@@ -39,7 +39,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::capability::Capability;
-use crate::fitness::{Finding, Image, NotJudged};
+use crate::fitness::{Effect, Finding, Image, NotJudged, RULES};
 use crate::inventory::Inventory;
 use crate::requirements::{
     Bound, Level, Requirements, gigabytes, gigabytes_down, mebibytes, mebibytes_down,
@@ -182,6 +182,52 @@ impl Judgement {
     }
 }
 
+/// What an image's configuration acknowledges of what a machine's hardware
+/// raises (decision 0154): each dimension below the recommended level, and
+/// each rule's finding held until acknowledged
+/// ([`crate::fitness::Effect::Held`]), by its rule's identifier.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Acknowledged {
+    /// The dimensions acknowledged below the recommended level.
+    pub dimensions: BTreeSet<Dimension>,
+    /// The rules whose findings are acknowledged, each one of
+    /// [`crate::fitness::RULES`].
+    pub rules: BTreeSet<&'static str>,
+}
+
+impl Acknowledged {
+    /// What a finding's identifier `id` acknowledges: a dimension below the
+    /// recommended level by `below-recommended-<dimension>`
+    /// ([`Dimension::finding`]), or a rule by its own; none for another.
+    #[must_use]
+    pub fn of(ids: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        let mut acknowledged = Self::default();
+        for id in ids {
+            let id = id.as_ref();
+            if let Some(dimension) = Dimension::ALL
+                .into_iter()
+                .find(|dimension| dimension.finding() == id)
+            {
+                acknowledged.dimensions.insert(dimension);
+            } else if let Some(rule) = RULES.iter().find(|rule| rule.id == id) {
+                acknowledged.rules.insert(rule.id);
+            }
+        }
+        acknowledged
+    }
+}
+
+/// What a machine judged against an image raises that its configuration
+/// acknowledges, to be said: each shortfall of the recommended level, and
+/// each finding of a rule.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Held {
+    /// The shortfalls of the recommended level acknowledged.
+    pub shortfalls: Vec<Shortfall>,
+    /// The findings acknowledged.
+    pub findings: Vec<Finding>,
+}
+
 /// Why a machine is refused an image (decisions 0099 and 0154).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unmet {
@@ -190,40 +236,86 @@ pub enum Unmet {
         "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
     )]
     Minimum(String),
-    /// It falls short of the recommended level, and the configuration does
-    /// not acknowledge it (decision 0154).
+    /// Its hardware raises held findings -- below the recommended level, or
+    /// of a rule -- the configuration does not acknowledge (decision 0154).
     #[error(
-        "the machine falls short of what the image recommends -- {} -- and the configuration \
-         does not acknowledge it: add more, or say why this machine is right anyway, `acknowledge: \
-         [{}]`",
-        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "),
-        .0.iter()
-            .map(|shortfall| format!(
-                "{{ warning: {}, because: <the reason> }}",
-                shortfall.dimension.finding()
-            ))
+        "the machine's hardware raises what the configuration does not acknowledge -- {} -- \
+         mend it, or say why this machine is right anyway, `acknowledge: [{}]`",
+        said(.shortfalls, .findings),
+        identifiers(.shortfalls, .findings)
+            .iter()
+            .map(|id| format!("{{ warning: {id}, because: <the reason> }}"))
             .collect::<Vec<_>>()
             .join(", ")
     )]
-    Unacknowledged(Vec<Shortfall>),
+    Unacknowledged {
+        /// The shortfalls of the recommended level not acknowledged.
+        shortfalls: Vec<Shortfall>,
+        /// The findings of the rules not acknowledged.
+        findings: Vec<Finding>,
+    },
+    /// The configuration acknowledges a finding of the hardware's this
+    /// machine is known not to raise (decision 0099 as amended 2026-12-24,
+    /// decision 0154): its acknowledgement answers nothing.
+    #[error(
+        "the configuration acknowledges what this machine is known not to raise: {}",
+        .0.iter()
+            .map(|id| format!(
+                "{id:?} is acknowledged, and nothing raises it: take the acknowledgement out"
+            ))
+            .collect::<Vec<_>>()
+            .join("; ")
+    )]
+    Stale(Vec<String>),
+}
+
+/// The shortfalls and findings, each as a person reads it.
+fn said(shortfalls: &[Shortfall], findings: &[Finding]) -> String {
+    shortfalls
+        .iter()
+        .map(ToString::to_string)
+        .chain(findings.iter().map(Finding::said))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The identifiers a configuration acknowledges the shortfalls and findings
+/// by, each once, in their order.
+fn identifiers(shortfalls: &[Shortfall], findings: &[Finding]) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in shortfalls
+        .iter()
+        .map(|shortfall| shortfall.dimension.finding())
+        .chain(findings.iter().map(|finding| finding.rule().id.to_owned()))
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// A machine judged against an image, `judgement`, held as every place that
 /// knows a machine's hardware holds it before anything is written -- the
-/// installer, on whatever machine it runs: refused below the minimum; below
-/// the recommended level, refused in each dimension the image's
-/// configuration does not acknowledge, `acknowledged` (decision 0154). Each
-/// shortfall it acknowledges, to be said.
+/// installer, on whatever machine it runs, for the command line and for
+/// atomos Setup alike: refused below the minimum; below the recommended
+/// level, or at a finding of a rule that holds or refuses, refused where the
+/// image's configuration does not acknowledge it, `acknowledged` (decision
+/// 0154); and refused where it acknowledges what this machine, read as
+/// `inventory`, is known not to raise ([`stale`]). What it acknowledges, to
+/// be said.
 ///
 /// # Errors
 ///
-/// [`Unmet::Minimum`] with every shortfall of the minimum, and
-/// [`Unmet::Unacknowledged`] with every one of the recommended level not
-/// acknowledged.
+/// [`Unmet::Minimum`] with every shortfall of the minimum,
+/// [`Unmet::Unacknowledged`] with every shortfall of the recommended level
+/// and every finding not acknowledged, and [`Unmet::Stale`] with every
+/// acknowledgement that answers nothing.
 pub fn held(
     judgement: &Judgement,
-    acknowledged: &std::collections::BTreeSet<Dimension>,
-) -> Result<Vec<Shortfall>, Unmet> {
+    inventory: &Inventory,
+    acknowledged: &Acknowledged,
+) -> Result<Held, Unmet> {
     if judgement.refuses() {
         return Err(Unmet::Minimum(
             judgement
@@ -233,15 +325,98 @@ pub fn held(
                 .join("; "),
         ));
     }
-    let (said, unacknowledged): (Vec<Shortfall>, Vec<Shortfall>) = judgement
+    let (shortfalls, unacknowledged): (Vec<Shortfall>, Vec<Shortfall>) = judgement
         .below(Bound::Recommended)
         .cloned()
-        .partition(|shortfall| acknowledged.contains(&shortfall.dimension));
-    if unacknowledged.is_empty() {
-        Ok(said)
-    } else {
-        Err(Unmet::Unacknowledged(unacknowledged))
+        .partition(|shortfall| acknowledged.dimensions.contains(&shortfall.dimension));
+    let (findings, unanswered): (Vec<Finding>, Vec<Finding>) = judgement
+        .findings
+        .iter()
+        .filter(|finding| matches!(finding.rule().kind, Effect::Held | Effect::Refused))
+        .cloned()
+        .partition(|finding| {
+            finding.rule().kind == Effect::Held && acknowledged.rules.contains(finding.rule().id)
+        });
+    if !unacknowledged.is_empty() || !unanswered.is_empty() {
+        return Err(Unmet::Unacknowledged {
+            shortfalls: unacknowledged,
+            findings: unanswered,
+        });
     }
+    let stale = stale(acknowledged, judgement, inventory);
+    if !stale.is_empty() {
+        return Err(Unmet::Stale(stale));
+    }
+    Ok(Held {
+        shortfalls,
+        findings,
+    })
+}
+
+/// Each of `acknowledged` that `inventory`, judged as `judgement`, is known
+/// not to raise, by the identifier it is acknowledged by: an
+/// acknowledgement written before the machine was read, from the build's
+/// advice, answers nothing only where the facts its finding reads are known
+/// and contradict it -- never where they are not reported, unread or a
+/// virtual machine's host's, and never where its finding may since have
+/// been mended (decision 0099 as amended 2026-12-24, D-20261224-0220).
+#[must_use]
+pub fn stale(
+    acknowledged: &Acknowledged,
+    judgement: &Judgement,
+    inventory: &Inventory,
+) -> Vec<String> {
+    let short: BTreeSet<Dimension> = judgement
+        .shortfalls
+        .iter()
+        .map(|shortfall| shortfall.dimension)
+        .collect();
+    let raised: BTreeSet<&str> = judgement
+        .findings
+        .iter()
+        .map(|finding| finding.rule().id)
+        .collect();
+    // A capability a level asks for and that is not known leaves the
+    // capabilities neither met nor short.
+    let capabilities_known = !judgement.not_judged.iter().any(|unknown| {
+        Capability::ALL
+            .iter()
+            .any(|capability| capability.word() == unknown.subject)
+    });
+    acknowledged
+        .dimensions
+        .iter()
+        .filter(|dimension| {
+            !short.contains(dimension)
+                && (**dimension != Dimension::Capabilities || capabilities_known)
+        })
+        .map(|dimension| dimension.finding())
+        .chain(
+            RULES
+                .iter()
+                .filter(|rule| {
+                    acknowledged.rules.contains(rule.id)
+                        && !raised.contains(rule.id)
+                        && (rule.contradicts)(inventory)
+                })
+                .map(|rule| rule.id.to_owned()),
+        )
+        .collect()
+}
+
+/// What an image needed of a machine and could not be judged, `unknown`,
+/// as one neutral line: none where everything it needed is known, or failed
+/// to read -- which is warned of (`hardware-unread`, decision 0308) -- the
+/// one line `atomos doctor` and the installer say.
+#[must_use]
+pub fn not_judged(unknown: &[NotJudged]) -> Option<String> {
+    let neutral: Vec<String> = unknown
+        .iter()
+        .filter(|unknown| !unknown.unread())
+        .map(ToString::to_string)
+        .collect();
+    (!neutral.is_empty())
+        .then(|| format!("not judged, neither met nor short: {}", neutral.join("; ")))
 }
 
 /// `inventory` held to `requirements`: what it falls short of, the
@@ -845,6 +1020,26 @@ mod tests {
                 "processor-vulnerable",
                 &guest.flaws
             )]
+        );
+    }
+
+    /// Requirement: decision 0154 -- a configuration acknowledges a
+    /// dimension below the recommended level and a rule's finding by the
+    /// finding's identifier, and nothing else. Technique: partition -- a
+    /// dimension's, a rule's, another's. Oracle: [`Dimension::finding`]
+    /// and the rules' identifiers.
+    #[test]
+    fn an_acknowledgement_is_a_dimension_s_or_a_rule_s_by_its_identifier() {
+        let acknowledged = super::Acknowledged::of([
+            "below-recommended-memory",
+            "processor-vulnerable",
+            "root-over-ssh",
+        ]);
+        assert_eq!(acknowledged.dimensions, [Dimension::Memory].into());
+        assert_eq!(acknowledged.rules, ["processor-vulnerable"].into());
+        assert_eq!(
+            super::Acknowledged::of(Vec::<String>::new()),
+            super::Acknowledged::default()
         );
     }
 

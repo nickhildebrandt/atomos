@@ -49,7 +49,6 @@ use std::num::{NonZeroU32, NonZeroU64};
 use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
 use atomos_hardware::fitness::{Configuration, Finding, RULES};
-use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
@@ -1205,55 +1204,6 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
     }
 }
 
-/// Each acknowledgement of `config` of a finding of the hardware's that
-/// `inventory`, judged as `judgement`, is known not to raise: an
-/// acknowledgement written before the machine was read, from the build's
-/// advice, answers nothing only where the facts its finding reads are known
-/// and contradict it -- never where they are not reported, unread or a
-/// virtual machine's host's, and never where its finding may since have
-/// been mended (decision 0099 as amended 2026-12-24, D-20261224-0220).
-#[must_use]
-pub fn stale(config: &Config, judgement: &Judgement, inventory: &Inventory) -> Vec<Warning> {
-    // Raised: a dimension short at either level, and each rule's finding.
-    let raised: Vec<&'static str> = judgement
-        .shortfalls
-        .iter()
-        .map(|shortfall| entry(shortfall.dimension).id)
-        .chain(
-            judgement
-                .findings
-                .iter()
-                .filter_map(|finding| of_rule(finding.rule().id).map(|entry| entry.id)),
-        )
-        .collect();
-    // A capability a level asks for and that is not known leaves the
-    // capabilities neither met nor short.
-    let capabilities_known = !judgement.not_judged.iter().any(|unknown| {
-        Capability::ALL
-            .iter()
-            .any(|capability| capability.word() == unknown.subject)
-    });
-    config
-        .acknowledge
-        .iter()
-        .filter(|acknowledged| {
-            let id = acknowledged.warning.value.as_str();
-            let contradicted = Dimension::ALL
-                .into_iter()
-                .find(|dimension| entry(*dimension).id == id)
-                .map(|dimension| dimension != Dimension::Capabilities || capabilities_known)
-                .or_else(|| {
-                    RULES
-                        .iter()
-                        .find(|rule| rule.id == id)
-                        .map(|rule| (rule.contradicts)(inventory))
-                });
-            contradicted == Some(true) && !raised.contains(&id)
-        })
-        .map(warnings::not_raised)
-        .collect()
-}
-
 /// The finding a machine below the image's recommended level in one
 /// dimension is.
 #[must_use]
@@ -1308,18 +1258,15 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .collect()
 }
 
-/// The dimensions in which the configuration `config` acknowledges a
-/// machine below its image's recommended level -- each by the finding's
-/// identifier, `below-recommended-<dimension>` ([`Dimension::finding`]):
-/// what the image declares for its installation, which holds the machine it
-/// runs on to them ([`atomos_hardware::judged::held`]).
+/// What the configuration `config` acknowledges of what a machine's
+/// hardware raises: each dimension below its image's recommended level and
+/// each rule's finding, by the finding's identifier --
+/// `below-recommended-<dimension>` ([`Dimension::finding`]), or the rule's
+/// own: what the image declares for its installation, which holds the
+/// machine it runs on to them ([`atomos_hardware::judged::held`]).
 #[must_use]
-pub fn acknowledged_below(config: &Config) -> std::collections::BTreeSet<Dimension> {
-    let reasons = acknowledged(config).reasons;
-    Dimension::ALL
-        .into_iter()
-        .filter(|dimension| reasons.contains_key(&dimension.finding()))
-        .collect()
+pub fn acknowledged_findings(config: &Config) -> atomos_hardware::judged::Acknowledged {
+    atomos_hardware::judged::Acknowledged::of(acknowledged(config).reasons.keys())
 }
 
 /// What every image needs: what [`THE_REST`] counts, and the boot image's
@@ -2066,7 +2013,12 @@ mod tests {
         let machine = |memory: u64| recorded(memory, 4, ("none", "known"));
         // Short of memory: refused, whatever is acknowledged.
         let short = judged(&needs, TAKEN, &machine(256 * MIB));
-        let refused = held(&short, &super::acknowledged_below(&config(""))).expect_err("refused");
+        let refused = held(
+            &short,
+            &machine(256 * MIB),
+            &super::acknowledged_findings(&config("")),
+        )
+        .expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!(
@@ -2079,8 +2031,12 @@ mod tests {
         // acknowledged -- the risk analysis never makes it a warning that
         // lets the install go on (decision 0154).
         let modest = judged(&needs, TAKEN, &machine(4 * GIB));
-        let unacknowledged =
-            held(&modest, &super::acknowledged_below(&config(""))).expect_err("unacknowledged");
+        let unacknowledged = held(
+            &modest,
+            &machine(4 * GIB),
+            &super::acknowledged_findings(&config("")),
+        )
+        .expect_err("unacknowledged");
         let said = unacknowledged.to_string();
         assert!(
             said.contains("processors: 8 processors at the recommended")
@@ -2098,15 +2054,15 @@ mod tests {
                 .map(String::as_str),
             Some("a router of four cores, measured fast enough")
         );
-        let acknowledged = super::acknowledged_below(&acknowledging);
+        let acknowledged = super::acknowledged_findings(&acknowledging);
         assert_eq!(
-            acknowledged,
+            acknowledged.dimensions,
             [atomos_hardware::judged::Dimension::Processors].into()
         );
-        let said = held(&modest, &acknowledged).expect("acknowledged");
-        assert_eq!(said.len(), 1);
+        let said = held(&modest, &machine(4 * GIB), &acknowledged).expect("acknowledged");
+        assert_eq!(said.shortfalls.len(), 1);
         assert_eq!(
-            said[0].dimension,
+            said.shortfalls[0].dimension,
             atomos_hardware::judged::Dimension::Processors
         );
         // A machine that meets every level: nothing said.
@@ -2114,9 +2070,10 @@ mod tests {
         assert_eq!(
             held(
                 &judged(&needs, TAKEN, &fine),
-                &super::acknowledged_below(&config(""))
+                &fine,
+                &super::acknowledged_findings(&config(""))
             ),
-            Ok(Vec::new())
+            Ok(atomos_hardware::judged::Held::default())
         );
         // A build, which knows no machine's hardware, never says such an
         // acknowledgement answers nothing.
@@ -2142,7 +2099,7 @@ mod tests {
     /// writes it again). Oracle: the catalogue's entry and decision 0154.
     #[test]
     fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_s() {
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{held, judged};
 
         let needs = derived(&config(""), &image());
         let vulnerable = recorded(
@@ -2153,9 +2110,10 @@ mod tests {
                 "known spec_store_bypass:Vulnerable,tsa:Vulnerable\\x3a\\x20no\\x20microcode",
             ),
         );
-        let refused = super::held(
-            &super::acknowledged(&config("")),
+        let refused = held(
             &judged(&needs, TAKEN, &vulnerable),
+            &vulnerable,
+            &super::acknowledged_findings(&config("")),
         )
         .expect_err("held");
         let said = refused.to_string();
@@ -2176,13 +2134,24 @@ mod tests {
             "acknowledge:\n  - warning: processor-vulnerable\n    because: the maker's newest \
              firmware brings no fix\n",
         );
-        let held = super::held(
-            &super::acknowledged(&acknowledging),
+        let answered = held(
             &judged(&needs, TAKEN, &vulnerable),
+            &vulnerable,
+            &super::acknowledged_findings(&acknowledging),
         )
         .expect("acknowledged");
-        assert_eq!(held[0].warning.id(), "processor-vulnerable");
-        assert_eq!(held[0].warning.entry.kind, atomos_catalogue::Kind::Held);
+        assert_eq!(answered.findings[0].rule().id, "processor-vulnerable");
+        // Said with its reason, as the catalogue's held entry.
+        let said = super::said(
+            &super::acknowledged(&acknowledging),
+            &judged(&needs, TAKEN, &vulnerable),
+        );
+        let flaw = said
+            .iter()
+            .find(|said| said.warning.id() == "processor-vulnerable")
+            .expect("said");
+        assert_eq!(flaw.warning.entry.kind, atomos_catalogue::Kind::Held);
+        assert!(flaw.because.is_some());
         // Without microcode in the image, its own flaw is no finding of the
         // hardware's: only the other is said.
         let mut free = config("");
@@ -2215,11 +2184,19 @@ mod tests {
             8,
             ("none", "error:sys/x\\x20cannot\\x20be\\x20read"),
         );
-        let said = super::held(
+        assert_eq!(
+            held(
+                &judged(&needs, TAKEN, &unread),
+                &unread,
+                &super::acknowledged_findings(&config("")),
+            ),
+            Ok(atomos_hardware::judged::Held::default()),
+            "nothing held"
+        );
+        let said = super::said(
             &super::acknowledged(&config("")),
             &judged(&needs, TAKEN, &unread),
-        )
-        .expect("nothing held");
+        );
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].warning.id(), "hardware-unread");
         assert_eq!(
@@ -2261,46 +2238,50 @@ mod tests {
     /// fitnessengine item 5.
     #[test]
     fn an_acknowledgement_in_advance_is_stale_only_where_a_known_fact_contradicts_it() {
-        use atomos_hardware::judged::judged;
+        use atomos_hardware::judged::{Unmet, judged, stale};
 
         let needs = derived(&config(""), &image());
-        let advance = config(
+        let advance = super::acknowledged_findings(&config(
             "acknowledge:\n  - warning: below-recommended-capabilities\n    because: advised at \
              the build\n  - warning: below-recommended-memory\n    because: advised at the \
              build\n  - warning: processor-vulnerable\n    because: advised at the build\n",
-        );
+        ));
         // Known and contradicting: every capability and the memory known,
         // nothing short.
         let known = recorded(4 * GIB, 4, ("none", "known"));
-        let stale = super::stale(&advance, &judged(&needs, TAKEN, &known), &known);
-        let named: Vec<&str> = stale.iter().map(|warning| warning.text.as_str()).collect();
-        assert_eq!(stale.len(), 2, "{named:?}");
-        assert!(named[0].contains("\"below-recommended-capabilities\" is acknowledged"));
-        assert!(
-            named[1].contains("\"below-recommended-memory\" is acknowledged (acknowledge, line")
-        );
-        assert_eq!(stale[0].id(), "acknowledged-but-not-raised");
+        let answered = stale(&advance, &judged(&needs, TAKEN, &known), &known);
         assert_eq!(
-            super::Unmet::Stale(stale).to_string().split(": ").next(),
-            Some("the configuration acknowledges what this machine is known not to raise")
+            answered,
+            ["below-recommended-memory", "below-recommended-capabilities"]
+        );
+        assert_eq!(
+            Unmet::Stale(answered).to_string(),
+            "the configuration acknowledges what this machine is known not to raise: \
+             \"below-recommended-memory\" is acknowledged, and nothing raises it: take the \
+             acknowledgement out; \"below-recommended-capabilities\" is acknowledged, and \
+             nothing raises it: take the acknowledgement out"
         );
         // A capability the image needs that is not known: the capabilities
         // are no contradiction; neither, never, is a flaw since mended, nor
         // the host's.
         let guest = recorded(4 * GIB, 4, ("tpm-2.0:host", "host"));
-        let stale = super::stale(&advance, &judged(&needs, TAKEN, &guest), &guest);
-        assert_eq!(stale.len(), 1);
-        assert!(stale[0].text.contains("below-recommended-memory"));
+        assert_eq!(
+            stale(&advance, &judged(&needs, TAKEN, &guest), &guest),
+            ["below-recommended-memory"]
+        );
         let unlisted = recorded(4 * GIB, 4, ("uefi:not-reported:none", "not-reported:none"));
-        let stale = super::stale(&advance, &judged(&needs, TAKEN, &unlisted), &unlisted);
-        assert_eq!(stale.len(), 1);
+        assert_eq!(
+            stale(&advance, &judged(&needs, TAKEN, &unlisted), &unlisted),
+            ["below-recommended-memory"]
+        );
         // Raised: no acknowledgement of it is stale.
         let short = recorded(4 * GIB, 4, ("none", "known mds:Vulnerable"));
         let mut more = needs.clone();
         more.recommended.memory = 8 * GIB;
-        let stale = super::stale(&advance, &judged(&more, TAKEN, &short), &short);
-        assert_eq!(stale.len(), 1, "{stale:?}");
-        assert!(stale[0].text.contains("below-recommended-capabilities"));
+        assert_eq!(
+            stale(&advance, &judged(&more, TAKEN, &short), &short),
+            ["below-recommended-capabilities"]
+        );
     }
 
     #[test]
@@ -2587,19 +2568,25 @@ mod tests {
             ))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
-        let nvme = |bytes: u64| format!(
+        let nvme = |bytes: u64| {
+            format!(
                 "disk nvme0n1 {bytes} [nvme0n1] nvme 512/512 write-back not-reported \
                  not-reported no-raid\n"
-            );
-        let sata = |bytes: u64| format!(
+            )
+        };
+        let sata = |bytes: u64| {
+            format!(
                 "disk sda {bytes} [sda] hdd 512/512 write-back not-reported not-reported \
                  no-raid\n"
-            );
-        let acknowledged = super::acknowledged_below(&plane_machine());
-        let held = |inventory: &Inventory| held(&judged(&needs, TAKEN, inventory), &acknowledged);
+            )
+        };
+        let acknowledged = super::acknowledged_findings(&plane_machine());
+        let held = |inventory: &Inventory| {
+            held(&judged(&needs, TAKEN, inventory), inventory, &acknowledged)
+        };
         assert_eq!(
             held(&machine(16 * GIB, vec![nvme(256_000_000_000)])),
-            Ok(Vec::new())
+            Ok(atomos_hardware::judged::Held::default())
         );
         let short = held(&machine(16 * GIB - MIB, vec![nvme(256_000_000_000)]))
             .expect_err("a mebibyte short");

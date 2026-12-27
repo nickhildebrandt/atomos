@@ -106,7 +106,10 @@ fn main() {
     }
     let installed = installed(
         Path::new("/"),
-        (&BTreeMap::new(), atomos_hardware::cpuid::Processor::detected()),
+        (
+            &BTreeMap::new(),
+            atomos_hardware::cpuid::Processor::detected(),
+        ),
         &output,
     )
     .map_err(|error| output.error(&atomos_error::said(&error)));
@@ -201,7 +204,14 @@ fn installed(
     let floor = atomos_update::machine::Machine::under(root)
         .hardware_floor()
         .map_err(Error::Floor)?;
-    let needs = installation::Needs::declared(&declared, &floor.minimum, started.uki().1);
+    // What Setup installs is the image the machine started: the one that
+    // runs here, whose microcode the processor took at this start.
+    let needs = installation::Needs::declared(
+        &declared,
+        &floor.minimum,
+        started.uki().1,
+        atomos_hardware::fitness::Running::TheImage,
+    );
     let mounts = root.join(atomos_mounts::MOUNTINFO.trim_start_matches('/'));
     let here = Here {
         root,
