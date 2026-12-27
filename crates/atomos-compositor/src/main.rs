@@ -236,6 +236,16 @@ enum Error {
     /// The process could not be made undumpable.
     #[error("the compositor could not be made undumpable")]
     Undumpable(#[source] atomos_syscall_process::Errno),
+    /// The process's memory could not be kept off transparent huge pages.
+    #[error("the compositor's memory could not be kept off transparent huge pages")]
+    HugePages(#[source] atomos_syscall_process::Errno),
+    /// The C library's allocator did not take the threshold of what it
+    /// maps on its own.
+    #[error(
+        "the allocator did not take {} bytes as its threshold of what it maps alone",
+        MAPPED_FROM
+    )]
+    Allocator(#[source] atomos_syscall_process::Errno),
     /// A desktop's lock's record could not be kept where its unit keeps
     /// one: the session is not served without it.
     #[error(transparent)]
@@ -344,6 +354,21 @@ fn run() -> Result<(), Error> {
     // `/proc/<pid>/fd`, or changes its mode there, nor reads this process's
     // memory -- as the secret service keeps its own (`lock_record`).
     atomos_syscall::process::set_dumpable(false).map_err(Error::Undumpable)?;
+    // Its memory off transparent huge pages before Mesa or a client takes
+    // any (REQ-COMPOSITOR-11; measurement 0193, amended 2026-12-27):
+    // softpipe reserves some 200 MiB of address space and touches a page
+    // here and there of it, and where huge pages are `always` `khugepaged`
+    // makes each 2 MiB with a page touched 2 MiB held -- the compositor's
+    // anonymous memory went from 55 MiB at its start to the 231 MiB
+    // mapped, by how long it had run, whatever its clients did.
+    atomos_syscall::process::set_transparent_huge_pages_disabled(true).map_err(Error::HugePages)?;
+    // And what a client's window took given back when it goes
+    // (REQ-COMPOSITOR-10): every allocation of a window's size mapped on
+    // its own and unmapped when freed, the threshold fixed where glibc
+    // would raise it to the largest freed, keeping the next ones in its
+    // heap -- 24 MiB of the first windows' textures held for good.
+    atomos_syscall::process::set_mapped_allocation_threshold(MAPPED_FROM)
+        .map_err(Error::Allocator)?;
     // Then, before anything of the process's makes a descriptor: what
     // systemd kept for the compositor before this one, its lock's record.
     let handed = lock_record::handed(atomos_journal::notify::inherited(
@@ -747,6 +772,11 @@ fn serve_interfaces<S: session::Screen + 'static>(
 /// The mode of a kiosk's socket: the compositor's, and its group's -- the
 /// program's -- to connect to; nobody else's.
 const KIOSK_SOCKET_MODE: u32 = 0o660;
+
+/// The size in bytes from which the C library's allocator maps an
+/// allocation on its own, fixed: its own first threshold, 128 KiB, below
+/// the texture of any but the smallest window.
+const MAPPED_FROM: u32 = 128 * 1024;
 
 /// An option a kiosk takes before `--kiosk`, each once. Each knows its
 /// word: neither hangs on an order.
