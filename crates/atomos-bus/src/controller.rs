@@ -62,6 +62,7 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::rc::Rc;
 use std::time::Duration;
 
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ErrorName;
@@ -72,7 +73,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
 use atomos_peer::unit::Placement;
 
-use crate::broker::{Failed, Instance, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+use crate::broker::{Failed, Instance, Limits, Monitoring, Options, PeerId};
 use crate::identity::Identity;
 
 /// The controller's interface, its version in its name.
@@ -710,6 +711,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_bus_policy::{Ownership, Scope, Unlisted};
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::message::Message;
     use atomos_dbus::names::ErrorName;
@@ -719,9 +721,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Command, Error, INTERFACE, PATH, Policy, Report};
-    use crate::broker::{
-        Failed, Instance, Limits, Monitoring, Options, Ownership, PeerId, Scope, Unlisted,
-    };
+    use crate::broker::{Failed, Instance, Limits, Monitoring, Options, PeerId};
     use crate::identity::Identity;
 
     /// A descriptor to pass: one end of a pair.
