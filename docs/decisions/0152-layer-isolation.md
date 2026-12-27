@@ -28,7 +28,10 @@ kernel's `pid_max` set on its command line, and the build refusing a
 workload whose units' declared ceilings of tasks do not fit it at the
 image's least memory; the attack round -- an attack
 whose units outlive their kill fails by their names, and the attacks after
-it are not judged, never a pass ·
+it are not judged, never a pass · **Amended 2026-12-27** (block foldtraind,
+QA's effect of a474931de2, the coordinator's ruling of 08:15): the attack
+round -- one way freezes and thaws a unit for every claim, and every freeze
+is thawed whichever step failed ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -379,6 +382,26 @@ line, and the slice's `pids.max` or the attacker's `LimitNOFILE` is held to
 be there, so that each breaker still turns the claim red; the effect's
 router of 16 GiB meets both attackers' own bounds, which a test holds on
 its figures.
+*(Amended 2026-12-27, block foldtraind.)* **Every freeze is thawed, and
+one way freezes.** systemd 257 cancels a freeze whose group's events come
+while it is under way -- `systemctl freeze` fails, "Freeze operation
+aborted", and systemd says the unit running -- yet the kernel's freeze of
+the group stays written, and a thaw asked of a unit systemd says running
+writes nothing. On 2026-12-27 a cluster member's
+`layers:lower_layers_serve` met that cancelled freeze of `workload.slice`
+in the breaking boot of QA's effect of a474931de2, failed, and left k3s
+frozen for twelve minutes: its etcd took connections and answered none,
+and nineteen claims broken after it failed for it, while the claim that
+caused it, which had not held there, was said nowhere. So both claims
+that freeze -- the kill claim and `k3s:below_the_base` -- freeze and thaw
+by one shared way: a freeze asked until systemd says the unit frozen, ten
+times at most, failing with the last freezer state and `cgroup.freeze` it
+read; a thaw that, where the kernel still holds the freeze written while
+systemd says the unit running, freezes the unit and thaws it again through
+systemd, never writing systemd's groups itself; and each claim's every end
+thaws what it froze and fails while its freeze is still written. A claim
+that does not hold as the breaking boot answers it is a red of its own in
+`atomos test`, first in its report.
 
 ## Consequences
 
