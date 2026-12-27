@@ -173,7 +173,7 @@ fn machine_file(machine: &Machine, shipped: usize) -> String {
     let revision = if commanded { " ${revision}" } else { "" };
     let _ = write!(
         text,
-        "description: \"The {} {}{revision}\"\nnetworks:\n  - network: lan\n",
+        "description: \"The {} {}{revision}\"\nnetworks:\n  - network: lan\n    socket: pci-0000:00:03.0\n",
         machine.kind, machine.name
     );
     text.push_str(kind_keys(machine.kind));
