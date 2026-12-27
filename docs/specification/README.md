@@ -105,6 +105,7 @@ source that owes them named in the inventory.
 | DIRECTORIES | A person's directories, read once for every program: the XDG base directories as the environment names them, and the user directories of `user-dirs.dirs` | `REQ-DIRECTORIES-<n>` | [directories.md](directories.md) | `atomos-directories` |
 | KMS | etcd's encryption at rest: the KMS v2 plugin, its messages, its sealing of the API servers' seeds and its key IDs | `REQ-KMS-<n>` | [kms.md](kms.md) | `atomos-kms` |
 | DIAGRAM | The diagram engine: the drawing model, every text measured from the face the page embeds, the geometric check and the SVG writer; the layouts as their parts add them | `REQ-DIAGRAM-<n>` | [diagram.md](diagram.md) | `atomos-diagram`, `atomos-font` |
+| SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
 
 ## The integrity level of every module
 
@@ -1988,6 +1989,7 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed-interface/src/frame.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a frame written and read, bounded by a batch, so an error misreads the feed |
 | crates/atomos-search-feed-interface/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the interface's names, bounds and the client's error |
 | crates/atomos-search-feed-interface/src/refusal.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a refusal written and read by one definition, so an error names a refusal two ways |
+| crates/atomos-scene/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); REQ-SCENE-7; REQ-SCENE-8 | reads a scene's serial form, one day from an application a drawing service does not trust; an error draws a window wrongly or not at all |
 | crates/atomos-search-feed/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the central search's one privileged step |
 | crates/atomos-search-feed/src/grant.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); REQ-PERM-71; REQ-PERM-72 | grants a feed only for the person's own home dataset, judged by the kernel, so an error lets a person watch another's names |
 | crates/atomos-search-feed/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the privileged program's library: its error and its two modules |
