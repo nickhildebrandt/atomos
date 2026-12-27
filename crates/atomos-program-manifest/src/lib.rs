@@ -25,6 +25,7 @@
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
+//! | Credentials | [`CredentialDefault`], and the manifest's own lists |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`] |
 //! | The compiler | [`Walls`] |
@@ -35,6 +36,7 @@
 mod addresses;
 mod baseline;
 mod compile;
+mod credentials;
 pub mod facts;
 mod identity;
 mod lifecycle;
@@ -51,6 +53,7 @@ use atomos_programs::Program;
 pub use addresses::{Group, Prefix};
 pub use baseline::BASELINE;
 pub use compile::Walls;
+pub use credentials::CredentialDefault;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
     Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
@@ -240,19 +243,35 @@ pub struct ProgramManifest {
     /// is hidden from a unit by `ProcSubset=pid`.
     pub boot_in: Option<String>,
     /// What its manager reads into its own credential directory as it
-    /// starts it: the credential's name, and where it is read from -- a
-    /// file, or a socket that answers with it, as the keyring does
-    /// (decision 0033). In memory, its alone, and gone when it stops.
+    /// starts it: the credential's name, and where it is read from by its
+    /// absolute path -- a file, or a socket that answers with it, as the
+    /// keyring does (decision 0033) -- which must answer or the program is
+    /// not started (`243/CREDENTIALS`), unless it has a default
+    /// ([`Self::credential_defaults`]). Never by a name alone, which
+    /// systemd would look up first in what the machine was handed at its
+    /// start (decision 0337): the build's audit refuses that. In memory,
+    /// its alone, and gone when it stops.
     pub credentials: Vec<(String, String)>,
     /// The names among [`Self::credentials`] it starts without: each given
     /// empty where its source does not answer (`SetCredential=` with
-    /// nothing, which systemd takes as the default of a credential it cannot
-    /// load) -- for a program whose own start decides what it does without
-    /// them, rather than one systemd does not start.
+    /// nothing). systemd takes such an empty default for a transient unit
+    /// alone: from a unit file it refuses the line ("Invalid syntax"), and
+    /// a source that does not answer fails the unit as if none were
+    /// written (`243/CREDENTIALS`). Kea's alone until brief 48-dhcppair
+    /// mends it; a credential a program starts without has a default
+    /// ([`Self::credential_defaults`]).
     pub optional_credentials: Vec<String>,
+    /// Credentials among [`Self::credentials`] it starts without, each with
+    /// what its manager hands in its place where the source does not read
+    /// (`SetCredential=<name>:<default>`, systemd.exec(5)): for a program
+    /// whose own start says what it does without them, rather than one
+    /// systemd does not start. A [`CredentialDefault`], which is never
+    /// empty -- the one form systemd reads from a unit file.
+    pub credential_defaults: Vec<(String, CredentialDefault)>,
     /// Credentials its manager imports for it from what the machine was
     /// handed at boot -- a hypervisor's SMBIOS among it -- by name
-    /// (`ImportCredential=`): in memory, its alone.
+    /// (`ImportCredential=`): in memory, its alone. `atomos.vault`, the
+    /// keyring's, alone (decision 0337), which the build's audit holds.
     pub imported_credentials: Vec<String>,
     /// The directories its manager makes and hands to it.
     pub directories: Directories,
@@ -362,6 +381,7 @@ impl ProgramManifest {
             boot_in: None,
             credentials: Vec::new(),
             optional_credentials: Vec::new(),
+            credential_defaults: Vec::new(),
             imported_credentials: Vec::new(),
             directories: Directories::default(),
             writable: Vec::new(),

@@ -737,6 +737,9 @@ fn environment(out: &mut String, service: &Service) {
     for name in &service.program.optional_credentials {
         let _ = writeln!(out, "SetCredential={name}:");
     }
+    for (name, default) in &service.program.credential_defaults {
+        let _ = writeln!(out, "SetCredential={name}:{default}");
+    }
     for name in &service.program.imported_credentials {
         let _ = writeln!(out, "ImportCredential={name}");
     }

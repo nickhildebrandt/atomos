@@ -44,6 +44,10 @@
 //! - What takes a pushed version (decision 0098) -- the writer, the
 //!   receiver, the units they need, and that nothing listens where no
 //!   receiver runs -- claims of its own ([`pushed`]).
+//! - On a server of a site's cluster that versions are pushed to, every
+//!   credential the units that ask its etcd declare handed them, by count
+//!   and by name, read in a copy of one of them
+//!   (`updates:quorum_uncredentialed`, [`uncredentialed`]).
 //! - The wait for the clock, which holds no capability, a claim of its own
 //!   (`updates:clock_wait_unprivileged`, [`waiting`]): last, as it stops
 //!   the clock's keeper and starts it again.
@@ -61,6 +65,7 @@ use crate::schema::update::{
 };
 
 mod pushed;
+mod uncredentialed;
 mod waiting;
 
 /// The velocity brake's fields, a class each: as a configuration writes
@@ -276,6 +281,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     claims.extend(hardware_claims(&origin));
     claims.extend(braked(config, &published.brake));
     claims.extend(published.recovery.as_ref().map(recovered));
+    // On a server of a site's cluster that versions are pushed to, what the
+    // units that ask its etcd are handed (roadmap M5.244).
+    if config.cluster.is_some() && !crate::openings::received_on(config).is_empty() {
+        claims.push(uncredentialed::quorum_uncredentialed(origin.clone()));
+    }
     claims.extend(waiting::unprivileged(config, origin));
     claims
 }

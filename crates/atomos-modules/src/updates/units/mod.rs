@@ -1,0 +1,859 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The units of `atomos-update` (decisions 0067, 0078, 0097, 0098, 0099),
+//! each written through the unit module under the baseline every unit of
+//! atomos's carries (§12): the receiver's socket an administrator's
+//! `atomos publish` reaches and the receiver it starts, each slot's socket
+//! the receiver hands a pushed version to and the writer it starts, the
+//! report's socket and its reporter, the velocity brake's clock -- where
+//! versions are pushed -- and on every machine an administrator signs
+//! versions for, the fallback and its deadline, the reboot, the minimum's
+//! two and the hardware's. Those of root's run as
+//! the unit module's case [`Root::Update`]: each to its end, alone in a PID
+//! namespace of its own, with no capability and local sockets alone.
+
+use atomos_config::layers::Layer;
+use atomos_config::schema::update::{
+    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, ETCD_CREDENTIALS, FALLBACK,
+    FALLBACK_TIMER, FLOOR, HARDWARE, NOT_MADE_YET, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT,
+    REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED,
+    TRIAL_WINDOW, pushed_at, writer,
+};
+use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
+use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
+use atomos_program_manifest::{
+    ClockAccess, Command, DevSeen, Device, Kind, Network, Pids, ProgramManifest, Restart, Root,
+    Shown, Succeeding, User,
+};
+
+use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Stage, Starts, Together};
+
+/// The variable the velocity brake's clock is handed the boot's identifier
+/// in ([`ProgramManifest::boot_in`]).
+const BOOT: &str = "ATOMOS_BOOT";
+
+/// The memory one instance of the receiver may take, in mebibytes: the
+/// program, OpenSSL and a piece of a file in flight are a few megabytes; a
+/// connection that makes it take more is cut, and no other's is.
+const RECEIVER_MEBIBYTES: u32 = 64;
+
+/// The tasks one instance of the receiver may run: it runs one, and starts
+/// none.
+const RECEIVER_TASKS: u32 = 4;
+
+/// What all the receiver's instances hold at once, on every interface it
+/// listens on together: what [`RECEIVER_CONNECTIONS`] of them hold, 1 GiB
+/// and 64 tasks -- decision 0098's total, whatever the number of networks
+/// `updates.reachable_from` names (roadmap M9.61).
+const RECEIVER_TOGETHER: Together = Together {
+    mebibytes: RECEIVER_MEBIBYTES * RECEIVER_CONNECTIONS.0,
+    tasks: RECEIVER_TASKS * RECEIVER_CONNECTIONS.0,
+};
+
+/// How long a push's writer and the receiver relaying it may run: a day,
+/// the free slot without a version meanwhile.
+const A_PUSH: &str = "1d";
+
+/// The updater's services where versions are pushed to the machine, its
+/// receiver listening on the interfaces `listened` alone
+/// ([`atomos_config::openings::received_on`]) -- none where versions are
+/// taken by stick alone -- but the timed one that keeps the brake's ledger
+/// ([`brake_keep`]), which its timer writes; and each unit that waits for
+/// the clock to be set waits for it where something can set it, `settable`
+/// ([`atomos_config::schema::time::settable`]), and asks once where nothing
+/// the machine reaches can: a wait would delay that verdict and never
+/// change it. On a server of a site's cluster, `clustered`, a restart into
+/// a version written -- or the trial's into the version before -- is
+/// admitted first, a start holds the cluster's turn it restarted on again,
+/// and gives it back once marked good (roadmap M5.244).
+pub(super) fn services(listened: &[String], settable: bool, clustered: bool) -> Vec<Service> {
+    let pushed = !listened.is_empty();
+    let mut services = Vec::new();
+    if pushed {
+        services.push(receiver(listened));
+        services.extend(SLOTS.into_iter().map(|slot| slot_writer(slot, clustered)));
+        services.push(brake_clock());
+        services.push(reporter(clustered));
+        if clustered {
+            services.push(admission());
+            services.push(renewal());
+            services.push(rejoin());
+        }
+    }
+    services.push(fallback(pushed && clustered));
+    services.push(reboot());
+    services.push(floor(settable));
+    services.push(raise(settable));
+    services.push(hardware());
+    services
+}
+
+/// The fallback's deadline: the fallback started
+/// [`atomos_config::schema::update::TRIAL_WINDOW`] after the vault is open,
+/// for a boot that hangs (decision 0067).
+pub(super) fn fallback_deadline() -> Deadline<'static> {
+    Deadline {
+        service: name_of(FALLBACK_TIMER, ".timer"),
+        description: "Start a version on trial again whose boot did not complete",
+        after: &[KEYRING_UNIT],
+        span: TRIAL_WINDOW,
+        because: "a version on trial whose boot never completes runs out of tries (decision 0067)",
+    }
+}
+
+/// A unit's name without its `suffix`.
+fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
+    unit.strip_suffix(suffix).unwrap_or(unit)
+}
+
+/// A service of root's for the updater ([`Root::Update`]): a oneshot run to
+/// its end, never started again by itself, in a network namespace of its
+/// own and with no socket of any family to open. The firmware's variables
+/// and the ESP it reads inside it; a connection systemd accepted for it is
+/// handed in, never opened: a socket it could open would reach
+/// `/run/systemd/private`, where systemd takes root for an administrator.
+/// Nothing of the updater's asks systemd: where one decides that the
+/// machine starts again, it leaves its reason ([`deciding_a_restart`]).
+fn of_root(name: &str, description: &str) -> ProgramManifest {
+    let mut program = ProgramManifest::new(name_of(name, ".service"), description);
+    program.kind = Kind::Oneshot;
+    program.user = User::Root(Root::Update);
+    program.restart = Restart::Never;
+    program.network = Network::None;
+    program
+}
+
+/// The unit of `program`, which decides whether the machine starts again:
+/// where it does, it leaves its reason in [`RESTART`], its runtime
+/// directory, kept past its run, and once it succeeded systemd starts
+/// [`REBOOT`], which starts the machine again where a reason is there and
+/// is skipped by its condition where none is.
+fn deciding_a_restart(mut program: ProgramManifest) -> Service {
+    program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service
+}
+
+/// A command run by `/bin/sh`.
+fn shell(script: &str) -> Command {
+    Command::of(&["/bin/sh", "-c", script])
+}
+
+/// What the units that reach the TPM share: its resource manager their one
+/// device -- `/dev/tpmrm0`, which Debian's `tpm-udev` gives the group `tss`
+/// (0660), opened as its member rather than by a capability that passes
+/// every file's mode -- named to `tpm2-tools`, leaving what they read in
+/// `directory` of `/run`, kept past their run for the writer, which is
+/// shown it read-only.
+fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramManifest {
+    program
+        .environment
+        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
+    program.devices = vec![Device::Tpm];
+    program.groups = vec!["tss".to_owned()];
+    program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    program
+}
+
+/// The receiver and its sockets (decision 0098): on [`RECEIVE_PORT`] of the
+/// interfaces `listened` alone, those of the networks
+/// `updates.reachable_from` names (roadmap M9.61) -- a socket on each, bound
+/// to it -- and open there alone besides (the firewall's opening), as many
+/// at once on each as [`RECEIVER_CONNECTIONS`] says, all of them together
+/// held to [`RECEIVER_TOGETHER`]. The receiver
+/// runs as its account with no capability and none to gain, in a network
+/// namespace of its own -- the connection systemd accepted is the one it
+/// serves -- and a PID namespace of its own, so that one taken over before
+/// its handshake cannot signal another administrator's push away; opening
+/// local sockets alone, the push's and the report's, the one directory of
+/// `/run` it sees beside its own; given the key its project made for the
+/// machine by the keyring, in memory; and for a day at most, as long as a
+/// push is written. Its own, [`RECEIVING`], kept past each instance's run
+/// and shared by all, holds the lock one publication at a time is carried
+/// under (decision 0098, amended 2026-12-26).
+fn receiver(listened: &[String]) -> Service {
+    let (connections, per_source) = RECEIVER_CONNECTIONS;
+    let name = name_of(RECEIVER, "@.service");
+    let mut program = ProgramManifest::new(
+        name,
+        "Receive what an administrator's atomos publish sends, over mutual TLS",
+    )
+    .running(&[PROGRAM, "receive"])
+    .reaching(Network::Unix);
+    program.user = User::Fixed(RECEIVE_ACCOUNT.to_owned());
+    program.pids = Pids::Own;
+    program.restart = Restart::Never;
+    program.credentials = vec![(RECEIVER_KEY.to_owned(), GIVE.to_owned())];
+    program.own_run = Some(vec![Shown {
+        path: SOCKETS.to_owned(),
+        needed: true,
+    }]);
+    program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    program.limits.time = Some(A_PUSH.to_owned());
+    program.limits.memory = Some(format!("{RECEIVER_MEBIBYTES}M"));
+    program.limits.tasks = Some(RECEIVER_TASKS);
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.accepting = Some(Accepting {
+        at: Address::Port {
+            port: RECEIVE_PORT,
+            per_source,
+            interfaces: listened.to_vec(),
+        },
+        connections,
+        answers: Answers::InTheJournal,
+        together: Some(RECEIVER_TOGETHER),
+    });
+    // The key it answers with is the vault's, which the keyring gives.
+    service.after = vec![KEYRING_UNIT.to_owned()];
+    service
+}
+
+/// The writer of a push into `slot` and its socket (decision 0098): each
+/// slot's own, rather than one template whose instance names the slot, as
+/// a socket's instances are named by the connection and each slot's are
+/// allowed its own two partitions alone. It reaches the receiver's account
+/// alone, which hands it an administrator's connection once it admitted it.
+///
+/// After the version that runs, where it was on trial, is marked good: the
+/// slot it would write is the one the machine falls back to -- the program
+/// holds it to that itself, by the UKI's name on the ESP. After the minimum
+/// version is read and raised, whose units wait for the clock at a boot.
+/// The writer asks the kernel itself, as the push arrives, whether the
+/// clock is set -- what it judges a manifest and an administrator's key by
+/// -- inside its sandbox, granted the reading of the clock's discipline
+/// ([`ClockAccess::Read`]) and no capability to change it. After the
+/// hardware the machine has is read again, which it holds a version to,
+/// and the boot and the TPM's clock for the velocity brake
+/// (decision 0097) -- wanted, not required: a push without them counts no
+/// time as gone, and says so. The machine started again into what it
+/// wrote by [`REBOOT`], on the reason it left ([`deciding_a_restart`]) --
+/// a refusal ends [`TAKE_REFUSED`], a success too, and leaves none.
+///
+/// Root's, alone in a PID namespace of its own, killed at once at a stop,
+/// for a day at most; its slot's two partitions -- not the other slot's,
+/// nor the disk, whose table no update writes -- its one device, on a
+/// read-only `/dev`; of `/run` an empty one, with what the units before it
+/// left read-only and its reason's directory; `/efi` the one path it
+/// writes.
+fn slot_writer(slot: &'static str, clustered: bool) -> Service {
+    let name = name_of(&writer(slot), "@.service").to_owned();
+    let mut program = of_root(
+        &name,
+        &format!("Write a version an administrator pushes into slot {slot}"),
+    )
+    .running(&[PROGRAM, "take", slot]);
+    program.refused_status = Some(TAKE_REFUSED);
+    program.devices = vec![Device::Slot(slot)];
+    program.dev = DevSeen::ReadOnly;
+    program.own_run = Some(
+        [
+            atomos_image::floor::DIRECTORY,
+            HARDWARE_RECORDED,
+            atomos_brake::clock::DIRECTORY,
+        ]
+        .into_iter()
+        .map(|path| Shown {
+            path: path.to_owned(),
+            needed: false,
+        })
+        .collect(),
+    );
+    program.writable = vec!["/efi".to_owned()];
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some(A_PUSH.to_owned());
+    // What it wrote and held at most, said as it stops: the one account
+    // of a writer the reboot after it leaves (measurement 0240).
+    program.limits.io_counted = true;
+    let mut service = deciding_a_restart(program);
+    // On a server of a cluster, the restart admitted first, which starts
+    // the reboot on its own success (roadmap M5.244).
+    if clustered {
+        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
+    }
+    service.accepting = Some(Accepting {
+        at: Address::Path {
+            path: pushed_at(slot),
+            account: RECEIVE_ACCOUNT.to_owned(),
+        },
+        connections: 1,
+        answers: Answers::OverTheConnection,
+        together: None,
+    });
+    service.wants = vec![HARDWARE.to_owned(), BRAKE_CLOCK.to_owned()];
+    service.after = [
+        "boot-complete.target",
+        "systemd-bless-boot.service",
+        FLOOR,
+        RAISE,
+        HARDWARE,
+        BRAKE_CLOCK,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    // After a rejoin still running, so that the rejoin never gives back
+    // the turn this push's admission takes.
+    if clustered {
+        service.after.push(REJOIN.to_owned());
+    }
+    service
+}
+
+/// The unit that starts the machine again where the updater decided it
+/// (decisions 0067 and 0098): each writer's and the fallback's
+/// `OnSuccess=`, running nothing -- systemd starts the machine again as it
+/// succeeds -- and started on a condition of systemd's alone, that a reason
+/// is in [`RESTART`]. A writer that refused, a version not on trial, leave
+/// none, and it is skipped.
+fn reboot() -> Service {
+    let mut program = of_root(
+        name_of(REBOOT, ".service"),
+        "Start this machine again where the updater left a reason to",
+    );
+    program.succeeding = Succeeding::Restarts;
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
+    service
+}
+
+/// The unit that reads the boot's identifier and the TPM's clock before
+/// each writer's pass, for the velocity brake (decision 0097), and keeps the
+/// ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): a
+/// oneshot that does not stay active, so that each writer started starts it
+/// again.
+///
+/// Its first command reads the clocks and never fails: a TPM that does not
+/// answer leaves the boot's identifier alone, which the writer reads as a
+/// clock of one boot. Its second, which may fail without failing the unit,
+/// reads the anchor where the TPM holds one, and the record of the count it
+/// was begun at beside it -- defining nothing -- asks the program what the
+/// ledger wants of it (`atomos-update brake anchor`) and does that: `begin`,
+/// the record reset, the counter defined and counted once, and the record
+/// filled with its count; a count, the record filled where it is not yet,
+/// and the counter raised to that count, one above the last, and read again;
+/// `none`, nothing ([`atomos_image::floor::first`]). No TPM device leaves the
+/// refusal recorded at once, rather than tried for. Up to seven steps of ten
+/// seconds' tries -- the counter and the record peeked; read, the record
+/// read, written and read again; raised -- each sleeping 15 s at most, and
+/// what reads them.
+fn brake_clock() -> Service {
+    use atomos_image::floor::{
+        ANCHOR_PATIENCE, COUNT, FAILED, PUBLIC, UNDEFINED, anchor_peek_commands,
+        anchor_raise_commands, anchor_read_commands,
+    };
+    let directory = atomos_brake::clock::DIRECTORY;
+    let anchor = atomos_brake::clock::ANCHOR;
+    let sense = atomos_brake::clock::sense_commands(directory, &format!("\"${BOOT}\""));
+    let read = anchor_read_commands(anchor, ANCHOR_PATIENCE);
+    let raise = anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE);
+    let anchored = format!(
+        "mkdir -p {anchor}; \
+         if [ ! -e /dev/tpmrm0 ]; then \
+         rm -f {anchor}/{PUBLIC} {anchor}/{COUNT} {anchor}/{UNDEFINED}; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >{anchor}/{FAILED}; \
+         exit 0; fi; \
+         {}; \
+         what=$({PROGRAM} brake anchor) || what=none; \
+         case \"$what\" in \
+         none) ;; \
+         begin) {read} ;; \
+         *) {read}; {raise} ;; \
+         esac",
+        anchor_peek_commands(anchor, ANCHOR_PATIENCE)
+    );
+    let mut program = reaching_the_tpm(
+        of_root(
+            BRAKE_CLOCK,
+            "Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity \
+             brake",
+        ),
+        directory,
+    );
+    program.boot_in = Some(BOOT.to_owned());
+    program.commands = vec![shell(&sense), shell(&anchored).may_fail()];
+    // `atomos-update brake anchor` reads the clocks as every pass does, the
+    // kernel's word on the wall clock among them.
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some("3min".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.after = vec!["tpm2.target".to_owned()];
+    service
+}
+
+/// How often the velocity brake's ledger is kept ([`brake_keep`]): within
+/// an hour of its period's end, as the journal is (decision 0295) -- a tenth
+/// of the shortest period, a day, is 2.4 hours.
+pub(super) const BRAKE_KEPT_EVERY: &str = "hourly";
+
+/// How far each round is put off at random.
+pub(super) const BRAKE_KEPT_SPREAD: &str = "5min";
+
+/// The unit that keeps the velocity brake's ledger for `days`, the
+/// project's `retention.security_evidence` (decisions 0160 and 0307):
+/// `atomos-update brake keep`, a oneshot of root's as the writers are, run
+/// by its timer ([`BRAKE_KEPT_EVERY`]) after the brake's clock unit read
+/// the boot and the TPM's clock -- which it wants, as each writer does --
+/// writing `/efi` alone, where the ledger is, and reading what the clock
+/// unit left, for ten minutes at most. It reads no minimum: it keeps the
+/// ledger by its own clocks. Where nothing can set the clock (`settable`, decision 0207)
+/// it is told so (`unsettable`), and keeps what no authenticated time
+/// proves old without failing.
+pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
+    let days = days.to_string();
+    let mut command = vec![PROGRAM, "brake", "keep", &days];
+    if !settable {
+        command.push("unsettable");
+    }
+    let mut program = of_root(
+        BRAKE_KEEP,
+        "Keep the velocity brake's ledger for the security evidence's period",
+    )
+    .running(&command);
+    program.own_run = Some(vec![Shown {
+        path: atomos_brake::clock::DIRECTORY.to_owned(),
+        needed: false,
+    }]);
+    program.writable = vec!["/efi".to_owned()];
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some("10min".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.wants = vec![BRAKE_CLOCK.to_owned()];
+    service.after = vec![BRAKE_CLOCK.to_owned()];
+    service
+}
+
+/// The report's socket and the reporter it starts, one instance a
+/// connection: root, reading what the writer reads -- the ESP, the minimum
+/// and the verified root's identifier the kernel shows -- and writing
+/// nothing, for a minute at most.
+fn reporter(clustered: bool) -> Service {
+    let name = name_of(REPORTER, "@.service");
+    let mut program = of_root(
+        name,
+        "Say this machine's report: its version, proven or not, and its boot",
+    )
+    .running(&[PROGRAM, "report"]);
+    // On a server of a cluster, how its restart's admission and its look
+    // once started again stand, each in its unit's runtime directory; and
+    // the reasons a writer left, which a standing said before is no word on.
+    let standings = [ADMISSION_STANDING, REJOIN_STANDING]
+        .into_iter()
+        .map(directory_of)
+        .chain([RESTART])
+        .filter(|_| clustered);
+    program.own_run = Some(
+        std::iter::once(atomos_image::floor::DIRECTORY)
+            .chain(standings)
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
+    program.limits.time = Some("1min".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.accepting = Some(Accepting {
+        at: Address::Path {
+            path: REPORTED_AT.to_owned(),
+            account: RECEIVE_ACCOUNT.to_owned(),
+        },
+        connections: 4,
+        answers: Answers::OverTheConnection,
+        together: None,
+    });
+    service.after = vec![FLOOR.to_owned()];
+    service
+}
+
+/// The directory a file at `path` is in.
+fn directory_of(path: &str) -> &str {
+    path.rsplit_once('/')
+        .map_or(path, |(directory, _)| directory)
+}
+
+/// The program of a unit that asks the cluster's etcd for the updater
+/// (roadmap M5.244): `atomos-update <mode>` as [`QUORUM_ACCOUNT`] -- an
+/// account of its own, as how it stands is kept past its run, which a user
+/// of the moment may not (§12b) -- the loopback alone -- etcd's listener
+/// for HTTP clients and its client port are the loopback's -- k3s's client
+/// of etcd handed as its credentials, which systemd reads from k3s's files
+/// by their paths, each with its default beside it
+/// ([`atomos_config::schema::update::NOT_MADE_YET`]), so that none is
+/// needed to start (a server whose k3s has not made them is refused by the
+/// program, saying which file), and where it says how it `stands`, in a
+/// runtime directory of its own, kept past its run for the report.
+fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) -> ProgramManifest {
+    let mut program =
+        ProgramManifest::new(name_of(unit, ".service"), description).running(&[PROGRAM, mode]);
+    program.kind = Kind::Oneshot;
+    program.user = User::Fixed(QUORUM_ACCOUNT.to_owned());
+    program.restart = Restart::Never;
+    program.network = Network::Loopback;
+    // By k3s's path, never by a name alone, which a credential the
+    // machine was handed at its start would answer first (decision 0337);
+    // the default handed where k3s has not made the file yet.
+    program.credentials = ETCD_CREDENTIALS
+        .iter()
+        .map(|(name, file)| ((*name).to_owned(), (*file).to_owned()))
+        .collect();
+    program.credential_defaults = ETCD_CREDENTIALS
+        .iter()
+        .map(|(name, _)| ((*name).to_owned(), NOT_MADE_YET))
+        .collect();
+    if let Some(standing) = stands {
+        program.directories.runtime = vec![
+            directory_of(standing)
+                .trim_start_matches("/run/")
+                .to_owned(),
+        ];
+        program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    }
+    // One start of k3s waited for, and the questions after its last look.
+    program.limits.time = Some(ADMISSION_TIME.to_owned());
+    program
+}
+
+/// How long the admission and the rejoin may run: the start of k3s they
+/// wait for, four minutes (`atomos_etcd::turn::WITHIN`), and what follows
+/// its last look -- a pause of two seconds, the members, the turn's lease
+/// and its two transactions, the members' streams, and the turn given back,
+/// ten seconds each at most -- within six minutes, so that systemd never
+/// stops one holding the turn it would give back.
+const ADMISSION_TIME: &str = "6min";
+
+/// The unit that admits a restart of a server of a site's cluster
+/// (roadmap M5.244; decision 0148, amended 2026-12-26): each writer's
+/// success, and the fallback's -- the trial's start again into the version
+/// before, which the machine decides alone, takes no second voter either --
+/// on systemd's condition that a reason to start the machine again is
+/// there; the reboot started on its own success alone -- where it is not
+/// admitted, it fails, and the machine stays. Ordered after nothing of the
+/// cluster's: a boot that hangs is started out of by the fallback, which a
+/// rejoin waiting for that boot's completion would hold for ever; each
+/// writer is ordered after the rejoin instead.
+fn admission() -> Service {
+    let mut program = asking_etcd(
+        ADMISSION,
+        "Admit a restart of this server while the cluster keeps its quorum",
+        "admission",
+        Some(ADMISSION_STANDING),
+    );
+    program.own_run = Some(vec![Shown {
+        path: RESTART.to_owned(),
+        needed: false,
+    }]);
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
+    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service
+}
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started, puts the cluster's turn again under a lease of its own where
+/// this server holds it (roadmap M5.244; decision 0148, amended
+/// 2026-12-26): the turn it restarted on outlasts its trial and its rejoin
+/// however long its start took. It says how it went in the journal alone,
+/// and fails never -- a failed unit would fail the boot's check, and start
+/// the machine out of its trial. Shown no socket of `/run`'s.
+fn renewal() -> Service {
+    let mut program = asking_etcd(
+        RENEWAL,
+        "Hold the cluster's turn this server restarted on again, under a lease of its own",
+        "renew",
+        None,
+    );
+    program.own_run = Some(Vec::new());
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the cluster's turn this server restarted on is held under a lease of its own at every \
+         start, however long the start took",
+    );
+    service.after = vec![atomos_config::project::K3S_UNIT.to_owned()];
+    service
+}
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started and the boot is marked good, gives the cluster's turn back where
+/// its member is back and the quorum whole (roadmap M5.244): a version on
+/// trial may still be started out of, and holds the turn until it is
+/// marked good -- a boot that does not complete gives nothing back, its
+/// start out of the trial admitted with the turn it holds. Shown no socket
+/// of `/run`'s.
+///
+/// No default dependencies: `multi-user.target`, which wants it, would be
+/// ordered after it and so after `boot-complete.target` -- a cycle with
+/// `systemd-boot-check-no-failures`, after the default target, on every
+/// counted start, which systemd would break by dropping the check or this
+/// unit (as [`raise`]). After `basic.target`, which it needs, and after the
+/// renewal, so that a turn given back is not put again.
+fn rejoin() -> Service {
+    let mut program = asking_etcd(
+        REJOIN,
+        "Give the cluster's turn back once this server is back and the quorum whole",
+        "rejoin",
+        Some(REJOIN_STANDING),
+    );
+    program.own_run = Some(Vec::new());
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the cluster's turn is given back at every start, once this server is back and the \
+         quorum whole",
+    );
+    service.early = true;
+    service.requires = ["basic.target", "boot-complete.target"]
+        .map(str::to_owned)
+        .to_vec();
+    service.after = [
+        "basic.target",
+        atomos_config::project::K3S_UNIT,
+        RENEWAL,
+        "boot-complete.target",
+        "systemd-bless-boot.service",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    service
+}
+
+/// The unit that decides whether the machine starts again where the
+/// version that runs is on trial and its boot did not complete -- at once
+/// for a check that failed for good, the unit module's checks'
+/// `OnFailure=` -- and on trial and not marked good -- `systemd-bless-boot`
+/// marks it once `boot-complete.target` is reached, which a failed unit
+/// holds back -- and a version's UKI keeping a try: where none does, a
+/// start again starts what has no try left, for ever, and the machine
+/// stays, said, the unit failed. Confined, reading the firmware's variable
+/// and the ESP itself (`atomos-update trial`), its decision the reason it
+/// leaves for [`REBOOT`] ([`deciding_a_restart`]). With
+/// `atomos-trial-generator` and its drop-in for a unit that stops the
+/// machine, a version that never completes a boot runs out of tries
+/// (decision 0067).
+///
+/// On a server of a site's cluster that takes pushed versions,
+/// `clustered`, the restart is admitted first, as a writer's is ([`admission`]):
+/// a start again decided on the machine alone takes no second voter either
+/// (decision 0148, amended 2026-12-26).
+fn fallback(clustered: bool) -> Service {
+    let mut service = deciding_a_restart(
+        of_root(
+            FALLBACK,
+            "Start a version on trial again whose boot did not complete",
+        )
+        .running(&[PROGRAM, "trial"]),
+    );
+    if clustered {
+        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
+    }
+    service
+}
+
+/// What the minimum's units share (decision 0078): the TPM's, their
+/// directory [`atomos_image::floor::DIRECTORY`].
+fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
+    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+}
+
+/// The unit that reads the minimum version from the TPM (decision 0078):
+/// the record of the last version marked good made where the counter was never
+/// counted, the counter defined where the TPM has none, counted where it
+/// never was, and read, the record beside it -- what the TPM refused
+/// recorded; then the version that runs held to it (`atomos-update floor
+/// held`), the clock waited for by the program itself where its verdict
+/// needs it and only there -- a version of an earlier day than the
+/// minimum, two minutes at most
+/// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
+/// set it (`settable`, [`clock_said`]) -- so that a version of the
+/// minimum's day or later is held at once and its trial completes without
+/// a clock (decision 0078, as amended 2026-12-26); a version on trial
+/// falling back where it is below the minimum or no clock was set to tell
+/// a minimum ahead by -- a check of `boot-complete.target`, after the
+/// TPM's device, a minute of tries ([`atomos_image::floor::READ_PATIENCE`]),
+/// staying active once it ran. The program reads the kernel's discipline of
+/// the clock inside the sandbox ([`ClockAccess::Read`]), with no
+/// capability.
+fn floor(settable: bool) -> Service {
+    use atomos_image::floor::{DIRECTORY, READ_PATIENCE};
+    let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
+    program.kind = Kind::Standing;
+    program.commands = vec![
+        shell(&atomos_image::floor::read_commands(
+            DIRECTORY,
+            READ_PATIENCE,
+        )),
+        Command::of(&[PROGRAM, "floor", "held", clock_said(settable)]),
+    ];
+    program.clock = ClockAccess::Read;
+    // A minute of tries, two minutes for the clock where a version below
+    // the minimum waits for it, and what reads them.
+    program.limits.time = Some("5min".to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the version that runs is held to the minimum the TPM keeps at every start",
+    );
+    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
+    service.after = service.wants.clone();
+    service.before = vec!["boot-complete.target".to_owned()];
+    service
+}
+
+/// The unit that raises the minimum version to the version marked good
+/// (decision 0078), the clock set -- five minutes for the clock
+/// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
+/// can set it, `settable`), waited for inside the sandbox, a pass skipped
+/// where it is not set -- after `boot-complete.target`, so that no trial
+/// waits for it -- five of
+/// tries for the record and five for the counting, and five to spare: the
+/// record of the last version marked good beside it first, in the
+/// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
+/// nothing else keeps it from one start to the next. Marked good on this
+/// boot, or never on trial, as `atomos-update marked-good` reads the boot's
+/// assessment, confined -- the firmware's variables read through the
+/// read-only `/sys` `ProtectKernelTunables=` leaves, the ESP through the
+/// read-only `/efi` -- a version on trial raises nothing, and where the
+/// assessment cannot be read, the unit fails, said at an alert's priority,
+/// rather than skip as on trial: a minimum never raised and nobody told
+/// would be no minimum.
+///
+/// A pass the clock skipped leaves the raise outstanding: after every
+/// pass, however it ended -- `ExecStopPost=`, which systemd runs after a
+/// skip too -- `atomos-update floor outstanding <clock>` says so, a
+/// warning, while the clock is not set and the version marked good is of a
+/// later day than the minimum, with what makes it happen as the
+/// configuration says it: the clock as it comes (`settable`), or a time
+/// source the configuration does not give it (`unsettable`). And the clock that comes later starts it again in the same
+/// start: wanted by the target the time service's mark of the clock
+/// synchronised reaches (`atomos_config::schema::time::SYNCHRONISED_TARGET`),
+/// once -- with no new privilege, as PID 1 watches the mark. The minimum's
+/// read it needs, never starts: `Requisite=`, so that a read that failed at
+/// boot -- its verdict final, its fallback started -- is not run again by
+/// the clock's later start, which fails at once instead; at boot, in the
+/// one transaction with the read, it waits for the read as `Requires=`
+/// would (measurement 0415).
+///
+/// No default dependencies: `multi-user.target`, which wants it, would be
+/// ordered after it and so after `boot-complete.target` -- a cycle with
+/// `systemd-boot-check-no-failures`, after the default target, on every
+/// counted start. After `basic.target` through the minimum's read.
+fn raise(settable: bool) -> Service {
+    use atomos_image::floor::{DIRECTORY, RAISE_CLOCK_PATIENCE, RAISE_PATIENCE};
+    let mut program = of_the_minimum(
+        RAISE,
+        "Raise this machine's minimum version to the version marked good",
+    );
+    program.commands = vec![
+        Command::of(&[PROGRAM, "floor", "record"]),
+        shell(&atomos_image::floor::proven::record_commands(
+            DIRECTORY,
+            RAISE_PATIENCE,
+        )),
+        Command::of(&[PROGRAM, "floor", "recorded"]),
+        shell(&atomos_image::floor::raise_commands(
+            DIRECTORY,
+            &format!("{PROGRAM} floor raise"),
+            RAISE_PATIENCE,
+        )),
+        Command::of(&[PROGRAM, "floor", "held", clock_said(settable)]),
+    ];
+    // Active once it ran (`RemainAfterExit=yes`): the clock's target is
+    // started again by its path unit as a reload re-reads it, which starts
+    // what it wants anew where that is inactive -- seven of ten reloads in
+    // measurement 0415 -- and a raise that ran would run again at each one,
+    // to its start limit. A pass its condition skipped stays inactive, for
+    // the clock to start.
+    program.kind = Kind::Standing;
+    program.stop_after = vec![vec![
+        PROGRAM.to_owned(),
+        "floor".to_owned(),
+        "outstanding".to_owned(),
+        // What makes a raise held back happen, as the configuration says
+        // it: the clock as it comes, or a time source it does not have.
+        clock_said(settable).to_owned(),
+    ]];
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .at_boot(
+            Stage::MultiUser,
+            "each start raises the minimum version to the version marked good, after the start is \
+             complete, so that no trial waits for it",
+        )
+        .with(
+            atomos_config::schema::time::SYNCHRONISED_TARGET,
+            "a raise the clock held back runs once the clock is synchronised",
+        );
+    service.early = true;
+    service.requisite = vec![FLOOR.to_owned()];
+    service.after = vec![
+        FLOOR.to_owned(),
+        "boot-complete.target".to_owned(),
+        "systemd-bless-boot.service".to_owned(),
+    ];
+    service.run_if = vec![
+        Command::of(&[PROGRAM, "marked-good"]),
+        clock_waited(settable, RAISE_CLOCK_PATIENCE),
+    ];
+    service
+}
+
+/// The unit that reads the hardware the machine has and records it in
+/// [`atomos_hardware::inventory::RECORDED`] for the writer, which it is
+/// shown read-only, then holds it to the floor the image carries
+/// (`atomos-update hardware`, decision 0099 as amended 2026-12-26, Q-513): the writer sees neither the
+/// machine's network interfaces, which its own network namespace hides,
+/// nor the inventory whole. At every start -- a reader's fault, or Secure
+/// Boot turned off, said at the highest priority on every machine, pushed
+/// to or not -- and again before each of the writer's instances, never
+/// held back by systemd's limit of five starts in ten seconds. After the
+/// minimum's unit, whose record names the version that runs; `ProcSubset=pid`
+/// kept, as the processor's capabilities are read with CPUID; in the
+/// machine's network namespace, whose interfaces it lists and never opens,
+/// with no socket at all.
+fn hardware() -> Service {
+    let mut program = of_root(
+        HARDWARE,
+        "Record the hardware this machine has, and hold it to its floor",
+    )
+    .running(&[PROGRAM, "hardware"])
+    .reaching(Network::Interfaces);
+    program.directories.runtime = vec![HARDWARE_RECORDED.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "a reader's fault or Secure Boot turned off is said at every start, on every machine",
+    );
+    service.after = vec![FLOOR.to_owned()];
+    service.starts = Starts::Unlimited;
+    service
+}
+
+/// The word that tells `atomos-update floor held` and `floor outstanding`
+/// whether something can set the machine's clock, as the configuration has
+/// it (`settable`, [`atomos_config::schema::time::settable`]):
+/// [`atomos_image::floor::SETTABLE`] or [`atomos_image::floor::UNSETTABLE`].
+fn clock_said(settable: bool) -> &'static str {
+    if settable {
+        atomos_image::floor::SETTABLE
+    } else {
+        atomos_image::floor::UNSETTABLE
+    }
+}
+
+/// The wait for the clock to be set that the minimum's raise runs, inside
+/// its sandbox: `atomos-time wait` -- the kernel asked whether the
+/// clock is set, a second of error at most, which its keeper marks only
+/// from a source that proved who it is -- for `patience` seconds where
+/// something can set the clock (`settable`), once where nothing the machine
+/// reaches can: a wait would delay that verdict and never change it. It
+/// ends well once the clock is set, with status 3 once the time is up, and
+/// says which; no shell, and no capability.
+fn clock_waited(settable: bool, patience: u32) -> Command {
+    let seconds = if settable { patience } else { 0 }.to_string();
+    Command::of(&[atomos_config::schema::time::PROGRAM, "wait", &seconds])
+}
+
+#[cfg(test)]
+mod tests;
