@@ -29,12 +29,12 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::is_id as is_row;
 use atomos_tsv::{Fields, Form, Refused};
 use atomos_xml::{Bounds, Element, Spaces};
 
 use crate::lists::QUESTIONS;
 use crate::lists::questions::questions;
-use crate::roadmap::{self, is_id as is_row};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rulebook's rule.
@@ -50,7 +50,7 @@ pub(crate) const PINNED: &str = "docs/desktop/gnome-keys.tsv";
 const DECISIONS: &str = "docs/decisions/";
 
 /// The roadmap, whose rows a key may rest on.
-const ROADMAP: &str = crate::roadmap::PATH;
+const ROADMAP: &str = atomos_roadmap::PATH;
 
 /// The desktop's rulebook, whose rules a state key may rest on.
 const RULEBOOK: &str = "docs/desktop/rules.md";
@@ -320,7 +320,9 @@ impl Records {
                         .then(|| (number.to_owned(), in_force(&String::from_utf8_lossy(bytes))))
                 })
                 .collect(),
-            rows: roadmap::done(&text(tree, ROADMAP)).into_keys().collect(),
+            rows: atomos_roadmap::done(&text(tree, ROADMAP))
+                .into_keys()
+                .collect(),
             questions: questions(&text(tree, QUESTIONS))
                 .into_iter()
                 .map(|(id, question)| (id, !question.open))

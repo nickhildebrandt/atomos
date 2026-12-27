@@ -50,6 +50,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-encoding | yes | yes | yes | yes |
 | atomos-code-coverage | yes | yes | yes | yes |
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it, and the image programs' build's | yes | yes |
+| atomos-roadmap | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the repository's rules' test over the repository's own roadmap, and the manual's build of the website | yes | yes |
 | atomos-intake | yes | yes | yes | yes |
 | atomos-tsv | yes | no -- one reader over a text, held by its unit and property tests and by its callers' integration tests: the rules' over the repository's lists, the driver's over its tables, the product's over theirs | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
