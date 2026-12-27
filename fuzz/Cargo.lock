@@ -548,6 +548,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-roadmap",
  "atomos-tsv",
  "atomos-xml",
  "jiff",
@@ -1136,6 +1137,7 @@ dependencies = [
  "atomos-replication",
  "atomos-resample",
  "atomos-revision",
+ "atomos-roadmap",
  "atomos-ruleset",
  "atomos-s3",
  "atomos-scan",
@@ -2291,6 +2293,13 @@ name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-roadmap"
+version = "0.1.0"
+dependencies = [
+ "jiff",
 ]
 
 [[package]]
