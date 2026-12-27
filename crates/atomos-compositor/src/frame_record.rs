@@ -1276,9 +1276,8 @@ fn presented(
 #[cfg(test)]
 mod tests {
     use atomos_display_scale::Scale;
-    use atomos_journal::entry::Entry;
     use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED};
-    use atomos_journal::{Journal, Priority};
+    use atomos_journal::{Priority, Recording};
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
@@ -2095,27 +2094,24 @@ mod tests {
 
     #[test]
     fn a_record_is_said_as_its_catalogue_s_entry_with_its_fields() {
-        /// A journal that keeps each entry as journald's protocol takes it.
-        #[derive(Default)]
-        struct Kept(Vec<String>);
-        impl Journal for Kept {
-            fn record(&mut self, entry: &Entry<'_>) {
-                self.0
-                    .push(String::from_utf8_lossy(&entry.native("atomos-compositor")).into_owned());
-            }
-        }
         let mut record = record(Renderer::Gpu);
         record.finish(T0 + 1_000_000);
-        let mut kept = Kept::default();
+        let mut kept = Recording::default();
         for said in said(&mut record) {
             said.say(&mut kept);
         }
-        assert_eq!(kept.0.len(), 1);
-        let entry = &kept.0[0];
-        assert!(entry.starts_with("SYSLOG_IDENTIFIER=atomos-compositor\nPRIORITY=6\n"));
-        assert!(entry.contains(&format!("MESSAGE_ID={}\n", FRAMES_PRESENTED.id())));
-        assert!(entry.contains("\nATOMOS_OUTPUT=eDP-1\nATOMOS_PERIOD_US=1000000\n"));
-        assert!(entry.ends_with("no drop\n"), "{entry}");
+        assert_eq!(kept.said(), [FRAMES_PRESENTED.name]);
+        let entry = &kept.entries[0];
+        assert_eq!(entry.priority, Priority::Info);
+        assert_eq!(entry.message, Some(&FRAMES_PRESENTED));
+        assert_eq!(
+            entry.fields[..2],
+            [
+                ("ATOMOS_OUTPUT".to_owned(), "eDP-1".to_owned()),
+                ("ATOMOS_PERIOD_US".to_owned(), "1000000".to_owned()),
+            ]
+        );
+        assert!(entry.text.ends_with("no drop"), "{entry:?}");
     }
 
     #[test]
