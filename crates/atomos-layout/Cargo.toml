@@ -1,0 +1,27 @@
+[package]
+name = "atomos-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Layout: constraints down, sizes up, in one pass"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The property tests' one configuration (§5d rule 51) and the floats they
+# draw (§5d rule 34).
+atomos-testkit = { workspace = true }
+# Trees of any shape laid out under any constraints: a child within its
+# constraints, a layout mirrored twice itself, a cached layout the uncached
+# one (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

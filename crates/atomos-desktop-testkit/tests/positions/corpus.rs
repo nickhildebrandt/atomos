@@ -9,7 +9,7 @@
 //!
 //! A string is laid out once a language, whichever apps hold it, and at
 //! the widths a paragraph of theirs is wrapped at: the rulebook's smallest
-//! window ([`atomos_desktop_kit::layout::MINIMUM_WIDTH`]) and the default
+//! window ([`atomos_layout::MINIMUM_SIZE`]) and the default
 //! width each app's main window names in its interface definition
 //! (`data/ui/window.ui`'s `default-width`), where it names one: the
 //! Calculator and the Text Editor set theirs in code, by the view and by
@@ -19,8 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_desktop_kit::layout::MINIMUM_WIDTH;
 use atomos_desktop_testkit::translations;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_xml::{Bounds, Spaces};
 
 /// The name the templates' messages are frozen under: their original, not
@@ -178,7 +178,7 @@ fn add(corpus: &mut Corpus, language: &str, text: &str, widths: &BTreeSet<i32>) 
 pub(crate) fn catalogues() -> Corpus {
     let mut corpus = Corpus::new();
     for app in apps() {
-        let widths: BTreeSet<i32> = std::iter::once(MINIMUM_WIDTH)
+        let widths: BTreeSet<i32> = std::iter::once(MINIMUM_SIZE.width)
             .chain(default_width(&app))
             .collect();
         let po = app.join("po");
@@ -297,6 +297,6 @@ pub(crate) fn visible() -> BTreeMap<String, BTreeSet<i32>> {
             });
             literals_shown(&source)
         })
-        .map(|text| (text, BTreeSet::from([MINIMUM_WIDTH])))
+        .map(|text| (text, BTreeSet::from([MINIMUM_SIZE.width])))
         .collect()
 }

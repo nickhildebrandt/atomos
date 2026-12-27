@@ -19,9 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use adw::prelude::*;
-use atomos_desktop_kit::layout as widths;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_layout::MINIMUM_SIZE;
 // The app's tests read the state a wait ended on, before what else was
 // ready by then is run.
 use atomos_desktop_testkit::{accessibility, layout, picture};
@@ -230,7 +230,7 @@ pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), top
 /// than it, and its picture is the golden `<topic>/narrowest.png`.
 pub(crate) fn narrowest(window: &Window, topic: &str) {
     assert_eq!(
-        layout::fits(window, widths::MINIMUM_WIDTH, widths::MINIMUM_HEIGHT),
+        layout::fits(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new(),
         "{topic}"
     );

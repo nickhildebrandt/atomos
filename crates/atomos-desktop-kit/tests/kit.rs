@@ -30,7 +30,7 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source, WindowState};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{
-    about, help, layout, menu, settings, shortcuts, toast, translation, window_state,
+    about, help, menu, settings, shortcuts, toast, translation, window_state,
 };
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
@@ -223,7 +223,6 @@ fn main() -> ExitCode {
             "a_schema_without_a_window_s_keys_is_refused",
             window_unremembered,
         ),
-        Test::new("the_breakpoints_are_three_named_widths", widths),
         Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
@@ -1642,14 +1641,6 @@ fn window_unremembered() {
         "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
     );
     window.destroy();
-}
-
-fn widths() {
-    assert_eq!(
-        layout::CONDITIONS,
-        ["max-width: 400sp", "max-width: 600sp", "max-width: 720sp"]
-    );
-    assert_eq!((layout::MINIMUM_WIDTH, layout::MINIMUM_HEIGHT), (360, 294));
 }
 
 thread_local! {

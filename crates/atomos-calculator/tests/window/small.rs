@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window at the kit's smallest height, 294 (the rulebook, R23.7), in
+//! The window at the desktop's smallest height, 294 (the rulebook, R23.7), in
 //! every view: the expression and its result stay in sight while the keys
 //! scroll below them, every key at the size it has in a window of the
 //! opening height and reached by the focus; the header keeps the view's
@@ -18,8 +18,8 @@ use gtk::graphene;
 
 use super::{descendants, drained, fresh_settings, on, part, registered, said, window};
 
-/// The kit's smallest height.
-const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
+/// The desktop's smallest height.
+const SMALLEST: i32 = atomos_layout::MINIMUM_SIZE.height;
 
 /// Upstream's height, the window's smallest there: what a window is held
 /// to have room for every mode's parts at, where a test sizes it so.

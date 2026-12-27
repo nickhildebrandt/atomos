@@ -28,6 +28,7 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_error::said;
+use atomos_layout::MINIMUM_SIZE;
 
 use app::{in_window, unwarned};
 use pictures::golden;
@@ -163,7 +164,7 @@ fn list_shown() {
     // The list the row's popover shows, made by the row's own factory over
     // its own model.
     let list = gtk::ListView::new(Some(gtk::NoSelection::new(row.model())), row.list_factory());
-    let window = in_window(&PROGRAM, &list, 360, 294);
+    let window = in_window(&PROGRAM, &list, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     // The list makes its items as it is laid out.
     until_undrained("three items", || items(&list).len() == 3);
     let items = items(&list);
@@ -242,9 +243,12 @@ fn row_drawn() {
     group.add(&row);
     let page = adw::PreferencesPage::new();
     page.add(&group);
-    let window = in_window(&PROGRAM, &page, 360, 294);
+    let window = in_window(&PROGRAM, &page, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     drained();
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     let tree = accessibility::tree(&window);
     accessibility::compare(&tree, &golden("choice-row", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));

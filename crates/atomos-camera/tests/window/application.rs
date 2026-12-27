@@ -13,10 +13,10 @@ use atomos_camera::application::PROGRAM;
 use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
-use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, window_state};
+use atomos_layout::MINIMUM_SIZE;
 
 use super::{
     Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
@@ -299,7 +299,7 @@ fn narrowest() {
     let root = scratch("narrowest-");
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     streaming(&window);

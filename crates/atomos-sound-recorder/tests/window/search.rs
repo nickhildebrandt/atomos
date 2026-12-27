@@ -9,9 +9,9 @@
 //! search hid.
 
 use adw::prelude::*;
-use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_sound_recorder::recording::Recording;
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::window::Window;
@@ -162,7 +162,7 @@ fn narrow_then_recorded() {
         .unwrap_or_else(|| panic!("no Interview"));
     assert!(notified(&interview, "peaks-state"), "its row follows it");
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     until("the window is narrow", || window.narrow());
