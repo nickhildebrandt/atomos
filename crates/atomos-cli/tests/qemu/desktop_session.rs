@@ -817,7 +817,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // (REQ-COMPOSITOR-2, M22.320).
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
-    // button, and dragged and dropped. The overview and the switcher are
+    // button, and dragged and dropped; and the Text Editor's own copy pasted
+    // after it was closed (D-20261224-1413-13). The overview and the switcher are
     // shown with each frame's record said, read back as the laptop's run
     // reads it (M22.401). And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
@@ -944,7 +945,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // M22.401), as the laptop's prepared run says them: the compositor
     // asked for them at its start, by the test image's drop-in.
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, (&key, &root));
-    text_passes_between_two_apps(&machine, port, &key);
+    text_passes_between_two_apps(&machine, port, (&key, &root));
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::search::the_apps_answer_the_search(&machine, port, &key);
