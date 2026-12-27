@@ -125,6 +125,53 @@ fn every_example_installs_exactly_what_its_steps_declare() {
     }
 }
 
+/// Every example machine of the repository, by its file.
+const EXAMPLES: [&str; 9] = [
+    "ci/runner.atomos.yaml",
+    "laptop-desktop/kq7zvx.atomos.yaml",
+    "lobby/kiosk01.atomos.yaml",
+    "office/files.atomos.yaml",
+    "office/gw01.atomos.yaml",
+    "studio/desk.atomos.yaml",
+    "studio/files.atomos.yaml",
+    "studio/intranet.atomos.yaml",
+    "studio/router.atomos.yaml",
+];
+
+/// Verifies: REQ-IMAGE-349. Technique: differential testing. Oracle: the
+/// image's package set before the typed needs.
+/// The packages every example's steps install, each example a line, held
+/// to the golden copy `apt/package-sets` -- written from the tree before
+/// the modules stated their work as typed needs (roadmap M15.65), and
+/// written again where the base came to install otherwise, each line then
+/// its row of `data/example-installs.tab` on the base -- so that a step
+/// given its needs and what meets them
+/// (`systemd::using_the_tpm`, the alarm service's) installs what it
+/// installed: the old lists' intent, and any difference a reviewed diff.
+#[test]
+fn every_example_installs_the_package_set_it_installed_before_the_typed_needs() {
+    use std::fmt::Write as _;
+
+    let mut written = String::new();
+    for example in EXAMPLES {
+        let (config, sources) = common::assembled(example);
+        let registry = atomos_modules::registry().expect("it registers");
+        let auxiliary =
+            atomos_engine::plan::gather(&config, &registry, &sources, &Generated::default())
+                .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
+        let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)
+            .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
+        let packages: std::collections::BTreeSet<&str> = plan
+            .steps
+            .iter()
+            .flat_map(|planned| planned.step.installs.iter().map(String::as_str))
+            .collect();
+        let packages: Vec<&str> = packages.into_iter().collect();
+        writeln!(written, "{example}: {}", packages.join(" ")).expect("written");
+    }
+    common::golden_text("apt/package-sets", &written);
+}
+
 #[test]
 fn every_example_lays_its_root_before_anything_is_installed() {
     // Q-375: Debian's essential and required packages laid first, once, and

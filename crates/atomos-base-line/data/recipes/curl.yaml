@@ -49,6 +49,7 @@
 # a /bin/sh script), libcurl.m4 (docs/libcurl/Makefile.am:36-37) and
 # libtool's .la: all declared development.
 name: curl
+project: curl
 version: 8.24.0
 tag: curl-8_24_0
 released: 2026-12-09T06:47:27Z

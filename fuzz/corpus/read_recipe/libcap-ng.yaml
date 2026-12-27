@@ -48,6 +48,7 @@
 # (configure.ac:371,383-386; src/Makefile.am:33-35) -- no consumer is
 # named. Listed under development.
 name: libcap-ng
+project: libcap-ng
 version: "1.0"
 tag: v1.0
 # unsigned: the date upstream announces -- the GitHub release v1.0,
