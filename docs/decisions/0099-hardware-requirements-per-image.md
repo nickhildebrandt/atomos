@@ -10,7 +10,10 @@ IOMMU by default, the integrated GPU excepted; the owner's order ·
 **Paragraphs:** §3, §7, §12, §13, §15 · **Amended by:** reconciliation R-38
 and R-44 (2026-12-20: the Ceph contributor gone; the disk rule by the disk's
 role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed:
-`doctor` folded into `atomos status`)
+`doctor` folded into `atomos status`) · **Amended by:**
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27: the
+capability `graphics`, a card other than NVIDIA's or none in PCI at all,
+for a session on the screen; the inventory's graphics cards)
 
 > **Amended 2026-12-23** by [decision 0302](0302-what-a-machine-says-of-itself.md)
 > (proposed; the owner, voice, 2026-12-23 03:43, D-20261223-0343, decided
@@ -285,7 +288,10 @@ broken by hiding the TPMs), Secure Boot's state read
 (`updates:hardware_secure_boot`), the disks (`updates:hardware_disks`), the
 memory (`updates:hardware_memory`), and the unit confined as decided
 (`updates:hardware_confined`, broken by lifting `ProcSubset`). A processor
-cannot be broken by a drop-in, and no claim pretends to.
+cannot be broken by a drop-in, and no claim pretends to. On a machine that
+draws a session on its screen, a sixth holds the graphics cards
+(`updates:hardware_graphics`, broken by hiding `/sys/bus/pci`; decision
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md), 2026-12-27).
 
 ### Seeing the whole of /proc is said, and audited
 

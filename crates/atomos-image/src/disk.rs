@@ -86,7 +86,7 @@ pub const ESP: u64 = 1 << 30;
 
 /// A slot for the system image: eight gibibytes (decision 0061). The largest
 /// system atomos can plausibly build -- a GNOME desktop, an office suite,
-/// every firmware, NVIDIA's driver and CUDA, developer tools -- packs to
+/// every firmware, developer tools -- packs to
 /// about five ([measurement 0092]); the rest is the margin for the images of
 /// Debian releases to come, which are not smaller.
 ///

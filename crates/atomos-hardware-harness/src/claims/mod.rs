@@ -23,6 +23,7 @@ pub mod sound;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
+pub mod undriven_graphics;
 pub mod wifi;
 
 use crate::command::{Claim, Settings};
@@ -66,6 +67,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
+        Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
     }
 }
 
@@ -103,6 +105,10 @@ mod tests {
             (Claim::IdleBlanked, include_str!("power.rs")),
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
+            (
+                Claim::UndrivenGraphics,
+                include_str!("undriven_graphics.rs"),
+            ),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
