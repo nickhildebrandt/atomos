@@ -12,15 +12,18 @@
 //!   is for, which `atomos-tpm` seals by -- and the check PID 1 holds the
 //!   ESP's credentials to before anything opens them.
 //! - [`layers`]: decision 0152's arithmetic of the base's floor and the
-//!   workload's bounds on a machine of a given memory, which PID 1 lays at
-//!   every start and the node agent reserves the kubelet's share by, and
-//!   what an image's other slices keep of the memory.
+//!   workload's bounds on a machine of a given memory, which PID 1 laid
+//!   until a generator of its own, `atomos-layers-generator`, lays them at
+//!   every start, and the node agent reserves the kubelet's share by, and
+//!   what an image's other slices keep of the memory: held here, beside what
+//!   PID 1 shares, as the generator's library is no other crate's.
 //!
 //! What PID 1 does with them -- the copies it hands on, the verdicts it
-//! leaves, the drop-ins it writes, the ESPs it writes a seal onto -- stays
-//! its own: nothing here writes, mounts or hands on -- the one thing read
-//! is an image's tree, by [`layers::kept`] -- and nothing here links a
-//! cryptography library, since PID 1 links this crate (decision 0074).
+//! leaves, the ESPs it writes a seal onto -- stays its own, as the drop-ins
+//! the generator lays stay the generator's: nothing here writes, mounts or
+//! hands on -- the one thing read is an image's tree, by [`layers::kept`]
+//! -- and nothing here links a cryptography library, since PID 1 links this
+//! crate (decision 0074).
 //!
 //! ```
 //! use atomos_init_interface::layers;

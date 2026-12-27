@@ -188,6 +188,8 @@ medium, and others that a configuration needs, such as `atomos-keyring`, which o
 the machine's vault, `atomos-trial-generator`, which lays a version on
 trial's settings over the units that stop the machine, or
 `atomos-connection-table`, which sizes the connection table by the
+machine's memory at every start, `atomos-layers-generator`, which lays
+the memory bounds of the base's and the workload's slices by the
 machine's memory at every start, or `atomos-power`, which manages power by
 what the hardware has. They cannot come from Debian's archive, as the kernel
 does. The release's package puts them beside the `atomos` program, in
