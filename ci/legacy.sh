@@ -5406,6 +5406,16 @@ coverage_machines() {
     # slower than one that is not.
     local binary results status seconds failed=0 started took listed
     acceptance_room
+    # The recipes the tests' images build from, warmed into the store these
+    # test programs share -- the build directory's tmp/, where cargo built
+    # them, not the effect stage's -- as run_acceptance warms its own, and
+    # held to at the end: a test's recipes are served only. The warming's
+    # own counters count apart, as the build's do (coverage_measure).
+    if ! LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" "$ATOMOS_CI_DRIVER" recipes warm \
+        "$build/release/atomos" "$REPO_ROOT/examples" "$build/tmp" "$TIMES/recipes-machines.tsv" "$KEPT"; then
+        fail "the machines' coverage: the recipes its tests build from could not be built before them (above)"
+        return 1
+    fi
     started="$(date +%s)"
     local directory
     for target in "${order[@]}"; do
@@ -5456,6 +5466,10 @@ coverage_machines() {
         rm -rf -- "$results"
     done
     took=$(( $(date +%s) - started ))
+    if ! "$ATOMOS_CI_DRIVER" recipes held "$build/tmp"; then
+        fail "the machines' coverage: a test built a recipe the warming had not (above)"
+        failed=$((failed + 1))
+    fi
     coverage_shares_read "$machines/shares" "$run" || failed=$((failed + 1))
     [ "$failed" -eq 0 ] || return 1
     note "the machines' coverage: ${#order[@]} test target(s) booted for ci/coverage-machines.tsv in $took s, their counters read back"
