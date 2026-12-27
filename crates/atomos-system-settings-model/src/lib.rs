@@ -32,7 +32,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod bluetooth;
 pub mod datetime;
 pub mod keyboard;
 pub mod network;
@@ -62,7 +61,6 @@ pub fn messages() -> Vec<Message> {
     all.extend(keyboard::all());
     all.extend(sound::all());
     all.extend(users::all());
-    all.extend(bluetooth::all());
     all.extend([waiting::NOT_YET, waiting::UNREACHABLE, waiting::DENIED]);
     all
 }
@@ -77,8 +75,7 @@ mod tests {
         for (index, message) in all.iter().enumerate() {
             assert!(!all[index + 1..].contains(message), "{message:?} twice");
         }
-        // The panels' 33, then the pages' 20, 10, 6, 13, 2, 12, 2, 8 and
-        // 3.
-        assert_eq!(all.len(), 110);
+        // The panels' 30, then the pages' 20, 10, 6, 13, 2, 13, 2 and 3.
+        assert_eq!(all.len(), 99);
     }
 }

@@ -72,17 +72,17 @@ use crate::schema::firewall::Port;
 
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
-    CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, CredentialImport,
-    DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GENERATORS,
-    GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE,
-    INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE,
-    KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED,
-    PERSON_UNITS, POLKIT_PACKAGE, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
-    Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, TELEMETRY_EXPOSURE,
-    TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
+    AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_CONTROLLERS,
+    BLUETOOTH_FAMILY, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
+    CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
+    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE,
+    INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
+    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, REALTIME_EXPOSURE,
+    REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
+    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT,
+    TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
     THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
     TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
     UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
@@ -284,6 +284,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {

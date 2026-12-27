@@ -122,6 +122,11 @@ mod pcr7;
 // reads them, held to the pinned `iw` (decision 0360): a seam of its own.
 #[path = "qemu/radios.rs"]
 mod radios;
+// No Bluetooth (decision 0406): its modules refused by the kernel by
+// their names, its family unsupported, no controller driven -- and all
+// three turned round without the blocklist's word: a seam of its own.
+#[path = "qemu/bluetooth.rs"]
+mod bluetooth;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -192,9 +197,12 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// blocks and none ships, which the guest that asks the kernel to load it
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
 /// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
-/// to SCSI disks', as an image's are; and the simulated radios' with what
-/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]).
-const MODULES: [&str; 43] = [
+/// to SCSI disks', as an image's are; the simulated radios' with what
+/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]); and
+/// Bluetooth's stack and the kernel's virtual controller with what they
+/// need, blocked on every image and none shipped, for the guest the kernel
+/// refuses them in ([`bluetooth::BLUETOOTH`], [`bluetooth::NEEDED`]).
+const MODULES: [&str; 46] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -238,6 +246,9 @@ const MODULES: [&str; 43] = [
     "lib/crypto/libarc4.ko.xz",
     "net/mac80211/mac80211.ko.xz",
     "drivers/net/wireless/virtual/mac80211_hwsim.ko.xz",
+    "crypto/ecdh_generic.ko.xz",
+    "net/bluetooth/bluetooth.ko.xz",
+    "drivers/bluetooth/hci_vhci.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index

@@ -13,7 +13,7 @@
 mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::Rootfs;
 
 use common::sandboxes::Recording;
 
@@ -47,6 +47,17 @@ fn build_asking_on(blocks: &str, source: &str) -> (Rootfs, Vec<String>) {
 /// The project blocks of one site, in `zone`: where a machine of it is.
 fn sited_in(zone: &str) -> String {
     format!("sites:\n  - name: here\n    timezone: {zone}\n")
+}
+
+/// The text of `path` in `image`.
+fn text_of(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not there"))
+            .to_vec(),
+    )
+    .expect("text")
 }
 
 /// Every part of what is proprietary taken.
@@ -241,7 +252,7 @@ fn a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears() {
         "{rule}"
     );
     // A machine without a sound card has no rule for one.
-    let (none, _) = build_asking("hardware: [bluetooth]\n");
+    let (none, _) = build_asking("hardware: [amd_graphics]\n");
     assert!(!none.exists(ALSA_INIT));
 }
 
@@ -362,6 +373,46 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// Verifies: REQ-PERIPHERAL-133. Technique: exhaustive. Oracle:
+/// relation -- the step reads a category by the word the configuration
+/// spells it with, for every category there is ([`Hardware::ALL`], the one
+/// list of them since `bluetooth` left it, decision 0406), each alone and
+/// all of them in one step.
+///
+/// [`Hardware::ALL`]: atomos_config::schema::hardware::Hardware::ALL
+#[test]
+fn every_category_there_is_runs_as_a_step_by_its_word() {
+    use atomos_config::schema::hardware::Hardware;
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    let words: Vec<&str> = Hardware::ALL
+        .iter()
+        .map(|hardware| hardware.word())
+        .collect();
+    let all = words.join(" ");
+    for categories in words.iter().copied().chain([all.as_str()]) {
+        let mut image = common::image();
+        atomos_modules::drivers::Drivers
+            .run(
+                &Step::new(
+                    atomos_modules::drivers::ID,
+                    "install and configure the drivers",
+                    atomos_modulekit::limit::Limit::minutes(1),
+                )
+                .with("categories", categories),
+                &mut Build {
+                    image: &mut image,
+                    sources: &common::nothing_to_read(),
+                    sandbox: &Recording::default(),
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+            .unwrap_or_else(|error| panic!("{categories}: {}", atomos_error::said(&error)));
+    }
 }
 
 #[test]
@@ -626,316 +677,68 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     assert!(!image.exists(SUPPLICANT_USER) && !image.exists(SUPPLICANT_POLICY));
 }
 
-// --- Bluetooth -----------------------------------------------------------------
+/// Where Debian's packages lay firmware, and the kernel looks for it.
+const FIRMWARE: &str = "/usr/lib/firmware";
 
-/// BlueZ's two files, as the module writes them.
-const BLUEZ_MAIN: &str = "/etc/bluetooth/main.conf";
-const BLUEZ_INPUT: &str = "/etc/bluetooth/input.conf";
-
-/// The text of `path` in `image`.
-fn text_of(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not there"))
-            .to_vec(),
-    )
-    .expect("text")
-}
-
+/// Verifies: REQ-PERIPHERAL-133. Technique: partition. Oracle:
+/// specification -- decision 0406 and the coordinator's ruling of
+/// 2026-12-27: of the firmware dpkg unpacks, one file of each kind of
+/// Bluetooth controller's that Debian 13's packages ship is left out, and
+/// the Wi-Fi cards' beside it stay, the combined chips' among them: a file
+/// both halves of one chip load (the `MT7663`'s patch, Marvell's
+/// combined firmware) and a name that leads to one (libertas' `SD8688`). Each
+/// name as the package lays it, each Wi-Fi one as its driver names it.
 #[test]
-fn bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin() {
-    // The daemon alone where nothing plays sound -- a keyboard and a mouse
-    // need no codec -- and PipeWire's plugin with its codecs where a sound
-    // server is there to play through it (ME-14).
-    let (_, alone) = build_asking("hardware: [bluetooth]\n");
-    assert!(alone.iter().any(|word| word == "bluez"), "{alone:?}");
-    assert!(!alone.iter().any(|word| word == "libspa-0.2-bluetooth"));
-    assert!(!alone.iter().any(|word| word == "pipewire"));
+fn a_bluetooth_controller_s_firmware_is_left_out_and_every_wi_fi_card_s_stays() {
+    use atomos_modules::apt::left_out;
 
-    let (_, with_audio) = build_asking("hardware: [audio, bluetooth]\n");
-    for name in ["bluez", "pipewire", "libspa-0.2-bluetooth"] {
+    for bluetooth in [
+        "intel/ibt-0040-0041.sfi",
+        "rtl_bt",
+        "rtl_bt/rtl8761b_fw.bin",
+        "mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin",
+        "mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin",
+        "mediatek/mt7622pr2h.bin",
+        "mediatek/mt7668pr2h.bin",
+        "qca",
+        "qca/rampatch_00130300.bin",
+        "qca/QCA2066/rampatch_usb_00130201.bin",
+        "ar3k",
+        "ar3k/AthrBT_0x01020001.dfu",
+        "ath3k-1.fw",
+        "ti-connectivity/TIInit_6.2.31.bts",
+        "brcm/BCM-0bb4-0306.hcd",
+        "nxp/uartuart8987_bt.bin",
+        "nxp/uartspi_n61x_v1.bin.se",
+        "nxp/helper_uart_3000000.bin",
+    ] {
         assert!(
-            with_audio.iter().any(|word| word == name),
-            "{name} is missing"
+            left_out(&format!("{FIRMWARE}/{bluetooth}")),
+            "{bluetooth} is kept"
         );
     }
-    // And the plugin is no part of either category alone.
-    let (_, audio) = build_asking("hardware: [audio]\n");
-    assert!(!audio.iter().any(|word| word == "libspa-0.2-bluetooth"));
-}
-
-#[test]
-fn bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent() {
-    use atomos_config::proprietary::Parts;
-    use atomos_config::schema::hardware::Hardware;
-
-    let taken = atomos_modules::drivers::packages(&[Hardware::Bluetooth], TAKEN);
-    for name in [
-        "firmware-iwlwifi",
-        "firmware-realtek",
-        "firmware-atheros",
-        "firmware-mediatek",
-        "bluez-firmware",
-        "firmware-ti-connectivity",
+    for wifi in [
+        "intel",
+        "iwlwifi-so-a0-gf-a0-89.ucode",
+        "mediatek/mt7663pr2h.bin",
+        "mediatek/mt7663pr2h_rebb.bin",
+        "mediatek/WIFI_RAM_CODE_MT7922_1.bin",
+        "mediatek/mt7925/WIFI_RAM_CODE_MT7925_1_1.bin",
+        "rtw88/rtw8822c_fw.bin",
+        "rtw89/rtw8852b_fw-1.bin",
+        "ath10k/QCA6174/hw3.0/firmware-6.bin",
+        "ath11k/WCN6855/hw2.0/amss.bin",
+        "brcm/brcmfmac43241b0-sdio.bin",
+        "mrvl/sd8787_uapsta.bin",
+        "mrvl/sdsd8997_combo_v4.bin",
+        "mrvl/sd8688.bin",
+        "libertas/sd8688.bin",
+        "ti-connectivity/wl18xx-fw-4.bin",
+        "nxp",
     ] {
-        assert!(taken.iter().any(|word| word == name), "{name}: {taken:?}");
-    }
-    assert!(
-        !taken.iter().any(|word| word == "firmware-misc-nonfree"),
-        "two dongles of 2009 are not worth every other device's firmware"
-    );
-    let free = atomos_modules::drivers::packages(
-        &[Hardware::Bluetooth],
-        Parts {
-            microcode_and_firmware: false,
-            firmware: false,
-            codecs: false,
-        },
-    );
-    assert_eq!(free, ["bluez"], "without the consent, BlueZ alone");
-}
-
-#[test]
-fn bluetooth_pairs_only_securely_and_is_visible_only_for_a_while() {
-    // The policy (M22.20, peripheral-security P6), every line of it as
-    // bluetoothd reads it: visible for two minutes when asked, bonding only
-    // with an agent, private addresses, no silent re-pairing, Secure
-    // Connections alone; powered when it appears.
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let main = text_of(&image, BLUEZ_MAIN);
-    let settings: Vec<&str> = main
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .collect();
-    assert_eq!(
-        settings,
-        [
-            "[General]",
-            "DiscoverableTimeout = 120",
-            "AlwaysPairable = false",
-            "Privacy = device",
-            "JustWorksRepairing = never",
-            "SecureConnections = on",
-            "[Policy]",
-            "AutoEnable = true",
-        ],
-        "{main}"
-    );
-    assert!(main.starts_with("# Written by atomos"), "{main}");
-    assert!(main.contains("CVE-2023-24023"), "and why: {main}");
-    let input = text_of(&image, BLUEZ_INPUT);
-    assert!(input.contains("\n[General]\n"), "{input}");
-    assert!(input.contains("\nClassicBondedOnly = true\n"), "{input}");
-    assert!(input.contains("CVE-2023-45866"), "and why: {input}");
-}
-
-#[test]
-fn bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined() {
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    for (link, unit) in [
-        (
-            "/etc/systemd/system/bluetooth.target.wants/bluetooth.service",
-            "/usr/lib/systemd/system/bluetooth.service",
-        ),
-        (
-            "/etc/systemd/system/dbus-org.bluez.service",
-            "/usr/lib/systemd/system/bluetooth.service",
-        ),
-    ] {
-        assert_eq!(
-            image.entry(link).map(|entry| &entry.content),
-            Some(&Content::Symlink(unit.to_owned())),
-            "{link} names the package's unit"
-        );
-    }
-    let drop_in = text_of(
-        &image,
-        "/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf",
-    );
-    for line in [
-        "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service\n",
-        "RestrictAddressFamilies=AF_UNIX AF_BLUETOOTH AF_ALG\n",
-        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN\n",
-        "DeviceAllow=/dev/rfkill rw\n",
-        "DeviceAllow=/dev/uhid rw\n",
-        "DeviceAllow=/dev/uinput rw\n",
-        "StateDirectory=bluetooth\n",
-        "ConfigurationDirectoryMode=0755\n",
-    ] {
-        assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
-    }
-    assert!(!drop_in.contains("PrivateDevices=yes"), "{drop_in}");
-    assert!(drop_in.contains("# bluetoothd drives"), "why:\n{drop_in}");
-
-    // Nothing of it on a machine without Bluetooth.
-    let (none, _) = build_asking("hardware: [audio]\n");
-    assert!(!none.exists(BLUEZ_MAIN));
-    assert!(!none.exists("/etc/systemd/system/dbus-org.bluez.service"));
-}
-
-#[test]
-fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices() {
-    // Roadmap M22.104, as decision 0243 point 9 runs the supplicant: not
-    // root. Its own account, no way in; its unit told the user and the two
-    // capabilities its hardening bounds it to; the bus told that the user
-    // holds BlueZ's name and may call what registered with it, as
-    // Debian's policy lets root; and the devices it opens its group's.
-    use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
-    use atomos_modules::drivers::{BLUEZ_DEVICES, BLUEZ_POLICY};
-
-    const BLUEZ_USER: &str = "/etc/systemd/system/bluetooth.service.d/91-atomos-user.conf";
-
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let account = text_of(&image, "/etc/passwd")
-        .lines()
-        .find(|line| line.starts_with(&format!("{BLUETOOTH_ACCOUNT}:")))
-        .map(str::to_owned)
-        .expect("bluetoothd's account");
-    assert!(
-        account.ends_with(":/nonexistent:/usr/sbin/nologin"),
-        "{account}"
-    );
-    assert!(
-        text_of(&image, "/etc/group")
-            .lines()
-            .any(|line| line.starts_with(&format!("{BLUETOOTH_ACCOUNT}:"))),
-        "its group"
-    );
-    let unit = text_of(&image, BLUEZ_USER);
-    assert!(
-        unit.contains(&format!("\nUser={BLUETOOTH_ACCOUNT}\n")),
-        "{unit}"
-    );
-    assert!(
-        unit.contains(
-            "\nAmbientCapabilities=\nAmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN\n"
-        ),
-        "{unit}"
-    );
-    let policy = text_of(&image, BLUEZ_POLICY);
-    assert!(policy.starts_with("<?xml version=\"1.0\"?>\n"), "{policy}");
-    assert!(
-        policy.contains(&format!(
-            "<policy user=\"{BLUETOOTH_ACCOUNT}\">\n    <allow own=\"org.bluez\"/>\n"
-        )),
-        "{policy}"
-    );
-    // Every call Debian's policy lets root make of what registered with
-    // BlueZ, and nothing else: no other name, no default context.
-    let granted: Vec<&str> = policy
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("<allow send_interface=\""))
-        .filter_map(|line| line.strip_suffix("\"/>"))
-        .collect();
-    assert_eq!(
-        granted,
-        [
-            "org.bluez.AdvertisementMonitor1",
-            "org.bluez.Agent1",
-            "org.bluez.MediaEndpoint1",
-            "org.bluez.MediaPlayer1",
-            "org.bluez.Profile1",
-            "org.bluez.GattCharacteristic1",
-            "org.bluez.GattDescriptor1",
-            "org.bluez.LEAdvertisement1",
-            "org.freedesktop.DBus.ObjectManager",
-            "org.freedesktop.DBus.Properties",
-            "org.mpris.MediaPlayer2.Player",
-        ]
-    );
-    assert_eq!(policy.matches("<policy ").count(), 1, "{policy}");
-    assert_eq!(policy.matches("own=").count(), 1, "{policy}");
-    // Those grants reach every destination, a user's grant overriding
-    // what another service's policy denies everyone: wpa_supplicant is
-    // denied by name, after them, as the last rule that matches decides.
-    assert!(
-        policy.contains(
-            "<allow send_interface=\"org.mpris.MediaPlayer2.Player\"/>\n    \
-             <deny send_destination=\"fi.w1.wpa_supplicant1\"/>\n  </policy>"
-        ),
-        "{policy}"
-    );
-    assert_eq!(policy.matches("<deny ").count(), 1, "{policy}");
-    let devices = text_of(&image, BLUEZ_DEVICES);
-    for node in ["uhid", "uinput"] {
         assert!(
-            devices.contains(&format!(
-                "KERNEL==\"{node}\", GROUP=\"{BLUETOOTH_ACCOUNT}\", MODE=\"0660\", OPTIONS+=\"static_node={node}\"\n"
-            )),
-            "{node}:\n{devices}"
+            !left_out(&format!("{FIRMWARE}/{wifi}")),
+            "{wifi} is left out"
         );
     }
-    assert!(
-        devices.contains(&format!(
-            "KERNEL==\"rfkill\", SUBSYSTEM==\"misc\", GROUP=\"{BLUETOOTH_ACCOUNT}\", MODE=\"0664\"\n"
-        )),
-        "{devices}"
-    );
-    // A machine without Bluetooth has none of it.
-    let (none, _) = build_asking("hardware: [audio]\n");
-    for path in [BLUEZ_USER, BLUEZ_POLICY, BLUEZ_DEVICES] {
-        assert!(!none.exists(path), "{path}");
-    }
-    assert!(
-        none.read("/etc/passwd")
-            .is_none_or(|accounts| !String::from_utf8_lossy(accounts).contains(BLUETOOTH_ACCOUNT))
-    );
-}
-
-#[test]
-fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
-    // As the country: the file refused, said, and nothing after it -- no
-    // daemon started without its policy.
-    use atomos_modulekit::build::Build;
-
-    let mut image = Rootfs::new();
-    image
-        .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
-        .expect("it says which release it is");
-    // The image's preset, which the root's step begins before any package
-    // is installed.
-    image
-        .write(atomos_modules::systemd::presets::PRESET, b"", 0o644)
-        .expect("the image's preset");
-    image
-        .link("/etc/bluetooth", "../usr/lib/bluetooth")
-        .expect("a link");
-
-    let Err(error) = atomos_modules::drivers::support(
-        &mut Build {
-            image: &mut image,
-            sources: &common::nothing_to_read(),
-            sandbox: &Recording::default(),
-            written: &atomos_modulekit::written::Written::default(),
-        },
-        &[atomos_config::schema::hardware::Hardware::Bluetooth],
-        TAKEN,
-        "DE",
-    ) else {
-        panic!("nothing can be written through a link");
-    };
-    assert!(
-        error.to_string().contains("main.conf"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        image
-            .read("/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf")
-            .is_none(),
-        "nothing after what failed"
-    );
-}
-
-#[test]
-fn a_bluetooth_step_is_run_from_its_category_s_word() {
-    // The planner's step, run: the word `bluetooth` read back as the
-    // category, beside a radio's, whose country its site settles -- of
-    // Bluetooth none is asked: it hops in the 2.4 GHz band every country
-    // gives it alike.
-    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [bluetooth, wifi]\n");
-    assert!(image.exists(BLUEZ_MAIN));
-    assert!(image.exists(REGULATORY), "and the radio's beside it");
 }

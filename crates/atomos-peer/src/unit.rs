@@ -64,8 +64,8 @@
 //! **Only the app's own unit is granted, by type.** [`Placement::app`] is
 //! the app asked only this time: what a service holds a process to, or
 //! asks the person about and remembers nothing of. What grants an app
-//! something -- Settings' pairing -- takes an [`Installed`] app, which
-//! only [`Placement::granted`] makes, and only for the app's own unit,
+//! something takes an [`Installed`] app, which only
+//! [`Placement::granted`] makes, and only for the app's own unit,
 //! the one the image installs ([`app_unit`]): a scope, an instance or a
 //! launcher's unit bearing the app's name is refused there. The name is
 //! all it reads today: a unit file or a drop-in the person writes under

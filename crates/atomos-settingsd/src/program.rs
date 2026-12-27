@@ -81,7 +81,6 @@ use atomos_varlink::connection::{self as varlink, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message as VarlinkMessage};
 
 use crate::backlight::{self, Backlight};
-use crate::bluetooth::{self, Hosted};
 use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
 use crate::idling::{self, Heard, Idling};
 use crate::interface::{self, Handled, Published};
@@ -135,9 +134,6 @@ pub struct Places {
     /// The connection the compositor made for the daemon and handed it,
     /// where it did.
     pub compositor: Option<UnixStream>,
-    /// Where Bluetooth is served, where the person has a runtime
-    /// directory.
-    pub bluetooth: Option<bluetooth::Place>,
     /// The person the daemon acts for.
     pub uid: u32,
 }
@@ -152,10 +148,7 @@ impl Places {
     ///   person's runtime directory, `XDG_RUNTIME_DIR`, where systemd's
     ///   user manager and sd-bus put it;
     /// - the compositor's connection, the descriptor `WAYLAND_SOCKET` names,
-    ///   taken; none where it names none;
-    /// - Bluetooth's socket, [`bluetooth::SOCKET`] in the person's runtime
-    ///   directory, its callers read in `/proc`; none where no runtime
-    ///   directory is named.
+    ///   taken; none where it names none.
     ///
     /// # Errors
     ///
@@ -182,12 +175,6 @@ impl Places {
                     .map_err(|source| Error::Handed { value, source })
             })
             .transpose()?;
-        let bluetooth = environment("XDG_RUNTIME_DIR")
-            .filter(|directory| directory.starts_with('/'))
-            .map(|directory| bluetooth::Place {
-                socket: Path::new(&directory).join(bluetooth::SOCKET),
-                processes: PathBuf::from("/proc"),
-            });
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
                 .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),
@@ -195,7 +182,6 @@ impl Places {
             power: PathBuf::from(power::SOCKET),
             backlights: PathBuf::from(backlight::BACKLIGHTS),
             compositor,
-            bluetooth,
             uid,
         })
     }
@@ -287,8 +273,6 @@ pub struct Daemon {
     notified: [Option<u32>; 2],
     /// When systemd is next told the daemon is alive, where it watches.
     beat_at: Option<Instant>,
-    /// Bluetooth, where it is served.
-    bluetooth: Option<Hosted>,
 }
 
 /// Which bus a call goes over.
@@ -351,14 +335,6 @@ impl Daemon {
         };
         let (showing, retrying) = (timer()?, timer()?);
         let published = published(&state);
-        let bluetooth = places.bluetooth.as_ref().and_then(|place| {
-            Hosted::start(
-                place,
-                &places.system_bus,
-                atomos_syscall::process::geteuid().as_raw(),
-                journal,
-            )
-        });
         let mut daemon = Self {
             system,
             session,
@@ -377,7 +353,6 @@ impl Daemon {
             published,
             notified: [None, None],
             beat_at: None,
-            bluetooth,
         };
         if let Some(idling) = &mut daemon.idling {
             idling.ask(daemon.state.delays())?;
@@ -391,7 +366,6 @@ impl Daemon {
             Err(error) => unread(&error, journal),
         };
         daemon.apply(effects, journal)?;
-        daemon.bluetooth_held(journal);
         say(
             journal,
             Priority::Info,
@@ -471,12 +445,6 @@ impl Daemon {
             expired(&self.retrying);
             self.subscribe(journal)?;
         }
-        // Held as the session is now, then served: a pairing is withdrawn
-        // before a call that came with the lock is answered.
-        self.bluetooth_held(journal);
-        if let Some(bluetooth) = &mut self.bluetooth {
-            bluetooth.serve(Instant::now(), journal);
-        }
         // The round went round: alive, where the watchdog's time has come.
         let now = Instant::now();
         if let (Some(beat), Some(at)) = (beat, self.beat_at)
@@ -486,16 +454,6 @@ impl Daemon {
             self.beat_at = Some(now + beat);
         }
         Ok(())
-    }
-
-    /// Bluetooth held as locked while the session is locked or not the
-    /// active one of its seat: nothing pairs while nobody may (Q-594).
-    fn bluetooth_held(&mut self, journal: &mut dyn atomos_journal::Journal) {
-        let conditions = self.state.conditions();
-        let locked = conditions.locked || !conditions.active;
-        if let Some(bluetooth) = &mut self.bluetooth {
-            bluetooth.lock(locked, journal);
-        }
     }
 
     /// logind's state read again where messages were let go on the system
@@ -622,24 +580,13 @@ impl Daemon {
                 false,
             ]);
         }
-        let now = Instant::now();
-        let beat = self.beat_at.map(|at| at.saturating_duration_since(now));
-        let bluetooth = self
-            .bluetooth
-            .as_ref()
-            .and_then(|hosted| hosted.longest(now));
-        let longest = [beat, bluetooth]
-            .into_iter()
-            .flatten()
-            .min()
-            .map(|wait| Timespec {
+        let longest = self.beat_at.map(|at| {
+            let wait = at.saturating_duration_since(Instant::now());
+            Timespec {
                 tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
                 tv_nsec: i64::from(wait.subsec_nanos()),
-            });
-        let served = self
-            .bluetooth
-            .as_ref()
-            .map_or_else(Vec::new, Hosted::watched);
+            }
+        });
         let mut watched = vec![
             PollFd::new(&self.system, PollFlags::IN),
             PollFd::new(&self.session, PollFlags::IN),
@@ -652,12 +599,6 @@ impl Daemon {
         if let Some(idling) = &self.idling {
             watched.push(PollFd::new(idling, PollFlags::IN));
         }
-        // Bluetooth's last: a round follows whatever woke the wait.
-        watched.extend(
-            served
-                .iter()
-                .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
-        );
         atomos_syscall::io::retry_on_intr(|| {
             atomos_syscall::event::poll(&mut watched, longest.as_ref())
         })?;

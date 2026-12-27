@@ -95,9 +95,10 @@ Leads to Date & Time, Users and About.
 
 ## Not available yet
 
-Wi-Fi, Bluetooth and Displays are listed where you expect them, and say
-that they are not available yet: their services' interfaces come in later
-versions. Night light is not part of the atomos Desktop.
+Wi-Fi and Displays are listed where you expect them, and say that they
+are not available yet: their services' interfaces come in later versions.
+Night light is not part of the atomos Desktop, and neither is Bluetooth:
+atomos has none, so Settings has no page for it.
 
 Sound shows no ports, profiles, balance or level meters yet, and no
 volume beyond 100 percent. Users does not change a picture yet. In this

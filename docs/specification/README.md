@@ -38,7 +38,7 @@ source that owes them named in the inventory.
 | CI | The CI: its driver, stages, jobs and verdicts, the repository's rules, coverage, fuzzing, the gates | `REQ-CI-<n>` | [ci.md](ci.md) | `atomos-ci`, `atomos-conformance`, `atomos-xtask`, `atomos-diff`; `ci/` |
 | SEC | Hardening of services and the kernel: systemd's sandboxing, AppArmor, exposure | `REQ-SEC-<n>` | [security.md](security.md) | `crates/atomos-modules/src/hardening.rs` |
 | DEP | Dependencies, licences and the supply chain | `REQ-DEP-<n>` | [dependencies.md](dependencies.md) | `atomos-ci` |
-| PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | [peripherals.md](peripherals.md) | `atomos-init`, `atomos-hotplug` |
+| PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | [peripherals.md](peripherals.md) | `atomos-init`, `atomos-hotplug`; `crates/atomos-config/src/expectations/blocklist.rs`, `crates/atomos-testd/src/answer/` |
 | PDF | The PDF engine | `REQ-PDF-<n>` | [pdf.md](pdf.md) | `atomos-pdf-syntax`, `atomos-pdf-font`, `atomos-budget`, `atomos-pdf-lab` |
 | PAINT | The display list and its rasteriser, the one resampler, and how a helper's frame reaches its parent | `REQ-PAINT-<n>` | [paint.md](paint.md) | `atomos-paint`, `atomos-resample`; `crates/atomos-picture-loader/src/memory.rs`, `crates/atomos-picture/src/client.rs` |
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | [cryptography.md](cryptography.md) | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
@@ -199,12 +199,6 @@ at the rates that measurement assumes.
 | crates/atomos-archive/src/lib.rs | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | the crate's surface, no decision of its own |
 | crates/atomos-archive/src/tar/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.90 | writes atomos's packages and holds a member's kind every reader names, so a fault ships a file other than the one built |
 | crates/atomos-archive/src/zip/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M12.90 | writes ZIP archives and holds an entry's method, kind and time every reader names; a fault fails a write visibly |
-| crates/atomos-bluetooth/ | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.20 | Bluetooth as the desktop asks BlueZ for it; a fault leaves a device unpaired or unconnected, visibly |
-| crates/atomos-bluetooth/src/agent.rs | critical | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); M22.105 | the pairing agent, which answers BlueZ's questions by the person's word alone and by the question's serial and digits, so an error bonds a device nobody accepted |
-| crates/atomos-bluetooth/src/client.rs | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md) | BlueZ's objects asked and followed over the system bus; a fault shows a stale adapter or device, visibly |
-| crates/atomos-bluetooth/src/lib.rs | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md) | declares the modules |
-| crates/atomos-bluetooth/src/model.rs | major | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md) | adapters and devices as the service shows them; a fault shows a wrong state, visibly |
-| crates/atomos-bluetooth/src/service.rs | critical | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | who may ask: the person's own processes, and Settings alone to pair, make the machine visible or answer, nothing while the session is locked, so an error lets another program bond a device |
 | crates/atomos-arguments/ | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); D-20261223-0659-4 | the one reader of command lines |
 | crates/atomos-arguments/src/completion.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
 | crates/atomos-arguments/src/grammar.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
@@ -679,11 +673,11 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/edit/key.rs | critical | REQ-PERM-157 | the journal key that seals every write of the editor |
 | crates/atomos-config/src/error.rs | major | CONTRIBUTING §6 | errors and their source locations |
 | crates/atomos-config/src/expectations/ | major | [0100](../decisions/0100-no-implicit-choices.md); Q-144 | the claims a configuration implies about the finished system, which atomos test asks; a missing claim is found by review and the test plan |
-| crates/atomos-config/src/expectations/blocklist.rs | critical | CONTRIBUTING §12 | the kernel modules no machine loads and no image carries; a module left out of the list is attack surface shipped |
+| crates/atomos-config/src/expectations/blocklist.rs | critical | CONTRIBUTING §12; REQ-PERIPHERAL-133 | the kernel modules no machine loads and no image carries; a module left out of the list is attack surface shipped |
 | crates/atomos-config/src/expectations/delivery.rs | critical | REQ-BOOT-56, x76 | the root's and the machine ID's claims |
 | crates/atomos-config/src/expectations/firewall.rs | critical | REQ-FIREWALL-8; REQ-FIREWALL-15; REQ-FIREWALL-43; REQ-FIREWALL-45; REQ-FIREWALL-49; REQ-FIREWALL-53; REQ-FIREWALL-87; REQ-FIREWALL-91; REQ-FIREWALL-93 | derives the claims that catch a ruleset with a hole, the forged-source and bogon drops among them: a missing claim lets a gate pass that should fail |
 | crates/atomos-config/src/expectations/hardening/command_line.rs | critical | [0102](../decisions/0102-the-image-s-own-command-line.md); Q-267 | the claims that the running kernel took the image's command line, each word the last of its name |
-| crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126; REQ-SEC-243 | the confinement claims on every image |
+| crates/atomos-config/src/expectations/hardening/mod.rs | critical | REQ-BOOT-37; REQ-PERM-126; REQ-SEC-243; REQ-PERIPHERAL-133 | the confinement claims on every image |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | major | REQ-LOGIN-141 | asks a booted machine for no log file but the journal's and `wtmp.db` |
 | crates/atomos-config/src/expectations/manuals.rs | major | REQ-IMAGE-352 | the claim that every image's manual pages read, formatted |
@@ -1898,7 +1892,6 @@ at the rates that measurement assumes.
 | crates/atomos-settings/src/text.rs | major | Q-054; [0126](../decisions/0126-atomos-yaml.md) | reads and writes the file through atomos-yaml; a refusal is visible, and boot counting falls back |
 | crates/atomos-settingsd/ | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md); M22.19 | the session's power daemon; a failure leaves brightness or suspend wrong, visibly |
 | crates/atomos-settingsd/src/backlight.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | the panel's backlight with its floor; an error shows a wrong brightness |
-| crates/atomos-settingsd/src/bluetooth.rs | critical | [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md); [0215](../decisions/0215-the-settings-daemon-without-glib.md) | hosts the Bluetooth service in the daemon's loop and holds it locked while the session is, so an error lets a device pair under a locked session |
 | crates/atomos-settingsd/src/idle.rs | critical | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | decides when an absent person's session locks, so an error leaves a session unlocked |
 | crates/atomos-settingsd/src/idling.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | asks the compositor for the idle notifications |
 | crates/atomos-settingsd/src/interface.rs | major | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | the daemon's interface on the session bus |

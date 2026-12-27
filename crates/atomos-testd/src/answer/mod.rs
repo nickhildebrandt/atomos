@@ -22,6 +22,7 @@ use running::{dated, output_of};
 pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
 pub(crate) use running::{Ran, Running, output_within, ran_once, start, talk_to};
 
+mod absence;
 mod attack;
 mod command;
 mod password;
@@ -280,6 +281,12 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
                 }
             }
         },
+
+        ("path-absent", [path]) => absence::absent(Path::new(path)),
+
+        ("address-family-unsupported", [family]) => {
+            absence::family_unsupported(Path::new(absence::STATUS), family.parse().ok()?)
+        }
 
         ("symlink-ends-with", [path, suffix]) => match std::fs::read_link(path) {
             Ok(target) => {
@@ -1541,6 +1548,31 @@ mod tests {
             panic!("no account of that name is on this machine");
         };
         assert!(why.starts_with("/etc/shadow "), "{why}");
+    }
+
+    /// Verifies: REQ-PERIPHERAL-133. Technique: example. Oracle:
+    /// specification -- the daemon asks the machine's own filesystem and
+    /// kernel, by the kinds' fields as `docs/boot/testd.md` writes them.
+    #[test]
+    fn an_absence_and_a_missing_family_are_asked_by_their_fields() {
+        assert_eq!(
+            about(&claim("path-absent", &["/atomos-no-such-path"])),
+            Answer::Ok
+        );
+        assert!(matches!(
+            about(&claim("path-absent", &["/"])),
+            Answer::Failed(why) if why == "/ is there, a directory"
+        ));
+        // The local family, which every kernel has.
+        assert!(matches!(
+            about(&claim("address-family-unsupported", &["1"])),
+            Answer::Failed(why) if why.contains(" family 1 ")
+        ));
+        // A family that is no number is no claim of the kind.
+        assert!(matches!(
+            about(&claim("address-family-unsupported", &["bluetooth"])),
+            Answer::Failed(why) if why.starts_with("this daemon does not understand")
+        ));
     }
 
     #[test]

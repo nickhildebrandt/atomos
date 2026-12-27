@@ -230,9 +230,6 @@ pub enum Standard {
     Dconf,
     /// `wpa_supplicant`'s, the wireless supplicant's: `fi.w1`.
     WpaSupplicant,
-    /// BlueZ's, the Bluetooth stack's: `org.bluez`, which is also the name
-    /// its service owns on the system bus.
-    BlueZ,
     /// GNOME's, `org.gnome`: an interface foreign software calls by GNOME's
     /// name alone -- an app asking the session manager to hold off the
     /// session's end. atomos never coins a name under it; each name is one
@@ -250,13 +247,12 @@ const GNOME: [&str; 1] = ["org.gnome.SessionManager"];
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 8] = [
+    pub const EVERY: [Self; 7] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
         Self::Dconf,
         Self::WpaSupplicant,
-        Self::BlueZ,
         Self::Gnome,
         Self::Systemd,
     ];
@@ -270,7 +266,6 @@ impl Standard {
             Self::Gtk => "org.gtk",
             Self::Dconf => "ca.desrt",
             Self::WpaSupplicant => "fi.w1",
-            Self::BlueZ => "org.bluez",
             Self::Gnome => "org.gnome",
             Self::Systemd => "io.systemd",
         }
@@ -289,7 +284,6 @@ impl Standard {
             | Self::Gtk
             | Self::Dconf
             | Self::WpaSupplicant
-            | Self::BlueZ
             | Self::Systemd => None,
         }
     }
@@ -441,11 +435,8 @@ impl ReverseDomainName {
     }
 
     /// `name`, one `standard` defines: a name within the standard's
-    /// namespace, or the namespace itself, which a standard's service may
-    /// own as its name on a bus (BlueZ's `org.bluez`) -- and, where the
-    /// standard lists its names ([`Standard::names`]), one of them. atomos's
-    /// own namespace is never a name by itself
-    /// ([`ReverseDomainName::atomos`]).
+    /// namespace -- and, where the standard lists its names
+    /// ([`Standard::names`]), one of them.
     ///
     /// # Panics
     ///
@@ -460,11 +451,7 @@ impl ReverseDomainName {
             }
             assert!(index < names.len(), "{}", Refusal::Unlisted.said());
         }
-        let namespace = standard.namespace();
-        if same(name.as_bytes(), namespace.as_bytes()) {
-            return Self(name);
-        }
-        Self::within(name, namespace)
+        Self::within(name, standard.namespace())
     }
 
     /// `name`, where [`check`] takes it within `namespace`.
@@ -580,7 +567,6 @@ mod tests {
             (Standard::Gtk, "org.gtk", "org.gtk.Notifications"),
             (Standard::Dconf, "ca.desrt", "ca.desrt.dconf"),
             (Standard::WpaSupplicant, "fi.w1", "fi.w1.wpa_supplicant1"),
-            (Standard::BlueZ, "org.bluez", "org.bluez.Adapter1"),
             (Standard::Gnome, "org.gnome", "org.gnome.SessionManager"),
             (Standard::Systemd, "io.systemd", "io.systemd.Metrics"),
         ] {
@@ -590,30 +576,23 @@ mod tests {
             every.push(standard);
         }
         assert_eq!(every, Standard::EVERY);
-        // A standard's namespace is a name of the standard's by itself, as
-        // BlueZ's service owns `org.bluez`, where it lists no names; atomos's
-        // own is not.
+        // A standard's namespace by itself is no name of the standard's,
+        // as atomos's own is none of atomos's.
         for standard in Standard::EVERY
             .into_iter()
             .filter(|standard| standard.names().is_none())
         {
             let namespace = standard.namespace();
-            assert_eq!(
-                ReverseDomainName::standard(standard, namespace).word(),
-                namespace
-            );
+            let refused =
+                std::panic::catch_unwind(|| ReverseDomainName::standard(standard, namespace))
+                    .expect_err("refused");
+            let said = refused
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| refused.downcast_ref::<&str>().copied());
+            assert_eq!(said, Some(Refusal::Outside.said()), "{namespace}");
         }
         assert_eq!(check(REVERSE_DOMAIN, REVERSE_DOMAIN), Err(Refusal::Outside));
-        // A text as long as the namespace but of other bytes is neither the
-        // namespace nor a name within it.
-        let refused =
-            std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::BlueZ, "org.blues"))
-                .expect_err("refused");
-        let said = refused
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| refused.downcast_ref::<&str>().copied());
-        assert_eq!(said, Some(Refusal::Outside.said()));
         // A standard whose names are listed takes each of them, and refuses
         // another within its namespace and the namespace itself.
         for listed in Standard::Gnome.names().expect("listed") {
@@ -673,6 +652,7 @@ mod tests {
         for (text, said) in [
             ("atomos.ts13.de", prefix),
             ("atomos.ts13.dekvm", prefix),
+            ("atomos.ts13.ed/kvm", prefix),
             ("atomos.ts13.org/kvm", prefix),
             ("kubevirt.io/kvm", prefix),
             ("atomos.ts13.de/", length),

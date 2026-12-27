@@ -300,8 +300,7 @@ This is the shell's first part. Still to come:
 - the clipboard history on Super+V, which keeps nothing while the screen
   is locked and never a password;
 - more of the quick settings: the sound's volume and devices, the
-  network and airplane mode, Bluetooth, the power profile and the
-  location;
+  network and airplane mode, the power profile and the location;
 - what Keep Awake holds is honoured once two parts are there: the
   compositor telling the settings daemon of your absence -- until then
   nothing dims or blanks the screen by itself, kept awake or not -- and

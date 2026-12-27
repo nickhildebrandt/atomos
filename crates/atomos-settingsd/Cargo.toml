@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, and Bluetooth hosted for Settings and the shell"
+description = "The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon"
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
@@ -44,10 +44,6 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 
 [dependencies]
-# Bluetooth for Settings and the shell: BlueZ's one client and pairing
-# agent of the session, and the Varlink service they are asked through
-# (decision 0226).
-atomos-bluetooth = { workspace = true }
 # The battery's row of the runtime catalogue, by whose check a battery is
 # low or critically low (roadmap M7.18).
 atomos-catalogue = { workspace = true }

@@ -1,11 +1,20 @@
 # 0263 -- The hardware test harness: a program copied to the machine, a controller in the CI folder
 
-**Date:** 2026-12-22 · **Status:** accepted (the builder's, under the
+**Date:** 2026-12-22 · **Status:** amended 2026-12-27 by 0406 (no `bluetooth`
+capture); accepted (the builder's, under the
 owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
 [M22.33](../planning/roadmap.md), M22.102 ·
-**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md)
+**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
+**Amended by:** [0406](0406-bluetooth-leaves-atomos-1-0.md) (the `bluetooth` capture)
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the `bluetooth` capture is gone with
+> Bluetooth, and so is the privacy check's read of a Bluetooth adapter's
+> address from debugfs, which no atomos machine has. That the laptop's combined chip keeps its Bluetooth half
+> undriven is the image's own claims' to say there
+> (`hardening:bluetooth/no_controller`), its interface seen in `devices`.
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -312,8 +321,7 @@ mechanism):
 **The privacy check comes first, and refuses.** Before a topic reads
 anything, the program gathers on the machine every identifier it holds
 (`capture::identifiers`): the DMI serials, asset tags and product UUID;
-every MAC -- the interfaces', the radios', a Bluetooth adapter's from
-debugfs, the ARP neighbours' -- each with the IPv6 interface identifier
+every MAC -- the interfaces', the radios', the ARP neighbours' -- each with the IPv6 interface identifier
 made of it; disk serials, WWNs, EUIs and NGUIDs, partition, partition
 table and file system UUIDs from sysfs and udev's database (the internal
 disk and its Windows by those alone, never their sectors); the machine

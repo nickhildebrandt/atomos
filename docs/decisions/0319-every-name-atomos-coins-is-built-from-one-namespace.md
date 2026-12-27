@@ -1,6 +1,7 @@
 # 0319 -- Every name atomos coins is built from one namespace
 
-**Date:** 2026-12-23 · **Status:** accepted 2026-12-23, the
+**Date:** 2026-12-23 · **Status:** amended 2026-12-27 by 0406 (the Bluetooth
+interface's names and `org.bluez` gone); accepted 2026-12-23, the
 implementation of the owner's Q-417 (2026-12-13) for the names a program
 serves, owns and asks for, decided by the developer session within Q-417,
 roadmap M0.49 and the coordinator's brief `varlinknamespace`
@@ -22,8 +23,14 @@ daemon's Bluetooth interface, folded in by foldk) and
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (the
 permission service's interface, folded in by foldk) · **Amended by:**
 [0386](0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) (a name
-Kubernetes qualifies by the domain) · **Paragraphs:** §5, §5d, §7a rule 17 · roadmap
+Kubernetes qualifies by the domain), [0406](0406-bluetooth-leaves-atomos-1-0.md) (the Bluetooth interface's
+names and the standard name `org.bluez`) · **Paragraphs:** §5, §5d, §7a rule 17 · roadmap
 M0.258, M0.49
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the settings daemon's Bluetooth interface,
+> `de.ts13.atomos.Bluetooth`, and BlueZ's standard name `org.bluez` are
+> gone with Bluetooth.
 
 ## Context
 
@@ -69,10 +76,8 @@ made by `ReverseDomainName::atomos`, within `de.ts13.atomos` (`name!`), or
 by `ReverseDomainName::standard`, which names the standard and holds the
 name to its namespace: the Varlink specification's `org.varlink`,
 freedesktop.org's `org.freedesktop`, GTK's `org.gtk`, dconf's `ca.desrt`,
-wpa_supplicant's `fi.w1`, BlueZ's `org.bluez` (added by foldk for the
-Bluetooth service's tests; a standard's namespace is itself a name of the
-standard's, as BlueZ's service owns `org.bluez`, where atomos's own never
-is), GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
+wpa_supplicant's `fi.w1` (BlueZ's `org.bluez`, added by foldk for the
+Bluetooth service's tests, went with Bluetooth, decision 0406), GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
 of 2026-12-24: a foreign standard's name, taken only for an interface
 foreign software calls by that name -- apps ask `org.gnome.SessionManager`
 to hold off the session's end -- under which atomos never coins a name;
