@@ -417,10 +417,139 @@ with its reason. The administrator's approval of a plan is bound to this
 digest (M9.16).
 
 The simulation of a rollout runs this planner (`atomos_migrate::planner::Composer`
-behind the contract's `Planner`). The second part of M16.2 adds the budgets
-and admission beyond the one structure function, impact from cost models,
-the schedule back from the deadline (Q-607), the comparison when a plan is
-made again, and the ledger per machine.
+behind the contract's `Planner`), and its schedule under the same
+invariants (below).
+
+### Budgets and admission
+
+A group's budget is derived, never written (atomos-migrations §2.6;
+`atomos_migrate::planner::budget`). What a group needs of its members is
+its kind's own arithmetic, `Need`:
+
+| Group | Needs | Budget |
+| --- | --- | --- |
+| A stateless service of `n` replicas | `max(1, ceil(minimum_capacity * n))` (decision 0084) | the most out that leave room for one more failure, at least one: `max(1, n - needs - 1)` |
+| A CloudNativePG cluster | one, its primary | one at a time |
+| etcd | its quorum, `floor(n / 2) + 1` | one at a time |
+| The S3 store | all but its parity: one from three to seven machines (k+1), two from eight (k+2) | one at a time |
+| A VRRP or Kea pair | one, its master | one at a time, the backup first |
+
+The budget is the structure function's answer for the group (decision
+0159): the most members out that still leave the group up with one more
+failed, one at a time where nothing is left for that margin, and one where
+the group can spare none -- its member's window is then its pause. For
+replicas this is `max(1, n - needs - 1)`, one fewer than the formula
+§2.6's table once wrote, `n - needs`: the section's own rule that every
+budget leaves room for one unplanned failure takes that one back, and the
+coordinator ruled on 2026-12-27 that the rule is kept -- at five replicas
+needing one, three leave at once, not four. One
+predicate, `Redundancy::admits`, asks every group of a set of units whether
+they may leave together; a property test holds it equal to the structure
+function's own answer on any group. The schedule asks it, and so will the
+run-time admission of roadmap M16.9, which adds what only the running fleet
+shows (a member down, a healing backlog: repair comes first).
+`Redundancy::of` builds the groups from the observed ones; it is the place
+the project model of dependency-model DM-d replaces. Where the
+administrators accept an outage of a group (Q-607), its budget is its whole
+membership. The accepted outage is an input of the plan
+(`Target::accepted`): the plan carries the lifted budget and an `accepted`
+line in its canonical text, so the approvals sign it with the digest, and
+the breaking-change check counts it as an outage. A group the fleet does not
+have is refused. An exclusive pass that stops a group whole is not held back by
+that group's budget -- its outage is the plan's own -- but every other group
+of its members still holds it back, and in every other pass the group's
+budget holds as before. Units that no budget or cap ever lets out together,
+even with nothing else out, have no timetable: `Unplannable::Refused` names
+them and what refuses them, and accepting that outage or raising the cap is
+the administrators' to decide.
+
+### The schedule
+
+`schedule::schedule` lays the plan in time (Q-607; dependency-model §3.5).
+With a deadline, it is laid from the deadline backwards, as late as the
+budgets let each instance go: every unit's isolated window, the trial
+included, ends by the deadline less a reserve and less the unit's repair
+time. The list is roadmap M3.109's (`atomos_graph::Scheduler`), the shortest
+first, the rule that serves a deadline; a unit leaves only where every group
+of its admits it and its site's cap holds, and only wholly inside one of its
+maintenance windows. A version that fixes a finding exploited in the wild
+overrides the windows, never a budget. The slack is how long before the
+first start it is now.
+
+The list is held to the dependency-model lab's 20-unit rollout instance
+(roadmap M3.109), frozen in the schedule's tests with CP-SAT's proven optima:
+fed to the schedule's core directly -- its resources as budgets and a site's
+cap -- it reaches both, 4,346 s from now and a slack of 13,399 s summed back
+from the deadline, on the lab's own bound of 3,097 s. On the lab's 2,500-unit
+instance the same list came 0.62 % above its bound (20,993 s against 20,864
+s), the gap the lab accepted.
+
+A negative slack is a real shortage. It is named by the deadline and every
+budget, site cap and window that holds it back: each constraint that
+refused an instance is lifted in turn and kept lifted where the shortage
+remains, so that what is left is one cause, a fewest set; with that cause
+lifted the filter runs again over the rest, round by round, until the
+causes found, lifted together, end the shortage. Two groups each short on
+its own are both named, not only the one whose lifting ends it last. Each
+set is fewest by the runs made: a list schedule can grow longer where a
+constraint is lifted (Graham's anomalies), so it is not proven fewest over
+every schedule.
+The groups among them are the blocking groups the executor's alarm names
+(roadmap M16.7). The plan then shows the shortest it can do from now, every
+budget kept. Without a deadline the plan is laid from now, the longest way
+to the end first.
+
+Beside every schedule stand its lower bound -- the critical path, and each
+budget's and capped site's work over what it lets out at once -- and the
+gap to it; for every window whether each group of its unit still tolerates
+one more failure ("during node b's window, etcd tolerates no further server
+failure", §2.6); the machines that need a person at every start; and the
+units whose staged manifest expires before their window and is pushed again
+first (decision 0078). Deadlines, windows, caps and the accepted outages are
+handed in until roadmap M9.63 writes them in the configuration.
+
+### Costs and impact
+
+Every instance takes a range of seconds, never a point, with what it rests
+on (`cost::Estimate`, §2.9): measured on the machine by its ledger, in this
+project's rehearsal (M16.3), in atomos's stage 3 by a claim, modelled by its
+module, or, where nothing was measured, the limit the plan bounds the wait
+by (decision 0051) from nothing up. The schedule plans by a range's most.
+
+`impact::impacts` says what the plan does to each service: invisible; a
+pause, bounded by the longest window that takes its group below what it
+needs; or an outage, from an exclusive pass's stop to its start, a declared
+migration's or an accepted one -- each with its range and its source, and
+every outage counted.
+
+### Re-planning
+
+`replan::compare` holds a re-plan to the approved plan's impacts (Q-604):
+where any service's class got worse, or a new outage appears, the rollout
+holds for a new approval; reordering within the same class goes on. The
+hold is the executor's.
+
+### The ledger per machine
+
+`atomos-machine-ledger` keeps a machine's path (update-compatibility §2.5):
+a line per event -- a version written with its manifest's digest, the
+machine leaving service for its hop, its trial, its blessing or fallback,
+each conversion of its own state with its snapshot and result -- appended to
+a log of the one engine, `atomos-ledger` (decision 0307). It is a crate of
+its own on the engine and nothing from the build side, so that the
+machine's updater writes it and the planner and the plane read it by one
+format. Each field is a type that holds only its form -- a version, a
+snapshot, a name in kebab case, a generation -- so that every entry made
+reads back, and `Ledger::record` appends an entry only where `path` takes
+it: an entry out of order is refused before it is written, and the log,
+append-only, never holds what its readers refuse. `path` holds the events
+to their order, and `isolated_windows` gives the planner the machine's
+measured windows (`cost::Estimate::isolated`). It is no security anchor:
+the TPM's counter and the proven manifest stay the anchors, and a
+conversion is read from the data, never from the ledger alone. Which key
+signs the ledger on the device is open: decision 0307 lets the TPM's signer
+of roadmap M18.4 sign behind the engine's `Signer`, and a software key only
+as the composite; no decision chooses between them for this log yet.
 
 ## The canonical form
 

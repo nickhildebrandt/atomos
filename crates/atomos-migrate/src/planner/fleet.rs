@@ -96,7 +96,7 @@ impl Planner for Composer {
                 .cloned()
                 .collect();
             let budget = budget::of(group);
-            layout.group(group.group, &group.members, Some(budget));
+            layout.group(group.group, &group.members, Some(budget), false);
             plans.push(GroupPlan {
                 group: group.group,
                 members: group.members.clone(),

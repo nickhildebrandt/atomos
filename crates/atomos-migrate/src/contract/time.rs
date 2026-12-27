@@ -10,8 +10,9 @@ use atomos_modulekit::limit::Limit;
 /// A moment on the clock the caller hands in, in whole seconds from that
 /// clock's start. A reconciler reads no clock of its own: the moment it
 /// decides at is [`Context::now`](crate::contract::Context::now), and every
-/// moment it compares that with was observed in the world.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// moment it compares that with was observed in the world. Its default is
+/// the clock's start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Moment(u64);
 
 impl Moment {
@@ -94,6 +95,7 @@ mod tests {
             Duration::from_secs(2)
         );
         assert_eq!(Moment::START.seconds(), 0);
+        assert_eq!(Moment::default(), Moment::START);
         assert_eq!(start.to_string(), "10");
     }
 

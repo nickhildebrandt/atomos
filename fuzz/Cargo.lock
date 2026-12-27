@@ -767,6 +767,7 @@ dependencies = [
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
+ "atomos-machine-ledger",
  "atomos-matching",
  "atomos-mdns",
  "atomos-migrate-simulator",
@@ -1147,6 +1148,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-machine-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-ledger",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-matching"
 version = "0.1.0"
 dependencies = [
@@ -1170,6 +1180,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-graph",
+ "atomos-machine-ledger",
  "atomos-modulekit",
  "thiserror",
 ]

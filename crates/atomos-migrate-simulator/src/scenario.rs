@@ -7,6 +7,7 @@
 use std::num::NonZeroU32;
 
 use atomos_migrate::contract::{Fleet, FleetGroup, Group, Limits, Moment, Unit};
+use atomos_migrate::planner::budget::Need;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::migration::declaration::{
     Basis, CostModel, Declaration, FailurePolicy, GroupKind, Impact, Migration, MigrationStep,
@@ -188,11 +189,13 @@ impl Scenario {
         let mut groups: Vec<FleetGroup> = (0..group_count)
             .map(|number| shape(&mut entropy, Group(number), &units))
             .collect();
-        // Every unit a member of a group: one left out joins the first.
+        // Every unit a member of a group: one left out joins the first,
+        // whose need then follows its whole membership.
         for &unit in &units {
             let alone = !groups.iter().any(|group| group.members.contains(&unit));
             if let (true, Some(first)) = (alone, groups.first_mut()) {
                 first.members.push(unit);
+                first.needed = needed(first.kind, first.member_count(), first.needed);
             }
         }
         let starts = units
@@ -264,26 +267,37 @@ fn shape(entropy: &mut Entropy, group: Group, units: &[Unit]) -> FleetGroup {
         .collect();
     members.sort();
     let size = u32::try_from(size).unwrap_or(2);
-    let needed = match kind {
-        // A service's minimum capacity, from a half to all but one.
-        GroupKind::Replicas => {
-            let least = size.div_ceil(2);
-            u32::try_from(entropy.between(u64::from(least), u64::from(size - 1))).unwrap_or(least)
-        }
-        // A primary and its replicas: one serves.
-        GroupKind::DatabaseCluster | GroupKind::RouterPair => 1,
-        // k+1 coding: all but one.
-        GroupKind::ObjectStore => size - 1,
-        // A quorum.
-        GroupKind::Etcd => size / 2 + 1,
+    // A service's minimum capacity, from a half to all but one.
+    let drawn = if kind == GroupKind::Replicas {
+        let least = size.div_ceil(2);
+        u32::try_from(entropy.between(u64::from(least), u64::from(size - 1))).unwrap_or(least)
+    } else {
+        0
     };
     FleetGroup {
         group,
         kind,
         members,
-        needed: needed.max(1),
+        needed: needed(kind, size, drawn),
         migrations: Vec::new(),
     }
+}
+
+/// What a group of `kind` with `members` needs of them to serve (§2.6's
+/// table), never fewer than one: `drawn` for a service's replicas, the
+/// share its minimum capacity asks.
+fn needed(kind: GroupKind, members: u32, drawn: u32) -> u32 {
+    match kind {
+        GroupKind::Replicas => drawn,
+        // A primary and its replicas: one serves.
+        GroupKind::DatabaseCluster | GroupKind::RouterPair => 1,
+        // All but its parity, as the planner needs it (§2.6): k+1 from
+        // three to seven machines, k+2 from eight.
+        GroupKind::ObjectStore => Need::ObjectStore.of(members),
+        // A quorum.
+        GroupKind::Etcd => members / 2 + 1,
+    }
+    .max(1)
 }
 
 /// The migrations of `group`'s state: none to two expands, none to two
@@ -417,6 +431,42 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-64, REQ-MIGRATIONS-37. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_group_s_need_follows_its_whole_membership_a_store_k_plus_two_from_eight() {
+        use atomos_modulekit::migration::declaration::GroupKind;
+        // atomos-migrations §2.6: a store needs all but its parity -- none
+        // below three machines, one from three to seven (k+1), two from
+        // eight (k+2); etcd its quorum; a cluster and a pair one. A group
+        // that units left out joined needs it of its whole membership.
+        let mut sizes = BTreeSet::new();
+        for seed in 0..2000 {
+            for shape in &Scenario::generate(seed).fleet.groups {
+                let members = shape.member_count();
+                let needs = match shape.kind {
+                    GroupKind::ObjectStore => {
+                        sizes.insert(members);
+                        members
+                            - match members {
+                                0..=2 => 0,
+                                3..=7 => 1,
+                                _ => 2,
+                            }
+                    }
+                    GroupKind::Etcd => members / 2 + 1,
+                    GroupKind::DatabaseCluster | GroupKind::RouterPair => 1,
+                    GroupKind::Replicas => continue,
+                };
+                assert_eq!(shape.needed, needs, "seed {seed}");
+            }
+        }
+        // Each part met: a store of two, of three to seven, and of eight.
+        assert!(
+            sizes.contains(&2) && sizes.contains(&3) && sizes.contains(&8),
+            "{sizes:?}"
+        );
     }
 
     /// Verifies: REQ-MIGRATIONS-33. Technique: partition. Oracle: specification.

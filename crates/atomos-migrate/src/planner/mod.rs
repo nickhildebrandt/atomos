@@ -46,28 +46,38 @@
 //!    is detected by itself"): an automatic update runs only where it
 //!    needs no new binding and no outage or convert.
 //!
-//! What it leaves to the second part (roadmap M16.2, `migratecompose`):
-//! budgets and admission beyond the one structure function
-//! ([`budget`]), impact with cost models, the schedule back from the
-//! deadline (Q-607), the re-plan comparison and the ledger per machine.
+//! 7. **Budgets** ([`budget`]): each group's derived by the structure
+//!    function from what its kind needs (§2.6), the one admission
+//!    predicate beside them.
+//! 8. **In time** ([`schedule`]): the plan laid back from the deadline
+//!    under the budgets (Q-607), a shortage explained; each instance's
+//!    range and its source ([`cost`]); each service's impact ([`impact`]);
+//!    a re-plan held to the approved plan ([`replan`], Q-604).
+//!
+//! The ledger per machine, whose hops are the costs' first source, is
+//! `atomos-machine-ledger`'s ([`cost::Estimate::isolated`]).
 
 pub mod approval;
 pub mod budget;
+pub mod cost;
 mod fleet;
+pub mod impact;
 pub mod path;
 pub mod plan;
+pub mod replan;
+pub mod schedule;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use atomos_modulekit::migration::Migrations;
 use atomos_modulekit::migration::application::{Governance, Holdings};
-use atomos_modulekit::migration::declaration::GroupKind;
 use atomos_modulekit::migration::names::{Generation, Name};
 use atomos_modulekit::migration::vector::Vector;
 
 use crate::contract::{Group, Unit};
 use crate::planner::approval::Binding;
+use crate::planner::budget::{Need, Redundancy};
 use crate::planner::path::Edge;
 use crate::planner::plan::{Contradiction, Plan};
 
@@ -122,8 +132,9 @@ pub struct Machine {
 pub struct Consistency {
     /// The group.
     pub group: Group,
-    /// What kind of group it is.
-    pub kind: GroupKind,
+    /// What kind of group it is, and what it needs of its members to
+    /// serve (§2.6).
+    pub need: Need,
     /// The component whose state it holds.
     pub component: Name,
     /// Its members.
@@ -184,6 +195,10 @@ pub struct Target<'a> {
     /// Whether it is an automatic update, signed by the plane's scoped key
     /// (Q-381) rather than by the administrators.
     pub automatic: bool,
+    /// The groups whose outage the administrators accept (Q-607): each
+    /// one's budget its whole membership, its outage stated in the plan and
+    /// signed with it.
+    pub accepted: BTreeSet<Group>,
 }
 
 /// Every module's declarations, by the module's name.
@@ -238,6 +253,9 @@ pub enum Refusal {
     /// The orders asked of one pass contradict each other: a cycle of them.
     #[error("the orders contradict each other: {0}")]
     Contradictory(Contradiction),
+    /// An outage accepted of a group the fleet does not have.
+    #[error("the outage of {0} is accepted, and the fleet has no such group")]
+    UnknownGroup(Group),
 }
 
 /// The plan that moves the fleet `observed` to `target` under the
@@ -247,7 +265,8 @@ pub enum Refusal {
 /// # Errors
 ///
 /// [`Refusal`]: no release, a group naming a unit the fleet does not
-/// have, a target no path reaches, or orders that contradict.
+/// have, an outage accepted of a group it does not have, a target no path
+/// reaches, or orders that contradict.
 pub fn compose(
     observed: &Observed,
     target: &Target<'_>,
@@ -269,6 +288,13 @@ pub fn compose(
         {
             return Err(Refusal::Unknown(*stranger));
         }
+    }
+    if let Some(&stranger) = target
+        .accepted
+        .iter()
+        .find(|&&accepted| !observed.groups.iter().any(|group| group.group == accepted))
+    {
+        return Err(Refusal::UnknownGroup(stranger));
     }
     if let Some(ahead) = machines
         .values()
@@ -311,8 +337,17 @@ pub fn compose(
             &components,
         );
     }
+    // Each group with the budget the structure function gives it (§2.6),
+    // its whole membership where its outage is accepted: what the signed
+    // plan holds a rollout to.
+    let redundancy = Redundancy::of(&observed.groups, &target.accepted);
     for group in &observed.groups {
-        layout.group(group.group, &group.members, None);
+        layout.group(
+            group.group,
+            &group.members,
+            redundancy.budget(group.group),
+            target.accepted.contains(&group.group),
+        );
     }
     layout.changes();
     layout.finish().map_err(Refusal::Contradictory)

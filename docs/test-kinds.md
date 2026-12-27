@@ -127,6 +127,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-journal | yes | yes | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-ledger | yes | yes | yes | yes |
+| atomos-machine-ledger | yes | no -- one library over a log's store: its log written, opened again and read beside its writer by its unit tests over a directory store, and the planner reads it in atomos-migrate's | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-password-policy | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | yes | yes |
