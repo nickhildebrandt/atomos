@@ -1343,15 +1343,5 @@ fn the_manual_s_chapter_is_the_one_the_matrix_s_code_makes() {
     // (oracle: the chapter generated above).
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../manual/src/concepts/how-atomos-protects-each-network.md");
-    let generated = chapter();
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-        std::fs::write(&path, &generated).expect("the manual's chapter written");
-        return;
-    }
-    let said = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        said == generated,
-        "{} is not the chapter the matrix's code makes: ATOMOS_BLESS=1 writes it again",
-        path.display()
-    );
+    atomos_testkit::golden::held(path, chapter());
 }
