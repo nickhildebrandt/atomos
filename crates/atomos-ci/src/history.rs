@@ -10,7 +10,13 @@
 //! was measured so, a seventh field after them: the seconds it spent of the
 //! processor, which the driver keeps for each stage beside the clock's
 //! (CONTRIBUTING §5d rule 45). A line of six says the clock's alone: a
-//! test program's, an acceptance test's, which the shell script keeps.
+//! test program's, an acceptance test's, which the shell script keeps. A
+//! stage whose work is the change's size ([`crate::model::Stage::counted`])
+//! says how much it did in an eighth: the whole number of its units -- the
+//! commits judged, the files and versions read -- which its time is judged
+//! for ([`crate::judge::counted`], roadmap M0.440); its seventh is then `-`
+//! where no processor time was measured, so that every row reads back as
+//! it was kept.
 //!
 //! An acceptance test that picks its case as it runs -- one of the pairwise
 //! variants a day -- is kept under its name and its case's,
@@ -62,20 +68,37 @@ pub struct Row {
     /// What it was: a stage, a step, a test.
     pub name: String,
     /// What it spent of the processor, where it was measured so: none in a
-    /// line of six fields.
+    /// line of six fields, or of eight whose seventh is `-`.
     pub processor: Option<f64>,
+    /// How many units of its work it did, where its stage counts them
+    /// ([`crate::model::Stage::counted`]): none in a line of six or seven
+    /// fields.
+    pub work: Option<u64>,
 }
 
+/// What an eighth field's line writes in its seventh where no processor
+/// time was measured.
+const UNMEASURED: &str = "-";
+
 impl Row {
-    /// The row as a line of its file, its end included: of seven fields
-    /// where it says its processor time, of six where it does not.
+    /// The row as a line of its file, its end included: of eight fields
+    /// where it says its work, of seven where it says its processor time
+    /// alone, of six where it says neither.
     #[must_use]
     pub fn line(&self) -> String {
-        let processor = self
-            .processor
-            .map_or_else(String::new, |processor| format!("\t{processor:.1}"));
+        let processor = |processor: Option<f64>| {
+            processor.map_or_else(
+                || UNMEASURED.to_owned(),
+                |processor| format!("{processor:.1}"),
+            )
+        };
+        let measured = match (self.processor, self.work) {
+            (None, None) => String::new(),
+            (Some(spent), None) => format!("\t{}", processor(Some(spent))),
+            (spent, Some(work)) => format!("\t{}\t{work}", processor(spent)),
+        };
         format!(
-            "{}\t{}\t{}\t{:.1}\t{}\t{}{processor}\n",
+            "{}\t{}\t{}\t{:.1}\t{}\t{}{measured}\n",
             self.when, self.tier, self.tree, self.seconds, self.result, self.name
         )
     }
@@ -100,6 +123,8 @@ pub struct Fields<'a> {
     pub name: &'a [u8],
     /// What it spent of the processor, where its line says it.
     pub processor: Option<f64>,
+    /// How many units of its work it did, where its line says it.
+    pub work: Option<u64>,
 }
 
 impl Fields<'_> {
@@ -116,6 +141,7 @@ impl Fields<'_> {
             result: text(self.result),
             name: text(self.name),
             processor: self.processor,
+            work: self.work,
         }
     }
 }
@@ -132,37 +158,42 @@ impl Row {
             result: self.result.as_bytes(),
             name: self.name.as_bytes(),
             processor: self.processor,
+            work: self.work,
         }
     }
 }
 
 /// The rows of a history's bytes, in order, as written. A line that is
-/// neither six fields nor seven, or whose seconds -- of the clock, or of
-/// the processor where it has a seventh field -- are no number, says
-/// nothing of how long anything takes: it is passed over, not read as a
-/// run. A line ends at a line feed, a carriage return before it taken off
-/// with it.
+/// not six fields, seven or eight, whose seconds -- of the clock, or of
+/// the processor where it has a seventh field and that is not `-` of a
+/// line of eight -- are no number, or whose eighth is no whole number of
+/// units, says nothing of how long anything takes: it is passed over, not
+/// read as a run. A line ends at a line feed, a carriage return before it
+/// taken off with it.
 #[must_use]
 pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
     let number =
         |field: &[u8]| -> Option<f64> { std::str::from_utf8(field).ok()?.trim().parse().ok() };
+    let count =
+        |field: &[u8]| -> Option<u64> { std::str::from_utf8(field).ok()?.trim().parse().ok() };
     bytes
         .split(|byte| *byte == b'\n')
         .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
         .filter_map(|line| {
             let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
-            let (when, tier, tree, seconds, result, name, processor) = match fields.as_slice() {
-                [when, tier, tree, seconds, result, name] => {
-                    (when, tier, tree, seconds, result, name, None)
-                }
-                [when, tier, tree, seconds, result, name, processor] => (
-                    when,
-                    tier,
-                    tree,
-                    seconds,
-                    result,
-                    name,
-                    Some(number(processor)?),
+            let [when, tier, tree, seconds, result, name, measured @ ..] = fields.as_slice() else {
+                return None;
+            };
+            let (processor, work) = match measured {
+                [] => (None, None),
+                [processor] => (Some(number(processor)?), None),
+                [processor, work] => (
+                    if *processor == UNMEASURED.as_bytes() {
+                        None
+                    } else {
+                        Some(number(processor)?)
+                    },
+                    Some(count(work)?),
                 ),
                 _ => return None,
             };
@@ -174,6 +205,7 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
                 result,
                 name,
                 processor,
+                work,
             })
         })
         .collect()
@@ -358,6 +390,7 @@ mod tests {
             result: "ok".to_owned(),
             name: name.to_owned(),
             processor: None,
+            work: None,
         }
     }
 
@@ -395,7 +428,7 @@ mod tests {
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4), and the lines
     // that say the clock's alone -- the shell script's, the runs before --
     // still read. Technique: partition by the number of fields (six, seven,
-    // five, eight) and of the seventh's value (a number, none, a word).
+    // five, nine) and of the seventh's value (a number, none, a word).
     // Oracle: the format this module states, and a row's line reading back
     // as the row (a round trip).
     #[test]
@@ -422,13 +455,68 @@ mod tests {
              3\tcommit\ta\t2\tok\tlint\t\n\
              4\tcommit\ta\t2\tok\tlint\tmany\n\
              5\tcommit\ta\t2\tok\n\
-             6\tcommit\ta\t2\tok\tlint\t3\t4\n",
+             6\tcommit\ta\t2\tok\tlint\t3\t4\t5\n",
         );
         let said: Vec<(&str, Option<f64>)> = read
             .iter()
             .map(|row| (row.when.as_str(), row.processor))
             .collect();
         assert_eq!(said, [("1", None), ("2", Some(3.5))]);
+    }
+
+    // Requirement: a stage whose work is the change's size keeps how much
+    // it did beside its times, so that its time is judged for that work
+    // (roadmap M0.440), and every row reads back as it was kept -- its
+    // work without a processor time too. Technique: partition by what a
+    // row says (work and processor time, work alone), and of the eighth
+    // field's value (a whole number, a fraction, a negative, a word,
+    // empty) and the seventh's beside it (a number, `-`, a word). Oracle:
+    // the format this module states, and a round trip.
+    #[test]
+    fn a_row_with_its_work_is_a_line_of_eight_fields_and_reads_back() {
+        let counted = Row {
+            processor: Some(0.84),
+            work: Some(118),
+            ..row(1.26, "commit")
+        };
+        let line = counted.line();
+        assert_eq!(
+            line,
+            "1766000000\tfeature\t6fa85eb5\t1.3\tok\tcommit\t0.8\t118\n"
+        );
+        assert_eq!(
+            rows(&line),
+            [Row {
+                processor: Some(0.8),
+                work: Some(118),
+                ..row(1.3, "commit")
+            }]
+        );
+        assert_eq!(fields(line.as_bytes()), [rows(&line)[0].fields()]);
+        let unmeasured = Row {
+            work: Some(0),
+            ..row(0.1, "commit")
+        };
+        assert_eq!(
+            unmeasured.line(),
+            "1766000000\tfeature\t6fa85eb5\t0.1\tok\tcommit\t-\t0\n"
+        );
+        assert_eq!(rows(&unmeasured.line()), [unmeasured]);
+        let read = rows(
+            "1\tcommit\ta\t2\tok\tcommit\t0.5\t40\n\
+             2\tcommit\ta\t2\tok\tcommit\t-\t3\n\
+             3\tcommit\ta\t2\tok\tcommit\t0.5\t1.5\n\
+             4\tcommit\ta\t2\tok\tcommit\t0.5\t-1\n\
+             5\tcommit\ta\t2\tok\tcommit\t0.5\tmany\n\
+             6\tcommit\ta\t2\tok\tcommit\t0.5\t\n\
+             7\tcommit\ta\t2\tok\tcommit\tsome\t4\n\
+             8\tcommit\ta\t2\tok\tcommit\t\t4\n",
+        );
+        let said: Vec<(&str, Option<f64>, Option<u64>)> = read
+            .iter()
+            .map(|row| (row.when.as_str(), row.processor, row.work))
+            .collect();
+        assert_eq!(said, [("1", Some(0.5), Some(40)), ("2", None, Some(3))]);
     }
 
     #[test]
@@ -599,6 +687,24 @@ mod tests {
                         || text.to_lowercase().contains("nan")
                 );
             }
+        }
+
+        // Requirement: every row the driver keeps reads back as it was
+        // kept, its processor time and work among them (roadmap M0.440).
+        // Technique: property over rows of any times, work or none.
+        // Oracle: a round trip, times to the tenth a line writes.
+        #[test]
+        fn every_row_reads_back_from_its_line(
+            seconds in 0u32..100_000,
+            processor in proptest::option::of(0u32..100_000),
+            work in proptest::option::of(any::<u64>()),
+        ) {
+            let kept = Row {
+                processor: processor.map(|tenths| f64::from(tenths) / 10.0),
+                work,
+                ..row(f64::from(seconds) / 10.0, "commit")
+            };
+            prop_assert_eq!(rows(&kept.line()), [kept]);
         }
     }
 }
