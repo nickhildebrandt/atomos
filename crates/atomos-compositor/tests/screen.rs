@@ -835,6 +835,36 @@ fn a_record(line: &str) -> bool {
     line.starts_with('{')
 }
 
+/// What the session says as its debug detail is switched on: the
+/// attribution of frames, which comes with it, and the records.
+fn detail_switched_on() -> [(Priority, String); 2] {
+    [
+        (
+            Priority::Notice,
+            "the attribution of frames to whom they are for is on".to_owned(),
+        ),
+        (
+            Priority::Notice,
+            "each frame's record and each client's end are said at debug priority".to_owned(),
+        ),
+    ]
+}
+
+/// What the session says as its debug detail is switched off: the
+/// attribution of frames, which goes with it, and the records.
+fn detail_switched_off() -> [(Priority, String); 2] {
+    [
+        (
+            Priority::Notice,
+            "the attribution of frames to whom they are for is off".to_owned(),
+        ),
+        (
+            Priority::Notice,
+            "each frame's record and each client's end are no longer said".to_owned(),
+        ),
+    ]
+}
+
 /// The frame records the session said at debug priority since it was
 /// last asked, read by the fluidity harness's own reader (FL-15): one
 /// list a line said.
@@ -1038,13 +1068,7 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     assert!(!world.session.is_debug_detailed());
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(true);
-    assert_eq!(
-        world.session.take_said(),
-        [(
-            Priority::Notice,
-            "each frame's record and each client's end are said at debug priority".to_owned()
-        )]
-    );
+    assert_eq!(world.session.take_said(), detail_switched_on());
     // Two frames, each drawn at once and flipped: the first as it was
     // drawn, the second twelve refreshes later; the blank's counter past
     // 32 bits, whose low 32 bits DRM's events give.
@@ -1074,15 +1098,8 @@ fn switched_on_each_frame_is_said_as_it_was_aimed_drawn_committed_and_shown() {
     assert_eq!(records_said(&mut world), Vec::<Vec<_>>::new());
     world.session.set_debug_detail(false);
     let said = said_but_the_diagnosis(&mut world);
-    assert_eq!(
-        said.last(),
-        Some(&(
-            Priority::Notice,
-            "each frame's record and each client's end are no longer said".to_owned()
-        ))
-    );
+    assert_eq!(said[1..], detail_switched_off(), "{said:?}");
     let records = atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
-    assert_eq!(said.len(), 2, "{said:?}");
     let [on_time, late] = records.as_slice() else {
         panic!("{records:?}")
     };
@@ -1371,13 +1388,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // The frame records on: a frame dropped is not theirs, nothing was
     // drawn or committed of it.
     world.session.set_debug_detail(true);
-    assert_eq!(
-        world.session.take_said(),
-        [(
-            Priority::Notice,
-            "each frame's record and each client's end are said at debug priority".to_owned()
-        )]
-    );
+    assert_eq!(world.session.take_said(), detail_switched_on());
     // logind took DRM's master for another session, and has not said so
     // yet: a client's frame is refused.
     world.session.screen().master = false;
@@ -1408,13 +1419,7 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     // Switched off, the records keep nothing to say: the dropped frame was
     // never recorded.
     world.session.set_debug_detail(false);
-    assert_eq!(
-        world.session.take_said(),
-        [(
-            Priority::Notice,
-            "each frame's record and each client's end are no longer said".to_owned()
-        )]
-    );
+    assert_eq!(world.session.take_said(), detail_switched_off());
     // Nothing is drawn, nor answered, until the session is back.
     world.pump();
     assert_eq!(world.told.done.len(), frames);

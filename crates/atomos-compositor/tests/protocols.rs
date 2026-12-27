@@ -454,16 +454,28 @@ fn a_shell_component_is_granted_a_token_but_nothing_is_raised_over_the_lock() {
     assert_eq!(active(&world), Some(id(&first.surface)));
 }
 
+/// Verifies: REQ-COMPOSITOR-4. Technique: partition (a sandbox that names no
+/// app, one whose id would break a line, one that is served). Oracle:
+/// specification (each refused socket said by the one name its source was
+/// given: its app by the id its sandbox gave, quoted, or by the empty
+/// claim; the session goes on).
 #[test]
 fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served() {
+    /// An app's id as a sandbox could give it: a line break, a field after
+    /// it, a control sequence and a bidirectional mark.
+    const FORGED: &str = "org.example\nATOMOS_FORGED=1\x1b[2J\u{202e}";
     let mut world = World::new(60_000);
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let directory = tempfile::tempdir().expect("a directory");
     let mut sockets = Vec::new();
     let mut launcher = world.shell(ShellRole::Launcher);
-    // The first names no app.
-    for app in [None, Some("org.example.Served")] {
-        let path = directory.path().join(app.unwrap_or("unnamed"));
+    // The first names no app; the second names one whose id would break
+    // a journal line and forge a field (REQ-COMPOSITOR-4).
+    for (index, app) in [None, Some(FORGED), Some("org.example.Served")]
+        .into_iter()
+        .enumerate()
+    {
+        let path = directory.path().join(format!("sandbox-{index}"));
         let listener = UnixListener::bind(&path).expect("a listening socket");
         let (close_read, close_write) = std::io::pipe().expect("a pipe");
         world.as_guest(&mut launcher, |world| {
@@ -480,11 +492,11 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
         sockets.push((path, listener, close_write));
     }
     world.session.take_said();
-    // The loop refuses the first socket, as epoll does with its watches
-    // used up: that socket is given up and said, and the session goes on to
-    // listen on the next.
+    // The loop refuses the first two sockets, as epoll does with its
+    // watches used up: each is given up and said, its app by the id its
+    // sandbox gave, quoted, and the session goes on to listen on the next.
     world.session.listen_on_sandboxes(|source| {
-        if source.identity().app_id.is_none() {
+        if source.identity().app_id.as_deref() != Some("org.example.Served") {
             return Err(atomos_event_loop::Error::Kernel {
                 call: "epoll_ctl",
                 errno: Errno::NOSPC,
@@ -497,18 +509,25 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
             })
             .map(drop)
     });
+    let refused = "is given up, as the loop refused it: the kernel refused the event loop's \
+                   epoll_ctl: No space left on device (os error 28)";
     assert_eq!(
         world.session.take_said(),
-        [(
-            Priority::Warning,
-            String::from(
-                "the sandbox's socket of an unnamed app is given up, as the loop refused it: \
-                 the kernel refused the event loop's epoll_ctl: No space left on device \
-                 (os error 28)"
-            )
-        )]
+        [
+            (
+                Priority::Warning,
+                format!("the sandbox's socket of claimed=\"\" {refused}")
+            ),
+            (
+                Priority::Warning,
+                format!(
+                    "the sandbox's socket of app=\"org.example\\nATOMOS_FORGED=1\\x1b[2J\\u{{202e}}\" \
+                     {refused}"
+                )
+            ),
+        ]
     );
-    let stream = UnixStream::connect(&sockets[1].0).expect("connected");
+    let stream = UnixStream::connect(&sockets[2].0).expect("connected");
     event_loop
         .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
         .expect("the loop turned");
