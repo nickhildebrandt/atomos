@@ -168,6 +168,9 @@ atomos-text-location = { workspace = true }
 # the project's coherence name: the program's own place, one name, from the
 # interface crate both depend on (decision 0367, §5d rule 4).
 atomos-time-interface = { workspace = true }
+# atomos's NV indices in the TPM, which the claims read by their handles
+# (decision 0094).
+atomos-tpm-model = { workspace = true }
 # The networks file a test image carries, written and read by the one
 # reader of tab-separated values, its columns declared once beside its
 # writer (roadmap M0.296).
