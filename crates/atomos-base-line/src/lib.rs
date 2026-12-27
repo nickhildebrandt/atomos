@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base line's definition: its recipes, its toolchain, the keys and tag
-//! objects they name, and the one value of each thing every recipe shares
-//! ([`BASE`]).
+//! The base line's definition: its recipes, its toolchain, its recipe list
+//! ([`list()`]), the keys and tag objects they name, and the one value of
+//! each thing every recipe shares ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `toolchain.yaml`, `keys/<file>` and `tags/<file>` -- and compiled in, so
-//! that the line a release builds is the line its atomos carries, keyed with
-//! its code. Each is read by `atomos-recipe`'s reader, the one reader of the
-//! format, and held to the name of its file and the line's order. A kernel's
-//! configuration (`configurations/<file>`) is not: it is read from the
-//! line's data when the kernel is built ([`configuration`]), held to the
-//! SHA-256 its recipe pins -- and so to the recipe's key -- and never part
-//! of a program atomos ships (another project's file, under its own
-//! licence: the crate's `ATTRIBUTION.md`).
+//! `toolchain.yaml`, `list.yaml`, `keys/<file>` and `tags/<file>` -- and
+//! compiled in, so that the line a release builds is the line its atomos
+//! carries, keyed with its code. Each is read by `atomos-recipe`'s reader, the
+//! one reader of the format, and held to the name of its file and the line's
+//! order. A kernel's configuration (`configurations/<file>`) is not: it is read
+//! from the line's data when the kernel is built ([`configuration`]), held to
+//! the SHA-256 its recipe pins -- and so to the recipe's key -- and never part
+//! of a program atomos ships (another project's file, under its own licence:
+//! the crate's `ATTRIBUTION.md`).
 //!
 //! The line's accounts are no file of its own: they are what the
 //! sysusers.d(5) files its recipes install declare -- systemd's
@@ -73,6 +73,7 @@ use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
+use atomos_recipe::list::{self, RecipeList};
 use atomos_recipe::profile::PROFILE;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
@@ -143,6 +144,21 @@ const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
 /// The line's toolchain, as `data/toolchain.yaml` says it.
 const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
 
+/// The recipe list, as `data/list.yaml` says it.
+const LIST: &str = include_str!("../data/list.yaml");
+
+/// How many libraries the programs of atomos's that ship need of which
+/// the list's sources provide, but no recipe of the line ships yet -- a
+/// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
+/// across the programs the effect stage builds (rule C-RECIPES-1). The
+/// number may only fall (roadmap M24.8, the coordinator's ruling of
+/// 2026-12-27): the effect stage fails where the programs need more, and
+/// where they need fewer until it is lowered to their count, so that what
+/// a recipe takes off it cannot come back unseen. Three fewer than the
+/// list counted on develop: gmp, jemalloc and zstd are recipes of this line
+/// and ship `libgmp.so.10`, `libjemalloc.so.2` and `libzstd.so.1`.
+pub const UNBUILT: usize = 22;
+
 /// Every key the recipes name, by its file's name.
 const KEYS: [(&str, &[u8]); 21] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
@@ -211,6 +227,19 @@ pub const CONFIGURATIONS: &str = "configurations";
 /// [`Refused::Toolchain`] where a pass cannot be planned.
 pub fn toolchain() -> Result<Toolchain, Refused> {
     toolchain::read(TOOLCHAIN, &toolchain_recipes()?)
+}
+
+/// The recipe list ([`mod@list`]), held to every recipe of the line: an
+/// image's and the toolchain's.
+///
+/// # Errors
+///
+/// [`list::Refused`], where a recipe of the line is refused, the file is
+/// no list, or it contradicts the line.
+pub fn list() -> Result<RecipeList, list::Refused> {
+    let mut recipes = recipes()?;
+    recipes.extend(toolchain_recipes()?);
+    list::read(LIST, &recipes)
 }
 
 /// Every recipe of the line an image is built from, in the order of their
