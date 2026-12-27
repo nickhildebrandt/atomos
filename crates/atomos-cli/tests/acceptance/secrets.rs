@@ -14,7 +14,6 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_journal::message::Message;
 use atomos_journal::message::secret_service::{
     COLLECTION, CONNECTION, LABEL as LABEL_FIELD, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
     SECRET_SERVICE_SECRET_KEPT,
@@ -22,6 +21,7 @@ use atomos_journal::message::secret_service::{
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;
+use super::entries;
 
 /// The secret: no other message of the machine carries it.
 const SECRET: &str = "qemu-secret-4f1c9a27d03b";
@@ -54,20 +54,19 @@ fn kept_and_read(desktop: &Desktop) -> String {
     ))
 }
 
-/// The journal's selection of the provider's records of `message` of the
-/// secret this test keeps, given to or kept for a process of ada's login
-/// session: by the message's identifier and the records' fields, each
-/// quoted for the shell the selection is read by -- each record shown as
-/// the connection it names, its field alone.
-fn selection_of(message: &Message) -> String {
+/// The journal's selection of the provider's records of the secret this
+/// test keeps, given to or kept for a process of ada's login session: by
+/// the records' fields, each quoted for the shell the selection is read by
+/// -- each record written as JSON with the connection it names, whose
+/// message its reader finds by its identity ([`entries`]).
+fn selection() -> String {
     format!(
-        "_SYSTEMD_USER_UNIT=atomos-secret-service.service MESSAGE_ID={} \
-         \"{}=login\" \"{}={LABEL}\" \"{}={OUTSIDE}\" -o cat --output-fields={}",
-        message.id(),
+        "_SYSTEMD_USER_UNIT=atomos-secret-service.service \
+         \"{}=login\" \"{}={LABEL}\" \"{}={OUTSIDE}\" {}",
         COLLECTION.word(),
         LABEL_FIELD.word(),
         PROGRAM.word(),
-        CONNECTION.word(),
+        entries::output(&[CONNECTION.word()]),
     )
 }
 
@@ -108,8 +107,15 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     // session bus it asked on: a unique name, which begins with `:1.`.
     for message in [&SECRET_SERVICE_SECRET_GIVEN, &SECRET_SERVICE_SECRET_KEPT] {
         let said = desktop.line_of(
-            &selection_of(message),
-            |line| line.starts_with(":1."),
+            &selection(),
+            |line| {
+                entries::Said::of_line(line).is_some_and(|said| {
+                    said.is(message)
+                        && said
+                            .field(CONNECTION.word())
+                            .is_some_and(|connection| connection.starts_with(":1."))
+                })
+            },
             Timeout::Answer.duration(),
         );
         println!("{said}");

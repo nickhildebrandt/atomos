@@ -80,6 +80,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_journal::file::at;
+use atomos_journal::identity;
 use atomos_journal::reader::{Reader, Source, Stamp};
 
 use crate::record::{self, Record};
@@ -829,7 +830,12 @@ fn file(
     let newest = reader.stamp(at).map_err(Unread::Format)?;
     if let Some(steerer) = steerer {
         // Each kind of record found by its message's identifier, through the
-        // file's hash table, and taken where the steerer wrote it.
+        // file's hash table, its identity read back through the journal's
+        // one judge of it (`atomos_journal::identity`), and taken where the
+        // steerer wrote it. A record holds its datum in a field of its own,
+        // which only journald's native protocol carries: an entry of the
+        // message said as text on a stream holds none, and records nothing,
+        // so the field's form is the only one a record comes in.
         let units: BTreeSet<u64> = reader
             .holding(STEERER_UNIT)
             .map_err(Unread::Format)?
@@ -844,6 +850,15 @@ fn file(
                 if !units.contains(&entry)
                     || !steerer.wrote(&reader, entry).map_err(Unread::Format)?
                 {
+                    continue;
+                }
+                let id = reader.field(entry, "MESSAGE_ID").map_err(Unread::Format)?;
+                let read = identity::Read {
+                    id: id.as_deref().and_then(|id| std::str::from_utf8(id).ok()),
+                    identifier: None,
+                    text: "",
+                };
+                if !identity::is(&read, message) {
                     continue;
                 }
                 let at = reader.stamp(entry).map_err(Unread::Format)?;
