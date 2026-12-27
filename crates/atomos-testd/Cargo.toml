@@ -165,6 +165,9 @@ atomos-syscall-process = { workspace = true }
 # (`service-manager`), whose answers a QEMU test holds to systemd's own
 # tools (D-20261223-0653).
 atomos-systemd-client = { workspace = true }
+# The status a case of a person's suite came out with, in the one
+# vocabulary of every runner's record, as the suite's report is read.
+atomos-test-record = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own
