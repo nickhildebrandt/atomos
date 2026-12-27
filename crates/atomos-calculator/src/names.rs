@@ -24,7 +24,7 @@ use atomos_calculator_model::equation::Settings;
 use atomos_calculator_model::error::Error;
 use atomos_calculator_model::functions::Function;
 use atomos_calculator_model::functions::user::{Definition, UserFunction};
-use atomos_calculator_model::number::Number;
+use atomos_calculator_model::number::{Number, RandomStream};
 use atomos_calculator_model::session::{Job, Session};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
@@ -118,8 +118,17 @@ impl Names {
         }
     }
 
-    /// Starts a solve of the session with the names.
-    pub(crate) fn solve(&self, session: &mut Session) -> Option<Job> {
+    /// Starts a solve of the session with the names, its `rand` drawing
+    /// from the stream `random` gives where a job starts.
+    ///
+    /// # Errors
+    ///
+    /// What `random` answered where it gave no stream.
+    pub(crate) fn solve<E>(
+        &self,
+        session: &mut Session,
+        random: impl FnOnce() -> Result<RandomStream, E>,
+    ) -> Result<Option<Job>, E> {
         let store = self.0.borrow();
         let keywords: Vec<&str> = store.keywords.iter().map(String::as_str).collect();
         session.solve(
@@ -127,6 +136,7 @@ impl Names {
             store.scope.functions(),
             &store.units,
             &keywords,
+            random,
         )
     }
 

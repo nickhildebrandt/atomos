@@ -893,7 +893,7 @@ fn rebooted() {
     let zone = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
     let wall = Timestamp::from_second(START + 30 + 5 * 60)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let next = Clock::fixed(wall, zone, MINUTE, Words::english());
+    let next = Clock::fixed(wall, zone, MINUTE, Words::english(), crate::identifiers());
     let again = stopwatch_window_on(&next);
     keep_in_files(
         &again,

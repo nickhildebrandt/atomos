@@ -437,6 +437,10 @@ pub enum Error {
          proc(5) writes them"
     )]
     Unaccounted,
+    /// The kernel's randomness, which the run's passphrase is drawn from,
+    /// could not be drawn.
+    #[error("the kernel's randomness could not be drawn for the run's passphrase")]
+    Undrawn(#[source] atomos_syscall_process::Errno),
     /// The list of accepted slowdowns does not read, or holds a line spent.
     #[error(transparent)]
     Accepted(#[from] accepted::Error),
@@ -837,15 +841,14 @@ fn arm(word: &'static str, checkout: &Path, into: &Path) -> Result<Arm, Error> {
 }
 
 /// A passphrase drawn for the bench's run: 128 bits of the kernel's
-/// random numbers, written as a number of 39 decimal digits.
+/// randomness (`atomos_syscall_process::random::fill`), written as a number
+/// of 39 decimal digits. A throwaway of one run, which guards the run's own
+/// copies of the operated projects and nothing after it: the driver links
+/// nothing of the product (decision 0200), so not the generator decision
+/// 0074 names for what stays secret.
 fn drawn() -> Result<String, Error> {
-    let source = Path::new("/dev/urandom");
     let mut bytes = [0_u8; 16];
-    std::io::Read::read_exact(
-        &mut File::open(source).map_err(file(source, "read"))?,
-        &mut bytes,
-    )
-    .map_err(file(source, "read"))?;
+    atomos_syscall_process::random::fill(&mut bytes).map_err(Error::Undrawn)?;
     Ok(format!("{:039}", u128::from_le_bytes(bytes)))
 }
 
@@ -1667,7 +1670,27 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use super::{Asked, Command, Misused, read};
+    use super::{Asked, Command, Error, Misused, drawn, read};
+
+    /// A run's passphrase is 39 decimal digits, two runs' are two, and a
+    /// draw the kernel refused is said with its answer beneath.
+    #[test]
+    fn a_passphrase_is_39_digits_drawn_anew_for_every_run() {
+        let (one, two) = (drawn().expect("drawn"), drawn().expect("drawn"));
+        for passphrase in [&one, &two] {
+            assert_eq!(passphrase.len(), 39, "{passphrase}");
+            assert!(passphrase.bytes().all(|byte| byte.is_ascii_digit()));
+        }
+        assert_ne!(one, two);
+        let refused = Error::Undrawn(atomos_syscall_process::Errno::NOSYS);
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the kernel's randomness could not be drawn for the run's passphrase: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::NOSYS)
+            )
+        );
+    }
 
     /// A planted `atomos`'s timeline: one step of the fetch phase.
     const TIMED: &str = r#"printf '[\n{"name":"Read package indexes","cat":"fetch","ph":"X","ts":0,"dur":%s,"pid":1,"tid":1,"args":{"route":"Build kiosk01","outcome":"ran"}}' 1000 > "$ATOMOS_TIMINGS""#;

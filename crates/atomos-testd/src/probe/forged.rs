@@ -895,8 +895,12 @@ pub(crate) fn flood_syns(
     };
     let came = sending().and_then(|sender| {
         let receiver = receiving()?;
-        let randomness = std::fs::File::open("/dev/urandom")?;
-        flooded_from((sender, receiver), (own, machine), randomness, flood)
+        flooded_from(
+            (sender, receiver),
+            (own, machine),
+            atomos_syscall_process::random::Source,
+            flood,
+        )
     });
     match came {
         Ok(flooded) => {

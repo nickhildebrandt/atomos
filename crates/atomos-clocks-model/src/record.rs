@@ -505,8 +505,7 @@ pub fn timer(record: &[(String, Value)], now: &Moment) -> Result<Timer, Error> {
         word: quoted(word),
     })?;
     let colour = fields.colour()?;
-    let mut timer = Timer::new(u32::try_from(duration).unwrap_or(MAXIMUM), name);
-    timer.id = id;
+    let mut timer = Timer::new(id, u32::try_from(duration).unwrap_or(MAXIMUM), name);
     timer.colour = colour;
     let kind = "a timer";
     timer.progress = match state {
@@ -727,6 +726,7 @@ mod tests {
         timer, timer_record,
     };
     use crate::alarm::Alarm;
+    use crate::alarm::tests::new_id;
     use crate::moment::Moment;
     use crate::stopwatch::{Kept, LAP_LIMIT, Named, State};
     use crate::timer::Timer;
@@ -861,7 +861,7 @@ mod tests {
     #[test]
     fn a_timer_reads_back_as_written_in_each_of_its_states() {
         let now = moment_of(BOOT, 100, 10_000);
-        let mut written = Timer::new(90, "Tea".to_owned());
+        let mut written = Timer::new(new_id(), 90, "Tea".to_owned());
         assert_eq!(
             timer(&timer_record(&written, &now), &now).ok(),
             Some(written.clone())
@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn a_running_timer_counts_on_across_a_restart_by_the_wall_clock() {
         let then = moment_of(BOOT, 100, 10_000);
-        let mut written = Timer::new(90, String::new());
+        let mut written = Timer::new(new_id(), 90, String::new());
         written.start(100 * SECOND);
         let record = timer_record(&written, &then);
         // Restarted: 50 s later by the wall clock, 20 s into the new boot.
@@ -943,12 +943,12 @@ mod tests {
     #[test]
     fn a_timer_record_with_keys_its_state_lacks_or_does_not_have_is_refused() {
         let now = moment_of(BOOT, 100, 10_000);
-        let mut running = Timer::new(90, String::new());
+        let mut running = Timer::new(new_id(), 90, String::new());
         running.start(SECOND);
-        let mut paused = Timer::new(90, String::new());
+        let mut paused = Timer::new(new_id(), 90, String::new());
         paused.start(SECOND);
         paused.pause(2 * SECOND);
-        let stopped = Timer::new(90, String::new());
+        let stopped = Timer::new(new_id(), 90, String::new());
         let refused =
             |record: &[(String, Value)]| timer(record, &now).err().map(|error| said(&error));
         let inconsistent = |key, state| {
@@ -1162,7 +1162,7 @@ mod tests {
             "no colour, no key"
         );
         let now = moment_of(BOOT, 1, 1);
-        let mut timed = Timer::new(60, "Tea".to_owned());
+        let mut timed = Timer::new(new_id(), 60, "Tea".to_owned());
         timed.colour = Some(Colour::Yellow);
         assert_eq!(timer(&timer_record(&timed, &now), &now).ok(), Some(timed));
         let named = Named {

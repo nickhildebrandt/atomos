@@ -105,7 +105,7 @@ pub(crate) mod tests {
 
         /// A `struct ifinfomsg` of the card `index` -- nought for one to be made
         /// -- with `flags` changed where `change` says.
-        pub(super) fn link_message(index: i32, flags: u32, change: u32) -> Vec<u8> {
+        pub(crate) fn link_message(index: i32, flags: u32, change: u32) -> Vec<u8> {
             let mut bytes = vec![0_u8; 4];
             bytes.extend_from_slice(&index.to_ne_bytes());
             bytes.extend_from_slice(&flags.to_ne_bytes());
@@ -150,7 +150,7 @@ pub(crate) mod tests {
 
         /// `RTM_NEWLINK` of `body`, with `flags` beside `NLM_F_REQUEST | NLM_F_ACK`;
         /// whether the kernel answered that it did it.
-        pub(super) fn new_link(flags: u16, body: &[u8]) -> bool {
+        pub(crate) fn new_link(flags: u16, body: &[u8]) -> bool {
             const ACK: u16 = 0x4;
             // The answer is an `NLMSG_ERROR` whose error, after its header, is
             // nought where the kernel did what it was asked.

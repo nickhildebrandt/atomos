@@ -352,6 +352,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-label-colour",
  "atomos-places",
+ "atomos-syscall-process",
  "jiff",
  "thiserror",
 ]

@@ -35,8 +35,6 @@ pub mod stats;
 pub mod trig;
 
 use std::cmp::Ordering;
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
 
 use atomos_gettext::Message;
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
@@ -1053,25 +1051,30 @@ fn underflow_unless(result: Number, zero_allowed: bool) -> Result<Number, Error>
 }
 
 /// A stream of uniform random numbers for `rand`: xoshiro256** seeded from
-/// the operating system's randomness, never from the clock (upstream seeded
-/// GLib's generator with the microsecond, 13 #19).
+/// the kernel's randomness, never from the clock (upstream seeded GLib's
+/// generator with the microsecond, 13 #19).
 #[derive(Debug, Clone)]
 pub struct RandomStream {
     state: [u64; 4],
 }
 
 impl RandomStream {
-    /// A stream seeded from the operating system: the standard library's
-    /// hashing keys, which it draws from the kernel's random source.
-    #[must_use]
-    pub fn from_system() -> Self {
-        let mut state = [0u64; 4];
-        for (index, word) in state.iter_mut().enumerate() {
-            let mut hasher = RandomState::new().build_hasher();
-            hasher.write_usize(index);
-            *word = hasher.finish();
+    /// A stream seeded from the kernel's randomness
+    /// (`atomos_syscall_process::random`): 256 bits, the whole state. A
+    /// stream for `rand` guards nothing, so no cryptographic generator is
+    /// asked (decision 0074).
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    pub fn from_system() -> Result<Self, atomos_syscall_process::Errno> {
+        let mut seed = [0_u8; 32];
+        atomos_syscall_process::random::fill(&mut seed)?;
+        let mut state = [0_u64; 4];
+        for (word, bytes) in state.iter_mut().zip(seed.as_chunks::<8>().0) {
+            *word = u64::from_ne_bytes(*bytes);
         }
-        Self::of_state(state)
+        Ok(Self::of_state(state))
     }
 
     /// A stream of a fixed seed, which repeats: for tests.

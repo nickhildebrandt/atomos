@@ -43,7 +43,7 @@ impl AlarmSetup {
             || {
                 let now = clock.now();
                 Alarm::new(
-                    alarm::new_id(),
+                    clock.new_id(),
                     now.hour().unsigned_abs(),
                     now.minute().unsigned_abs(),
                 )

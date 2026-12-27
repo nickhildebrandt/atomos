@@ -162,7 +162,8 @@ mod tests {
         });
         assert_eq!(status, 0);
         let status = forked(|| {
-            crate::thread::without_capabilities() && super::sethostname(b"x") == Err(Errno::PERM)
+            crate::thread::give_up_capabilities().is_ok()
+                && super::sethostname(b"x") == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
     }
@@ -201,7 +202,7 @@ mod tests {
         // an image needs, and the acceptance tests boot it.
         let status = forked(|| {
             let file = std::fs::File::open("/dev/null").expect("/dev/null");
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::finit_module(&file, c"", ModuleFlags::COMPRESSED_FILE) == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
@@ -248,7 +249,7 @@ mod tests {
         // Without CAP_SYS_BOOT, both are refused -- in a child that ends by
         // exiting, so that what it ran is counted.
         let status = forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::reboot(RebootCommand::Halt) == Errno::PERM
                 && super::reboot(RebootCommand::Restart) == Errno::PERM
         });

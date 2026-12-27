@@ -244,13 +244,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     }
     // Every capability given up while this is the one thread, so that the
     // threads made below hold none either: accepting needs none.
-    let none = atomos_syscall::thread::CapabilitySet::empty();
-    atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .map_err(failed("its capabilities given up"))?;
+    atomos_syscall::thread::give_up_capabilities().map_err(failed("its capabilities given up"))?;
     for (listener, resolver) in listening {
         std::thread::spawn(move || served(&listener, resolver));
     }

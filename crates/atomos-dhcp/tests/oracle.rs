@@ -16,7 +16,7 @@
 //! none.
 
 use std::collections::VecDeque;
-use std::io::{ErrorKind, Read as _};
+use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, LazyLock};
@@ -145,11 +145,11 @@ fn run(program: &str, arguments: &[&str]) {
 }
 
 /// The kernel's randomness.
-struct Urandom(std::fs::File);
+struct Kernel;
 
-impl Randomness for Urandom {
+impl Randomness for Kernel {
     fn fill(&mut self, bytes: &mut [u8]) {
-        self.0.read_exact(bytes).expect("the kernel's randomness");
+        atomos_syscall_process::random::fill(bytes).expect("the kernel's randomness");
     }
 }
 
@@ -248,7 +248,7 @@ impl Wire {
 struct Driven<'a> {
     client: Client,
     wire: &'a Wire,
-    random: Urandom,
+    random: Kernel,
     began: Instant,
     wake: Option<Duration>,
     /// Each message sent, by kind, and where to.
@@ -268,7 +268,7 @@ impl<'a> Driven<'a> {
         Self {
             client: Client::new(configuration),
             wire,
-            random: Urandom(std::fs::File::open("/dev/urandom").expect("the kernel's randomness")),
+            random: Kernel,
             began,
             wake: None,
             sent: Vec::new(),

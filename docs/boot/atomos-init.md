@@ -448,9 +448,10 @@ every disk's ESP (V4).
 3. **The ID.** The partition is mounted as FAT, its drivers again the
    image's, once and where the running machine finds it: at `/efi` in the new
    root, root's alone (`umask=0077`, no setuid, no devices, nothing to
-   execute). An ID there is read; where there is no file, sixteen bytes from
-   `/dev/random` become one, as systemd makes one — a version 4 UUID without its
-   dashes — written there, and the volume synced before anything else is done.
+   execute). An ID there is read; where there is no file, sixteen bytes of the
+   kernel's randomness, drawn once its generator is seeded (`getrandom(2)`
+   without flags, through no device file), become one, as systemd makes one —
+   a version 4 UUID without its dashes — written there, and the volume synced before anything else is done.
    A file that is not an ID is left as it is, and the partition let go.
 4. **Into the new root**, as `/etc/machine-id`, before systemd starts.
 5. **The ESP stays mounted for the running machine**, so that it keeps there,

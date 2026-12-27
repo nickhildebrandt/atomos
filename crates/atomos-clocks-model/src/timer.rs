@@ -85,7 +85,7 @@ pub enum Progress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timer {
     /// The identifier that tells it from every other timer, 32 hexadecimal
-    /// digits ([`crate::alarm::new_id`]).
+    /// digits ([`crate::alarm::Identifiers`]).
     pub id: String,
     /// The whole countdown, in seconds, 1 to [`MAXIMUM`].
     pub duration: u32,
@@ -98,12 +98,12 @@ pub struct Timer {
 }
 
 impl Timer {
-    /// A stopped timer of a duration, bounded to 1 second and [`MAXIMUM`],
-    /// with an identifier of its own.
+    /// A stopped timer of `id`, of a duration bounded to 1 second and
+    /// [`MAXIMUM`].
     #[must_use]
-    pub fn new(duration: u32, name: String) -> Self {
+    pub fn new(id: String, duration: u32, name: String) -> Self {
         Self {
-            id: crate::alarm::new_id(),
+            id,
             duration: duration.clamp(1, MAXIMUM),
             name,
             colour: None,
@@ -301,6 +301,7 @@ mod tests {
         MAXIMUM, Progress, State, Timer, carry_minutes, carry_seconds, countdown_text, ordering,
         setup_duration,
     };
+    use crate::alarm::tests::new_id;
 
     /// A moment since boot, in milliseconds.
     fn at(milliseconds: u64) -> Duration {
@@ -309,9 +310,12 @@ mod tests {
 
     #[test]
     fn a_timer_is_bounded_and_starts_stopped() {
-        assert_eq!(Timer::new(0, String::new()).duration, 1);
-        assert_eq!(Timer::new(u32::MAX, String::new()).duration, MAXIMUM);
-        let timer = Timer::new(90, "Tea".to_owned());
+        assert_eq!(Timer::new(new_id(), 0, String::new()).duration, 1);
+        assert_eq!(
+            Timer::new(new_id(), u32::MAX, String::new()).duration,
+            MAXIMUM
+        );
+        let timer = Timer::new(new_id(), 90, "Tea".to_owned());
         assert_eq!(timer.state(), State::Stopped);
         assert_eq!(timer.remaining(at(5_000)), at(90_000));
         assert_eq!(timer.countdown(at(0)), (0, 1, 30));
@@ -330,7 +334,7 @@ mod tests {
 
     #[test]
     fn a_timer_counts_down_pauses_and_ends() {
-        let mut timer = Timer::new(3, String::new());
+        let mut timer = Timer::new(new_id(), 3, String::new());
         timer.pause(at(0));
         assert_eq!(
             timer.state(),
@@ -377,7 +381,7 @@ mod tests {
     #[test]
     fn the_longest_countdown_shows_99_hours() {
         assert_eq!(
-            Timer::new(MAXIMUM, String::new()).countdown(at(0)),
+            Timer::new(new_id(), MAXIMUM, String::new()).countdown(at(0)),
             (99, 59, 59)
         );
     }
@@ -385,10 +389,10 @@ mod tests {
     #[test]
     fn running_timers_come_first_by_what_remains() {
         let now = at(0);
-        let mut short = Timer::new(60, String::new());
-        let mut long = Timer::new(120, String::new());
-        let stopped = Timer::new(10, String::new());
-        let other = Timer::new(20, String::new());
+        let mut short = Timer::new(new_id(), 60, String::new());
+        let mut long = Timer::new(new_id(), 120, String::new());
+        let stopped = Timer::new(new_id(), 10, String::new());
+        let other = Timer::new(new_id(), 20, String::new());
         assert_eq!(ordering(&stopped, &other, now), Ordering::Less);
         short.start(now);
         long.start(now);

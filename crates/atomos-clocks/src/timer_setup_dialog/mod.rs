@@ -99,11 +99,11 @@ impl TimerSetupDialog {
         self.imp().colour_row.get()
     }
 
-    /// The timer the dialog describes: the setup's duration, with the name
-    /// and the colour.
+    /// The timer of `id` the dialog describes: the setup's duration, with
+    /// the name and the colour.
     #[must_use]
-    pub fn timer(&self) -> Timer {
-        let mut timer = self.imp().timer_setup.timer();
+    pub fn timer(&self, id: String) -> Timer {
+        let mut timer = self.imp().timer_setup.timer(id);
         timer.name = self.name();
         timer.colour = self.colour();
         timer

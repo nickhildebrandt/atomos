@@ -116,7 +116,7 @@ fn page(stack: &impl IsA<gtk::Widget>) -> String {
 
 /// Starts a timer of `seconds` on the face, as the setup does.
 fn started(face: &TimerFace, seconds: u32, name: &str) -> TimerItem {
-    let timer = Timer::new(seconds, name.to_owned());
+    let timer = Timer::new(crate::new_id(), seconds, name.to_owned());
     face.start(&timer);
     settled();
     face.item(&timer.id)
@@ -457,7 +457,7 @@ fn dialog_started() {
     colour::choose(&opened.colour_row(), Some(Colour::Red));
     settled();
     assert!(start.is_sensitive());
-    let described = opened.timer();
+    let described = opened.timer(crate::new_id());
     assert_eq!(
         (
             described.duration,
@@ -612,7 +612,7 @@ fn timers_held() {
     );
     // Another client's timer, started there.
     let engine = engine();
-    let other = Timer::new(600, "Bread".to_owned());
+    let other = Timer::new(crate::new_id(), 600, "Bread".to_owned());
     let now = engine
         .clocks()
         .reading()
@@ -680,14 +680,18 @@ fn wakes_while_shown() {
 fn unattached_timer_face() {
     let face: TimerFace = glib::Object::new();
     assert!(face.activate_new().is_none());
-    face.start(&Timer::new(5, String::new()));
+    face.start(&Timer::new(crate::new_id(), 5, String::new()));
     face.remove("timer-none");
     assert!(!face.escape());
     assert!(!face.is_read());
     assert_eq!(face.timers().len(), 0);
     assert!(face.delete(&[]).is_none(), "outside a window, no toast");
     // An item of no service asks nothing.
-    let item = TimerItem::new(Timer::new(5, String::new()), &clock(), None);
+    let item = TimerItem::new(
+        Timer::new(crate::new_id(), 5, String::new()),
+        &clock(),
+        None,
+    );
     assert!(
         face.delete(std::slice::from_ref(&item)).is_none(),
         "nothing to delete it from"
@@ -723,12 +727,12 @@ fn timers_without_boot() {
     let (window, clock) = timer_window();
     let face = window.timer();
     clock.withhold_boot(true);
-    let refused = Timer::new(60, "Eggs".to_owned());
+    let refused = Timer::new(crate::new_id(), 60, "Eggs".to_owned());
     face.start(&refused);
     settled();
     assert!(face.item(&refused.id).is_none(), "started without a time");
     let engine = engine();
-    let other = Timer::new(600, "Bread".to_owned());
+    let other = Timer::new(crate::new_id(), 600, "Bread".to_owned());
     let now = engine
         .clocks()
         .reading()

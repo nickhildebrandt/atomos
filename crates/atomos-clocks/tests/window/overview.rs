@@ -20,7 +20,7 @@ use atomos_clocks::timer_row::TimerRow;
 use atomos_clocks::window::Window;
 use atomos_clocks::world_row::WorldRow;
 use atomos_clocks_interface::interface::Call;
-use atomos_clocks_model::alarm::{Alarm, new_id};
+use atomos_clocks_model::alarm::Alarm;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::LIMIT;
 use atomos_clocks_model::timer::Timer;
@@ -99,7 +99,7 @@ fn filled(face: Panel) -> Window {
         (9, "", None),
         (11, "Lunch", Some(Colour::Yellow)),
     ] {
-        let mut alarm = Alarm::new(new_id(), hour, 0);
+        let mut alarm = Alarm::new(crate::new_id(), hour, 0);
         name.clone_into(&mut alarm.name);
         alarm.colour = colour;
         alarm.reset(&clock.now());
@@ -118,7 +118,7 @@ fn filled(face: Panel) -> Window {
         (300, "", None),
         (600, "Bread", Some(Colour::Purple)),
     ] {
-        let mut timer = Timer::new(seconds, name.to_owned());
+        let mut timer = Timer::new(crate::new_id(), seconds, name.to_owned());
         timer.colour = colour;
         window.timer().start(&timer);
     }
