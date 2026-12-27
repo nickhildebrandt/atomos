@@ -83,13 +83,15 @@
 #   Complex::power_by_integer: complex, integer; a complex number
 #   Complex::power_by_real: complex, float; a complex number
 #
-# 2209 rows: 296 special values and edges by hand,
+# 2217 rows: 298 special values and edges by hand,
 # 1832 random ones at 1, 2, 24, 53, 64, 113, 200, 2000 bits from seed
-# 20261223, 9 at 65536 bits, 72 found by a hunt: those
+# 20261223, 9 at 65536 bits, 78 found by a hunt: those
 # that ran away and their class, the unit hyperbola x^2 - y^2 = 1, and
-# beside it, and a logarithm MPC misrounds, a known row;
+# beside it, and a logarithm MPC misrounds, a known row; and inputs MPC
+# misrounds, the inverse tangent's angle beyond the unit strip -- the
+# property's case and its mirrors, and three of a hunt of MPC alone;
 # 972 of the computed ones
-# exact, 941 mpmath's. 14 draws were left out and
+# exact, 947 mpmath's. 14 draws were left out and
 # drawn again: undecided after the 1024-bit guard, or of a zero result,
 # whose sign only the special rows say.
 Float::rounded	53	8	@NaN@	@NaN@
@@ -368,6 +370,8 @@ Complex::inverse_cosine	53	8	0	0	1.921fb54442d18@0	-0
 Complex::inverse_cosine	53	8	-0	0	1.921fb54442d18@0	-0
 Complex::inverse_sine	53	8	0	0	0	0
 Complex::inverse_tangent	53	8	0	0	0	0
+Complex::inverse_hyperbolic_tangent	53	8	@Inf@	1@0	0	1.921fb54442d18@0
+Complex::inverse_tangent	53	8	1@0	@Inf@	1.921fb54442d18@0	0
 Complex::absolute	53	8	@Inf@	@NaN@	@Inf@
 Complex::absolute	53	8	@NaN@	-@Inf@	@Inf@
 Complex::absolute	53	8	-0	-0	0
@@ -2301,6 +2305,12 @@ Complex::inverse_hyperbolic_sine	64	81	-7.fffffffffffffffffff8@9	8.0000000000000
 Complex::inverse_sine	53	12	1.404@0	c@-1	e.988b67f7a7b68@-1	1.083fc276c37d7@0
 Complex::inverse_cosine	53	12	-1.4@0	b.fc@-1	2.7ba8749480da0@0	-1.07fda6f0e8e47@0
 Complex::natural_logarithm	2	11	8@-2	f.e6@-1	-1.8@-2	1.8@0
+Complex::inverse_hyperbolic_tangent	7	17	c.1ff@1	1.254a@1	1.50@-2	1.94@0
+Complex::inverse_hyperbolic_tangent	7	17	-c.1ff@1	-1.254a@1	-1.50@-2	-1.94@0
+Complex::inverse_tangent	7	17	-1.254a@1	c.1ff@1	-1.94@0	1.50@-2
+Complex::inverse_hyperbolic_tangent	4	25	1.1663bd@1	-2.9d705c@0	e.0@-2	-1.8@0
+Complex::inverse_hyperbolic_tangent	18	278	9.1cc555ba40115002c6e623c0d30c529d3ea7a886ae99c607fbd5a6ca5ec36d841422@0	1.1750066ed4353c48c84090aeda08b5c28f3d83948b9bf6c7137f87bb595d941dd4b9e@0	1.bccf8@-1	1.8ec50@0
+Complex::inverse_tangent	108	249	-e.8a63f7d48334c44cc83d135b9bcd5f7b7dd500ab3e16c70dfc7367fc493d68@-1	-a.9f497e7b369c2b7415b6342465f67a99392efc72c5c438e5415217ee0a734@0	-1.900f163297e38edcb936926e678@0	-1.7fe682a18ed5334416dfc9bfbdc@-1
 #
 # The exact rows: the values every function of Integer and Rational must
 # return, exactly (REQ-NUM-2), the texts it reads and refuses
