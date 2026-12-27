@@ -117,6 +117,7 @@ fn pushed_context(machine: &Machine) -> Context {
         peak: common::held,
         wait_for_the_clock: common::never_waited,
         tpm: common::NO_TPM,
+        trigger: None,
     }
 }
 
@@ -183,10 +184,11 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         std::fs::read_to_string(&reason).expect("a reason left"),
         format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
-    // Pushed again, once written and never started -- the restart into it
-    // not made: laid, and taken again, nothing written (roadmap M5.244);
-    // the reasons a run before left, the fallback's among them, taken away
-    // first, and the push's alone left.
+    // Pushed again, once written and never started since -- the restart
+    // into it not made: nothing written, and the machine started again into
+    // it, as after the write (decision 0067, roadmap M5.244) -- the reasons
+    // a run before left, the fallback's among them, taken away first, and
+    // the push's alone left.
     machine.write(
         &format!(
             "{}/{}",
@@ -203,6 +205,10 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         Ok(Verdict::Written {
             version: NEWER.to_owned()
         })
+    );
+    assert_eq!(
+        std::fs::read_to_string(&reason).expect("a reason left"),
+        format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
     assert!(machine.slot_b() == slot_b, "slot B written again");
     assert_eq!(
