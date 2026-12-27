@@ -8,7 +8,8 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_bus::broker::{Limits, Ownership, Unlisted};
+use atomos_bus::broker::Limits;
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::value::Value;
 
 use common::driven::{Driven, error, number};

@@ -235,6 +235,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-bus-policy",
  "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
@@ -249,6 +250,10 @@ dependencies = [
  "bitflags",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-bus-policy"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-cache"
@@ -953,6 +958,7 @@ dependencies = [
  "atomos-brake",
  "atomos-budget",
  "atomos-bus",
+ "atomos-bus-policy",
  "atomos-cache",
  "atomos-calculator-model",
  "atomos-camera-model",
@@ -2647,6 +2653,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-bus",
+ "atomos-bus-policy",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",

@@ -32,10 +32,11 @@ use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Limits, Monitoring, Ownership, RESERVED_DESCRIPTORS, Unlisted};
+use atomos_bus::broker::{Limits, Monitoring, RESERVED_DESCRIPTORS};
 use atomos_bus::controller::{Command, Policy, Report};
 use atomos_bus::identity::Identity;
 use atomos_bus::program;
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
