@@ -6,6 +6,8 @@
 
 use std::path::Path;
 
+use atomos_config::expectations::fresh_run;
+use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::time::{
@@ -170,6 +172,88 @@ impl Removal {
             Self::Removed(removed) => format!("said: {}", removed.join("; ")),
         }
     }
+}
+
+/// The seconds within which the retention's unit comes to rest and runs
+/// once to its end, the one deadline of `service-manager run`: a run
+/// under way waited out, and the test's own -- each a reading of a
+/// journal of some megabytes, in under a second -- with a loaded host's
+/// minute, as testd gives a claim's script.
+const RUN_WITHIN: u32 = 60;
+
+/// The drop-in, in `/run` as `systemctl edit --runtime` writes one, that
+/// has the retention's unit keep the journal for other days.
+fn kept_for_by_its_unit() -> String {
+    format!("/run/systemd/system/{RETENTION}.service.d/days.conf")
+}
+
+/// The retention's unit, as the build wrote it, run once to its end with
+/// its days changed to `days` -- everything else of its command line, and
+/// its whole sandbox, as written -- or as written, where none: its result
+/// and its run's journal lines.
+///
+/// The run's lines are the unit's (`_SYSTEMD_UNIT=`) after a cursor taken
+/// before its start, its timer stopped so that no other run is among them,
+/// read once `systemctl start` has seen the run end and `journalctl --sync`
+/// has had journald write what it was sent before. Never by the run's
+/// invocation: journald learns `_SYSTEMD_INVOCATION_ID` from the writer's
+/// control group in its `/proc` as it reads the stream's first line, which
+/// a program that ended before journald came to it no longer has, while
+/// the stream's unit is in its header, which systemd writes and journald
+/// takes from a root peer (decision 0256 §1; measurement 0431). Seen on
+/// 2026-12-29 (develop 0812144e646, round 10, under load): the second run's
+/// two lines kept with their unit and process, read by journald 4 ms after
+/// systemd said the unit had ended, with no invocation and no control
+/// group -- and the read by its invocation found nothing. Each line is
+/// written with its process and the invocation journald gave it, where it
+/// gave one, so that a run journald read late shows as such.
+pub(super) fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
+    let unit = format!("{RETENTION}.service");
+    let dropped = kept_for_by_its_unit();
+    // The drop-in of a run before taken away first, so that the command
+    // read is the build's alone.
+    let changed = days.map_or_else(String::new, |days| {
+        format!(
+            " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
+             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
+             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
+             \"$*\" > {dropped} && systemctl daemon-reload"
+        )
+    });
+    // Started for a run of its own, begun after the drop-in -- a run its
+    // timer began before the timer was stopped is waited out, never
+    // joined (`service-manager run`, [`fresh_run`]) -- and that run's
+    // invocation said on a line of its own among the script's errors,
+    // whether or not the run ended well: a run that failed is named as
+    // well.
+    let started = fresh_run::started(&unit, RUN_WITHIN);
+    let lines = as_root(
+        port,
+        root,
+        &format!(
+            "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
+             '^ExecStart=' >&2; journalctl --sync && cursor=$(journalctl --quiet --lines=0 \
+             --show-cursor | sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] || {{ echo 'no \
+             cursor of the journal before the run' >&2; exit 1; }}; {started}; \
+             run=${{run##*InvocationID=}}; printf 'run=%s\\n' \"$run\" >&2; journalctl --sync \
+             && {}",
+            entries::command(
+                &format!("--after-cursor=\"$cursor\" _SYSTEMD_UNIT={unit}"),
+                &["_PID", "_SYSTEMD_INVOCATION_ID"]
+            )
+        ),
+    );
+    let run = lines
+        .lines()
+        .find_map(|line| line.strip_prefix("run="))
+        .unwrap_or_default();
+    assert_eq!(
+        run.len(),
+        32,
+        "the retention's unit was not started for a run of its own:\n{lines}"
+    );
+    let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
+    (result.trim().to_owned(), lines)
 }
 
 #[cfg(test)]

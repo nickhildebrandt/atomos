@@ -76,7 +76,6 @@ use crate::acceptance::building::{
     build_from, built, built_answering, enrolled_firmware, installed_count, installed_with,
     on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
-use crate::acceptance::entries;
 use crate::acceptance::kept::{machine_own, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
@@ -86,7 +85,9 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
-use journal::{JournalEntry, Removal, entries_read_by_root, kept_on_the_stream};
+use journal::{
+    JournalEntry, Removal, entries_read_by_root, kept_on_the_stream, retained_by_its_unit,
+};
 use said::{
     Fed, each_held, fed, the_entry_started, the_feed_asked, the_feed_s_instances,
     the_time_service_s,
@@ -345,64 +346,6 @@ const SET_FILE: &str = "/var/log/journal/$(cat /etc/machine-id)/system@\
 
 /// Microseconds in a day.
 const DAY: u64 = 86_400_000_000;
-
-/// The drop-in, in `/run` as `systemctl edit --runtime` writes one, that
-/// has the retention's unit keep the journal for other days.
-fn kept_for_by_its_unit() -> String {
-    format!("/run/systemd/system/{RETENTION}.service.d/days.conf")
-}
-
-/// The retention's unit, as the build wrote it, run once to its end with
-/// its days changed to `days` -- everything else of its command line, and
-/// its whole sandbox, as written -- or as written, where none: its result
-/// and its run's journal lines.
-///
-/// The run's lines are the unit's (`_SYSTEMD_UNIT=`) after a cursor taken
-/// before its start, its timer stopped so that no other run is among them,
-/// read once `systemctl start` has seen the run end and `journalctl --sync`
-/// has had journald write what it was sent before. Never by the run's
-/// invocation: journald learns `_SYSTEMD_INVOCATION_ID` from the writer's
-/// control group in its `/proc` as it reads the stream's first line, which
-/// a program that ended before journald came to it no longer has, while
-/// the stream's unit is in its header, which systemd writes and journald
-/// takes from a root peer (decision 0256 §1; measurement 0431). Seen on
-/// 2026-12-29 (develop 0812144e646, round 10, under load): the second run's
-/// two lines kept with their unit and process, read by journald 4 ms after
-/// systemd said the unit had ended, with no invocation and no control
-/// group -- and the read by its invocation found nothing. Each line is
-/// written with its process and the invocation journald gave it, where it
-/// gave one, so that a run journald read late shows as such.
-fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, String) {
-    let unit = format!("{RETENTION}.service");
-    let dropped = kept_for_by_its_unit();
-    // The drop-in of a run before taken away first, so that the command
-    // read is the build's alone.
-    let changed = days.map_or_else(String::new, |days| {
-        format!(
-            " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
-             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
-             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
-             \"$*\" > {dropped} && systemctl daemon-reload"
-        )
-    });
-    let lines = as_root(
-        port,
-        root,
-        &format!(
-            "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; journalctl --sync && cursor=$(journalctl --quiet --lines=0 \
-             --show-cursor | sed -n 's/^-- cursor: //p') && [ -n \"$cursor\" ] || {{ echo 'no \
-             cursor of the journal before the run' >&2; exit 1; }}; systemctl start {unit}; \
-             journalctl --sync && {}",
-            entries::command(
-                &format!("--after-cursor=\"$cursor\" _SYSTEMD_UNIT={unit}"),
-                &["_PID", "_SYSTEMD_INVOCATION_ID"]
-            )
-        ),
-    );
-    let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
-    (result.trim().to_owned(), lines)
-}
 
 /// That the journal kept the boot across the step (decision 0295): from
 /// its first line, the kernel's, to the step's own; judged by the time
