@@ -81,8 +81,8 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
         .iter()
         .find(|expectation| expectation.id == "users:shell/svc")
         .expect("the shell claim");
-    assert_eq!(claim.origin.field, "users.shell");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.field(), "users.shell");
+    assert_eq!(claim.origin.line(), Some(4));
 }
 
 /// Verifies: REQ-PERM-181. Technique: partition. Oracle: specification.
