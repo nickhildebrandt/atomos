@@ -124,11 +124,14 @@ impl Drafts {
     }
 
     /// The draft's pages read back, on a worker thread; `None` where the
-    /// worker is gone.
+    /// draft's worker is gone, or the wait for it panicked.
     pub async fn restored(&self) -> Option<Result<Vec<Drafted>, Error>> {
         let (answer, answered) = mpsc::channel();
         self.jobs.send(Job::Restore(answer)).ok()?;
+        // A panic of the wait, said by `joined`, reads no draft.
         crate::scanning::joined(gio::spawn_blocking(move || answered.recv().ok()).await)
+            .ok()
+            .flatten()
     }
 
     /// Waits until everything asked is done, and ends the worker.
