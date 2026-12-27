@@ -64,18 +64,12 @@
 //! which of its processes speaks for the greeter -- falls away: the
 //! compositor no longer connects for anybody, and starts no program.
 
-use atomos_peer::{InSession, SessionKind};
+use atomos_peer::{DESKTOP_SESSION, InSession, SessionKind};
 
 use crate::people::Account;
 
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
-
-/// A person's desktop sessions.
-pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
 
 /// The sessions whose leaders are answered: a person's desktop's, whose
 /// leader a lock screen speaks for.
