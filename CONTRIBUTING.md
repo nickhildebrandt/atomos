@@ -1781,7 +1781,12 @@ written once and fuzzed, and atomos's RADIUS server a program of its own,
 `atomos-radiusd` -- to run unprivileged and with no capability, by a unit
 still owed (roadmap M18.16, part 2), reading what every authenticator of a
 site sends it -- so that no process that holds a key of the CA's or a
-machine's reads a RADIUS packet.
+machine's reads a RADIUS packet;
+and archreview-r19's R19-10 (roadmap M3.230), which made the one record of
+a claim's verdict -- its vocabulary, numbers in named units and every form
+it is written in -- a leaf, `atomos-test-record`, once the hardware
+harness's line was read by the driver's copy of it and `atomos test` built a
+second record inside the command line, out of the other runners' reach.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1916,6 +1921,7 @@ can test.
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the kernel's audit record with AppArmor's refusals in it: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
+| `atomos-test-record` | The one record of a claim's verdict for every runner -- `atomos test`, the hardware harness and the CI's driver -- its one vocabulary of verdicts and of a red's classes, numbers in named units, and every form it is written in: CTRF, JUnit's XML, TAP 14, CTRF Stream and the hardware harness's JSON line |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on the one reading of TOML, the `toml` crate's document, which Cargo reads them with, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
@@ -3339,6 +3345,20 @@ inherited from the workspace, each by the crate it is:
   Files shows them. Both models may reach only leaves (the desktop's
   rulebook, R3.1), and a second copy of the order would let the two
   disagree about which picture comes next.
+- `atomos-test-record` depends on `atomos-namespace`, whose reverse domain
+  keys atomos's own fields in a CTRF document, `atomos-yaml`, whose one
+  writer of a double-quoted scalar writes a TAP block's texts and whose
+  one reader reads a TAP test point's YAML block, and `atomos-xml`, the
+  one XML reader a person's suite's JUnit report is read by, and
+  `atomos-json`, the one JSON that CTRF, CTRF Stream and the harness's
+  line are read and written by (roadmap M3.104), alone of this project:
+  each format's writer and its reader in one crate
+  (C-FORMATS-1). It is the one record of a claim's verdict, which the hardware
+  harness writes on a machine under test, the CI's driver reads without
+  the product and without a library of the machine (decision 0200), and
+  `atomos test` keeps of a run (decisions 0263 and 0277 §6) -- held by no crate all
+  three may reach (§5d rule 28). It knows nothing of who reports into it:
+  `atomos-test-world` maps the daemons' answer words onto its verdicts.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
