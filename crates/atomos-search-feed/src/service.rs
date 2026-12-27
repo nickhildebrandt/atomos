@@ -45,7 +45,6 @@ use atomos_search_feed_interface::{
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
-use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -206,20 +205,17 @@ fn marked(home: &OwnedFd, datasets: &[Dataset], scope: Scope) -> Result<OwnedFd,
     Ok(group)
 }
 
-/// The thread's capabilities given up, every set emptied, and
-/// `no_new_privs` set, so that no program it executes regains one.
+/// `no_new_privs` set, and the thread's capabilities given up --
+/// [`atomos_syscall::thread::give_up_capabilities`]: every set emptied, the
+/// bounding set too where the thread holds `CAP_SETPCAP` -- so that no
+/// program it executes regains one.
 ///
 /// # Errors
 ///
 /// What the kernel answered.
 pub fn shed() -> Result<(), Errno> {
     atomos_syscall::thread::set_no_new_privs(true)?;
-    let none = CapabilitySet::empty();
-    atomos_syscall::thread::set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
+    atomos_syscall::thread::give_up_capabilities()
 }
 
 /// The next message, waited for until `deadline`, the end of `patience`,
