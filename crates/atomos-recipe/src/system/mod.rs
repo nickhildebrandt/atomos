@@ -1117,7 +1117,7 @@ fn owner(build: &Build, option: &str) -> Option<Owner> {
 impl TryFrom<RawSwitch> for Written {
     type Error = Unbuildable;
 
-    fn try_from(raw: RawSwitch) -> Result<Self, Unbuildable> {
+    fn try_from(mut raw: RawSwitch) -> Result<Self, Unbuildable> {
         let named = || {
             [
                 &raw.enable,
@@ -1140,43 +1140,12 @@ impl TryFrom<RawSwitch> for Written {
         // A value from the release is its part's word until its recipe
         // gives it ([`Build::derive`]).
         let value = if derived.is_some() {
-            raw.release
+            raw.release.take()
         } else {
-            raw.value
+            raw.value.take()
         };
         let valued = value.is_some();
-        let mut toggles = Vec::new();
-        if let Some(name) = raw.enable {
-            toggles.push((Toggle::Enable(name, value.clone()), true));
-        }
-        if let Some(name) = raw.disable {
-            toggles.push((Toggle::Disable(name), false));
-        }
-        if let Some(name) = raw.without {
-            toggles.push((Toggle::Without(name), false));
-        }
-        if let Some(name) = raw.clear {
-            toggles.push((Toggle::Clear(name), false));
-        }
-        if let Some(name) = raw.with {
-            toggles.push((Toggle::With(name, value.clone()), true));
-        }
-        if let Some(name) = raw.set {
-            let Some(value) = value.clone() else {
-                return Err(Unbuildable::Valueless(format!("set: {name}")));
-            };
-            toggles.push((Toggle::Set(name, value), true));
-        }
-        if let Some(name) = raw.variable {
-            let Some(value) = value.clone() else {
-                return Err(Unbuildable::Valueless(format!("variable: {name}")));
-            };
-            Grammar::Variable.held(name.as_str(), "a variable's name")?;
-            toggles.push((Toggle::Variable(name, value), true));
-        }
-        let Some((toggle, takes_value)) = toggles.pop().filter(|_| toggles.is_empty()) else {
-            return Err(Unbuildable::NotOneToggle);
-        };
+        let (toggle, takes_value) = raw.toggle(value.as_ref())?;
         if valued && !takes_value {
             return Err(Unbuildable::TakesNoValue {
                 kind: toggle.kind(),
@@ -1331,6 +1300,46 @@ fn unmade(toggle: &Toggle, symbol: Option<&Symbol>, name: &str) -> Result<(), Un
 }
 
 impl RawSwitch {
+    /// The one toggle the switch names, taken out of it, with `value`, the
+    /// value it is given, and whether the toggle takes one: refused where it
+    /// names none or more than one, and where a `set` or a variable is
+    /// given no value.
+    fn toggle(&mut self, value: Option<&Word>) -> Result<(Toggle, bool), Unbuildable> {
+        let mut toggles = Vec::new();
+        if let Some(name) = self.enable.take() {
+            toggles.push((Toggle::Enable(name, value.cloned()), true));
+        }
+        if let Some(name) = self.disable.take() {
+            toggles.push((Toggle::Disable(name), false));
+        }
+        if let Some(name) = self.without.take() {
+            toggles.push((Toggle::Without(name), false));
+        }
+        if let Some(name) = self.clear.take() {
+            toggles.push((Toggle::Clear(name), false));
+        }
+        if let Some(name) = self.with.take() {
+            toggles.push((Toggle::With(name, value.cloned()), true));
+        }
+        if let Some(name) = self.set.take() {
+            let Some(value) = value.cloned() else {
+                return Err(Unbuildable::Valueless(format!("set: {name}")));
+            };
+            toggles.push((Toggle::Set(name, value), true));
+        }
+        if let Some(name) = self.variable.take() {
+            let Some(value) = value.cloned() else {
+                return Err(Unbuildable::Valueless(format!("variable: {name}")));
+            };
+            Grammar::Variable.held(name.as_str(), "a variable's name")?;
+            toggles.push((Toggle::Variable(name, value), true));
+        }
+        toggles
+            .pop()
+            .filter(|_| toggles.is_empty())
+            .ok_or(Unbuildable::NotOneToggle)
+    }
+
     /// The part of its release the switch's value is taken from, and how
     /// many of a commit's digits: none where no part is named, and refused
     /// where a part is not one, where the switch is no `set` or writes its
