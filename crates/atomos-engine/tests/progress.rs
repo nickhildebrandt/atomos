@@ -179,7 +179,7 @@ fn a_build_without_a_sandbox_is_not_refused_before_the_archive_is_read() {
     };
     let said = atomos_error::said(&refused);
     assert!(said.contains("no module names an archive"), "{said}");
-    assert_eq!(recorded.said(), ["began 0", "ended 0 Ran", "began 1"]);
+    assert_eq!(recorded.said(), ["began 0", "ended 0 Done", "began 1"]);
 }
 
 /// A module whose step builds from source and signs what it installs, as
@@ -242,7 +242,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
     assert!(refused.is_err(), "a build without an archive");
     assert_eq!(
         recorded.said(),
-        ["began 0", "ended 0 Ran", "began 1"],
+        ["began 0", "ended 0 Done", "began 1"],
         "the archive asked, as ever"
     );
 }
