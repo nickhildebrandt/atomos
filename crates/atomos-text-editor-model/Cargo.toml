@@ -12,6 +12,9 @@ description = "The Text Editor's model, without a screen: the settings a documen
 domain = "desktop/apps/text-editor"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).
 atomos-matching = { workspace = true }

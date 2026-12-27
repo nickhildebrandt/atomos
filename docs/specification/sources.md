@@ -89,7 +89,7 @@ entered by the block that adds it.
 | [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-21 | in force | REQ-CI-530; owed: DOCS |
-| [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
+| [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11, REQ-ARG-15, REQ-ARG-16; owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
 | [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |

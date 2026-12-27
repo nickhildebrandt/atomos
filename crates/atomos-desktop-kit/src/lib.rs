@@ -59,8 +59,9 @@
 //! The kit is atomos's own work and derives from no GNOME code, so it is
 //! Apache-2.0 while the apps that port GNOME are GPL-3.0-or-later (decision
 //! 0103); it depends on nothing of this project but `atomos-version`,
-//! `atomos-journal` and `atomos-gettext`, whose [`Message`] names every
-//! message of the desktop.
+//! `atomos-journal`, `atomos-arguments`, the one reader of command lines,
+//! whose tree of each app [`program::Program`] names, and
+//! `atomos-gettext`, whose [`Message`] names every message of the desktop.
 //!
 //! [`Message`]: atomos_gettext::Message
 

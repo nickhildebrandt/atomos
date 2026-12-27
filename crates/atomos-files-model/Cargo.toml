@@ -12,6 +12,9 @@ description = "Files's model, without a screen: folders listed and sorted, locat
 domain = "desktop/apps/files"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The thumbnailer started with an explicit map of descriptors, waited for
 # with a deadline and ended with its value (decision 0139).
 atomos-confinement = { workspace = true }

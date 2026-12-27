@@ -140,6 +140,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-matching",
  "atomos-syscall",
@@ -261,6 +262,7 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
@@ -272,6 +274,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "thiserror",
 ]
@@ -329,6 +332,7 @@ dependencies = [
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-label-colour",
  "atomos-places",
@@ -474,6 +478,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
  "atomos-systemd-client",
  "hex",
@@ -556,6 +561,7 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "flate2",
  "hex",
@@ -697,6 +703,7 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-gettext",
  "atomos-matching",
@@ -1990,6 +1997,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "thiserror",
@@ -2020,6 +2028,7 @@ name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -2032,6 +2041,7 @@ dependencies = [
 name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",
@@ -2149,6 +2159,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-matching",
  "serde",
  "serde_json",
@@ -2336,6 +2347,7 @@ dependencies = [
 name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",

@@ -63,6 +63,9 @@ name = "motion"
 
 [dependencies]
 adw = { workspace = true }
+# The one reader of command lines, whose tree of an app the kit's Program
+# names (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
 # messages are named by, and its printf filler (decision 0105).

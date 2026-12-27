@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_archive_manager_model::command_line::Batch;
 use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::register::Register;
@@ -26,7 +27,7 @@ use atomos_desktop_kit::{journal, settings, translation};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
 
-use crate::batch::{self, Batch};
+use crate::batch;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
 use crate::new_archive::NewArchive;
@@ -84,6 +85,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_archive_manager_model::command_line::COMMAND_LINE,
 };
 
 /// What the command line asked, and the settings opened for it before the

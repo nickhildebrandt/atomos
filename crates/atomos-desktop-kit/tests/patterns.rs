@@ -10,6 +10,8 @@
 
 #[path = "common/app.rs"]
 mod app;
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/pictures.rs"]
 mod pictures;
 
@@ -55,6 +57,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// libadwaita 1.7's backgrounds a row or a title sits on in the light

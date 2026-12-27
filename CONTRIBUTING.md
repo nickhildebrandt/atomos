@@ -2700,7 +2700,9 @@ inherited from the workspace, each by the crate it is:
   of the rest of atomos depends on any of them. An app is two crates: its
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders, and `atomos-matching`, by which every list and
+  message's placeholders, `atomos-arguments`, in whose model the program's
+  command line is declared (`command_line::COMMAND_LINE`,
+  D-20261223-0659-4), and `atomos-matching`, by which every list and
   search of the desktop matches what is typed (decision 0205), the
   Calculator's on `atomos-multiprecision`
   too, whose numbers it counts with, the Archive Manager's on
@@ -2731,7 +2733,9 @@ inherited from the workspace, each by the crate it is:
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
   where it provides the shell or offers the actions apps declare on files,
   on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
-  and 0329);
+  and 0329), and the shell, whose components' roles are its own, on
+  `atomos-arguments`, in whose model its command line is declared beside
+  them;
   where it asks systemd's manager -- the Console, which asks the person's
   manager which unit its host service runs in -- on `atomos-systemd-client`
   and `atomos-dbus`, the one client of the manager writing and reading the
@@ -2750,9 +2754,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
   animations (decision 0257), `atomos-label-colour`, the label colours it
-  draws as libadwaita's accent colours (decision 0267), and
-  `atomos-gettext` alone -- the last for the one message type every message
-  of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  draws as libadwaita's accent colours (decision 0267), `atomos-arguments`,
+  whose tree of an app's command line its program names
+  (D-20261223-0659-4), and `atomos-gettext` alone -- the last for the one
+  message type every message of the desktop is named by (rule 28) -- and on
+  GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
   its own beside it (decision 0138): the Clocks' alarm service,
   `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
@@ -2853,8 +2859,10 @@ inherited from the workspace, each by the crate it is:
   which it asks an app as a launcher does, on `atomos-gettext`, whose MO
   files it hands a test, on `atomos-error`, which says the errors its
   checks find, on `atomos-label-colour`, whose colours it measures as
-  drawn against libadwaita's, and on `atomos-testkit`, whose timeouts it
-  waits by. Every
+  drawn against libadwaita's, on `atomos-arguments` and `atomos-version`,
+  by which it reads an app's start lines with its tree and holds a
+  program's answers to `--help` and `--version`, and on `atomos-testkit`,
+  whose timeouts it waits by. Every
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
@@ -3323,7 +3331,12 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    says which; for a command-line tool that is its whole run, which its
    tests link: its `main` reads its command line by its tree in
    `atomos-arguments`' model and hands over to `program::run` (`atomos`,
-   decision 0285, on clap until M3.220; every program, M3.85).
+   decision 0285, on clap until M3.220; every program, M3.85) -- through
+   `atomos_arguments::invoked`, which answers `--help` and `--version` and
+   says a refusal, the one way; an app of the desktop declares its tree
+   in its model, which its start lines are held to and which the own
+   application library reads it by (05-uiapplication1; until then GLib
+   reads its words, the coordinator's ruling of 2026-12-26, M3.223).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from

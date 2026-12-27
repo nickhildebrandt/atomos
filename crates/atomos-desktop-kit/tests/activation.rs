@@ -8,6 +8,8 @@
 //! an app made a process apart, or one the bus knows nothing of, is reached
 //! by no launcher.
 
+#[path = "common/line.rs"]
+mod line;
 #[path = "common/waiting.rs"]
 mod waiting;
 
@@ -45,6 +47,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// A program of an app that opens no files.

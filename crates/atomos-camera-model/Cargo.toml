@@ -12,6 +12,9 @@ description = "The Camera's model, without a screen: GNOME Camera's choice of a 
 domain = "desktop/apps/camera"
 
 [dependencies]
+# The one reader of command lines, whose model the program's tree is
+# declared in (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # The desktop's one message type, which the program names and fills
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.
