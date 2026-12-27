@@ -171,12 +171,6 @@ fn assemble_one(
         .machines
         .retain(|machine| !alone.contains(machine));
     let target = chosen.target.value;
-    let authorities = super::authorities::read(
-        project_path,
-        &project.authorities,
-        project.domain.as_ref(),
-        super::authorities::now(),
-    )?;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -218,7 +212,7 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        authorities,
+        authorities: project.trusted_authorities(project_path)?,
         asks: if target == crate::schema::Target::TestWorld {
             Vec::new()
         } else {

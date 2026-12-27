@@ -3,18 +3,18 @@
 
 name: signed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: signed
-    instances: one
+organisation: Example Bench
+title: The test bench of the fixture signed
+language: en
 sites:
   - name: signed
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
 
-organisation: Example Bench
-title: The test bench of the fixture signed
-language: en
+machines:
+  - name: signed
+    instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
