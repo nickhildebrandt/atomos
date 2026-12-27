@@ -12,7 +12,7 @@ use std::os::fd::OwnedFd;
 use atomos_bus::broker::{
     Broker, Credentials, Ending, Limits, Monitoring, Options, PeerId, Usage, Violation,
 };
-use atomos_bus_policy::Ownership;
+use atomos_bus_policy::Policy;
 use atomos_dbus::authentication::{self, GREETING};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH};
@@ -39,13 +39,13 @@ pub(crate) struct Driven {
 }
 
 impl Driven {
-    /// A bus that lets anybody monitor it, held to `ownership` and
+    /// A bus that lets anybody monitor it, held to `policy` and
     /// `limits`.
-    pub(crate) fn new(ownership: Ownership, limits: Limits) -> Self {
+    pub(crate) fn new(policy: Policy, limits: Limits) -> Self {
         Self {
             broker: Broker::new(
                 Options {
-                    ownership,
+                    policy,
                     limits,
                     ..super::bus::options(Monitoring::Permitted)
                 },
@@ -60,7 +60,7 @@ impl Driven {
     pub(crate) fn open(&mut self, uid: u32) -> PeerId {
         self.open_as(Credentials {
             uid,
-            gids: vec![uid],
+            gids: atomos_bus_policy::Groups::of([uid]),
             pid: Some(4000 + uid),
             pidfd: None,
         })
