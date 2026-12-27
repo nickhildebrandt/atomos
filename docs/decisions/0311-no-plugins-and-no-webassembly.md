@@ -1,7 +1,8 @@
 # 0311 -- No plugins and no WebAssembly: who wants more changes atomos's own source
 
 **Date:** 2026-12-23 · **Status:** amended 2026-12-26 by 0399 (§3's count;
-GStreamer's elements); accepted 2026-12-23 by the owner (voice,
+GStreamer's elements) and 2026-12-27 by 0407 (no NVIDIA graphics, nouveau
+refused too); accepted 2026-12-23 by the owner (voice,
 06:44, 06:46 and 06:53) · **Supersedes:**
 [0049](0049-modules-as-webassembly-components.md) · **Amends:**
 [0275](0275-resources-every-change-a-typed-declaration.md) (its
@@ -11,7 +12,9 @@ tests), [0051](0051-every-step-has-a-time-limit.md) (a plugin's manifest)
 · **Paragraphs:** §3, §5, §5a · roadmap M13.1-M13.5 (closed), M3.199 ·
 [Q-649](../QUESTIONS.md#settled) ·
 research `primitivesplan` and `pluginboundary` (2026-12-22) · **Amended
-by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (§3's count; GStreamer's elements)
+by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (§3's count; GStreamer's elements);
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (no NVIDIA graphics in
+1.0, nouveau refused too)
 
 > **Amended 2026-12-26** by
 > [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
@@ -117,6 +120,10 @@ Recorded here as well, because the same morning's answers carry it (see
   documentation says so.
 - No foreign kernel modules, for the sake of stability; NVIDIA only with
   nouveau, the kernel's own open source driver (06:53, confirming Q-072).
+  *Amended 2026-12-27 by
+  [decision 0407](0407-no-nvidia-graphics-in-atomos-1-0.md): atomos 1.0
+  supports no NVIDIA graphics, and nouveau is refused too; no foreign
+  kernel module stands.*
 
 ## Alternatives
 
