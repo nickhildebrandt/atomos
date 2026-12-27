@@ -23,11 +23,9 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use crate::bench::timeline::{self, Timed};
+use atomos_test_record::qemu::{Evidence, PROGRAMS};
 
-/// What a record keeps its programs' timelines in, a file each:
-/// atomos-testkit's evidence, `programs/<n>.json`.
-pub const PROGRAMS: &str = "programs";
+use crate::bench::timeline::{self, Timed};
 
 /// The extension of the file beside a job's log that holds each test's
 /// phases: `<job>.phases.tsv`.
@@ -84,7 +82,7 @@ fn directories(directory: &Path) -> Vec<(String, PathBuf)> {
 /// The programs' timelines of the record `record`, in the order they ran:
 /// `programs/<n>.json` by `n`.
 fn programs_of(record: &Path) -> Vec<(usize, PathBuf)> {
-    let Ok(entries) = std::fs::read_dir(record.join(PROGRAMS)) else {
+    let Ok(entries) = std::fs::read_dir(Evidence::in_directory(record).programs()) else {
         return Vec::new();
     };
     let mut found: Vec<(usize, PathBuf)> = entries
@@ -272,14 +270,6 @@ mod tests {
         let programs = records.join(program).join(test).join(PROGRAMS);
         std::fs::create_dir_all(&programs).expect("made");
         std::fs::write(programs.join(format!("{number}.json")), timeline).expect("written");
-    }
-
-    #[test]
-    fn the_records_are_read_where_the_harness_keeps_a_program_s_timeline() {
-        // Technique: consistency check of the declarations. Oracle:
-        // atomos-testkit's evidence, which writes `programs/<n>.json` in a
-        // test's record.
-        assert_eq!(PROGRAMS, atomos_testkit::evidence::PROGRAMS);
     }
 
     #[test]

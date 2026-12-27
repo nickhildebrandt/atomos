@@ -186,6 +186,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
 | atomos-template | yes | yes | yes | yes |
+| atomos-test-record | yes | no -- one type and its writers, held by its unit tests against each format's own oracle and by the hardware harness's and `atomos test`'s tests of what they write | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- four constants, held by its unit test and by the tests of each side that writes or reads them: the test fitting's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
