@@ -9,10 +9,12 @@
 
 use std::fmt;
 
-use atomos_dbus::message::Message;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::signature::Type;
 use atomos_dbus::specified::PROPERTIES;
-use atomos_dbus::value::Value;
+use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::{AppId, Claim};
 
 use crate::call::{Call, Error, Property};
@@ -665,6 +667,108 @@ pub fn described(unit: &UnitPath) -> Result<Call<Unit>, Error> {
     }))
 }
 
+/// Where a unit is in its course of runs, as its manager says it: its
+/// state, the job queued for it, and the run it is in or ended last.
+///
+/// systemd names each run of a unit by an invocation of its own, sixteen
+/// random bytes it takes as the run begins (`InvocationID`,
+/// `systemd.exec(5)`), and keeps it after the run ends until the next one
+/// begins: a run is told from every other by it, and an invocation other
+/// than one read before is a run begun after that reading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Activation {
+    /// Its state of activation (`ActiveState`).
+    pub active_state: ActiveState,
+    /// Its kind's own state (`SubState`): `auto-restart` for a service
+    /// that waits to be started again.
+    pub sub_state: String,
+    /// The number of the job queued for it, where one is (`Job`).
+    pub job: Option<u32>,
+    /// The invocation of the run it is in, or ended last (`InvocationID`):
+    /// empty where it never ran.
+    pub invocation: Vec<u8>,
+}
+
+impl Activation {
+    /// The activation `properties` say -- a unit interface's, `a{sv}` --
+    /// where they hold all four.
+    fn of(properties: &Array) -> Option<Self> {
+        let value = |name: &str| properties.entry(name).and_then(Value::variant);
+        let job = value("Job")?.fields()?;
+        let [number, _] = job else {
+            return None;
+        };
+        let invocation = value("InvocationID").and_then(invocation_of)?;
+        Some(Self {
+            active_state: value("ActiveState").and_then(active_state)?,
+            sub_state: value("SubState").and_then(text)?,
+            job: Some(number.uint32()?).filter(|&number| number != 0),
+            invocation,
+        })
+    }
+
+    /// The activation `message` says, where it is the manager's
+    /// `PropertiesChanged` of the unit interface of the unit at `unit`,
+    /// sent by `manager`, its unique name, holding all four properties --
+    /// as systemd 257 sends it at every change of them, each with its value
+    /// (recorded in the client's fixtures).
+    #[must_use]
+    pub fn changed(message: &Message, manager: &str, unit: &UnitPath) -> Option<Self> {
+        let changed = message.kind() == Kind::Signal
+            && message.sender().is_some_and(|sender| *sender == manager)
+            && message.path().is_some_and(|path| *path == unit.as_ref())
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == PROPERTIES)
+            && message
+                .member()
+                .is_some_and(|member| *member == "PropertiesChanged");
+        let body = message.body().ok().filter(|_| changed)?;
+        let [interface, properties, ..] = body else {
+            return None;
+        };
+        properties
+            .array()
+            .filter(|_| interface.string() == Some(UNIT))
+            .and_then(Self::of)
+    }
+}
+
+/// The call that asks the unit at `unit` where it is in its course of
+/// runs: its unit interface's properties (`GetAll`), read into an
+/// [`Activation`].
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn activation(unit: &UnitPath) -> Result<Call<Activation>, Error> {
+    let message = Message::method_call(unit.as_ref(), "GetAll")?
+        .with_interface(PROPERTIES)?
+        .with_destination(NAME)?
+        .with_body(vec![UNIT.into()])?;
+    Ok(Call::new(message, "GetAll", |body| match body {
+        [properties] => properties.array().and_then(Activation::of),
+        _ => None,
+    }))
+}
+
+/// The rule of the changes to the unit interface of the unit at `unit`,
+/// sent by the manager: those of one unit alone, so that no other unit's
+/// change wakes whoever listens ([`Activation::changed`]).
+///
+/// # Errors
+///
+/// [`Error::Rule`]: never, for a unit's object and the fixed names.
+pub fn changes(unit: &UnitPath) -> Result<MatchRule, Error> {
+    Ok(MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(NAME)
+        .and_then(|rule| rule.interface(PROPERTIES.word()))
+        .and_then(|rule| rule.member("PropertiesChanged"))
+        .and_then(|rule| rule.path(unit.as_ref()))
+        .and_then(|rule| rule.argument(0, UNIT))?)
+}
+
 /// A unit as the manager lists it (`ListUnits`' `a(ssssssouso)`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listed {
@@ -739,6 +843,20 @@ pub const FREEZER_STATE: Property<String> = Property::new(UNIT, "FreezerState", 
 /// as `systemd.unit(5)` names them.
 pub const SUCCESS_ACTION: Property<String> = Property::new(UNIT, "SuccessAction", text);
 
+/// An invocation, `ay` (`InvocationID`), as its bytes: empty where the
+/// unit never ran.
+pub(crate) fn invocation_of(value: &Value) -> Option<Vec<u8>> {
+    Some(
+        value
+            .array()
+            .filter(|bytes| *bytes.element() == Type::Byte)?
+            .items()
+            .iter()
+            .filter_map(Value::byte)
+            .collect(),
+    )
+}
+
 /// `value` as text.
 pub(crate) fn text(value: &Value) -> Option<String> {
     value.string().map(str::to_owned)
@@ -766,12 +884,15 @@ fn strings(value: &Value) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_dbus::names::ObjectPath;
+    use atomos_dbus::signature::Type;
+    use atomos_dbus::value::{Array, Value};
     use atomos_peer::unit::{AppId, Claim, Placement};
     use proptest::prelude::*;
 
     use super::{
-        ActiveState, Installed, LoadState, Manager, NotGranted, NotInstalled, Unit, UnitPath,
-        escaped, unescaped,
+        Activation, ActiveState, Installed, LoadState, Manager, NotGranted, NotInstalled, Unit,
+        UnitPath, escaped, unescaped,
     };
 
     /// The text of the refused example in [`InstalledApp`]'s documentation,
@@ -1391,6 +1512,72 @@ mod tests {
             }),
             None => Ok(manager),
         }
+    }
+
+    /// A unit interface's properties of a course: `job`, as the manager
+    /// says it, and `invocation`.
+    fn course(job: Value, invocation: Value) -> Array {
+        Array::variant_dictionary([
+            ("ActiveState".to_owned(), "active".into()),
+            ("SubState".to_owned(), "running".into()),
+            ("Job".to_owned(), job),
+            ("InvocationID".to_owned(), invocation),
+        ])
+    }
+
+    /// Job `number` at `path`, `(uo)`.
+    fn job(number: u32, path: &str) -> Value {
+        Value::Struct(vec![
+            Value::Uint32(number),
+            Value::ObjectPath(ObjectPath::read(path).expect("a path")),
+        ])
+    }
+
+    #[test]
+    fn a_course_is_read_from_its_four_properties_and_no_other_shape() {
+        // Partition: a job queued and none (systemd's `(0, "/")`); a run
+        // and none yet; and each property of another shape, or missing.
+        let run = Value::Array(Array::of_bytes(&[7; 16]));
+        assert_eq!(
+            Activation::of(&course(
+                job(9, "/org/freedesktop/systemd1/job/9"),
+                run.clone()
+            )),
+            Some(Activation {
+                active_state: ActiveState::Active,
+                sub_state: "running".to_owned(),
+                job: Some(9),
+                invocation: vec![7; 16],
+            })
+        );
+        let rest =
+            Activation::of(&course(job(0, "/"), Value::Array(Array::of_bytes(&[])))).expect("read");
+        assert_eq!((rest.job, rest.invocation), (None, Vec::new()));
+        let texts = Value::Array(Array::new(Type::String, vec!["a".into()]).expect("as"));
+        for (job, invocation) in [
+            (Value::Uint32(9), run.clone()),
+            (Value::Struct(vec![Value::Uint32(9)]), run.clone()),
+            (
+                Value::Struct(vec!["9".into(), Value::Uint32(9)]),
+                run.clone(),
+            ),
+            (job(9, "/org/freedesktop/systemd1/job/9"), texts),
+            (job(9, "/org/freedesktop/systemd1/job/9"), "run".into()),
+        ] {
+            assert_eq!(Activation::of(&course(job, invocation)), None);
+        }
+        let without = Array::variant_dictionary([
+            ("ActiveState".to_owned(), "active".into()),
+            ("SubState".to_owned(), "running".into()),
+        ]);
+        assert_eq!(Activation::of(&without), None);
+        let unknown = Array::variant_dictionary([
+            ("ActiveState".to_owned(), "awake".into()),
+            ("SubState".to_owned(), "running".into()),
+            ("Job".to_owned(), job(0, "/")),
+            ("InvocationID".to_owned(), run),
+        ]);
+        assert_eq!(Activation::of(&unknown), None);
     }
 
     proptest! {
