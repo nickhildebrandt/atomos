@@ -1519,16 +1519,7 @@ fn features_of(entry: &toml::Value) -> impl Iterator<Item = String> + '_ {
 /// target's included, in order ([`entries`]); one inherited read with
 /// `inherited`, the root's `[workspace.dependencies]`.
 pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) -> Vec<Declared> {
-    declared_in(manifest, inherited, &DEPENDENCY_TABLES)
-}
-
-/// What [`declared`] reads, in the tables of dependencies `kinds` alone.
-pub(crate) fn declared_in(
-    manifest: &toml::Table,
-    inherited: Option<&toml::Table>,
-    kinds: &[&str],
-) -> Vec<Declared> {
-    entries(manifest, kinds)
+    entries(manifest, &DEPENDENCY_TABLES)
         .into_iter()
         .map(|(key, value)| {
             let from_the_workspace =
@@ -2553,13 +2544,34 @@ mod tests {
         ),
         (
             "C-CRYPTO-3",
-            "a build root that turns the feature on",
-            "the build root workspace turns on atomos-cryptography's feature `harness`",
+            "a build root that turns the fuzz targets' feature on",
+            "the build root workspace turns on atomos-cryptography's feature `harness`, \
+             sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in \
+             crates/atomos-cryptography/Cargo.toml: it opens a keyed layer for the fuzz targets",
         ),
         (
             "C-CRYPTO-3",
             "a test's build that turns it on alone",
             "the build root workspace-tests turns on atomos-cryptography's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "the workspace's build that turns the probe on",
+            "the build root workspace turns on atomos-cryptography's feature `probe`, \
+             sanctioned to a dev-dependency alone by C-CRYPTO-3's list: a test's key of no row \
+             of the register of keys",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a program's build that turns the probe on",
+            "the build root atomos-cli turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "the listed feature gone from its crate",
+            "atomos-cryptography has no feature `probe`, which C-CRYPTO-3's list sanctions to a \
+             dev-dependency alone, and no marker of its own says what became of it: the rule \
+             cannot tell",
         ),
         (
             "C-CRYPTO-3",
@@ -2740,32 +2752,6 @@ mod tests {
             "C-ORIGIN-1",
             "the units of an upstream no crate adopts",
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
-        ),
-        // C-CRYPTO-3, the probe a dev-dependency alone turns on.
-        (
-            "C-CRYPTO-3",
-            "a crate turning it on in its dependency",
-            "atomos-vault turns on atomos-cryptography's feature `probe`",
-        ),
-        (
-            "C-CRYPTO-3",
-            "a crate's build script turning it on",
-            "atomos-vault turns on atomos-cryptography's feature `probe`",
-        ),
-        (
-            "C-CRYPTO-3",
-            "a crate inheriting it from the workspace's entry",
-            "atomos-vault turns on atomos-cryptography's feature `probe`",
-        ),
-        (
-            "C-CRYPTO-3",
-            "a crate turning it on by a feature of its own, under another key",
-            "atomos-vault turns on atomos-cryptography's feature `probe`",
-        ),
-        (
-            "C-CRYPTO-3",
-            "the policy turning it on by default",
-            "atomos-cryptography's feature `default` turns on `probe`",
         ),
     ];
 

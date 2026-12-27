@@ -1204,30 +1204,30 @@ holds, each with its breakers:
   absence is the security property itself: the handshake offers what the
   policy refuses, and a second crate that reaches it could speak below the
   policy.
-- **C-CRYPTO-3** (class S): no build of the main workspace turns on a
-  feature that opens a keyed layer for the fuzz targets (§7, "A reader
-  behind an outer layer is fuzzed past it") -- a feature its crate's own
-  manifest names in `[package.metadata.atomos]` as `fuzzing-only = [...]`,
-  `atomos-cryptography`'s `harness` the first, which binds a `ClientHello`
-  under the link's pre-shared key. The rule reads every member's manifest
-  for that list and holds every build root of the main workspace -- the
+- **C-CRYPTO-3** (class S): a crate's weakening feature is turned on only
+  by its sanctioned builder -- a dev-dependency or the fuzz targets'
+  workspace -- as one list in the rule's code says. A feature its crate's
+  own manifest names in `[package.metadata.atomos]` as `fuzzing-only =
+  [...]` opens a keyed layer for the fuzz targets (§7, "A reader behind an
+  outer layer is fuzzed past it"), `atomos-cryptography`'s `harness` the
+  first, which binds a `ClientHello` under the link's pre-shared key:
+  `fuzz/` alone turns it on, no build root of the main workspace.
+  `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
+  test's key of an algorithm it names, of no row of the register of keys
+  (roadmap M4.62) -- is a dev-dependency's: the root of the workspace with
+  its tests' dependencies alone turns it on, no root a program is built
+  in. The rule judges every build root of the main workspace -- the
   workspace, the workspace with its tests' dependencies, each program
-  whose build works out a cache epoch -- to leave each such feature off,
-  as `crates/atomos-epoch/data/resolved-features.tsv` says, which the
-  stage holds byte for byte to cargo's own resolution (§13): what cargo
-  unifies is judged, however a crate turns the feature on, never a
-  manifest's text. A name of the list that is no feature of the crate's
-  is a finding, and a crate that names one where the resolution cannot be
-  read fails closed. `fuzz/`, no root of the file, alone turns it on.
-  Such a feature hands out what the crate exists to keep.
-- **C-CRYPTO-3** (class S): `atomos-cryptography`'s feature `probe`, which
-  compiles `KeyKind::probe` -- a test's key of an algorithm it names, of no
-  row of the register of keys (roadmap M4.62) -- is turned on by a
-  dev-dependency alone: no entry of `[dependencies]` or
-  `[build-dependencies]`, a target's or the workspace's entry included,
-  names it, no feature of a package's turns it on under its dependency's
-  key, and no feature of the policy's but `probe` itself. A program that
-  could name a probe could make a key the register does not hold.
+  whose build works out a cache epoch -- as
+  `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
+  holds byte for byte to cargo's own resolution (§13): what cargo unifies
+  is judged, however a crate turns the feature on, never a manifest's
+  text. A missing feature is refused where its crate's own marker tells
+  it -- a name of `fuzzing-only` that is no feature of the crate's -- and
+  where the list names a feature its crate is there without, the rule
+  says it cannot tell; a weakening feature known where the resolution
+  cannot be read fails closed. Such a feature hands out what the crate
+  exists to keep, or makes a key the register does not hold.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one cryptography crate's three fences (CONTRIBUTING §4, "The one
+//! The one cryptography crate's two fences (CONTRIBUTING §4, "The one
 //! cryptography crate"; decisions 0074 and 0261), read from the manifests
 //! and the Rust a commit holds.
 //!
@@ -41,17 +41,6 @@
 //! module of its own is found as well: no module of `tls` has one, and the
 //! rule fails closed rather than follow the tree of a `use`.
 //!
-//! [`PROBE`], C-CRYPTO-3: `atomos-cryptography`'s feature `probe`, which
-//! compiles `KeyKind::probe` -- a test's key of an algorithm it names, of
-//! no row of the register of keys (roadmap M4.62) -- is turned on by a
-//! dev-dependency alone: no entry of a table of dependencies a program is
-//! built with (`[dependencies]`, `[build-dependencies]`, a target's) names
-//! it, the workspace's entry they inherit included, no feature of a
-//! package's names it under its dependency's key, and no feature of the
-//! policy's but `probe` itself turns it on. An absence that is the security
-//! property (class S): a program that could name a probe could make a key
-//! the register does not hold.
-//!
 //! A manifest that is no TOML, or a Rust file that says `tls` and that no
 //! lexer reads, is a finding (fail closed); groups are walked without recursion, so no depth of them
 //! stops the rule. What the rules cannot see, said: a crate the
@@ -74,16 +63,6 @@ const BOUNDARY: &str = "C-CRYPTO-1";
 
 /// C-CRYPTO-2's id.
 const AUDITED: &str = "C-CRYPTO-2";
-
-/// C-CRYPTO-3's id.
-const PROBED: &str = "C-CRYPTO-3";
-
-/// The feature of [`POLICY`] that compiles a test's probe of an algorithm.
-const PROBING: &str = "probe";
-
-/// The tables of dependencies a program is built with: every one but a
-/// test's.
-const BUILT_WITH: [&str; 2] = ["dependencies", "build-dependencies"];
 
 /// OpenSSL's binding (decision 0261).
 const BINDING: &str = "atomos-openssl";
@@ -138,7 +117,6 @@ struct Manifest {
     path: String,
     name: String,
     declared: Vec<Declared>,
-    built_with: Vec<Declared>,
     table: toml::Table,
 }
 
@@ -150,7 +128,6 @@ impl Manifest {
             path: path.to_owned(),
             name: manifests::package_name(&table).unwrap_or(path).to_owned(),
             declared: manifests::declared(&table, inherited),
-            built_with: manifests::declared_in(&table, inherited, &BUILT_WITH),
             table,
         }
     }
@@ -269,23 +246,16 @@ fn bound(tree: &Tree) -> Vec<Finding> {
 /// of its dependency on it, or by a feature of its own that names it under
 /// the key the dependency is given (`<key>/audit`, `<key>?/audit`).
 fn enables(manifest: &Manifest) -> bool {
-    enables_in(manifest, &manifest.declared, FEATURE)
-}
-
-/// Whether `manifest` enables [`POLICY`]'s `feature`: in the features of
-/// an entry of `entries` on it, or by a feature of its own that names it
-/// under any key the dependency is given (`<key>/<feature>`,
-/// `<key>?/<feature>`).
-fn enables_in(manifest: &Manifest, entries: &[Declared], feature: &str) -> bool {
     let keys: Vec<&str> = manifest
         .declared
         .iter()
         .filter(|entry| entry.package == POLICY)
         .map(|entry| entry.key.as_str())
         .collect();
-    let by_entry = entries
+    let by_entry = manifest
+        .declared
         .iter()
-        .any(|entry| entry.package == POLICY && entry.features.iter().any(|name| name == feature));
+        .any(|entry| entry.package == POLICY && entry.features.iter().any(|name| name == FEATURE));
     let by_feature = manifest
         .table
         .get("features")
@@ -297,7 +267,7 @@ fn enables_in(manifest: &Manifest, entries: &[Declared], feature: &str) -> bool 
         .filter_map(toml::Value::as_str)
         .any(|value| {
             keys.iter().any(|key| {
-                value == format!("{key}/{feature}") || value == format!("{key}?/{feature}")
+                value == format!("{key}/{FEATURE}") || value == format!("{key}?/{FEATURE}")
             })
         });
     by_entry || by_feature
@@ -376,12 +346,6 @@ fn grouped(group: TokenStream) -> bool {
 /// The features of [`POLICY`]'s own manifest, but [`FEATURE`] itself, that
 /// turn [`FEATURE`] on.
 fn turning_on(manifest: &Manifest) -> Vec<&str> {
-    turning_on_feature(manifest, FEATURE)
-}
-
-/// The features of [`POLICY`]'s own manifest, but `feature` itself, that
-/// turn `feature` on.
-fn turning_on_feature<'m>(manifest: &'m Manifest, feature: &str) -> Vec<&'m str> {
     manifest
         .table
         .get("features")
@@ -389,9 +353,9 @@ fn turning_on_feature<'m>(manifest: &'m Manifest, feature: &str) -> Vec<&'m str>
         .into_iter()
         .flatten()
         .filter(|(name, values)| {
-            name.as_str() != feature
+            name.as_str() != FEATURE
                 && values.as_array().is_some_and(|values| {
-                    values.iter().any(|value| value.as_str() == Some(feature))
+                    values.iter().any(|value| value.as_str() == Some(FEATURE))
                 })
         })
         .map(|(name, _)| name.as_str())
@@ -458,41 +422,6 @@ fn audited(tree: &Tree) -> Vec<Finding> {
                 }));
             }
             Err(unread) => found.push(unread),
-        }
-    }
-    found
-}
-
-/// C-CRYPTO-3: [`POLICY`]'s [`PROBING`] is turned on by a dev-dependency
-/// alone.
-fn probed(tree: &Tree) -> Vec<Finding> {
-    let mut found = Vec::new();
-    for manifest in read_manifests(tree, PROBED, &mut found) {
-        if manifest.name == POLICY {
-            for name in turning_on_feature(&manifest, PROBING) {
-                found.push(finding(
-                    &manifest.path,
-                    (0, 0),
-                    PROBED,
-                    format!(
-                        "{POLICY}'s feature `{name}` turns on `{PROBING}`, a test's key of no row \
-                         of the register of keys: a dev-dependency alone may (roadmap M4.62)"
-                    ),
-                ));
-            }
-        }
-        if enables_in(&manifest, &manifest.built_with, PROBING) {
-            found.push(finding(
-                &manifest.path,
-                (0, 0),
-                PROBED,
-                format!(
-                    "{} turns on {POLICY}'s feature `{PROBING}` where a program is built with \
-                     it, a test's key of no row of the register of keys: a dev-dependency alone \
-                     may (roadmap M4.62)",
-                    manifest.name
-                ),
-            ));
         }
     }
     found
@@ -908,95 +837,6 @@ pub(crate) const AUDIT: Rule = Rule {
             (
                 "crates/atomos-vault/src/lib.rs",
                 "//! Not tls::audit: a comment.\nuse atomos_cryptography::tls::{self, Client};\nfn f(audit: bool) -> &'static str { let _ = tls::GROUPS; if audit { \"tls::audit\" } else { \"\" } }\n",
-            ),
-        ],
-        links: &[],
-    }],
-};
-
-/// The C-CRYPTO-3 rule.
-pub(crate) const PROBE: Rule = Rule {
-    id: PROBED,
-    paragraph: PROBED,
-    holds: "atomos-cryptography's feature probe, a test's key of an algorithm it names, is turned on by a dev-dependency alone (roadmap M4.62)",
-    // The absence is the security property itself: a program that could
-    // name a probe could make a key the register does not hold (decision
-    // 0279, class S).
-    class: Class::Security,
-    set: Set::Deps,
-    // Who turns the feature on, matched to the tree: an absence across
-    // every manifest.
-    reach: Reach::Tree,
-    places: &[ROOT, "crates/", FUZZ],
-    check: probed,
-    breakers: &[
-        Case {
-            name: "a crate turning it on in its dependency",
-            files: &[
-                WORKSPACE,
-                (
-                    "crates/atomos-vault/Cargo.toml",
-                    "[package]\nname = \"atomos-vault\"\n\n[dependencies]\natomos-cryptography = { workspace = true, features = [\"probe\"] }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a crate's build script turning it on",
-            files: &[
-                WORKSPACE,
-                (
-                    "crates/atomos-vault/Cargo.toml",
-                    "[package]\nname = \"atomos-vault\"\n\n[target.'cfg(unix)'.build-dependencies]\natomos-cryptography = { workspace = true, features = [\"probe\"] }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a crate inheriting it from the workspace's entry",
-            files: &[
-                (
-                    ROOT,
-                    "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\natomos-cryptography = { path = \"crates/atomos-cryptography\", features = [\"probe\"] }\n",
-                ),
-                (
-                    "crates/atomos-vault/Cargo.toml",
-                    "[package]\nname = \"atomos-vault\"\n\n[dependencies]\natomos-cryptography = { workspace = true }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a crate turning it on by a feature of its own, under another key",
-            files: &[
-                WORKSPACE,
-                (
-                    "crates/atomos-vault/Cargo.toml",
-                    "[package]\nname = \"atomos-vault\"\n\n[dependencies]\npolicy = { package = \"atomos-cryptography\", path = \"../atomos-cryptography\", optional = true }\n\n[features]\ntesting = [\"policy?/probe\"]\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "the policy turning it on by default",
-            files: &[(
-                "crates/atomos-cryptography/Cargo.toml",
-                "[package]\nname = \"atomos-cryptography\"\n\n[features]\ndefault = [\"probe\"]\nprobe = []\n",
-            )],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "a crate's tests alone turning it on",
-        files: &[
-            WORKSPACE,
-            (
-                "crates/atomos-cryptography/Cargo.toml",
-                "[package]\nname = \"atomos-cryptography\"\n\n[features]\nprobe = []\n",
-            ),
-            (
-                "crates/atomos-vault/Cargo.toml",
-                "[package]\nname = \"atomos-vault\"\n\n[dependencies]\natomos-cryptography = { workspace = true }\n\n[dev-dependencies]\natomos-cryptography = { features = [\"probe\"], workspace = true }\n\n[target.'cfg(unix)'.dev-dependencies]\npolicy = { package = \"atomos-cryptography\", path = \"../atomos-cryptography\", features = [\"probe\"] }\n",
             ),
         ],
         links: &[],
