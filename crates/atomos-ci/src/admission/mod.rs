@@ -865,10 +865,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
             results: PathBuf::from(results),
             ignored,
             sockets: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            records: records(|name| std::env::var_os(name)),
-            oracles: std::env::var_os(ORACLES)
-                .filter(|laid| !laid.is_empty())
-                .map(PathBuf::from),
+            records: named_path(crate::run::RECORDS_VARIABLE, |name| std::env::var_os(name)),
+            oracles: named_path(ORACLES, |name| std::env::var_os(name)),
         });
     let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
     match run.and_then(|run| self::run(&run, tests, |test| needs(&fields, tier, test))) {
@@ -883,12 +881,14 @@ pub fn main(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// The run's records, where the driver names them by
-/// [`crate::run::RECORDS_VARIABLE`], as `variable` reads the environment:
-/// none where it names none, or names an empty path.
-fn records(variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    variable(crate::run::RECORDS_VARIABLE)
-        .filter(|records| !records.is_empty())
+/// The path the environment's variable `name` names, as `variable` reads
+/// the environment: the run's records, where the driver names them by
+/// [`crate::run::RECORDS_VARIABLE`], and the pinned programs' root, where
+/// the stage names it by [`ORACLES`]; none where it names none, or names
+/// an empty path.
+fn named_path(name: &str, variable: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    variable(name)
+        .filter(|path| !path.is_empty())
         .map(PathBuf::from)
 }
 
@@ -914,8 +914,8 @@ mod tests {
     use super::broker::{Broker, Event};
     use super::ledger::Ledger;
     use super::{
-        Error, Run, Runner, Test, UNMEASURED, UNSTARTED, needs, processes, records, run, test,
-        within,
+        Error, ORACLES, Run, Runner, Test, UNMEASURED, UNSTARTED, named_path, needs, processes,
+        run, test, within,
     };
     use crate::history::fields;
 
@@ -1040,15 +1040,18 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-490. Technique: equivalence classes of the
-    /// driver's variable (a path, empty, unset, another variable set).
+    /// Verifies: REQ-CI-490, REQ-CI-570. Technique: equivalence classes
+    /// of the variable (a path, empty, unset, another variable set).
     /// Oracle: specification: the records are where the driver names them
-    /// by `crate::run::RECORDS_VARIABLE`, and nowhere where it names none.
+    /// by `crate::run::RECORDS_VARIABLE`, the pinned programs where the
+    /// stage names them by `ATOMOS_ORACLES`, and each nowhere where it
+    /// names none.
     #[test]
     fn the_records_are_where_the_driver_names_them_and_nowhere_where_it_names_none() {
         let named = |variable: &'static str, value: &'static str| {
             move |name: &str| (name == variable).then(|| OsString::from(value))
         };
+        let records = |variable| named_path(crate::run::RECORDS_VARIABLE, variable);
         assert_eq!(
             records(named(
                 crate::run::RECORDS_VARIABLE,
@@ -1061,11 +1064,24 @@ mod tests {
             None,
             "an empty path names none"
         );
-        assert_eq!(records(|_: &str| None), None, "unset");
+        assert_eq!(
+            named_path(crate::run::RECORDS_VARIABLE, |_: &str| None),
+            None,
+            "unset"
+        );
         assert_eq!(
             records(named(crate::inputs::RUN, "/run/ci")),
             None,
             "the run's own variable is not the records'"
+        );
+        assert_eq!(
+            named_path(ORACLES, named(ORACLES, "/srv/oracles/cfb48654")),
+            Some(PathBuf::from("/srv/oracles/cfb48654"))
+        );
+        assert_eq!(
+            named_path(ORACLES, named(crate::run::RECORDS_VARIABLE, "/run/ci")),
+            None,
+            "the records' variable is not the oracles'"
         );
     }
 
