@@ -718,16 +718,17 @@ mod tests {
         assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
     }
 
-    /// Requirement: every image carries the init and the time service,
-    /// whatever its configuration (decision 0207), each a program of the
-    /// crate's own list that an image carries. Technique: one case a
-    /// program. Oracle: decision 0207's two programs, by name.
+    /// Requirement: every image carries the init, the time service
+    /// (decision 0207) and atomos Setup's install program (roadmap M8.29),
+    /// whatever its configuration, each a program of the crate's own list
+    /// that an image carries. Technique: one case a program. Oracle: the
+    /// three programs, by name.
     #[test]
-    fn every_image_carries_the_init_and_the_time_service_of_the_list() {
+    fn every_image_carries_the_init_the_time_service_and_setup_of_the_list() {
         let every = every_image();
         assert_eq!(
             every.map(|carried| carried.name),
-            ["atomos-init", "atomos-time"]
+            ["atomos-init", "atomos-time", "atomos-setup"]
         );
         for carried in every {
             assert_eq!(program(carried.name), Some(carried), "{carried:?}");
