@@ -169,6 +169,10 @@ fn measured(times: usize) -> (Duration, Duration, Vec<Duration>) {
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_keystroke_ranks_a_thousand_results_within_its_budget() {
     let (p95, median, spent) = measured(1);
     eprintln!(
