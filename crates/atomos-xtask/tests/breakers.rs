@@ -99,7 +99,7 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
     let text = String::from_utf8_lossy(&said.stdout);
     assert!(said.status.success(), "{text}");
     assert!(
-        text.contains("check_one_power_writer: its 4 breaker(s) asked, each seen"),
+        text.contains("check_one_power_writer: its 5 breaker(s) asked, each seen"),
         "{text}"
     );
 }

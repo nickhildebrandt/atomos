@@ -241,6 +241,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          [a warning](warnings/a.md), [performance](planning/performance.md), [the API standard](api/standard.md), \
          [the database's design](database/design.md), [its access](database/access.md), \
          [its review](database/review.md), [the test kinds](test-kinds.md), \
+         [the configuration's rules](schema/rules.md), \
          [the specification](specification/README.md), \
          [its sources](specification/sources.md)\n",
     ),
@@ -279,9 +280,16 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "ci/oracles.tsv",
         "# The oracle groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
     ),
+    // The rule the golden test verifies, in a book the registry reads
+    // (C-TRACE-1).
+    (
+        "docs/schema/rules.md",
+        "- **S-CASES-1. Each module writes its cases.** Text.\n",
+    ),
     (
         "crates/atomos-modules/tests/golden.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n#[test]\nfn each_module_writes_its_cases() {\n    \
+        "// SPDX-License-Identifier: Apache-2.0\n\n/// Each module writes its cases.\n///\n\
+         /// Verifies: S-CASES-1.\n#[test]\nfn each_module_writes_its_cases() {\n    \
          let _ = \"ssh\";\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),

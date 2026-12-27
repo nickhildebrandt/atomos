@@ -92,7 +92,7 @@ fn crate_of(path: &str) -> (&str, &str) {
 
 /// The name of the function whose item starts at `at` of `stream` -- after
 /// any outer attributes, a visibility and `async` -- where one does.
-fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
+pub(crate) fn function_at(stream: &[TokenTree], mut at: usize) -> Option<Ident> {
     while let Some((false, _)) = attribute(stream, at) {
         at += 2;
     }

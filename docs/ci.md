@@ -111,7 +111,18 @@ stage holds every ignored oracle test to, and the groups that lay out the
 pinned environment to the tests that ask it, both ways (C-ORACLES-2); and
 every package `ci/oracles/packages` names it holds pinned in the lock list
 (C-ORACLES-1), one way: a package the lock pins that the list no longer
-names it cannot see (roadmap M0.462). The docbuild stage's doc tests,
+names it cannot see (roadmap M0.462). The traceability check (M0.131,
+CONTRIBUTING §7a) is two rules of the `lint` stage on the one reader of the
+trace: every test -- a libtest test, a `harness = false` target's test, a
+fuzz target -- names what it verifies, each id defined by the registry's
+books and in force and each technique by a name of CONTRIBUTING §7a rule
+6's table, or is a row of `ci/untraced-tests.tsv` (C-TRACE-1); and
+every requirement in force and met is verified, technique by technique as
+its row demands, by a test that names both, or the pair is a row of
+`ci/unverified-requirements.tsv` (C-TRACE-3). Both lists name exactly what is
+owed and only shrink: against its base each names no test and no pair its
+base's list does not, a subject never renamed (C-TRACE-12, a rule over the
+change), beside C-LISTS-1 and C-LISTS-2. The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
 itself; the replay stage's one job builds the fuzz targets and replays
 their corpora (below); and beside the contract stage's script,

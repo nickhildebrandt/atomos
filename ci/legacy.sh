@@ -593,6 +593,7 @@ BREAKERS=(
     "check_one_power_writer|breaker_power_writer_script|-|image/tune.sh:2 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_rule|-|image/50-governor.rules:1 names a power setting's file"
     "check_one_power_writer|breaker_power_writer_beside|-|crates/atomos-powertop/src/lib.rs:1 names a power setting's file"
+    "check_one_power_writer|breaker_power_writer_choices|-|crates/atomos-alpha/src/lib.rs:2 names a power setting's file"
 )
 
 # The environment a breaker runs in: of the run's, these names alone, where
@@ -1287,17 +1288,20 @@ check_one_power_writer() {
     # Decision 0202: atomos-power is the one writer of the processor's and
     # the firmware's power settings -- two writers overwrite each other, as
     # TLP's own FAQ says of TLP and power-profiles-daemon. No other source
-    # names their files; a reader goes through atomos_power::machine.
+    # names their files; a reader goes through atomos_power::machine. A file
+    # is named as a word of its own, so the names are matched whole: a
+    # test's name that holds one among its words, as ci/untraced-tests.tsv
+    # names atomos-power's tests, names no file.
     ask_breakers check_one_power_writer || return
     local own="crates/atomos-power/"
-    local said='scaling_governor|scaling_(min|max)_freq|energy_performance_preference|energy_perf_bias|cpufreq/boost|platform_profile|intel_pstate/no_turbo|amd_pstate_lowest_nonlinear_freq'
+    local said='scaling_governor|scaling_(min|max)_freq|energy_performance_preference|energy_perf_bias|cpufreq/boost|platform_profile|platform_profile_choices|intel_pstate/no_turbo|amd_pstate_lowest_nonlinear_freq'
     local file relpath line text inspected=0 found
     while IFS= read -r file; do
         relpath="$(rel "$file")"
         # This script, which holds the check and its breakers.
         case "$relpath" in "$own"*|ci/legacy.sh) continue ;; esac
         inspected=$((inspected + 1))
-        found="$(grep -nE "$said" "$file" || true)"
+        found="$(grep -nwE "$said" "$file" || true)"
         [ -z "$found" ] && continue
         while IFS=: read -r line text; do
             fail "$relpath:$line names a power setting's file, which $own alone writes and reads (decision 0202)"
@@ -1333,6 +1337,15 @@ breaker_power_writer_rule() {
 breaker_power_writer_beside() {
     mkdir -p "$1/crates/atomos-powertop/src"
     printf 'pub const BIAS: &str = "power/energy_perf_bias";\n' >"$1/crates/atomos-powertop/src/lib.rs"
+    check_one_power_writer
+}
+
+# A reader of the profiles the firmware offers, a file whose name holds
+# another's as its first words: matched whole, it is named in its own right.
+breaker_power_writer_choices() {
+    mkdir -p "$1/crates/atomos-alpha/src"
+    printf 'pub fn f() -> String {\n    std::fs::read_to_string("/sys/firmware/acpi/platform_profile_choices").unwrap_or_default()\n}\n' \
+        >"$1/crates/atomos-alpha/src/lib.rs"
     check_one_power_writer
 }
 

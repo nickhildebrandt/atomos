@@ -15,16 +15,16 @@ review's reason in `ci/rules/reviews.tsv` -- and the page is generated again:
 | Standards to be replaced | 1 |
 | Standards unconfirmed | 2 |
 | Standards withdrawn | 9 |
-| Rules of `CONTRIBUTING.md` | 568 |
+| Rules of `CONTRIBUTING.md` | 569 |
 | Rules of `docs/schema/rules.md` | 109 |
 | Rules of `docs/desktop/rules.md` | 188 |
 | Rules of `docs/api/standard.md` | 173 |
 | Rules of `docs/cli/standard.md` | 54 |
 | Rules of `docs/database/design.md` | 119 |
 | Rules of `docs/database/access.md` | 103 |
-| Rules held by a check | 411 |
-| Rules held by a check in part, the rest by review | 110 |
-| Rules held by review alone | 793 |
+| Rules held by a check | 412 |
+| Rules held by a check in part, the rest by review | 112 |
+| Rules held by review alone | 791 |
 
 ## The standards
 
@@ -781,14 +781,15 @@ review's reason in `ci/rules/reviews.tsv` -- and the page is generated again:
 | C-EXPECTATIONS-4 | [Expectations derived from the configuration](../CONTRIBUTING.md#expectations-derived-from-the-configuration) | review: judgement of design; no oracle |
 | C-EXPECTATIONS-5 | [Expectations derived from the configuration](../CONTRIBUTING.md#expectations-derived-from-the-configuration) | review: judgement of design; no oracle |
 | C-EXPECTATIONS-6 | [Expectations derived from the configuration](../CONTRIBUTING.md#expectations-derived-from-the-configuration) | review: whether every disagreement is found is beyond a reading of the source |
-| C-TRACE-1 | [§7a The test strategy](../CONTRIBUTING.md#7a-the-test-strategy) | review: until M0.131 (the traceability check) |
+| C-TRACE-1 | [§7a The test strategy](../CONTRIBUTING.md#7a-the-test-strategy) | rule C-TRACE-1 (T); in part -- review: the traceability check holds every test's trace and its ids; that its technique and oracle fit the requirement's risk is review's |
 | C-SPEC-1 | [The specification](../CONTRIBUTING.md#the-specification) | rule C-SPEC-1 (P) |
 | C-RULES-5 | [The specification](../CONTRIBUTING.md#the-specification) | rule C-RULES-1 (P); in part -- review: the registry's contract waits for M0.2 |
 | C-SPEC-4 | [The specification](../CONTRIBUTING.md#the-specification) | review: until M0.129 (the rulebook records each rule's source, status, quality and level) |
 | C-SPEC-2 | [The specification](../CONTRIBUTING.md#the-specification) | rule C-SPEC-2 (P) |
 | C-SPEC-5 | [The specification](../CONTRIBUTING.md#the-specification) | review: the order of writing within a block is beyond a reading of the tree |
 | C-TRACE-2 | [The trace](../CONTRIBUTING.md#the-trace) | rule C-TRACE-2 (P); test `check_registry.rs` in `fuzz/targets/check_registry.rs` |
-| C-TRACE-3 | [The trace](../CONTRIBUTING.md#the-trace) | review: until M0.131 (a technique a row demands that no test uses) |
+| C-TRACE-12 | [The trace](../CONTRIBUTING.md#the-trace) | rule C-TRACE-12 (T) |
+| C-TRACE-3 | [The trace](../CONTRIBUTING.md#the-trace) | rule C-TRACE-3 (T); in part -- review: the traceability check holds each technique a requirement's row demands; which kinds a requirement needs is its author's and review's |
 | C-TRACE-4 | [The trace](../CONTRIBUTING.md#the-trace) | review: until M0.131 |
 | C-TRACE-5 | [The trace](../CONTRIBUTING.md#the-trace) | review: which implementation follows an established format is beyond a reading of the source |
 | C-TRACE-6 | [The trace](../CONTRIBUTING.md#the-trace) | review: until M0.131 for the name; an oracle's independence is review's (rule 16) |
@@ -2000,11 +2001,11 @@ What review holds, rule by rule: a reviewer judges each rule a change touches ag
 - [ ] C-EXPECTATIONS-4 -- judgement of design; no oracle
 - [ ] C-EXPECTATIONS-5 -- judgement of design; no oracle
 - [ ] C-EXPECTATIONS-6 -- whether every disagreement is found is beyond a reading of the source
-- [ ] C-TRACE-1 -- until M0.131 (the traceability check)
+- [ ] C-TRACE-1 -- in part: the traceability check holds every test's trace and its ids; that its technique and oracle fit the requirement's risk is review's
 - [ ] C-RULES-5 -- in part: the registry's contract waits for M0.2
 - [ ] C-SPEC-4 -- until M0.129 (the rulebook records each rule's source, status, quality and level)
 - [ ] C-SPEC-5 -- the order of writing within a block is beyond a reading of the tree
-- [ ] C-TRACE-3 -- until M0.131 (a technique a row demands that no test uses)
+- [ ] C-TRACE-3 -- in part: the traceability check holds each technique a requirement's row demands; which kinds a requirement needs is its author's and review's
 - [ ] C-TRACE-4 -- until M0.131
 - [ ] C-TRACE-5 -- which implementation follows an established format is beyond a reading of the source
 - [ ] C-TRACE-6 -- until M0.131 for the name; an oracle's independence is review's (rule 16)

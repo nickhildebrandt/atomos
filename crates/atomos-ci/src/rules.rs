@@ -666,11 +666,14 @@ mod tests {
 
     /// The records the rules read (§8), each at its least: a repository
     /// without them is one the records' rule fails -- CONTRIBUTING with the
-    /// two tables of §7a the specification's cells are read against.
+    /// two tables of §7a the specification's cells are read against, and
+    /// the rule the fixture's golden test verifies, defined where the
+    /// registry reads it.
     const RECORDS: [(&str, &str); 5] = [
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## \u{a7}7a The test strategy\n\n\
+            "# Contributing\n\n**Each module writes its golden cases** (C-MODULES-2).\n\n\
+             ## \u{a7}7a The test strategy\n\n\
              | Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n\
              | `partition` | 5.2.1 | every class |\n\n\
              | Key | Quality | Its requirements state |\n| --- | --- | --- |\n\
@@ -948,7 +951,8 @@ mod tests {
         ),
         (
             "crates/atomos-modules/tests/golden.rs",
-            "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
+            "/// Each module writes its cases.\n///\n/// Verifies: C-MODULES-2.\n\
+             #[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
         ),
         ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
         (

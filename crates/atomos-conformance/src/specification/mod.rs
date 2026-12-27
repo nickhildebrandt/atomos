@@ -757,6 +757,18 @@ pub struct Requirement {
     pub carrier: Option<String>,
     /// Its Source cell, as written.
     pub source: String,
+    /// The techniques its Verified by cell's `test:` clauses demand of its
+    /// tests, as written: none where only inspection or analysis verifies
+    /// it.
+    pub techniques: Vec<String>,
+}
+
+/// The techniques of `clause`, a clause of a Verified by cell, where it is
+/// a `test:` one: its list, separated by `, `.
+pub(crate) fn tested(clause: &str) -> Option<impl Iterator<Item = &str>> {
+    clause
+        .strip_prefix("test: ")
+        .map(|techniques| techniques.split(", "))
 }
 
 /// Every requirement the book's pages define, in the order of their pages
@@ -785,6 +797,12 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
                         in_force: cell(3) == "in force" || cell(3).starts_with(pages::NOT_MET),
                         carrier: cell(3).strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
                         source: cell(2).to_owned(),
+                        techniques: cell(6)
+                            .split("; ")
+                            .filter_map(tested)
+                            .flatten()
+                            .map(ToOwned::to_owned)
+                            .collect(),
                     });
                 }
             }
