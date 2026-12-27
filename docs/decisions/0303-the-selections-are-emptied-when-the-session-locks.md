@@ -70,7 +70,9 @@ client that offered one is told that it is no longer the selection.
    again. Nothing is restored: the compositor kept nothing (R22.37).
 6. **The clipboard history (F4, M22.161) is unreadable while locked.** The
    compositor tells it the engagement over `atomos_shell_v1` in the step of
-   item 1, and it empties itself then; it is offered no selection while
+   item 1 (amended 2026-12-27: by an event of `atomos_clipboard_history_v1`,
+   the history being a program of its own -- see the amendment of that
+   day), and it empties itself then; it is offered no selection while
    locked (items 1 and 3); and Super+V is not among the shortcuts the lock
    passes. Data-control is a privilege of the history's shell role alone
    (`atomos_wayland::access::ROLES`), never the lock's.
@@ -243,3 +245,99 @@ block `selections`, with no second selection code (`atomos_wayland`'s
   a new serial, as wlroots sets it at the display's next, so that no
   client's request naming an input handed out before it -- the copy it
   replaced, sent again or late -- is applied after it.
+
+## Amendment (2026-12-26, block clipboardholder): copied text stays after its program closes
+
+D-20261224-1413-13 (the owner, 2026-12-24 14:13: copied text stays after
+its program is closed, held in memory) is built on this decision's items 6
+and 7 and on R22.37, which keeps every copy's contents out of the
+compositor:
+
+- **The stand-in.** A private protocol, `atomos_clipboard_history_v1`
+  (`atomos_wayland::clipboard_history`), is a privilege of the history's
+  role alone (`Privilege::ClipboardHistory`, beside `DataControl`). Its one
+  request, `keep`, gives the compositor a data-control source offering
+  what the history read through an offer, as the stand-in of the
+  selection that offer is of. The compositor holds the source, never the
+  bytes: in the step the selection's own source goes -- its program closed
+  or crashed, or it destroyed its source -- the stand-in is made the
+  selection at the same serial, told `kept` before any device hears the
+  new selection, and every client is offered it as the copy's next form.
+  Any other change of that selection ends the stand-in with `cancelled`:
+  a new copy, a selection cleared, the lock's engagement (item 1), a mark
+  told late (item 7), the copy set again from a sensitive field, the
+  history's own `set_selection`, and the history's object destroyed. A
+  stand-in given for a selection already replaced or marked is cancelled
+  at once, so the history never stands in for a copy it was not meant to
+  read. The way an X11 or KDE clipboard manager keeps a copy -- it sets
+  the selection anew once it sees the clipboard emptied -- leaves a gap in
+  which a paste finds nothing and a newer copy can lose the race; mutter
+  keeps the copy's bytes in the compositor, which R22.37 forbids. The
+  stand-in has neither: there is no step in which the copy is gone.
+- **The holder** is a program of its own, `atomos-clipboard-history`, a
+  service of the person's session (`atomos-clipboard-history.service`,
+  granted the history's role by its unit as the greeter is by its own),
+  not a component of the shell: it links no toolkit, no D-Bus and no GPU
+  code, so the one process that reads every copy holds nothing else.
+  It is made undumpable before it connects, its unit keeps its memory out
+  of swap and zswap and writes no core, and it keeps the clipboard's
+  latest text alone (`text/plain;charset=utf-8`, `UTF8_STRING`,
+  `text/plain`), up to 4 MiB, never the primary selection's, never its
+  own copy read back. What it keeps lives only as long as the stand-in,
+  or the selection the stand-in became, and a paste of it being written
+  ends with it: the lock (item 1) cancels it, and nothing is written to
+  disk, so a crash of the holder or of the copying program writes no
+  entry.
+- **Item 7 holds by construction.** The history is told a sensitive
+  selection as none and cannot keep it, and a stand-in for a copy marked
+  after it was given is cancelled.
+
+Left for M22.161's rest: the list with its count, size and 8 h bounds,
+off until first use, the lock told by an event of
+`atomos_clipboard_history_v1` (amended 2026-12-27, below), the window
+with Super+V and the date menu's move to Super+M, its strings and manual
+pages, and the window tests.
+
+## Amendment (2026-12-27, block clipboardholder, review 1): whose copies, which selection, and the lock
+
+The coordinator's ruling of 2026-12-27 on the review of block
+clipboardholder:
+
+- **The history stands in for the programs whose secrets are marked,
+  atomos's own, and not for Chromium.** The owner's condition for keeping
+  what a program copies (D-20261226-2101, clip-1: the own apps mark every
+  secret they copy with `x-kde-passwordManagerHint`, and the desktop
+  guesses nothing from a field remembered) is not met by Chromium 156,
+  which marks nothing it copies on Linux (Ozone ignores
+  `MarkAsConfidential`): a password its password manager copies is told
+  apart from no other copy. So a copy made in Chromium is not kept past
+  Chromium's end. The compositor tells the program by its own identity of
+  the client -- the process the kernel named as it connected, by its
+  pidfd, and the unit its control group is in, which names the app as
+  every service of atomos's tells an app (decision 0227) --, never by a
+  name the client gives, and asks it when the history gives its stand-in
+  (`SelectionHandler::stands_in_for`). The programs it does not stand in
+  for are one table, `atomos_compositor::desktop::copies::UNKEPT`, one row
+  for Chromium, with its reason and its end. A program whose place cannot
+  be told keeps nothing past its end (fail closed). **clip-1's
+  follow-up:** lane copiedsecrets proves that Chromium's password
+  manager's copies are told apart; the row goes then.
+- **The primary selection has no stand-in.** D-20261224-1413-13 keeps what
+  was copied; a `keep` of an offer of the primary selection is told
+  `cancelled` at once, as the holder never reads it.
+- **Item 6 is told by `atomos_clipboard_history_v1`.** The history is a
+  program of its own, granted the history's role alone
+  (`Privilege::DataControl`, `Privilege::ClipboardHistory`), not a part of
+  the shell, and binds no `atomos_shell_v1` (least privilege). The lock's
+  engagement is told to it by an event of its own protocol, which M22.161's
+  list brings with it. Until then the holder keeps one copy, which the
+  lock already takes from it: the engagement empties the selection its
+  stand-in is (item 1), its stand-in is told `cancelled`, and the holder
+  lets the text go in that step (`tests/holder.rs`,
+  `a_locked_session_reads_nothing_of_a_kept_copy`).
+- **What was copied is wiped when it is let go.** The holder reads a copy
+  in place into one buffer, which grows as it is read into up to the
+  bound, each place it leaves wiped before it is freed, and keeps it there
+  -- never a chunk elsewhere, never a copy of it --; the buffer is wiped
+  when the last of the stand-in and its pastes lets it go
+  (`atomos_secret::Bounded`, decision 0156).
