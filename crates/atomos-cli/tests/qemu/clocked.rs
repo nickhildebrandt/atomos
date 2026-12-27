@@ -722,20 +722,11 @@ fn stepped_once(told: &str) -> (i128, u64) {
 /// operator's key exchange asked again is its own wait, not this one.
 fn stepped_soon_after_the_keys(told: &str) {
     let (_, stepped_at) = stepped_once(told);
-    let keys: Vec<u64> = told
-        .lines()
-        .filter(|line| line.contains(KEYS_AGREED))
-        .filter_map(monotonic_microseconds)
-        .collect();
-    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
-    // Lines of two processes reach the console in the order journald
-    // forwards them: keys said after the step that followed them count as
-    // no wait at all.
-    let keys_at = keys
-        .iter()
+    // Keys said only after the step that followed them count as no wait
+    // at all.
+    let keys_at = keys_agreed_before(told, stepped_at)
+        .last()
         .copied()
-        .filter(|at| *at <= stepped_at)
-        .max()
         .unwrap_or(stepped_at);
     let after = Duration::from_micros(stepped_at - keys_at);
     assert!(
@@ -914,6 +905,47 @@ fn microseconds(read: &str) -> Option<i128> {
         return None;
     }
     Some(seconds.parse::<i128>().ok()? * 1_000_000 + fraction.parse::<i128>().ok()?)
+}
+
+/// The monotonic times, in microseconds and in order, at which `told` --
+/// a console's lines or a journal's -- says keys were agreed at or before
+/// the step at `stepped_at`. Lines of two processes reach the console and
+/// the journal in the order journald takes them, so the time service's
+/// keys may be stamped after the step they led to (QEMU run of
+/// 2026-12-26: 0.7 s after it): such keys have no moment of their own
+/// before the step, and are not among these.
+fn keys_agreed_before(told: &str, stepped_at: u64) -> Vec<u64> {
+    let mut keys: Vec<u64> = told
+        .lines()
+        .filter(|line| line.contains(KEYS_AGREED))
+        .filter_map(monotonic_microseconds)
+        .collect();
+    assert!(!keys.is_empty(), "no keys agreed:\n{told}");
+    keys.retain(|at| *at <= stepped_at);
+    keys.sort_unstable();
+    keys
+}
+
+/// Verifies: M5.239. Technique: boundary. Oracle: specification.
+///
+/// Keys said before the step are read in order; keys a journal stamped
+/// after the step are none of them, as run 12 of measurement 0414's second
+/// round stamped them, where the record then printed a time to the first
+/// setting the stamps could not give.
+#[test]
+fn keys_stamped_after_the_step_they_led_to_are_not_read_as_before_it() {
+    let told = "[  427.094360] atomos-time: keeping the clock from 6 server(s)\n\
+                [  428.428391] atomos-time: the clock stepped by 1154544935 nanoseconds\n\
+                [  429.168038] atomos-time: keys agreed with ptbtime1.ptb.de, 8 cookie(s)\n";
+    assert_eq!(keys_agreed_before(told, 428_428_391), [0_u64; 0]);
+    let told = "[  426.500000] atomos-time: keys agreed with sth1.nts.netnod.se, 8 cookie(s)\n\
+                [  426.250000] atomos-time: keys agreed with ptbtime4.ptb.de, 8 cookie(s)\n\
+                [  428.428391] atomos-time: the clock stepped by 1154544935 nanoseconds\n\
+                [  429.168038] atomos-time: keys agreed with ptbtime1.ptb.de, 8 cookie(s)\n";
+    assert_eq!(
+        keys_agreed_before(told, 428_428_391),
+        [426_250_000, 426_500_000]
+    );
 }
 
 /// The monotonic time a line is stamped with, `[   12.345678]`, in
@@ -1955,6 +1987,17 @@ kill $load; rm -f {BUSY}'"
     )
 }
 
+/// The host's own clock now: its time since 1970, in nanoseconds. Each
+/// look writes it beside the world's readings, so that the look's record
+/// says whether the machine ran ahead of the host or behind it then
+/// (measurement 0414).
+fn wall_now() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the host's clock after 1970")
+        .as_nanos()
+}
+
 /// A unit of the time service at one look.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Unit {
@@ -2368,6 +2411,7 @@ fn the_looks(
         writeln!(asking, "look").expect("a look asked for");
         let clock = next();
         let after = world.now().expect("the world's time after the look");
+        let wall = wall_now();
         let started = *first.get_or_insert_with(Instant::now);
         let mut block = vec![clock];
         loop {
@@ -2383,7 +2427,7 @@ fn the_looks(
             i128::try_from(after).expect("nanoseconds fit"),
         );
         eprintln!(
-            "look {} world {} {} host {} ms\n{block}",
+            "look {} world {} {} host {} ms wall {wall}\n{block}",
             looks.len(),
             bracket.0,
             bracket.1,
@@ -2434,33 +2478,11 @@ fn absolute_microseconds(nanoseconds: i128) -> i64 {
 /// at once, synchronised or not, its sources and quorum -- at the load's
 /// idle and busy looks apart, and each unit's memory ([`memory_recorded`]);
 /// the first setting from the machine's monotonic times, in microseconds,
-/// of the time service's first keys agreed, of its start and of its one
-/// step.
-fn the_record(looked: &Looked, (keys_at, started_at, stepped_at): (u64, u64, u64)) {
+/// of the time service's first keys agreed before its step, where any are
+/// ([`keys_agreed_before`]), of its start and of its one step.
+fn the_record(looked: &Looked, moments: (Option<u64>, u64, u64)) {
     let looks = &looked.looks;
-    let (first, last) = (
-        looks.first().expect("a look"),
-        looks.last().expect("a look"),
-    );
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "hundredths of a second over hours, far within a float's 52 bits"
-    )]
-    let minutes = |hundredths: u64| hundredths as f64 / 6000.0;
-    eprintln!(
-        "record looks {} over {:.1} min of the machine's ({:.1} min after the first keys \
-         agreed) and {:.1} min of the host's",
-        looks.len(),
-        minutes(last.uptime - first.uptime),
-        minutes(last.uptime - keys_at / 10_000),
-        looked.host.as_secs_f64() / 60.0
-    );
-    eprintln!(
-        "record first setting: {} ms after the first keys agreed, {} ms after the time \
-         service started",
-        (stepped_at - keys_at) / 1000,
-        (stepped_at - started_at) / 1000
-    );
+    the_record_s_span(looked, moments);
     // A look at the load's busy 20 s, or at its idle 100 s, as the load
     // marked them.
     for (part, chosen) in [
@@ -2540,6 +2562,45 @@ fn the_record(looked: &Looked, (keys_at, started_at, stepped_at): (u64, u64, u64
         eprintln!("record {agree} of {of} sources agreeing, quorum {quorum}: {count} looks");
     }
     memory_recorded(looks);
+}
+
+/// The record's first lines ([`the_record`]): how many looks over how much
+/// of the machine's and the host's time, and how long the first setting
+/// took from the first keys agreed before the step -- "not read" where the
+/// journal stamped them only after it, a time the stamps cannot give --
+/// and from the service's start.
+fn the_record_s_span(looked: &Looked, (keys_at, started_at, stepped_at): (Option<u64>, u64, u64)) {
+    let looks = &looked.looks;
+    let (first, last) = (
+        looks.first().expect("a look"),
+        looks.last().expect("a look"),
+    );
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "hundredths of a second over hours, far within a float's 52 bits"
+    )]
+    let minutes = |hundredths: u64| hundredths as f64 / 6000.0;
+    let (since_keys, to_the_setting) = keys_at.map_or_else(
+        || ("not read".to_owned(), "not read".to_owned()),
+        |keys_at| {
+            (
+                format!("{:.1} min", minutes(last.uptime - keys_at / 10_000)),
+                format!("{} ms", (stepped_at - keys_at) / 1000),
+            )
+        },
+    );
+    eprintln!(
+        "record looks {} over {:.1} min of the machine's ({since_keys} after the first keys \
+         agreed) and {:.1} min of the host's",
+        looks.len(),
+        minutes(last.uptime - first.uptime),
+        looked.host.as_secs_f64() / 60.0
+    );
+    eprintln!(
+        "record first setting: {to_the_setting} after the first keys agreed, {} ms after the \
+         time service started",
+        (stepped_at - started_at) / 1000
+    );
 }
 
 /// The record of each unit's memory over `looks` (measurement 0401), each
@@ -2672,7 +2733,9 @@ fn the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s
     // and before its step, the two moments it says around it. So the time
     // to the first setting is counted from those keys, the most it can be,
     // and the 71 minutes are watched from the step, the least they can be.
-    let keys_at = first_said(&journal, KEYS_AGREED);
+    // Keys the journal stamped only after the step are not read as before
+    // it ([`keys_agreed_before`]), and the record says so.
+    let keys_at = keys_agreed_before(&journal, stepped_at).first().copied();
     let started_at = first_said(&journal, "Starting atomos-time.service");
     let mut world = WorldClock::of(
         Directory::open(&kept.directory).expect("the router's directory"),

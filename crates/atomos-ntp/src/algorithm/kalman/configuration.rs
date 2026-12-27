@@ -7,7 +7,8 @@
 
 //! The constants the Kalman filter, the selection and the clock's control
 //! are tuned by: upstream's, but for the step threshold, which atomos
-//! raises to a second (decision 0207).
+//! raises to a second (decision 0207), and the share of an offset a slew
+//! leaves, half a deviation (decision 0153, item 13).
 
 use crate::time::SignedDuration;
 
@@ -75,7 +76,12 @@ pub struct AlgorithmConfiguration {
 impl Default for AlgorithmConfiguration {
     /// Upstream's, but with no step threshold, where upstream's is 10 ms:
     /// a clock not set since the boot is stepped by any offset past its
-    /// uncertainty, and a set one never (decision 0207).
+    /// uncertainty, and a set one never (decision 0207); and a slew leaves
+    /// half a deviation of the offset, where upstream's leaves one: with
+    /// each measurement weighed by its round trip's excess over the path's
+    /// floor, the offset estimate no longer carries the held-up answers'
+    /// lean, and the deviation left is the clock's error for as long as
+    /// the estimate stands (decision 0153, item 13; measurement 0414).
     fn default() -> Self {
         Self {
             precision_low_probability: 1. / 3.,
@@ -93,7 +99,7 @@ impl Default for AlgorithmConfiguration {
             range_statistical_weight: 2.,
             range_delay_weight: 0.25,
             steer_offset_threshold: 2.0,
-            steer_offset_leftover: 1.0,
+            steer_offset_leftover: 0.5,
             steer_frequency_threshold: 0.0,
             steer_frequency_leftover: 0.0,
             slew_maximum_frequency_offset: 200e-6,

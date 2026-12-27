@@ -32,7 +32,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::{Validity, Window};
 
 use self::combiner::combine;
-use self::source::{AveragingBuffer, FilterState, FixedMeasurementNoise};
+use self::source::{FilterState, FixedMeasurementNoise, RoundTrips};
 use super::{ClockAction, ObservableSourceTimedata, StateUpdate};
 use crate::configuration::{Origin, SourceConfiguration, SourceId, Synchronisation};
 use crate::packet::LeapIndicator;
@@ -194,13 +194,7 @@ impl ClockController {
             Validity::Lapsed { window } => self.judged.insert(id, (window, true)),
             Validity::Current => self.judged.remove(&id),
         };
-        source::SourceController::new(
-            id,
-            origin,
-            self.algorithm,
-            source,
-            AveragingBuffer::default(),
-        )
+        source::SourceController::new(id, origin, self.algorithm, source, RoundTrips::default())
     }
 
     /// The filter of the hypervisor's clock, `id`, whose readings vary by
@@ -398,8 +392,9 @@ impl ClockController {
             self.step(offset_delta)
         } else if self.desired_frequency == 0.0 && beyond {
             // The offset is likely an extreme estimate just past the
-            // threshold, so the uncertainty's share is left uncorrected;
-            // the frequency is corrected whole.
+            // threshold, so a share of the uncertainty is left
+            // uncorrected, half a deviation (decision 0153, item 13); the
+            // frequency is corrected whole.
             self.slew(
                 offset_delta
                     - offset_uncertainty
@@ -715,8 +710,8 @@ pub(super) mod tests {
         assert!((frequency - 200e-6).abs() < 1e-9, "{frequency}");
         let duration = slewed.next_update.expect("a timer").as_secs_f64();
         // Two estimates of a millisecond merge into one of a millisecond
-        // over the square root of two, which is left uncorrected.
-        let change = 0.1 - 0.001 / 2f64.sqrt();
+        // over the square root of two, half of which is left uncorrected.
+        let change = 0.1 - 0.5 * 0.001 / 2f64.sqrt();
         assert!((duration - change / 200e-6).abs() < 1e-3, "{duration}");
         // The whole tenth is still to slew away: the clock's error says so.
         let Some(ClockAction::ErrorEstimates { offset, .. }) = slewed.clock.get(1) else {

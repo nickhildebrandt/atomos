@@ -248,6 +248,7 @@ impl World {
         let mut replayed = Replayed {
             errors: Vec::with_capacity(looks.len()),
             selected: vec![0; self.asked.len()],
+            polls: Vec::with_capacity(looks.len() * self.asked.len()),
         };
         let mut looks = looks.iter().peekable();
         for sample in samples {
@@ -268,6 +269,9 @@ impl World {
     /// and the sources selected written down in `replayed`.
     fn looked(&mut self, look: &Look, replayed: &mut Replayed) {
         self.timed_until(look.at);
+        replayed
+            .polls
+            .extend(self.asked.iter().map(|asked| asked.interval));
         replayed.errors.push(look.unsteered + self.clock.error);
         for id in self.system.used_sources() {
             replayed.selected[usize::try_from(id.0 - 1).expect("few")] += 1;
@@ -469,16 +473,18 @@ proptest! {
     /// 60 % of the exchanges, each server its own share -- as the virtual
     /// clock holds them, at fewer exchanges (measurement 0414: 72 to 77 %)
     /// -- their paths' least 0.5 to 2.5 ms each way and up to 1 ms more:
-    /// from the second hour on, the clock is within 2 ms of the true time,
-    /// as its shortest round trips allow; every server is selected at
-    /// three in four of the minutes looked at -- not at all of them: where
-    /// a server's eight latest answers were all held up, the shortest it
-    /// holds is long, its estimate leans and its operator may be outvoted
-    /// a while, 13 minutes at the most in some 1,100 worlds drawn, once
-    /// (roadmap M5.239) -- and each source polls its server every 512 s at
-    /// the most: the held-up answers weigh little, and the poll interval
-    /// may grow by a doubling over the 128 to 256 s a world of clean paths
-    /// settles at, never further.
+    /// from the second hour on, the clock is within a millisecond of the
+    /// true time, as its shortest round trips allow; every server is
+    /// selected at all but ten of the minutes looked at -- a source weighs
+    /// its answers against its path's floor of the last hour, so that
+    /// eight answers held up in a row no longer lean its estimate (roadmap
+    /// M5.239; in 1,358 worlds drawn over two runs: 0.85 ms off at the
+    /// most, every server selected at every minute, where the floor of
+    /// the eight latest let an operator be outvoted for 13 and the clock
+    /// 0.8 ms off) -- and each source polls its server every 512 s at the most:
+    /// the held-up answers weigh little, and the poll interval may grow by
+    /// a doubling over the 128 to 256 s a world of clean paths settles at,
+    /// never further.
     #[test]
     fn answers_held_up_on_their_way_back_pull_the_clock_no_further_than_its_shortest_round_trips(
         drift in floats::within(-100e-6..100e-6_f64),
@@ -504,25 +510,90 @@ proptest! {
             "polled every {intervals:?} s, held {shares:.2?}"
         );
         prop_assert!(
-            largest <= 0.002,
+            largest <= 0.001,
             "{:.3} ms off at the most, drift {:.1} ppm, least {:.2} ms, held {shares:.2?}",
             largest * 1e3,
             drift * 1e6,
             least * 1e3
         );
         prop_assert!(
-            selected.iter().all(|&minutes| minutes >= 90),
+            selected.iter().all(|&minutes| minutes >= 110),
             "selected at {selected:?} of 120 minutes, held {shares:.2?}"
+        );
+    }
+
+    /// Verifies: M5.239. Technique: property. Oracle: invariant.
+    ///
+    /// Three honest operators over clean paths of 1 to 10 ms each way, up
+    /// to 1 ms of jitter, whose paths all lengthen for good after an hour
+    /// by 20 to 50 ms each way -- a failover to another link, a tunnel
+    /// come up -- while the clock's own rate moves by up to 20 ppm, so that
+    /// a clock left free drifts away: from half an hour after the change
+    /// on, the clock is within a millisecond and half the jitter of the
+    /// true time again, and every server is selected at 110 of the 120
+    /// minutes after it at the least. A floor of the hour alone weighed
+    /// every answer after the change by its excess over the paths before
+    /// it, and left the clock free for the hour: 36 times that bound at the
+    /// median and 66 at the most in 60 worlds; eight answers lying together
+    /// above the floor now say the path changed (roadmap M5.239).
+    #[test]
+    fn a_path_that_lengthens_for_good_is_taken_as_it_is_within_half_an_hour(
+        drift in floats::within(-100e-6..100e-6_f64),
+        least in floats::within(0.001..0.010_f64),
+        jitter in floats::within(0.0..0.001_f64),
+        longer in floats::within(0.020..0.050_f64),
+        moved in floats::within(-20e-6..20e-6_f64),
+        seed in proptest::prelude::any::<u64>(),
+    ) {
+        let path = Path { there: least, back: least, jitter, held: 0.0, hold: 0.0 };
+        let mut world = World::new(
+            AlgorithmConfiguration::default(),
+            &honest(path),
+            Clock { error: 0.5, drift, frequency: 0.0 },
+            seed,
+        );
+        world.run(HOUR, &mut |_, _| {});
+        for asked in &mut world.asked {
+            asked.server.path.there += longer;
+            asked.server.path.back += longer;
+        }
+        world.clock.drift += moved;
+        let mut late: f64 = 0.0;
+        let mut selected = [0_u32; 6];
+        for minute in 1..=120 {
+            world.run(HOUR + 60.0 * f64::from(minute), &mut |_, error| {
+                if minute > 30 {
+                    late = late.max(error.abs());
+                }
+            });
+            for id in world.system.used_sources() {
+                selected[usize::try_from(id.0 - 1).expect("six servers")] += 1;
+            }
+        }
+        prop_assert!(
+            late <= 0.001 + jitter / 2.0,
+            "{:.3} ms off at the most from half an hour after the change, longer by {:.1} ms, \
+             the rate moved {:.1} ppm, jitter {:.2} ms",
+            late * 1e3,
+            longer * 1e3,
+            moved * 1e6,
+            jitter * 1e3
+        );
+        prop_assert!(
+            selected.iter().all(|&minutes| minutes >= 110),
+            "selected at {selected:?} of 120 minutes"
         );
     }
 }
 
 /// What a replay of a recorded run left: the clock's error against the
-/// world at each look, in seconds, and at how many looks each server was
-/// selected, in the servers' order.
+/// world at each look, in seconds, at how many looks each server was
+/// selected, in the servers' order, and the poll interval each source
+/// asked for at each look, in seconds.
 struct Replayed {
     errors: Vec<f64>,
     selected: Vec<u32>,
+    polls: Vec<f64>,
 }
 
 /// A recorded run, as `tests/fixtures/steering/` holds one: the frequency
@@ -634,7 +705,7 @@ fn percentile(errors: &[f64], share: f64) -> f64 {
 /// server is selected at every look.
 #[test]
 fn a_recorded_run_on_the_virtual_clock_replays_within_two_milliseconds_of_the_world() {
-    let run = recorded(include_str!("fixtures/steering/virtual-clock.tsv"));
+    let run = recorded(RECORDED_RUNS[0].1);
     assert_eq!((run.samples.len(), run.looks.len()), (515, 280));
     let replayed = replay(&run, AlgorithmConfiguration::default());
     let errors = &replayed.errors;
@@ -657,6 +728,118 @@ fn a_recorded_run_on_the_virtual_clock_replays_within_two_milliseconds_of_the_wo
     );
 }
 
+/// The recorded runs of measurement 0414 on QEMU's virtual clock, each
+/// with its number there and as `tests/fixtures/steering/` holds it: run 1
+/// with upstream's filter, runs 2 to 7 with the one that weighs each
+/// measurement by its round trip, runs 13 and 14 with the one handed over
+/// (decision 0153, items 13 and 14) -- the answers and looks of each in
+/// the frame of the clock left unsteered, so that each replays through
+/// the filter as it is.
+const RECORDED_RUNS: [(u32, &str); 9] = [
+    (1, include_str!("fixtures/steering/virtual-clock-1.tsv")),
+    (2, include_str!("fixtures/steering/virtual-clock-2.tsv")),
+    (3, include_str!("fixtures/steering/virtual-clock-3.tsv")),
+    (4, include_str!("fixtures/steering/virtual-clock-4.tsv")),
+    (5, include_str!("fixtures/steering/virtual-clock-5.tsv")),
+    (6, include_str!("fixtures/steering/virtual-clock-6.tsv")),
+    (7, include_str!("fixtures/steering/virtual-clock-7.tsv")),
+    (13, include_str!("fixtures/steering/virtual-clock-13.tsv")),
+    (14, include_str!("fixtures/steering/virtual-clock-14.tsv")),
+];
+
+/// How far the servers' time stands from the world's line in `run`, in
+/// seconds, positive where ahead: the mean of what its answers of a round
+/// trip under 1.5 ms read the line off by -- each the answer's offset of
+/// the unsteered clock, and that clock's error against the line at the
+/// answer's moment, between the looks either side -- which RFC 5905
+/// section 8 bounds by 0.75 ms each against the servers' own time. A
+/// client follows its servers and nothing past them: this is the part of
+/// its error against the line that no steering takes away (measurement
+/// 0414).
+fn servers_off_the_line(run: &Recorded) -> f64 {
+    let read: Vec<f64> = run
+        .samples
+        .iter()
+        .filter(|sample| sample.delay < 0.001_5)
+        .filter_map(|sample| {
+            let after = run.looks.iter().position(|look| look.at >= sample.at)?;
+            let (one, other) = (run.looks.get(after.checked_sub(1)?)?, run.looks[after]);
+            let share = (sample.at - one.at) / (other.at - one.at);
+            Some(sample.offset + one.unsteered + (other.unsteered - one.unsteered) * share)
+        })
+        .collect();
+    #[expect(clippy::cast_precision_loss, reason = "a few dozen answers")]
+    let count = read.len() as f64;
+    read.iter().sum::<f64>() / count
+}
+
+/// Verifies: M5.239. Technique: scenario. Oracle: observation.
+///
+/// Every recorded run of measurement 0414 replayed through the filter as
+/// it is, each measurement weighed by its round trip's excess over the
+/// path's floor of the last hour: every server is selected at every look,
+/// and the clock follows the servers' time -- the world's line moved by
+/// how far the servers' shortest answers read it off, 0.9 to 1.3 ms ahead
+/// in every run -- within 0.75 ms at the median, the bound of those very
+/// answers, and 2 ms at the 95th percentile, the goal of roadmap M5.239
+/// (run 14 1.63 ms, every other run 1.37 at the most). And the poll
+/// interval each source asks for at the looks is 32 s or longer at the
+/// 10th percentile, where the floor's scatter judging the poll had it at
+/// 16 s, and at the median as long as item 12's filter asked for in each
+/// run (decision 0153) -- 64 s in run 1, 128 s in runs 2 to 7 -- but in
+/// run 3, the one departure: 64 s where item 12 asked for 128. On the
+/// machine the filter asks every 65 s at the median, as item 12's runs 2
+/// to 4 did (measurement 0414); runs 13 and 14 hold their own 128 s.
+#[test]
+fn every_recorded_run_on_the_virtual_clock_replays_within_its_servers_shortest_answers() {
+    // Each fixture whole: its answers and its looks as the generator wrote
+    // them.
+    let counted = [515, 548, 545, 555, 617, 596, 554, 553, 564];
+    // The median poll interval each run holds, in seconds: item 12's but
+    // run 3's.
+    let polled = [64.0, 128.0, 64.0, 128.0, 128.0, 128.0, 128.0, 128.0, 128.0];
+    for ((&(number, text), count), polled) in RECORDED_RUNS.iter().zip(counted).zip(polled) {
+        let run = recorded(text);
+        assert_eq!(
+            (run.samples.len(), run.looks.len()),
+            (count, 280),
+            "run {number}"
+        );
+        let servers = servers_off_the_line(&run);
+        assert!(
+            (0.000_8..0.001_4).contains(&servers),
+            "run {number}: the servers {:.2} ms off the line",
+            servers * 1e3
+        );
+        let replayed = replay(&run, AlgorithmConfiguration::default());
+        let off: Vec<f64> = replayed
+            .errors
+            .iter()
+            .map(|error| error - servers)
+            .collect();
+        let (median, ninety_fifth) = (percentile(&off, 0.5), percentile(&off, 0.95));
+        assert!(
+            median <= 0.000_75 && ninety_fifth <= 0.002,
+            "run {number}: {:.2} ms off the servers' time at the median, {:.2} ms at the 95th percentile",
+            median * 1e3,
+            ninety_fifth * 1e3
+        );
+        assert!(
+            replayed.selected.iter().all(|&looks| looks == 280),
+            "run {number}: selected at {:?} of 280 looks",
+            replayed.selected
+        );
+        let (tenth, middle) = (
+            percentile(&replayed.polls, 0.1),
+            percentile(&replayed.polls, 0.5),
+        );
+        assert!(
+            tenth >= 32.0 && middle >= polled,
+            "run {number}: polled every {tenth} s at the 10th percentile, {middle} s at the median",
+        );
+    }
+}
+
 /// Verifies: M5.239. Technique: scenario, fault-injection. Oracle:
 /// observation.
 ///
@@ -667,7 +850,7 @@ fn a_recorded_run_on_the_virtual_clock_replays_within_two_milliseconds_of_the_wo
 /// percentile.
 #[test]
 fn a_lying_operator_in_a_recorded_run_is_outvoted_and_the_clock_kept_by_the_honest_two() {
-    let mut run = recorded(include_str!("fixtures/steering/virtual-clock.tsv"));
+    let mut run = recorded(RECORDED_RUNS[0].1);
     let lying: Vec<usize> = (0..run.operators.len())
         .filter(|&server| run.operators[server] == 3)
         .collect();
@@ -699,9 +882,8 @@ fn a_lying_operator_in_a_recorded_run_is_outvoted_and_the_clock_kept_by_the_hone
 /// up on their way back at half the exchanges, a third that says a time 50
 /// ms ahead over a clean path of a millisecond -- the most certain of the
 /// three: at every minute of the second and third hours it is outvoted,
-/// the honest two are selected at three in four of them at least (the
-/// property above says why not at all), and the clock is kept within 2 ms
-/// of the true time by them alone.
+/// the honest two are selected at three in four of them at least, and
+/// the clock is kept within 2 ms of the true time by them alone.
 #[test]
 fn a_liar_over_a_clean_path_is_still_outvoted_by_honest_operators_whose_answers_are_held_up() {
     let held = Path {

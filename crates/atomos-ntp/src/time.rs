@@ -170,9 +170,9 @@ impl Timestamp {
     }
 
     /// The nanoseconds since 1970 this moment is, of the era that holds
-    /// 1970 to 2106 ([`Self::unix_seconds`]), its fraction rounded down to
-    /// the nanosecond: how a diagnosis writes a moment, as the journal
-    /// and every other clock reading do.
+    /// 1970 to 2106 (as its seconds since 1970 are read), its fraction
+    /// rounded down to the nanosecond: how a diagnosis writes a moment, as
+    /// the journal and every other clock reading do.
     #[must_use]
     pub fn unix_nanoseconds(self) -> i128 {
         let fraction = ((self.timestamp & 0xffff_ffff) * NANOSECONDS) >> 32;

@@ -11,6 +11,10 @@ amended 2026-12-25, its upstream, the server half, RFC 8915's server rules
 and the first setting (ntpsound, M5.183; *Amendment of 2026-12-25* below) ·
 amended 2026-12-26, a measurement weighed by its round trip (clocksteer,
 M5.239; *Amendment of 2026-12-26* below) ·
+amended 2026-12-26, the path's floor of the last hour and half a
+deviation left by a slew, the poll interval judged by the path as it is
+now, a path that changed for good taken as it is (clocksteer2, M5.239;
+*Second amendment of 2026-12-26* below) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -405,6 +409,152 @@ at least as good as what it replaces:
     the clock within 0.8 ms throughout, and on the machine one run's
     clock still fell behind, less than half as fast. A longer memory of
     the path's least round trip would close it (roadmap M5.239).
+
+## Second amendment of 2026-12-26 (clocksteer2, roadmap M5.239)
+
+The builder's, within item 12 and decision 0207:
+
+13. **The path's floor is the last hour's, and a slew leaves half a
+    deviation.** Item 12 weighed a measurement by its round trip's excess
+    over the shortest of the source's eight latest, and took its path's
+    scatter from the four shortest of those eight. Where all eight were
+    held up -- on the virtual clock three answers in four are held more
+    than 10 ms -- their shortest was long, an answer held up as long
+    weighed as a prompt one, and the estimate leaned: one run's clock fell
+    5.8 ms behind over the hour, two more of the runs that followed 4 to 6
+    ms (measurement 0414, runs 4 to 6). Now a server's round trips are
+    `RoundTrips`: the eight latest, whose mean and variance the outlier
+    rule, the selection's radius and the delay reported read as before,
+    and those of the last hour of the monotonic clock -- the eight latest
+    always among them, at most 256, the hour's at the shortest poll
+    interval the defaults allow -- whose four shortest are the path's
+    floor: the scatter a measurement counts by and the shortest its excess
+    is taken over. An hour, as replayed on the seven recorded runs of
+    measurement 0414 and judged against the servers' time -- the world's
+    line moved by what the servers' answers of under 1.5 ms read it off,
+    the one error a client can steer away, since it follows its servers
+    and nothing past them: memories of 5, 10, 15, 20, 30, 45 minutes, an
+    hour, 90 minutes, two hours, four and without end, the hour's and
+    every longer one nearest at the mean of the seven 95th percentiles,
+    0.97 ms, 20 and 45 minutes within 0.03 ms of it (0.99), 30 minutes
+    1.13 and 15 minutes 1.37; against the line itself 15 and 20 minutes
+    come out nearer, by a clock that leans further from its servers (at 15
+    minutes 3.2 ms off them in the first run), which the line, standing
+    0.9 to 1.3 ms behind them, rewards. No longer than the hour, so that a
+    path that changed for good -- a new route, a machine moved to another
+    network -- is weighed as it is within it (item 15 takes it sooner,
+    which the hour alone did not: it left the clock free for that hour).
+    A floor that ages instead,
+    its shortest lengthened by a rate since it was measured, did worse at
+    every rate replayed (1, 0.2 and 0.05 microseconds a second; explore
+    runs of clocksteer2, the report's). Replayed, the seven runs hold the
+    clock within 0.57 to 1.37 ms of their servers' time at the 95th
+    percentile, where item 12's filter, replayed on the same answers, left
+    it 1.05 to 5.11 ms off; every server is selected at every look; in
+    simulated worlds of answers held up at 20 to 60 % of exchanges, the
+    clock was 0.52 ms off at the most in 1,101 worlds and a server
+    outvoted for three minutes once, where it was 0.8 ms and 13 minutes
+    (`crates/atomos-ntp/tests/steering.rs`). The controller's gate stays
+    at twice the estimate's deviation (decision 0207, *What holds now*,
+    1); the share of the offset a slew leaves is half a deviation, where
+    upstream left one. With the floor of the hour the deviation no longer
+    carries the held-up answers, and leaving one, three quarters, a half,
+    a quarter and none of it were replayed: they lie within 0.03 ms of one
+    another at the mean of the seven 95th percentiles against the servers'
+    time (0.98, 0.97, 0.96, 0.97 and 0.96 ms) and within 0.17 ms at any
+    one run, none nearer on all seven. A half is nearer than one on the
+    mean and on five runs of seven, up to 0.04 ms further on the other
+    two, and keeps the first run's replay within the bounds against the
+    line its test holds it to, 1.0 ms at the median and 2.1 at the 95th
+    percentile (0.98 and 2.08), which one, now that the clock follows its
+    servers more closely, no longer keeps (2.13 at the 95th percentile); a
+    quarter and none keep the 95th percentile and leave the median (1.02
+    and 1.06). A gate of one and a half deviations, leaving three
+    quarters, came nearer than upstream's band, or as near, on all seven,
+    and is not taken: decision 0207 fixes the gate the first setting waits
+    for at two, and the controller has one gate for steps and slews alike.
+14. **The poll interval judges an answer by the path as it is now.** With
+    item 13's floor alone, the four shortest round trips of an hour can lie
+    so close together that a prompt answer weighs nearly all, and one off by
+    the path's own jitter seems a step, which drops the poll interval to
+    its shortest: on the machine the servers were asked twice as often as
+    before -- every 32.5 to 33.4 s at the median in four runs, 65 s in
+    the seven before (measurement 0414, runs 8 to 11) -- and replayed,
+    the poll interval at the looks was 16 s at the 10th percentile in six
+    runs of nine and 32 s at the median in four, with up to 21 drops to
+    the shortest in one run. The floor read from the 8, 16 or 32 shortest
+    of the hour dropped less and still halved the median, and at 32 lost
+    accuracy (1.19 ms against the servers' time at the mean of the 95th
+    percentiles, where four gave 1.10); the eight latest's scatter for the
+    estimate too gave item 12's poll back and all of the accuracy away
+    (2.99 ms). Now the poll interval -- its count towards a
+    longer or shorter one and its drop to the shortest -- judges an answer
+    by the noise the eight latest give it: the scatter of their four
+    shortest, as item 12 took it, and the answer's excess over the hour's
+    floor, as the estimate counts it (`RoundTrips::poll_noise_estimate`).
+    It is never less than item 12's noise, since the hour's shortest is
+    never longer than the eight latest's. The estimate and the wander are
+    weighed as item 13 weighs them, and the replays, whose answers come
+    when they came, keep its figures to the hundredth of a millisecond;
+    the poll interval at the looks is 32 s at the 10th percentile
+    in all nine runs and 128 s at the median in five and 64 s in four,
+    where item 12 had 128 s in six and 64 s in three, with 7 drops to the
+    shortest in the nine where item 12 had 11; in simulated clean worlds
+    the poll interval fell below 64 s in 7 of 100, where item 12's did in
+    71 (explore runs of clocksteer2, the report's). In the simulated
+    worlds of held-up answers, whose answers come when the poll interval
+    asks them, the clock was 0.85 ms off at the most in 1,358 worlds over
+    two runs, every server selected at every minute, the poll interval
+    512 s at the longest. One departure stands: replayed, run 3 asks at
+    64 s at the median where item 12 asked at 128 s -- the one run of the
+    nine whose median halved; run 1 is at 64 s under both, the rest at
+    128 s under both. The replay test holds each run's median at these
+    figures and the 10th percentile at 32 s, runs 13 and 14 of the
+    filter handed over at 128 s. On the machine, where the poll interval
+    is what the servers bear, it did not shorten: runs 13, 14 and 16 asked
+    their servers every 65.7, 65.1 and 65.1 s at the median and 131.7,
+    132.1 and 131.3 s in the second half, as item 12's runs 2 to 4 did,
+    65.3 s (measurement 0414). Of the filter handed over (item 15),
+    run 18 asked every 65.3 s at the median and run 17 every 33.4 s in its
+    first half, 131 s in its second: run 17's reference and answers were
+    the most disturbed of all its runs, and its replay asks at 64 s with
+    item 15 or without it (measurement 0414).
+15. **A path that changed for good is taken as it is at the eighth
+    answer that says so** (fix round 1 of the review clocksteer2). With
+    the hour's floor alone, a path that lengthened for good -- a failover
+    to another link, a tunnel come up -- had every answer weighed by its
+    excess over the paths before it, 20 to 50 ms, for up to the hour:
+    weighed out, the answers left the clock free. In simulated worlds
+    whose clean paths of 1 to 10 ms each way lengthened by 20 to 50 ms
+    after an hour while the clock's own rate moved by up to 20 ppm, the
+    clock stood, from half an hour after the change on, 36 times a
+    millisecond and half the jitter off the true time at the median and
+    66 times at the most, in 60 worlds; item 12's eight latest, replayed
+    in the same worlds, left it 21 ms off at the most over the two hours
+    after the change, 6.5 at the median. Now the eight latest round
+    trips, where they lie together more than three of their own
+    deviations above the floor's shortest, say the path changed, and the
+    floor's memory is cut back to them (`RoundTrips`, `CHANGED_PATH`).
+    Held-up answers scatter as widely as they are held, eight held ones
+    within about one of their deviations of the floor; eight of a changed
+    path lie tens of them above it. Four latest answers were replayed
+    too, and held-up answers on the virtual clock seemed a change: the
+    first recorded run's clock stood 2.42 ms off its servers' time at the
+    95th percentile, where eight leave it 1.12. With eight: from half an
+    hour after the change, the clock within 0.36 of that bound at the
+    most in 1,101 worlds, every server selected at 113 of the 120 minutes
+    after it at the least; over the whole two hours 22 ms off at the
+    most and 10 at the median in the 60 worlds -- the change and the
+    rate's step together, where either alone left it 0.25 and 5.8 ms
+    off: the answers of the changed path weigh again once eight of them
+    have come. The recorded runs replay as before but for runs 3 and 5,
+    which the rule moved by 0.02 ms or less at the 95th percentile
+    against their servers' time; held-up worlds 0.77 ms off at the most
+    in 1,101, drifting clean ones within 0.51 of their bound
+    (`crates/atomos-ntp/tests/steering.rs`,
+    `a_path_that_lengthens_for_good_is_taken_as_it_is_within_half_an_hour`).
+    The floor is read once for each answer taken in, in one pass over the
+    memory, not sorted for each estimate.
 
 ## Alternatives
 

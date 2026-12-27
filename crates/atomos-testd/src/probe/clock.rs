@@ -44,14 +44,16 @@
 //! [`SERVED_AT`] behind this daemon run again as `serve-time`, which answers
 //! at every address of the world's time servers in its namespace: a time
 //! request has the world's clock set and is handed on, its answer handed
-//! back; a key exchange is handed on as it is. On the real clock no request
+//! back; a key exchange is handed on as it is, from the address it was
+//! asked at, so that the server takes each world server's exchanges as a
+//! peer's of its own. On the real clock no request
 //! needs the clock set before it is answered -- it runs at the hypervisor's
 //! pace between two settings -- and the servers listen at their addresses
 //! themselves.
 
 use std::fs::File;
 use std::io::{BufRead as _, BufReader, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket};
 use std::os::fd::AsFd;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -63,6 +65,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::{self, AddressFamily, SocketType};
 use atomos_syscall::ptp::{OffsetSample, narrowest, ptp_sys_offset};
 use atomos_syscall::time::{
     ClockId, Timespec, Timex, TimexModes, TimexStatus, clock_adjtime, clock_gettime, clock_settime,
@@ -925,14 +928,18 @@ fn answered_by(request: &[u8], to: SocketAddr) -> Option<Vec<u8>> {
 }
 
 /// `client`, a key exchange, piped to and from the server at `to` until
-/// either closes.
+/// either closes -- from the address the client asked at, so that the
+/// server hears each of the world's servers as a peer of its own:
+/// `atomos-time serve` takes four exchanges from one address at a time
+/// (its `PER_PEER`), and a router asks all its servers at once, six on the
+/// long run's (measurement 0414, roadmap M5.239).
 ///
 /// # Errors
 ///
-/// The server cannot be reached, or either stream not shared between the
-/// two directions.
+/// The server cannot be reached from that address, or either stream not
+/// shared between the two directions.
 fn piped(client: TcpStream, to: SocketAddr) -> Result<(), std::io::Error> {
-    let server = TcpStream::connect(to)?;
+    let server = connected_from(client.local_addr()?.ip(), to)?;
     let (mut from_client, mut to_server) = (client.try_clone()?, server.try_clone()?);
     let (mut to_client, mut from_server) = (client, server);
     let upstream = std::thread::spawn(move || {
@@ -945,10 +952,28 @@ fn piped(client: TcpStream, to: SocketAddr) -> Result<(), std::io::Error> {
     Ok(())
 }
 
+/// A connection to `to` from the address `from`, its port the kernel's
+/// choice: `connect(2)` after `bind(2)`, which the standard library's
+/// streams do not offer.
+///
+/// # Errors
+///
+/// `from` is no address of this machine's, or nothing listens at `to`.
+fn connected_from(from: IpAddr, to: SocketAddr) -> Result<TcpStream, std::io::Error> {
+    let family = match to {
+        SocketAddr::V4(_) => AddressFamily::INET,
+        SocketAddr::V6(_) => AddressFamily::INET6,
+    };
+    let socket = net::socket(family, SocketType::STREAM, None)?;
+    net::bind(&socket, &SocketAddr::new(from, 0))?;
+    net::connect(&socket, &to)?;
+    Ok(TcpStream::from(socket))
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
     use std::os::unix::net::UnixStream;
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
@@ -1963,6 +1988,81 @@ mod tests {
                 std::thread::spawn(|| {})
             ]),
             ExitCode::FAILURE
+        );
+    }
+
+    /// Verifies: M5.239. Technique: scenario. Oracle: observation.
+    ///
+    /// The world's relay hands a key exchange on from the address it was
+    /// asked at, so that a router asking its six servers at once is never
+    /// cut by the server's bound of four exchanges from one address
+    /// (measurement 0414): six relay addresses asked at once, a key
+    /// exchange each, held open while all six are heard, each heard from
+    /// the address the kernel says the server accepted it from.
+    #[test]
+    fn each_world_server_s_key_exchanges_reach_the_server_from_its_own_address() {
+        let exchange = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let key_exchange = exchange.local_addr().expect("its address");
+        let (heard, hearing) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in exchange.incoming().flatten().take(6) {
+                let peer = stream.peer_addr().expect("its peer").ip();
+                if heard.send((stream, peer)).is_err() {
+                    break;
+                }
+            }
+        });
+        let addresses: Vec<Ipv4Addr> = (11..=16)
+            .map(|last| Ipv4Addr::new(127, 0, 0, last))
+            .collect();
+        let handed = handing_on(&addresses, (0, 0), (key_exchange, key_exchange), || Ok(0))
+            .expect("handing on");
+        let held: Vec<TcpStream> = handed
+            .bound
+            .iter()
+            .map(|(_, nts_ke)| TcpStream::connect(nts_ke).expect("connected"))
+            .collect();
+        let mut heard_from: Vec<IpAddr> = (0..held.len())
+            .map(|_| {
+                hearing
+                    .recv_timeout(Timeout::Answer.duration())
+                    .expect("piped on")
+                    .1
+            })
+            .collect();
+        heard_from.sort_unstable();
+        let asked: Vec<IpAddr> = addresses.into_iter().map(IpAddr::V4).collect();
+        assert_eq!(heard_from, asked);
+        drop(held);
+    }
+
+    /// Verifies: M5.239. Technique: partition. Oracle: observation.
+    ///
+    /// The relay connects from the address it names, and from no other:
+    /// from an address of TEST-NET-1 (RFC 5737), which no machine of the
+    /// tests holds, the kernel refuses the bind -- as it does wherever
+    /// `net.ipv4.ip_nonlocal_bind` is 0, its default, which no test world
+    /// of atomos changes -- and from the IPv6 loopback to a server there
+    /// the connection is made from that address, the other family's way.
+    #[test]
+    fn a_connection_is_made_from_the_address_named_and_never_from_one_not_the_machine_s() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let at = listener.local_addr().expect("its address");
+        assert_eq!(
+            super::connected_from(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), at)
+                .expect_err("not the machine's")
+                .kind(),
+            std::io::ErrorKind::AddrNotAvailable
+        );
+        let six = TcpListener::bind((std::net::Ipv6Addr::LOCALHOST, 0)).expect("bound");
+        let connected = super::connected_from(
+            IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            six.local_addr().expect("its address"),
+        )
+        .expect("connected");
+        assert_eq!(
+            connected.local_addr().expect("its address").ip(),
+            IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)
         );
     }
 

@@ -15,6 +15,7 @@
 //! no source here is periodic -- PPS is not taken -- and that a snapshot
 //! carries whose clock the source reads, which the selection counts.
 
+use std::collections::VecDeque;
 use std::fmt::Debug;
 
 use super::matrix::{Matrix, Vector};
@@ -22,7 +23,7 @@ use super::{AlgorithmConfiguration, ControllerMessage, SourceMessage, SourceSnap
 use crate::algorithm::ObservableSourceTimedata;
 use crate::configuration::{Origin, SourceConfiguration};
 use crate::source::Measurement;
-use crate::time::{PollInterval, PollIntervalLimits, SignedDuration, Timestamp};
+use crate::time::{MonotonicInstant, PollInterval, PollIntervalLimits, SignedDuration, Timestamp};
 
 /// The state of a filter: its estimate of the offset and the frequency,
 /// their covariance, and the moment they are of.
@@ -78,15 +79,11 @@ impl FilterState {
         value: Vector<1>,
         noise: Matrix<1, 1>,
     ) -> (Self, MeasurementStatistics) {
-        let prediction = measurement * self.state;
-        let difference = value - prediction;
+        let difference = value - measurement * self.state;
         let difference_covariance =
             measurement * self.uncertainty * measurement.transpose() + noise;
         let update_strength =
             self.uncertainty * measurement.transpose() * difference_covariance.inverse();
-        let observe_probability =
-            chi_1(difference.inner(difference_covariance.inverse() * difference));
-        let weight = 1.0 - noise.determinant() / difference_covariance.determinant();
         (
             Self {
                 state: self.state + update_strength * difference,
@@ -94,11 +91,28 @@ impl FilterState {
                     .symmetrise(),
                 time: self.time,
             },
-            MeasurementStatistics {
-                observe_probability,
-                weight,
-            },
+            self.fit(measurement, value, noise),
         )
+    }
+
+    /// How `value`, measured through `measurement` with `noise`, fits the
+    /// estimate, which it leaves as it is.
+    #[must_use]
+    pub(super) fn fit(
+        &self,
+        measurement: Matrix<1, 2>,
+        value: Vector<1>,
+        noise: Matrix<1, 1>,
+    ) -> MeasurementStatistics {
+        let difference = value - measurement * self.state;
+        let difference_covariance =
+            measurement * self.uncertainty * measurement.transpose() + noise;
+        MeasurementStatistics {
+            observe_probability: chi_1(
+                difference.inner(difference_covariance.inverse() * difference),
+            ),
+            weight: 1.0 - noise.determinant() / difference_covariance.determinant(),
+        }
     }
 
     /// The estimate merged with another of the same moment, each weighted
@@ -219,11 +233,14 @@ pub(crate) trait MeasurementNoiseEstimator {
     /// for a clock read directly.
     type MeasurementDelay;
 
-    /// A measurement's round trip taken in.
-    fn update(&mut self, delay: Self::MeasurementDelay);
+    /// A measurement's round trip taken in, measured at `at`.
+    fn update(&mut self, delay: Self::MeasurementDelay, at: MonotonicInstant);
     /// The variance of the offset of a measurement whose round trip took
     /// `delay`.
     fn noise_estimate(&self, delay: Self::MeasurementDelay) -> f64;
+    /// The variance the poll interval judges a measurement of `delay` by:
+    /// what the source's answers are worth as its path gives them now.
+    fn poll_noise_estimate(&self, delay: Self::MeasurementDelay) -> f64;
     /// Whether the round trip is so long that the measurement is passed
     /// over.
     fn is_outlier(&self, delay: Self::MeasurementDelay, threshold: f64) -> bool;
@@ -237,38 +254,169 @@ pub(crate) trait MeasurementNoiseEstimator {
     fn delay_mean(&self) -> f64;
 }
 
-impl MeasurementNoiseEstimator for AveragingBuffer {
-    type MeasurementDelay = SignedDuration;
+/// How long a round trip counts towards its path's floor: an hour of the
+/// monotonic clock. Long enough that a path whose answers are held up most
+/// of the time -- the virtual clock's, at three in four (measurement 0414)
+/// -- still holds four prompt ones. A path that changed for good, a new
+/// route or a machine moved to another network, is not left to the hour:
+/// it is taken as it is once eight answers say so ([`CHANGED_PATH`]).
+const FLOOR_MEMORY: f64 = 3_600.0;
 
-    fn update(&mut self, delay: SignedDuration) {
-        self.update(delay.to_seconds());
+/// The most round trips a path's floor is read from: the hour's at the
+/// shortest poll interval the defaults allow, 16 s, and a bound on what one
+/// source holds at any shorter.
+const FLOOR_MEMORY_LENGTH: usize = 256;
+
+/// A server's round trips, as its filter weighs its measurements by them:
+/// the latest eight, whose mean and scatter say what the path takes now --
+/// which answer is an outlier, how wide the selection takes the source's
+/// interval -- and those of the last hour ([`FLOOR_MEMORY`]), the latest
+/// eight always among them, whose four shortest say what the path takes at
+/// its best: its floor.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RoundTrips {
+    /// The latest eight, in seconds, a ring.
+    latest: AveragingBuffer,
+    /// The floor's memory: when each round trip was measured and how long
+    /// it took, in seconds, the oldest first.
+    remembered: VecDeque<(MonotonicInstant, f64)>,
+    /// The path's floor: the four shortest round trips remembered, in
+    /// seconds, the shortest first, as many as are remembered up to four;
+    /// kept at each round trip taken in, read by both noise estimates.
+    floor: Vec<f64>,
+}
+
+/// How many of their own standard deviations the eight latest round trips'
+/// shortest must lie above the floor's shortest for the path to have
+/// changed for good. Answers held up on their way scatter as widely as
+/// they are held -- on the virtual clock from nought to 100 ms -- so eight
+/// held ones lie within about one of their deviations of the floor at the
+/// least; a path that changed -- a failover to another link, a tunnel come
+/// up -- gives eight that lie together, tens of their deviations above the
+/// old floor (roadmap M5.239, a lasting change of path).
+const CHANGED_PATH: f64 = 3.0;
+
+/// How many of the latest round trips say the path changed: eight, as
+/// many as a source's latest. Four were replayed too: four held-up answers
+/// on the virtual clock lie together often enough to seem a change, and
+/// the first recorded run's clock then stood 2.42 ms off its servers' time
+/// at the 95th percentile, where eight leave it 1.12 (roadmap M5.239).
+const CHANGED_COUNT: usize = 8;
+
+impl RoundTrips {
+    /// The floor read again from what is remembered: the four shortest in
+    /// one pass, without sorting the hour.
+    fn refloor(&mut self) {
+        self.floor.clear();
+        for &(_, delay) in &self.remembered {
+            let place = self.floor.partition_point(|&shorter| shorter <= delay);
+            if place < 4 {
+                self.floor.insert(place, delay);
+                self.floor.truncate(4);
+            }
+        }
     }
 
-    /// The scatter of the four shortest round trips held, a quarter of
-    /// their variance -- the noise of a path at its best, as upstream took
-    /// all eight's -- and the square of half the round trip's excess over
-    /// the shortest held: an NTP measurement's offset lies within half its
-    /// round trip of the true one, however unevenly the delay falls on the
-    /// two ways (RFC 5905 section 8), so what a round trip took beyond the
-    /// path's shortest may move its offset by half as much, all of it on
-    /// one way. A queue or a pause on one way only -- a busy link's, or the
-    /// virtual clock's, which read 0.3 of the round trip's excess as the
-    /// offset's error over QEMU's virtual clock (measurement 0414) -- is so
-    /// weighed out, where upstream's variance of all eight weighed a
-    /// measurement of a 100 ms round trip as one of 2 ms, and the clock
-    /// followed the queue (roadmap M5.239).
+    /// Whether the eight latest round trips lie together, more than
+    /// [`CHANGED_PATH`] of their deviations above the floor: the path
+    /// changed for good, and the floor before it is no longer the path's.
+    fn changed(&self) -> bool {
+        let newest: Vec<f64> = self
+            .remembered
+            .iter()
+            .rev()
+            .take(CHANGED_COUNT)
+            .map(|(_, delay)| *delay)
+            .collect();
+        let shortest = newest.iter().copied().fold(f64::INFINITY, f64::min);
+        let deviation = (scatter(&newest) * 4.0).sqrt();
+        let floor = self.floor.first().copied().unwrap_or(shortest);
+        shortest - floor > CHANGED_PATH * deviation
+    }
+}
+
+/// A quarter of the sample variance of `best`, at most four round trips:
+/// the noise of an offset measured over them, half of each round trip
+/// counting.
+fn scatter(best: &[f64]) -> f64 {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "at most four round trips, which a float counts exactly"
+    )]
+    let (count, deviations) = (best.len() as f64, best.len().max(2) as f64 - 1.0);
+    let mean = best.iter().sum::<f64>() / count.max(1.0);
+    best.iter().map(|value| sqr(value - mean)).sum::<f64>() / deviations / 4.0
+}
+
+/// The square of half what a round trip of `delay` took beyond the
+/// shortest of `floor`, nought where it was none.
+fn excess(floor: &[f64], delay: SignedDuration) -> f64 {
+    let shortest = floor.first().copied().unwrap_or_default();
+    sqr((delay.to_seconds() - shortest).max(0.0) / 2.0)
+}
+
+impl MeasurementNoiseEstimator for RoundTrips {
+    type MeasurementDelay = SignedDuration;
+
+    fn update(&mut self, delay: SignedDuration, at: MonotonicInstant) {
+        self.latest.update(delay.to_seconds());
+        self.remembered.push_back((at, delay.to_seconds()));
+        let latest = self.latest.data.len();
+        while self.remembered.len() > FLOOR_MEMORY_LENGTH
+            || (self.remembered.len() > latest
+                && self
+                    .remembered
+                    .front()
+                    .is_some_and(|(then, _)| at.abs_diff(*then).to_seconds() > FLOOR_MEMORY))
+        {
+            self.remembered.pop_front();
+        }
+        self.refloor();
+        if self.remembered.len() > latest && self.changed() {
+            self.remembered
+                .drain(..self.remembered.len() - CHANGED_COUNT);
+            self.refloor();
+        }
+    }
+
+    /// The scatter of the path's floor -- its four shortest round trips
+    /// remembered, a quarter of their variance: the noise of the path at
+    /// its best, where upstream took all eight latest -- and the square of
+    /// half the round trip's excess over the shortest remembered: an NTP
+    /// measurement's offset lies within half its round trip of the true
+    /// one, however unevenly the delay falls on the two ways (RFC 5905
+    /// section 8), so what a round trip took beyond the path's shortest may
+    /// move its offset by half as much, all of it on one way. A queue or a
+    /// pause on one way only -- a busy link's, or the virtual clock's,
+    /// which read 0.3 of the round trip's excess as the offset's error over
+    /// QEMU's virtual clock (measurement 0414) -- is so weighed out, where
+    /// upstream's variance of all eight weighed a measurement of a 100 ms
+    /// round trip as one of 2 ms, and the clock followed the queue. The
+    /// floor is the last hour's, not the latest eight's: where those eight
+    /// were all held up, their shortest is long, and an answer held up as
+    /// long weighed as a prompt one (roadmap M5.239).
     fn noise_estimate(&self, delay: SignedDuration) -> f64 {
-        let mut sorted = self.data;
-        sorted.sort_by(f64::total_cmp);
-        let [shortest, ..] = sorted;
-        let best = &sorted[..4];
-        let mean = best.iter().sum::<f64>() / 4.0;
-        let scatter = best.iter().map(|value| sqr(value - mean)).sum::<f64>() / 3.0;
-        scatter / 4.0 + sqr((delay.to_seconds() - shortest).max(0.0) / 2.0)
+        scatter(&self.floor) + excess(&self.floor, delay)
+    }
+
+    /// The noise estimate with the scatter of the path's present answers
+    /// -- the four shortest of the latest eight, as before the floor was
+    /// the hour's -- in place of the floor's. The floor's four are the
+    /// hour's best, on a path of many held-up answers so close together
+    /// that a prompt answer weighs nearly all and one off by the path's own
+    /// jitter seems a step: judged so, the filter asked the virtual clock's
+    /// servers twice as often as before, and at the shortest interval after
+    /// every such seeming step (measurement 0414). How often a server is
+    /// asked is a matter of what its answers are worth as the path gives
+    /// them, held-up ones among them, not of its best (roadmap M5.239).
+    fn poll_noise_estimate(&self, delay: SignedDuration) -> f64 {
+        let mut latest = self.latest.data;
+        latest.sort_by(f64::total_cmp);
+        scatter(&latest[..4]) + excess(&self.floor, delay)
     }
 
     fn is_outlier(&self, delay: SignedDuration, threshold: f64) -> bool {
-        (delay.to_seconds() - self.mean()) > threshold * self.variance().sqrt()
+        (delay.to_seconds() - self.latest.mean()) > threshold * self.latest.variance().sqrt()
     }
 
     fn preprocess(&self, delay: SignedDuration) -> SignedDuration {
@@ -280,14 +428,14 @@ impl MeasurementNoiseEstimator for AveragingBuffer {
     }
 
     fn max_roundtrip(&self, samples: usize) -> f64 {
-        self.data[..samples.min(8)]
+        self.latest.data[..samples.min(8)]
             .iter()
             .copied()
             .fold(0.0, f64::max)
     }
 
     fn delay_mean(&self) -> f64 {
-        self.mean()
+        self.latest.mean()
     }
 }
 
@@ -304,9 +452,13 @@ pub(crate) struct FixedMeasurementNoise {
 impl MeasurementNoiseEstimator for FixedMeasurementNoise {
     type MeasurementDelay = ();
 
-    fn update(&mut self, (): ()) {}
+    fn update(&mut self, (): (), _at: MonotonicInstant) {}
 
     fn noise_estimate(&self, (): ()) -> f64 {
+        self.precision
+    }
+
+    fn poll_noise_estimate(&self, (): ()) -> f64 {
         self.precision
     }
 
@@ -392,7 +544,8 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>>
 
     /// `measurement` taken in.
     fn update(&mut self, measurement: Measurement<D>) {
-        self.noise_estimator.update(measurement.delay);
+        self.noise_estimator
+            .update(measurement.delay, measurement.monotime);
         self.initial_offset.update(measurement.offset.to_seconds());
         self.samples += 1;
         self.last_measurement = Some(measurement);
@@ -431,23 +584,30 @@ struct SourceFilter<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDel
 }
 
 impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> SourceFilter<D, N> {
-    /// `measurement` absorbed, with the probability and weight it had and
-    /// how long since the last one it came, in seconds.
-    fn absorb_measurement(&mut self, measurement: Measurement<D>) -> (f64, f64, f64) {
+    /// `measurement` absorbed, with how it fitted, how it fitted as the
+    /// poll interval judges it ([`MeasurementNoiseEstimator::poll_noise_estimate`])
+    /// and how long since the last one it came, in seconds.
+    fn absorb_measurement(
+        &mut self,
+        measurement: Measurement<D>,
+    ) -> (MeasurementStatistics, MeasurementStatistics, f64) {
         let measurement_interval =
             (measurement.localtime - self.last_measurement.localtime).to_seconds();
+        let observes = Matrix::new([[1., 0.]]);
+        let value = Vector::new_vector([measurement.offset.to_seconds()]);
+        let polled = self.state.fit(
+            observes,
+            value,
+            Matrix::new([[self.noise_estimator.poll_noise_estimate(measurement.delay)]]),
+        );
         let (state, statistics) = self.state.absorb_measurement(
-            Matrix::new([[1., 0.]]),
-            Vector::new_vector([measurement.offset.to_seconds()]),
+            observes,
+            value,
             Matrix::new([[self.noise_estimator.noise_estimate(measurement.delay)]]),
         );
         self.state = state;
         self.last_measurement = measurement;
-        (
-            statistics.observe_probability,
-            statistics.weight,
-            measurement_interval,
-        )
+        (statistics, polled, measurement_interval)
     }
 
     /// The poll interval adapted to how much measurements still teach.
@@ -539,10 +699,17 @@ impl<D: Debug + Copy, N: MeasurementNoiseEstimator<MeasurementDelay = D>> Source
         self.state = self
             .state
             .progress_time(measurement.localtime, self.clock_wander);
-        self.noise_estimator.update(measurement.delay);
-        let (probability, weight, interval) = self.absorb_measurement(measurement);
-        self.update_wander_estimate(algorithm, probability, weight);
-        self.update_desired_poll(source, algorithm, probability, weight, interval);
+        self.noise_estimator
+            .update(measurement.delay, measurement.monotime);
+        let (statistics, polled, interval) = self.absorb_measurement(measurement);
+        self.update_wander_estimate(algorithm, statistics.observe_probability, statistics.weight);
+        self.update_desired_poll(
+            source,
+            algorithm,
+            polled.observe_probability,
+            polled.weight,
+            interval,
+        );
         true
     }
 
@@ -727,7 +894,7 @@ pub(crate) struct SourceController<
 }
 
 /// The filter of a server's source, whose measurements have a round trip.
-pub(crate) type TwoWaySourceController = SourceController<SignedDuration, AveragingBuffer>;
+pub(crate) type TwoWaySourceController = SourceController<SignedDuration, RoundTrips>;
 
 /// The filter of a clock read directly, the hypervisor's.
 pub(crate) type OneWaySourceController = SourceController<(), FixedMeasurementNoise>;
@@ -819,8 +986,8 @@ mod tests {
 
     use super::SourceController;
     use super::{
-        AveragingBuffer, FilterState, FixedMeasurementNoise, MeasurementNoiseEstimator,
-        SourceState, TwoWaySourceController, chi_1, initial_variance,
+        FLOOR_MEMORY_LENGTH, FilterState, FixedMeasurementNoise, MeasurementNoiseEstimator,
+        RoundTrips, SourceState, TwoWaySourceController, chi_1, initial_variance, sqr,
     };
     use crate::algorithm::kalman::matrix::{Matrix, Vector};
     use crate::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
@@ -836,7 +1003,7 @@ mod tests {
             Origin::Server(Operator(1)),
             AlgorithmConfiguration::default(),
             SourceConfiguration::default(),
-            AveragingBuffer::default(),
+            RoundTrips::default(),
         )
     }
 
@@ -1074,40 +1241,180 @@ mod tests {
         assert_eq!(stable.poll_score, 0);
     }
 
+    /// Verifies: M5.239. Technique: boundary. Oracle: specification.
     #[test]
     fn the_noise_estimators_say_what_they_hold() {
-        let mut buffer = AveragingBuffer::default();
-        for value in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0] {
-            MeasurementNoiseEstimator::update(&mut buffer, SignedDuration::from_seconds(value));
+        let start = MonotonicInstant::now();
+        let after = |seconds: f64| start + Duration::from_secs_f64(seconds);
+        let mut round_trips = RoundTrips::default();
+        for (at, value) in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+            .into_iter()
+            .enumerate()
+        {
+            let at = f64::from(u8::try_from(at).expect("eight"));
+            round_trips.update(SignedDuration::from_seconds(value), after(at));
         }
-        assert!((buffer.delay_mean() - 4.5).abs() < 1e-6);
+        assert!((round_trips.delay_mean() - 4.5).abs() < 1e-6);
         // The four shortest's scatter, a quarter of their variance, 5/3;
         // and half of a round trip's excess over the shortest, squared.
         let one = SignedDuration::from_seconds(1.0);
-        assert!((buffer.noise_estimate(one) - 5.0 / 12.0).abs() < 1e-6);
+        assert!((round_trips.noise_estimate(one) - 5.0 / 12.0).abs() < 1e-6);
         let nine = SignedDuration::from_seconds(9.0);
-        assert!((buffer.noise_estimate(nine) - (16.0 + 5.0 / 12.0)).abs() < 1e-6);
+        assert!((round_trips.noise_estimate(nine) - (16.0 + 5.0 / 12.0)).abs() < 1e-6);
         // Shorter than the shortest held adds nothing: never so in the
         // filter, which takes a round trip in before it weighs it.
         let half = SignedDuration::from_seconds(0.5);
-        assert!((buffer.noise_estimate(half) - 5.0 / 12.0).abs() < 1e-6);
-        assert!((buffer.max_roundtrip(3) - 3.0).abs() < 1e-6);
-        assert!((buffer.max_roundtrip(20) - 8.0).abs() < 1e-6);
-        assert!(buffer.is_outlier(SignedDuration::from_seconds(30.0), 5.0));
-        assert!(!buffer.is_outlier(SignedDuration::from_seconds(5.0), 5.0));
+        assert!((round_trips.noise_estimate(half) - 5.0 / 12.0).abs() < 1e-6);
+        // Where the latest eight are all the hour holds, the poll interval
+        // judges an answer as the filter weighs it.
+        for delay in [one, nine, half] {
+            let (weighed, judged) = (
+                round_trips.noise_estimate(delay),
+                round_trips.poll_noise_estimate(delay),
+            );
+            assert!((weighed - judged).abs() < 1e-12);
+        }
+        assert!((round_trips.max_roundtrip(3) - 3.0).abs() < 1e-6);
+        assert!((round_trips.max_roundtrip(20) - 8.0).abs() < 1e-6);
+        assert!(round_trips.is_outlier(SignedDuration::from_seconds(30.0), 5.0));
+        assert!(!round_trips.is_outlier(SignedDuration::from_seconds(5.0), 5.0));
         assert_eq!(
-            buffer.preprocess(SignedDuration::ZERO),
+            round_trips.preprocess(SignedDuration::ZERO),
             SignedDuration::from_exponent(-18)
         );
-        assert_eq!(buffer.reset().data, [0.0; 8]);
+        let started_again = round_trips.reset();
+        assert!(started_again.remembered.is_empty());
+        assert_eq!(started_again.latest.data, [0.0; 8]);
+    }
 
+    /// Verifies: M5.239. Technique: boundary. Oracle: specification.
+    ///
+    /// A source's measurements are weighed by their round trip's excess
+    /// over the path's floor, the four shortest round trips of the last
+    /// hour -- the eight latest always among them -- so that eight answers
+    /// held up in a row are not weighed as prompt ones, and a path that
+    /// changed for good is taken as it is within the hour: the hour's and
+    /// the memory's length at their boundaries, the variance written out.
+    #[test]
+    fn a_path_s_floor_is_its_last_hour_s_and_never_fewer_than_its_eight_latest() {
+        let start = MonotonicInstant::now();
+        let after = |seconds: f64| start + Duration::from_secs_f64(seconds);
+        let mut round_trips = RoundTrips::default();
+        // Nothing heard: an answer weighs by half its round trip alone.
+        let two = SignedDuration::from_seconds(2.0);
+        assert!((round_trips.noise_estimate(two) - 1.0).abs() < 1e-9);
+        // One prompt answer: no scatter yet.
+        round_trips.update(SignedDuration::from_seconds(0.001), after(0.0));
+        assert!((round_trips.noise_estimate(two) - sqr(1.999 / 2.0)).abs() < 1e-9);
+        for at in 1..4 {
+            round_trips.update(SignedDuration::from_seconds(0.001), after(f64::from(at)));
+        }
+        // Then twelve held up, by 10 to 98 ms as held ones scatter, the
+        // last at 2,100 s: the eight latest are all held, and an answer
+        // held 50 ms still weighs by its excess over the four prompt ones
+        // of the hour.
+        let scattered =
+            |step: u32| SignedDuration::from_seconds(0.011 + 0.008 * f64::from(step % 12));
+        for at in 0..12 {
+            round_trips.update(scattered(at), after(1_000.0 + 100.0 * f64::from(at)));
+        }
+        let held = SignedDuration::from_seconds(0.051);
+        // To within NTP's 2^-32 s, which the round trips are kept to.
+        assert!((round_trips.noise_estimate(held) - sqr(0.025)).abs() < 1e-10);
+        // An hour after the last prompt one they are forgotten, and the
+        // path is what its answers since say: the four shortest held ones,
+        // 11 to 35 ms, are its floor -- deviations of 12 and 4 ms, twice
+        // each, over three, a quarter of it -- and the 51 ms answer weighs
+        // by its excess over 11 ms.
+        round_trips.update(held, after(3_603.5));
+        let floor = 2.0 * (sqr(0.012) + sqr(0.004)) / 3.0 / 4.0;
+        assert!((round_trips.noise_estimate(held) - (floor + sqr(0.020))).abs() < 1e-10);
+        assert_eq!(round_trips.remembered.len(), 13);
+        // Past the hour, the eight latest stay however old they are.
+        round_trips.update(held, after(100_000.0));
+        assert_eq!(round_trips.remembered.len(), 8);
+        // At most as many as the hour holds at the shortest poll interval.
+        for at in 0..300 {
+            round_trips.update(scattered(at), after(100_001.0 + f64::from(at)));
+        }
+        assert_eq!(round_trips.remembered.len(), FLOOR_MEMORY_LENGTH);
+    }
+
+    /// Verifies: M5.239. Technique: boundary. Oracle: specification.
+    ///
+    /// A path that changed for good is taken as it is at the eighth answer
+    /// that says so, not after the hour: four prompt answers of 1 ms, then
+    /// round trips of 41.0 to 41.7 ms, 0.1 ms apart. At the seventh the
+    /// eight latest still hold a prompt one and the floor stands; at the
+    /// eighth they lie together 40 ms above it, far beyond three of their
+    /// deviations, and the floor is theirs, the variance written out.
+    #[test]
+    fn a_path_that_changed_for_good_is_its_floor_at_the_eighth_answer_that_says_so() {
+        let start = MonotonicInstant::now();
+        let after = |seconds: u32| start + Duration::from_secs(u64::from(seconds));
+        let mut round_trips = RoundTrips::default();
+        for at in 0..4 {
+            round_trips.update(SignedDuration::from_seconds(0.001), after(at * 64));
+        }
+        let changed = |step: u32| SignedDuration::from_seconds(0.041 + 0.000_1 * f64::from(step));
+        for step in 0..7 {
+            round_trips.update(changed(step), after(256 + step * 64));
+        }
+        // To within NTP's 2^-32 s, which the round trips are kept to.
+        assert_eq!(round_trips.remembered.len(), 11);
+        assert!((round_trips.noise_estimate(changed(0)) - sqr(0.020)).abs() < 1e-10);
+        round_trips.update(changed(7), after(256 + 7 * 64));
+        assert_eq!(round_trips.remembered.len(), 8);
+        let floor = 2.0 * (sqr(0.000_15) + sqr(0.000_05)) / 3.0 / 4.0;
+        assert!((round_trips.noise_estimate(changed(0)) - floor).abs() < 1e-11);
+    }
+
+    /// Verifies: M5.239. Technique: example. Oracle: specification.
+    ///
+    /// The poll interval judges an answer by the scatter of the path's
+    /// present answers, the four shortest of the latest eight, where the
+    /// filter weighs it by the floor's: four prompt answers 0.1 ms apart,
+    /// then eight held up by 50 to 120 ms, 10 ms apart, as held ones
+    /// scatter, the variances written out.
+    #[test]
+    fn the_poll_interval_judges_an_answer_by_the_path_s_present_scatter() {
+        let start = MonotonicInstant::now();
+        let after = |seconds: u32| start + Duration::from_secs(u64::from(seconds));
+        let mut round_trips = RoundTrips::default();
+        for (delay, at) in [0.001, 0.0011, 0.0012, 0.0013].into_iter().zip(0..) {
+            round_trips.update(SignedDuration::from_seconds(delay), after(at * 64));
+        }
+        for step in 0..8 {
+            round_trips.update(
+                SignedDuration::from_seconds(0.050 + 0.010 * f64::from(step)),
+                after(256 + step * 64),
+            );
+        }
+        let prompt = SignedDuration::from_seconds(0.001);
+        // The floor's: deviations of 0.15 and 0.05 ms, twice each, over
+        // three, a quarter of it.
+        let floor = (2.0 * (sqr(0.000_15) + sqr(0.000_05))) / 3.0 / 4.0;
+        assert!((round_trips.noise_estimate(prompt) - floor).abs() < 1e-11);
+        // The present's: deviations of 15 and 5 ms, twice each.
+        let present = (2.0 * (sqr(0.015) + sqr(0.005))) / 3.0 / 4.0;
+        assert!((round_trips.poll_noise_estimate(prompt) - present).abs() < 1e-11);
+        // Both count a held answer's excess over the hour's floor alike.
+        let held = SignedDuration::from_seconds(0.051);
+        assert!((round_trips.noise_estimate(held) - (floor + sqr(0.025))).abs() < 1e-11);
+        assert!((round_trips.poll_noise_estimate(held) - (present + sqr(0.025))).abs() < 1e-11);
+    }
+
+    /// Verifies: M5.151. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_hypervisor_s_clock_s_noise_is_fixed() {
         let mut fixed = FixedMeasurementNoise {
             precision: 1e-12,
             accuracy: 2.0,
         };
-        fixed.update(());
+        fixed.update((), MonotonicInstant::now());
         fixed.preprocess(());
         assert!((fixed.noise_estimate(()) - 1e-12).abs() < f64::EPSILON);
+        assert!((fixed.poll_noise_estimate(()) - 1e-12).abs() < f64::EPSILON);
         assert!(!fixed.is_outlier((), 0.0));
         assert!((fixed.max_roundtrip(8) - 2.0).abs() < f64::EPSILON);
         assert!((fixed.delay_mean() - 8.0).abs() < f64::EPSILON);
@@ -1164,6 +1471,16 @@ mod tests {
             prop_assert!(absorbed.offset_variance() <= later.offset_variance() + 1e-15);
             prop_assert!((0.0..=1.0).contains(&statistics.weight));
             prop_assert!((0.0..=1.0 + 1e-9).contains(&statistics.observe_probability));
+            // Judged with more noise -- the poll interval's judgment where
+            // the path's present scatter is the wider -- a measurement
+            // weighs less and seems likelier.
+            let louder = later.fit(
+                Matrix::new([[1.0, 0.0]]),
+                Vector::new_vector([measured]),
+                Matrix::new([[noise * 4.0]]),
+            );
+            prop_assert!(louder.weight <= statistics.weight + 1e-12);
+            prop_assert!(louder.observe_probability >= statistics.observe_probability - 1e-12);
         }
     }
 
