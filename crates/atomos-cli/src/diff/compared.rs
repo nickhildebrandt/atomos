@@ -8,8 +8,11 @@
 //! Each part is the one atomos derives already, never a second derivation
 //! of the same thing: the plan's steps and their keys, the decisions every
 //! summary says (§6a), the openings the firewall writes its rules from
-//! (`atomos_config::openings`), the claims the image is tested against, the
-//! findings of the catalogue, and the risk. A thing is known across the two
+//! (`atomos_config::openings`), the claims the image is tested against and
+//! what the firewall's ruleset answers each claim of who reaches what, as
+//! planning answered it (`atomos_modulekit::step::Step::answered`), the
+//! findings of the catalogue,
+//! and the risk. A thing is known across the two
 //! by what it is, never by where it is written -- a step by its module and
 //! its summary, a decision by what it is about, an opening whole, a claim
 //! by its identifier, a finding by its entry, its subject and the digest of
@@ -137,6 +140,50 @@ pub(crate) struct Claim {
     pub(crate) from: Written,
 }
 
+/// What the firewall's ruleset answers one claim of who reaches what the
+/// image makes (D-20261224-1434-19): the rules themselves, read as the
+/// kernel will load them, never a second account of the configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct Reached {
+    /// How much of what the claim asks is accepted: `reached`, `depends`
+    /// (on what a set the machine fills at run time holds), `partly` or
+    /// `unreached`.
+    pub(crate) verdict: &'static str,
+    /// What became of it where it was decided: `accepted` where any of it
+    /// is, else `dropped`, or `taken by the SYN proxy` where a handshake
+    /// is answered by the machine for the host it is for.
+    pub(crate) fate: &'static str,
+    /// What decided it, known by what it is wherever it stands: the rule,
+    /// `` `<text>` # <comment> ``, or a chain's policy.
+    pub(crate) by: String,
+    /// What that path assumed of the sets the machine fills at run time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) assumed: Vec<String>,
+}
+
+impl Reached {
+    /// What the ruleset answered a claim, as planning kept it.
+    fn of(answered: &atomos_modulekit::step::Answered) -> Self {
+        Self {
+            verdict: answered.verdict,
+            fate: answered.fate,
+            by: answered.by.clone(),
+            assumed: answered.assumed.clone(),
+        }
+    }
+}
+
+/// One claim of who reaches what, with what the ruleset answers it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Reach {
+    /// The claim's identifier.
+    pub(crate) claim: String,
+    /// What the ruleset answers.
+    pub(crate) answer: Reached,
+    /// The declaration the claim comes from.
+    pub(crate) from: Written,
+}
+
 /// One finding of the catalogue the configuration raises.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Noted {
@@ -171,6 +218,8 @@ pub(crate) struct Image {
     pub(crate) openings: Vec<Open>,
     /// The claims the image makes.
     pub(crate) claims: Vec<Claim>,
+    /// What the ruleset answers each claim of who reaches what.
+    pub(crate) reaches: Vec<Reach>,
     /// The findings the configuration raises.
     pub(crate) findings: Vec<Noted>,
     /// The level of what is at stake on the machine.
@@ -186,7 +235,17 @@ impl Image {
         plan: &atomos_engine::plan::Plan,
         findings: &[atomos_config::warnings::Said],
     ) -> Self {
+        let claims: Vec<Claim> = atomos_config::expectations::derive(config)
+            .into_iter()
+            .map(|claim| Claim {
+                from: Written::of(&claim.origin),
+                id: claim.id,
+                level: claim.level,
+                check: claim.check,
+            })
+            .collect();
         Self {
+            reaches: reaches(plan, &claims),
             file: Some(file.to_owned()),
             steps: plan
                 .steps
@@ -215,15 +274,7 @@ impl Image {
                     from: Written::of(opening.origin()),
                 })
                 .collect(),
-            claims: atomos_config::expectations::derive(config)
-                .into_iter()
-                .map(|claim| Claim {
-                    from: Written::of(&claim.origin),
-                    id: claim.id,
-                    level: claim.level,
-                    check: claim.check,
-                })
-                .collect(),
+            claims,
             findings: findings
                 .iter()
                 .map(|said| Noted {
@@ -242,6 +293,24 @@ impl Image {
             risk: Some(atomos_config::risk::assess(config).level.word()),
         }
     }
+}
+
+/// What planning answered each claim of who reaches what among `claims`
+/// -- the firewall's ruleset, kept with its step -- each with where its
+/// claim comes from.
+fn reaches(plan: &atomos_engine::plan::Plan, claims: &[Claim]) -> Vec<Reach> {
+    plan.steps
+        .iter()
+        .flat_map(|planned| &planned.step.answered)
+        .filter_map(|answered| {
+            let claim = claims.iter().find(|claim| claim.id == answered.claim)?;
+            Some(Reach {
+                claim: answered.claim.clone(),
+                answer: Reached::of(answered),
+                from: claim.from.clone(),
+            })
+        })
+        .collect()
 }
 
 /// The Debian packages the steps of `plan` install, each once, with where
@@ -445,6 +514,25 @@ pub(crate) struct ClaimChange {
     pub(crate) from: Written,
 }
 
+/// A claim of who reaches what that the ruleset answers otherwise, or
+/// that is new or gone with its answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct ReachChange {
+    /// Which.
+    pub(crate) change: Change,
+    /// The claim's identifier.
+    pub(crate) claim: String,
+    /// What the project's ruleset answers it; absent where it is gone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) now: Option<Reached>,
+    /// What the baseline's ruleset answered it; absent where it is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) was: Option<Reached>,
+    /// The declaration the claim comes from -- in the project, or in the
+    /// baseline for a claim gone.
+    pub(crate) from: Written,
+}
+
 /// A finding raised now, or no longer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct FindingChange {
@@ -501,6 +589,9 @@ pub(crate) struct Changes {
     pub(crate) openings: Vec<OpeningChange>,
     /// The claims added, gone or asking otherwise.
     pub(crate) claims: Vec<ClaimChange>,
+    /// Who reaches what, where the ruleset answers a claim otherwise, and
+    /// with the answer where the claim is new or gone.
+    pub(crate) reaches: Vec<ReachChange>,
     /// The findings raised or gone.
     pub(crate) findings: Vec<FindingChange>,
     /// The risk, where it is another.
@@ -516,6 +607,7 @@ impl Changes {
             && self.decisions.is_empty()
             && self.openings.is_empty()
             && self.claims.is_empty()
+            && self.reaches.is_empty()
             && self.findings.is_empty()
             && self.risk.is_none()
     }
@@ -534,6 +626,7 @@ pub(crate) fn compared(machine: &str, baseline: &Image, project: &Image) -> Chan
         decisions: decisions(&baseline.decisions, &project.decisions),
         openings: openings(&baseline.openings, &project.openings),
         claims: claims(&baseline.claims, &project.claims),
+        reaches: reaches_compared(&baseline.reaches, &project.reaches),
         findings: findings(&baseline.findings, &project.findings),
         risk: (baseline.risk != project.risk).then_some(RiskChange {
             was: baseline.risk,
@@ -763,6 +856,46 @@ fn claims(baseline: &[Claim], project: &[Claim]) -> Vec<ClaimChange> {
         changes.extend(was[common..].iter().map(|was| said(Change::Removed, was)));
         changes.extend(now[common..].iter().map(|now| said(Change::Added, now)));
     }
+    changes
+}
+
+/// Who reaches what, compared: each claim the two rulesets answer
+/// otherwise -- by how much is accepted, the rule or policy that decides and
+/// what it assumes, never by the rule's line -- then each claim new, then
+/// each gone, every one with its answer.
+fn reaches_compared(baseline: &[Reach], project: &[Reach]) -> Vec<ReachChange> {
+    let mut changes = Vec::new();
+    for now in project {
+        match baseline.iter().find(|was| was.claim == now.claim) {
+            Some(was) if was.answer != now.answer => changes.push(ReachChange {
+                change: Change::Changed,
+                claim: now.claim.clone(),
+                now: Some(now.answer.clone()),
+                was: Some(was.answer.clone()),
+                from: now.from.clone(),
+            }),
+            Some(_) => {}
+            None => changes.push(ReachChange {
+                change: Change::Added,
+                claim: now.claim.clone(),
+                now: Some(now.answer.clone()),
+                was: None,
+                from: now.from.clone(),
+            }),
+        }
+    }
+    changes.extend(
+        baseline
+            .iter()
+            .filter(|was| project.iter().all(|now| now.claim != was.claim))
+            .map(|was| ReachChange {
+                change: Change::Removed,
+                claim: was.claim.clone(),
+                now: None,
+                was: Some(was.answer.clone()),
+                from: was.from.clone(),
+            }),
+    );
     changes
 }
 

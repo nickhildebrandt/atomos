@@ -98,7 +98,7 @@ fn out() -> Vec<Crossing> {
 fn proved(text: &str, intent: &Intent) -> Result<Proven, Error> {
     let ruleset =
         rules::read(text).unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
-    prove(&ruleset, &[] as &[(&str, Included<'_>)], intent)
+    prove(&ruleset, &[] as &[(&str, Included<'_>)], intent, &[])
 }
 
 /// The findings of `text` against `intent`, which must refute it.
@@ -332,7 +332,7 @@ fn a_finding_says_what_its_path_assumed_of_run_time() {
         assert_eq!(
             finding.assumed,
             vec![
-                "the limit at line 20 does not match".to_owned(),
+                "the limit of `limit rate over 10/second drop` does not match".to_owned(),
                 "the set blocked, filled at run time, does not hold its ip saddr".to_owned(),
             ]
         );
@@ -347,7 +347,7 @@ fn a_finding_says_what_its_path_assumed_of_run_time() {
         found[0].assumed,
         vec![
             "the set blocked, filled at run time, holds its ip saddr".to_owned(),
-            "the limit at line 20 matches".to_owned(),
+            "the limit of `ip saddr @blocked limit rate 5/second accept` matches".to_owned(),
         ]
     );
     // What a packet carries is asked both ways: the one where it is the
@@ -355,12 +355,18 @@ fn a_finding_says_what_its_path_assumed_of_run_time() {
     let found = every(&["@th,64,32 0x1000000 accept"], "drop");
     assert_eq!(
         found[0].assumed,
-        vec!["what the packet carries is the value line 20 compares it with".to_owned()]
+        vec![
+            "what the packet carries is the value `@th,64,32 0x1000000 accept` compares it with"
+                .to_owned()
+        ]
     );
     let found = every(&["@th,64,32 0x1000000 drop"], "accept");
     assert_eq!(
         found[0].assumed,
-        vec!["what the packet carries is not the value line 20 compares it with".to_owned()]
+        vec![
+            "what the packet carries is not the value `@th,64,32 0x1000000 drop` compares it with"
+                .to_owned()
+        ]
     );
     let found = every(&[], "accept");
     assert_eq!(found[0].decided, "accepted through every chain's policy");

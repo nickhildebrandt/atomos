@@ -36,23 +36,27 @@ use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{self, Carried, Crossing, Intent, WayIn};
+use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
+use super::reach::{self, Reach};
 use super::{Carriage, ID, PODS_BRIDGE, administrators, devices, once, pairs, pods_crossings};
 
-/// Prove the ruleset `step` writes for `config`.
+/// Prove the ruleset `step` writes for `config`, and hold it to every
+/// claim of who reaches what the image makes: the claims, each answered.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`]: the ruleset cannot be read or evaluated, or it
-/// breaks a property, each finding said.
-pub(super) fn proved(config: &Config, step: &Step) -> Result<(), Error> {
+/// [`Error::Unsupported`]: the ruleset cannot be read or evaluated, it
+/// breaks a property, each finding said, or it contradicts a claim.
+pub(super) fn proved(config: &Config, step: &Step) -> Result<Vec<Reach>, Error> {
     held(config, step, &super::rendered(step)?)
 }
 
 /// Prove `text`, the ruleset `step` writes for `config` -- or a mutant of
-/// it.
-fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
+/// it -- and hold it to the image's claims of who reaches what, by one
+/// evaluation: the claims, each answered.
+pub(super) fn held(config: &Config, step: &Step, text: &str) -> Result<Vec<Reach>, Error> {
     if let Some(network) = unreached(config) {
         return Err(Error::Unsupported {
             module: ID,
@@ -69,36 +73,83 @@ fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
             atomos_error::said(error)
         ),
     };
-    let ruleset = rules::read(text).map_err(|error| {
-        refused(
-            "the ruleset this configuration makes cannot be read",
-            &error,
-        )
-    })?;
-    let handshakes = step.inputs.get("handshakes").map_or("", String::as_str);
-    let countries: Vec<String> = atomos_config::threats::narrowings(config)
-        .iter()
-        .map(|countries| atomos_config::threats::country_set(countries))
-        .collect();
-    // A member's pods' own addresses, which k3s's unit writes as the one
-    // element of their set after the table (decision 0148).
-    let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
-    let mut included = vec![
-        (
-            filtering::HANDSHAKE_LIMITS,
-            Included::Declarations(handshakes),
+    let ruleset = read(text)?;
+    let includes = Includes::of(config, step);
+    let asked = reach::asked(config);
+    let questions: Vec<Question> = asked.iter().map(|asked| asked.question.clone()).collect();
+    let proven = proof::prove(&ruleset, &includes.said(), &intent(config), &questions)
+        .map_err(|error| refused("the ruleset this configuration makes is refused", &error))?;
+    reach::held(asked, proven.answers)
+}
+
+/// `text`, the ruleset a step writes, read as the kernel will load it: what
+/// the proof and every question of who reaches what read, one reading.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`]: it does not read, with where and why.
+pub(super) fn read(text: &str) -> Result<rules::Ruleset, Error> {
+    rules::read(text).map_err(|error| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the ruleset this configuration makes cannot be read (the proof before the \
+             version, roadmap M21.24): {}",
+            atomos_error::said(&error)
         ),
-        (atomos_feeds::floor::SETS, Included::Elements(countries)),
-    ];
-    if config.cluster.is_some() {
-        included.push((
-            pods.as_str(),
-            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-        ));
+    })
+}
+
+/// What the files the ruleset includes hold, as their writers say: the
+/// limits of the handshakes the step writes, the sets of countries the
+/// feeds fill, and on a member of a cluster its pods' own addresses, which
+/// k3s's unit writes as the one element of their set after the table
+/// (decision 0148). What the proof and every question of who reaches what
+/// read the ruleset with, one list.
+pub(super) struct Includes {
+    /// The handshakes' limits, the step's own text.
+    handshakes: String,
+    /// The sets of countries the feeds fill.
+    countries: Vec<String>,
+    /// Where the pods' addresses are written, on a member of a cluster.
+    pods: Option<String>,
+}
+
+impl Includes {
+    /// What `step`, made for `config`, includes.
+    pub(super) fn of(config: &Config, step: &Step) -> Self {
+        Self {
+            handshakes: step.inputs.get("handshakes").cloned().unwrap_or_default(),
+            countries: atomos_config::threats::narrowings(config)
+                .iter()
+                .map(|countries| atomos_config::threats::country_set(countries))
+                .collect(),
+            pods: config
+                .cluster
+                .as_ref()
+                .map(|_| format!("{}/*.nft", atomos_node::pods::DIRECTORY)),
+        }
     }
-    proof::prove(&ruleset, &included, &intent(config))
-        .map(|_| ())
-        .map_err(|error| refused("the ruleset this configuration makes is refused", &error))
+
+    /// Each file by its path, with what it holds.
+    pub(super) fn said(&self) -> Vec<(&str, Included<'_>)> {
+        let mut included = vec![
+            (
+                filtering::HANDSHAKE_LIMITS,
+                Included::Declarations(self.handshakes.as_str()),
+            ),
+            (
+                atomos_feeds::floor::SETS,
+                Included::Elements(self.countries.clone()),
+            ),
+        ];
+        if let Some(pods) = &self.pods {
+            included.push((
+                pods.as_str(),
+                Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
+            ));
+        }
+        included
+    }
 }
 
 /// A network `ssh.reachable_from` names that no way in of the
@@ -329,7 +380,7 @@ fn hairpinned(config: &Config) -> Vec<Crossing> {
 /// an inward service is accepted from that alone (Q-330); its range, or
 /// its address's subnet, on a network of the plan's own; and any address
 /// where the plan says none of these.
-fn sources(config: &Config, network: &Network) -> Vec<Interval> {
+pub(super) fn sources(config: &Config, network: &Network) -> Vec<Interval> {
     if network.marked_exposed().is_some() {
         let bogons: Vec<Interval> = BOGONS
             .iter()
@@ -384,7 +435,7 @@ fn outside(taken: &[Interval]) -> Vec<Interval> {
 /// The addresses of `written`, an address with its prefix length: the
 /// address alone where `host`, its subnet otherwise. `None` for what is no
 /// such address.
-fn prefix(written: &str, host: bool) -> Option<Interval> {
+pub(super) fn prefix(written: &str, host: bool) -> Option<Interval> {
     let (octets, length) = parse_cidr(written)?;
     let address = u32::from_be_bytes(octets);
     Some(if host {

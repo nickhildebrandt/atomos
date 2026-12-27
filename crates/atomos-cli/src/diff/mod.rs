@@ -77,7 +77,7 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         );
         let member = match sides {
             (Ok(before), Ok(after)) => {
-                Member::Compared(compared::compared(&machine, &before, &after))
+                Member::Compared(Box::new(compared::compared(&machine, &before, &after)))
             }
             (before, after) => Member::Refused(Refused::of(&machine, (before.err(), after.err()))),
         };
@@ -156,7 +156,7 @@ struct Machines {
 #[serde(untagged)]
 enum Member {
     /// Both its sides read and planned.
-    Compared(Changes),
+    Compared(Box<Changes>),
     /// A side refused.
     Refused(Refused),
 }
@@ -361,7 +361,41 @@ fn summary(changes: &Changes) -> Summary {
         }
     }
     claimed(&mut summary, changes);
+    reached(&mut summary, changes);
     summary
+}
+
+/// The summary's section of who reaches what: each claim of it the
+/// ruleset answers otherwise, new or gone, with the answer and what decides
+/// it (D-20261224-1434-19).
+fn reached(summary: &mut Summary, changes: &Changes) {
+    if changes.reaches.is_empty() {
+        return;
+    }
+    summary.section("Reaches");
+    let said = |reached: &compared::Reached| {
+        let when = if reached.assumed.is_empty() {
+            String::new()
+        } else {
+            format!(", when {}", reached.assumed.join(" and "))
+        };
+        format!(
+            "{}, {} by {}{when}",
+            reached.verdict, reached.fate, reached.by
+        )
+    };
+    for reach in &changes.reaches {
+        summary.row([
+            reach.change.word().to_owned(),
+            reach.claim.clone(),
+            reach.now.as_ref().map_or_else(|| "gone".to_owned(), said),
+            reach
+                .was
+                .as_ref()
+                .map_or_else(|| "new".to_owned(), |was| format!("was {}", said(was))),
+            from(Some(&reach.from)),
+        ]);
+    }
 }
 
 /// Where `written` is, as a cell: `from <place>`, or nothing.
@@ -675,6 +709,79 @@ mod tests {
         }
     }
 
+    fn reach(claim: &str, verdict: &'static str, by: &str, assumed: &[&str]) -> compared::Reach {
+        let (fate, by) = by.split_once(" by ").expect("a fate and what decided it");
+        compared::Reach {
+            claim: claim.to_owned(),
+            answer: compared::Reached {
+                verdict,
+                fate: match fate {
+                    "accepted" => "accepted",
+                    _ => "dropped",
+                },
+                by: by.to_owned(),
+                assumed: assumed.iter().map(|said| (*said).to_owned()).collect(),
+            },
+            from: at("firewall.routes", 5),
+        }
+    }
+
+    /// The baseline's claims of who reaches what.
+    fn reaches_before() -> Vec<compared::Reach> {
+        vec![
+            reach(
+                "firewall:closed/a->b",
+                "unreached",
+                "dropped by the policy of the chain forward of the table atomos",
+                &[],
+            ),
+            reach("firewall:routes/a->c", "reached", "accepted by `z`", &[]),
+            reach("firewall:echo/a", "reached", "accepted by `e`", &[]),
+        ]
+    }
+
+    /// The project's claims of who reaches what.
+    fn reaches_now() -> Vec<compared::Reach> {
+        vec![
+            reach("firewall:echo/a", "reached", "accepted by `e`", &[]),
+            reach(
+                "firewall:closed/a->b",
+                "depends",
+                "accepted by `x`",
+                &["the set s, filled at run time, does not hold its ip saddr"],
+            ),
+            reach("tests:new", "partly", "accepted by `y`", &[]),
+        ]
+    }
+
+    /// The Reaches section between [`reaches_before`] and [`reaches_now`].
+    fn reaches_rows(expected: &mut Summary) {
+        expected
+            .section("Reaches")
+            .row([
+                "changed",
+                "firewall:closed/a->b",
+                "depends, accepted by `x`, when the set s, filled at run time, does not hold its \
+             ip saddr",
+                "was unreached, dropped by the policy of the chain forward of the table atomos",
+                "from firewall.routes:5",
+            ])
+            .row([
+                "added",
+                "tests:new",
+                "partly, accepted by `y`",
+                "new",
+                "from firewall.routes:5",
+            ])
+            .row([
+                "removed",
+                "firewall:routes/a->c",
+                "gone",
+                "was reached, accepted by `z`",
+                "from firewall.routes:5",
+            ]);
+    }
+
     fn package(name: &str) -> compared::Package {
         compared::Package {
             name: name.to_owned(),
@@ -685,8 +792,8 @@ mod tests {
     /// Verifies: REQ-BUILD-16. Technique: one of each kind, a machine that is gone. Oracle: the
     /// rows by hand.
     ///
-    /// Steps, decisions, claims and findings each in their section, each change by its word and
-    /// the line it comes from.
+    /// Steps, decisions, claims, findings and who reaches what each in their section, each change
+    /// by its word and the line it comes from; an answer the same on both sides is no change.
     #[test]
     fn every_kind_of_change_is_a_row_of_its_section() {
         let baseline = compared::Image {
@@ -700,6 +807,7 @@ mod tests {
             packages: vec![package("vim"), package("htop")],
             claims: vec![claim("files:a")],
             findings: vec![noted(Some("tank"), Some(at("backup", 2)))],
+            reaches: reaches_before(),
             risk: Some("low"),
             ..compared::Image::default()
         };
@@ -713,6 +821,7 @@ mod tests {
             packages: vec![package("htop"), package("tcpdump")],
             claims: vec![claim("files:b")],
             findings: vec![noted(None, None)],
+            reaches: reaches_now(),
             ..baseline.clone()
         };
         let mut expected = Summary::new("Changes to gw");
@@ -752,6 +861,7 @@ mod tests {
                 "no hub",
                 "from backup:2",
             ]);
+        reaches_rows(&mut expected);
         assert_eq!(
             summary(&compared::compared("gw", &baseline, &project)),
             expected

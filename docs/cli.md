@@ -845,8 +845,9 @@ Each part is what atomos derives already, said where it changed:
 | **Build** | Each step a build takes anew, and why: a new step, the step changed (with what it said before, where its summary is another), or built on the first step before it that is new, changed or gone -- a step's key chains every step before it ([the plan](build/plan.md)), so one change early takes every step after it with it; then each step gone. The steps that keep their keys are counted: a build takes their results from the cache where it holds them |
 | **Packages** | Each Debian package a step installs now, or no longer, with the line that asks for the step |
 | **Decisions** | Each decision of the summary whose answer is another, from what to what, and those new or gone |
-| **Openings** | Each port the firewall opens or no longer opens, on which network, and why, with the line that asks for it: the list the firewall writes its rules from (`atomos_config::openings`), not a second account of them. It is what the machine itself answers; what a gateway's routes and forwards let through, its port forwards and a narrowing to countries are the network question's below, and show here only through the steps and claims they change |
+| **Openings** | Each port the firewall opens or no longer opens, on which network, and why, with the line that asks for it: the list the firewall writes its rules from (`atomos_config::openings`), not a second account of them. It is what the machine itself answers; what crosses it -- a route and its ports, an echo -- and a narrowing to countries are told under **Reaches** |
 | **Claims** | Each claim the image makes added, gone, or asking otherwise -- packages, services, accounts, files, the firewall, everything its test holds it to -- with the line it comes from |
+| **Reaches** | Who reaches what: each claim of who reaches the machine or crosses it -- each route and its ports, each pair of networks kept closed, each echo, each service from the networks it is reached from and those it is not, the operator's own tests of a port, a route or an echo -- that the ruleset answers otherwise, or that is new or gone, with the answer: `reached`, `depends` (on a set the machine fills at run time, such as a country's addresses, a limit or what a packet carries, said as `when ...`), `partly` or `unreached`, and the rule or policy that decides. The answers are the ruleset's own, read as the kernel will load it ([the firewall](modules/firewall.md#who-reaches-what-before-the-build)), and the ones planning worked out: nothing is asked again; a rule is known by its text and comment, never by its line |
 | **Findings** | Each finding of the catalogue raised now, or no longer, with the line that raises it |
 
 The summary's first rows say the files, how many steps run anew and how
@@ -991,13 +992,18 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
 ```
 
 Who reaches what is the network's part of the same command, one model and
-one output: the openings above are the list the firewall's rules are
-written from, and the question of whether one machine reaches another at a
-port, answered with the rule that decides -- through a gateway's routes,
-forwards and narrowing too -- is added to it, with the picture of the
-network in the project's generated documentation, which shows the same data
-and marks what changed ([roadmap](planning/roadmap.md), the row of `atomos
-diff`).
+one output: each question -- whether a client of one network reaches the
+machine at a port, or a host beyond it -- is a claim the image's test asks,
+and each is answered by the machine's ruleset itself, read as the kernel
+will load it, with the rule that decides. The build asks the same before
+anything is built, and refuses a plan whose ruleset answers a claim
+otherwise ([the firewall](modules/firewall.md#who-reaches-what-before-the-build)).
+To ask a question of your own, write it as a test of the machine -- a
+port, a route or an echo from a network -- and it is answered here and on
+the running machine alike. The picture of the network in the project's
+generated documentation, which shows the same data and marks what changed,
+is drawn by the documentation's figures from these answers
+([roadmap](planning/roadmap.md), the rows of `atomos diff` and M21.55).
 
 ## `atomos vault <verb> [config]`
 

@@ -224,6 +224,7 @@ the levels of the modules that implement it are the README's.
 | REQ-FIREWALL-193 | The firewall shall hold each service that only connects out to egress rules matched on its own cgroup. | M17.16 | in force | security.integrity | major | test: partition, scenario |
 | REQ-FIREWALL-194 | When the network manager publishes enforcement, `atomos-firewall` shall commit the elements to its sets before it acknowledges, replacing them from a snapshot of the lineage it follows and keeping them only across a lineage break. | M21.5, amended 2026-12-20; M21.19 | in force | security.integrity | critical | test: state-transition, fault-injection, property |
 | REQ-FIREWALL-195 | Where a plan declares a hotspot network, the build shall compile its forwarding and translation into the ruleset. | M21.30 | in force | functional.correctness | major | test: decision-table, scenario |
+| REQ-FIREWALL-218 | When a plan is made, before a version is built, the proof shall answer each claim its image makes of whether a conversation from one of its networks reaches the machine at a port or with an echo, or crosses it, by the ruleset the machine will load, and shall refuse the plan where its ruleset answers such a claim otherwise, naming the claim and the rule that decides. | M21.55 | in force | security.integrity | critical | test: scenario, partition, boundary, metamorphic, property |
 
 REQ-FIREWALL-1 to REQ-FIREWALL-6 are claimed by the lane that proves the
 ruleset (rulesproof, roadmap M21.24); their rows join this page, in this

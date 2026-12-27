@@ -154,6 +154,9 @@ fn atoms_are_a_set_of_atoms_across_words() {
     assert_eq!(low.and(&high), high);
     assert_eq!(high.or(&Atoms::only(70, 3)), low);
     assert_eq!(low.without(&high), Atoms::only(70, 3));
+    // Two sets meet where an atom is in both, in any word of them.
+    assert!(low.meets(&high) && high.meets(&low));
+    assert!(!Atoms::only(70, 3).meets(&high) && !Atoms::none(70).meets(&low));
     assert!(high.is_within(&low) && !low.is_within(&high));
     assert_eq!(low.complement().iter().count(), 68);
     assert_eq!(Atoms::all(70).iter().count(), 70);

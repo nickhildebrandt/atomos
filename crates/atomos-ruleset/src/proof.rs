@@ -26,10 +26,15 @@
 //! Each property is refuted with one packet of the first class that breaks
 //! it, the rule that decided its fate and what its path assumed: one
 //! finding for each crossing and each way in, its root cause (Q-338).
+//!
+//! The same evaluation answers the plan's questions of who reaches what
+//! ([`crate::reach`]): one evaluation of the ruleset for a plan, the proof
+//! and the questions in one space.
 
 use std::fmt;
 
-use crate::evaluation::{Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled};
+use crate::evaluation::{Evaluation, Fate, Included, Load, Unmodelled};
+use crate::reach::{self, Answer, Question};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
     Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, Space, destination, reverse_path,
@@ -177,6 +182,8 @@ pub struct Proven {
     pub pairs: usize,
     /// The ways in V2 held for.
     pub ways_in: usize,
+    /// What the ruleset answers each question asked with it, in order.
+    pub answers: Vec<Answer>,
 }
 
 /// Why a ruleset was not proved.
@@ -201,7 +208,8 @@ fn said(findings: &[Finding]) -> String {
 }
 
 /// Prove `ruleset`, with what it includes as `included` says, against
-/// `intent`.
+/// `intent`, and answer `questions` of who reaches what by the same
+/// evaluation.
 ///
 /// # Errors
 ///
@@ -211,17 +219,14 @@ pub fn prove(
     ruleset: &Ruleset,
     included: &[(&str, Included<'_>)],
     intent: &Intent,
+    questions: &[Question],
 ) -> Result<Proven, Error> {
-    if !ruleset.flushes {
-        return Err(Error::Unmodelled(Unmodelled::Construct {
-            line: 1,
-            what: "a ruleset that does not begin with `flush ruleset`, which the kernel merges \
-                   with the one it holds"
-                .to_owned(),
-        }));
-    }
-    let evaluation =
-        Evaluation::new(ruleset, included, &boundaries(intent)).map_err(Error::Unmodelled)?;
+    whole(ruleset).map_err(Error::Unmodelled)?;
+    let mut cut = boundaries(intent);
+    let asked = reach::boundaries(questions);
+    cut.names.extend(asked.names);
+    cut.intervals.extend(asked.intervals);
+    let evaluation = Evaluation::new(ruleset, included, &cut).map_err(Error::Unmodelled)?;
     let prover = Prover {
         evaluation: &evaluation,
         space: evaluation.space(),
@@ -239,10 +244,25 @@ pub fn prove(
             classes,
             pairs,
             ways_in: intent.ways_in.len(),
+            answers: reach::answered(&evaluation, questions),
         })
     } else {
         Err(Error::Refuted(findings))
     }
+}
+
+/// That `ruleset` is the whole of what the kernel will hold: it begins
+/// with `flush ruleset`, or the kernel merges it with the one it holds.
+pub(crate) fn whole(ruleset: &Ruleset) -> Result<(), Unmodelled> {
+    if ruleset.flushes {
+        return Ok(());
+    }
+    Err(Unmodelled::Construct {
+        line: 1,
+        what: "a ruleset that does not begin with `flush ruleset`, which the kernel merges with \
+               the one it holds"
+            .to_owned(),
+    })
 }
 
 /// What the intent cuts the space at.
@@ -308,10 +328,10 @@ fn boundaries(intent: &Intent) -> Boundaries {
 }
 
 /// ICMP's echo request.
-const ECHO_REQUEST: u128 = 8;
+pub(crate) const ECHO_REQUEST: u128 = 8;
 
 /// The TCP flags of a connection's first packet, `syn`.
-const SYN: u128 = 2;
+pub(crate) const SYN: u128 = 2;
 
 /// The TCP flags of a packet on an established connection, `ack`.
 const ACK: u128 = 16;
@@ -340,38 +360,6 @@ impl Prover<'_> {
     fn interfaces(&self, dimension: Dimension) -> Atoms {
         debug_assert!(dimension.is_named(), "{dimension:?}");
         self.space.any_interface_but_the_loopback()
-    }
-
-    /// The addresses of `dimension` that are no martian.
-    fn plausible(&self, dimension: Dimension) -> Atoms {
-        self.covering(dimension, &MARTIANS).complement()
-    }
-
-    /// The class of what is new from `class`'s point of view on: IPv4, its
-    /// connection's first packet in the original direction, a route back
-    /// to its source through the interface it came in on, no fragment, no
-    /// source of the machine's own.
-    fn ordinary(&self, class: Class, state: u128, flags: u128) -> Class {
-        let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
-        class
-            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
-            .narrowed(Dimension::State, &point(Dimension::State, state))
-            .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))
-            .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
-            .narrowed(
-                Dimension::ReversePath,
-                &point(Dimension::ReversePath, reverse_path::STRICT),
-            )
-            .narrowed(Dimension::Source, &point(Dimension::Source, 1))
-            .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
-            .narrowed(
-                Dimension::Ipv4Source,
-                &self.plausible(Dimension::Ipv4Source),
-            )
-            .narrowed(
-                Dimension::Ipv4Destination,
-                &self.plausible(Dimension::Ipv4Destination),
-            )
     }
 
     /// The classes a crossing permits, of any state.
@@ -494,7 +482,7 @@ impl Prover<'_> {
             .iter()
             .filter(|outcome| outcome.fate == Fate::Accepted)
         {
-            let decided = self.fate(outcome);
+            let decided = self.evaluation.decision(outcome).to_string();
             for piece in outcome.class.without_all(&permitted) {
                 let pairs = self.pairs(&piece);
                 if let Some((known, _)) = opened
@@ -515,7 +503,7 @@ impl Prover<'_> {
                         what: String::new(),
                         packet: piece.packet(self.space).to_string(),
                         decided: decided.clone(),
-                        assumed: assumed(outcome),
+                        assumed: self.evaluation.assumed(&outcome.trail),
                     },
                 ));
             }
@@ -550,8 +538,7 @@ impl Prover<'_> {
     fn closed(&self, crossing: &Crossing, classes: &mut usize) -> Option<Finding> {
         let remote = self.covering(Dimension::Destination, &[Interval::of(destination::REMOTE)]);
         for permitted in self.permitted(crossing) {
-            let first = self
-                .ordinary(permitted, states::NEW, SYN)
+            let first = ordinary(self.space, permitted, states::NEW, SYN)
                 .narrowed(Dimension::Destination, &remote);
             if first.is_empty() {
                 continue;
@@ -580,8 +567,8 @@ impl Prover<'_> {
                         crossing.because
                     ),
                     packet: missing.packet(self.space).to_string(),
-                    decided: self.fate(refused),
-                    assumed: assumed(refused),
+                    decided: self.evaluation.decision(refused).to_string(),
+                    assumed: self.evaluation.assumed(&refused.trail),
                 });
             }
         }
@@ -643,7 +630,7 @@ impl Prover<'_> {
             (states::NEW, SYN, "its first packet"),
             (states::ESTABLISHED, ACK, "a packet of its connection"),
         ] {
-            let class = self.ordinary(to_the_machine.clone(), state, flags);
+            let class = ordinary(self.space, to_the_machine.clone(), state, flags);
             if class.is_empty() {
                 // Nothing to prove is no proof: the plan lets no
                 // administrator come in this way.
@@ -670,8 +657,8 @@ impl Prover<'_> {
                     property: Property::WayIn,
                     what: format!("{what} of {} is not accepted", way.because),
                     packet: refused.class.packet(self.space).to_string(),
-                    decided: self.fate(refused),
-                    assumed: assumed(refused),
+                    decided: self.evaluation.decision(refused).to_string(),
+                    assumed: self.evaluation.assumed(&refused.trail),
                 });
                 break;
             }
@@ -689,69 +676,31 @@ impl Prover<'_> {
         }
         pairs
     }
-
-    /// Where an outcome's fate was decided, as a finding says it: for one
-    /// accepted, the last rule that accepted it.
-    fn fate(&self, outcome: &Outcome) -> String {
-        match &outcome.fate {
-            Fate::Accepted => outcome.trail.accepted_by.last().map_or_else(
-                || "accepted through every chain's policy".to_owned(),
-                |place| format!("accepted {}", self.at(place)),
-            ),
-            Fate::Dropped(place) => format!("dropped {}", self.at(place)),
-            Fate::Proxied(place) => format!("taken by the SYN proxy {}", self.at(place)),
-        }
-    }
-
-    /// A place as a finding says it: `at line 140 (<rule>)`, or `by the
-    /// policy of the chain input`.
-    fn at(&self, place: &Place) -> String {
-        let (table, chain) = self.evaluation.chain(place);
-        match self.evaluation.rule(place) {
-            Some(rule) => {
-                let why = rule
-                    .comment
-                    .as_ref()
-                    .map_or_else(String::new, |comment| format!(" # {comment}"));
-                format!(
-                    "at line {} of the ruleset (`{}`{why})",
-                    rule.line, rule.text
-                )
-            }
-            None => format!(
-                "by the policy of the chain {} of the table {table}",
-                chain.name
-            ),
-        }
-    }
 }
 
-/// What an outcome's path assumed, as a finding says it.
-fn assumed(outcome: &Outcome) -> Vec<String> {
-    outcome
-        .trail
-        .assumed
-        .iter()
-        .map(|assumption| match assumption {
-            Assumption::Listed {
-                set, field, held, ..
-            } => format!(
-                "the set {set}, filled at run time, {} its {}",
-                if *held { "holds" } else { "does not hold" },
-                field.word()
-            ),
-            Assumption::Loaded { line, matched } => format!(
-                "the limit at line {line} {}",
-                if *matched {
-                    "matches"
-                } else {
-                    "does not match"
-                }
-            ),
-            Assumption::Carried { line, matched } => format!(
-                "what the packet carries {} the value line {line} compares it with",
-                if *matched { "is" } else { "is not" }
-            ),
-        })
-        .collect()
+/// `class` narrowed to what is new from its point of view on: IPv4, its
+/// connection's first packet in the original direction -- in `state`, its
+/// TCP flags `flags` -- a route back to its source through the interface
+/// it came in on, no fragment, no source of the machine's own, and
+/// neither address a martian. What V1, V2 and a question of who reaches
+/// what ([`crate::reach`]) each ask of.
+pub(crate) fn ordinary(space: &Space, class: Class, state: u128, flags: u128) -> Class {
+    let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+    let plausible = |dimension| space.covering(dimension, &MARTIANS).complement();
+    class
+        .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .narrowed(Dimension::State, &point(Dimension::State, state))
+        .narrowed(Dimension::Flags, &point(Dimension::Flags, flags))
+        .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .narrowed(
+            Dimension::ReversePath,
+            &point(Dimension::ReversePath, reverse_path::STRICT),
+        )
+        .narrowed(Dimension::Source, &point(Dimension::Source, 1))
+        .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .narrowed(Dimension::Ipv4Source, &plausible(Dimension::Ipv4Source))
+        .narrowed(
+            Dimension::Ipv4Destination,
+            &plausible(Dimension::Ipv4Destination),
+        )
 }

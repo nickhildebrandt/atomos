@@ -2379,9 +2379,9 @@ tests:
     route: uplink
     from: guests
     holds: false
-  - name: no-echo-out
+  - name: no-echo-out-from-guests
     ping: uplink
-    from: private
+    from: guests
     holds: false
   - name: the-wiki-is-found
     resolves: wiki.example.org
@@ -2459,7 +2459,7 @@ acknowledge:
 | --- | --- |
 | `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `network` -- on `from` where `network` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
-| `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
+| `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route that names no port carries an echo beside TCP and UDP, and one that names its ports carries none (Q-255) |
 | `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `authenticated: true`, marked authenticated -- refused on a machine whose resolver checks no signature, `dns.dnssec: false`, where it could never hold. Turned round, it answers and gives no address, or not that one |
 | `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts; with `valid_for`, a horizon of whole seconds (`30d`), one that is still valid that long from the moment it is asked -- its `notAfter` that far off at least. Turned round, it is served one the root does not trust; a port that serves none fails either way, and a horizon turned round is refused: it says nothing of a certificate no root trusts. Asked from a network, a horizon is broken first by asking it one second past the last instant the certificate lasts -- its `notAfter` less the horizon, and a second -- where the test daemon's judgment must fail, then as the name is, by the port closed; asked by a machine (`by:`), as the name is, by the name pointed elsewhere |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |

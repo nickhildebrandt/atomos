@@ -436,6 +436,16 @@ impl Atoms {
         self.words.iter().all(|word| *word == 0)
     }
 
+    /// Whether an atom is in both: [`Atoms::and`] not empty, asked without
+    /// making it.
+    #[must_use]
+    pub fn meets(&self, other: &Self) -> bool {
+        self.words
+            .iter()
+            .zip(&other.words)
+            .any(|(one, two)| one & two != 0)
+    }
+
     /// The atoms in both.
     #[must_use]
     pub fn and(&self, other: &Self) -> Self {
@@ -533,9 +543,18 @@ impl Class {
         self.dimensions.iter().any(Atoms::is_empty)
     }
 
-    /// The packets in it and in `other`; `None` where there are none.
+    /// The packets in it and in `other`; `None` where there are none, known
+    /// before anything is made where a dimension holds no atom of both.
     #[must_use]
     pub fn and(&self, other: &Self) -> Option<Self> {
+        if !self
+            .dimensions
+            .iter()
+            .zip(&other.dimensions)
+            .all(|(one, two)| one.meets(two))
+        {
+            return None;
+        }
         let class = Self {
             dimensions: self
                 .dimensions
@@ -544,7 +563,7 @@ impl Class {
                 .map(|(one, two)| one.and(two))
                 .collect(),
         };
-        (!class.is_empty()).then_some(class)
+        Some(class)
     }
 
     /// The packets in it and not in `other`, as classes no packet is in two

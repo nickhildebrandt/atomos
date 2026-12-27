@@ -119,6 +119,14 @@ pub struct Step {
     /// `download.<name>`, which is -- the address as the module wrote it
     /// until the engine pinned it, the pin after.
     pub downloads: Vec<Download>,
+
+    /// What the step's result answers, before the build, of the image's
+    /// claims -- the firewall's ruleset, of who reaches what
+    /// (D-20261224-1434-19): worked out while the step was made, kept for
+    /// whoever shows them (`atomos diff`, the documentation's figures) so
+    /// that none works them out again. Not part of the key: the step's
+    /// inputs decide them.
+    pub answered: Vec<Answered>,
 }
 
 impl Step {
@@ -137,6 +145,7 @@ impl Step {
             writes: None,
             installs: Vec::new(),
             downloads: Vec::new(),
+            answered: Vec::new(),
         }
     }
 
@@ -306,6 +315,25 @@ impl Step {
         }
         out
     }
+}
+
+/// One claim of the image a step's result answers before the build: what
+/// the rules it writes do with what the claim asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answered {
+    /// The claim's identifier.
+    pub claim: String,
+    /// How much of what it asks is accepted: `reached`, `depends`,
+    /// `partly` or `unreached`.
+    pub verdict: &'static str,
+    /// What became of it where it was decided: `accepted`, `dropped` or
+    /// `taken by the SYN proxy`; nothing where no packet was asked.
+    pub fate: &'static str,
+    /// What decided it, known by what it is: a rule's text, or a policy.
+    pub by: String,
+    /// What that path assumed of the sets the machine fills at run time,
+    /// a limit or what the packet carries.
+    pub assumed: Vec<String>,
 }
 
 /// One length-prefixed field: eight bytes of length, then the bytes.

@@ -658,6 +658,57 @@ interface name matched (V3), no route from the internet (V4) and marks and
 route tables agreeing (V5) are roadmap M21.42 to M21.44; IPv6 is held to
 the properties with roadmap M21.29.
 
+### Who reaches what, before the build
+
+The same ruleset answers each claim the image makes of a conversation from
+one of its networks to it, at a port or with an echo, or across it -- each
+route and its ports, each pair of networks it keeps closed, each echo, each
+service from the networks it is reached from and those it is not, the
+resolver, the clock and DHCP, the administrators' way in, and the
+operator's own tests of a port, a route or an echo from a network -- before
+anything is built (the owner, 2026-12-24, D-20261224-1434-19; roadmap M21.55). Each is a
+question asked of the evaluation the proof runs, never of a second account
+of the configuration: whether a new conversation from a client of one
+network reaches the machine's address on another, or a host beyond it, with
+a TCP connection or a UDP datagram to a port, an echo, or any of them. The
+answer covers every address the network's clients may have, below the
+limits and in every state of the sets the machine fills itself:
+
+| Answer | What it means |
+| --- | --- |
+| reached | every packet of it is accepted, whatever the sets hold |
+| depends | every packet of it is accepted on some path, and some of it is dropped on another: while a set the machine fills at run time -- a country's addresses, a threat feed -- holds or does not hold its source, past a limit, or by what it carries; some of it may be accepted on every path |
+| partly | some of it is accepted on some path, and the rest on none: an opening narrowed to some sources |
+| unreached | none of it is accepted, on any path |
+
+A claim the ruleset already answers otherwise is refused as the proof
+refuses, held to what it says of every address a client of its network may
+have: a claim that something is reached where none of it is, or that
+nothing is reached -- a port that does not answer from a network, nothing
+crossing from one network to another -- where some of it is accepted
+from a sender no set the machine fills lists, from one of the network's
+addresses as from all. That is the state of every ordinary sender, the one
+a threat feed that names nobody leaves: a feed's screen in front of an
+opening hides nothing.
+The refusal says the claim, a packet of it and the rule that decides:
+
+```text
+the ruleset this configuration makes answers 1 of the image's claims of who
+reaches what otherwise, before the build (D-20261224-1434-19):
+firewall:closed/guests->private, which says that nothing of it is reached:
+<a packet of it>, in on guests, out on private -- accepted at line <n> of
+the ruleset (`iifname "guests" oifname "private" accept`)
+```
+
+What depends on a set holding the sender -- a narrowing to countries --
+refutes no claim: the run answers it. The proof and these questions are
+one evaluation of the ruleset, and the answers are kept with the plan, so
+that what shows them -- `atomos diff`, the documentation's figures -- asks
+nothing again. A
+step of an operator's test of steps is asked in the test's own world, after
+its acts, and is the run's alone. [`atomos diff`](../cli.md) says the same
+answers, each with the rule that decides, where a change makes one another.
+
 ## Cut to atomos
 
 **Checked:** 2026-10-19

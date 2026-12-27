@@ -322,6 +322,83 @@ impl Evaluation {
         (&table.name, &table.chains[place.chain])
     }
 
+    /// Where `outcome`'s fate was decided, as every finding and answer
+    /// says it: for one accepted, the last rule that accepted it.
+    #[must_use]
+    pub fn decision(&self, outcome: &Outcome) -> Decision {
+        let (fate, place) = match &outcome.fate {
+            Fate::Accepted => ("accepted", outcome.trail.accepted_by.last()),
+            Fate::Dropped(place) => ("dropped", Some(place)),
+            Fate::Proxied(place) => ("taken by the SYN proxy", Some(place)),
+        };
+        let by = match place {
+            None => By::Policies,
+            Some(place) => self.rule(place).map_or_else(
+                || {
+                    let (table, chain) = self.chain(place);
+                    By::Policy(format!(
+                        "the policy of the chain {} of the table {table}",
+                        chain.name
+                    ))
+                },
+                |rule| By::Rule {
+                    line: rule.line,
+                    said: rule.comment.as_ref().map_or_else(
+                        || format!("`{}`", rule.text),
+                        |comment| format!("`{}` # {comment}", rule.text),
+                    ),
+                },
+            ),
+        };
+        Decision { fate, by }
+    }
+
+    /// What `trail` assumed, as a finding and an answer say it -- each
+    /// rule by its text, never by its line, so that the same assumption
+    /// reads alike wherever its rule stands: `the set blocked, filled at run
+    /// time, holds its ip saddr`, ``the limit of `limit rate 5/second accept`
+    /// matches``.
+    #[must_use]
+    pub fn assumed(&self, trail: &Trail) -> Vec<String> {
+        trail
+            .assumed
+            .iter()
+            .map(|assumption| match assumption {
+                Assumption::Listed {
+                    set, field, held, ..
+                } => format!(
+                    "the set {set}, filled at run time, {} its {}",
+                    if *held { "holds" } else { "does not hold" },
+                    field.word()
+                ),
+                Assumption::Loaded { line, matched } => format!(
+                    "the limit of `{}` {}",
+                    self.text_at(*line),
+                    if *matched {
+                        "matches"
+                    } else {
+                        "does not match"
+                    }
+                ),
+                Assumption::Carried { line, matched } => format!(
+                    "what the packet carries {} the value `{}` compares it with",
+                    if *matched { "is" } else { "is not" },
+                    self.text_at(*line)
+                ),
+            })
+            .collect()
+    }
+
+    /// The text of the rule at `line`.
+    fn text_at(&self, line: usize) -> &str {
+        self.tables
+            .iter()
+            .flat_map(|table| &table.chains)
+            .flat_map(|chain| &chain.rules)
+            .find(|rule| rule.line == line)
+            .map_or("", |rule| rule.text.as_str())
+    }
+
     /// The base chains, by hook, each hook's in the order of their
     /// priorities.
     fn hooked(&mut self) -> Result<(), Unmodelled> {
@@ -987,6 +1064,73 @@ impl Evaluation {
             | Statement::Timeout(_)
             | Statement::ClampSegment
             | Statement::Masquerade => still.push((class, assumed)),
+        }
+    }
+}
+
+/// Where a class's fate was decided: its fate, and what decided it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decision {
+    /// `accepted`, `dropped` or `taken by the SYN proxy`.
+    pub fate: &'static str,
+    /// What decided it.
+    pub by: By,
+}
+
+impl Decision {
+    /// The deciding rule's line in the ruleset; none for a policy.
+    #[must_use]
+    pub const fn line(&self) -> Option<usize> {
+        match self.by {
+            By::Rule { line, .. } => Some(line),
+            By::Policy(_) | By::Policies => None,
+        }
+    }
+}
+
+/// As a finding says it: ``dropped at line 13 of the ruleset (`drop`)``,
+/// `dropped by the policy of the chain forward of the table atomos`, or
+/// `accepted through every chain's policy`.
+impl std::fmt::Display for Decision {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.by {
+            By::Rule { line, said } => write!(
+                formatter,
+                "{} at line {line} of the ruleset ({said})",
+                self.fate
+            ),
+            By::Policy(said) => write!(formatter, "{} by {said}", self.fate),
+            By::Policies => write!(formatter, "{} through {}", self.fate, self.by),
+        }
+    }
+}
+
+/// What decided a class's fate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum By {
+    /// A rule: its line, and its text with its comment, `` `<text>` #
+    /// <comment> ``.
+    Rule {
+        /// Its line in the ruleset.
+        line: usize,
+        /// Its text, and its comment where it has one.
+        said: String,
+    },
+    /// A chain's policy, said by its chain and table: `the policy of the
+    /// chain forward of the table atomos`.
+    Policy(String),
+    /// Every chain's policy, no rule having accepted it.
+    Policies,
+}
+
+/// What decided, known by what it is wherever it stands -- never by its
+/// line: `` `<text>` # <comment> ``, `the policy of the chain forward of
+/// the table atomos`, or `every chain's policy`.
+impl std::fmt::Display for By {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rule { said, .. } | Self::Policy(said) => formatter.write_str(said),
+            Self::Policies => formatter.write_str("every chain's policy"),
         }
     }
 }
