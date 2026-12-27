@@ -50,6 +50,7 @@ pub mod events;
 pub mod excerpt;
 mod location;
 pub mod near;
+mod refused;
 mod resolution;
 mod spanned;
 mod tree;
@@ -62,6 +63,7 @@ pub use crate::error::{
     MOST_DEPTH, MOST_VALUES, Refusals, Shape, Trap,
 };
 pub use crate::location::{Lines, Location, Span};
+pub use crate::refused::{Refused, refuse};
 pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};
 pub use crate::spanned::{SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Spanned};
 

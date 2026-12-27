@@ -24,7 +24,7 @@ use crate::schema::{Config, Target};
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     let target = config.target.value;
-    let origin = Origin::declared("target", config.target.defined.line());
+    let origin = Origin::placed("target", &config.target);
 
     // What every build writes, whatever the target: the UKI.
     out.push(Expectation {
@@ -264,7 +264,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                 ),
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
-                origin: Origin::declared("pools.capacity", size.defined.line()),
+                origin: Origin::placed("pools.capacity", size),
                 // The one partition of that name, among every block device
                 // the kernel has, as it says it -- each a line of its own,
                 // so that `data:1` is not `data:10`, and a partition, never
