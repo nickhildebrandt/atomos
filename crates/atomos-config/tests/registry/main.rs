@@ -29,25 +29,10 @@ fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Whether this run writes the generated files rather than compares them.
-fn blessing() -> bool {
-    std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
-}
-
 /// `written` held to the file at `path`, or written there with
-/// `ATOMOS_BLESS=1`.
+/// `ATOMOS_BLESS=1` (the one compare-or-bless).
 fn golden(path: &Path, written: &str) {
-    if blessing() {
-        std::fs::write(path, written).expect("the generated file written");
-        return;
-    }
-    let kept = std::fs::read_to_string(path).unwrap_or_default();
-    assert!(
-        kept == written,
-        "{} is not what the registry generates: ATOMOS_BLESS=1 writes it again, for its diff \
-         to be read",
-        path.display()
-    );
+    atomos_testkit::golden::held(path, written);
 }
 
 /// The generated part of a page: what stands between its two marks.

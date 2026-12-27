@@ -477,6 +477,16 @@ impl Declared {
                 continue;
             }
             for shaping in self.shaped.get(name).into_iter().flatten() {
+                // Two types of the reader may share a name, each in its own
+                // module: an `impl` in the file that declares a type of its
+                // name is for that type.
+                let beside: Vec<&Read> = reads
+                    .iter()
+                    .filter(|read| read.path == shaping.path)
+                    .collect();
+                if !beside.is_empty() && !beside.iter().any(|read| read.structure) {
+                    continue;
+                }
                 findings.push(Finding {
                     path: shaping.path.clone(),
                     line: shaping.place.0,
@@ -776,7 +786,8 @@ pub(crate) const RULE: Rule = Rule {
                own, a lifetime and a file of no Rust apart; a description that binds every field \
                and `_` only for one serde skips, and one of a type serde does not read that \
                destructures another struct, a field by its number and a call of no path; an `impl` \
-               for a type of no path",
+               for a type of no path; and an enum shaped as one value beside its declaration, \
+               whose name a struct described in another module shares",
         files: &[
             ROOTS_FILE,
             (
@@ -789,6 +800,13 @@ pub(crate) const RULE: Rule = Rule {
                  #[derive(Deserialize)]\npub struct Variable { #[serde(default)] value: Option<String> }\n\
                  #[derive(Debug)]\npub struct Assembled { pub pools: Vec<Pool> }\n\
                  #[cfg(test)]\nmod tests {\n    #[derive(Deserialize)]\n    struct Fixture { a: u8 }\n}\n",
+            ),
+            (
+                "crates/atomos-config/src/schema/networks.rs",
+                "#[derive(Deserialize)]\npub enum Pool { Shared }\n\
+                 impl Shaped for Pool {\n    \
+                 const SHAPE: Shape = Shape::Value(Value::Text);\n\
+                 }\n",
             ),
             (
                 "crates/atomos-config/src/schema/notes.txt",
