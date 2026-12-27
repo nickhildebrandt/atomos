@@ -13,6 +13,9 @@
 //! denied\t<generation>\t<advisory>           its denied generations
 //! source\t<text>                             where its rules come from
 //! carried-by\tpackage\t<name>\t<granularity>  where a build carries it
+//! pinned\t<release>\t<first>                 the release of it a module's
+//!                                          code pins, and its first
+//!                                          generation
 //! migration\t<id>                            each of its migrations
 //! trigger\t...  scope\t...  shape\t...  phase\t...  reversibility\t...
 //! precondition\t<predicate>                  as declared
@@ -157,6 +160,12 @@ fn write_component(text: &mut String, component: &Component) {
     line(text, &["source", &escaped(rules.source)]);
     if let Some(Carrier::Package { name, granularity }) = component.carrier() {
         line(text, &["carried-by", "package", name, granularity.word()]);
+    }
+    if let Some(pin) = component.pin() {
+        line(
+            text,
+            &["pinned", &escaped(pin.version), &pin.first.to_string()],
+        );
     }
 }
 
@@ -336,7 +345,7 @@ mod tests {
     use crate::migration::names::{Generation, Identifier, Name, Percent};
     use crate::migration::rules::{Compatibility, Denied, Floor, Mixed, Skipping};
     use crate::migration::vector::{Carrier, Granularity};
-    use crate::migration::{Component, Migrations};
+    use crate::migration::{Component, Migrations, Pin};
 
     const DIGEST: &str = "registry.example/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     const RULES: Compatibility = Compatibility {
@@ -457,6 +466,10 @@ mod tests {
                         name: "etcd-server",
                         granularity: Granularity::Patch,
                     })
+                    .pinned(Pin {
+                        version: "3.6.5\tbuild",
+                        first: Generation::of(&[3, 5, 32]),
+                    })
                     .migration(widen.declaration().clone())
                     .migration(upgrade.declaration().clone()),
             )
@@ -517,6 +530,7 @@ mod tests {
              denied\t3.7\tupstream:\\tnot\\nrecommended \\\\ ever\n\
              source\ta test's\n\
              carried-by\tpackage\tetcd-server\tpatch\n\
+             pinned\t3.6.5\\tbuild\t3.5.32\n\
              migration\tkit/etcd/3.5->3.6/job\n\
              trigger\tfeature\taudit\n\
              scope\tgroup\tetcd\t3\n\
@@ -959,17 +973,34 @@ mod tests {
         )
     }
 
+    /// The release of a component's carrier a module's code pins, or none:
+    /// one whose spelling holds a tab, the one cut before it, and another
+    /// first generation.
+    fn any_pin() -> impl Strategy<Value = Option<Pin>> {
+        let pin = |version, first| Just(Some(Pin { version, first }));
+        prop_oneof![
+            Just(None),
+            pin("3.6.5", Generation::of(&[3, 5])),
+            pin("3.6.5\t", Generation::of(&[3, 5])),
+            pin("3.6.5", Generation::of(&[3, 6])),
+        ]
+    }
+
     /// A module's declarations: a component of `rules`, carried by
-    /// `carrier`, the applications `starts` names and the isolations of
-    /// `rows`.
+    /// `carrier` and pinned at `pin`, the applications `starts` names and
+    /// the isolations of `rows`.
     fn declared(
-        (rules, carrier): (Compatibility, Option<Carrier>),
+        (rules, carrier, pin): (Compatibility, Option<Carrier>, Option<Pin>),
         starts: &[(bool, Start)],
         rows: &[Row],
     ) -> Migrations {
         let component = Component::new(Name::new("store"), rules);
         let component = match carrier {
             Some(carrier) => component.carried_by(carrier),
+            None => component,
+        };
+        let component = match pin {
+            Some(pin) => component.pinned(pin),
             None => component,
         };
         let migrations = starts.iter().fold(
@@ -998,20 +1029,21 @@ mod tests {
         #[test]
         fn two_modules_rules_applications_and_isolations_are_written_alike_exactly_when_equal(
             one in (
-                (any_rules(), any_carrier()),
+                (any_rules(), any_carrier(), any_pin()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
             other in (
-                (any_rules(), any_carrier()),
+                (any_rules(), any_carrier(), any_pin()),
                 proptest::collection::vec((proptest::bool::ANY, any_start()), 0..3),
                 proptest::collection::vec(any_row(), 0..3),
             ),
         ) {
             // Property; oracle: what the plan's digest needs of its input --
-            // equal step rules, carriers, applications and isolations give equal
-            // bytes, and different ones different bytes, whatever order the
-            // applications and isolations were declared in.
+            // equal step rules, carriers, pinned releases, applications and
+            // isolations give equal bytes, and different ones different
+            // bytes, whatever order the applications and isolations were
+            // declared in.
             let sorted = |starts: &[(bool, Start)], rows: &[Row]| {
                 let (mut starts, mut rows) = (starts.to_vec(), rows.to_vec());
                 starts.sort_unstable();
