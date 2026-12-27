@@ -724,10 +724,7 @@ fn stamped(
     rootfs: &mut Rootfs,
 ) -> Result<String, Error> {
     let version = versioned(asked, upstream)?;
-    let declaration = config
-        .published
-        .as_ref()
-        .map(|published| published.declaration().release_line());
+    let declaration = config.declaration().map(|declared| declared.release_line());
     deliver::stated(rootfs, &version, declaration.as_deref())
         .map_err(|error| Error::Stated(Box::new(error)))?;
     Ok(version)

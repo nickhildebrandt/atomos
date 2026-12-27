@@ -296,10 +296,11 @@ fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_bui
     let acknowledged = on(
         &without(
             // The framed digest (`digest::framed`, domain "atomos finding facts") of
-            // "proprietary-left-out", "", "proprietary: false", as an independent implementation
-            // (Python's hashlib over the length-prefixed fields) computes it.
+            // "proprietary-left-out", "", "proprietary: false; project: gw" -- the project's
+            // name among the facts of a finding of its file's line -- as an independent
+            // implementation (Python's hashlib over the length-prefixed fields) computes it.
             "acknowledge:\n  - warning: proprietary-left-out\n    digest: \
-             cb96ac56219aac7bdeb91c2741ed9a703e9fb44d6795d5c0d39f46ef55a3e5da\n    because: the \
+             4bb48bc98040db98263f5ad54b8a8238da0e1b3d8a99aed375ab1967f4ec7519\n    because: the \
              foundation admits free software alone\n",
         ),
         "",

@@ -41,7 +41,7 @@ tests:
     holds: false
 acknowledge:
   - warning: plane-on-the-perimeter
-    digest: 5ea70d35b729e182707fe0a19ee9bba541ef9946406f707d220dcc939d9229f4
+    digest: 79cc2c2a0a1638314ad177d58786e4b6882548aa1f938c52dd780c3489bef99f
     because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
 
 organisation: Example Bench

@@ -432,16 +432,10 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
         project: "office".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
         administrators: Vec::new(),
-        recovery: None,
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });
-    let declared = config
-        .published
-        .as_ref()
-        .expect("published")
-        .declaration()
-        .release_line();
+    let declared = config.declaration().expect("published").release_line();
     let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
     rootfs
         .write("/usr/lib/os-release", b"ID=debian\n", 0o644)

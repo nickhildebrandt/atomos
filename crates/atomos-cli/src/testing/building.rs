@@ -1413,7 +1413,8 @@ pub(super) mod tests {
             std::fs::metadata(at).expect("there").permissions().mode() & 0o777
         };
         assert_eq!(mode(&keys), 0o700, "the builder's alone");
-        let (key, certificate) = crate::material::secure_boot(&keys).expect("a db key");
+        let (key, certificate) =
+            crate::material::secure_boot(&keys, String::new).expect("a db key");
         atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
             .expect("one a build signs with");
         // Named for what it is, the word atomos once.
@@ -1512,7 +1513,7 @@ pub(super) mod tests {
         let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
-        let (_, certificate) = crate::material::secure_boot(&keys).expect("a db key");
+        let (_, certificate) = crate::material::secure_boot(&keys, String::new).expect("a db key");
         let own = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
             .and_then(|certificate| certificate.der())
             .expect("a certificate in DER");
@@ -1566,7 +1567,7 @@ pub(super) mod tests {
         .expect("written");
         assert_eq!(super::own_keys(&config).expect("made"), keys);
         assert!(!partial.exists(), "nothing left beside them");
-        crate::material::secure_boot(&keys).expect("the db key and its certificate");
+        crate::material::secure_boot(&keys, String::new).expect("the db key and its certificate");
         crate::material::pcr_policy_key(&keys).expect("the PCR policy key");
         // Each one missing from a set in place: named, with the directory to
         // remove, and nothing made in its place.

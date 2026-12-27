@@ -145,7 +145,10 @@ pub(crate) struct Acknowledged {
 /// and says it to copy ([`atomos_config::warnings::Warning::acknowledgement_item`]),
 /// in the file whose line raises it: the machine's, or the project's. One
 /// finding of each identifier: the first the machine raises, where an entry
-/// raises one for each of several subjects.
+/// raises one for each of several subjects. A project's file that
+/// acknowledges the finding already -- handed over from an earlier build of
+/// the same project, as `one_project` hands it -- is left as it is: a
+/// finding acknowledged twice is refused, as `atomos validate` refuses it.
 ///
 /// # Panics
 ///
@@ -163,6 +166,9 @@ pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
             .find(|warning| warning.id() == one.warning)
             .unwrap_or_else(|| panic!("{file} raises no {}", one.warning));
         let into = if atomos_config::warnings::of_the_project(&config, &warning) {
+            if atomos_config::warnings::acknowledgement(&config, &warning).is_some() {
+                continue;
+            }
             project.clone()
         } else {
             path

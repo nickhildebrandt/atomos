@@ -610,8 +610,19 @@ the passphrase's K, and the limit said openly there.
   warning level that the key is escrowed nowhere. That `validate` refuse
   a TPM machine whose project has no recovery key unless the project
   acknowledges it, and that every such image carry the key's public half,
-  is the coordinator's ruling and not built yet (roadmap M8.48, the block
-  keyrefusal).
+  is the coordinator's ruling, built by the block keyrefusal (roadmap
+  M8.48, 2026-12-26): `validate` and `build` hold every such machine at
+  [`unlock-key-without-escrow`](../warnings/unlock-key-without-escrow.md),
+  raised at its entry in the project's file and acknowledged there once
+  for all of them, and every image of a project with a recovery key
+  carries its public half, `/etc/atomos/recovery`. Amended 2026-12-26 (the
+  coordinator, fix round 1 of keyrefusal): the digest of every finding
+  raised at a line of the project's file names the project among its
+  facts, so that an acknowledgement copied with an example's project file
+  into another project answers nothing there and the hold comes back; the
+  examples meant to be copied acknowledge it, saying to remove it when
+  copying, rather than carry a recovery key, which only an admitted
+  administrator holding `full` vouches for.
 - **Sealed last, as the installation's commit** (S1 of the review). Setup
   first removes every seal left before from every ESP -- a seal that cannot
   be removed refuses the whole installation, before anything of the new K
