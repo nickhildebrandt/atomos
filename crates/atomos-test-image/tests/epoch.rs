@@ -77,7 +77,7 @@ fn a_test_image_kept_by_other_fitting_code_is_never_the_one_reached() {
     let (shipped, testd) = (b"an image".as_slice(), b"a daemon".as_slice());
     let mut other = epoch();
     other[0] ^= 1;
-    for setup in [false, true] {
+    for setup in [None, Some(&b"the stand-in"[..])] {
         let kept = atomos_test_image::kept_as(shipped, testd, setup);
         assert_eq!(
             kept,
