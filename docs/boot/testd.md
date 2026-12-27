@@ -1370,7 +1370,11 @@ Every TLS server a machine runs -- the keys of its clock on 4460 -- is audited f
 (Q-249), run in the namespace it asks from as `audit-tls <address> <port>
 <name> <root|-> <page|bare|nts>` -- which server it is, said by
 the claim that knows, and never guessed from the port -- a finding a line
-and none where it found none.
+and none where it found none. Where no connection to the server is made,
+it is not audited: why, on its standard error after `audit-tls: `, as
+`audit-ssh` says it, and a claim fails either way round -- a finding
+would let an audit asked to find something hold of a server nothing
+reaches.
 What it holds a server to is deliberately narrow:
 
 | Asked | Holds where |
