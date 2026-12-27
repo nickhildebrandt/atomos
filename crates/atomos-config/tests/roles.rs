@@ -298,7 +298,7 @@ fn role() -> impl Strategy<Value = (String, Option<&'static str>)> {
 /// Whether `name` is a role's name the rules take on its own: the grammar
 /// of names, and none of the rights' words.
 fn a_role_name(name: &str) -> bool {
-    atomos_brake::kept::is_name(name, 63) && Right::read(name).is_none()
+    atomos_dns::name::is_name(name, 63) && Right::read(name).is_none()
 }
 
 proptest! {
