@@ -248,7 +248,7 @@ mod tests {
 
     use super::{Element, declared, document, element, escaped, seconds};
     use crate::tests::{least, records, sample};
-    use crate::{Entry, Place, Record, Verdict};
+    use crate::{Conclusion, Entry, Place, Record, Verdict};
 
     #[test]
     fn a_case_says_where_it_was_declared_and_text_is_held_as_xml_holds_it() {
@@ -281,7 +281,17 @@ mod tests {
         // Requirement: decision 0277 §6, JUnit's flat form. Technique:
         // equivalence partitions, one entry of each verdict. Oracle: the
         // form forges read, element by element.
-        let record = sample();
+        let mut record = sample();
+        // Decided neither way at the confidence it is held to: a run to be
+        // made again, which lets no run pass (decision 0343).
+        record.entries.push(Entry {
+            conclusion: Conclusion::new(
+                "power:idle",
+                Verdict::Undecided,
+                "the interval spans the bound",
+            ),
+            ..record.entries[0].clone()
+        });
         let xml = document(&record);
         assert!(xml.starts_with(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"atomos test\" "
@@ -323,6 +333,7 @@ mod tests {
             "<error message=\"invalid: the trace lost events\" type=\"invalid\">",
             "<error message=\"unjudged: not made: an attack&apos;s units outlived their kill\" \
              type=\"unjudged\">",
+            "<error message=\"undecided: the interval spans the bound\" type=\"undecided\">",
         ] {
             assert!(xml.contains(element), "{element}\n{xml}");
         }
@@ -352,9 +363,9 @@ mod tests {
             ),
             "{xml}"
         );
-        // The two entries said by an error, and the machine that never
+        // The three entries said by an error, and the machine that never
         // answered: its suite's, its machine's suite's and the run's.
-        for (errors, suites) in [("1", 1), ("2", 1), ("3", 1)] {
+        for (errors, suites) in [("1", 1), ("3", 1), ("4", 1)] {
             assert_eq!(
                 xml.matches(&format!("errors=\"{errors}\"")).count(),
                 suites,

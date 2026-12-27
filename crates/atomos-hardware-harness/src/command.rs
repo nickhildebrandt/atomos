@@ -922,10 +922,12 @@ mod tests {
     fn every_claim_of_the_lines_the_program_recorded_is_one_it_asks() {
         // Requirement: decision 0263 -- the record names its claim by the
         // word the program is asked it by. Technique: golden file. Oracle:
-        // the lines the program wrote on the test laptop, which
-        // `atomos-test-record` holds the one type to byte for byte.
+        // the lines the program wrote on the test laptop -- but
+        // `undecided`'s, written by hand in the writer's form until the
+        // laptop's next run of a latency claim writes one (stage 3) --,
+        // which `atomos-test-record` holds the one type to byte for byte.
         let recorded = include_str!("../data/records.jsonl");
-        assert_eq!(recorded.lines().count(), 5);
+        assert_eq!(recorded.lines().count(), 6);
         for line in recorded.lines() {
             let read = Conclusion::read(line).expect("a conclusion");
             assert!(read.claim.parse::<Claim>().is_ok(), "{}", read.claim);
