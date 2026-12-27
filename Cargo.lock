@@ -1818,31 +1818,6 @@ name = "atomos-image-names"
 version = "0.1.0"
 
 [[package]]
-name = "atomos-image-viewer"
-version = "0.1.0"
-dependencies = [
- "atomos-confinement",
- "atomos-desktop-kit",
- "atomos-desktop-testkit",
- "atomos-error",
- "atomos-gettext",
- "atomos-image-viewer-model",
- "atomos-journal",
- "atomos-metadata",
- "atomos-picture",
- "atomos-picture-loader",
- "atomos-syscall",
- "atomos-testkit",
- "gio",
- "glib",
- "gtk4",
- "libadwaita",
- "png",
- "tempfile",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
