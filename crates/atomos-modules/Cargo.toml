@@ -115,7 +115,8 @@ atomos-bus-policy = { workspace = true }
 # 0154).
 atomos-catalogue = { workspace = true }
 # The resources the base modules' constructors declare, in the one
-# vocabulary (decision 0275, roadmap M3.137).
+# vocabulary (decision 0275, roadmap M3.137); and what a module's work
+# uses, stated as typed needs on interfaces (decision 0264; roadmap M15.65).
 atomos-composition = { workspace = true }
 atomos-config = { workspace = true }
 # Where the program that sizes the connection table reads the share the
