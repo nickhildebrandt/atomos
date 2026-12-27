@@ -555,6 +555,31 @@ mod tests {
         )
     }
 
+    /// That `typed`'s `Debug` text holds nothing of the code it was read
+    /// from: its fingerprint, and no two neighbouring words of its paper --
+    /// one word alone may stand in the text's own names, as `cover` and
+    /// `very` in `RecoveryKey` -- and no part of its seed.
+    fn says_nothing_of_the_code(
+        typed: &super::Typed,
+        words: &[&str],
+        code: &atomos_recovery::Code<ProjectRecoveryKey>,
+    ) {
+        let text = format!("{typed:?}");
+        assert!(text.contains("SHA256:"), "{text}");
+        for pair in words.windows(2) {
+            assert!(!text.contains(&pair.join(" ")), "{pair:?} in {text}");
+        }
+        let scope = super::scope_of("office").expect("a scope");
+        let seed = code
+            .seed(&scope, atomos_recovery::KeyName::SshEd25519)
+            .expect("a seed");
+        let hex = hex::encode(seed.expose_secret());
+        for part in hex.as_bytes().chunks(8) {
+            let part = std::str::from_utf8(part).expect("hexadecimal");
+            assert!(!text.contains(part), "a part of the seed in {text}");
+        }
+    }
+
     #[test]
     fn the_words_of_a_new_key_read_back_as_the_same_key() {
         let (code, written) = committed();
@@ -572,8 +597,7 @@ mod tests {
         let again =
             RecoveryKey::read(&words.join(" ").to_uppercase(), "office", &listed).expect("reads");
         assert_eq!(again.key.public().expect("public"), listed);
-        assert!(format!("{again:?}").contains("SHA256:"));
-        assert!(!format!("{again:?}").contains(words[5]));
+        says_nothing_of_the_code(&again, &words, code.code());
         // The key is the code's seed for its scope: another scope makes
         // another key, and one that is no name none.
         let elsewhere = RecoveryKey::committed(&code, "home").expect("a key");
