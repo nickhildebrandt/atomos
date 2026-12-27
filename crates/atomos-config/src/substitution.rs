@@ -138,8 +138,23 @@ pub fn read<'a, T: Deserialize<'a>>(
     Ok((read, substituting.used))
 }
 
-/// The reader's refusal of `path`, as the configuration's errors say it.
+/// The reader's refusal of `path`, as the configuration's errors say it:
+/// a type's refusal of its value ([`atomos_yaml::refuse`]) as a value
+/// refused at its field, its parts each said on its own line, as a check
+/// says one (D-20261225-0413-6); every other as the reader said it.
 pub(crate) fn unreadable(path: &str, error: &atomos_yaml::Error) -> Error {
+    if let atomos_yaml::Kind::Refused(refused) = error.kind() {
+        return crate::error::Invalid {
+            path: path.to_owned(),
+            location: crate::parser_location(error),
+            field: error.field().to_owned(),
+            problem: refused.problem.clone(),
+            expected: refused.expected.clone(),
+            found: refused.found.clone(),
+            remedy: refused.help.clone(),
+        }
+        .at();
+    }
     Error::Parse {
         path: path.to_owned(),
         // A removed key is refused at the key, which is what is wrong,
