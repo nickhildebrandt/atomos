@@ -361,9 +361,12 @@ that ESP for the machine, is root's alone.
 - Both reach the TPM through systemd, which opens the TPM Software Stack's
   libraries only when it needs them (`dlopen`), and Debian's `systemd` only
   suggests them. So where the vault keeps no host key the step that installs
-  the server installs them beside it -- `libtss2-esys-3.0.2-0t64`,
-  `libtss2-rc0t64`, `libtss2-mu-4.0.1-0t64` and `libtss2-tcti-device0t64`,
-  the systemd module's `TPM_STACK`. Without them `systemd-creds` sees no TPM
+  the server needs them beside it, as typed needs (`systemd::tpm_stack`:
+  systemd's feature `tpm` and the device's TCTI, `libtss2-tcti-device.so.0`),
+  and installs what meets them in an image laid from Debian's packages --
+  `libtss2-esys-3.0.2-0t64`, `libtss2-rc0t64`, `libtss2-mu-4.0.1-0t64` and
+  `libtss2-tcti-device0t64`, the systemd module's `TPM_STACK`
+  (`systemd::using_the_tpm`). Without them `systemd-creds` sees no TPM
   where there is one ("AES-128-CFB missing?"), and the PCR barriers of
   decision 0065 say "No complete TPM2 support detected" and measure
   nothing.
