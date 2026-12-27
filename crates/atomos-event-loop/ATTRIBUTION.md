@@ -91,6 +91,10 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic
 - own -> `src/duplex.rs` -- a connected socket read and written by its holder, after `src/sources/generic.rs`'s shape, whose end changes the interest in room to write at once (decision 0381)
+- own -> `src/watch/files.rs` -- a directory, or a file through its directory, watched by inotify(7): no line of calloop's; calloop has no watch of the file system (decision 0149's amendment of 2026-12-27)
+- own -> `src/watch/instance.rs` -- the one inotify instance of a thread, shared by its file watches
+- own -> `src/watch/mod.rs` -- the watch's module
+- own -> `src/watch/mounts.rs` -- the mount table watched, on the `Generic` source
 
 ## Upstream's tests
 
