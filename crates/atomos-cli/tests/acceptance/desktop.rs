@@ -201,7 +201,7 @@ pub(crate) fn a_desktop_machine_showing_asking(
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built_laying(at, "", &[asked_of_the_compositor(asked)]);
-    a_desktop_started_showing(at, at, (display, Vec::new()), None, key)
+    a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
 /// The words the shipped session's unit gives its compositor after its
