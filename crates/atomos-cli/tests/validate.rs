@@ -251,6 +251,7 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
     }
 }
 
+/// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
 fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it() {
     // Requirement: what a build of the files refuses, `validate` refuses
     // (Q-119; the benchgate measurement of 2026-12-22, where `validate`
@@ -307,6 +308,7 @@ fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_sett
     assert_eq!(said.matches("Configuration valid").count(), 1, "{said}");
 }
 
+/// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
 fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() {
     // Requirement: ruling (b) of the setupinstall fold -- `validate
     // --settings` with no configuration named checks the file alone, by the
@@ -365,6 +367,7 @@ fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() 
     );
 }
 
+/// Verifies: REQ-CONFIG-709. Technique: differential. Oracle: specification.
 fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words() {
     // Requirement: ruling (b) of the setupinstall fold -- a configuration
     // named with `--settings` is bound by the one function `atomos build
