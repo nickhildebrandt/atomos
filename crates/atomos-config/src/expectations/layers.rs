@@ -52,8 +52,12 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///
 /// - `cleanup` kills every attacker at once -- by its group, which a fork
 ///   bomb cannot outrun as it outruns a signal sent to each of its
-///   processes -- stops what a claim started, thaws the workload and takes
-///   away what an attack wrote in memory; `fail` says why and ends the
+///   processes -- thaws the workload first ([`freezing`]'s `thaw_unit`:
+///   systemd refuses to stop a unit it holds frozen), stops what a claim
+///   started, and takes away what an attack wrote in memory, and fails
+///   where the workload's freeze is still written once it is done -- every
+///   freeze has its thaw, whichever step of the claim failed; `fail` says
+///   why and ends the
 ///   claim, and every end of it -- it held, it failed, or its time ran out
 ///   (`TERM` from its `timeout`) -- cleans up, once, on its exit (`fail` in
 ///   a subshell, which runs no trap of the claim's, cleans up itself), so
@@ -183,9 +187,10 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}{}{}{PRELUDE_ENDS}",
         attack_words(),
-        gone_words()
+        gone_words(),
+        freezing()
     )
 }
 
@@ -196,12 +201,13 @@ const PRELUDE_BEGINS: &str = "set -u; \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; }; \
     cleanup() { [ -z \"${ender:-}\" ] || kill \"$ender\" 2>/dev/null; ender=; killed; \
+    unthawed=$(thaw_unit workload.slice); \
     timeout --foreground 5 systemctl stop atomos-layers-sentinel atomos-layers-upper \
     atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
-    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
-    timeout --foreground 5 systemctl thaw workload.slice >/dev/null 2>&1; rm -f \
+    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; rm -f \
     /tmp/atomos-attack-* /dev/shm/atomos-attack-* /run/atomos-attack-release.$$; gone || { \
-    trap - EXIT; echo \"$unended\"; noted \"failed: $unended\"; exit 1; }; }; \
+    trap - EXIT; echo \"$unended\"; noted \"failed: $unended\"; exit 1; }; [ -z \"$unthawed\" ] \
+    || { trap - EXIT; echo \"$unthawed\"; noted \"failed: $unthawed\"; exit 1; }; }; \
     attacked() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
     2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
     /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! \
@@ -303,6 +309,69 @@ fn gone_words() -> String {
     )
 }
 
+/// How often a unit is asked to freeze before a claim gives it up: what
+/// `k3s:below_the_base` gave k3s since the QEMU test of 2026-12-21.
+const FREEZE_TRIES: u32 = 10;
+
+/// Where the kernel's control groups are mounted, which [`freezing`]'s
+/// `freezer_root` holds: a value its functions are given, so that a test
+/// gives them a directory of its own.
+const CONTROL_GROUPS: &str = "/sys/fs/cgroup";
+
+/// The one way a claim freezes a unit and thaws it again, shell functions
+/// any shell reads -- bash's claims of the layers and the catalogue, `sh`'s
+/// of k3s -- each ask of systemd given five seconds:
+///
+/// - `freezer_of` reads what systemd says of the unit `$1`'s freezer
+///   (`FreezerState=`) and what the kernel holds written for its group
+///   (`cgroup.freeze` beneath `freezer_root`, [`CONTROL_GROUPS`]; none
+///   where the unit has no group), and says both;
+/// - `freeze_unit` asks systemd to freeze `$1` until it says the unit
+///   `frozen`, [`FREEZE_TRIES`] times a second apart, and otherwise says the
+///   last of both it read and fails. systemd 257 cancels a freeze when the
+///   group's events are signalled while it is under way and the kernel says
+///   the group not frozen yet: it says the unit thawed -- `systemctl freeze`
+///   fails, "Freeze operation aborted" -- yet the group's freeze stays
+///   written, and the kernel freezes the unit's processes with no unit
+///   frozen in systemd's eyes (`unit_freezer_complete`,
+///   `unit_check_cgroup_events`; the QEMU test, 2026-12-21, twice, and the
+///   cluster's of 2026-12-25 on `workload.slice`). Asked again, systemd
+///   reads the kernel's state and is done at once;
+/// - `thaw_unit` asks systemd to thaw `$1`, and where the kernel then still
+///   holds the group's freeze written while systemd says the unit running --
+///   the cancelled freeze, which a thaw of a unit systemd thinks running
+///   leaves as it is -- asks it to freeze the unit and then thaw it, so that
+///   systemd thaws what the kernel froze; and fails saying both where the
+///   freeze is still written. Through systemd alone: the groups are
+///   systemd's, and nothing writes them but it.
+///
+/// A unit left frozen by a claim that ended early froze every claim after
+/// it: QA's effect of a474931de2 on 2026-12-27, whose cluster member's
+/// `layers:lower_layers_serve` met the cancelled freeze of `workload.slice`
+/// in the breaking boot, failed, and thawed nothing, so that k3s stood
+/// frozen for twelve minutes -- its etcd took connections and answered
+/// none, and every claim that takes its voter could not be broken.
+pub(super) fn freezing() -> String {
+    format!(
+        "freezer_root={CONTROL_GROUPS}; \
+         freezer_of() {{ frozen_group=$(systemctl show -P ControlGroup \"$1\" 2>/dev/null); \
+         frozen_written=none; [ -z \"$frozen_group\" ] || frozen_written=$(cat \
+         \"$freezer_root$frozen_group/cgroup.freeze\" 2>/dev/null) || frozen_written=none; \
+         frozen_state=$(systemctl show -P FreezerState \"$1\" 2>/dev/null); \
+         frozen_said=\"FreezerState ${{frozen_state:-none}}, cgroup.freeze \
+         ${{frozen_written:-none}}\"; }}; \
+         freeze_unit() {{ frozen_tries=0; while [ \"$frozen_tries\" -lt {FREEZE_TRIES} ]; do \
+         frozen_tries=$((frozen_tries + 1)); timeout --foreground 5 systemctl freeze \"$1\" \
+         >/dev/null 2>&1; freezer_of \"$1\"; [ \"$frozen_state\" != frozen ] || return 0; sleep 1; \
+         done; echo \"$1 was not frozen in {FREEZE_TRIES} tries: $frozen_said\"; return 1; }}; \
+         thaw_unit() {{ timeout --foreground 5 systemctl thaw \"$1\" >/dev/null 2>&1; freezer_of \
+         \"$1\"; if [ \"$frozen_written\" = 1 ] && [ \"$frozen_state\" = running ]; then timeout \
+         --foreground 5 systemctl freeze \"$1\" >/dev/null 2>&1; timeout --foreground 5 \
+         systemctl thaw \"$1\" >/dev/null 2>&1; freezer_of \"$1\"; fi; [ \"$frozen_written\" != 1 ] \
+         || {{ echo \"$1 was not thawed: $frozen_said\"; return 1; }}; }}; "
+    )
+}
+
 /// [`prelude`]'s words after `attack`.
 const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
     \"$end\" ] || return 1; sleep 0.2; done; }; \
@@ -393,8 +462,10 @@ pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentin
 /// that outlived the `TERM` -- one that ignores it, or one the machine
 /// could not run in time -- is ended all the same, and the claim answers
 /// within the time the test daemon gives it (`patience_of`, which counts
-/// this as well).
-pub(super) const KILLED_AFTER: u32 = 20;
+/// this as well). Five asks: the thaw, and the freeze and the thaw again
+/// where the kernel still holds the workload frozen ([`freezing`]), the
+/// stop and the forgetting of its failed runs.
+pub(super) const KILLED_AFTER: u32 = 30;
 
 /// How long an attack's processes, its group killed at once, may take to
 /// be gone and the claim's shell to start programs again, in seconds:
@@ -651,8 +722,9 @@ fn network() -> String {
 /// and started again, and the base kept serving throughout -- the same runs
 /// of its services, a process started in it each time, its stall within
 /// its budget -- and what it set of the network the same after
-/// ([`network`]). Each service of
-/// the workload that ran, started or waited for its restart as the claim
+/// ([`network`]). The workload is frozen and thawed the one way
+/// ([`freezing`]), and thawed again by the cleanup whichever step failed.
+/// Each service of the workload that ran, started or waited for its restart as the claim
 /// began ([`WORKLOAD_UNITS`]) is started again however the claim ends, each seen
 /// leaving its inactive state within ten seconds and not waited for to be
 /// up -- the attack round waits for that before its next attack:
@@ -677,10 +749,11 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
          restarted() {{ cleanup; for unit in $upper; do systemctl start --no-block \"$unit\" \
          >/dev/null 2>&1; done; }}; trap restarted EXIT; \
          was=$(network); \
-         systemctl freeze workload.slice || fail \"the workload could not be frozen\"; \
-         spawns || {{ systemctl thaw workload.slice; fail \"the base could not start a process \
-         while the workload was frozen\"; }}; \
-         systemctl thaw workload.slice || fail \"the workload could not be thawed\"; \
+         froze=$(freeze_unit workload.slice) || fail \"the workload could not be frozen: \
+         $froze\"; \
+         spawns || fail \"the base could not start a process while the workload was frozen\"; \
+         thawed=$(thaw_unit workload.slice) || fail \"the workload could not be thawed: \
+         $thawed\"; \
          systemctl kill --signal=SIGKILL workload.slice; \
          within 10 eval '! systemctl -q is-active {UPPER}' || fail \"the upper layer's \
          stand-in outlived being killed\"; \
