@@ -54,11 +54,11 @@ use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
+use atomos_json::Value;
 use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
 use atomos_testkit::qemu::{beside, workspace};
 use atomos_testkit::timeout::Timeout;
-use atomos_json::Value;
 use serde::Deserialize;
 
 use super::alarms::{Desktop, a_desktop_with};
