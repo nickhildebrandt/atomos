@@ -2063,20 +2063,19 @@ fn a_test_image_of_an_image_built_to_count_keeps_the_record_its_line_names() {
             .to_owned()
     };
     let line = line_of(&made);
+    let added = measured_words();
+    let [variable] = added.as_slice() else {
+        panic!("measuring adds one word to the line: {added:?}");
+    };
+    assert!(variable.starts_with("LLVM_PROFILE_FILE="), "{variable}");
     assert!(
-        line.contains(&format!(
-            " {} systemd.gpt_auto=0",
-            atomos_init::measurement::VARIABLE
-        )),
+        line.contains(&format!(" {variable} systemd.gpt_auto=0")),
         "{line}"
     );
     let tested =
         atomos_test_image::tested(&made, &TestFitting::alone(b"a daemon")).expect("a test image");
     let tested_line = line_of(&tested);
-    assert!(
-        tested_line.contains(atomos_init::measurement::VARIABLE),
-        "{tested_line}"
-    );
+    assert!(tested_line.contains(variable.as_str()), "{tested_line}");
     assert!(fitted_for_a_test(&tested_line), "{tested_line}");
     assert!(!fitted_for_a_test(&line), "{line}");
 }
@@ -2134,6 +2133,26 @@ fn of_a_test_s_layer_s_units_only_setup_s_stand_in_and_the_journal_s_have_a_moun
             "atomos-test-setup.service".to_owned()
         ])
     );
+}
+
+/// What a measured image's line carries beyond its own: the words of the
+/// line of [`with_the_share_s_drivers`] built around [`measured_init`] that
+/// the same image built around [`common::init`] does not carry -- as the
+/// build writes it, whatever it names.
+fn measured_words() -> Vec<String> {
+    let line = |init: &[u8]| {
+        let made = uki_around(&with_the_share_s_drivers(), init).expect("an image");
+        std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
+            .expect("text")
+            .to_owned()
+    };
+    let plain = line(&common::init());
+    let plain: BTreeSet<&str> = plain.split(' ').collect();
+    line(&measured_init())
+        .split(' ')
+        .filter(|word| !plain.contains(word))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// [`common::init`] built for measuring: section headers whose names

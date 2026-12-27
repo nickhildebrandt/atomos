@@ -54,9 +54,6 @@ atomos-cryptography = { workspace = true }
 atomos-elf = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The variable a measured image's line names its record by, which the
-# test's line keeps (roadmap M0.101).
-atomos-init = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
