@@ -687,6 +687,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-kernel-modules",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-peer",
@@ -936,6 +937,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-metrics",
  "atomos-migrate-simulator",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-multiprecision",
@@ -1392,6 +1394,15 @@ dependencies = [
  "atomos-migrate",
  "atomos-modulekit",
  "hex",
+]
+
+[[package]]
+name = "atomos-mime"
+version = "0.1.0"
+dependencies = [
+ "atomos-xml",
+ "atomos-yaml",
+ "thiserror",
 ]
 
 [[package]]

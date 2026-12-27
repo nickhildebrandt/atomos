@@ -115,6 +115,9 @@ atomos-init = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
+# shared-mime-info's database, which the build writes from the image's
+# definitions in place of update-mime-database (decision 0393).
+atomos-mime = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
 # The one mapping of a person's bus's service to the person's unit that

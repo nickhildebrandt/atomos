@@ -62,7 +62,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
-| `libglib2.0-bin` | Debian 13's | tests, bench | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104) |
+| `libglib2.0-bin` | Debian 13's | tests, bench | glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104); gio, GIO's program, the oracle of atomos-mime's reader (decision 0393) |
+| `shared-mime-info` | Debian 13's | tests | update-mime-database, the oracle of atomos-mime's writer, and freedesktop.org.xml, the definitions its differential tests compile and gio is asked over (decision 0393) |
 | `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
 | `cups-ipp-utils` | Debian 13's | tests | ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image |
 | `cups-client` | Debian 13's | tests | lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image |

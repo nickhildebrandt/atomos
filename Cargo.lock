@@ -1278,6 +1278,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-mime",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-peer",
@@ -2154,6 +2155,19 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+]
+
+[[package]]
+name = "atomos-mime"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

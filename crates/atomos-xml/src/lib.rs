@@ -21,11 +21,15 @@
 //! to make a small document large (the "billion laughs"). A format whose
 //! documents declare their type by convention -- polkit's actions name
 //! `policyconfig` and its DTD in every file -- is read by
-//! [`read_declared`], which takes a declaration of that one type with no
-//! internal subset, by its external identifier or by its name alone:
-//! entities are declared in a document's internal subset, which is
-//! refused, or in the external DTD, which is never fetched, so that no
-//! entity of its own reaches the reader either way. Every reference
+//! [`read_declared`], which takes a declaration of that one type, by its
+//! external identifier or by its name alone, and an internal subset only
+//! where it declares element types and attribute lists and nothing else --
+//! shared-mime-info's definitions carry their DTD so: entities are
+//! declared in a document's internal subset, where one is refused with the
+//! whole document, or in the external DTD, which is never fetched, so that
+//! no entity of its own reaches the reader either way. The defaults an
+//! attribute-list declaration gives are not applied: a format whose
+//! documents declare them states its own defaults. Every reference
 //! but XML's five predefined entities and a character's is refused, and so
 //! is an encoding other than UTF-8, a byte that is no UTF-8 wherever it
 //! stands, a character XML 1.0 cannot hold, a
@@ -235,8 +239,9 @@ pub enum Invalid {
         /// The bound.
         limit: usize,
     },
-    /// A document type declaration, where none is read, or one with an
-    /// internal subset.
+    /// A document type declaration, where none is read, or one whose
+    /// internal subset declares more than element types and attribute
+    /// lists.
     #[error(
         "the document declares a document type, and so entities of its own, which are not read"
     )]
@@ -526,12 +531,16 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
 }
 
 /// The root element of `input`, as [`read`] reads it, where the document
-/// may declare that its type is `root` with no internal subset --
+/// may declare that its type is `root` --
 /// `<!DOCTYPE policyconfig PUBLIC "..." "...">`, or with no external
-/// identifier either -- or declare none: the
-/// external DTD is never fetched, and a declaration with an internal
-/// subset is refused as [`read`] refuses every one. A document that
-/// declares its type has a root element of that name.
+/// identifier either, and with an internal subset only where it declares
+/// element types and attribute lists and holds comments between them,
+/// nothing else -- or declare none: the external DTD is never fetched, an
+/// internal subset that declares an entity, a notation or anything but
+/// those two is refused as [`read`] refuses every declaration, and the
+/// defaults an attribute-list declaration gives are not applied, so that
+/// the caller states its own. A document that declares its type has a
+/// root element of that name.
 ///
 /// # Errors
 ///
@@ -685,16 +694,30 @@ fn declared(declaration: &BytesDecl<'_>, before: u64) -> Result<(), Invalid> {
 }
 
 /// The type a document type declaration, the text between `<!DOCTYPE` and
-/// its `>`, declares, where it is `taken` given by its name and an external
-/// identifier alone: a declaration where none is taken, or one with an
-/// internal subset, is [`Invalid::Declared`], and one of another type
-/// [`Invalid::Typed`].
+/// its `>`, declares, where it is `taken` given by its name, an external
+/// identifier and an internal subset of element types and attribute lists
+/// ([`markup_only`]): a declaration where none is taken, or one whose
+/// internal subset declares more, is [`Invalid::Declared`], and one of
+/// another type [`Invalid::Typed`].
 fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Invalid> {
     let taken = taken.ok_or(Invalid::Declared)?;
-    if declaration.contains(&b'[') {
-        return Err(Invalid::Declared);
-    }
-    let found = declaration
+    let named = match declaration.iter().position(|byte| *byte == b'[') {
+        Some(start) => {
+            let subset = &declaration[start + 1..];
+            let end = subset
+                .iter()
+                .rposition(|byte| *byte == b']')
+                .ok_or(Invalid::Declared)?;
+            if !subset[end + 1..].iter().all(u8::is_ascii_whitespace)
+                || !markup_only(&subset[..end])
+            {
+                return Err(Invalid::Declared);
+            }
+            &declaration[..start]
+        }
+        None => declaration,
+    };
+    let found = named
         .split(u8::is_ascii_whitespace)
         .find(|word| !word.is_empty())
         .unwrap_or_default();
@@ -706,6 +729,53 @@ fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Inva
             found: abridged(found),
         })
     }
+}
+
+/// Whether `subset`, a document type declaration's internal subset
+/// without its brackets, holds nothing but element type and attribute-list
+/// declarations, comments and whitespace (XML 1.0, sections 3.2 and 3.3):
+/// no entity or notation is declared, no processing instruction stands in
+/// it, and no parameter entity is referred to outside a quoted literal.
+fn markup_only(subset: &[u8]) -> bool {
+    let mut rest = subset;
+    loop {
+        rest = rest.trim_ascii_start();
+        if rest.is_empty() {
+            return true;
+        }
+        let ended = if let Some(after) = rest.strip_prefix(b"<!--") {
+            after
+                .windows(3)
+                .position(|window| window == b"-->")
+                .map(|end| &after[end + 3..])
+        } else if rest.starts_with(b"<!ELEMENT") || rest.starts_with(b"<!ATTLIST") {
+            declaration_end(rest).map(|end| &rest[end + 1..])
+        } else {
+            None
+        };
+        match ended {
+            Some(after) => rest = after,
+            None => return false,
+        }
+    }
+}
+
+/// The index of the `>` that ends `declaration`, a markup declaration from
+/// its `<!`: the first outside a quoted literal; none where a parameter
+/// entity is referred to before it, outside a literal, or where nothing
+/// ends it.
+fn declaration_end(declaration: &[u8]) -> Option<usize> {
+    let mut quote = None;
+    for (index, byte) in declaration.iter().enumerate() {
+        match (quote, *byte) {
+            (Some(open), byte) if byte == open => quote = None,
+            (None, b'"' | b'\'') => quote = Some(*byte),
+            (None, b'%') => return None,
+            (None, b'>') => return Some(index),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Why an element's attributes could not be read: the reader's own
@@ -866,7 +936,43 @@ pub fn escaped(text: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{abridged, is_whitespace, predefined};
+    use super::{abridged, declaration_end, is_whitespace, markup_only, predefined, typed};
+    use crate::Invalid;
+
+    /// Verifies: XML 1.0 section 2.8 (production 28b, the internal subset),
+    /// read where it holds element types' and attribute lists' declarations
+    /// and comments alone, and refused otherwise. Technique: equivalence
+    /// classes of each declaration's kind, quotes and comments holding `>`
+    /// and `]`, a parameter entity, and what follows the subset. Oracle:
+    /// the specification's grammar.
+    #[test]
+    fn an_internal_subset_reads_where_it_declares_element_types_and_attribute_lists_alone() {
+        for subset in [
+            &b""[..],
+            b" \n",
+            b"<!ELEMENT a (b)*><!-- c --><!ATTLIST a v CDATA '>' w CDATA \"%\">",
+        ] {
+            assert!(markup_only(subset), "{}", String::from_utf8_lossy(subset));
+        }
+        for subset in [
+            &b"<!ENTITY x \"y\">"[..],
+            b"<!-- unended -",
+            b"<!ELEMENT a ANY",
+            b"<!ATTLIST a v CDATA \"unended>",
+            b"text",
+        ] {
+            assert!(!markup_only(subset), "{}", String::from_utf8_lossy(subset));
+        }
+        assert_eq!(declaration_end(b"<!ELEMENT a ANY>"), Some(15));
+        assert_eq!(declaration_end(b"<!ELEMENT a %b;>"), None);
+        // What follows the subset's end is whitespace, or the declaration is refused.
+        assert_eq!(typed(b"a [] ", Some("a")).ok(), Some("a"));
+        assert!(matches!(
+            typed(b"a [] x", Some("a")),
+            Err(Invalid::Declared)
+        ));
+        assert!(matches!(typed(b"a [", Some("a")), Err(Invalid::Declared)));
+    }
 
     #[test]
     fn xml_s_whitespace_is_its_four_characters_and_no_other() {

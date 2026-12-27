@@ -36,6 +36,7 @@ pub mod manifest;
 pub mod manual;
 pub mod material;
 pub mod measured;
+mod mime;
 pub mod miss;
 pub mod moment;
 pub mod openpgp;

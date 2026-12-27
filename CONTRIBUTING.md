@@ -1719,7 +1719,7 @@ can test.
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
-| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
+| `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
@@ -1760,6 +1760,7 @@ can test.
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
 | `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
+| `atomos-mime` | The shared MIME database: its cache read and written |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2542,6 +2543,15 @@ inherited from the workspace, each by the crate it is:
   counted over. It is a language as YAML is, read by `atomos-escl`,
   `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
+- `atomos-mime` depends on `atomos-xml`, by which the packages'
+  definitions of MIME types and each type's document are read and the
+  documents written, and on `atomos-yaml`, whose place a refusal names, and
+  of the libraries on `thiserror` alone. The cache is bytes its caller
+  read, so it carries no process, file or socket either: `atomos-engine`
+  writes the database through it into every image that holds
+  shared-mime-info's definitions, in place of
+  update-mime-database, and every program that asks a file's type reads
+  it (decision 0393).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
   escaping Cobertura's XML is written with, and `atomos-error`, by which a
   refusal of V8's JSON is said whole, and of the libraries on
@@ -3882,7 +3892,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja, mime,
     network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -11962,23 +11972,29 @@ and the fifth narrowed to dpkg when apt left:
     again: the compositor ends with it, and its unit decides what follows.
     01-greeterunit makes the greeter a unit, its role granted by its unit,
     and ends this exception.
-18. **The build may run the image's seven cache builders, last**
+18. **The build may run the image's six cache builders, last**
     ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
-    D-20261224-1427; roadmap M22.390). Exactly these seven programs, each
+    D-20261224-1427; roadmap M22.390). Exactly these six programs, each
     the image's own, never the host's: `fc-cache`, the icon cache's
     builder of the GTK the image ships (`gtk-update-icon-cache`, which
     GTK 4 names `gtk4-update-icon-cache`: one program under its two
     names), `glib-compile-schemas`, `gio-querymodules`,
-    `update-mime-database`, `gdk-pixbuf-query-loaders` and `ldconfig`.
+    `gdk-pixbuf-query-loaders` and `ldconfig`. *(Amended 2026-12-27,
+    decision 0393, block uimime: the seventh, `update-mime-database`, is
+    gone; the build writes the shared MIME database itself, by
+    `atomos-mime`, after the six have run, where the image holds
+    shared-mime-info's `freedesktop.org.xml` -- the shrinking of
+    D-20261224-1427 that decision 0393's design records, ratified by the
+    coordinator on 2026-12-27; a list that shrinks needs no new grant.)*
     Each is called by its absolute path in the image, with the arguments a
-    closed type of these seven fixes, in the build sandbox (§14): no shell,
+    closed type of these six fixes, in the build sandbox (§14): no shell,
     no `PATH`, no network. They run once, after every step and after
     atomos's own files are laid, over the finished tree at the times it
     ships with, each only where the image holds its program's package and
     the data it reads. The tree is compared before and after: a change
     outside the caches' declared paths stops the build, naming it. Two
-    builds of one state make the same bytes. The seven are the whole of
-    it: an eighth program takes a new word of the owner's, and neither the
+    builds of one state make the same bytes. The six are the whole of
+    it: a seventh program takes a new word of the owner's, and neither the
     type nor this text admits one. It replaces the caches dpkg's triggers
     make during the steps, which fontconfig deletes again under the
     build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before

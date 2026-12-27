@@ -206,6 +206,24 @@ pub enum Error {
     #[error("ldconfig's auxiliary cache could not be taken out of the image")]
     CachesLaid(#[source] Box<rootfs::Error>),
 
+    /// shared-mime-info's database could not be compiled from the image's
+    /// definitions (decision 0393).
+    #[error("shared-mime-info's database could not be compiled from the image's definitions")]
+    MimeDatabase(#[source] Box<atomos_mime::Undefined>),
+
+    /// The tree refused shared-mime-info's database.
+    #[error("shared-mime-info's database could not be written into the image")]
+    MimeDatabaseLaid(#[source] Box<rootfs::Error>),
+
+    /// A path of shared-mime-info's definitions is a link, or the
+    /// definitions' directory is no directory: the build reads them as
+    /// files, and one it passed over would be missing from the database.
+    #[error("shared-mime-info's definitions hold /{path}, which is no file the build reads")]
+    MimePackageLinked {
+        /// The path, as the image keys it.
+        path: String,
+    },
+
     /// The archive's indexes could not be read, and a step installs
     /// packages, which come only from what a verified index names.
     #[error(
@@ -675,7 +693,9 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
 
 /// The image's caches, built last over the finished tree (§15.18): every
 /// file the steps and atomos's own laid is in it, and nothing after this
-/// changes what a cache records.
+/// changes what a cache records -- the image's builders' in the sandbox,
+/// then shared-mime-info's database, which the build writes itself
+/// ([`crate::mime`], decision 0393).
 fn caches_built(
     sandbox: &dyn Sandbox,
     assembled: &mut Assembled,
@@ -686,7 +706,8 @@ fn caches_built(
     let rootfs = &mut assembled.rootfs;
     let caches = || {
         let ran = sandbox.caches(rootfs, epoch).map_err(Error::Caches)?;
-        without_auxiliary(rootfs, &ran)
+        without_auxiliary(rootfs, &ran)?;
+        crate::mime::written(rootfs)
     };
     // A plan that installs nothing ran no trigger of a package's: its
     // image's caches are those its base came with.
