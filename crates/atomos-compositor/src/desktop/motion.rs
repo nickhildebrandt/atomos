@@ -277,7 +277,10 @@ impl Desktop {
                     let window = Rectangle::new(at, self.geometry(&root).size);
                     Some((root.id(), into.unwrap_or(window)))
                 }
-                Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
+                Placed::Surface { .. }
+                | Placed::Fill { .. }
+                | Placed::Shade { .. }
+                | Placed::Close { .. } => None,
             })
             .collect()
     }
