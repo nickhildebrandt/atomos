@@ -927,6 +927,10 @@ name = "edit"
 path = "targets/edit.rs"
 
 [[bin]]
+name = "format_configuration"
+path = "targets/format_configuration.rs"
+
+[[bin]]
 name = "read_edit_journal"
 path = "targets/read_edit_journal.rs"
 
