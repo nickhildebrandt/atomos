@@ -33,15 +33,6 @@ msgstr "Pardonon, tio ne funkciis. Bonvolu provi denove."
 msgid "Login Window"
 msgstr "Salutfenestro"
 
-msgid "Accessibility"
-msgstr "Atingeblo"
-
-msgid "Large Text"
-msgstr "Granda teksto"
-
-msgid "High Contrast"
-msgstr "Alta kontrasto"
-
 msgid "Power Off"
 msgstr "Malŝalti"
 

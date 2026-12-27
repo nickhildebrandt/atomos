@@ -33,15 +33,6 @@ msgstr "抱歉，那沒有作用。請再試一次。"
 msgid "Login Window"
 msgstr "登入視窗"
 
-msgid "Accessibility"
-msgstr "無障礙功能"
-
-msgid "Large Text"
-msgstr "大型文字"
-
-msgid "High Contrast"
-msgstr "高反差"
-
 msgid "Power Off"
 msgstr "關閉電源"
 
