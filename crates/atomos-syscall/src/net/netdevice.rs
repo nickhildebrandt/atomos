@@ -5,8 +5,9 @@
 // (ATTRIBUTION.md); the list of every card and a card's flags are atomos's
 // own.
 
-//! A network card, netdevice(7): its index by its name, its flags, and the
-//! list of every card of the caller's network namespace.
+//! A network card, netdevice(7): its index by its name, its flags, the
+//! list of every card of the caller's network namespace, and the loopback
+//! raised.
 
 use std::ffi::{OsStr, OsString};
 use std::os::fd::AsFd;
@@ -101,9 +102,96 @@ pub fn name_to_index(socket: impl AsFd, name: &str) -> Result<u32, Errno> {
     raw::net::interface_index(socket.as_fd(), name.as_bytes())
 }
 
+/// The loopback's name: the one card [`raise`] raises.
+pub const LOOPBACK: &str = "lo";
+
+/// What [`raise`] sets on a card: `IFF_UP`, and no other flag -- the one
+/// change of a card's flags atomos makes through `SIOCSIFFLAGS`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Raised {
+    /// `IFF_UP`: the card brought up.
+    Up,
+}
+
+impl Raised {
+    /// The flag as the kernel's set holds it.
+    const fn flags(self) -> InterfaceFlags {
+        match self {
+            Self::Up => InterfaceFlags::UP,
+        }
+    }
+}
+
+/// Why [`raise`] raised nothing, each step by its name.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum NotRaised {
+    /// A card other than the loopback was asked for: refused before any
+    /// call.
+    #[error("only the loopback, {LOOPBACK}, is raised, and {0:?} was asked for")]
+    NotTheLoopback(OsString),
+    /// The card named [`LOOPBACK`] says no `IFF_LOOPBACK`: it is not the
+    /// namespace's loopback, and nothing was set.
+    #[error("the card named {LOOPBACK} is no loopback: its flags lack IFF_LOOPBACK")]
+    NoLoopback,
+    /// Its flags could not be read (`SIOCGIFFLAGS`), before the set or
+    /// after it.
+    #[error("the loopback's flags could not be read (SIOCGIFFLAGS)")]
+    Reading(#[source] Errno),
+    /// Its flags could not be set (`SIOCSIFFLAGS`): [`Errno::PERM`] where
+    /// the caller holds no `CAP_NET_ADMIN` over the socket's network.
+    #[error("the loopback's flags could not be set (SIOCSIFFLAGS)")]
+    Setting(#[source] Errno),
+    /// Set, and read back without the flag.
+    #[error("the loopback was set up (SIOCSIFFLAGS) and read back down")]
+    StillDown,
+}
+
+/// The card `name` of the network `socket` belongs to, raised: `name` must
+/// be [`LOOPBACK`], and its `IFF_LOOPBACK` is read first; then `flag` is
+/// set beside the flags it has, where it lacks it, and the flags are read
+/// back. What they are then.
+///
+/// The socket may have been made in another network namespace and handed
+/// over: `SIOCSIFFLAGS` asks the caller, whoever made the socket, for
+/// `CAP_NET_ADMIN` over the user namespace that network belongs to -- which
+/// the owner of a user namespace holds, as it holds every capability in it.
+///
+/// # Errors
+///
+/// [`NotRaised`]: a name other than [`LOOPBACK`], a card of that name that
+/// is no loopback, or what the kernel answered to the read or the set.
+pub fn raise(
+    socket: impl AsFd,
+    name: impl AsRef<OsStr>,
+    flag: Raised,
+) -> Result<InterfaceFlags, NotRaised> {
+    let name = name.as_ref();
+    if name != OsStr::new(LOOPBACK) {
+        return Err(NotRaised::NotTheLoopback(name.to_owned()));
+    }
+    let socket = socket.as_fd();
+    let flags = interface_flags(socket, name).map_err(NotRaised::Reading)?;
+    if !flags.contains(InterfaceFlags::LOOPBACK) {
+        return Err(NotRaised::NoLoopback);
+    }
+    if flags.contains(flag.flags()) {
+        return Ok(flags);
+    }
+    // The kernel reads a `short`, and reported every flag here in one.
+    let set = u16::try_from((flags | flag.flags()).bits()).map_err(|_| NotRaised::StillDown)?;
+    raw::net::set_interface_flags(socket, name.as_bytes(), set).map_err(NotRaised::Setting)?;
+    let read = interface_flags(socket, name).map_err(NotRaised::Reading)?;
+    if read.contains(flag.flags()) {
+        Ok(read)
+    } else {
+        Err(NotRaised::StillDown)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
+    use std::os::fd::AsFd as _;
 
     use atomos_syscall_process::Errno;
 
@@ -169,6 +257,69 @@ mod tests {
                 && super::interface_flags(&socket, &listed[0].name) == Ok(InterfaceFlags::LOOPBACK)
         });
         assert_eq!(status, 0);
+    }
+
+    /// Verifies: SC-7. Technique: state transition (the loopback down, then
+    /// raised, then raised again). Oracle: the flags `SIOCGIFFLAGS` reads
+    /// back, and the kernel's answer to a card the namespace lacks.
+    #[test]
+    fn the_owner_of_a_namespace_raises_its_loopback_and_nothing_else() {
+        let status = crate::raw::process::forked(|| {
+            if !(crate::thread::in_namespaces()
+                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok())
+            {
+                return false;
+            }
+            let socket =
+                crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+            let down = super::interface_flags(&socket, "lo") == Ok(InterfaceFlags::LOOPBACK);
+            let raised = super::raise(&socket, "lo", super::Raised::Up);
+            let up = InterfaceFlags::LOOPBACK | InterfaceFlags::UP;
+            down && raised.as_ref().is_ok_and(|flags| flags.contains(up))
+                && super::interface_flags(&socket, "lo").is_ok_and(|flags| flags.contains(up))
+                // Up already: nothing set, the same answer.
+                && super::raise(&socket, "lo", super::Raised::Up) == raised
+                // The raw call refuses a card the namespace lacks.
+                && crate::raw::net::set_interface_flags(socket.as_fd(), b"atomos-none", 1)
+                    == Err(Errno::NODEV)
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// Verifies: SC-7. Technique: equivalence partitioning (another card's
+    /// name; the machine's loopback, up, in a network the test holds no
+    /// capability over). Oracle: netdevice(7) -- `SIOCSIFFLAGS` wants
+    /// `CAP_NET_ADMIN` over the socket's network.
+    #[test]
+    fn a_card_but_the_loopback_is_refused_and_a_network_not_owned_is_not_set() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        for name in ["eth0", "atomos-none", "lo0", ""] {
+            assert_eq!(
+                super::raise(&socket, name, super::Raised::Up),
+                Err(super::NotRaised::NotTheLoopback(name.into())),
+                "{name}"
+            );
+        }
+        // The machine's loopback, or the gate's: up, so nothing is set.
+        let flags = super::interface_flags(&socket, "lo").expect("its flags");
+        assert!(flags.contains(InterfaceFlags::UP), "{flags:?}");
+        assert_eq!(super::raise(&socket, "lo", super::Raised::Up), Ok(flags));
+        // Set all the same, by the raw call: refused, as the tests run as a
+        // user with no capability over the network they run in.
+        let bits = u16::try_from(flags.bits()).expect("a short");
+        assert_eq!(
+            crate::raw::net::set_interface_flags(socket.as_fd(), b"lo", bits),
+            Err(Errno::PERM)
+        );
+        assert_eq!(
+            crate::raw::net::set_interface_flags(socket.as_fd(), b"a-name-too-long-x", bits),
+            Err(Errno::NODEV)
+        );
+        assert_eq!(
+            super::NotRaised::Setting(Errno::PERM).to_string(),
+            "the loopback's flags could not be set (SIOCSIFFLAGS)"
+        );
     }
 
     #[test]
