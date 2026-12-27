@@ -1,0 +1,114 @@
+<busconfig>\n  <policy at_console="true"/>\n</busconfig>
+  /f.conf, line 2, column 3: at_console is refused: who sits at a seat is no principal the bus can verify; a seat's rights are its session's and polkit's
+
+<busconfig>\n  <policy context="mandatory"/>\n</busconfig>
+  /f.conf, line 2, column 3: context="mandatory" is refused: there is no layer above the image's policy
+
+<busconfig><policy context="default">\n<allow eavesdrop="true"/></policy></busconfig>
+  /f.conf, line 2, column 1: eavesdrop is refused: watching messages to others is BecomeMonitor's, which the bus grants by its own rule (P2)
+
+<busconfig><policy context="default"><allow send_requested_reply="true"/></policy></busconfig>
+  /f.conf, line 1, column 38: send_requested_reply is refused: the bus lets through each reply a call waits for and drops every other itself
+
+<busconfig><policy context="default"><allow receive_requested_reply="false"/></policy></busconfig>
+  /f.conf, line 1, column 38: receive_requested_reply is refused: the bus lets through each reply a call waits for and drops every other itself
+
+<busconfig><policy context="default"><allow user="*"/></policy></busconfig>
+  /f.conf, line 1, column 38: a rule's user is refused: who may connect is the socket's and the launcher's judgement of each connection (decision 0228)
+
+<busconfig><policy context="default"><deny group="x"/></policy></busconfig>
+  /f.conf, line 1, column 38: a rule's group is refused: who may connect is the socket's and the launcher's judgement of each connection (decision 0228)
+
+<busconfig><policy context="default"><allow send_broadcast="true"/></policy></busconfig>
+  /f.conf, line 1, column 38: send_broadcast is refused: no policy of atomos's images needs it, and the compiler takes what they need
+
+<busconfig><policy context="default"><allow min_fds="1"/></policy></busconfig>
+  /f.conf, line 1, column 38: min_fds is refused: no policy of atomos's images needs it, and the compiler takes what they need
+
+<busconfig><policy context="default"><allow max_fds="0"/></policy></busconfig>
+  /f.conf, line 1, column 38: max_fds is refused: no policy of atomos's images needs it, and the compiler takes what they need
+
+<busconfig><listen>unix:path=/x</listen></busconfig>
+  /f.conf, line 1, column 12: <listen> is refused: the bus's own configuration is atomos's, never a package's
+
+<busconfig><include if_selinux_enabled="yes">x</include></busconfig>
+  /f.conf, line 1, column 12: an <include>'s if_selinux_enabled is refused: atomos's images run no SELinux
+
+<busconfig><include selinux_root_relative="yes">x</include></busconfig>
+  /f.conf, line 1, column 12: an <include>'s selinux_root_relative is refused: atomos's images run no SELinux
+
+<config/>
+  /f.conf, line 1, column 1: its root element is <config>, not <busconfig>
+
+<busconfig><frobnicate/></busconfig>
+  /f.conf, line 1, column 12: the element <frobnicate> is not allowed inside <busconfig>
+
+<busconfig><policy context="default"><limit/></policy></busconfig>
+  /f.conf, line 1, column 38: the element <limit> is not allowed inside <policy>
+
+<busconfig><policy/></busconfig>
+  /f.conf, line 1, column 12: a <policy> has exactly one of the attributes context, user, group and at_console
+
+<busconfig><policy context="default" user="0"/></busconfig>
+  /f.conf, line 1, column 12: a <policy> has exactly one of the attributes context, user, group and at_console
+
+<busconfig><policy context="other"/></busconfig>
+  /f.conf, line 1, column 12: the context "other" is none: a <policy>'s context is "default" or "mandatory"
+
+<busconfig><policy user=" "/></busconfig>
+  /f.conf, line 1, column 12: a <policy>'s user names nobody
+
+<busconfig><policy context="default"><allow/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> has at least one attribute
+
+<busconfig><policy context="default"><deny own="a.b" send_destination="a.b"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <deny> cannot give both own and send_destination
+
+<busconfig><policy context="default"><deny send_destination="a.b" send_destination_prefix="a.b"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <deny> cannot give both send_destination and send_destination_prefix
+
+<busconfig><policy context="default"><allow send_error="*" send_interface="a.I"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> cannot give both send_interface and send_error
+
+<busconfig><policy context="default"><allow receive_member="M" receive_error="a.E" receive_path="/"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> cannot give both receive_member and receive_error
+
+<busconfig><policy context="default"><allow send_member="*"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> gives send_member without an interface or a path: not every message has an interface
+
+<busconfig><policy context="default"><deny receive_member="M" receive_sender="a.b"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <deny> gives receive_member without an interface or a path: not every message has an interface
+
+<busconfig><policy context="default"><allow send_interface="a.I" receive_sender="a.b"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> cannot give both send_* and receive_sender
+
+<busconfig><policy context="default"><allow receive_sender="a.b" send_type="signal"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> cannot give both receive_* and send_type
+
+<busconfig><policy context="default"><allow own="a.b" own_prefix="a.c"/></policy></busconfig>
+  /f.conf, line 1, column 38: an <allow> cannot give both own and own_prefix
+
+<busconfig><policy context="default"><allow frobnicate="x"/></policy></busconfig>
+  /f.conf, line 1, column 38: the attribute frobnicate is not one of <allow>'s
+
+<busconfig><policy context="default"><allow own_prefix="a"/></policy></busconfig>
+  /f.conf, line 1, column 38: the own_prefix "a" is no name a message can carry: "a" is no bus name: it has fewer than two elements
+
+<busconfig><policy context="default"><allow send_interface="not an interface"/></policy></busconfig>
+  /f.conf, line 1, column 38: the send_interface "not an interface" is no name a message can carry: "not an interface" is no interface name: it holds a character no name may
+
+<busconfig><policy context="default"><allow own=":1.5"/></policy></busconfig>
+  /f.conf, line 1, column 38: the own ":1.5" is a connection's unique name, which no file can know
+
+<busconfig><policy context="default"><allow send_type="call"/></policy></busconfig>
+  /f.conf, line 1, column 38: the send_type "call" is no kind of message: method_call, method_return, signal, error or *
+
+<busconfig><include ignore_missing="maybe">x</include></busconfig>
+  /f.conf, line 1, column 12: the ignore_missing "maybe" is neither "yes" nor "no"
+
+<busconfig><includedir/></busconfig>
+  /f.conf, line 1, column 12: the element <includedir> names nothing
+
+<busconfig>text</busconfig>
+  /f.conf, line 1, column 1: <busconfig> holds no text
+
