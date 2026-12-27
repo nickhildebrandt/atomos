@@ -87,6 +87,7 @@ mod neighbours;
 mod network_state;
 mod nts;
 mod page;
+mod pool_services;
 mod probe;
 mod provider;
 mod quorum;
@@ -114,7 +115,8 @@ use std::process::ExitCode;
 use atomos_monotonic::Monotonic;
 use atomos_test_world::answer::THE_ATTACK_ROUND;
 
-use self::fixtures::ask;
+use self::answer::Asking;
+use self::fixtures::asked;
 
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
@@ -266,7 +268,7 @@ fn main() -> ExitCode {
         &rounded,
         (&unreadable, &failing, attacking, unasked),
         &Monotonic,
-        attacks.asking(ask),
+        attacks.asking(asked),
         (under_test && !deferred).then_some(&measuring),
         &say,
     );
@@ -359,7 +361,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 line.rounded,
                 (&[], line.failing, false),
                 &Monotonic,
-                ask,
+                asked,
                 None,
                 &|said: &str| println!("{said}"),
             );
@@ -726,7 +728,7 @@ fn first_round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
     clock: &impl atomos_monotonic::Clock,
-    ask: impl Fn(&claim::Claim) -> answer::Answer,
+    ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
@@ -749,8 +751,9 @@ fn first_round(
 /// a line for each line of the claims file that could not be read. Each
 /// claim's line is said as soon as its answer is final, so that whoever
 /// watches sees every claim as it is answered rather than all of them at the
-/// end. The machine is asked by `ask` and settles by `clock`: its own
-/// [`answer::about`] and [`Monotonic`], a test's in tests. The attacks are a
+/// end. The machine is asked by `ask`, within the round's one asking, and
+/// settles by `clock`: its own [`answer::asked`] and [`Monotonic`], a
+/// test's in tests. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. Where `measuring` is given, what
 /// coming up took is said just before the summary, its readiness read once
@@ -761,10 +764,13 @@ fn round(
     claims: &[claim::Claim],
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl atomos_monotonic::Clock,
-    ask: impl Fn(&claim::Claim) -> answer::Answer,
+    ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     measuring: Option<&measured::Measuring>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
+    // One asking, the round's: a claim that runs a unit is answered by its
+    // one run while the machine settles (roadmap M19.47).
+    let asking = Asking::default();
     for bad in unreadable {
         say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
@@ -794,7 +800,7 @@ fn round(
     let took = std::cell::RefCell::new(std::collections::BTreeMap::new());
     let timed = |index: usize, claim: &claim::Claim| {
         let started = clock.now();
-        let answer = ask(claim);
+        let answer = ask(claim, &asking);
         took.borrow_mut()
             .insert(index, clock.now().saturating_duration_since(started));
         answer
@@ -1080,7 +1086,7 @@ mod tests {
     use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
     use atomos_monotonic::{Clock as _, Moved};
 
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Asking};
     use crate::settling::{DAEMON_PAUSE, SETTLING};
 
     /// Verifies: M0.541 (docs/boot/testd.md, "Asked on its line").
@@ -1252,7 +1258,7 @@ mod tests {
         let clock = Moved::new();
         let started = clock.now();
         let asked = RefCell::new(Vec::<String>::new());
-        let ask = |claim: &crate::claim::Claim| {
+        let ask = |claim: &crate::claim::Claim, _: &Asking| {
             let before = asked.borrow().iter().filter(|id| **id == claim.id).count();
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
@@ -1305,7 +1311,7 @@ mod tests {
             &claims,
             (&unreadable, "", false),
             &clock,
-            |_: &crate::claim::Claim| Answer::Ok(crate::answer::content("")),
+            |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
             Some(&measuring),
             &say,
         );
@@ -1437,7 +1443,7 @@ mod tests {
             let clock = Moved::new();
             let begun = clock.now();
             let asked = RefCell::new(Vec::<String>::new());
-            let ask = |claim: &crate::claim::Claim| {
+            let ask = |claim: &crate::claim::Claim, _: &Asking| {
                 asked.borrow_mut().push(claim.id.clone());
                 Answer::Ok(crate::answer::content(""))
             };
@@ -1520,6 +1526,38 @@ mod tests {
         assert_eq!(asked, expected);
         // Five pauses: the window ended when the link came up.
         assert_eq!(took, DAEMON_PAUSE * 5);
+    }
+
+    /// Verifies: REQ-TEST-860. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_round_asks_in_one_asking_so_a_unit_runs_once_while_the_machine_settles() {
+        // M19.47: the round asks a failing live claim again at each pause;
+        // a claim that runs a unit is answered by its one run in the round
+        // -- never started at each ask, which met systemd's start limit --
+        // and the next round is an asking of its own and runs it again.
+        let (claims, _) = crate::claim::read(
+            "storage:scrubs\t3\tstorage:-\tpool-service-runs\tdata\ta.service\n",
+        );
+        let clock = Moved::new();
+        let (asks, runs) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0usize));
+        let ask = |_: &crate::claim::Claim, asking: &Asking| {
+            asks.set(asks.get() + 1);
+            if let Some((answer, _)) = asking.ran("a.service") {
+                return answer;
+            }
+            runs.set(runs.get() + 1);
+            let answer = Answer::Failed("a.service did not end well".to_owned());
+            asking.keep("a.service", answer.clone(), 0);
+            answer
+        };
+        let (held, failed) =
+            super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        assert_eq!((held, failed), (vec![false], 1));
+        let again =
+            usize::try_from(SETTLING.as_secs() / DAEMON_PAUSE.as_secs()).unwrap_or(usize::MAX);
+        assert_eq!((asks.get(), runs.get()), (1 + again, 1));
+        let _ = super::round(&claims, (&[], "", false), &clock, ask, None, &|_: &str| {});
+        assert_eq!((asks.get(), runs.get()), ((1 + again) * 2, 2));
     }
 
     #[test]
