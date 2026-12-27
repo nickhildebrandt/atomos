@@ -19,8 +19,6 @@
 //! network's now (the gateway's breaking test of 2026-12-27, whose broken
 //! VLAN the claim held of). So no two askings send from one address.
 
-use std::io::Read as _;
-
 use atomos_ingress::xdp::loader::source;
 
 use super::Kernel;
@@ -52,15 +50,9 @@ pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> 
 /// Four bytes of the kernel's randomness, which make an asking's hardware
 /// address one no asking before sent from.
 pub(super) fn drawn() -> Result<[u8; 4], String> {
-    drawn_from(std::path::Path::new("/dev/urandom"))
-}
-
-/// Four bytes read from `randomness`, or why not.
-fn drawn_from(randomness: &std::path::Path) -> Result<[u8; 4], String> {
     let mut bytes = [0; 4];
-    std::fs::File::open(randomness)
-        .and_then(|mut file| file.read_exact(&mut bytes))
-        .map_err(|error| format!("{}: {}", randomness.display(), atomos_error::said(&error)))?;
+    atomos_syscall_process::random::fill(&mut bytes)
+        .map_err(|error| format!("the kernel's randomness: {}", atomos_error::said(&error)))?;
     Ok(bytes)
 }
 
@@ -263,16 +255,6 @@ mod tests {
             "{:?}",
             kernel.kept
         );
-    }
-
-    #[test]
-    fn randomness_that_cannot_be_read_is_said_by_its_path() {
-        let why = super::drawn_from(std::path::Path::new("/nonexistent/urandom"))
-            .expect_err("nothing to read");
-        assert!(why.starts_with("/nonexistent/urandom: "), "{why}");
-        let short = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(short.path(), [1, 2]).expect("two bytes");
-        assert!(super::drawn_from(short.path()).is_err());
     }
 
     #[test]
