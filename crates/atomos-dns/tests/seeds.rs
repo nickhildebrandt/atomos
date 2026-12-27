@@ -227,7 +227,10 @@ fn the_record_readers_seeds_are_written_as_they_are_read() {
         ("rfc4034-nsec.bin", proof.rdata()),
         ("opt-extended-error.bin", attributes),
     ];
-    kept("read_dns_records", &seeds);
+    let directory = corpus("read_dns_records");
+    for (file, bytes) in &seeds {
+        golden::held(directory.join(file), bytes);
+    }
     assert_eq!(Key::read(&seeds[0].1), Ok(key));
     assert_eq!(RecordSignature::read(&seeds[1].1), Ok(signature));
     assert_eq!(seeds[2].1, common::rfc_4034_next_secure());

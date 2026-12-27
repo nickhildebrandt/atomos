@@ -795,7 +795,7 @@ mod tests {
         let device = Ipv4Addr::new(127, 0, 0, 2);
         let settings = super::Settings {
             protocol: super::Protocol::Mdns,
-            port: crate::mdns::PORT,
+            port: atomos_mdns::browse::PORT,
             tick: Duration::from_millis(10),
             looped: false,
         };
