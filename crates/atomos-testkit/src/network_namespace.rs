@@ -85,16 +85,16 @@ use atomos_dns::message::{
 };
 use atomos_dns::name::Name;
 use atomos_dns::tcp;
-use atomos_netlink::{Answer, Heard, Requests};
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
+use atomos_syscall::net::netlink;
+use atomos_syscall::net::{AddressFamily as SocketFamily, SocketType};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
-use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
+use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
+use crate::netlink::Netlink;
 use crate::timeout::Timeout;
 
 /// How long an answering stand-in keeps a connection nobody asks on, as a
@@ -239,7 +239,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
             .asked(
                 RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, address)),
                 NLM_F_CREATE | NLM_F_EXCL,
-                drop,
+                drop::<RouteNetlinkMessage>,
             )
             .map_err(failed(format!("{address} on the loopback")))?;
     }
@@ -278,7 +278,7 @@ fn administering() -> Result<(), Error> {
 /// its user and group mapped to themselves, and the loopback brought up:
 /// the kernel of the namespace, asked over route netlink, and the
 /// loopback's index.
-fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
+fn loopback_up() -> Result<(Netlink, u32), Error> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
@@ -302,13 +302,17 @@ fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
 ///
 /// [`Error`] where the kernel cannot be asked, has no loopback, or refuses
 /// to bring it up.
-fn loopback() -> Result<(Rtnetlink, u32), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed("a route netlink socket"))?;
+fn loopback() -> Result<(Netlink, u32), Error> {
+    let mut kernel = Netlink::new(netlink::ROUTE).map_err(failed("a route netlink socket"))?;
     let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
         .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
         .map_err(failed("the loopback's index"))?;
     kernel
-        .asked(RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)
+        .asked(
+            RouteNetlinkMessage::SetLink(up(loopback)),
+            0,
+            drop::<RouteNetlinkMessage>,
+        )
         .map_err(failed("the loopback up"))?;
     Ok((kernel, loopback))
 }
@@ -486,77 +490,6 @@ fn on_the_loopback(index: u32, address: IpAddr) -> AddressMessage {
     message
 }
 
-/// The kernel of the calling thread's network namespace, asked over route
-/// netlink (rtnetlink(7)), each request framed and its answer read by the
-/// one netlink layer (decision 0312): the requests of this module and of
-/// [`crate::card`].
-pub(crate) struct Rtnetlink {
-    socket: std::os::fd::OwnedFd,
-    requests: Requests,
-}
-
-impl Rtnetlink {
-    /// A route netlink socket of the calling thread's network namespace.
-    pub(crate) fn new() -> Result<Self, std::io::Error> {
-        let socket = netlink::socket(netlink::ROUTE, Waiting::Blocks)?;
-        Ok(Self {
-            socket,
-            requests: Requests::default(),
-        })
-    }
-
-    /// `message` asked of the kernel with `flags` and `NLM_F_ACK`, each
-    /// message of its answer handed to `each`, and its acknowledgement
-    /// waited for. The kernel answers a request within the `sendto` that
-    /// sends it (`netlink_unicast` runs its handler in the sender's
-    /// context), so no receive waits for more than the kernel queued.
-    pub(crate) fn asked(
-        &mut self,
-        message: RouteNetlinkMessage,
-        flags: u16,
-        mut each: impl FnMut(RouteNetlinkMessage),
-    ) -> Result<(), std::io::Error> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
-        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
-        // The acknowledgement, or the error that stands for it; anything
-        // of no request of this socket's is passed over.
-        let mut answer = request.answer();
-        let mut heard = vec![0; 16 * 1024];
-        loop {
-            let (size, _) =
-                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?;
-            if acknowledged(&mut answer, &heard[..size], &mut each)? {
-                return Ok(());
-            }
-        }
-    }
-}
-
-/// Whether `heard` ends `answer` with the kernel's acknowledgement, each
-/// message of the answer before it handed to `each`: `false` where it says
-/// nothing of its end, which is waited on past.
-///
-/// # Errors
-///
-/// The kernel's refusal, an answer that cannot be read, or the end of a
-/// dump, which no request of this socket's asks for.
-fn acknowledged(
-    answer: &mut Answer,
-    heard: &[u8],
-    each: impl FnMut(RouteNetlinkMessage),
-) -> Result<bool, std::io::Error> {
-    match answer
-        .read::<RouteNetlinkMessage>(heard, each)
-        .map_err(std::io::Error::from)?
-    {
-        Heard::Acknowledged => Ok(true),
-        Heard::Continues => Ok(false),
-        Heard::Dumped => Err(std::io::Error::other(
-            "the end of a dump, where an acknowledgement was asked for",
-        )),
-    }
-}
-
 /// Each connection `listener` takes, served as `resolver` serves one, for
 /// as long as the process lives.
 #[expect(
@@ -667,18 +600,11 @@ mod tests {
         RCODE_REFUSED, TYPE_A, TYPE_NS,
     };
     use atomos_dns::name::Name;
-    use atomos_netlink::Requests;
-    use netlink_packet_core::{
-        DoneMessage, ErrorMessage, NLM_F_ACK, NetlinkHeader, NetlinkMessage, NetlinkPayload,
-    };
+    use netlink_packet_route::AddressFamily;
     use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags};
-    use netlink_packet_route::link::{LinkFlags, LinkMessage};
-    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+    use netlink_packet_route::link::LinkFlags;
 
-    use super::{
-        Error, ROOT_SERVERS, Resolver, Rtnetlink, acknowledged, answer, entered, on_the_loopback,
-        taken, up,
-    };
+    use super::{Error, ROOT_SERVERS, Resolver, answer, entered, on_the_loopback, taken, up};
     use crate::timeout::Timeout;
 
     /// A query for `name`'s records of `kind`, with recursion desired.
@@ -789,100 +715,6 @@ mod tests {
             (AddressFamily::Inet6, 128)
         );
         assert_eq!(message.header.flags, AddressHeaderFlags::Nodad);
-    }
-
-    /// What the kernel answers request `sequence` with: `payload`.
-    fn answered(sequence: u32, payload: NetlinkPayload<RouteNetlinkMessage>) -> Vec<u8> {
-        let mut header = NetlinkHeader::default();
-        header.sequence_number = sequence;
-        let mut packet = NetlinkMessage::<RouteNetlinkMessage>::new(header, payload);
-        packet.finalize();
-        let mut bytes = vec![0; packet.buffer_len()];
-        packet.serialize(&mut bytes);
-        bytes
-    }
-
-    /// The kernel's error message with `code`, nought for an
-    /// acknowledgement.
-    fn error(code: i32) -> NetlinkPayload<RouteNetlinkMessage> {
-        let mut error = ErrorMessage::default();
-        error.code = std::num::NonZeroI32::new(code);
-        NetlinkPayload::Error(error)
-    }
-
-    #[test]
-    fn the_kernel_s_acknowledgement_of_the_request_is_its_yes_and_anything_else_a_no() {
-        let mut requests = Requests::default();
-        let first = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        let second = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
-        assert!(
-            acknowledged(
-                &mut second.answer(),
-                &answered(second.sequence(), error(0)),
-                drop
-            )
-            .expect("read")
-        );
-        let refused = acknowledged(
-            &mut second.answer(),
-            &answered(second.sequence(), error(-17)),
-            drop,
-        )
-        .expect_err("refused");
-        assert_eq!(
-            refused.raw_os_error(),
-            Some(17),
-            "EEXIST, the address there"
-        );
-        assert!(
-            !acknowledged(
-                &mut second.answer(),
-                &answered(first.sequence(), error(0)),
-                drop
-            )
-            .expect("passed over"),
-            "another request's answer says nothing of this one's"
-        );
-        let undecodable =
-            acknowledged(&mut second.answer(), &[1, 2, 3], drop).expect_err("no message");
-        assert_eq!(
-            atomos_error::said(&undecodable),
-            "the kernel's answer cannot be read as netlink messages of its family"
-        );
-        let dumped = acknowledged(
-            &mut second.answer(),
-            &answered(
-                second.sequence(),
-                NetlinkPayload::Done(DoneMessage::default()),
-            ),
-            drop,
-        )
-        .expect_err("a dump's end");
-        assert_eq!(
-            dumped.to_string(),
-            "the end of a dump, where an acknowledgement was asked for"
-        );
-    }
-
-    #[test]
-    fn what_the_kernel_answers_before_its_acknowledgement_is_waited_past() {
-        // A request the kernel answers with a message of its own and then,
-        // as NLM_F_ACK asks, its acknowledgement: the loopback's link, asked
-        // of the namespace the test runs in, where the loopback is always
-        // the first interface (rtnetlink(7)).
-        let mut kernel = Rtnetlink::new().expect("a route netlink socket");
-        let loopback = || {
-            let mut asked = LinkMessage::default();
-            asked.header.index = 1;
-            RouteNetlinkMessage::GetLink(asked)
-        };
-        kernel
-            .asked(loopback(), 0, drop)
-            .expect("acknowledged after the link");
-        // Nothing of the first answer is left for the next request's.
-        kernel
-            .asked(loopback(), 0, drop)
-            .expect("acknowledged again");
     }
 
     #[test]

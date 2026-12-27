@@ -243,16 +243,17 @@ fn declared_need(config: &Config) -> Level {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound
-/// ([`crate::layers::workload_most`]) holds `needs` bytes where the image's
-/// other slices keep `kept` percent of it: nothing for nothing, and the most
-/// there is where no machine up to [`SEARCH_MOST`] does.
+/// ([`atomos_init_interface::layers::of`], as atomos-init lays it) holds
+/// `needs` bytes where the image's other slices keep `kept` percent of it:
+/// nothing for nothing, and the most there is where no machine up to
+/// [`SEARCH_MOST`] does.
 fn least_memory_holding(needs: u64, kept: u8) -> u64 {
     if needs == 0 {
         return 0;
     }
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
-        .find(|memory| crate::layers::workload_most(*memory, kept) >= needs)
+        .find(|memory| atomos_init_interface::layers::of(*memory, kept).most >= needs)
         .unwrap_or(u64::MAX)
 }
 
@@ -306,8 +307,8 @@ pub fn mem_total(installed: u64) -> u64 {
 
 /// The finding of a workload whose units' declared ceilings of tasks,
 /// summed, are more than the workload's bound of tasks
-/// ([`crate::layers::workload_tasks`]) on a machine of the image's least
-/// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
+/// ([`atomos_init_interface::layers::of`]) on a machine of the image's
+/// least memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
 /// `atomos-init` works it out, the image's other slices keeping `kept`
 /// percent of it, as
 /// `declared_need` holds the workload's memory: each unit named with its
@@ -320,7 +321,7 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
         .iter()
         .filter_map(|unit| unit.most)
         .fold(0_u64, u64::saturating_add);
-    let bound = crate::layers::workload_tasks(mem_total(memory), kept);
+    let bound = atomos_init_interface::layers::of(mem_total(memory), kept).tasks;
     if sum <= bound {
         return None;
     }
@@ -403,14 +404,14 @@ pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
-/// tasks ([`crate::layers::workload_tasks`]) at its `MemTotal`
+/// tasks ([`atomos_init_interface::layers::of`]) at its `MemTotal`
 /// ([`mem_total`]) holds `tasks` where the image's other slices keep `kept`
 /// percent of it: the most there is where no machine up to [`SEARCH_MOST`]
 /// does.
 fn least_memory_tasking(tasks: u64, kept: u8) -> u64 {
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
-        .find(|memory| crate::layers::workload_tasks(mem_total(*memory), kept) >= tasks)
+        .find(|memory| atomos_init_interface::layers::of(mem_total(*memory), kept).tasks >= tasks)
         .unwrap_or(u64::MAX)
 }
 
@@ -2443,8 +2444,8 @@ mod tests {
         for (kept, least) in [(0, 1792 * MIB), (Shares::WITH_SEAT_SESSION.kept(), 5 << 30)] {
             let least_held = super::least_memory_holding(k3s, kept);
             assert_eq!(least_held, least, "{kept}%");
-            assert!(crate::layers::workload_most(least_held, kept) >= k3s);
-            assert!(crate::layers::workload_most(least_held - 256 * MIB, kept) < k3s);
+            assert!(atomos_init_interface::layers::of(least_held, kept).most >= k3s);
+            assert!(atomos_init_interface::layers::of(least_held - 256 * MIB, kept).most < k3s);
         }
         assert_eq!(super::least_memory_holding(u64::MAX, 100), u64::MAX);
         let bare = config("");
@@ -2479,9 +2480,9 @@ mod tests {
             unit("web.service", None),
         ];
         assert_eq!(tasks_beyond_the_bound(&desktop, 5 << 30, seat), None);
-        assert_eq!(crate::layers::workload_tasks(3 << 30, seat), 393);
+        assert_eq!(atomos_init_interface::layers::of(3 << 30, seat).tasks, 393);
         assert_eq!(
-            crate::layers::workload_tasks(super::mem_total(5 << 30), seat),
+            atomos_init_interface::layers::of(super::mem_total(5 << 30), seat).tasks,
             988
         );
         let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat).expect("refused");
@@ -2493,13 +2494,13 @@ mod tests {
              its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
              MiB on; web.service declares no ceiling and shares what the others leave"
         );
-        assert!(crate::layers::workload_tasks(super::mem_total(2304 << 20), seat) >= 264);
-        assert!(crate::layers::workload_tasks(super::mem_total(2048 << 20), seat) < 264);
+        assert!(atomos_init_interface::layers::of(super::mem_total(2304 << 20), seat).tasks >= 264);
+        assert!(atomos_init_interface::layers::of(super::mem_total(2048 << 20), seat).tasks < 264);
         // Exactly the bound the machine gets fits; one task more, still
         // within the bound of the installed memory -- 262 --, is refused.
         let at_the_bound = [unit("a.service", Some(247))];
         assert_eq!(tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat), None);
-        assert_eq!(crate::layers::workload_tasks(2 << 30, seat), 262);
+        assert_eq!(atomos_init_interface::layers::of(2 << 30, seat).tasks, 262);
         let past_it = [unit("a.service", Some(248))];
         assert!(tasks_beyond_the_bound(&past_it, 2 << 30, seat).is_some());
         // Two units that declare no ceiling are named together.

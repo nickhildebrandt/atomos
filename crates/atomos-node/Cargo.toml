@@ -40,8 +40,9 @@ atomos-http-agent = { workspace = true }
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
 # Decision 0152's arithmetic of the workload's bounds, the one implementation
-# atomos-init lays them by: the kubelet reserves what is not the workload's.
-atomos-init = { workspace = true }
+# atomos-init lays them by, in what PID 1 shares with the programs after it
+# (§5d rule 4): the kubelet reserves what is not the workload's.
+atomos-init-interface = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
