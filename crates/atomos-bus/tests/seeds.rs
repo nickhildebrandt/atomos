@@ -16,9 +16,10 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_bus::broker::{Failed, Limits, Monitoring, Ownership, PeerId, Unlisted};
+use atomos_bus::broker::{Failed, Limits, Monitoring, PeerId};
 use atomos_bus::controller::{Command, INTERFACE, PATH, Policy, Report};
 use atomos_bus::identity::Identity;
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ErrorName;
