@@ -12,6 +12,7 @@ mod common;
 
 use atomos_engine::index::{self, Index};
 use atomos_engine::store::Cache;
+use atomos_testkit::read_only::ReadOnly;
 
 use common::sha256;
 
@@ -171,7 +172,6 @@ fn an_index_read_once_is_read_from_the_store_after() {
 
 #[test]
 fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-index-unkept-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -179,17 +179,16 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     let directory = temporary.path();
     let cache = Cache::at(directory).expect("a cache");
     // Nothing may be written under it any more: a full disk, a directory
-    // somebody else owns.
-    let shut = |mode: u32| {
-        for entry in std::fs::read_dir(directory).expect("the cache's directories") {
-            let path = entry.expect("an entry").path();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
-                .expect("its mode");
-        }
-    };
-    shut(0o555);
+    // somebody else owns. Each store's own folder read-only, the folders
+    // in it as they were: where a download arrives, which it must write
+    // to be fetched at all; a fresh cache holds no folder of a key's.
+    let stores: Vec<std::path::PathBuf> = std::fs::read_dir(directory)
+        .expect("the cache's directories")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    let read_only = ReadOnly::of(stores).expect("read-only");
     let read = index::read(&[named()], &cache, &served);
-    shut(0o755);
+    drop(read_only);
     let (catalogue, unkept) = read.expect("read all the same");
     assert!(catalogue.names("zlib1g"));
     // Neither the index as it was fetched (Q-307) nor the table read of
