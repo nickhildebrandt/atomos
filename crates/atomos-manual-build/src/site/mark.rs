@@ -7,7 +7,7 @@
 //! and the icon a phone keeps. No font and no image program is used: the
 //! name's letters are strokes of the same geometry, each pixel covered as
 //! far as its distance from the stroke says, and the pixels are written as
-//! PNG (RFC 2083) as the site's every picture is.
+//! PNG (RFC 2083) by `atomos-png`, as the site's every picture is.
 
 use std::fmt::Write as _;
 
@@ -619,7 +619,10 @@ mod tests {
         };
         assert_eq!(
             faults,
-            ["the site's preview card: it is 0 by 63 pixels, and a picture is 1 to 8192 each way"]
+            [
+                "the site's preview card: it is 0 by 63 pixels, where a picture is 1 to \
+                 2147483647 each way"
+            ]
         );
         assert!(matches!(favicon(0), Err(Error::Faults(_))));
         assert_eq!(
