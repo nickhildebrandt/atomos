@@ -10,9 +10,9 @@
 //! built-in panel first, and a monitor plugged in or out is followed.
 //! `--device PATH` names the DRM device; `--headless` draws on a
 //! 1920x1080 framebuffer at 60 Hz instead, with no seat. A desktop's
-//! compositor starts no program: the shell's components are units of their
-//! own, started with the session, and a client is given a component's
-//! role by its unit (`shell::grant`). `--kiosk` makes it a
+//! compositor starts no program: the shell's components and the clipboard
+//! history are units of their own, started with the session, and a client
+//! is given a component's role by its unit (`shell::grant`). `--kiosk` makes it a
 //! kiosk's (`kiosk`): it serves one client at a time on `wayland-0` -- the
 //! program its own unit starts -- full screen on the primary monitor,
 //! keeps no key but the chord `--administrator-key CHORD` names, and turns

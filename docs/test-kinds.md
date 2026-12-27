@@ -45,6 +45,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks and resolved features, and atomos-epoch's and the driver's integration tests read the workspace's | yes | yes |
 | atomos-catalogue | yes | no -- types and their order alone, held in use by atomos-config's and atomos-output's tests of every entry | yes | no -- reads nothing |
 | atomos-ci | yes | yes | yes | yes |
+| atomos-clipboard-history | yes | yes | yes | no -- it reads the compositor's events, which wayland-client reads and the compositor's side of which `drive_clipboard_history` and `drive_data_control` fuzz, and a copy's bytes, which it only counts against its bound and asks std whether they are UTF-8; any order of those events, and any bytes of a copy, are held by its property tests, and the bound by its unit tests |
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-places | yes | yes | yes | yes |

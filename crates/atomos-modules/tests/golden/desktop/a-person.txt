@@ -64,6 +64,60 @@ atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 atomos-greeter:!:::::::
 ada:!:::::::
+== /etc/systemd/system/atomos-clipboard-history.service  file, 0644, 0:0
+# Written by atomos: the atomos-clipboard-history service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's clipboard history: what was copied kept after its program closed
+StartLimitIntervalSec=0
+BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+After=atomos-desktop.service user-runtime-dir@36398.service
+
+[Service]
+Type=exec
+Slice=user-36398-session.slice
+ExecStart=/usr/lib/atomos/atomos-clipboard-history
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=6
+RestartMaxDelaySec=5s
+User=ada
+Group=ada
+OOMScoreAdjust=0
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
 # Written by atomos: the atomos-consoles service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -181,7 +235,7 @@ DevicePolicy=closed
 [Unit]
 Description=The atomos Desktop, ada's session
 Requires=atomos-drawing.service
-Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
+Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service atomos-clipboard-history.service
 After=atomos-power.service atomos-drawing.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service

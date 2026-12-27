@@ -15,7 +15,10 @@
 //! `atomos-greeter.service` ([`atomos_peer::unit::session_program`]), run
 //! as the greeter's account in that account's session slice (block
 //! greeterunit; the coordinator's ruling of 2026-12-23 22:23, Q-652
-//! answered) -- one mechanism for every part of the desktop. Every
+//! answered); and so is the clipboard history, which keeps what was
+//! copied after its program closed: `atomos-clipboard-history.service`,
+//! run as the person in the person's session slice
+//! (D-20261224-1413-13) -- one mechanism for every part of the desktop. Every
 //! connection to the socket is judged once, as it is accepted and before
 //! a byte of it is read: the kernel names the process that connected by
 //! its pidfd and its user (`SO_PEERPIDFD`, `SO_PEERCRED`), and the
@@ -32,9 +35,10 @@
 //! among it, is root's, so no process of the user's moves itself into
 //! it; only root makes a system unit or a drop-in of one, and no image has
 //! a polkitd to let anybody else; `kernel.yama.ptrace_scope` is 2, so no
-//! process of the user's traces a component; and neither the shell nor the
-//! greeter starts a program (`atomos-shell`'s `launch`, decision 0238), so
-//! everything in a role's group is that role's program.
+//! process of the user's traces a component; and neither the shell, the
+//! greeter nor the clipboard history starts a program (`atomos-shell`'s
+//! `launch`, decision 0238), so everything in a role's group is that
+//! role's program.
 //!
 //! **What is left** (the coordinator's ruling of 2026-12-24 on review
 //! finding 4): a component runs as the person, so whatever the person's
@@ -53,7 +57,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
-use atomos_peer::unit::{Placement, session_part};
+use atomos_peer::unit::{Placement, session_part, session_program};
 use atomos_peer::{Caller, Refusal};
 use atomos_wayland::access::Access;
 use atomos_wayland_protocols::role::ShellRole;
@@ -72,18 +76,34 @@ pub enum Served {
 }
 
 /// The unit a role is granted to: a component's own,
-/// `atomos-shell-<word>.service`, or the greeter's,
-/// `atomos-greeter.service`; none for a role no unit has.
+/// `atomos-shell-<word>.service`, the greeter's, `atomos-greeter.service`,
+/// or the clipboard history's, `atomos-clipboard-history.service`; none
+/// for a role no unit has.
 #[must_use]
 pub fn unit_of(role: ShellRole) -> Option<String> {
-    if role == ShellRole::Greeter {
-        return Some(atomos_peer::unit::session_program(
-            atomos_programs::GREETER.name,
-        ));
+    match role {
+        ShellRole::Greeter => Some(session_program(atomos_programs::GREETER.name)),
+        ShellRole::ClipboardHistory => {
+            Some(session_program(atomos_programs::CLIPBOARD_HISTORY.name))
+        }
+        _ => atomos_programs::SHELL_PARTS
+            .contains(&role.word())
+            .then(|| session_part(atomos_programs::SHELL.name, role.word())),
     }
-    atomos_programs::SHELL_PARTS
-        .contains(&role.word())
-        .then(|| session_part(atomos_programs::SHELL.name, role.word()))
+}
+
+/// The roles a compositor that serves `served` grants: a desktop's, each
+/// of the shell's components and the clipboard history; a greeter's, the
+/// greeter alone.
+fn granted_by(served: Served) -> Vec<ShellRole> {
+    match served {
+        Served::Desktop => atomos_programs::SHELL_PARTS
+            .iter()
+            .filter_map(|word| ShellRole::from_word(word))
+            .chain([ShellRole::ClipboardHistory])
+            .collect(),
+        Served::Greeter => vec![ShellRole::Greeter],
+    }
 }
 
 /// The role whose unit `placement` is, where it is directly in user
@@ -92,13 +112,8 @@ pub fn unit_of(role: ShellRole) -> Option<String> {
 #[must_use]
 pub fn role_of(placement: &Placement, uid: u32, served: Served) -> Option<ShellRole> {
     let unit = placement.in_session(uid)?;
-    let granted: &[&str] = match served {
-        Served::Desktop => &atomos_programs::SHELL_PARTS,
-        Served::Greeter => &[ShellRole::Greeter.word()],
-    };
-    granted
-        .iter()
-        .filter_map(|word| ShellRole::from_word(word))
+    granted_by(served)
+        .into_iter()
         .find(|role| unit_of(*role).as_deref() == Some(unit))
 }
 
@@ -155,12 +170,13 @@ pub fn access(
 pub const GREETER_ALONE: &str = "a connection is closed unread: a greeter's compositor serves \
                                  the login screen's unit alone";
 
-/// The role as a line says it: the greeter, or the shell's component.
+/// The role as a line says it: the greeter, the clipboard history, or the
+/// shell's component.
 fn said_of(role: ShellRole) -> String {
-    if role == ShellRole::Greeter {
-        "the greeter".to_owned()
-    } else {
-        format!("the shell's {}", role.word())
+    match role {
+        ShellRole::Greeter => "the greeter".to_owned(),
+        ShellRole::ClipboardHistory => "the clipboard history".to_owned(),
+        _ => format!("the shell's {}", role.word()),
     }
 }
 
@@ -336,6 +352,53 @@ mod tests {
         }
     }
 
+    /// Requirement: D-20261224-1413-13 (the clipboard history keeps what
+    /// was copied, a program of its own) and decision 0303, item 6 (its
+    /// role alone reads the selections). Technique: equivalence
+    /// partitioning of the places and the compositors. Oracle: the unit's
+    /// name, `atomos-clipboard-history.service`, as written once.
+    #[test]
+    fn the_clipboard_history_is_granted_to_its_own_unit_by_a_desktop_s_compositor_alone() {
+        let unit = "atomos-clipboard-history.service";
+        assert_eq!(unit_of(ShellRole::ClipboardHistory).as_deref(), Some(unit));
+        assert_eq!(
+            role_of(&placed(&SESSION, unit), 1000, Served::Desktop),
+            Some(ShellRole::ClipboardHistory)
+        );
+        // A greeter's compositor grants it nowhere; nor does a desktop's in
+        // another person's slice, the person's own slice or the apps'.
+        assert_eq!(
+            role_of(&placed(&SESSION, unit), 1000, Served::Greeter),
+            None
+        );
+        for (slices, uid) in [
+            (&SESSION[..], 1001),
+            (&["user.slice", "user-1000.slice"][..], 1000),
+            (
+                &["user.slice", "user-1000.slice", "user-1000-app.slice"][..],
+                1000,
+            ),
+        ] {
+            assert_eq!(
+                role_of(&placed(slices, unit), uid, Served::Desktop),
+                None,
+                "{slices:?} {uid}"
+            );
+        }
+        // A unit of a similar name is none.
+        for other in [
+            "atomos-shell-clipboard-history.service",
+            "atomos-clipboard-history-x.service",
+            "atomos-clipboard.service",
+        ] {
+            assert_eq!(
+                role_of(&placed(&SESSION, other), 1000, Served::Desktop),
+                None,
+                "{other}"
+            );
+        }
+    }
+
     /// The access the test's own process is given on a socket pair, its
     /// `cgroup` file `group` under a directory of the test's own, judged
     /// for user `uid` by a compositor that serves `served`.
@@ -374,6 +437,27 @@ mod tests {
                 "the shell's panel is served, process {} of its unit atomos-shell-panel.service",
                 std::process::id()
             )
+        );
+    }
+
+    #[test]
+    fn a_process_of_the_clipboard_history_s_unit_is_served_as_it_and_said() {
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let group = format!(
+            "0::/user.slice/user-{uid}.slice/user-{uid}-session.slice/atomos-clipboard-history.service\n"
+        );
+        let (access, said) = judged(Some(&group), uid, Served::Desktop);
+        assert_eq!(access, Some(Access::Shell(ShellRole::ClipboardHistory)));
+        assert_eq!(
+            said,
+            Some((
+                Priority::Info,
+                format!(
+                    "the clipboard history is served, process {} of its unit \
+                     atomos-clipboard-history.service",
+                    std::process::id()
+                )
+            ))
         );
     }
 

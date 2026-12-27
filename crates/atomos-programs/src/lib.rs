@@ -697,6 +697,7 @@ mod tests {
         assert_eq!(
             names(desktop_of([])),
             [
+                "atomos-clipboard-history",
                 "atomos-compositor",
                 "atomos-greeter",
                 "atomos-login",
@@ -710,6 +711,7 @@ mod tests {
         assert_eq!(
             names(desktop_of([&CLOCKS])),
             [
+                "atomos-clipboard-history",
                 "atomos-clocks",
                 "atomos-clocks-alarms",
                 "atomos-compositor",

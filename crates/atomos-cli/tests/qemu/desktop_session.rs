@@ -507,7 +507,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // on the screen -- every app then still running and drawing its picture.
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
-    // button, and dragged and dropped. And an action the Console offers on
+    // button, and dragged and dropped; and the Text Editor's own copy pasted
+    // after it was closed (D-20261224-1413-13). And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329), whose host service starts ada's shell there,
     // and a command typed into the Console's window runs in it (M22.411).
@@ -610,7 +611,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at.join("keys/ssh-root"),
     );
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
-    text_passes_between_two_apps(&machine, port, &key);
+    text_passes_between_two_apps(&machine, port, (&key, &at.join("keys/ssh-root")));
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop::chromium_keeps_its_app_identity(port, &key);

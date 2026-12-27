@@ -78,6 +78,24 @@ pub const CAMERA: Program = Program {
     profile: "release",
 };
 
+/// `atomos-clipboard-history`, built by `crates/atomos-clipboard-history`.
+pub const CLIPBOARD_HISTORY: Program = Program {
+    name: "atomos-clipboard-history",
+    package: "atomos-clipboard-history",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-clipboard-history",
+    identifier: None,
+    data: &[],
+    desktop: true,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-clocks`, built by `crates/atomos-clocks`.
 pub const CLOCKS: Program = Program {
     name: "atomos-clocks",
@@ -948,6 +966,7 @@ pub const PROGRAMS: &[Program] = &[
     ARCHIVE_READER,
     CALCULATOR,
     CAMERA,
+    CLIPBOARD_HISTORY,
     CLOCKS,
     CLOCKS_ALARMS,
     COMPOSITOR,

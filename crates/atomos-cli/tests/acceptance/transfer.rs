@@ -3,9 +3,10 @@
 //! Text passed between two apps of a desktop machine (roadmap M22.5, the
 //! compositor's porting record D-10): copied in one and pasted in the
 //! other, selected in one and pasted in the other by the middle button,
-//! and dragged from one into the other -- each by the person's own key or
-//! click on the machine's screen, as the compositor grants a selection
-//! and a drag. The receiving app is the Text Editor, which keeps the text
+//! and dragged from one into the other; and a copy pasted after the
+//! program that made it was closed (D-20261224-1413-13) -- each by the
+//! person's own key or click on the machine's screen, as the compositor
+//! grants a selection and a drag. The receiving app is the Text Editor, which keeps the text
 //! of a new document as a draft a few seconds after each change: the
 //! draft is what the test reads back.
 
@@ -17,7 +18,8 @@ use atomos_testkit::screen::{Button, click, drag, hold_button, point};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{PARKED, SCREEN, as_ada, settled};
+use super::desktop::{PARKED, SCREEN, as_ada, as_ada_until, first_screen_that, settled};
+use super::pooled::as_root;
 
 /// What the Calculator shows as [`super::desktop_overview::the_overview_and_the_switcher`]
 /// leaves it: 6 x 7 worked out.
@@ -70,7 +72,11 @@ const STEPS: u32 = 16;
 /// Editor's text; and dragged from the Calculator, where it is still
 /// selected, and dropped in the Text Editor's text. The Text Editor is
 /// stopped after.
-pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &Path) {
+pub(crate) fn text_passes_between_two_apps(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
     machine
         .press_together(&["ctrl", "c"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -136,13 +142,14 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
         "the selected answer pasted by the middle button",
     );
     dragged(machine);
-    drafted(
+    let held = drafted(
         machine,
         port,
         key,
         held,
         "the selected answer dragged and dropped",
     );
+    a_copy_outlives_the_program_that_made_it(machine, port, (key, root), held);
     as_ada(
         port,
         key,
@@ -154,6 +161,114 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
     point(&mut monitor(machine), PARKED, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let _ = settled(machine, "the Text Editor gone");
+}
+
+/// The Text Editor's text, copied there by Control+C, is pasted into it
+/// again by Control+V once the Text Editor was closed and started anew
+/// (D-20261224-1413-13): the copy outlives the program that made it, as
+/// the clipboard history's stand-in becomes the clipboard in the step the
+/// closed program's copy goes. The text holds the answer `held` times, at
+/// least three, and the Calculator's own copy, which the Calculator still
+/// offers, once: a paste of `held` answers or more is the Text Editor's
+/// copy, as one Control+V pastes at most twice. The Text Editor is left
+/// open, its state kept aside again as at its first start.
+fn a_copy_outlives_the_program_that_made_it(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    held: usize,
+) {
+    // The Text Editor made the active window by a click in its text: the
+    // Calculator is, since the click before its double click.
+    click(&mut monitor(machine), PASTED_AT, SCREEN, Button::Left, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the Text Editor active");
+    // The holder's lines as ada reads them -- her journal, which the wait
+    // below reads -- are its lines as root reads them: the copies the
+    // Calculator made before were read and counted alike.
+    let before = copies_given(port, key);
+    assert_eq!(
+        before,
+        copies_given_as_root(port, root),
+        "ada's journal counts the clipboard history's copies otherwise than root's"
+    );
+    for keys in [["ctrl", "a"], ["ctrl", "c"]] {
+        machine
+            .press_together(&keys)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    // The clipboard history read the copy and gave its stand-in before the
+    // Text Editor closes.
+    let _ = as_ada_until(
+        port,
+        key,
+        GIVEN_LINES,
+        "the clipboard history read no copy of the Text Editor's text",
+        |said| {
+            said.trim()
+                .parse::<usize>()
+                .is_ok_and(|given| given > before)
+        },
+    );
+    let _ = settled(machine, "the Text Editor's text copied");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {TEXT_EDITOR} && {RESTORE_STATE} && {KEEP_STATE}"),
+        "the Text Editor could not be closed",
+    );
+    let closed = settled(machine, "the Text Editor closed");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {TEXT_EDITOR}"),
+        "the Text Editor could not be started anew",
+    );
+    // Its window drawn anew, centred, and given the keyboard.
+    let _ = first_screen_that(machine, "the Text Editor started anew", |now| {
+        *now != closed
+    });
+    let _ = settled(machine, "the Text Editor started anew");
+    machine
+        .press_together(&["ctrl", "v"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    drafted(
+        machine,
+        port,
+        key,
+        held.saturating_sub(1),
+        "the copy of the closed Text Editor pasted",
+    );
+}
+
+/// How many lines of copies read and given the clipboard history's journal holds
+/// this boot: its line `a copy is read and its stand-in given: N bytes`
+/// (`atomos_clipboard_history::holder`), which names no text.
+const GIVEN_LINES: &str = "journalctl -b -q --no-pager -o cat -u atomos-clipboard-history.service \
+     | grep -c '^a copy is read and its stand-in given' || true";
+
+/// How many copies the clipboard history read and gave this boot, by its journal as
+/// ada reads it.
+fn copies_given(port: u16, key: &Path) -> usize {
+    journal_count(&as_ada(
+        port,
+        key,
+        GIVEN_LINES,
+        "the clipboard history's journal",
+    ))
+}
+
+/// How many copies the clipboard history read and gave this boot, by the system's
+/// journal as root reads it.
+fn copies_given_as_root(port: u16, root: &Path) -> usize {
+    journal_count(&as_root(port, root, GIVEN_LINES))
+}
+
+/// The count [`GIVEN_LINES`] said.
+fn journal_count(said: &str) -> usize {
+    said.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the clipboard history's journal counted {said:?}"))
 }
 
 /// The answer, still selected in the Calculator, dragged to the Text

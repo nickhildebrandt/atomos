@@ -77,6 +77,10 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "ext_data_control",
         &protocols::ext_data_control::interfaces::INTERFACES,
     ),
+    (
+        "atomos_clipboard_history",
+        &protocols::atomos_clipboard_history::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -179,7 +183,9 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // `set_caption` request and added the `captions` event: one message
     // more. ext_data_control, the clipboard history's, adds one protocol of
     // 4 interfaces and 17 messages (`grep -c` as above).
-    assert_eq!((sources.len(), interfaces, messages), (16, 63, 344));
+    // atomos_clipboard_history_v1, the history's keeping of a copy past its
+    // program, adds one protocol of 1 interface and 3 messages.
+    assert_eq!((sources.len(), interfaces, messages), (17, 64, 347));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -225,6 +231,7 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
     // takes its 4 side files away, with 10 of those fields and 5 of those
     // parameters. ext_data_control adds 8 side files and no such field or
-    // parameter: its enumerations are its errors alone.
-    assert_eq!((files, typed), (98, 91));
+    // parameter: its enumerations are its errors alone. So does
+    // atomos_clipboard_history, with 2 side files.
+    assert_eq!((files, typed), (100, 91));
 }

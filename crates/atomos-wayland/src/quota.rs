@@ -368,9 +368,10 @@ pub const HELD_DESCRIPTORS: usize = CONNECTIONS
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::{
-        atomos_shell, ext_data_control, ext_idle_notify, ext_session_lock, fractional_scale,
-        input_method, linux_dmabuf, presentation_time, primary_selection, security_context,
-        text_input, viewporter, virtual_keyboard, wayland, xdg_activation, xdg_shell,
+        atomos_clipboard_history, atomos_shell, ext_data_control, ext_idle_notify,
+        ext_session_lock, fractional_scale, input_method, linux_dmabuf, presentation_time,
+        primary_selection, security_context, text_input, viewporter, virtual_keyboard, wayland,
+        xdg_activation, xdg_shell,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -383,7 +384,8 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 63] = [
+    const INTERFACES: [&Interface; 64] = [
+        &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
         &atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE,
         &ext_data_control::interfaces::EXT_DATA_CONTROL_MANAGER_V1_INTERFACE,
         &ext_data_control::interfaces::EXT_DATA_CONTROL_DEVICE_V1_INTERFACE,
