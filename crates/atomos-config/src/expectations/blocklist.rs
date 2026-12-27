@@ -173,6 +173,38 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
             "ib_iser",
         ],
     ),
+    (
+        "NVIDIA's graphics drivers: atomos 1.0 supports no NVIDIA graphics \
+         (decision 0407, D-20261227-1051), so an NVIDIA card stays without a \
+         driver, where the kernel's runtime power management lets it sleep, \
+         and a machine's console stays on the firmware's framebuffer",
+        &[
+            // The open driver of every NVIDIA card.
+            "nouveau",
+            // Its successor, a core and a DRM driver over it (Linux 6.15
+            // and 6.16): not built in Debian's kernel today; listed so that
+            // they stay out if they ever are.
+            "nova_core",
+            "nova",
+            // The TV encoders of NVIDIA's cards of before 2006, whose one
+            // user is nouveau (Kconfig `DRM_I2C_CH7006`, `DRM_I2C_SIL164`).
+            "ch7006",
+            "sil164",
+            // VirtualLink, the alternate mode of the USB-C port of NVIDIA's
+            // cards of 2018 and 2019: its one user is such a card.
+            "typec_nvidia",
+            // The I2C controller on such a card that reaches its port's
+            // controller (Kconfig `I2C_NVIDIA_GPU`), and the framebuffer
+            // drivers of NVIDIA's cards, which would take one the firmware's
+            // framebuffer draws on (`FB_NVIDIA`, `FB_RIVA`): not built in
+            // Debian's kernel today; listed so that they stay out if they
+            // ever are. Each by its file's name, as the kernel's makefile
+            // names it.
+            "i2c-nvidia-gpu",
+            "nvidiafb",
+            "rivafb",
+        ],
+    ),
 ];
 
 /// Every name [`BLOCKED`] lists, in its order.
@@ -300,6 +332,15 @@ mod tests {
         // UDF is mounted, read-only (Q-636); HFS+ is not.
         assert!(!blocked("udf"));
         assert!(blocked("hfsplus"));
+        // NVIDIA's drivers (decision 0407), the core and the DRM driver of
+        // nova among them.
+        assert!(blocked("nouveau"));
+        assert!(blocked("nova-core"));
+        assert!(blocked("nova"));
+        assert!(blocked("typec-nvidia"));
+        assert!(blocked("i2c-nvidia-gpu"));
+        assert!(blocked("nvidiafb"));
+        assert!(blocked("rivafb"));
     }
 
     #[test]

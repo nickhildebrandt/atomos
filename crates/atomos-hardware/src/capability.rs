@@ -47,11 +47,18 @@ pub enum Capability {
     /// installed machine is said to be at the highest priority
     /// ([`crate::sysfs::SecureBoot`]).
     SecureBoot,
+    /// Graphics atomos 1.0 draws a session on: a card other than NVIDIA's,
+    /// or, where the machine has no card in PCI at all, the firmware's
+    /// framebuffer, drawn in software (decision 0407) -- what a desktop or a
+    /// kiosk on a screen needs, read as the machine's PCI functions of the
+    /// display class ([`crate::graphics`]). A machine with at least one
+    /// card, every one of them NVIDIA's, lacks it.
+    Graphics,
 }
 
 impl Capability {
     /// Every capability, in their order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::MicroarchitectureLevel,
         Self::Aes,
         Self::Virtualisation,
@@ -59,6 +66,7 @@ impl Capability {
         Self::Tpm2,
         Self::Uefi,
         Self::SecureBoot,
+        Self::Graphics,
     ];
 
     /// The word a record writes it with.
@@ -72,6 +80,7 @@ impl Capability {
             Self::Tpm2 => "tpm-2.0",
             Self::Uefi => "uefi",
             Self::SecureBoot => "secure-boot",
+            Self::Graphics => "graphics",
         }
     }
 }
@@ -87,6 +96,7 @@ impl std::fmt::Display for Capability {
             Self::Tpm2 => "TPM 2.0",
             Self::Uefi => "UEFI",
             Self::SecureBoot => "Secure Boot",
+            Self::Graphics => "graphics atomos 1.0 draws on (a card other than NVIDIA's, or none)",
         })
     }
 }
@@ -94,7 +104,7 @@ impl std::fmt::Display for Capability {
 /// A word that names no capability.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "{0:?} names no capability: one of {level}, aes, virtualisation, iommu, tpm-2.0, uefi or secure-boot",
+    "{0:?} names no capability: one of {level}, aes, virtualisation, iommu, tpm-2.0, uefi, secure-boot or graphics",
     level = BASELINE.word()
 )]
 pub struct Unknown(pub String);
@@ -187,7 +197,8 @@ mod tests {
                 "an IOMMU enabled",
                 "TPM 2.0",
                 "UEFI",
-                "Secure Boot"
+                "Secure Boot",
+                "graphics atomos 1.0 draws on (a card other than NVIDIA's, or none)"
             ]
         );
     }
