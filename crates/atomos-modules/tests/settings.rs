@@ -202,6 +202,10 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
     // the sandbox here (Q-031).
     struct Recording(std::sync::Mutex<Vec<String>>);
     impl atomos_modulekit::sandbox::Sandbox for Recording {
+        fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+            Some(&common::sandboxes::StandIn)
+        }
+
         fn packages(&self) -> Option<&dyn atomos_modulekit::packages::Packages> {
             Some(&common::sandboxes::Chooses)
         }
