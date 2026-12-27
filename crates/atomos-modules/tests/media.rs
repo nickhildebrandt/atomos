@@ -13,6 +13,9 @@
 
 mod common;
 
+use atomos_config::media::{
+    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SILENCE_DROP_IN, SUSPENDED_AFTER,
+};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
     CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES, packages,
@@ -89,6 +92,57 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
     );
     for service in &SOUND_SERVICES {
         assert!(image.exists(&service.drop_in()), "{}", service.unit);
+    }
+}
+
+/// Verifies: REQ-SOUND-1, REQ-SOUND-3. Technique: partition. Oracle: specification.
+#[test]
+fn the_graph_s_clock_and_its_silence_are_set_wherever_there_is_sound() {
+    // No sound, no clock and no silence.
+    let (image, _) = asked_and_written("", "");
+    assert!(!image.exists(CLOCK_DROP_IN) && !image.exists(SILENCE_DROP_IN));
+    for blocks in ["hardware: [audio]\n", DESKTOP] {
+        let (image, _) = asked_and_written("", blocks);
+        // PipeWire's: the graph at 48 kHz, cards opened at that rate alone,
+        // 1024 frames where no client asks -- merged into its own
+        // `context.properties`, no section overridden.
+        let clock = text(&image, CLOCK_DROP_IN);
+        assert!(
+            clock.starts_with("# Written by atomos: the sound graph's clock"),
+            "{clock}"
+        );
+        assert!(
+            clock.ends_with(
+                "context.properties = {\n    \
+                 # The graph's one rate: a stream at another is resampled (measurement 0447).\n    \
+                 default.clock.rate          = 48000\n    \
+                 # Every card opened at the graph's rate alone, never following a stream's.\n    \
+                 default.clock.allowed-rates = [ 48000 ]\n    \
+                 # Where no client asks for another: at most some 47 cycles a second.\n    \
+                 default.clock.quantum       = 1024\n}\n"
+            ),
+            "{clock}"
+        );
+        assert_eq!(
+            (GRAPH_RATE, ALLOWED_RATES, DEFAULT_QUANTUM),
+            (48_000, [48_000], 1024)
+        );
+        // WirePlumber's: every card's node suspended after 5 s of silence,
+        // appended to WirePlumber's own rules.
+        let silence = text(&image, SILENCE_DROP_IN);
+        assert!(
+            silence.ends_with(
+                "monitor.alsa.rules = [\n  {\n    \
+                 # Every card's node suspended after its seconds of silence, its stream\n    \
+                 # closed, so that nothing wakes for silence (measurement 0447).\n    \
+                 matches = [ { node.name = \"~alsa_.*\" } ]\n    \
+                 actions = { update-props = { session.suspend-timeout-seconds = 5 } }\n  \
+                 }\n]\n"
+            ),
+            "{silence}"
+        );
+        assert_eq!(SUSPENDED_AFTER, 5);
+        assert!(!silence.contains("override."), "{silence}");
     }
 }
 
@@ -268,5 +322,66 @@ fn no_system_account_starts_a_sound_service_nor_its_socket() {
             assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
             assert!(laid.contains(held), "{laid}");
         }
+    }
+}
+
+/// Verifies: REQ-SOUND-1. Technique: partition. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs pw-config, and the mechanism stage runs it"]
+fn pw_config_merges_the_graph_s_clock_into_pipewire_s_own_configuration() {
+    // Roadmap M22.86, measurement 0447: PipeWire's own reader of its
+    // configuration, given the host's `pipewire.conf` and the module's
+    // drop-in beside it, merges each setting into `context.properties` as
+    // the server does -- the very lines the claims look for; and without
+    // the drop-in, none of them, so that a drop-in PipeWire did not read
+    // fails.
+    use atomos_config::media::clock_as_merged;
+
+    let (image, _) = asked_and_written("", "hardware: [audio]\n");
+    let merged = |with_drop_in: bool| {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-media-clock-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        std::fs::copy(
+            "/usr/share/pipewire/pipewire.conf",
+            directory.path().join("pipewire.conf"),
+        )
+        .expect("PipeWire's own configuration");
+        if with_drop_in {
+            let drop_ins = directory.path().join("pipewire.conf.d");
+            std::fs::create_dir(&drop_ins).expect("made");
+            std::fs::write(
+                drop_ins.join("61-atomos-clock.conf"),
+                text(&image, CLOCK_DROP_IN),
+            )
+            .expect("written");
+        }
+        let out = atomos_testkit::run::command("pw-config")
+            .env("PIPEWIRE_CONFIG_DIR", directory.path())
+            .args([
+                "--no-colors",
+                "--name",
+                "pipewire.conf",
+                "merge",
+                "context.properties",
+            ])
+            .output()
+            .expect("pw-config runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let with = merged(true);
+    let without = merged(false);
+    for (setting, line) in clock_as_merged() {
+        assert!(with.contains(&line), "{setting}: {line} in:\n{with}");
+        assert!(
+            !without.contains(&line),
+            "{setting} without the drop-in:\n{without}"
+        );
     }
 }

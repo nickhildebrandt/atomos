@@ -5,13 +5,21 @@
 //! system account, and GStreamer's plugins by the project's consent.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind};
-use atomos_config::media::{CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_SOCKETS, SOUND_UNITS};
+use atomos_config::media::{
+    CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_SOCKETS,
+    SOUND_UNITS,
+};
 
 use super::common::claims::{claim, claims, claims_on};
 
 /// Ada at a desktop.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
                        desktop:\n  users: [ada]\n";
+
+/// How many claims the sound stack makes wherever it is: its start, its
+/// three services' confinement, the two kinds of account it is not for, the
+/// graph's clock's three settings and its silence.
+const SOUND: usize = 10;
 
 /// The ids of the media stack's claims.
 fn media(claims: &[atomos_config::expectations::Expectation]) -> Vec<&str> {
@@ -43,6 +51,10 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
             "media:sound/confined/pipewire-pulse.service",
             "media:sound/not_for_system_accounts/daemon",
             "media:sound/not_for_system_accounts/nobody",
+            "media:sound/clock/rate",
+            "media:sound/clock/allowed_rates",
+            "media:sound/clock/quantum",
+            "media:sound/suspended_after_silence",
         ]
     );
     // Pointed at the hardware's line, the one a sound card is named on.
@@ -91,6 +103,67 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
     }
 }
 
+/// Verifies: REQ-SOUND-1, REQ-SOUND-3. Technique: partition. Oracle: specification.
+#[test]
+fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence_by_its_rule() {
+    let claimed = claims("hardware: [audio]\n");
+    for (setting, merged) in [
+        ("rate", "\"default.clock.rate\": 48000"),
+        (
+            "allowed_rates",
+            "\"default.clock.allowed-rates\": [ 48000 ]",
+        ),
+        ("quantum", "\"default.clock.quantum\": 1024"),
+    ] {
+        let clock = claim(&claimed, &format!("media:sound/clock/{setting}"));
+        assert_eq!(clock.level, Level::Three);
+        assert_eq!(
+            (clock.origin.field.as_str(), clock.origin.line),
+            ("hardware", Some(1))
+        );
+        assert_eq!(
+            clock.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "pw-config",
+                    "--no-colors",
+                    "--name",
+                    "pipewire.conf",
+                    "merge",
+                    "context.properties"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: merged.to_owned(),
+            }
+        );
+        // The drop-in moved aside, and put back.
+        assert_eq!(
+            clock.breaker,
+            Breaker::Commands {
+                breaks: format!("mv {CLOCK_DROP_IN} /run/atomos-broken-61-atomos-clock.conf"),
+                mends: format!("mv /run/atomos-broken-61-atomos-clock.conf {CLOCK_DROP_IN}"),
+            }
+        );
+    }
+    let silence = claim(&claimed, "media:sound/suspended_after_silence");
+    assert_eq!(silence.level, Level::One);
+    assert_eq!(
+        silence.check,
+        Check::FileContains {
+            path: SILENCE_DROP_IN.to_owned(),
+            needle: "session.suspend-timeout-seconds = 5".to_owned(),
+        }
+    );
+    assert_eq!(
+        silence.breaker,
+        Breaker::Commands {
+            breaks: format!("mv {SILENCE_DROP_IN} /run/atomos-broken-61-atomos-silence.conf"),
+            mends: format!("mv /run/atomos-broken-61-atomos-silence.conf {SILENCE_DROP_IN}"),
+        }
+    );
+}
+
 #[test]
 fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     // The project writes its consent on its first line, so that the line
@@ -106,7 +179,10 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     ] {
         assert!(ids.contains(&id), "{id} in {ids:?}");
     }
-    assert_eq!(ids.len(), 6 + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len());
+    assert_eq!(
+        ids.len(),
+        SOUND + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len()
+    );
     let gtk = claim(&claimed, "media:gstreamer/gtk4");
     assert_eq!(gtk.origin.field, "desktop");
     // The consented ones are the consent's: said at its line in the
@@ -141,7 +217,7 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     // the build's guard holds the rest out.
     let free = claims_on("proprietary: false\n", DESKTOP);
     let ids = media(&free);
-    assert_eq!(ids.len(), 6 + FREE_PLUGINS.len(), "{ids:?}");
+    assert_eq!(ids.len(), SOUND + FREE_PLUGINS.len(), "{ids:?}");
     assert!(!ids.contains(&"media:gstreamer/libav"), "{ids:?}");
 }
 

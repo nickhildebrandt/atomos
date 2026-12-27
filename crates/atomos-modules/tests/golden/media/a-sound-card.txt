@@ -1,3 +1,25 @@
+== /etc/pipewire/pipewire.conf.d/61-atomos-clock.conf  file, 0644, 0:0
+# Written by atomos: the sound graph's clock: one rate, the cards opened at it alone, and the quantum where no client asks (media, measurement 0447).
+# Changes here are replaced on the next build; change the configuration instead.
+context.properties = {
+    # The graph's one rate: a stream at another is resampled (measurement 0447).
+    default.clock.rate          = 48000
+    # Every card opened at the graph's rate alone, never following a stream's.
+    default.clock.allowed-rates = [ 48000 ]
+    # Where no client asks for another: at most some 47 cycles a second.
+    default.clock.quantum       = 1024
+}
+== /etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf  file, 0644, 0:0
+# Written by atomos: a card's node suspended after its seconds of silence, so that nothing of the sound stack wakes for silence (media, measurement 0447).
+# Changes here are replaced on the next build; change the configuration instead.
+monitor.alsa.rules = [
+  {
+    # Every card's node suspended after its seconds of silence, its stream
+    # closed, so that nothing wakes for silence (measurement 0447).
+    matches = [ { node.name = "~alsa_.*" } ]
+    actions = { update-props = { session.suspend-timeout-seconds = 5 } }
+  }
+]
 == /usr/lib/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of the user unit pipewire-pulse.service.
 # Changes here are replaced on the next build; change the configuration instead.

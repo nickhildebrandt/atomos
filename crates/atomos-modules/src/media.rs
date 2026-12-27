@@ -26,6 +26,14 @@
 //!   WirePlumber and the PulseAudio server carry a drop-in with what a
 //!   person's service manager can lay on them ([`systemd::UserDaemon`]),
 //!   realtime scheduling refused, so that no service takes it for itself.
+//! - **The graph's clock, and silence that costs nothing** (roadmap M22.86,
+//!   measurement 0447): PipeWire's drop-in ([`CLOCK_DROP_IN`]) holds the graph
+//!   at one rate, 48 kHz, every card opened at it alone and every other
+//!   rate resampled, and its quantum at 1024 frames where no client asks
+//!   for another; WirePlumber's ([`SILENCE_DROP_IN`]) suspends a card's node
+//!   after 5 s with nothing playing or recording, its stream closed, so that
+//!   nothing of the sound stack wakes for silence. Each value is
+//!   [`atomos_config::media`]'s, which the claims read too.
 //! - **GStreamer, with a desktop session** (R22.18): its base and good sets,
 //!   its PipeWire elements, GTK 4's paintable sink and GTK's own media
 //!   backend -- and, where the project consents to codecs under patent pools
@@ -37,7 +45,10 @@
 //!   plays through, libvpx's of the good set among them, are ranked out of
 //!   every player's choice ([`NEVER_PLAYED_BY`]).
 
-use atomos_config::media::SOUND_UNITS;
+use atomos_config::media::{
+    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SILENCE_DROP_IN, SOUND_UNITS,
+    SUSPENDED_AFTER,
+};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -89,6 +100,38 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/61-atomos-media.conf";
 
 /// The input that carries [`NEVER_PLAYED_BY`], with a desktop session alone.
 const UNRANKED: &str = "unranked";
+
+/// What [`CLOCK_DROP_IN`] holds.
+#[must_use]
+pub fn clock() -> String {
+    let rates: Vec<String> = ALLOWED_RATES.iter().map(u32::to_string).collect();
+    format!(
+        "context.properties = {{\n    \
+         # The graph's one rate: a stream at another is resampled (measurement 0447).\n    \
+         default.clock.rate          = {GRAPH_RATE}\n    \
+         # Every card opened at the graph's rate alone, never following a stream's.\n    \
+         default.clock.allowed-rates = [ {} ]\n    \
+         # Where no client asks for another: at most some 47 cycles a second.\n    \
+         default.clock.quantum       = {DEFAULT_QUANTUM}\n\
+         }}\n",
+        rates.join(" ")
+    )
+}
+
+/// What [`SILENCE_DROP_IN`] holds: WirePlumber's ALSA monitor's rule that
+/// gives every card's node its [`SUSPENDED_AFTER`], appended to WirePlumber's
+/// own rules, as its fragments' arrays are.
+#[must_use]
+pub fn silence() -> String {
+    format!(
+        "monitor.alsa.rules = [\n  {{\n    \
+         # Every card's node suspended after its seconds of silence, its stream\n    \
+         # closed, so that nothing wakes for silence (measurement 0447).\n    \
+         matches = [ {{ node.name = \"~alsa_.*\" }} ]\n    \
+         actions = {{ update-props = {{ session.suspend-timeout-seconds = {SUSPENDED_AFTER} }} }}\n  \
+         }}\n]\n"
+    )
+}
 
 /// What [`ENVIRONMENT`] holds: GStreamer's ranks of its features, each of
 /// [`NEVER_PLAYED_BY`] at NONE.
@@ -223,7 +266,13 @@ impl Legacy for Media {
                 .flat_map(|service| [Some(service.drop_in()), service.socket_drop_in()])
                 .flatten()
                 .map(Place::path)
-                .fold(step, Step::writes),
+                .fold(
+                    [CLOCK_DROP_IN, SILENCE_DROP_IN]
+                        .into_iter()
+                        .map(Place::path)
+                        .fold(step, Step::writes),
+                    Step::writes,
+                ),
         ])
     }
 
@@ -238,6 +287,29 @@ impl Legacy for Media {
                     because: "the decoders R22.18 never lets play, ranked below every player's \
                               choice (media)"
                         .to_owned(),
+                },
+            )?;
+        }
+        for (path, contents, because) in [
+            (
+                CLOCK_DROP_IN,
+                clock(),
+                "the sound graph's clock: one rate, the cards opened at it alone, and the \
+                 quantum where no client asks (media, measurement 0447)",
+            ),
+            (
+                SILENCE_DROP_IN,
+                silence(),
+                "a card's node suspended after its seconds of silence, so that nothing of the \
+                 sound stack wakes for silence (media, measurement 0447)",
+            ),
+        ] {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: path.to_owned(),
+                    contents,
+                    because: because.to_owned(),
                 },
             )?;
         }

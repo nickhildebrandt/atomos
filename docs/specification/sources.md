@@ -2359,7 +2359,7 @@ entered by the block that adds it.
 | M22.84 | amended 2026-12-22 | in force | REQ-IMAGE-235, REQ-SEC-177, REQ-SEC-178, REQ-SEC-179, R22.19 |
 | M22.85 | amended 2026-12-23 | in force | REQ-BUILD-584, R22.18 |
 | M22.146 | amended 2026-12-22 | superseded by M22.21 | REQ-BUILD-586, R22.18, R22.20 |
-| M22.86 | - | in force | R22.21 |
+| M22.86 | amended 2026-12-27 | in force | REQ-SOUND-1, REQ-SOUND-2, REQ-SOUND-3, REQ-SOUND-4, R22.21 |
 | M22.100 | - | in force | REQ-LOGIN-59, REQ-MODULE-34, REQ-PERM-150, R22.47 |
 | M22.147 | - | in force | REQ-CONFIG-465, REQ-MODULE-32, R18.7 |
 | M22.88 | - | in force | REQ-TEST-418 |
