@@ -19,6 +19,11 @@ use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
+/// The line's finished releases, each laying what its project signs or
+/// says.
+#[path = "recipes/finished.rs"]
+mod finished;
+
 /// The line's Go recipe planned, and a Go recipe that contradicts itself.
 #[path = "recipes/go.rs"]
 mod go;
@@ -78,10 +83,11 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         listed
     };
-    let [recipes, keys, tags, components] = atomos_base_line::files();
+    let [recipes, finished, keys, tags, components] = atomos_base_line::files();
     let compiled_recipes = recipes.len();
     for (place, compiled) in [
         ("recipes", recipes),
+        ("finished", finished),
         ("keys", keys),
         ("tags", tags),
         ("components", components),
@@ -125,6 +131,21 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed(atomos_base_line::CONFIGURATIONS),
         "data/configurations: each named by a recipe"
     );
+    assert!(
+        atomos_base_line::key("nothing.asc").is_none()
+            && atomos_base_line::tag("nothing.tag").is_none()
+    );
+    let finished = atomos_base_line::finished().expect("the line's finished releases");
+    assert_eq!(finished.len(), 3);
+    for release in &finished {
+        if let Some(key) = release.source.authentication.key() {
+            assert!(
+                atomos_base_line::key(key.file.as_str()).is_some(),
+                "{}",
+                key.file
+            );
+        }
+    }
     assert!(
         atomos_base_line::key("nothing.asc").is_none()
             && atomos_base_line::tag("nothing.tag").is_none()
@@ -287,19 +308,26 @@ fn a_source_is_fetched_where_its_publisher_agrees_a_post_quantum_exchange() {
     }
 }
 
-/// Requirement: `read_recipe`'s seeds are the line's own recipes, so that
+/// Requirement: `read_recipe`'s seeds are the line's own recipes and
+/// finished releases, so that
 /// the fuzzer starts from what the reader must take (CONTRIBUTING §7: a
 /// fuzz target for every parser). Technique: the corpus held to the data,
 /// blessed with `ATOMOS_BLESS=1`. Oracle: the data files.
 #[test]
 fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
     let corpus = std::path::Path::new(HERE).join("../../fuzz/corpus/read_recipe");
-    let [recipes, ..] = atomos_base_line::files();
-    for file in recipes {
-        let text =
-            std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
-                .expect("the recipe");
-        golden::held(corpus.join(&file), &text);
+    let [recipes, finished, ..] = atomos_base_line::files();
+    for (place, files) in [("recipes", recipes), ("finished", finished)] {
+        for file in files {
+            let text = std::fs::read_to_string(
+                std::path::Path::new(HERE)
+                    .join("data")
+                    .join(place)
+                    .join(&file),
+            )
+            .expect("the file");
+            golden::held(corpus.join(&file), &text);
+        }
     }
 }
 
