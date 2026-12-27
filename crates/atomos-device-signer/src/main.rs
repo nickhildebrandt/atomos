@@ -17,6 +17,7 @@ use atomos_journal::Priority;
 /// A line to the journal, its priority first, as systemd reads standard
 /// error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a line for the journal, which systemd reads from the program's standard error (CONTRIBUTING.md §6b)"
 )]
