@@ -2072,6 +2072,11 @@ mod tests {
             "is no file of the tree, and the rule reads its exceptions there",
         ),
         (
+            "C-DEPS-3",
+            "a program's library linked by another crate's tests for a target alone",
+            "atomos-a links the library of the program atomos-b (a development dependency)",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",

@@ -24,7 +24,7 @@
 //! in it, and what follows binds PCR 7 and 12 by value. PCR 7's value is a
 //! parameter, so that a prediction of the next Secure Boot state takes the
 //! same function (roadmap M8.20). The PCRs are those of
-//! `atomos_init::sealed_key`: [`BOUND`] by value, [`POLICED`] by the signed
+//! `atomos_init_interface::sealed_key`: [`BOUND`] by value, [`POLICED`] by the signed
 //! policy.
 //!
 //! The session that satisfies it is walked from what the image carries
@@ -33,7 +33,7 @@
 
 use atomos_cryptography::digest::{Hashing, Standard};
 use atomos_cryptography::tpm::{Authorization, SHA256_BANK, Step, Tpm, Trial, attribute};
-use atomos_init::sealed_key::{BOUND, POLICED};
+use atomos_init_interface::sealed_key::{BOUND, POLICED};
 
 use crate::Error;
 

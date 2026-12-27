@@ -28,7 +28,7 @@ use std::cell::RefCell;
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
 use atomos_init::esp::{self, Started, long_names};
-use atomos_init::sealed_key;
+use atomos_init_interface::sealed_key::HOST_KEY;
 
 /// How large the volume is taken to be: the seeds' size.
 const VOLUME: u64 = 1 << 20;
@@ -125,7 +125,7 @@ fn repaired(data: &[u8]) {
         "EFI/Linux/atomos_20261213t1200z+3-0.efi",
         "EFI/Linux/20261213t1200z.new",
         esp::ID_FILE,
-        sealed_key::HOST_KEY.sealed,
+        HOST_KEY.sealed,
     ] {
         let _ = (volume.file(path, esp::ID_LONGEST), volume.file(path, MOST));
     }
