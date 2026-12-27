@@ -483,6 +483,16 @@ pub enum Error {
     /// Stage 1's bound is not in the index.
     #[error("stage 1's bound, {}, is not in the index", times::STAGE_ONE)]
     Unwritten,
+    /// How much work a job of the driver's own did could not be said in
+    /// the file its run hands it ([`crate::inputs::WORK`]).
+    #[error("how much work it did, {count}, could not be said in {}", inputs::WORK)]
+    Unsaid {
+        /// The units of work it did.
+        count: u64,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
     /// The driver was asked to end before its jobs started: while it waited
     /// for the run lock, or in the statement of the revision.
     #[error("the run was ended by signal {0} before its jobs started")]
@@ -1664,9 +1674,34 @@ fn job(arguments: &[String]) -> ExitCode {
     match ready {
         Ok((within, root, log)) => {
             let skips = std::env::var_os("ATOMOS_CI_SKIPS").map(PathBuf::from);
-            outcome_said(&output, &ran(&work, &root, log, &within), skips.as_deref())
+            let said_in = std::env::var_os(crate::inputs::WORK).map(PathBuf::from);
+            let (outcome, did) = ran(&work, &root, log, &within);
+            outcome_said(
+                &output,
+                &outcome,
+                skips.as_deref(),
+                (did, said_in.as_deref()),
+            )
         }
         Err(error) => failed(&output, &atomos_error::said(&error)),
+    }
+}
+
+/// How many units of work a job of the driver's own `did`, where its
+/// stage counts them, said in the `file` its run hands it
+/// ([`crate::inputs::WORK`]): a whole number and a line end, which the
+/// run reads as the job ends ([`crate::run::Done::work`]). A job that
+/// counts nothing, or that no run started, says nothing.
+///
+/// # Errors
+///
+/// Why the count could not be written: the job fails, as one whose skips
+/// could not be said does.
+fn work_said(did: Option<u64>, file: Option<&Path>) -> Result<(), Error> {
+    match did.zip(file) {
+        Some((count, file)) => std::fs::write(file, format!("{count}\n"))
+            .map_err(|source| Error::Unsaid { count, source }),
+        None => Ok(()),
     }
 }
 
@@ -1711,9 +1746,38 @@ impl Within {
 }
 
 /// `work` done in the repository at `root`, what it did written to `log`,
-/// as a job of the run `within` says: how it came out. Work that is no
-/// job of the driver's own fails, naming itself.
-fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
+/// as a job of the run `within` says: how it came out, and how many units
+/// of work it did where its stage counts them
+/// ([`crate::model::Stage::counted`]). Work that is no job of the driver's
+/// own fails, naming itself.
+fn ran(
+    work: &plan::Work,
+    root: &Path,
+    log: std::fs::File,
+    within: &Within,
+) -> (Outcome, Option<u64>) {
+    let base = within.base.as_deref();
+    match work {
+        plan::Work::Commits { arguments } => {
+            let (outcome, judged) = crate::commits::run(root, log, arguments, base);
+            (outcome, Some(judged))
+        }
+        plan::Work::Secrets => {
+            let (outcome, read) = crate::secrets::run(
+                root,
+                &within.run.join("secrets-digests"),
+                log,
+                within.tier,
+                base,
+            );
+            (outcome, Some(read))
+        }
+        other => (uncounted(other, root, log, within), None),
+    }
+}
+
+/// `work` done as [`ran`] does it, where its stage counts no work.
+fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
     use plan::Work;
     // A program it runs ends on a signal this program noted, never on a
     // flag: nothing sets one here.
@@ -1727,14 +1791,6 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
     let base = within.base.as_deref();
     match work {
         Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
-        Work::Commits { arguments } => crate::commits::run(root, log, arguments, base),
-        Work::Secrets => crate::secrets::run(
-            root,
-            &within.run.join("secrets-digests"),
-            log,
-            within.tier,
-            base,
-        ),
         Work::Style => crate::style::run(root, log, unset()),
         Work::Replay => crate::replay::run(
             &crate::replay::Setting {
@@ -1870,8 +1926,20 @@ fn refreshed(
 /// its failure said: 0 where it passed, 2 where it passed and skipped what
 /// it writes to `skips` -- a line each, as a stage of the shell script
 /// writes them -- 128 and the signal's number where a signal ended it, 1
-/// otherwise.
-fn outcome_said(output: &Output, outcome: &Outcome, skips: Option<&Path>) -> ExitCode {
+/// otherwise; and 1 too where it did its work and the work it `did` could
+/// not be said in the file its run handed it ([`work_said`]) -- a job that
+/// failed says its own failure, and its time is judged by nothing.
+fn outcome_said(
+    output: &Output,
+    outcome: &Outcome,
+    skips: Option<&Path>,
+    (did, said_in): (Option<u64>, Option<&Path>),
+) -> ExitCode {
+    if outcome.succeeded()
+        && let Err(error) = work_said(did, said_in)
+    {
+        return failed(output, &atomos_error::said(&error));
+    }
     match outcome {
         Outcome::Passed => ExitCode::SUCCESS,
         Outcome::Skipped(reasons) => {
