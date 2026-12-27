@@ -445,21 +445,25 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         ["timeout", "--kill-after=10", "120", "sh", "-c"].map(str::to_owned)
     );
     let command = &argv[5];
+    assert!(!command.contains("unbound-control"), "{command}");
     for part in [
         // Taken away on every way out, the end `timeout` makes too, and
-        // the resolvers it found out of reach forgotten, its `TERM` held
-        // off while it is (ESC-23).
+        // the resolvers it found out of reach forgotten by the test daemon,
+        // over atomos's own client (no image carries Debian's), its `TERM`
+        // held off while it is (ESC-23).
         "trap 'trap \"\" TERM; nft delete table inet atomos_claimed; systemctl reload \
-         unbound.service; unbound-control flush_infra all' EXIT; \
+         unbound.service; /usr/lib/atomos/atomos-testd flush-infra all' EXIT; \
          trap 'exit 1' TERM; nft add table inet atomos_claimed",
         "nft add rule inet atomos_claimed out oifname != lo meta l4proto '{ tcp, udp }' th dport \
          53 counter name clear drop",
         "nft add rule inet atomos_claimed out oifname != lo tcp dport 853 reject with tcp reset",
         // Across the resolver's start: started again, its time said.
         "began=$(date +%s%N) && systemctl restart unbound.service && started=$(( ($(date \
-         +%s%N) - began) / 1000000 )) && zones=$(unbound-control list_auth_zones) && asked=all",
-        "for zone in $(printf '%s\\n' \"$zones\" | cut -f1) a.root-servers.net.; do dig \
-         +time=5 +tries=1 \"unheld-by-any-zone.$zone\" > /dev/null || asked=some; done",
+         +%s%N) - began) / 1000000 )) && zones=$(/usr/lib/atomos/atomos-testd list-auth-zones) \
+         && asked=all",
+        // Its zones a name a line, each one word of the shell's.
+        "for zone in $zones a.root-servers.net.; do dig +time=5 +tries=1 \
+         \"unheld-by-any-zone.$zone\" > /dev/null || asked=some; done",
         "[ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 bytes'",
         "printf 'started again in %s ms; %s\\n' \"$started\" \"$said\" >&2",
     ] {

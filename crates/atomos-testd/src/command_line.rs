@@ -99,6 +99,8 @@ static ROOT: Command = Command {
         &GRANT_DEVICE,
         &VIEW_LOCAL_ZONE,
         &VIEW_LOCAL_ZONE_REMOVE,
+        &FLUSH_INFRA,
+        &LIST_AUTH_ZONES,
         &HELD_BACK,
         &IO_URING,
         &LOAD_PROFILES,
@@ -1102,6 +1104,22 @@ pub static VIEW_LOCAL_ZONE_REMOVE: Command = reading_itself(
      Unbound's control socket.",
 );
 
+/// `flush-infra WORD...`.
+pub static FLUSH_INFRA: Command = reading_itself(
+    "flush-infra",
+    "Have the resolver forget servers out of reach",
+    "Has the machine's resolver forget the servers it found out of reach, over Unbound's control \
+     socket, for the claim that nothing leaves in the clear.",
+);
+
+/// `list-auth-zones`.
+pub static LIST_AUTH_ZONES: Command = reading_itself(
+    "list-auth-zones",
+    "List the resolver's authority zones",
+    "Lists the authority zones of the machine's resolver, over Unbound's control socket, for the \
+     claim that nothing leaves in the clear.",
+);
+
 /// `held-back WORD...`.
 pub static HELD_BACK: Command = reading_itself(
     "held-back",
@@ -1517,6 +1535,8 @@ mod tests {
             &["view-local-zone-remove", "private", "example.org."],
             &["view-local-zone-remove"],
         ),
+        (&["flush-infra", "all"], &["flush-infra"]),
+        (&["list-auth-zones"], &["list-auth-zones"]),
         (&["held-back", "lan"], &["held-back"]),
         (&["io-uring", "privileged"], &["io-uring"]),
         (&["load-profiles", "/run/p"], &["load-profiles"]),

@@ -57,8 +57,11 @@
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
 //! and its frames, as `trace-rest` ([`rest_trace`]). A breaker that sets a
 //! zone in a network's view of the resolver, and takes it away again, runs
-//! it as `view-local-zone` and `view-local-zone-remove`, over Unbound's
-//! control socket by atomos's own client ([`resolver`], decision 0313).
+//! it as `view-local-zone` and `view-local-zone-remove`, and the claim that
+//! nothing leaves in the clear has the resolver forget the servers it found
+//! out of reach and list its authority zones as `flush-infra` and
+//! `list-auth-zones` -- each over Unbound's control socket by atomos's own
+//! client ([`resolver`], decision 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
