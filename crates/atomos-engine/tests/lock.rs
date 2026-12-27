@@ -1074,12 +1074,48 @@ fn a_record_s_state_snapshot_debian_org_has_not_served_yet_is_waited_for_as_a_lo
         )),
         "{why}"
     );
-    let waits = log
+    let waits: Vec<String> = log
         .of(&SNAPSHOT_IMPORT_AWAITED)
         .into_iter()
         .filter(|line| line.starts_with(&format!("{unserved} does not serve {SECURITY} yet: ")))
-        .count();
-    assert!(waits > 0, "{log}");
+        .collect();
+    assert!(!waits.is_empty(), "{log}");
+    // Each says what it waits for, and when the wait ends at the latest:
+    // asked within the hour after the import began, and waiting no longer
+    // than the patience lets it.
+    assert!(
+        waits
+            .iter()
+            .all(|wait| wait.ends_with(" -- the wait ends by 2026-10-07T10:00:00Z at the latest")),
+        "{waits:?}"
+    );
+}
+
+#[test]
+fn a_build_waits_for_snapshot_debian_org_only_where_it_names_a_state_and_installs() {
+    // Technique: decision table over what the build takes -- a record that
+    // names a state or none, a lock list that names one or none, neither --
+    // and whether it installs packages. Oracle: `lock::heard`, which asks
+    // snapshot.debian.org only for the record's state, or else the lock
+    // list's, and only for a build that installs.
+    let named = record_of(&answered("trixie.InRelease"), Vec::new());
+    let unnamed = record_of(&Asked::Nothing, Vec::new());
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let empty = Locking {
+        lock: Lock::default(),
+        ..locking.clone()
+    };
+    for (taken, waits) in [
+        ((Some(&named), None), true),
+        ((Some(&named), Some(&empty)), true),
+        ((Some(&unnamed), Some(&locking)), false),
+        ((None, Some(&locking)), true),
+        ((None, Some(&empty)), false),
+        ((None, None), false),
+    ] {
+        assert_eq!(lock::waits(taken, true), waits, "{taken:?}");
+        assert!(!lock::waits(taken, false), "{taken:?}: installs nothing");
+    }
 }
 
 #[test]
