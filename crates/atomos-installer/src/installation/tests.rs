@@ -32,31 +32,11 @@ fn put(at: &Path, contents: &[u8]) {
     std::fs::write(at, contents).expect("written");
 }
 
-/// A stub a UKI is made of: a PE header and nothing in it.
-fn stub() -> Vec<u8> {
-    let mut stub = vec![0u8; 1024];
-    stub[0..2].copy_from_slice(b"MZ");
-    stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
-    stub[128..132].copy_from_slice(b"PE\0\0");
-    stub[148..150].copy_from_slice(&240u16.to_le_bytes());
-    stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
-    stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
-    stub[188..192].copy_from_slice(&512u32.to_le_bytes());
-    stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
-    stub
-}
-
-/// A UKI whose command line is `line`, as a build closes one.
+/// A UKI of the version [`system`] lays whose command line is `line`, by
+/// the one maker of a test's UKIs: one systemd-boot makes an entry of, as
+/// the disk's reader asks.
 fn uki(line: &str) -> Vec<u8> {
-    let (mut uki, opened) = atomos_image::uki::open(
-        &stub(),
-        &[] as &[atomos_image::uki::Payload<'_>],
-        atomos_image::uki::Section::Cmdline,
-        &[],
-    )
-    .expect("opened");
-    uki.extend_from_slice(line.as_bytes());
-    opened.close(uki).expect("closed")
+    atomos_testkit::uki::of_version(VERSION, line)
 }
 
 /// A machine's kernel as it says the machine's hardware, under `root`:
@@ -137,7 +117,10 @@ fn asked(recommended_cores: u32) -> Asked {
     }
 }
 
-/// The system for slot A of `version`.
+/// The version the tests' disks hold.
+const VERSION: &str = "20261223T0900Z";
+
+/// The system for slot A of [`VERSION`].
 fn system<'a>(
     held: &'a atomos_image::verity::Written,
     image: &'a [u8],
@@ -146,7 +129,7 @@ fn system<'a>(
         image,
         verity: &held.partition,
         held: held.verity,
-        version: "20261223T0900Z",
+        version: VERSION,
         loader: b"systemd-boot",
     }
 }

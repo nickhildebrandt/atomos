@@ -633,13 +633,13 @@ mod tests {
     #[test]
     fn a_boot_marked_since_it_was_counted_lays_nothing_on_a_reload() {
         // Requirement: decision 0067 -- after `systemd-bless-boot` marked
-        // the version, or an update ranked it below a new one, a
+        // the version, or its file was renamed otherwise since, a
         // `systemctl daemon-reload` runs the generator again,
         // `LoaderBootCountPath` still naming the file renamed since: the
         // boot is on trial no more, as `atomos-update trial` says of it.
         // Technique: state transition, counted then marked good, marked bad
-        // or renamed. Oracle: the names systemd-bless-boot and the update
-        // leave.
+        // or renamed. Oracle: the names systemd-bless-boot leaves, and one
+        // it does not.
         for (uki, state, how) in [
             (
                 "atomos_20261223T0800Z.efi",
