@@ -713,6 +713,7 @@ fn check(check: &Check) -> Vec<String> {
             vec!["xdp-bond-card".to_owned(), interface.clone()]
         }
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::PoolServiceRuns { pool, service } => two("pool-service-runs", pool, service),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak {
             unit,
