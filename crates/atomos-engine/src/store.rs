@@ -405,7 +405,7 @@ impl Cache {
         }
         let under = mirror_under(archive);
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        serde_json::from_slice(opened(&under, &bytes)?).ok()
+        atomos_json::from_slice(opened(&under, &bytes)?).ok()
     }
 
     /// Keep the mirror a race chose for the archive `archive`.
@@ -425,7 +425,7 @@ impl Cache {
         let under = mirror_under(archive);
         // A record of strings and numbers: nothing in it can fail to
         // serialise.
-        let record = serde_json::to_vec(kept).unwrap_or_default();
+        let record = atomos_json::to_vec(kept).unwrap_or_default();
         kept_in(store, &under, &sealed(&under, &record))
     }
 

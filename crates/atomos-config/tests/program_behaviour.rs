@@ -820,7 +820,7 @@ fn the_catalogue_observes_nothing_written_in_the_base_apt_resolves_in() {
     );
     assert!(said.success, "the generator failed: {}", said.error);
     let made: BTreeMap<String, String> =
-        serde_json::from_str(&said.table).expect("the probe's JSON");
+        atomos_json::from_str(&said.table).expect("the probe's JSON");
     assert_eq!(
         made,
         BTreeMap::from(
@@ -912,7 +912,7 @@ fn the_catalogue_observes_what_each_machine_s_names_resolve_to_in_the_base() {
     let base = fixture_base(directory.path());
     let work = directory.path().join("work");
     std::fs::create_dir_all(&work).expect("the generator's work");
-    let index = serde_json::json!({
+    let index = atomos_json::json!({
         "fixture-base": "1.0-1",
         "fixture-daemon": "2.0-1",
         "fixture-early": "1.0-1",
@@ -938,7 +938,7 @@ fn the_catalogue_observes_what_each_machine_s_names_resolve_to_in_the_base() {
             &index,
         );
         if said.success {
-            Ok(serde_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
+            Ok(atomos_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
         } else {
             Err(said.error)
         }
@@ -1577,7 +1577,7 @@ fn the_catalogue_reads_the_packages_a_machine_s_names_install() {
     );
     assert!(said.success, "the generator failed: {}", said.error);
     let found: BTreeMap<String, String> =
-        serde_json::from_str(&said.table).expect("the packages' JSON");
+        atomos_json::from_str(&said.table).expect("the packages' JSON");
     assert_eq!(
         found,
         BTreeMap::from(
@@ -1630,7 +1630,7 @@ fn the_catalogue_reads_the_packages_a_root_holds_installed() {
     );
     assert!(said.success, "the generator failed: {}", said.error);
     let found: BTreeMap<String, String> =
-        serde_json::from_str(&said.table).expect("the packages' JSON");
+        atomos_json::from_str(&said.table).expect("the packages' JSON");
     assert_eq!(
         found,
         BTreeMap::from([("installed".to_owned(), "1.0-1".to_owned())])
@@ -1651,7 +1651,7 @@ fn the_catalogue_reads_the_candidates_of_the_base_and_the_machines() {
     let candidates = |simulations: &[&str], index: &[(&str, &str)]| {
         let said = answered(
             &[OsStr::new("candidates")],
-            &serde_json::json!({
+            &atomos_json::json!({
                 "installed": {"systemd": "257.9-1"},
                 "simulations": simulations,
                 "index": index.iter().copied().collect::<BTreeMap<&str, &str>>(),
@@ -1659,7 +1659,7 @@ fn the_catalogue_reads_the_candidates_of_the_base_and_the_machines() {
             .to_string(),
         );
         if said.success {
-            Ok(serde_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
+            Ok(atomos_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
         } else {
             Err(said.error)
         }

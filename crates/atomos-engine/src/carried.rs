@@ -334,7 +334,7 @@ impl Carried {
     pub fn summary(&self) -> String {
         // A struct of strings, enums of strings and vectors of them, which
         // JSON writes whatever they hold.
-        serde_json::to_string(self).unwrap_or_default()
+        atomos_json::to_string(self).unwrap_or_default()
     }
 
     /// What an image carries, from its [`Carried::summary`].
@@ -343,7 +343,7 @@ impl Carried {
     ///
     /// [`Unsummarised`] for text that is no summary.
     pub fn read_summary(text: &str) -> Result<Self, Unsummarised> {
-        serde_json::from_str(text).map_err(|error| Unsummarised {
+        atomos_json::from_str(text).map_err(|error| Unsummarised {
             why: atomos_error::said(&error),
         })
     }
