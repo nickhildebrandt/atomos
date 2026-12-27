@@ -520,7 +520,7 @@ pub fn ended(status: ExitStatus) -> i32 {
 /// # Errors
 ///
 /// What zlib's compressor says, writing into memory.
-pub fn resume_record(packed: &[u8]) -> std::io::Result<Vec<u8>> {
+pub fn resume_record(packed: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Write as _;
     let mut compressing = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
     compressing.write_all(packed)?;

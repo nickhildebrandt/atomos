@@ -960,8 +960,8 @@ pub(super) mod tests {
 
     /// The fuzz target `read_resume_token`'s seeds: tokens as OpenZFS
     /// writes them, and the same lists for its packed mode, each read as
-    /// what it says or refused for what it holds -- written by the tests'
-    /// packing with `ATOMOS_BLESS=1`.
+    /// what it says or refused for what it holds -- each the tests' packing,
+    /// held as a golden (`atomos_testkit::golden::held`).
     #[test]
     fn the_resume_token_s_fuzz_seeds_read_as_what_they_say() {
         let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -997,12 +997,13 @@ pub(super) mod tests {
             // The same list as the target's packed mode takes it: `P`, then
             // the record itself.
             let packed_path = corpus.join(format!("packed-{}", file.replace(".txt", ".bin")));
-            if atomos_testkit::golden::Mode::asked().blesses() {
-                std::fs::create_dir_all(&corpus).expect("the corpus's directory");
-                std::fs::write(&path, token_of(&fields)).expect("a seed written");
-                let packed = [&b"P"[..], &packed_with(&fields, 0)].concat();
-                std::fs::write(&packed_path, packed).expect("a seed written");
-            }
+            // Each seed is what the tests' packing writes, held to it as
+            // every golden is: compared, or written with `ATOMOS_BLESS=1`.
+            atomos_testkit::golden::held(&path, token_of(&fields));
+            atomos_testkit::golden::held(
+                &packed_path,
+                [&b"P"[..], &packed_with(&fields, 0)].concat(),
+            );
             let seed = std::fs::read_to_string(&path).expect("a seed");
             assert_eq!(said(ResumeToken::read(&seed)), read, "{file}");
             let packed = std::fs::read(&packed_path).expect("a seed");

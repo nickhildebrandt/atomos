@@ -29,8 +29,8 @@
 //! of the machine that took it ([`Listed::signed`]), and a copy at another
 //! site may ask a cut send resumed by OpenZFS's token ([`ResumeToken`]).
 //!
-//! [Q-454]: ../../../../docs/QUESTIONS.md
-//! [decision 0058]: ../../../../docs/decisions/0058-the-backup-role.md
+//! [Q-454]: ../../../../../docs/QUESTIONS.md
+//! [decision 0058]: ../../../../../docs/decisions/0058-the-backup-role.md
 
 pub mod resume;
 
