@@ -1,0 +1,29 @@
+# Pango's layout of the strings `se`, in language `se`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 5 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 1:9402 29:9462 30:9687 68:8456 103:7600 126:11414 222:9056 244:7690 245:7690 272:8561 273:7014 280:8561 287:7930 311:5106 319:8516 324:3695 345:7479 349:4175 358:13307 360:8516 370:8516 406:8576 409:5662 417:6969 421:6969 430:5422 438:8381 466:7209 1058:3845 1060:3845 1071:5076 1085:7509 1109:3304 1155:8711
+M 0 20:1109 2e:1058 2f:1071 3a:1060 41:1 42:29 43:30 46:68 4c:103 4f:126 56:222 5f:1085 61:244 62:272 63:273 64:280 65:287 66:311 68:319 69:324 6b:345 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 76:466 7e:1155 e1:245 161:421
+S Automáhtalaš
+L 0 14 0 0 93180 18023 14764
+R 0 14 0 0 0 ............
+S Bisset
+L 0 6 0 0 40447 18023 14764
+R 0 6 0 0 0 ......
+S Launchpad Contributions:\n  Christopher Forster https://launchpad.net/~christopherforster
+L 0 24 0 0 171251 18023 14764
+R 0 24 0 0 0 ........................
+L 25 63 0 18023 420250 18023 32787
+R 25 63 0 0 0 ...............................................................
+P 360 0:171251 25:289794 69:130456
+P 800 0:171251 25:420250
+S Ovdabealli
+L 0 10 0 0 71100 18023 14764
+R 0 10 0 0 0 ..........
+S _Veahkki
+L 0 8 0 0 59354 18023 14764
+R 0 8 0 0 0 ........
