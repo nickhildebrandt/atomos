@@ -9,7 +9,7 @@ index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de49
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798316265
+release debian/dists/trixie-updates/InRelease 1798337425
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -23,7 +23,7 @@ index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7
 # (on an idle machine; the load lengthens it), the generator's measurement,
 # and the generator that measured them (its SHA-256, the first 16 digits).
 run	20261224T111857Z	2026-12-24T11:18:57Z	1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54	6.0	1	265fe13127fcf3e9
-run	20261226T223902Z	2026-12-26T22:39:02Z	3bba79a1162373bc0580ade5093fde5165d352588461cc6ab74eeac71c1430c7	6.0	1	fd88fcb67b2651e4
+run	20261227T041718Z	2026-12-27T04:17:18Z	3bba79a1162373bc0580ade5093fde5165d352588461cc6ab74eeac71c1430c7	6.0	1	fd88fcb67b2651e4
 # package	version	program	fact	value	run
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-restore.service	20261224T111857Z
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-state.service	20261224T111857Z
