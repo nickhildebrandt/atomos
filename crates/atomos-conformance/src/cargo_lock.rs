@@ -93,6 +93,21 @@ impl Graph {
         self.lock.packages[index].source.is_none()
     }
 
+    /// Every package of the lock by its name, with the names of the
+    /// packages it depends on directly: a name the lock pins at two
+    /// versions has what both depend on.
+    pub(crate) fn direct(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let mut direct: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (package, edges) in self.lock.packages.iter().zip(&self.edges) {
+            direct.entry(package.name.clone()).or_default().extend(
+                edges
+                    .iter()
+                    .map(|&next| self.lock.packages[next].name.clone()),
+            );
+        }
+        direct
+    }
+
     /// Every version of every package the lock pins, by its name.
     pub(crate) fn versions(&self) -> BTreeMap<&str, BTreeSet<&str>> {
         let mut versions: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();

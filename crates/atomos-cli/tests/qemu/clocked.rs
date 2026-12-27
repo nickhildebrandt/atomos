@@ -227,6 +227,10 @@ pub(crate) fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// console, to which journald forwards every line as it takes it
 /// (`ForwardToConsole=yes`, a drop-in every test image is fitted with), is
 /// kept as evidence.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
@@ -414,6 +418,10 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
 /// names a file it put away -- stamped by a true clock, days before this
 /// run, and kept for as many days as it is old and thirty more, so that
 /// the keep never depends on the day the test runs.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     let whole = |when: &str| {
         let start = as_root(port, root, FROM_THE_START);
@@ -572,6 +580,10 @@ fn stepped_by_what_it_was_off(
 /// million, judged as 2). Read again over a second window, the control: no
 /// slew runs in either, and the two agree, either way, within what the
 /// readings tell apart and the least a slew is taken for.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn drift_while_kept(port: u16, key: &Path) -> Watched {
     let waited = Instant::now();
     let status = slewed_away(
@@ -617,6 +629,10 @@ fn drift_while_kept(port: u16, key: &Path) -> Watched {
 /// hypervisor's over [`SLEWING`], and that no step was asked for (decision
 /// 0207: a clock set is never stepped again), judged against the drift
 /// read before the pause ([`drift_while_kept`]).
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     let kept = drift_while_kept(port, root);
     let mut monitor = machine.monitor().expect("the machine's monitor");
@@ -884,6 +900,10 @@ const THE_DRIVER_S_UNIT: &str = "systemctl show --property=FragmentPath --proper
 /// 0) -- on KVM the driver loads -- and the unit's result a success. A
 /// one-shot unit without `RemainAfterExit=` ends `inactive (dead)` once it
 /// finished, so its state says no more than that.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_driver_is_loaded_by_systemd_s_own_unit(port: u16, key: &Path) {
     let shown = as_root(port, key, THE_DRIVER_S_UNIT);
     eprintln!("the driver's unit:\n{shown}");
@@ -1104,6 +1124,10 @@ fn a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_sl
 const ASKS_THE_CLOCK_UNSET: &str = "updates:clock_wait_unprivileged";
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
     // Requirement (clockclaimstep, 2026-12-26): a claim leaves the
     // machine's clock as it found it. `updates:clock_wait_unprivileged`
@@ -1357,6 +1381,10 @@ fn the_world_s(ahead: Duration) -> i128 {
 /// first authenticated time steps it once to the world's, by about how far
 /// the time saved was off. The whole boot's journal is read back in order
 /// with nothing missing ([`journal_whole`]), and every claim it makes holds.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started_again_with_its_battery_dead(saved: Off) {
     let workspace = workspace();
     let at = workspace.directory("machine");
@@ -1602,6 +1630,10 @@ fn raised_once(
 /// it before journald runs, to the kernel's log, which journald takes in
 /// under PID 1's name and number but with no `_PID` of a sender: the lines
 /// are found by the name and number they are shown with.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started_at_the_image_s_date_alone(port: u16, root: &Path) {
     let said = as_root(
         port,
@@ -1675,6 +1707,10 @@ struct Entry {
 /// image's date, `epoch`: the lines written on the clock before the step
 /// are kept, as are those after. Printed whole first, the wall clock as
 /// `--output=short-unix` writes it, the evidence of what was kept.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), epoch: i128) {
     eprintln!(
         "the boot's journal:\n{}",
@@ -2220,6 +2256,10 @@ fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
 /// Held by what was called, never by how long the boot took
 /// (CONTRIBUTING.md §5d rule 45): that moment, systemd's of
 /// `boot-complete.target`, is printed, a measurement.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn marked_good_without_waiting_for_the_clock(
     said: &str,
     (machine, port, root): (&Machine, u16, &Path),
@@ -2364,6 +2404,10 @@ fn a_version_on_trial_offline_is_marked_good_without_waiting_for_the_clock_and_r
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a version's trial offline is in question (decision 0078, amended 2026-12-26)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
     // Requirement: the brief trialoffline -- a person whose laptop starts
     // offline three times, and stops it a minute after switching it on each
@@ -2417,6 +2461,10 @@ fn a_version_on_trial_offline_is_kept_through_three_short_starts() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
     // Requirement: the brief trialoffline, item 3, and decision 0078 as
     // amended 2026-12-26 (REQ-UPDATE-230) -- on a desktop, whose default
@@ -2563,6 +2611,10 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 /// beyond it: what the machine said until its claims' summary -- its
 /// console in its words, beside its daemon's transcript -- the moment its
 /// clock started at, and the test's readings around its start.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn kept_by_the_world(servers: &str, off: Off) -> (Said, SystemTime, (SystemTime, SystemTime)) {
     let workspace = workspace();
     let at = workspace.directory("machine");
@@ -2778,161 +2830,5 @@ mod journal;
 mod said;
 
 #[cfg(test)]
-mod tests {
-    //! The drift's control and the wait for the time service, judged on
-    //! the figures of the capture they were made for (atomos-build22,
-    //! 2026-12-26, setupinstall2's effect stage) and on statuses that never
-    //! settle -- the samples held back.
-
-    use std::cell::Cell;
-
-    use super::{Fed, SETTLED, Watched, drift_held, fed, slewed, slewed_away, slewed_over};
-
-    /// The first window, read while the 15 ms a claim left were slewed
-    /// away: 89.3 parts per million, within 0.23.
-    const KEPT: Watched = Watched {
-        moved: 5_395_556,
-        logged: 60_400_000_000,
-        within: 13_999,
-    };
-
-    /// The second window, the control, after that slew ended: -7.5 parts
-    /// per million, the drift.
-    const CONTROL: Watched = Watched {
-        moved: -452_290,
-        logged: 60_400_000_000,
-        within: 16_998,
-    };
-
-    /// The window after the pause: 91.6 parts per million.
-    const AFTER_THE_PAUSE: Watched = Watched {
-        moved: 5_534_000,
-        logged: 60_438_031_000,
-        within: 13_500,
-    };
-
-    /// A status of the time service's, the hypervisor `offset` from the
-    /// machine's clock, in nanoseconds.
-    fn status(offset: i64) -> String {
-        format!("synchronised yes\noffset {offset}\nsource hypervisor kvm agreeing {offset} 261\n")
-    }
-
-    #[test]
-    fn a_drift_read_while_a_slew_ran_fails_its_control_either_way() {
-        // The capture's own figures: the control moved -5.85 ms past the
-        // drift, within 31 us.
-        let (moved, within) = slewed_over(&KEPT, &CONTROL);
-        assert_eq!((moved, within), (-5_847_846, 30_997));
-        assert!(!drift_held(moved, within, &CONTROL));
-        // The same share the other way fails it as well.
-        assert!(!drift_held(-moved, within, &CONTROL));
-        // A control 9.9 parts per million off the drift, either way, within
-        // its readings and the least a slew is taken for, holds.
-        for off in [600_000, -600_000] {
-            let near = Watched {
-                moved: KEPT.moved + off,
-                ..KEPT
-            };
-            let (moved, within) = slewed_over(&KEPT, &near);
-            assert_eq!(moved, off);
-            assert!(
-                drift_held(moved, within, &near),
-                "{moved} ns within {within}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_slew_after_the_pause_is_judged_against_the_drift_read_where_none_ran() {
-        // Against the drift the control read, the slew after the pause
-        // moved the clock some 6 ms in the minute, 99 parts per million.
-        let (fell, within) = slewed_over(&CONTROL, &AFTER_THE_PAUSE);
-        assert!(
-            slewed(fell, within, &AFTER_THE_PAUSE),
-            "{fell} ns within {within}"
-        );
-        assert!((5_900_000..6_100_000).contains(&fell), "{fell}");
-        // Against the first window's, which held a slew, it is the
-        // capture's verdict: 135 us, no slew.
-        let (fell, within) = slewed_over(&KEPT, &AFTER_THE_PAUSE);
-        assert_eq!((fell, within), (135_047, 27_507));
-        assert!(!slewed(fell, within, &AFTER_THE_PAUSE));
-    }
-
-    #[test]
-    fn the_wait_ends_at_the_first_status_within_its_bound() {
-        let statuses = [15_212_129, 6_000_000, -SETTLED - 1, SETTLED, 4_211];
-        let asked = Cell::new(0);
-        let paused = Cell::new(0);
-        let said = slewed_away(
-            || {
-                let said = status(statuses[asked.get()]);
-                asked.set(asked.get() + 1);
-                said
-            },
-            5,
-            || paused.set(paused.get() + 1),
-        );
-        assert_eq!((asked.get(), paused.get(), said), (4, 3, status(SETTLED)));
-    }
-
-    #[test]
-    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
-    fn the_wait_fails_at_its_bound_where_the_offset_is_never_slewed_away() {
-        slewed_away(|| status(15_212_129), 3, || ());
-    }
-
-    #[test]
-    #[should_panic(expected = "the time service had not slewed the clock to within 100000 ns")]
-    fn the_wait_fails_at_its_bound_where_the_status_names_no_hypervisor() {
-        slewed_away(|| "synchronised no\n".to_owned(), 3, || ());
-    }
-
-    /// An instance of the feed, as [`super::the_feed_asked`] has the
-    /// machine say it: `load`, `active` and `result` as systemd says them,
-    /// `deactivated` the journal's count of its successful ends.
-    fn asked(load: &str, active: &str, result: &str, deactivated: u32) -> String {
-        format!("atomos-search-feed@0-992-36398.service {load} {active} {result} {deactivated}")
-    }
-
-    #[test]
-    fn an_instance_serving_or_ended_successfully_holds() {
-        // Verifies: M22.627. Technique: partition, systemd's states of a
-        // unit an instance of the feed can be in after the marking.
-        // Oracle: specification, `systemd.service(5)` and
-        // `org.freedesktop.systemd1(5)` (`Result=success` until a run
-        // fails; a unit collected is `not-found`).
-        assert_eq!(
-            fed(&asked("loaded", "active", "success", 0)),
-            Ok(Fed::Serving)
-        );
-        assert_eq!(
-            fed(&asked("loaded", "deactivating", "success", 0)),
-            Ok(Fed::Serving)
-        );
-        assert_eq!(
-            fed(&asked("loaded", "inactive", "success", 1)),
-            Ok(Fed::Ended)
-        );
-        assert_eq!(
-            fed(&asked("not-found", "inactive", "success", 1)),
-            Ok(Fed::Ended)
-        );
-    }
-
-    #[test]
-    fn an_instance_whose_program_ended_with_1_is_red() {
-        // The breaker: the instance whose program ended with 1, as systemd
-        // keeps it, failed and loaded; one collected that the journal never
-        // says ended successfully; and a word the ask never meant to say.
-        for line in [
-            asked("loaded", "failed", "exit-code", 0),
-            asked("loaded", "inactive", "exit-code", 0),
-            asked("loaded", "active", "exit-code", 0),
-            asked("not-found", "inactive", "success", 0),
-            "atomos-search-feed@0-992-36398.service".to_owned(),
-        ] {
-            assert_eq!(fed(&line), Err(line.clone()));
-        }
-    }
-}
+#[path = "clocked_tests.rs"]
+mod tests;
