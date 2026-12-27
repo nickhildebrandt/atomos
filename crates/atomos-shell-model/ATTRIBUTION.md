@@ -5,7 +5,7 @@
 | gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 9f080c5995282071e9c42c5e1e44ff40330c0cde | 9f080c5995282071e9c42c5e1e44ff40330c0cde | GPL-2.0-or-later |
 | gnome-desktop | git+https://gitlab.gnome.org/GNOME/gnome-desktop | 44.1 | 44.1 | LGPL-2.0-or-later |
 
-This crate, the engine of the atomos Desktop's shell -- its state without a
+This crate, the engine of the desktop shell -- its state without a
 screen -- ports the state and arithmetic of **GNOME Shell**'s top bar,
 overview, dock and window switcher to Rust: `main` at commit `9f080c59`
 (<https://gitlab.gnome.org/GNOME/gnome-shell>), checked against **48.7**.
@@ -39,7 +39,7 @@ Ported, by module:
   reading of `GetResultMetas`; the live items and the date menu's entries,
   read within their bounds, are atomos's own (decision 0262).
 - `desktop`: the client's half of the compositor's private protocol
-  (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`), atomos's own.
+  (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`), atomos's own.
 
 ## Authors
 

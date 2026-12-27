@@ -111,13 +111,13 @@ opens, and **the browser** it opens in, offline.
   to the person's runtime directory the baseline hides, and systemd takes
   both out again once PAM's environment is merged (`UnsetEnvironment=`,
   applied after PAM: measured on systemd 257, the sessionpaths block's
-  report). The shell's components are handed the same two places as
+  report). The desktop shell's components are handed the same two places as
   `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
 - **What of the person's a session's unit is handed, judged by the
   object** (the coordinator's ruling on block shellinimage, 2026-12-25):
   systemd binds a unit's places as root and follows every link on the path
   it binds from (systemd 257's `namespace.c`). The bus's socket the
-  session's unit binds, and the settings' directory each part of the
+  session's unit binds, and the settings' directory each part of the desktop
   shell's binds read-only (`~/.config/dconf`, from
   `atomos_programs::SHELL_HOME_PLACES`), lie below directories of the
   person's, where she may lay a link at any time -- between any check of
@@ -187,7 +187,7 @@ opens, and **the browser** it opens in, offline.
   at the same time and may refuse the call below, and no test measures
   that path yet. logind's scope of the session sends the compositor
   SIGTERM and, at once, SIGHUP; it takes either as the request to stop.
-  The shell's components, its own children, are stopped first. It removes
+  The desktop shell's components, its own children, are stopped first. It removes
   its public socket, so that nothing connects through it and nothing
   starts the graphical session again by it; then, as the session's
   display server -- the compositor that holds its seat through logind --
@@ -209,17 +209,17 @@ opens, and **the browser** it opens in, offline.
     desktop does not have yet, so that unsaved work is lost at a logout
     or a shutdown today (roadmap M0.208).
   - GNOME ends a session in another order: gnome-session ends the apps,
-    and gnome-shell goes last. Here the shell's components leave before
-    the apps, and are counted among the clients waited for; the shell is
+    and gnome-shell goes last. Here the desktop shell's components leave before
+    the apps, and are counted among the clients waited for; the desktop shell is
     to be stopped after the wait, its clients left out of the count
     (roadmap M0.209).
 - **The person's account's memory**: a drop-in over the account's slice,
   `user-<uid>.slice.d/30-atomos-seat-account.conf`, holds it to what every
   login together may -- three fifths of the memory, three twentieths more in
   swap, three tenths protected -- and the same over its session slice,
-  `user-<uid>-session.slice`, where the shell's parts run, which an
+  `user-<uid>-session.slice`, where the desktop shell's parts run, which an
   account's own quarter over `user-.slice` would otherwise reach by the
-  prefix of its name: the shell shares the person's budget with the apps,
+  prefix of its name: the desktop shell shares the person's budget with the apps,
   where every other account holds a quarter, as it holds a kiosk's account:
   a desktop session is a seat session, with one memory model for both
   ([memory](memory.md), [measurement
@@ -265,7 +265,7 @@ opens, and **the browser** it opens in, offline.
   Each app's unit is a D-Bus service of the app's identifier
   (`Type=dbus`, `BusName=`), and each app has a file of the session bus,
   `/usr/share/dbus-1/services/<identifier>.service`, whose `SystemdService=`
-  names that unit: a launcher -- Files, and the dock and the shell when
+  names that unit: a launcher -- Files, and the dock and the desktop shell when
   they come -- asks an app to show itself or to open files by D-Bus
   activation (`org.freedesktop.Application`), and the bus starts the app by
   its own unit where it does not run, with no unit, command line or
@@ -326,9 +326,9 @@ opens, and **the browser** it opens in, offline.
     manager alone (`ConditionUser=`), as the apps' units are. A hidden
     desktop entry,
     `de.ts13.atomos.Clocks.Alarms.desktop` (`NoDisplay=true`), gives its
-    notifications the Clocks' name and icon, and declares the service the
+    notifications the Clocks' name and icon, and declares the service the desktop
     shell's provider of the timers', the ringing alarms' and the next alarm's live items
-    (`Implements=de.ts13.atomos.Shell.LiveItems1;`, decision 0262). It links GLib, GIO and
+    (`Implements=de.ts13.atomos.DesktopShell.LiveItems1;`, decision 0262). It links GLib, GIO and
     GStreamer: the module installs `libglib2.0-0t64`, `libgstreamer1.0-0`,
     `libgstreamer-plugins-base1.0-0`, `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good` -- the bell
     is Ogg Vorbis, played by `autoaudiosink` -- and `dbus-user-session`, the
@@ -404,7 +404,7 @@ opens, and **the browser** it opens in, offline.
 - **The apps' inhibitions and the session's end** ([decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md),
   roadmap M22.94): atomos's own session manager, `atomos-session-manager`,
   serves on the person's session bus the part of GNOME's
-  `org.gnome.SessionManager` that GTK and the shell ask -- `Inhibit` and
+  `org.gnome.SessionManager` that GTK and the desktop shell ask -- `Inhibit` and
   its kin, `Logout`, `Shutdown`, `Reboot`, `Suspend`, and `CanShutdown`,
   `CanReboot`, `CanSuspend` answering gnome-session main's
   `ActionAvailability` -- and no more of gnome-session. The shell's power
@@ -421,8 +421,8 @@ opens, and **the browser** it opens in, offline.
   session's end to `shutdown`, suspend to `sleep`, idle to `idle` --, so
   that
   `systemd-inhibit --list` names the app and the machine's sleep and idle
-  honour it. A logout, power-off or restart is asked of the person in the
-  shell's end-session dialog, as gnome-session asks it: always, where the
+  honour it. A logout, power-off or restart is asked of the person in the desktop
+  shell's end-session dialog, as gnome-session asks it: always, where the desktop
   shell's menu asks in gnome-session's `normal` mode, and where an app
   holds the session's end off, the busy apps listed; a question not
   answered within a minute and a half is closed and the session goes on,
@@ -485,7 +485,7 @@ opens, and **the browser** it opens in, offline.
     the home with -- harmless for a unit of the person's, whose set-user-ID
     file grants the person's own rights alone, under `NoNewPrivileges=yes`;
     its hidden entry,
-    `de.ts13.atomos.Search.desktop`, declares it the shell's provider of the
+    `de.ts13.atomos.Search.desktop`, declares it the desktop shell's provider of the
     overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
     under Files' name and icon.
   - *The feed of a home's changes*, `atomos-search-feed`: an instance of
@@ -545,7 +545,7 @@ the browse's window, and nothing else of multicast DNS.
   fault is said in the journal by the person's service manager and not
   started again, until the session's one restart form is decided. Every
   window opens centred.
-- **The notifications** (M22.12, the shell's notification daemon): no
+- **The notifications** (M22.12, the desktop shell's notification daemon): no
   notification server runs in the session yet, so an alarm's or a timer's
   notification, which the alarm service sends to
   `org.freedesktop.Notifications`, reaches nobody (the QEMU test sees it
@@ -561,7 +561,7 @@ the browse's window, and nothing else of multicast DNS.
   person and opens nothing. The stand-in goes when M22.12 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
-- **The end-session dialog** (the shell's, M22.12): no shell asks the
+- **The end-session dialog** (the desktop shell's, M22.12): no shell asks the
   person yet, so a logout, power-off or restart asked while an app holds
   the session's end off -- a page not saved, a copy running -- is refused,
   said in the journal, and the session goes on; one asked with nothing
@@ -709,9 +709,9 @@ the kernel's first thirty seconds, so that a later start and a machine
 with no card at all -- whose session fails at every start until systemd's
 start limit gives the screen to the consoles -- wait for nothing. It writes one file,
 `/run/atomos-drawing/drawing.env`, whole and renamed, which systemd reads
-into the compositor's unit and each of the shell's parts'
+into the compositor's unit and each of the desktop shell's parts'
 (`EnvironmentFile=`): empty for the GPU, or exactly `GALLIUM_DRIVER=softpipe`
-and `GSK_RENDERER=cairo` in software. The shell's parts draw with GTK's
+and `GSK_RENDERER=cairo` in software. The desktop shell's parts draw with GTK's
 cairo renderer there, as GSK's GL renderer on softpipe costs each about
 190 MiB of address space and seconds per frame (measurement 0193's
 amendment of 2026-12-24). Once its file is written it tells systemd it is
@@ -752,7 +752,7 @@ the compositor never started.
 compiled in a cache under the home, which the unit hides (`ProtectHome`);
 left to it, Mesa says at every start that it failed and goes without. The
 unit says it instead (`MESA_SHADER_CACHE_DISABLE=true`), and hands it on
-to the shell's components, which draw in the same confinement. A cache
+to the desktop shell's components, which draw in the same confinement. A cache
 kept elsewhere would be no measurable gain and a risk. On the test
 laptop's GPU a warm cache did not bring the first frame sooner beyond
 chance (248.5 against 267.4 ms from the unit's start, the medians of 14

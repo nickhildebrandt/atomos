@@ -14,7 +14,7 @@
 //!
 //! It is the shell's provider of live items too (decision 0262): every
 //! timer that runs or is paused and every alarm that rings, served at the
-//! application's object path as `de.ts13.atomos.Shell.LiveItems1` and said
+//! application's object path as `de.ts13.atomos.DesktopShell.LiveItems1` and said
 //! again after every change ([`crate::live`]); their buttons are its
 //! actions as well, the timers' `pause-timer`, `start-timer` and
 //! `reset-timer` among them.

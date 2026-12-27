@@ -8,9 +8,9 @@
 //! `atomos/notifications` in the person's state directory, as
 //! `atomos-directories` finds it (`$XDG_STATE_HOME`, else
 //! `~/.local/state`). The shell's interface answers the connection that
-//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
-//! its start and follows the bus's word of each change after. Who sent a
-//! notification it asks the bus and reads from `/proc`
+//! owns `de.ts13.atomos.DesktopShell` alone: the daemon asks the bus who
+//! does at its start and follows the bus's word of each change after. Who
+//! sent a notification it asks the bus and reads from `/proc`
 //! (`atomos_notifications::caller`).
 //!
 //! A change is written within a second of it and at most once a second

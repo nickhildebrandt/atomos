@@ -2,7 +2,7 @@
 
 //! What the shell's components are told of the desktop, and what they may
 //! ask of it: the windows by their numbers, the focus, the workspaces, the
-//! overview, and the switcher's entries -- the state `atomos_shell_v1`
+//! overview, and the switcher's entries -- the state `atomos_desktop_shell_v1`
 //! carries -- and each window's caption, which the overview's component
 //! draws and the compositor places; and the glue that speaks it: the desktop is
 //! the protocol's handler ([`ShellHandler`]), each request mapped onto the
@@ -533,7 +533,7 @@ impl Desktop {
             {
                 self.said.push((
                     Priority::Warning,
-                    format!("window {window} is not told to the shell: {untold}"),
+                    format!("window {window} is not told to the desktop shell: {untold}"),
                 ));
                 self.management.untold_said.push((client, untold));
             }
@@ -597,7 +597,7 @@ fn rectangle(area: Option<protocol::Area>) -> Rectangle<Logical> {
     })
 }
 
-/// The desktop serves `atomos_shell_v1`: each request the window manager's
+/// The desktop serves `atomos_desktop_shell_v1`: each request the window manager's
 /// own act, its values checked by `atomos_wayland::shell` before it comes
 /// here.
 impl ShellHandler for Desktop {
@@ -786,8 +786,8 @@ mod tests {
             [(
                 Priority::Warning,
                 format!(
-                    "window {window} is not told to the shell: the shell is told of \
-                     {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
+                    "window {window} is not told to the desktop shell: the desktop shell is told \
+                     of {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
                 ),
             )]
         };

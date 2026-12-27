@@ -280,7 +280,7 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
 }
 
 /// The shell's identifier: its name at the session manager.
-const SHELL: &str = "de.ts13.atomos.Shell";
+const SHELL: &str = "de.ts13.atomos.DesktopShell";
 
 /// The bar's system area, where the quick settings' indicators are, `[left,
 /// top, right, bottom)` on the 1280x800 screen: right of the clock, wide

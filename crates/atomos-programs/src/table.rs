@@ -858,7 +858,7 @@ pub const SHELL: Program = Program {
     package: "atomos-shell",
     role: Role::Service,
     path: "/usr/lib/atomos/atomos-shell",
-    identifier: Some(atomos_namespace::name!("Shell")),
+    identifier: Some(atomos_namespace::name!("DesktopShell")),
     data: &[Datum::Catalogue],
     desktop: true,
     set: None,

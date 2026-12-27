@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The component's end of `atomos_shell_v1`, the compositor's private
-//! protocol (`crates/atomos-wayland-protocols/protocols/atomos-shell-v1.xml`,
+//! The component's end of `atomos_desktop_shell_v1`, the compositor's private
+//! protocol (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`,
 //! its code generated and checked in), on a connection of its own to the
 //! compositor's socket, which `WAYLAND_DISPLAY` names as it does GTK's
 //! ([`connected`]). The compositor grants the connection its role by the
@@ -17,7 +17,7 @@
 //! done"). The global is bound when the registry names it, without a
 //! roundtrip that would block the main loop (R12.4); the registry's first
 //! answer is complete once the compositor answers the `wl_display.sync`
-//! asked after it, and a registry that named no `atomos_shell_v1` by then
+//! asked after it, and a registry that named no `atomos_desktop_shell_v1` by then
 //! is a compositor that granted the process no role.
 //!
 //! The overview's component draws each window's caption -- its
@@ -43,7 +43,9 @@ use std::rc::Rc;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
-use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::{
+    self, AtomosDesktopShellV1,
+};
 use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
 use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
 use atomos_wayland_protocols::{InteriorNul, WireString};
@@ -95,12 +97,12 @@ pub enum Error {
     /// A group of events broke the protocol's bounds.
     #[error("the compositor broke the protocol")]
     Broken(#[source] atomos_shell_model::desktop::Error),
-    /// The registry's first answer named no `atomos_shell_v1`: the
+    /// The registry's first answer named no `atomos_desktop_shell_v1`: the
     /// compositor granted the process no role, as it grants one only to a
     /// component's own unit.
     #[error(
-        "the compositor granted this process no role of the shell's: it grants one to a \
-         component's own unit alone"
+        "the compositor granted this process no role of the desktop shell's: it grants one to \
+         a component's own unit alone"
     )]
     Ungranted,
 }
@@ -235,7 +237,7 @@ pub type Lost = Box<dyn Fn(&Error)>;
 /// groups dispatched changed.
 struct Heard {
     client: Client,
-    shell: Option<AtomosShellV1>,
+    shell: Option<AtomosDesktopShellV1>,
     compositor: Option<WlCompositor>,
     shm: Option<WlShm>,
     viewporter: Option<WpViewporter>,
@@ -410,7 +412,7 @@ impl Heard {
     /// picture's memory could not be made or written.
     fn caption(
         &mut self,
-        shell: &AtomosShellV1,
+        shell: &AtomosDesktopShellV1,
         queue: &QueueHandle<Self>,
         window: u32,
         pictures: [Option<&Picture>; 2],
@@ -563,9 +565,9 @@ impl Dispatch<WlRegistry, ()> for Heard {
         match event {
             wl_registry::Event::Global {
                 name, interface, ..
-            } if interface == AtomosShellV1::interface().name && state.shell.is_none() => {
+            } if interface == AtomosDesktopShellV1::interface().name && state.shell.is_none() => {
                 state.shell =
-                    Some(registry.bind::<AtomosShellV1, (), Self>(name, VERSION, queue, ()));
+                    Some(registry.bind::<AtomosDesktopShellV1, (), Self>(name, VERSION, queue, ()));
             }
             wl_registry::Event::Global {
                 name, interface, ..
@@ -602,17 +604,17 @@ impl Dispatch<WlCallback, ()> for Heard {
     }
 }
 
-impl Dispatch<AtomosShellV1, ()> for Heard {
+impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
     fn event(
         state: &mut Self,
-        _shell: &AtomosShellV1,
-        event: atomos_shell_v1::Event,
+        _shell: &AtomosDesktopShellV1,
+        event: atomos_desktop_shell_v1::Event,
         _data: &(),
         _connection: &Connection,
         _queue: &QueueHandle<Self>,
     ) {
         let heard = match event {
-            atomos_shell_v1::Event::Window {
+            atomos_desktop_shell_v1::Event::Window {
                 window,
                 app_id,
                 title,
@@ -623,18 +625,20 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
                 title: String::from(title),
                 workspace,
             },
-            atomos_shell_v1::Event::WindowClosed { window } => Event::WindowClosed { window },
-            atomos_shell_v1::Event::Focus { window } => Event::Focus { window },
-            atomos_shell_v1::Event::Overview { shown } => Event::Overview { shown },
-            atomos_shell_v1::Event::Workspaces { count, active } => {
+            atomos_desktop_shell_v1::Event::WindowClosed { window } => {
+                Event::WindowClosed { window }
+            }
+            atomos_desktop_shell_v1::Event::Focus { window } => Event::Focus { window },
+            atomos_desktop_shell_v1::Event::Overview { shown } => Event::Overview { shown },
+            atomos_desktop_shell_v1::Event::Workspaces { count, active } => {
                 Event::Workspaces { count, active }
             }
-            atomos_shell_v1::Event::Switcher { windows, chosen } => {
+            atomos_desktop_shell_v1::Event::Switcher { windows, chosen } => {
                 Event::Switcher { windows, chosen }
             }
-            atomos_shell_v1::Event::CloseDialog { window } => Event::CloseDialog { window },
-            atomos_shell_v1::Event::Captions { windows } => Event::Captions { windows },
-            atomos_shell_v1::Event::Done => {
+            atomos_desktop_shell_v1::Event::CloseDialog { window } => Event::CloseDialog { window },
+            atomos_desktop_shell_v1::Event::Captions { windows } => Event::Captions { windows },
+            atomos_desktop_shell_v1::Event::Done => {
                 let changes = state.client.done();
                 state.changes = merged(state.changes, changes);
                 return;
@@ -697,7 +701,9 @@ const fn merged(one: Changes, other: Changes) -> Changes {
 mod tests {
     use std::os::unix::net::UnixStream;
 
-    use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{AtomosShellV1, Request};
+    use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::{
+        AtomosDesktopShellV1, Request,
+    };
     use atomos_wayland_protocols::{InteriorNul, WireString};
     use wayland_client::backend::WaylandError;
     use wayland_client::{Connection, Proxy as _};
@@ -752,7 +758,7 @@ mod tests {
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let connection = Connection::from_socket(ours)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let inert = AtomosShellV1::inert(connection.backend().downgrade());
+        let inert = AtomosDesktopShellV1::inert(connection.backend().downgrade());
         assert!(
             inert
                 .send_request(Request::SetOverview { shown: 1 })
