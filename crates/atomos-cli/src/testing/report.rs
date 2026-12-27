@@ -212,6 +212,10 @@ pub(crate) enum Broken {
     Unmended(String),
     /// Nothing broke it, and why.
     None(String),
+    /// It did not hold as the breaking boot answered it, before anything
+    /// was broken, and what it said: a red of its own, which the reds of
+    /// the claims broken after it may follow from.
+    Unheld(String),
 }
 
 /// One claim, and how it came out of being broken.
@@ -231,6 +235,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
         "held" => Broken::Held(why),
         "unmended" => Broken::Unmended(why),
         "none" => Broken::None(why),
+        "unheld" => Broken::Unheld(why),
         _ => return None,
     };
     Some(BrokenClaim {
@@ -306,6 +311,7 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration)
         Broken::Held(why) => ("held", why.as_str()),
         Broken::Unmended(why) => ("unmended", why.as_str()),
         Broken::None(why) => ("none", why.as_str()),
+        Broken::Unheld(why) => ("unheld", why.as_str()),
     };
     format!(
         "TESTD broken {word} {id} [{origin}]\t{why}\ttook={}",
@@ -809,6 +815,7 @@ mod tests {
             Broken::Held("it held while it was broken".to_owned()),
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
+            Broken::Unheld("the workload could not be frozen".to_owned()),
         ] {
             let line = broken_line(
                 "ssh:reachable/private",
