@@ -2,8 +2,9 @@
 
 //! The methods a client sends and the events the daemon sends, of the
 //! interfaces this client speaks -- the core, the registry, a client, a
-//! node, a link and a port -- each as `doc/dox/internals/protocol.dox`
-//! documents it and `protocol-native.c` writes and reads it.
+//! node, a link, a port, a device, a factory and a metadata object -- each
+//! as `doc/dox/internals/protocol.dox` documents it and `protocol-native.c`
+//! writes and reads it (the metadata's, `module-metadata/protocol-native.c`).
 //!
 //! An event's fields are read in their order and each held to its type;
 //! fields after those the interface's version defines are passed over, as
@@ -21,9 +22,10 @@ use crate::registry::Global;
 /// `PW_VERSION_CORE`, as PipeWire's own client library says it.
 pub const CORE_VERSION: i32 = 4;
 
-/// The version of the registry, a client, a node, a link and a port this
-/// client binds: `PW_VERSION_REGISTRY`, `PW_VERSION_CLIENT`,
-/// `PW_VERSION_NODE`, `PW_VERSION_LINK` and `PW_VERSION_PORT`, 3 each.
+/// The version of the registry and of every object this client binds or
+/// makes: `PW_VERSION_REGISTRY`, `PW_VERSION_CLIENT`, `PW_VERSION_NODE`,
+/// `PW_VERSION_LINK`, `PW_VERSION_PORT`, `PW_VERSION_DEVICE`,
+/// `PW_VERSION_FACTORY` and `PW_VERSION_METADATA`, 3 each.
 pub const OBJECT_VERSION: i32 = 3;
 
 /// The core's id, on both sides (`PW_ID_CORE`).
@@ -88,17 +90,29 @@ pub enum Interface {
     Link,
     /// `PipeWire:Interface:Port`: a node's input or output.
     Port,
+    /// `PipeWire:Interface:Device`: a device, which makes nodes and
+    /// devices of its own -- a sound card, its profiles and its routes.
+    Device,
+    /// `PipeWire:Interface:Factory`: what objects are made by
+    /// ([`CoreMethod::CreateObject`]).
+    Factory,
+    /// `PipeWire:Interface:Metadata`: keys and values about objects, as
+    /// the default sink is said (`module-metadata`).
+    Metadata,
 }
 
 impl Interface {
     /// Every interface this client knows.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Core,
         Self::Registry,
         Self::Client,
         Self::Node,
         Self::Link,
         Self::Port,
+        Self::Device,
+        Self::Factory,
+        Self::Metadata,
     ];
 
     /// Its type, as the protocol names it.
@@ -111,6 +125,9 @@ impl Interface {
             Self::Node => "PipeWire:Interface:Node",
             Self::Link => "PipeWire:Interface:Link",
             Self::Port => "PipeWire:Interface:Port",
+            Self::Device => "PipeWire:Interface:Device",
+            Self::Factory => "PipeWire:Interface:Factory",
+            Self::Metadata => "PipeWire:Interface:Metadata",
         }
     }
 
@@ -146,6 +163,18 @@ pub enum CoreMethod {
         /// The proxy's id.
         new_id: u32,
     },
+    /// `Core::CreateObject`: an object of `interface` made by the factory
+    /// `factory` with `properties`, bound to the proxy `new_id`.
+    CreateObject {
+        /// The factory's name (`link-factory`, `spa-device-factory`).
+        factory: Text,
+        /// The interface of the object it makes.
+        interface: Interface,
+        /// What the factory is told.
+        properties: Properties,
+        /// The proxy's id.
+        new_id: u32,
+    },
     /// `Core::Destroy`: the proxy `id` let go of.
     Destroy {
         /// The proxy's id.
@@ -162,6 +191,21 @@ impl CoreMethod {
             Self::Sync { sequence } => (2, vec![Value::Int(0), Value::Int(*sequence)]),
             Self::Pong { id, sequence } => (3, vec![integer(*id), Value::Int(*sequence)]),
             Self::GetRegistry { new_id } => (5, vec![Value::Int(OBJECT_VERSION), integer(*new_id)]),
+            Self::CreateObject {
+                factory,
+                interface,
+                properties,
+                new_id,
+            } => (
+                6,
+                vec![
+                    Value::String(factory.clone()),
+                    Value::String(Text::new(interface.word()).unwrap_or_default()),
+                    Value::Int(OBJECT_VERSION),
+                    properties.value(),
+                    integer(*new_id),
+                ],
+            ),
             Self::Destroy { id } => (7, vec![integer(*id)]),
         };
         message(CORE, opcode, sequence, fields)
@@ -189,6 +233,133 @@ pub fn bind(
             integer(new_id),
         ],
     )
+}
+
+/// `Registry::Destroy`: the global `global` destroyed, where the client
+/// may (`X` on it).
+#[must_use]
+pub fn destroy(registry: u32, sequence: u32, global: u32) -> Message {
+    message(registry, 2, sequence, vec![integer(global)])
+}
+
+/// What the client sends a node or a device: the methods both have, of
+/// the same opcodes and fields, and the node's command.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ObjectMethod {
+    /// `SubscribeParams`: each change of the parameters `ids` sent as
+    /// their values, from now on.
+    SubscribeParams(Vec<u32>),
+    /// `EnumParams`: the values of the parameter `id`, at most `count`
+    /// (none: all) from `index` on, those `filter` leaves where one is
+    /// given, each as a `Param` event of `sequence`.
+    EnumParams {
+        /// What each `Param` event of the answer names.
+        sequence: i32,
+        /// The parameter (`enum spa_param_type`).
+        id: u32,
+        /// The first value.
+        index: u32,
+        /// How many: none, all.
+        count: u32,
+        /// A POD the values are filtered by, or none.
+        filter: Option<Value>,
+    },
+    /// `SetParam`: the parameter `id` set to `param`.
+    SetParam {
+        /// The parameter (`enum spa_param_type`).
+        id: u32,
+        /// Its flags (`SPA_NODE_PARAM_FLAG_*`), none mostly.
+        flags: u32,
+        /// The value, an object of the parameter's type.
+        param: Value,
+    },
+    /// `Node::SendCommand`: a command, an object of
+    /// `SPA_TYPE_COMMAND_Node` ([`crate::param::NodeCommand`]). A device has
+    /// no such method.
+    SendCommand(Value),
+}
+
+impl ObjectMethod {
+    /// The method as the message to the proxy `id` with `sequence`.
+    #[must_use]
+    pub fn message(&self, id: u32, sequence: u32) -> Message {
+        let (opcode, fields) = match self {
+            Self::SubscribeParams(ids) => {
+                (1, vec![Value::Array(crate::pod::Elements::Id(ids.clone()))])
+            }
+            Self::EnumParams {
+                sequence,
+                id,
+                index,
+                count,
+                filter,
+            } => (
+                2,
+                vec![
+                    Value::Int(*sequence),
+                    Value::Id(*id),
+                    integer(*index),
+                    integer(*count),
+                    filter.clone().unwrap_or(Value::None),
+                ],
+            ),
+            Self::SetParam { id, flags, param } => {
+                (3, vec![Value::Id(*id), integer(*flags), param.clone()])
+            }
+            Self::SendCommand(command) => (4, vec![command.clone()]),
+        };
+        message(id, opcode, sequence, fields)
+    }
+}
+
+/// What the client sends a metadata object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MetadataMethod {
+    /// `Metadata::SetProperty`: the key `key` of the object `subject` set
+    /// to `value` of the type `kind`, or -- `value` none -- taken away.
+    SetProperty {
+        /// The global the key is said of.
+        subject: u32,
+        /// The key (`default.audio.sink`).
+        key: Text,
+        /// The value's type (`Spa:String:JSON`), where it is said.
+        kind: Option<Text>,
+        /// The value, or none to take the key away.
+        value: Option<Text>,
+    },
+    /// `Metadata::Clear`: every key taken away.
+    Clear,
+}
+
+impl MetadataMethod {
+    /// The method as the message to the proxy `id` with `sequence`.
+    #[must_use]
+    pub fn message(&self, id: u32, sequence: u32) -> Message {
+        let (opcode, fields) = match self {
+            Self::SetProperty {
+                subject,
+                key,
+                kind,
+                value,
+            } => (
+                1,
+                vec![
+                    integer(*subject),
+                    Value::String(key.clone()),
+                    optional(kind.as_ref()),
+                    optional(value.as_ref()),
+                ],
+            ),
+            Self::Clear => (2, vec![Value::None]),
+        };
+        message(id, opcode, sequence, fields)
+    }
+}
+
+/// `text` as a protocol's string, or none, which C reads as a null
+/// pointer.
+fn optional(text: Option<&Text>) -> Value {
+    text.cloned().map_or(Value::None, Value::String)
 }
 
 /// What the client sends a client object.
@@ -408,7 +579,49 @@ pub struct PortInfo {
     pub params: Option<Vec<ParamInfo>>,
 }
 
-/// `Node::Param` and `Port::Param`: one value of a parameter.
+/// `Device::Info`: a device, each part where the event says it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceInfo {
+    /// Its global's id.
+    pub id: u32,
+    /// Its properties.
+    pub properties: Option<Properties>,
+    /// Its parameters.
+    pub params: Option<Vec<ParamInfo>>,
+}
+
+/// `Factory::Info`: a factory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FactoryInfo {
+    /// Its global's id.
+    pub id: u32,
+    /// Its name, what [`CoreMethod::CreateObject`] names it by.
+    pub name: Text,
+    /// The type of the objects it makes, as the protocol names it.
+    pub kind: Text,
+    /// The version of their interface.
+    pub version: u32,
+    /// Its properties, where the event says they changed.
+    pub properties: Option<Properties>,
+}
+
+/// `Metadata::Property`: a key of an object set, or taken away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetadataProperty {
+    /// The global of the metadata object.
+    pub object: u32,
+    /// The global the key is said of.
+    pub subject: u32,
+    /// The key; none where every key of the subject was taken away.
+    pub key: Option<Text>,
+    /// The value's type, where it is said.
+    pub kind: Option<Text>,
+    /// The value; none where the key was taken away.
+    pub value: Option<Text>,
+}
+
+/// `Node::Param`, `Port::Param` and `Device::Param`: one value of a
+/// parameter.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
     /// The global of the object.
@@ -490,9 +703,16 @@ pub enum Event {
     LinkInfo(LinkInfo),
     /// `Port::Info`.
     PortInfo(PortInfo),
-    /// `Node::Param` or `Port::Param`.
+    /// `Device::Info`.
+    DeviceInfo(DeviceInfo),
+    /// `Factory::Info`.
+    FactoryInfo(FactoryInfo),
+    /// `Metadata::Property`.
+    MetadataProperty(MetadataProperty),
+    /// `Node::Param`, `Port::Param` or `Device::Param`.
     Param(Param),
-    /// An event of a node, a link or a port the connection could not read:
+    /// An event of a node, a link, a port, a device or a metadata object
+    /// the connection could not read:
     /// their payloads carry PODs other clients chose, which SPA's reader
     /// takes and this one may refuse. Made by the connection in the
     /// event's place, never by [`Event::of`].
@@ -590,7 +810,16 @@ impl Event {
             (Interface::Node, 0) => node_info(&mut fields)?,
             (Interface::Link, _) => link_info(&mut fields)?,
             (Interface::Port, 0) => port_info(&mut fields)?,
-            (Interface::Node | Interface::Port, _) => Self::Param(Param {
+            (Interface::Device, 0) => device_info(&mut fields)?,
+            (Interface::Factory, _) => factory_info(&mut fields)?,
+            (Interface::Metadata, _) => Self::MetadataProperty(MetadataProperty {
+                object: global,
+                subject: fields.word()?,
+                key: fields.text()?,
+                kind: fields.text()?,
+                value: fields.text()?,
+            }),
+            (Interface::Node | Interface::Port | Interface::Device, _) => Self::Param(Param {
                 object: global,
                 sequence: fields.int()?,
                 id: fields.id()?,
@@ -621,11 +850,14 @@ const fn event_name(interface: Interface, opcode: u8) -> Option<&'static str> {
             | Interface::Client
             | Interface::Node
             | Interface::Link
-            | Interface::Port,
+            | Interface::Port
+            | Interface::Device
+            | Interface::Factory,
             0,
         ) => "Info",
+        (Interface::Metadata, 0) => "Property",
         (Interface::Client, 1) => "Permissions",
-        (Interface::Node | Interface::Port, 1) => "Param",
+        (Interface::Node | Interface::Port | Interface::Device, 1) => "Param",
         _ => return None,
     })
 }
@@ -691,6 +923,36 @@ fn node_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
         state: changed(mask, 2, state),
         properties: changed(mask, 3, properties),
         params: changed(mask, 4, params),
+    }))
+}
+
+/// `Device::Info`'s fields.
+fn device_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
+    let id = fields.word()?;
+    let mask = fields.long()?;
+    let properties = fields.properties()?;
+    let params = fields.params()?;
+    Ok(Event::DeviceInfo(DeviceInfo {
+        id,
+        properties: changed(mask, 0, properties),
+        params: changed(mask, 1, params),
+    }))
+}
+
+/// `Factory::Info`'s fields: its name and type are strings, never none.
+fn factory_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
+    let id = fields.word()?;
+    let name = fields.text()?.ok_or_else(|| fields.shape())?;
+    let kind = fields.text()?.ok_or_else(|| fields.shape())?;
+    let version = fields.word()?;
+    let mask = fields.long()?;
+    let properties = fields.properties()?;
+    Ok(Event::FactoryInfo(FactoryInfo {
+        id,
+        name,
+        kind,
+        version,
+        properties: changed(mask, 0, properties),
     }))
 }
 
@@ -915,8 +1177,9 @@ impl<'a> Fields<'a> {
 #[cfg(test)]
 mod tests {
     use super::{
-        ClientInfo, ClientMethod, CoreInfo, CoreMethod, Direction, Error, Event, Interface,
-        LinkInfo, LinkState, NodeInfo, NodeState, Param, ParamInfo, PortInfo, Refusal, bind,
+        ClientInfo, ClientMethod, CoreInfo, CoreMethod, DeviceInfo, Direction, Error, Event,
+        FactoryInfo, Interface, LinkInfo, LinkState, MetadataMethod, MetadataProperty, NodeInfo,
+        NodeState, ObjectMethod, Param, ParamInfo, PortInfo, Refusal, bind, destroy,
     };
     use crate::message::{Footer, Message};
     use crate::permissions::{Permission, Permissions, Target};
@@ -1202,7 +1465,119 @@ mod tests {
                     param: Value::Int(9),
                 }),
             ),
+            (
+                Interface::Device,
+                0,
+                vec![
+                    Value::Int(41),
+                    Value::Long(0b11),
+                    dictionary(),
+                    Value::Struct(vec![Value::Int(1), Value::Id(9), Value::Int(6)]),
+                ],
+                Event::DeviceInfo(DeviceInfo {
+                    id: 41,
+                    properties: Some(properties()),
+                    params: Some(vec![ParamInfo { id: 9, flags: 6 }]),
+                }),
+            ),
+            (
+                Interface::Device,
+                1,
+                vec![
+                    Value::Int(0x4000_0003),
+                    Value::Id(8),
+                    Value::Int(0),
+                    Value::Int(1),
+                    Value::Int(7),
+                ],
+                Event::Param(Param {
+                    object: 40,
+                    sequence: 0x4000_0003,
+                    id: 8,
+                    index: 0,
+                    next: 1,
+                    param: Value::Int(7),
+                }),
+            ),
+            (
+                Interface::Factory,
+                0,
+                vec![
+                    Value::Int(6),
+                    string("link-factory"),
+                    string("PipeWire:Interface:Link"),
+                    Value::Int(3),
+                    Value::Long(1),
+                    dictionary(),
+                ],
+                Event::FactoryInfo(FactoryInfo {
+                    id: 6,
+                    name: text("link-factory"),
+                    kind: text("PipeWire:Interface:Link"),
+                    version: 3,
+                    properties: Some(properties()),
+                }),
+            ),
+            (
+                Interface::Metadata,
+                0,
+                vec![
+                    Value::Int(0),
+                    string("default.audio.sink"),
+                    string("Spa:String:JSON"),
+                    string("{\"name\":\"sink\"}"),
+                ],
+                Event::MetadataProperty(MetadataProperty {
+                    object: 40,
+                    subject: 0,
+                    key: Some(text("default.audio.sink")),
+                    kind: Some(text("Spa:String:JSON")),
+                    value: Some(text("{\"name\":\"sink\"}")),
+                }),
+            ),
         ]
+    }
+
+    /// Verifies: REQ-PIPEWIRE-12. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_key_taken_away_and_every_key_cleared_are_read_as_none() {
+        assert_eq!(
+            event(
+                Interface::Metadata,
+                0,
+                vec![Value::Int(0), Value::None, Value::None, Value::None]
+            ),
+            Ok(Event::MetadataProperty(MetadataProperty {
+                object: 40,
+                subject: 0,
+                key: None,
+                kind: None,
+                value: None,
+            }))
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-10. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_factory_without_a_name_or_a_type_is_refused() {
+        for at in [1, 2] {
+            let mut fields = vec![
+                Value::Int(6),
+                string("link-factory"),
+                string("PipeWire:Interface:Link"),
+                Value::Int(3),
+                Value::Long(0),
+                dictionary(),
+            ];
+            fields[at] = Value::None;
+            assert_eq!(
+                event(Interface::Factory, 0, fields),
+                Err(Error::Shape {
+                    interface: "PipeWire:Interface:Factory",
+                    event: "Info"
+                })
+            );
+        }
     }
 
     /// Verifies: REQ-PIPEWIRE-5. Technique: partition. Oracle: specification.
@@ -1235,7 +1610,7 @@ mod tests {
             // A link's format and a parameter's value are any POD.
             let any = match (interface, opcode) {
                 (Interface::Link, 0) => Some(8),
-                (Interface::Node | Interface::Port, 1) => Some(4),
+                (Interface::Node | Interface::Port | Interface::Device, 1) => Some(4),
                 _ => None,
             };
             for at in (0..fields.len()).filter(|at| Some(*at) != any) {
@@ -1476,6 +1851,9 @@ mod tests {
             (Interface::Node, 2),
             (Interface::Link, 1),
             (Interface::Port, 2),
+            (Interface::Device, 2),
+            (Interface::Factory, 1),
+            (Interface::Metadata, 1),
         ] {
             for opcode in [first_undefined, u8::MAX] {
                 assert_eq!(
@@ -1570,7 +1948,7 @@ mod tests {
         for interface in Interface::ALL {
             assert_eq!(Interface::of(&text(interface.word())), Some(interface));
         }
-        assert_eq!(Interface::of(&text("PipeWire:Interface:Metadata")), None);
+        assert_eq!(Interface::of(&text("PipeWire:Interface:Profiler")), None);
     }
 
     /// The fields of `message`'s payload.
@@ -1658,6 +2036,131 @@ mod tests {
                 ]
             )
         );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-10, REQ-PIPEWIRE-11, REQ-PIPEWIRE-12. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_method_of_a_made_object_is_written_as_protocol_native_c_writes_it() {
+        let made = CoreMethod::CreateObject {
+            factory: text("link-factory"),
+            interface: Interface::Link,
+            properties: properties(),
+            new_id: 5,
+        }
+        .message(4);
+        assert_eq!((made.id, made.opcode, made.sequence), (0, 6, 4));
+        assert_eq!(
+            fields(&made),
+            vec![
+                string("link-factory"),
+                string("PipeWire:Interface:Link"),
+                Value::Int(3),
+                dictionary(),
+                Value::Int(5)
+            ]
+        );
+        let destroyed = destroy(2, 7, 31);
+        assert_eq!(
+            (destroyed.id, destroyed.opcode, destroyed.sequence),
+            (2, 2, 7)
+        );
+        assert_eq!(fields(&destroyed), vec![Value::Int(31)]);
+        let object = |method: ObjectMethod| {
+            let message = method.message(5, 9);
+            assert_eq!((message.id, message.sequence), (5, 9));
+            (message.opcode, fields(&message))
+        };
+        assert_eq!(
+            object(ObjectMethod::SubscribeParams(vec![9, 13])),
+            (1, vec![Value::Array(crate::pod::Elements::Id(vec![9, 13]))])
+        );
+        assert_eq!(
+            object(ObjectMethod::EnumParams {
+                sequence: 0x4000_0009,
+                id: 8,
+                index: 0,
+                count: 0,
+                filter: None,
+            }),
+            (
+                2,
+                vec![
+                    Value::Int(0x4000_0009),
+                    Value::Id(8),
+                    Value::Int(0),
+                    Value::Int(0),
+                    Value::None
+                ]
+            )
+        );
+        assert_eq!(
+            object(ObjectMethod::EnumParams {
+                sequence: 1,
+                id: 8,
+                index: 2,
+                count: 1,
+                filter: Some(Value::Int(3)),
+            })
+            .1[2..],
+            [Value::Int(2), Value::Int(1), Value::Int(3)]
+        );
+        assert_eq!(
+            object(ObjectMethod::SetParam {
+                id: 9,
+                flags: 0,
+                param: Value::Int(1),
+            }),
+            (3, vec![Value::Id(9), Value::Int(0), Value::Int(1)])
+        );
+        assert_eq!(
+            object(ObjectMethod::SendCommand(Value::Int(1))),
+            (4, vec![Value::Int(1)])
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-12. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_method_of_a_metadata_object_is_written_as_module_metadata_writes_it() {
+        let metadata = |method: MetadataMethod| {
+            let message = method.message(6, 10);
+            assert_eq!((message.id, message.sequence), (6, 10));
+            (message.opcode, fields(&message))
+        };
+        assert_eq!(
+            metadata(MetadataMethod::SetProperty {
+                subject: 0,
+                key: text("default.audio.sink"),
+                kind: Some(text("Spa:String:JSON")),
+                value: Some(text("{}")),
+            }),
+            (
+                1,
+                vec![
+                    Value::Int(0),
+                    string("default.audio.sink"),
+                    string("Spa:String:JSON"),
+                    string("{}")
+                ]
+            )
+        );
+        assert_eq!(
+            metadata(MetadataMethod::SetProperty {
+                subject: 31,
+                key: text("target.object"),
+                kind: None,
+                value: None,
+            }),
+            (
+                1,
+                vec![
+                    Value::Int(31),
+                    string("target.object"),
+                    Value::None,
+                    Value::None
+                ]
+            )
+        );
+        assert_eq!(metadata(MetadataMethod::Clear), (2, vec![Value::None]));
     }
 
     /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.
