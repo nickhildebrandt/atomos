@@ -248,7 +248,10 @@ atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What PID 1 shares with the programs after it: the credential sealed to
-# the TPM it holds the ESP's to (`check_sealed_key`).
+# the TPM it holds the ESP's to (`check_sealed_key`); and the layers'
+# drop-ins as their generator reads them at every start: what a slice beside
+# the base and the workload keeps, and the texts it fills in
+# (`fill_layers_drop_in`, decision 0152).
 atomos-init-interface = { path = "../crates/atomos-init-interface" }
 # What an image declares its installation lays out, which atomos Setup's
 # install program reads (`read_installation`, roadmap M8.29).
@@ -1042,6 +1045,10 @@ path = "targets/read_boot_count.rs"
 [[bin]]
 name = "read_installation"
 path = "targets/read_installation.rs"
+
+[[bin]]
+name = "fill_layers_drop_in"
+path = "targets/fill_layers_drop_in.rs"
 
 [[bin]]
 name = "read_mountinfo"
