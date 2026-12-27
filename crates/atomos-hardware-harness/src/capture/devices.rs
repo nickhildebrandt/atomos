@@ -2,8 +2,8 @@
 
 //! `capture devices`: the machine's PCI and USB trees -- the decemberplan's
 //! #19, for M17.3's and M8.40's inventory, the USB descriptor reader's
-//! seeds (`read_usb_descriptors`), and the cameras and radios a QEMU
-//! replay stands in for (M22.178, M22.20).
+//! seeds (`read_usb_descriptors`), and the cameras a QEMU replay stands in
+//! for (M22.178).
 //!
 //! - each PCI function's identity, class, link and power state as sysfs
 //!   says them, its driver by name, where it sits in the tree, and its

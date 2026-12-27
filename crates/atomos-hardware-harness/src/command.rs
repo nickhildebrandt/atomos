@@ -834,7 +834,7 @@ mod tests {
         assert_eq!(
             read(&words("capture weather")).map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, devices or kdf)"
                     .to_owned()
             )
         );
@@ -848,7 +848,7 @@ mod tests {
         );
         assert_eq!(
             Error::NoTopic.to_string(),
-            "capture names no topic (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+            "capture names no topic (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, devices or kdf)"
         );
     }
 

@@ -35,14 +35,6 @@ Window AtomosSystemSettingsWindow
                                                 Label GtkLabel "Network" [named]
                                               Generic GtkBox
                                                 Presentation GtkImage
-                                          ListItem AtomosKitSidebarPageRow [named] [described]
-                                            Generic GtkBox
-                                              Generic GtkBox
-                                                Presentation GtkImage
-                                              Generic GtkBox
-                                                Label GtkLabel "Bluetooth" [named]
-                                              Generic GtkBox
-                                                Presentation GtkImage
                                   Group AdwPreferencesGroup
                                     Generic GtkBox
                                       Generic GtkBox

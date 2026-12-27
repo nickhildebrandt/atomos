@@ -209,7 +209,7 @@ X-AtomosExposure=1.1
 WantedBy=pipewire@36398.service
 X-AtomosStartedBecause=a client of the person's sound server starts with it, after a crash too
 == /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
-# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
+# Written by atomos: what WirePlumber is told of the image: no portal's permission store, and no Bluetooth (media).
 # Changes here are replaced on the next build; change the configuration instead.
 wireplumber.profiles = {
   main = {

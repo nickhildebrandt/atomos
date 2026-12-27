@@ -43,17 +43,8 @@ msgstr "Verkko"
 msgid "Control how you connect to the Internet"
 msgstr "Hallitse internetyhteyden asetuksia"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;lähiverkko;välityspalvelin;laajakaista;modeemi;erillisverkko;nimipalvelu;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Kytke Bluetooth päälle tai pois ja yhdistä laitteita"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;jakaminen;jaot;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;lähiverkko;välityspalvelin;laajakaista;modeemi;erillisverkko;nimipalvelu;"
 
 msgid "Displays"
 msgstr "Näytöt"
@@ -72,8 +63,8 @@ msgstr "Ääni"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Muuta äänenvoimakkuutta, sisään- ja ulostuloja sekä äänitapahtumia"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kortti;mikrofoni;äänenvoimakkuus;häivytys;tasapaino;Bluetooth;kuulokkeet;headset;Audio;Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kortti;mikrofoni;äänenvoimakkuus;häivytys;tasapaino;kuulokkeet;headset;Audio;Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 
 msgid "Power"
 msgstr "Virranhallinta"
@@ -436,36 +427,6 @@ msgstr "_Nimi"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Asetettu järjestelmämäärityksessä tai organisaation identiteettipalvelussa"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetoothia ei löytynyt"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Liitä sovitin käyttääksesi Bluetoothia"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth on pois päältä"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Kytke päälle yhdistääksesi laitteita"
-
-msgid "Devices"
-msgstr "Laitteet"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Etsitään laitteita…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Ei yhdistetty"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Ei määritetty"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

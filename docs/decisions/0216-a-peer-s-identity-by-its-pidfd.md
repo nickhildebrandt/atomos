@@ -343,10 +343,11 @@ check; one table of cases is asked of both. Point 3 stands, by the
 coordinator's ruling of the same day: the edge runs from
 atomos-systemd-client to atomos-peer, and atomos-peer links nothing of a
 manager's. Bluetooth's pairing, the claim's one other user on this
-block's base, takes the claim alone -- a grant by name, which a unit file
-the person writes under Settings' name passes --: a departure the
-coordinator ruled on 2026-12-27, standing only until block bluetoothout
-removes Bluetooth (D-20261227-1045). `Placement`'s fields stay public
+block's base, which took the claim alone -- a grant by name, which a unit
+file the person writes under Settings' name passes; a departure the
+coordinator ruled on 2026-12-27 (D-20261227-1045) --, left with Bluetooth
+as block bluetoothout removed it (decision 0406): no grant takes a claim
+alone. `Placement`'s fields stay public
 until the row that gives atomos-bus its own constructor (M22.700).
 Whether the
 Consequences' gap -- a system service judges a person's unit by its group

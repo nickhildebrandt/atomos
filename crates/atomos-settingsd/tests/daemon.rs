@@ -939,21 +939,6 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
     );
     assert!(places.compositor.is_none());
     assert_eq!(places.uid, 1000);
-    // Bluetooth's socket in the daemon's own directory there, its callers
-    // read in `/proc`; with no runtime directory, none.
-    assert_eq!(
-        places.bluetooth,
-        Some(atomos_settingsd::bluetooth::Place {
-            socket: std::path::PathBuf::from(
-                "/run/user/1000/atomos-settingsd/de.ts13.atomos.Bluetooth"
-            ),
-            processes: std::path::PathBuf::from("/proc"),
-        })
-    );
-    assert_eq!(
-        Places::of(1000, named, None).expect("named").bluetooth,
-        None
-    );
     // The sound server's socket where libpulse and the Settings find it;
     // with no runtime directory, none.
     assert_eq!(

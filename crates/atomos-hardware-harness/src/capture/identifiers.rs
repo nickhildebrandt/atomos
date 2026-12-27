@@ -11,7 +11,7 @@
 //! | Kind | Read from |
 //! | --- | --- |
 //! | DMI serials, product UUID | `/sys/class/dmi/id/{product,board,chassis}_serial`, the asset tags, `product_uuid` |
-//! | MACs | `/sys/class/net/*/address`, `/sys/class/ieee80211/*/{macaddress,addresses}`, a Bluetooth adapter's `identity` in debugfs, each with its EUI-64; the neighbours' in `/proc/net/arp`, the router's among them |
+//! | MACs | `/sys/class/net/*/address`, `/sys/class/ieee80211/*/{macaddress,addresses}`, each with its EUI-64; the neighbours' in `/proc/net/arp`, the router's among them |
 //! | disk serials, WWNs | `/sys/class/block/*/{device/serial,device/wwid,wwid,eui,nguid}`, `device/vpd_pg80`, `/sys/class/nvme/*/serial`, udev's `ID_SERIAL_SHORT`, `ID_WWN` |
 //! | partition and file system UUIDs | udev's `ID_PART_TABLE_UUID`, `ID_PART_ENTRY_UUID`, `ID_FS_UUID`, `ID_FS_UUID_SUB`; `/dev/disk/by-partuuid` and `by-uuid`; a namespace's `uuid` |
 //! | machine and boot ids | `/etc/machine-id`, `/proc/sys/kernel/random/boot_id` |
@@ -321,9 +321,10 @@ fn firmware(machine: &Machine, gathered: &mut Gathered) {
     );
 }
 
-/// Each network interface's and radio's hardware address, a Bluetooth
-/// adapter's, the IPv6 interface identifier made of each, and the global
-/// IPv6 addresses.
+/// Each network interface's and radio's hardware address, the IPv6
+/// interface identifier made of each, and the global IPv6 addresses. No
+/// Bluetooth adapter's: an atomos machine has no Bluetooth (decision 0406),
+/// so none is there to be told.
 fn addresses(machine: &Machine, gathered: &mut Gathered) {
     let mut sources: Vec<String> = gathered
         .names(machine, Kind::Mac, "/sys/class/net")
@@ -333,20 +334,6 @@ fn addresses(machine: &Machine, gathered: &mut Gathered) {
     for radio in gathered.names(machine, Kind::Mac, "/sys/class/ieee80211") {
         sources.push(format!("/sys/class/ieee80211/{radio}/macaddress"));
         sources.push(format!("/sys/class/ieee80211/{radio}/addresses"));
-    }
-    for adapter in gathered.names(machine, Kind::Mac, "/sys/class/bluetooth") {
-        if adapter.contains(':') {
-            continue;
-        }
-        let source = format!("/sys/kernel/debug/bluetooth/{adapter}/identity");
-        if !machine.path(&source).exists() {
-            gathered.unread(
-                Kind::Mac,
-                &source,
-                "the adapter is there and debugfs does not say its address".to_owned(),
-            );
-        }
-        sources.push(source);
     }
     // The neighbours the kernel knows -- the router's own among them --
     // each by its hardware address, the fourth column.
@@ -1127,30 +1114,24 @@ mod tests {
     }
 
     #[test]
-    fn a_bluetooth_adapter_whose_address_debugfs_does_not_say_is_said_unread() {
+    fn nothing_of_a_bluetooth_adapter_is_read() {
+        // Decision 0406: no atomos machine has Bluetooth, so the capture
+        // reads neither the class nor debugfs' address of an adapter, even
+        // where a machine lays them out.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
             directory.path(),
             &[
                 ("/sys/class/bluetooth/hci0/type", b"primary\n"),
-                ("/sys/class/bluetooth/hci0:12/type", b"link\n"),
+                (
+                    "/sys/kernel/debug/bluetooth/hci0/identity",
+                    b"F4:A4:75:12:34:56 (type 0) 00000000000000000000000000000000 00:00:00:00:00:00\n",
+                ),
             ],
         );
-        let unread = gathered(&machine).unread;
-        assert_eq!(unread.len(), 1, "{unread:?}");
-        assert_eq!(
-            unread[0].source,
-            "/sys/kernel/debug/bluetooth/hci0/identity"
-        );
-        let machine = laid_out(
-            directory.path(),
-            &[(
-                "/sys/kernel/debug/bluetooth/hci0/identity",
-                b"F4:A4:75:12:34:56 (type 0) 00000000000000000000000000000000 00:00:00:00:00:00\n",
-            )],
-        );
-        assert!(has(&machine, Kind::Mac, identifier("f4:a4:75:12:34:56")));
-        assert_eq!(gathered(&machine).unread, Vec::new());
+        let found = gathered(&machine);
+        assert_eq!(found.unread, Vec::new());
+        assert_eq!(found.identifiers, Vec::new());
     }
 
     #[test]
