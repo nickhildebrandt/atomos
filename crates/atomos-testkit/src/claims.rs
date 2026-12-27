@@ -51,9 +51,10 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::{Locked, opened};
+use atomos_test_record::qemu::RECORDS;
 use atomos_test_world::answer::{Answer, PREFIX};
 
-use crate::evidence::{RECORDS, Transcribed, Unkept, at, transcribed, transcript_beside};
+use crate::evidence::{Transcribed, Unkept, at, transcribed, transcript_beside};
 
 /// The claims, in a test's record.
 pub const CLAIMS: &str = "claims";
@@ -294,7 +295,8 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use atomos_test_world::answer::{Answer, Said, Speaker, Verdict};
+    use atomos_test_record::Said;
+    use atomos_test_world::answer::{Answer, Speaker, Verdict};
     use atomos_test_world::transcript::record;
 
     use super::{

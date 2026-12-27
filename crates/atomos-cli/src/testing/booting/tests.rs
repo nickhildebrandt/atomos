@@ -63,7 +63,7 @@ fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure
     let listening = Some(crate::testing::record::Listening {
         recording: &recording,
         subject: &subject,
-        phase: crate::testing::record::Phase::First,
+        phase: &atomos_test_record::Phase::First,
         kinds: &kinds,
     });
     let mut image = Scripted::saying(&[

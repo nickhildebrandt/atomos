@@ -1,47 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos coverage show [-p <path>] [-m <name>]... [--record <file>]`: how
-//! much of the surface
-//! a machine declares for its own software the project's tests reach
-//! (decision 0277 §9, roadmap M3.154) -- each part beside the claims atomos
-//! derives for it and the project's tests that ask it, by what they ask and,
-//! from a run's record, by what the run saw; and for each part no test
-//! reaches, a test to copy.
+//! `atomos reach show [-p <path>] [-m <name>]... [--record <file>]`: how far
+//! the project's tests reach over the surface a machine declares for its own
+//! software (decision 0277 §9, roadmap M3.154) -- each part beside the claims
+//! atomos derives for it and the project's tests that ask it, by what they
+//! ask and, from a run's record, by what the run saw; and for each part no
+//! test reaches, a test to copy.
 //!
 //! A noun of its own with the standard verb `show` (the command-line
 //! standard's grammar, CLI-001, CLI-003 and CLI-010): what is shown is one
-//! thing in full, a project's coverage, and it changes nothing. The project
-//! is scope, `-p` (CLI-022), and so are its machines, `-m` (CLI-023): the
-//! coverage is the object. It reads the configuration as every command does,
-//! binds it as `validate` does, so that the claims it names are the ones
-//! `validate` lists ([`crate::claiming::bound`]), reads the record named,
-//! and writes nothing: the summary on standard error,
-//! the proposals -- what a person copies -- on standard output, the
-//! command's answer.
+//! thing in full, the reach of a project's tests, and it changes nothing. The
+//! project is scope, `-p` (CLI-022), and so are its machines, `-m` (CLI-023):
+//! the reach is the object. "Coverage" is code coverage's word alone, which
+//! `atomos test` measures of people's software (decision 0277 §9, amended
+//! 2026-12-26). It reads the configuration as every command does, binds it
+//! as `validate` does, so that the claims it names are the ones `validate`
+//! lists ([`crate::claiming::bound`]), reads the record named, and writes
+//! nothing: the summary on standard error, the proposals -- what a person
+//! copies -- on standard output, the command's answer.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
-use atomos_config::coverage::record::{self, Record};
-use atomos_config::coverage::{Coverage, Covered, covered};
+use atomos_config::reach::record::{self, Record};
+use atomos_config::reach::{ItemReach, Reach, reached};
 use atomos_output::{Output, Summary};
 
-use crate::command_line::arguments::{CoverageShowArguments, Coverages, Scope};
+use crate::command_line::arguments::{ReachShowArguments, Reaches, Scope};
 use crate::reading::{self, Reading};
 
-/// `atomos coverage <verb>`.
-pub(crate) fn command(what: &Coverages, output: &Output) -> Result<(), Error> {
+/// `atomos reach <verb>`.
+pub(crate) fn command(what: &Reaches, output: &Output) -> Result<(), Error> {
     match what {
-        Coverages::Show(arguments) => show(arguments, output),
+        Reaches::Show(arguments) => show(arguments, output),
     }
 }
 
-/// `atomos coverage show`: for each machine the configuration names, its
+/// `atomos reach show`: for each machine the configuration names, its
 /// surface and what asks it, said; the proposals of all of them answered.
-fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error> {
-    let CoverageShowArguments {
+fn show(arguments: &ReachShowArguments, output: &Output) -> Result<(), Error> {
+    let ReachShowArguments {
         scope: Scope { project, machines },
         record,
     } = arguments;
@@ -70,16 +70,16 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
             |_| Ok(()),
         )?;
         route.plan();
-        let mut coverage = covered(&read.config, &claimed.claims);
-        hosts.push(coverage.host.clone());
+        let mut reach = reached(&read.config, &claimed.claims);
+        hosts.push(reach.host.clone());
         if let Some(record) = &record {
-            for note in uncounted(&coverage, record) {
+            for note in uncounted(&reach, record) {
                 output.note(&note);
             }
-            coverage = coverage.with(record);
+            reach = reach.with(record);
         }
-        output.summary(&summary(&display, &coverage, record.as_ref()));
-        proposals.push_str(&proposed(&coverage));
+        output.summary(&summary(&display, &reach, record.as_ref()));
+        proposals.push_str(&proposed(&reach));
     }
     if let Some(note) = record.as_ref().and_then(|record| unmatched(record, &hosts)) {
         output.note(&note);
@@ -91,12 +91,12 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
     Ok(())
 }
 
-/// For each test of `record`'s whose connections on `coverage`'s machine
+/// For each test of `record`'s whose connections on `reach`'s machine
 /// count for none of its tests, one note naming its ports: a test taken out
 /// or renamed since the run, or one that repeats a derived claim.
-fn uncounted(coverage: &Coverage, record: &Record) -> Vec<String> {
+fn uncounted(reach: &Reach, record: &Record) -> Vec<String> {
     let mut by_test: BTreeMap<(&str, &str), Vec<String>> = BTreeMap::new();
-    for connection in coverage.uncounted(record) {
+    for connection in reach.uncounted(record) {
         by_test
             .entry((&connection.machine, &connection.test))
             .or_default()
@@ -113,7 +113,7 @@ fn uncounted(coverage: &Coverage, record: &Record) -> Vec<String> {
                 "{}: the record says {host} took a connection on {} while {test} was asked, \
                  which is no test of its that counts -- one taken out or renamed since the \
                  run, or one that repeats a derived claim",
-                coverage.machine,
+                reach.machine,
                 ports.join(", ")
             )
         })
@@ -153,18 +153,18 @@ fn recorded(file: &Path) -> Result<Record, Error> {
     record::read(&bytes).with_context(|| format!("reading the record {}", file.display()))
 }
 
-/// What `coverage` says, laid out: how many parts the project's tests reach,
+/// What `reach` says, laid out: how many parts the project's tests reach,
 /// each part with the claims and the tests that ask it -- and what a run
-/// saw, where its record was read -- each service's code as a coverage run
-/// measured it, where the record holds a coverage run's services (decision
-/// 0277 §9: one report beside the surface and atomos's claims), and the
-/// tests that repeat a derived claim.
-fn summary(display: &str, coverage: &Coverage, record: Option<&Record>) -> Summary {
+/// saw, where its record was read -- each service's code coverage as a
+/// coverage run measured it, where the record holds a coverage run's
+/// services (decision 0277 §9: one report beside the surface and atomos's
+/// claims), and the tests that repeat a derived claim.
+fn summary(display: &str, reach: &Reach, record: Option<&Record>) -> Summary {
     let run = record.is_some();
     let measured = record.filter(|record| !record.services.is_empty());
-    let mut summary = Summary::new(format!("The surface of {}", coverage.machine));
+    let mut summary = Summary::new(format!("The surface of {}", reach.machine));
     summary.row(["File", display]);
-    let (reached, of) = coverage.reached();
+    let (reached, of) = reach.reached();
     summary.row([
         "Reached".to_owned(),
         if of == 0 {
@@ -181,22 +181,22 @@ fn summary(display: &str, coverage: &Coverage, record: Option<&Record>) -> Summa
         },
     ]);
     let mut service: Option<&str> = None;
-    for covered in &coverage.items {
-        if service != Some(covered.item.service()) {
+    for part in &reach.items {
+        if service != Some(part.item.service()) {
             if let (Some(record), Some(done)) = (measured, service) {
-                summary.row(["Its code".to_owned(), code(record, &coverage.host, done)]);
+                summary.row(["Code coverage".to_owned(), code(record, &reach.host, done)]);
             }
-            service = Some(covered.item.service());
-            summary.section(format!("The service {}", covered.item.service()));
+            service = Some(part.item.service());
+            summary.section(format!("The service {}", part.item.service()));
         }
-        summary.row([covered.item.to_string(), said(covered)]);
+        summary.row([part.item.to_string(), said(part)]);
     }
     if let (Some(record), Some(done)) = (measured, service) {
-        summary.row(["Its code".to_owned(), code(record, &coverage.host, done)]);
+        summary.row(["Code coverage".to_owned(), code(record, &reach.host, done)]);
     }
-    if !coverage.repeated.is_empty() {
+    if !reach.repeated.is_empty() {
         summary.section("Tests that repeat a derived claim (information)");
-        for repeated in &coverage.repeated {
+        for repeated in &reach.repeated {
             summary.row([
                 repeated.test.as_str(),
                 &format!("asks exactly what {} asks", repeated.claim),
@@ -217,38 +217,34 @@ fn code(record: &Record, machine: &str, service: &str) -> String {
 }
 
 /// What asks one part, in a sentence a row holds.
-fn said(covered: &Covered) -> String {
+fn said(part: &ItemReach) -> String {
     let named = |ids: &[String]| match ids {
         [] => "none".to_owned(),
         ids => ids.join(", "),
     };
     let mut out = format!(
         "atomos's claims: {}; the project's tests: {}",
-        named(&covered.claims),
-        named(&covered.tests)
+        named(&part.claims),
+        named(&part.tests)
     );
-    if !covered.connected.is_empty() {
-        let _ = write!(
-            out,
-            "; connected in the run: {}",
-            covered.connected.join(", ")
-        );
+    if !part.connected.is_empty() {
+        let _ = write!(out, "; connected in the run: {}", part.connected.join(", "));
     }
-    if let Some(proposal) = &covered.proposal {
+    if let Some(proposal) = &part.proposal {
         let _ = write!(out, "; proposed: {}", proposal.name);
-    } else if let Some(unproposed) = covered.unproposed {
+    } else if let Some(unproposed) = part.unproposed {
         let _ = write!(out, "; nothing proposed: {}", unproposed.why());
     }
     out
 }
 
-/// The tests proposed for `coverage`'s machine, as lines to copy under its
+/// The tests proposed for `reach`'s machine, as lines to copy under its
 /// `tests:`, its name and file said first; nothing where none is.
-fn proposed(coverage: &Coverage) -> String {
-    let entries: Vec<&str> = coverage
+fn proposed(reach: &Reach) -> String {
+    let entries: Vec<&str> = reach
         .items
         .iter()
-        .filter_map(|covered| covered.proposal.as_ref())
+        .filter_map(|part| part.proposal.as_ref())
         .map(|proposal| proposal.entry.as_str())
         .collect();
     if entries.is_empty() {
@@ -256,15 +252,15 @@ fn proposed(coverage: &Coverage) -> String {
     }
     format!(
         "# {}: tests to copy under tests:, each with the part only you know to write\ntests:\n{}",
-        coverage.machine,
+        reach.machine,
         entries.concat()
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::coverage::record::{Connection, Record};
-    use atomos_config::coverage::{Coverage, Covered, Item, Proposal, Repeated, Unproposed};
+    use atomos_config::reach::record::{Connection, Record};
+    use atomos_config::reach::{Item, ItemReach, Proposal, Reach, Repeated, Unproposed};
     use atomos_config::schema::firewall::Port;
 
     use super::{proposed, said, summary, uncounted, unmatched};
@@ -272,8 +268,8 @@ mod tests {
     use crate::reading::chosen;
 
     /// A part of the release page's surface, asked by `claims` and `tests`.
-    fn part(item: Item, claims: &[&str], tests: &[&str]) -> Covered {
-        Covered {
+    fn part(item: Item, claims: &[&str], tests: &[&str]) -> ItemReach {
+        ItemReach {
             item,
             field: "services.reachable_from".to_owned(),
             line: Some(3),
@@ -306,7 +302,7 @@ mod tests {
             network: network.to_owned(),
             port,
         };
-        let coverage = Coverage {
+        let reach = Reach {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
             tests: vec!["tests:x".to_owned()],
@@ -323,7 +319,7 @@ mod tests {
             services: Vec::new(),
         };
         assert_eq!(
-            uncounted(&coverage, &record),
+            uncounted(&reach, &record),
             [
                 "gw: the record says gw took a connection on tcp/80 from home, tcp/443 from lab \
                  while tests:gone was asked, which is no test of its that counts -- one taken \
@@ -431,22 +427,22 @@ mod tests {
         // Technique: equivalence partitioning over a machine's proposals:
         // none, and one. Oracle: the documented answer, the lines to copy
         // under `tests:`.
-        let mut coverage = Coverage {
+        let mut reach = Reach {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
             tests: Vec::new(),
             items: vec![part(port(), &[], &["tests:x"])],
             repeated: Vec::new(),
         };
-        assert_eq!(proposed(&coverage), "");
-        coverage.items[0].proposal = Some(Proposal {
+        assert_eq!(proposed(&reach), "");
+        reach.items[0].proposal = Some(Proposal {
             name: "n".to_owned(),
             open: "<page>".to_owned(),
             asks: "a page".to_owned(),
             entry: "  - name: n\n".to_owned(),
         });
         assert_eq!(
-            proposed(&coverage),
+            proposed(&reach),
             "# gw: tests to copy under tests:, each with the part only you know to write\n\
              tests:\n  - name: n\n"
         );
@@ -458,7 +454,7 @@ mod tests {
         // part, asked, with a repetition, read with a record; and none.
         // Oracle: the summary's documented rows, built as the output lays
         // them out.
-        let coverage = Coverage {
+        let reach = Reach {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
             tests: Vec::new(),
@@ -488,10 +484,10 @@ mod tests {
             summary
         };
         assert_eq!(
-            summary("gw.atomos.yaml", &coverage, Some(&Record::default())),
+            summary("gw.atomos.yaml", &reach, Some(&Record::default())),
             expected
         );
-        let empty = Coverage {
+        let empty = Reach {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
             tests: Vec::new(),
@@ -515,7 +511,7 @@ mod tests {
         // one said unrecorded, one the run did not measure; and a record of
         // no coverage run, which says nothing of code. Oracle: the
         // summary's documented rows.
-        use atomos_config::coverage::record::{Measured, Outcome, Share};
+        use atomos_config::reach::record::{Measured, Outcome, Share};
         let unit = |service: &str| {
             part(
                 Item::Unit {
@@ -526,7 +522,7 @@ mod tests {
                 &[],
             )
         };
-        let coverage = Coverage {
+        let reach = Reach {
             machine: "gw".to_owned(),
             host: "gw".to_owned(),
             tests: Vec::new(),
@@ -558,7 +554,7 @@ mod tests {
                 },
             ],
         };
-        let shown = summary("gw.atomos.yaml", &coverage, Some(&record));
+        let shown = summary("gw.atomos.yaml", &reach, Some(&record));
         let mut expected = atomos_output::Summary::new("The surface of gw");
         expected.row(["File", "gw.atomos.yaml"]);
         expected.row([
@@ -579,7 +575,7 @@ mod tests {
         ] {
             expected.section(format!("The service {service}"));
             expected.row([format!("the unit {service}.service"), none.to_owned()]);
-            expected.row(["Its code".to_owned(), code.to_owned()]);
+            expected.row(["Code coverage".to_owned(), code.to_owned()]);
         }
         assert_eq!(shown, expected);
         // A record of a run that measured nothing says nothing of code.
@@ -594,7 +590,7 @@ mod tests {
             unmeasured.row([format!("the unit {service}.service"), none.to_owned()]);
         }
         assert_eq!(
-            summary("gw.atomos.yaml", &coverage, Some(&Record::default())),
+            summary("gw.atomos.yaml", &reach, Some(&Record::default())),
             unmeasured
         );
     }

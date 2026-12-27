@@ -75,13 +75,13 @@ use std::time::Duration;
 
 use atomos_session_driver::input::{self, Lid, Maker};
 use atomos_syscall::uinput::Emitter;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::closing;
 use crate::command::Settings;
 use crate::injection;
 use crate::machine::{self, DIRECTORY, Machine};
 use crate::pace::{Pace, Wall, microseconds};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume;
 use crate::resume::recorder::{self, Recorder, Span};
 use crate::session;
@@ -122,7 +122,7 @@ const LOOK: Duration = Duration::from_millis(10);
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     resume::recording(machine, Span::Closing, |recorder| {
         measured(machine, settings, &mut Wall, &machine.uinput(), recorder)
     })
@@ -151,9 +151,9 @@ pub fn measured<M: Maker, R: Recorder>(
     pace: &mut impl Pace,
     maker: &M,
     mut recorder: Option<&mut R>,
-) -> Record {
+) -> Conclusion {
     let seconds = settings.seconds.unwrap_or(SECONDS);
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Failed,
@@ -251,7 +251,7 @@ pub fn measured<M: Maker, R: Recorder>(
 
 /// What the kernel had not yet written to the disks just before the lid
 /// closed, measured and said in `record`, or why it could not be read.
-fn unwritten(record: &mut Record, machine: &Machine) {
+fn unwritten(record: &mut Conclusion, machine: &Machine) {
     match closing::unwritten(machine) {
         Ok([dirty, writeback]) => {
             record.measures.extend([
@@ -287,7 +287,7 @@ fn unwritten(record: &mut Record, machine: &Machine) {
 /// kept on `machine`; where the resume was over its bound, the fault that
 /// names its longest phase.
 fn split(
-    record: &mut Record,
+    record: &mut Conclusion,
     machine: &Machine,
     pace: &mut impl Pace,
     recorder: &mut impl Recorder,
@@ -471,12 +471,12 @@ mod tests {
     use atomos_session_driver::input::{Error, Maker};
     use atomos_syscall::uinput::{Description, Emitter, Event};
     use atomos_syscall_process::Errno;
+    use atomos_test_record::{Conclusion, Unit, Verdict};
 
     use super::{LOGIND, measured};
     use crate::command::Settings;
     use crate::machine::{DIRECTORY, Machine};
     use crate::pace::Pace;
-    use crate::record::{Record, Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
     use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
@@ -689,7 +689,7 @@ mod tests {
         world: World,
         refuse: (bool, bool),
         name: Option<&'static str>,
-    ) -> Record {
+    ) -> Conclusion {
         asked_recording(machine, world, refuse, name, UNRECORDED)
     }
 
@@ -701,7 +701,7 @@ mod tests {
         refuse: (bool, bool),
         name: Option<&'static str>,
         recorder: Option<&mut R>,
-    ) -> Record {
+    ) -> Conclusion {
         let world = Rc::new(RefCell::new(world));
         let switch = Switch {
             world: Rc::clone(&world),
@@ -729,11 +729,11 @@ mod tests {
         logind: Logind,
         refuse: (bool, bool),
         name: Option<&'static str>,
-    ) -> Record {
+    ) -> Conclusion {
         asked_in(machine, World::new(machine, logind), refuse, name)
     }
 
-    fn value(record: &Record, name: &str) -> Option<(i64, Unit)> {
+    fn value(record: &Conclusion, name: &str) -> Option<(i64, Unit)> {
         record
             .measures
             .iter()
@@ -885,7 +885,7 @@ mod tests {
         machine: &Machine,
         after_s: i64,
         tracing: impl FnOnce(&World) -> Tracing,
-    ) -> Record {
+    ) -> Conclusion {
         let world = World::new(
             machine,
             Logind::Sleeps {
@@ -903,7 +903,7 @@ mod tests {
         )
     }
 
-    fn said<'a>(record: &'a Record, start: &str) -> &'a str {
+    fn said<'a>(record: &'a Conclusion, start: &str) -> &'a str {
         record
             .evidence
             .iter()

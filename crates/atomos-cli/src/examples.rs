@@ -77,7 +77,7 @@ const MACHINE: &str = "it works on the hardware it runs on, or on what an instal
 
 /// Why an example that reads what a run of `atomos test` recorded is not
 /// run.
-const RECORDED: &str = "it needs the coverage record a run of `atomos test` wrote";
+const RECORDED: &str = "it needs the reach record a run of `atomos test` wrote";
 
 /// Why an example that needs a bill of materials a build wrote is run
 /// elsewhere.
@@ -288,29 +288,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             line: "atomos completion bash",
             runs: Runs::InTheProject,
         }],
-    ),
-    (
-        "atomos coverage",
-        &[Example {
-            does: "Show how much of each machine's declared surface the project's tests reach.",
-            line: "atomos coverage show",
-            runs: Runs::InTheProject,
-        }],
-    ),
-    (
-        "atomos coverage show",
-        &[
-            Example {
-                does: "Show how much of each machine's declared surface the project's tests reach.",
-                line: "atomos coverage show",
-                runs: Runs::InTheProject,
-            },
-            Example {
-                does: "Show it for one machine, with the ports a test run saw connected.",
-                line: "atomos coverage show -m first-image --record coverage.json",
-                runs: Runs::Elsewhere(RECORDED),
-            },
-        ],
     ),
     (
         "atomos device",
@@ -633,6 +610,29 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                    --at first-image.example.com",
             runs: Runs::Elsewhere(REACHES),
         }],
+    ),
+    (
+        "atomos reach",
+        &[Example {
+            does: "Show how far the project's tests reach over each machine's declared surface.",
+            line: "atomos reach show",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos reach show",
+        &[
+            Example {
+                does: "Show how far the project's tests reach over each machine's declared surface.",
+                line: "atomos reach show",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Show it for one machine, with the ports a test run saw connected.",
+                line: "atomos reach show -m first-image --record reach.json",
+                runs: Runs::Elsewhere(RECORDED),
+            },
+        ],
     ),
     (
         "atomos restore",

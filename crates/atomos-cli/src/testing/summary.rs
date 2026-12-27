@@ -5,17 +5,25 @@
 //! or was not judged, with the declaration it came from.
 
 use atomos_output::{Concluded, Outcome, Summary};
+use atomos_test_record::Verdict;
 
-use super::report::{Answer, Claim};
+use super::report::Claim;
 
 /// What the test found: how many claims came out how, and each that did not
 /// hold, was not asked, or is about what is not built, with the declaration
-/// it came from.
+/// it came from. The test passed where every claim lets a run pass
+/// ([`Verdict::passes`]): one not judged does not (REQ-BOOT-211).
 pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
-    let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
-    let failed = count(|answer| matches!(answer, Answer::Failed(_)));
-    let unjudged = count(|answer| matches!(answer, Answer::Unjudged(_)));
-    let mut summary = Summary::new(Concluded::of(failed + unjudged > 0).title("Test"));
+    let count = |verdict: Verdict| {
+        claims
+            .iter()
+            .filter(|claim| claim.answer.verdict == verdict)
+            .count()
+    };
+    let failed = count(Verdict::Failed);
+    let unjudged = count(Verdict::Unjudged);
+    let passed = claims.iter().all(|claim| claim.answer.verdict.passes());
+    let mut summary = Summary::new(Concluded::of(!passed).title("Test"));
     summary.row(["Image", display]);
     summary.row([
         "Asked",
@@ -25,13 +33,10 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
         },
     ]);
     summary.row(["Claims", &claims.len().to_string()]);
-    summary.row([
-        Outcome::Held.heading(),
-        count(|answer| matches!(answer, Answer::Held)).to_string(),
-    ]);
+    summary.row([Outcome::Held.heading(), count(Verdict::Held).to_string()]);
     summary.row([Outcome::Failed.heading(), failed.to_string()]);
-    let unasked = count(|answer| matches!(answer, Answer::Unasked(_)));
-    let unbuilt = count(|answer| matches!(answer, Answer::Unbuilt(_)));
+    let unasked = count(Verdict::NotAsked);
+    let unbuilt = count(Verdict::NotBuilt);
     summary.row([Outcome::NotAsked.heading(), unasked.to_string()]);
     summary.row([Outcome::NotBuilt.heading(), unbuilt.to_string()]);
     // Every claim a run makes it judges: a row for what it did not judge
@@ -40,41 +45,28 @@ pub(super) fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summa
     if unjudged > 0 {
         summary.row([Outcome::NotJudged.heading(), unjudged.to_string()]);
     }
-    let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
-        let mut table = summary.table(["Claim", "Derived from", "Why"]);
-        for claim in claims {
-            if let Some(why) = which(&claim.answer) {
-                table.row([claim.id.as_str(), claim.origin.as_str(), why]);
-            }
+    // Each section headed by its verdict as a person reads it.
+    for (verdict, number) in [
+        (Verdict::Failed, failed),
+        (Verdict::NotAsked, unasked),
+        (Verdict::NotBuilt, unbuilt),
+        (Verdict::Unjudged, unjudged),
+    ] {
+        if number == 0 {
+            continue;
         }
-    };
-    if failed > 0 {
-        summary.section(Outcome::Failed.heading());
-        listed(&mut summary, |answer| match answer {
-            Answer::Failed(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unasked > 0 {
-        summary.section(Outcome::NotAsked.heading());
-        listed(&mut summary, |answer| match answer {
-            Answer::Unasked(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unbuilt > 0 {
-        summary.section(Outcome::NotBuilt.heading());
-        listed(&mut summary, |answer| match answer {
-            Answer::Unbuilt(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unjudged > 0 {
-        summary.section(Outcome::NotJudged.heading());
-        listed(&mut summary, |answer| match answer {
-            Answer::Unjudged(why) => Some(why),
-            _ => None,
-        });
+        summary.section(verdict.told().heading());
+        let mut table = summary.table(["Claim", "Derived from", "Why"]);
+        for claim in claims
+            .iter()
+            .filter(|claim| claim.answer.verdict == verdict)
+        {
+            table.row([
+                claim.id.as_str(),
+                claim.origin.as_str(),
+                claim.answer.reason.as_str(),
+            ]);
+        }
     }
     summary
 }
@@ -93,13 +85,13 @@ mod tests {
     #[test]
     fn what_did_not_hold_comes_first() {
         let claims = [
-            claim("a:held", Answer::Held),
+            claim("a:held", Answer::held()),
             claim(
                 "b:failed",
-                Answer::Failed("tcp/23 does not answer".to_owned()),
+                Answer::failed("tcp/23 does not answer".to_owned()),
             ),
-            claim("e:unasked", Answer::Unasked("about the raw".to_owned())),
-            claim("f:unbuilt", Answer::Unbuilt("Q-130".to_owned())),
+            claim("e:unasked", Answer::not_asked("about the raw".to_owned())),
+            claim("f:unbuilt", Answer::not_built("Q-130".to_owned())),
         ];
         let mut expected = Summary::new("Test FAILED");
         expected
@@ -142,8 +134,8 @@ mod tests {
         let why = "not made: exhaustion:fork_bomb came before it, and its attack's units \
                    outlived their kill, each still holding a process: atomos-attack-3.service";
         let claims = [
-            claim("a:held", Answer::Held),
-            claim("exhaustion:log_flood", Answer::Unjudged(why.to_owned())),
+            claim("a:held", Answer::held()),
+            claim("exhaustion:log_flood", Answer::unjudged(why.to_owned())),
         ];
         let mut expected = Summary::new("Test FAILED");
         expected
@@ -176,7 +168,7 @@ mod tests {
             .row(["Not asked", "0"])
             .row(["Not built", "0"]);
         assert_eq!(
-            summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
+            summary("gw.qcow2", 0, &[claim("a:held", Answer::held())]),
             expected
         );
     }

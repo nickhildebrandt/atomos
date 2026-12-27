@@ -97,6 +97,7 @@ use atomos_frametrace::suites::{
 };
 use atomos_node::journal::file::Entry;
 use atomos_statistics::{Level, QuantileSequence, Sample};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::gpu;
 use super::resize::Screen;
@@ -109,7 +110,6 @@ use crate::machine::{self, Machine};
 use crate::manager::{self, Manager, Spawns};
 use crate::memory;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 use crate::starts::{self, Alone, App, Cache, Occupied, Person, apps_slice, kit};
 
@@ -902,7 +902,7 @@ pub fn judged(
     wanted: usize,
     (host, said): (Vec<Measure>, Vec<String>),
     ending: &Ending,
-) -> Record {
+) -> Conclusion {
     let mut measures = Vec::new();
     let mut evidence = said;
     let mut short = false;
@@ -1003,8 +1003,8 @@ pub fn judged(
 }
 
 /// The claim's record.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -1027,7 +1027,7 @@ pub fn wanted(settings: &Settings) -> usize {
 
 /// The claim asked of `machine`.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let drive = Hardware::new(machine, machine.uinput(), Wall);
     asked(
         machine,
@@ -1040,7 +1040,7 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// The claim `app-starts-uncached` asked of `machine`: the same starts with
 /// Mesa's shader cache off for every app the person's manager starts.
 #[must_use]
-pub fn run_uncached(machine: &Machine, settings: &Settings) -> Record {
+pub fn run_uncached(machine: &Machine, settings: &Settings) -> Conclusion {
     let drive = Hardware::new(machine, machine.uinput(), Wall);
     uncached(asked(
         machine,
@@ -1051,7 +1051,7 @@ pub fn run_uncached(machine: &Machine, settings: &Settings) -> Record {
 }
 
 /// `record`, the claim's, named as `app-starts-uncached`'s.
-fn uncached(mut record: Record) -> Record {
+fn uncached(mut record: Conclusion) -> Conclusion {
     CLAIM_UNCACHED.clone_into(&mut record.claim);
     record
 }
@@ -1068,7 +1068,7 @@ fn asked(
         impl Typing + Placing,
         impl FnOnce(u32) -> Result<Screen, (Verdict, String)>,
     ),
-) -> Record {
+) -> Conclusion {
     let uid = match starts::person_of(machine, &session::compositors(machine)) {
         Ok(uid) => uid,
         Err(unpeopled) => {
@@ -1125,8 +1125,8 @@ pub enum Shaders {
 pub fn with_shaders<L>(
     person: &mut Person<Manager, L>,
     shaders: Shaders,
-    measure: impl FnOnce(&mut Person<Manager, L>) -> Record,
-) -> Record {
+    measure: impl FnOnce(&mut Person<Manager, L>) -> Conclusion,
+) -> Conclusion {
     let set = match shaders {
         Shaders::Cached => person.units.environment().map(|environment| {
             environment
@@ -1256,7 +1256,7 @@ pub fn measured<U: Spawns + Launches, P: Presentations, I: Instances>(
     (uid, apps): (u32, &[App]),
     (person, session, instances): (&mut U, &mut P, &I),
     wanted: usize,
-) -> Record {
+) -> Conclusion {
     let slice = apps_slice(uid);
     match starts::unoccupied(machine, person, &slice, apps) {
         Ok(()) => {}
@@ -1359,6 +1359,7 @@ pub(crate) mod tests {
 
     use atomos_frametrace::suites::{FirstPresented, phases};
     use atomos_node::journal::file::Entry;
+    use atomos_test_record::{Measure, Unit, Verdict};
 
     use super::{
         Ending, Instances, Journal, KPROBE_EVENTS, Kernel, Presentations, Reading, Recording,
@@ -1369,7 +1370,6 @@ pub(crate) mod tests {
     use crate::machine::Machine;
     use crate::manager::{self, Error, Manager, Spawns, Units};
     use crate::memory::{CGROUP, pressure};
-    use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;
     use crate::starts::{App, Cache, DROP_CACHES, Person, apps_slice};
 

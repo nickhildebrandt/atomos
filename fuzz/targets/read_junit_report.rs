@@ -4,41 +4,28 @@
 //! total). Technique: property. Oracle: invariant.
 //!
 //! A JUnit report a person's suite wrote, as the test daemon reads it for
-//! its cases (`atomos-suite-report`, decision 0277 §5): any bytes read or
+//! its cases (`atomos_test_record::suite`, decision 0277 §5): any bytes read or
 //! refused, never a panic; a report read holds at most its bound of cases,
 //! each named, and reads the same through the crate's one entry.
+//!
+//! Checksums: none: a JUnit XML report carries none.
 
-use atomos_suite_report::{Format, MOST_CASES};
+use atomos_test_record::suite::{Format, MOST_CASES};
 
 /// One run: the bytes read as a JUnit report, and what is read held to
 /// its bound and to the one entry's reading.
 fn exercise(data: &[u8]) {
-    let Ok(cases) = atomos_suite_report::junit::read(data) else {
+    let Ok(cases) = atomos_test_record::suite::junit::read(data) else {
         return;
     };
     assert!(cases.len() <= MOST_CASES, "{}", cases.len());
     assert!(cases.iter().all(|case| !case.name.is_empty()));
-    let report = atomos_suite_report::read(data).expect("read by its first byte");
+    let report = atomos_test_record::suite::read(data).expect("read by its first byte");
     assert_eq!(report.format, Format::Junit);
     assert_eq!(report.cases, cases);
 }
 
-/// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.
-#[cfg(fuzzing)]
+/// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    afl::fuzz!(|data: &[u8]| {
-        exercise(data);
-    });
-}
-
-/// Without it, one input from stdin: how a crash gets reproduced.
-#[cfg(not(fuzzing))]
-fn main() {
-    use std::io::Read as _;
-    let mut data = Vec::new();
-    if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("read_junit_report: could not read the input from stdin");
-        std::process::exit(3);
-    }
-    exercise(&data);
+    atomos_fuzz::run(exercise);
 }

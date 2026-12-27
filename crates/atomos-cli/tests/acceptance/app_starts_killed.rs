@@ -31,7 +31,7 @@ use atomos_frametrace::suites::FIRST_PRESENTED;
 use atomos_hardware_harness::claims::app_starts::{
     GROUP_PREFIX, INSTANCE_PREFIX, INSTANCES, KPROBE_EVENTS,
 };
-use atomos_hardware_harness::record::Record;
+use atomos_test_record::Conclusion;
 use atomos_testkit::qemu::Machine;
 
 use super::desktop::{app_units, as_ada, every_app_stopped, quoted};
@@ -74,16 +74,16 @@ fn starts_tracing_listed() -> String {
 /// verdict -- a claim that fails or is invalid ends its program with a
 /// status of its own, and a guest's display fails some of a frame claim's
 /// runs, which is no matter here.
-fn claimed(port: u16, root: &Path, claim: &str) -> Record {
+fn claimed(port: u16, root: &Path, claim: &str) -> Conclusion {
     let (_, said) = logged_in_as("root", port, root, &format!("{PROGRAM} {claim}"));
     the_harness_record(&said)
 }
 
 /// What the harness said as `said`, its record.
-fn the_harness_record(said: &str) -> Record {
-    let record: Record = said
+fn the_harness_record(said: &str) -> Conclusion {
+    let record = said
         .lines()
-        .find_map(|line| atomos_json::from_str(line).ok())
+        .find_map(|line| Conclusion::read(line).ok())
         .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));
     println!("{}", record.line());
     record
