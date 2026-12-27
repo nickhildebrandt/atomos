@@ -16,25 +16,14 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use atomos_dns::Fault;
 use atomos_dns::message::{
-    self, CLASS_ANY, CLASS_NONE, Data, Flags, Message, Question, Record, TYPE_MX, TYPE_TSIG,
+    self, CLASS_ANY, CLASS_NONE, Data, Flag, Flags, Message, Question, Record, TYPE_MX, TYPE_TSIG,
 };
 use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::{self, Signature, Signed};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
-use common::hashed;
-
-/// A label of any bytes: 1 to 63 of them, but few so that names stay
-/// within 255 bytes.
-fn label() -> impl Strategy<Value = Vec<u8>> {
-    vec(any::<u8>(), 1..=20)
-}
-
-/// A name of up to 8 such labels: at most 169 bytes on the wire.
-fn a_name() -> impl Strategy<Value = Name> {
-    vec(label(), 0..=8).prop_map(|labels| Name::from_labels(labels).expect("within 255 bytes"))
-}
+use common::{a_name, hashed, label};
 
 /// Data of every kind the crate reads, as written uncompressed; an
 /// unknown type's bytes of a type the crate reads none of.
@@ -113,7 +102,7 @@ fn any_record() -> impl Strategy<Value = Record> {
 }
 
 /// A signature of any fields.
-fn any_signature() -> impl Strategy<Value = Signature> {
+fn any_transaction_signature() -> impl Strategy<Value = Signature> {
     (
         a_name(),
         0..(1_u64 << 48),
@@ -166,7 +155,7 @@ fn a_plain_message() -> impl Strategy<Value = Message> {
 fn a_message() -> impl Strategy<Value = Message> {
     (
         a_plain_message(),
-        proptest::option::of((a_name(), any_signature())),
+        proptest::option::of((a_name(), any_transaction_signature())),
     )
         .prop_map(|(mut message, signed)| {
             if let Some((key, signature)) = signed {
@@ -316,11 +305,32 @@ proptest! {
         prop_assert_eq!(read.and_then(|read| read.bytes()), Ok(bytes), "byte for byte");
     }
 
+    /// Every reply [`Message::reply_to`] builds for any query reads back,
+    /// through its bytes and the reader, with the query's id and questions,
+    /// the response bit set and every section but the questions empty.
+    /// Technique: property-based over any query -- any flags, questions and
+    /// records. Oracle: RFC 1035 section 4.1.1 (the id is copied into the
+    /// reply) and section 7.3 (a reply matched to its query by the id and
+    /// the question section), and the reader as the writer's inverse.
+    #[test]
+    fn every_reply_to_any_query_reads_back_with_its_id_and_questions(
+        query in a_plain_message(),
+    ) {
+        let reply = Message::reply_to(&query);
+        let read = message::read(&reply.bytes().expect("written")).expect("a reply reads");
+        prop_assert_eq!(read.id, query.id);
+        prop_assert_eq!(&read.questions, &query.questions);
+        prop_assert!(read.flags.has(Flag::Response));
+        prop_assert!(read.answers.is_empty() && read.authorities.is_empty());
+        prop_assert!(read.additionals.is_empty());
+        prop_assert_eq!(read, reply);
+    }
+
     #[test]
     fn a_signed_message_reads_back_as_it_was_signed(
         message in a_plain_message(),
         key in a_name(),
-        signature in any_signature(),
+        signature in any_transaction_signature(),
         id in any::<u16>(),
     ) {
         let mut unsigned = message.bytes().expect("written");

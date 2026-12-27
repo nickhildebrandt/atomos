@@ -14,11 +14,13 @@
 //!   per operator, and an operator is the registrable domain its servers
 //!   are named in ([`SuffixList::registrable`]).
 //!
-//! A leaf: it depends on nothing of this project, so that neither of its
-//! users inherits the other's through it. A name is asked of it as text --
-//! labels of letters, digits and hyphens (RFC 1123), held in lower case as
-//! DNS compares them (RFC 4343); a name of any other form is no public
-//! suffix and lies in no registrable domain.
+//! It depends on nothing of this project but DNS's leaf, `atomos-dns`,
+//! which both its users link already, so that neither of them inherits the
+//! other's through it. A name is asked of it as text, a final dot allowed
+//! -- a host name's by DNS's one rule ([`atomos_dns::name::host`]: labels
+//! of letters, digits and hyphens, RFC 1123), held in lower case as DNS
+//! compares them (RFC 4343); a name of any other form is no public suffix
+//! and lies in no registrable domain.
 //!
 //! The list's rules are read as publicsuffix.org's algorithm reads them: a
 //! name is a public suffix where a rule names it, or a wildcard rule names
@@ -187,28 +189,13 @@ pub fn read(input: &str) -> Result<SuffixList, Error> {
     Ok(list)
 }
 
-/// The longest a label is (RFC 1035, section 2.3.4).
-const LABEL: usize = 63;
-
-/// The longest a name is, written as text without its final dot.
-const NAME: usize = 253;
-
 /// The labels of `name`, written as text with a final dot or none, in
-/// lower case; none where it is no name of letters, digits and hyphens --
-/// a label empty, longer than 63 bytes or beginning or ending with a
-/// hyphen, the name longer than 253 bytes.
+/// lower case; none where, its final dot taken off, it is no host name's
+/// text by DNS's one rule ([`atomos_dns::name::host`]).
 fn labels(name: &str) -> Option<Vec<String>> {
     let name = name.strip_suffix('.').unwrap_or(name);
-    let label = |label: &str| {
-        (1..=LABEL).contains(&label.len())
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-    };
-    (name.len() <= NAME && name.split('.').all(label))
-        .then(|| name.split('.').map(str::to_ascii_lowercase).collect())
+    let name = atomos_dns::name::host(name).ok()?;
+    Some(name.normalised().split('.').map(str::to_owned).collect())
 }
 
 /// A label in its ASCII form: as it is where it is ASCII, its Punycode

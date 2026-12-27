@@ -8,11 +8,10 @@
 //! library under it: that library is atomos-https's alone (CONTRIBUTING.md
 //! §5d rule 38).
 
-use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{self, Read};
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_cryptography::tls;
@@ -669,12 +668,13 @@ impl Request<'_, Bodied> {
 
 /// The resolver of a policy's client: the machine's, asked again where it
 /// says its failure is temporary ([`Patient`]), and remembering each host
-/// for as long as the client lasts where its policy says so; or one
-/// address for every host ([`Client::connecting_to`]).
+/// for as long as the client lasts where its policy says so
+/// ([`Patient::remembering`]); or one address for every host
+/// ([`Client::connecting_to`]).
 #[derive(Debug)]
 pub(crate) enum Lookup {
     Each(Patient),
-    Remembered(Remembering),
+    Remembered(Patient),
     At(SocketAddr),
 }
 
@@ -683,7 +683,7 @@ impl Lookup {
     pub(crate) fn of(policy: &Policy) -> Self {
         match policy.lookups() {
             Lookups::Each => Self::Each(Patient::default()),
-            Lookups::Remembered(_) => Self::Remembered(Remembering::default()),
+            Lookups::Remembered(_) => Self::Remembered(Patient::remembering()),
         }
     }
 }
@@ -711,69 +711,17 @@ impl Resolver for Lookup {
     }
 }
 
-/// The machine's resolver, asked once for each scheme, host and port for
-/// as long as the client lasts -- and again, a few times, where it says its
-/// failure is temporary ([`Patient`]).
-///
-/// The library asks for a name at every request, a kept connection or
-/// not, and a resolver that loses a question is waited out by the C
-/// library for five seconds before it asks again. Measured on a build
-/// machine whose router lost about every other one: a fresh build fetching
-/// seventy-six packages, one after another, stood still for five seconds at
-/// every third, and took more than twice as long as apt fetching them
-/// itself. A build lasts minutes; an address the archive moves within one
-/// is the next build's to find.
-#[derive(Debug, Default)]
-pub(crate) struct Remembering<R = Patient> {
-    asked: R,
-    known: Mutex<BTreeMap<String, ResolvedSocketAddrs>>,
-}
-
-impl<R: Resolver> Resolver for Remembering<R> {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: NextTimeout,
-    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        let host = format!(
-            "{}://{}",
-            uri.scheme_str().unwrap_or_default(),
-            uri.authority()
-                .map_or_default(ureq::http::uri::Authority::as_str)
-        );
-        // Confined while the resolver is asked, so that requests to one host
-        // made at once -- the archive's release files, the first packages
-        // of a build -- ask it once between them rather than each: several
-        // lookups at once of one name once stalled a build five seconds.
-        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(addresses) = known.get(&host) {
-            return Ok(addresses.clone());
-        }
-        let addresses = self.asked.resolve(uri, config, timeout)?;
-        known.insert(host, addresses.clone());
-        Ok(addresses)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{SocketAddr, TcpListener};
-    use std::sync::atomic::{AtomicU32, Ordering};
     use std::thread::JoinHandle;
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_testkit::timeout::Timeout;
-    use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
-    use ureq::unversioned::transport::NextTimeout;
 
-    use super::{Client, Lookup, Remembering, configuration, host_of, keeping};
+    use super::{Client, Lookup, configuration, host_of, keeping};
     use crate::policy::{self, Family, Idle, Scheme, Steps};
     use crate::{Bound, Failure, Step};
 
@@ -1251,60 +1199,13 @@ mod tests {
         }
     }
 
-    /// A resolver that counts how often it is asked.
-    #[derive(Debug, Default)]
-    struct Counted(AtomicU32);
-
-    impl Resolver for Counted {
-        #[expect(
-            clippy::disallowed_types,
-            reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
-        )]
-        fn resolve(
-            &self,
-            _: &ureq::http::Uri,
-            _: &ureq::config::Config,
-            _: NextTimeout,
-        ) -> Result<ResolvedSocketAddrs, ureq::Error> {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            let mut addresses = self.empty();
-            addresses.push(SocketAddr::from(([127, 0, 0, 1], 9)));
-            Ok(addresses)
-        }
-    }
-
-    /// A policy that remembers its lookups asks the resolver once for each
-    /// scheme, host and port, however often it is asked of them; one that
-    /// does not asks it each time. Technique: partition (one host, another
-    /// port, another host; a policy that remembers, one that does not).
+    /// A policy that remembers its lookups resolves through the machine's
+    /// resolver remembering each host and port for as long as the client
+    /// lasts ([`super::Patient::remembering`], whose own test counts the
+    /// asks); one that does not asks it each time. Technique: partition (a
+    /// policy that remembers, one that does not).
     #[test]
-    #[expect(
-        clippy::disallowed_types,
-        reason = "a test of a resolver, handed a configuration as the agent hands it (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn a_remembering_lookup_asks_once_for_each_host_and_port() {
-        let config = ureq::config::Config::default();
-        let timeout = NextTimeout {
-            after: ureq::unversioned::transport::time::Duration::NotHappening,
-            reason: ureq::Timeout::Resolve,
-        };
-        let remembering = Remembering {
-            asked: Counted::default(),
-            known: std::sync::Mutex::default(),
-        };
-        for address in [
-            "https://registry.test/v2/",
-            "https://registry.test/v2/library",
-            "https://registry.test:8443/v2/",
-            "https://other.test/",
-            "https://registry.test/token",
-        ] {
-            let uri: ureq::http::Uri = address.parse().expect("an address");
-            remembering
-                .resolve(&uri, &config, timeout)
-                .expect("resolved");
-        }
-        assert_eq!(remembering.asked.0.load(Ordering::SeqCst), 3);
+    fn a_policy_that_remembers_its_lookups_looks_up_through_a_remembering_resolver() {
         assert!(matches!(
             Lookup::of(&policy::REGISTRY),
             Lookup::Remembered(_)
