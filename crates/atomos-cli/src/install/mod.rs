@@ -215,7 +215,7 @@ pub(crate) fn install(
             place.file().display()
         );
     };
-    let (config, _) = reading::assembled(project, name)?;
+    let config = &project.machine(name)?.config;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
     if config.target.value == atomos_config::schema::Target::Vm {
@@ -226,7 +226,7 @@ pub(crate) fn install(
             place.file().display()
         );
     }
-    keyed_by_setup_alone(name, &config)?;
+    keyed_by_setup_alone(name, config)?;
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
@@ -250,7 +250,7 @@ pub(crate) fn install(
     }
     // What the image declares, derived as the build derives what it writes
     // into the image for atomos Setup.
-    let declared = atomos_modules::setup::declared(&config);
+    let declared = atomos_modules::setup::declared(config);
     let text = crate::reading::hand_written(settings_at)?;
     let mut front = Command {
         yes,

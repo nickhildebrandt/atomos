@@ -115,6 +115,7 @@ pub(crate) fn every(
     // The project's workloads and entries, said of the project once, after
     // its machines: none of them is a machine's.
     let platform = project
+        .as_deref()
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();
@@ -262,9 +263,10 @@ pub(crate) fn read_and_planned(
         atomos_engine::plan::derive(config, &registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
     })?;
-    // The steps `derive` planned just now, asked again: a module that
-    // refuses the configuration was said there, with the file's line.
-    let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
+    // The modules of the steps `derive` planned just now, read from its
+    // plan: a module that refuses the configuration was said there, with
+    // the file's line, and no module is asked for its steps a third time.
+    let modules = atomos_engine::plan::modules_of(&plan, &registry);
     Ok(ReadAndPlanned {
         display,
         read,
