@@ -423,6 +423,11 @@ mod tests {
         // a file's extents, by which a disk's file is seen to share its
         // system's blocks (roadmap M15.121).
         "ioctl_fiemap",
+        // a secret's prompt that puts the terminal back on a signal
+        // (15-clisecrets, roadmap M3.45): a signal's disposition asked,
+        // and whether a mask held a signal before it was blocked.
+        "sigaction asked",
+        "sigismember",
     ];
 
     #[test]

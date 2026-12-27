@@ -14,8 +14,8 @@
 //!   of the manual makes one -- `atomos init` and the manual's first
 //!   listing (decision 0072) -- and succeeds; one that makes or changes the
 //!   project is run there too, in the order a person runs them, its
-//!   answers on its standard input ([`STORY`], held to the table both
-//!   ways); each one that is not says where it runs instead, named in this
+//!   answers typed on a terminal once it asks ([`STORY`], held to the
+//!   table both ways); each one that is not says where it runs instead, named in this
 //!   test's output.
 //! - **Derived everywhere**: the grammar's help, the program's `--help`
 //!   and the manual page say the table's examples, as written there; the
@@ -280,12 +280,12 @@ const STORY: &[Making] = &[
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+        line: "atomos key rotate recovery --recovery-key-output ../recovery.txt",
         by: By::Reader,
         typed: &[PASSPHRASE],
     },
     Making {
-        line: "atomos vault set pppoe-isp --file -",
+        line: "atomos vault set pppoe-isp",
         by: By::Reader,
         typed: &[PASSPHRASE, SECRET],
     },
@@ -381,23 +381,21 @@ fn every_example_that_changes_the_project_runs_in_order_in_a_reader_s_project() 
         };
         let arguments = words(step.line);
         let arguments: Vec<&str> = arguments[1..].iter().map(String::as_str).collect();
-        let mut run = reader(env!("CARGO_BIN_EXE_atomos"), at, home).args(&arguments);
-        // A new recovery key's words, typed back from the paper as they were
-        // shown: its input kept open for them.
-        if let Some(answering) = common::recovery::typing_back(at, &arguments) {
-            run = run.answering(answering);
-        }
-        let said = run
-            .stdin(
-                step.typed
-                    .iter()
-                    .flat_map(|line| [*line, "\n"])
-                    .collect::<String>(),
-            )
-            .timeout(Timeout::Start)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let text = String::from_utf8_lossy(&said.stdout);
+        let named: Vec<&std::ffi::OsStr> = arguments.iter().map(std::ffi::OsStr::new).collect();
+        // What the step types, each line once it is asked for, and a new
+        // recovery key's words typed back from the paper as they were shown
+        // -- on the terminal, as a person types them, or from standard
+        // input where the example is a script's.
+        let said = common::given(
+            reader(env!("CARGO_BIN_EXE_atomos"), at, home),
+            &named,
+            step.typed,
+            common::recovery::typing_back(at, &arguments),
+        )
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let text = common::said(&said);
         assert!(
             said.status.success(),
             "`{}`, by {:?}: {:?}\n{text}",

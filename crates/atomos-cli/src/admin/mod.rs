@@ -36,6 +36,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_output::{Output, Summary};
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
@@ -165,16 +166,23 @@ fn today() -> Day {
 }
 
 /// The administrator's key, made where there is none yet -- under a
-/// passphrase asked twice -- and opened where there is one: one key for the
-/// person, whatever project they administer. Answers whether it was made.
+/// passphrase typed twice, or read once from the file that holds it -- and
+/// opened where there is one: one key for the person, whatever project they
+/// administer. Answers whether it was made.
 fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
     let file = vault::key_file()?;
     if file.exists() {
         return Ok((vault::administrator_key(asking)?, file, false));
     }
-    let passphrase = Asking::secret("a passphrase for your new administrator key")?;
+    let passphrase = asking.kept(NEW_PASSPHRASE)?;
     vault::strong(&passphrase)?;
-    let again = Asking::secret("the same passphrase again")?;
+    // Typed, it is typed again, to see that it was typed as meant; a file
+    // holds what was meant.
+    let again = if asking.passphrase(NEW_PASSPHRASE).typed() {
+        vault::asked(&asking.passphrase(NEW_PASSPHRASE).again(AGAIN))?
+    } else {
+        SecretBox::new(Box::from(passphrase.expose_secret()))
+    };
     anyhow::ensure!(
         atomos_cryptography::secret::equal(
             passphrase.expose_secret().as_bytes(),
@@ -239,13 +247,19 @@ pub(crate) fn public_file(file: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// What `atomos admin init` asks, in order, of a person whose key is at
-/// `key` -- made where it is not there.
-fn init_asks(key: &Path) -> Vec<&'static str> {
+/// The question a new administrator key's passphrase is asked with.
+const NEW_PASSPHRASE: &str = "a passphrase for your new administrator key";
+
+/// The question a new passphrase typed is asked again with.
+const AGAIN: &str = "the same passphrase again";
+
+/// The passphrase `atomos admin init` asks of a person whose key is at
+/// `key`: a new one, where it is not there.
+pub(crate) fn passphrase_asked(key: &Path, asking: &Asking) -> atomos_tui::Secret {
     if key.exists() {
-        vec!["the passphrase of your administrator key"]
+        asking.passphrase(vault::KEY_PASSPHRASE)
     } else {
-        vec!["a new passphrase", "the same passphrase again"]
+        asking.passphrase(NEW_PASSPHRASE)
     }
 }
 
@@ -315,7 +329,7 @@ pub(crate) fn init(
     } else {
         None
     };
-    asking.ready(&init_asks(&vault::key_file()?))?;
+    asking.ready(&[&passphrase_asked(&vault::key_file()?, asking)])?;
     let (key, file, made) = own_key(asking)?;
     let created = today();
     let entry = Administrator {
@@ -600,8 +614,7 @@ pub(crate) fn add(
     )?;
     let appointment = granting.appointment(&mail, rights);
     let owner = appointment.rights.is_full();
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let admitter = acting(project, &own)?;
     // Judged before anything is written: the register of a project without
@@ -932,13 +945,17 @@ pub(crate) fn remove(
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
     };
-    let rotations = before_leaving(project, (name, &read_before), (rotate_recovery, writing))?;
+    let (rotations, destination) = before_leaving(
+        project,
+        (name, &read_before),
+        (rotate_recovery, writing),
+        (asking, output),
+    )?;
     let held_the_vault = read_before
         .administrators
         .iter()
         .any(|entry| entry.name.value == name && entry_held_the_vault(entry));
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     // The register's removal judged before anything is written: one it
     // refuses removes nobody.
@@ -969,8 +986,8 @@ pub(crate) fn remove(
         "{name} admitted you, and an administrator admitted otherwise removes them: your \
          admission would be nobody's"
     );
-    if rotate_recovery {
-        recovery::rotated_with(project, (&own, &rotations), writing, (asking, output))?;
+    if let Some(destination) = &destination {
+        recovery::rotated_with(project, (&own, &rotations), destination, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
         // removal judged again, after it.
         logging = crate::register::listing(project, &own, &removal, output)?;
@@ -1034,32 +1051,23 @@ pub(crate) fn remove(
 
 /// What `atomos admin remove` of `name` from the project `project`, read
 /// as `read_before`, checks of the recovery key before anything is asked:
-/// where its words and its sheet go said only of one `rotate_recovery`
-/// makes anew, and that one refused where it cannot be made; and who
-/// vouched for it, who may hold its paper, leaving only with it replaced.
-/// How each key the project derives is made anew, read for what they could
-/// read.
+/// who vouched for it, who may hold its paper, leaving only with it
+/// replaced; and, where `rotate_recovery` makes it anew, that it can be --
+/// where its words and its sheet go (CLI-044), and that its words can be
+/// typed back. clap gives the files `writing` names only with
+/// `--rotate-recovery`. How each key the project derives is made anew,
+/// read for what they could read.
 ///
 /// # Errors
 ///
-/// A file named for a key not made anew, one that vouched for the key and
-/// leaves with it kept, or a key that cannot be made anew.
+/// One that vouched for the key and leaves with it kept, a key that cannot
+/// be made anew, or what [`recovery::ready_to_make`] refuses.
 fn before_leaving(
     project: &Path,
     (name, read_before): (&str, &atomos_config::project::Project),
     (rotate_recovery, writing): (bool, recovery::Writing<'_>),
-) -> Result<Rotations, Error> {
-    let given = [
-        ("--recovery-key-file", writing.0),
-        ("--blank-sheet-output", writing.1),
-    ];
-    if let Some((flag, _)) = given.iter().find(|(_, path)| path.is_some()) {
-        anyhow::ensure!(
-            rotate_recovery,
-            "{flag} writes the new recovery key `--rotate-recovery` makes, and is given only with \
-             it"
-        );
-    }
+    (asking, output): (&Asking, &Output),
+) -> Result<(Rotations, Option<recovery::Destination>), Error> {
     let vouched = read_before
         .recovery
         .as_ref()
@@ -1069,10 +1077,18 @@ fn before_leaving(
         "{name} vouched for the recovery key, and may hold its paper: `--rotate-recovery` \
          replaces it as they leave"
     );
-    if rotate_recovery {
-        recovery::replaceable(project, writing)?;
-    }
-    Ok(crate::derived::rotations(project))
+    let destination = if rotate_recovery {
+        recovery::replaceable(project)?;
+        let passphrase = asking.passphrase(vault::KEY_PASSPHRASE);
+        Some(recovery::ready_to_make(
+            writing,
+            &[&passphrase],
+            (asking, output),
+        )?)
+    } else {
+        None
+    };
+    Ok((crate::derived::rotations(project), destination))
 }
 
 /// Whether `name` signed anything of the recovery key `recovery`: vouched

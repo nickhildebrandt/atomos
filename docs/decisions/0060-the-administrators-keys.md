@@ -6,8 +6,9 @@ M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
 builder; the recovery key's encoding amended 2026-12-24 (the recovery
 engine, roadmap M4.166); the blank sheet's command line amended
-2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43) ·
-**Builds on:**
+2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43);
+its reading back from a file amended 2026-12-26 (the coordinator's ruling
+on 15-clisecrets, roadmap M3.296) · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
@@ -330,6 +331,18 @@ derived by, `atomos-recovery`, of its kind `ProjectRecoveryKey`:
   project as it was. A first key is begun only with the project's record's
   proof that it holds none (`Unrooted`); a replacement only by an
   administrator.
+
+  **Amended 2026-12-26 (the coordinator's ruling on 15-clisecrets, roadmap
+  M3.296): read back from a file under `--yes` alone.** A script has no
+  paper and nobody to type: under `--yes` the words are read back from the
+  file `--recovery-key-file` names, the one `--recovery-key-output` wrote
+  among them -- which proves the file holds the words, not that anyone
+  wrote them down. A person's run types them back from the paper, or reads
+  them from a file of their own, and never from the file they were written
+  to: refused before the first step, nothing made -- named as that file,
+  however it is spelt, and under another name or through a link as no file
+  there to read, since the words are not written yet. No advice or help of
+  the command line steers a person to a file.
 
 This answers each reason the alternatives above gave against BIP-39's
 words. **The list's licence:** BIP-39's English list is MIT and dys2p's

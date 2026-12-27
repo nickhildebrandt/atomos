@@ -54,6 +54,14 @@ impl SignalSet {
         Self::bit(signal).is_some_and(|bit| self.members & bit != 0)
     }
 
+    /// The signals of `self` that `other` does not hold.
+    #[must_use]
+    pub const fn without(self, other: Self) -> Self {
+        Self {
+            members: self.members & !other.members,
+        }
+    }
+
     /// The signals in it, by their numbers, lowest first.
     fn numbers(self) -> impl Iterator<Item = i32> {
         (1..=64).filter(move |number| self.members & (1 << (number - 1)) != 0)
@@ -62,6 +70,18 @@ impl SignalSet {
     /// The set as the C library holds it.
     fn raw(self) -> Result<libc::sigset_t, Errno> {
         raw::signal::sigset(self.numbers())
+    }
+
+    /// The set the C library holds in `raw`, as far as a set here can hold
+    /// it: 32 and 33 are the C library's own, and never in a set it answers.
+    fn from_raw(raw: &libc::sigset_t) -> Result<Self, Errno> {
+        let mut set = Self::empty();
+        for number in (1..=64).filter(|number| !matches!(number, 32 | 33)) {
+            if raw::signal::sigismember(raw, number)? {
+                set = set.with(Signal::from_raw(number))?;
+            }
+        }
+        Ok(set)
     }
 
     /// The bit of `signal`, where the C library lets a set hold it:
@@ -95,17 +115,18 @@ bitflags! {
 }
 
 /// `pthread_sigmask(3)`: the calling thread's signal mask changed by `set`,
-/// as `how` says. Other threads keep theirs.
+/// as `how` says, and the mask it had before answered -- what puts it back
+/// as it was. Other threads keep theirs.
 ///
 /// # Errors
 ///
 /// What the C library answered: none for the two ways this takes.
-pub fn pthread_sigmask(how: Masking, set: SignalSet) -> Result<(), Errno> {
+pub fn pthread_sigmask(how: Masking, set: SignalSet) -> Result<SignalSet, Errno> {
     let how = match how {
         Masking::Block => libc::SIG_BLOCK,
         Masking::Unblock => libc::SIG_UNBLOCK,
     };
-    raw::signal::pthread_sigmask(how, &set.raw()?)
+    SignalSet::from_raw(&raw::signal::pthread_sigmask(how, &set.raw()?)?)
 }
 
 /// `signalfd(2)`: a new descriptor the signals of `set` are read from,
@@ -200,6 +221,34 @@ mod tests {
             let closed = crate::io::fcntl_getfd(&signals)
                 .is_ok_and(|flags| flags.contains(crate::io::FdFlags::CLOEXEC));
             nothing && first && second && drained && closed
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// Verifies: `pthread_sigmask` answers the mask before each change
+    /// (15-clisecrets, R50-15), so that a block takes away only what it
+    /// added. Technique: state transition -- empty, one blocked, two, one
+    /// taken away -- in a forked child, whose mask is its own. Oracle: the
+    /// mask each call answers, as `sigismember` reads it.
+    #[test]
+    fn each_change_of_the_mask_answers_the_mask_before() {
+        let status = forked(|| {
+            let term = SignalSet::empty().with(Signal::TERM).expect("a signal");
+            let both = term.with(Signal::INT).expect("signals");
+            let empty = super::pthread_sigmask(Masking::Block, term) == Ok(SignalSet::empty());
+            let held = super::pthread_sigmask(Masking::Block, both) == Ok(term);
+            // What the second block added, and only that, taken back.
+            let added = both.without(term);
+            let put_back = super::pthread_sigmask(Masking::Unblock, added) == Ok(both);
+            let as_before = super::pthread_sigmask(Masking::Unblock, term) == Ok(term);
+            let none = super::pthread_sigmask(Masking::Block, SignalSet::empty())
+                == Ok(SignalSet::empty());
+            empty
+                && held
+                && added == SignalSet::empty().with(Signal::INT).expect("a signal")
+                && put_back
+                && as_before
+                && none
         });
         assert_eq!(status, 0);
     }

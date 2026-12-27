@@ -595,7 +595,7 @@ pub(crate) fn admit(
     let read = Project::without_plane(project)?;
     let admission = admission(machine, &read, admitting)?;
     let about = Id::of(&read.name, admitting.subject, &admission.identity);
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let key = vault::administrator_key(asking)?;
     let act = Act {
         project: read.name.clone(),
@@ -657,7 +657,7 @@ pub(crate) fn decide(
              there. Nothing was locked"
         );
     }
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let key = vault::administrator_key(asking)?;
     let act = Act {
         project: read.name.clone(),
