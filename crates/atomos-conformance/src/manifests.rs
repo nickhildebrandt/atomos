@@ -1545,6 +1545,14 @@ pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) 
         .collect()
 }
 
+/// The `[workspace.dependencies]` of a manifest, if it has them.
+pub(crate) fn workspace_dependencies(manifest: &toml::Table) -> Option<&toml::Table> {
+    manifest
+        .get("workspace")
+        .and_then(|workspace| workspace.get("dependencies"))
+        .and_then(toml::Value::as_table)
+}
+
 /// The package a dependency's `entry` names in its `package`, where it
 /// names one that is not empty.
 fn renamed(entry: &toml::Value) -> Option<&str> {
@@ -2634,6 +2642,52 @@ mod tests {
             "the units of an upstream no crate adopts",
             "is no upstream's record: ci/adopted/ holds a <upstream>.sha256 and a <upstream>.units",
         ),
+        (
+            "C-UNICODE-2",
+            "ICU4X's glue to unicode-bidi turned on",
+            "turns on the feature unicode_bidi of icu_properties",
+        ),
+        (
+            "C-UNICODE-2",
+            "a library of the text stack the list names not",
+            "names not icu_properties_data, which atomos-text is built or tested with",
+        ),
+        (
+            "C-UNICODE-2",
+            "a row of a library beneath no crate of the text stack",
+            "names regex-syntax, which atomos-text is neither built nor tested with",
+        ),
+        (
+            "C-UNICODE-2",
+            "a library named twice",
+            "names icu_properties_data a second time",
+        ),
+        (
+            "C-UNICODE-2",
+            "tables held by a test that is not there",
+            "icu4x_agrees, which crates/atomos-text/tests/character_database.rs holds not",
+        ),
+        (
+            "C-UNICODE-2",
+            "a library of unreached tables a crate is built with",
+            "builds with harfrust, whose tables ci/unicode-libraries.tsv says",
+        ),
+        (
+            "C-UNICODE-2",
+            "rows that are none: a library of tables held by no test, one without that \
+             names one, a kind of no meaning, a row of three columns",
+            "is no row: the package, a tab, none or tables",
+        ),
+        (
+            "C-UNICODE-2",
+            "a lock that is no lock",
+            "Cargo.lock is no lock Cargo writes",
+        ),
+        (
+            "C-UNICODE-2",
+            "a crate's manifest that is no TOML",
+            "crates/atomos-text/Cargo.toml is no TOML",
+        ),
     ];
 
     #[test]
@@ -2644,21 +2698,23 @@ mod tests {
         let mut named = 0;
         for rule in &crate::of(crate::Set::Deps) {
             for breaker in rule.breakers {
-                let expected = EXPECTED
+                // A breaker of no row finds no words, and fails here.
+                let words = EXPECTED
                     .iter()
                     .find(|(id, name, _)| *id == rule.id && *name == breaker.name)
-                    .unwrap_or_else(|| {
-                        panic!("{}: '{}' has no expected finding", rule.id, breaker.name)
-                    });
+                    .map_or("", |(_, _, words)| words);
+                assert!(
+                    !words.is_empty(),
+                    "{}: '{}' has no expected finding",
+                    rule.id,
+                    breaker.name
+                );
                 let found = (rule.check)(&breaker.tree());
                 assert!(
-                    found
-                        .iter()
-                        .any(|finding| finding.message.contains(expected.2)),
-                    "{}: '{}' is not found for '{}': {found:?}",
+                    found.iter().any(|finding| finding.message.contains(words)),
+                    "{}: '{}' is not found for '{words}': {found:?}",
                     rule.id,
                     breaker.name,
-                    expected.2
                 );
                 named += 1;
             }
