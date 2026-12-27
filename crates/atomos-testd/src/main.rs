@@ -74,6 +74,7 @@ mod early;
 mod evidence;
 mod fill;
 mod fixtures;
+mod fresh_run;
 mod full;
 mod hardware;
 mod held;
