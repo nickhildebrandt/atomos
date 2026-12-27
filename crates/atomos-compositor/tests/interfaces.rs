@@ -22,7 +22,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{Broker, Limits, Monitoring, Options};
-use atomos_bus_policy::Ownership;
+use atomos_bus_policy::{Policy, Scope};
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::Callers;
@@ -944,7 +944,7 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
         guid: Guid::new([0x5a; 16]),
         machine_id: None,
         monitoring: Monitoring::Refused,
-        ownership: Ownership::default(),
+        policy: Policy::of(Scope::System),
         limits: Limits::default(),
         activatable: std::collections::BTreeSet::new(),
         own_uid: own_uid(),
