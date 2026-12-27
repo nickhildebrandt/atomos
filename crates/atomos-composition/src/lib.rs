@@ -47,7 +47,13 @@
 //! - [`module@realise`]: the realisers' interface -- each kind's
 //!   realisation a pure function of its resource and what it reads through
 //!   one [`realise::View`], every read recorded and held to the resource's
-//!   footprint ([`realise::Realisers::realise`], roadmap M3.137).
+//!   footprint ([`realisers::Realisers::realise`], roadmap M3.137) -- and
+//!   [`realisers`], the registry, with each kind's realiser's epoch made of
+//!   the code its module reaches alone (REQ-BUILD-728).
+//! - [`key`]: the content key of a resource's realisation (decision 0275
+//!   point 7, roadmap M15.78): its realiser's epoch, its canonical
+//!   parameters and the content of exactly what its footprint reads; and a
+//!   command's, with its program's epochs and the tree's digest before it.
 
 #![forbid(unsafe_code)]
 
@@ -56,6 +62,7 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
+pub mod key;
 mod met;
 mod name;
 mod namespace;
@@ -64,6 +71,7 @@ mod number;
 mod object;
 mod path;
 pub mod realise;
+pub mod realisers;
 mod reason;
 mod record;
 mod record_term;
@@ -74,7 +82,7 @@ mod term;
 pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
 pub use effect::{Authentication, Effect, Method, Request, Status};
-pub use footprint::{Claim, Footprint, Grants, Need, Place, Read};
+pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
 pub use kernel::{KernelModules, Undrawn};
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,

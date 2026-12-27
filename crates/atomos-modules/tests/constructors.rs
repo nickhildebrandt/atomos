@@ -59,7 +59,7 @@ fn composed(bases: Vec<Base>) -> Result<String, String> {
             Box::new(AccountModule),
             Box::new(SystemFileModule),
         ],
-        |_| Derived::new(1, false),
+        |_| Derived::new([1; 32], false),
     )
     .and_then(|registry| registry.with_bases(bases))
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

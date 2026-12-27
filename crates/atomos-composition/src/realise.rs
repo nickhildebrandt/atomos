@@ -7,9 +7,10 @@
 //!
 //! A realiser reaches the composition through one door, its [`View`]:
 //! every read a realiser can make is one method there, and each method is
-//! one [`Read`] of the vocabulary. [`Realisers::realise`] is the one entry
-//! a realisation is asked through -- the engine's executor's (roadmap
-//! M15.79) -- and it hands the realiser a [`Recording`] of the view and
+//! one [`Read`] of the vocabulary. `Realisers::realise`
+//! ([`crate::realisers`]) is the one entry a realisation is asked through
+//! -- the engine's executor's (roadmap M15.79) -- and it hands the
+//! realiser a [`Recording`] of the view and
 //! refuses a realisation that read anything its resource's footprint does
 //! not cover ([`Footprint::covers`]): not a check a test makes of some
 //! realisers, but what every realisation passes through, because a read
@@ -23,7 +24,20 @@
 //! lives in this crate** (decision 0275, amended 2026-12-26; its build rows
 //! M3.138 to M3.144), beside this interface and the oracle that holds it,
 //! so that the view is a realiser's one way to read: a crate that does
-//! input or output could not promise that. `atomos-modulekit`,
+//! input or output could not promise that.
+//!
+//! **What a realiser reaches is its epoch** (decision 0275 point 7, REQ-BUILD-728).
+//! A kind's realiser is the function `realise` of the crate's top-level
+//! module `realiser_<kind>` -- `realiser_sysctl`, `realiser_drop_in` --
+//! written against this module's types alone, and its epoch is made of
+//! the code that module reaches (`atomos-epoch`, whose unit is a crate's
+//! top-level module): a comment in the unit realiser moves the unit
+//! realiser's epoch and no other. So this module names no realiser, and
+//! the trait a registry dispatches through, `Realiser`, is
+//! [`crate::realisers`]'s, which no realiser reaches: an `impl` of a trait
+//! of this module would make this module reach every realiser back, and
+//! every realiser every other. The crate's build script refuses a
+//! realiser that reaches another kind's. `atomos-modulekit`,
 //! `atomos-modules` and the engine depend on this crate, and it on none of
 //! them; what a base module decides (§5a) stays in the base module.
 
@@ -31,7 +45,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::declaration::Resource;
-use crate::footprint::{Footprint, Read};
+use crate::footprint::{Footprint, Read, Resolved};
 use crate::name::{Name, ProjectPath};
 use crate::node::ResourceKind;
 use crate::object::{Aggregate, Object};
@@ -144,12 +158,15 @@ pub trait View {
 }
 
 /// A view that records every read made through it, as the [`Read`] it is:
-/// the honesty oracle every realisation runs through ([`Realisers::realise`]).
+/// the honesty oracle every realisation runs through
+/// ([`crate::realisers::Realisers::realise`]).
 pub struct Recording<'view> {
     /// The view read through.
     inner: &'view mut dyn View,
     /// What was read, each once.
     reads: BTreeSet<Read>,
+    /// The accounts and groups the contributions read are at.
+    resolved: Resolved,
 }
 
 impl fmt::Debug for Recording<'_> {
@@ -169,6 +186,7 @@ impl<'view> Recording<'view> {
         Self {
             inner,
             reads: BTreeSet::new(),
+            resolved: Resolved::new(),
         }
     }
 
@@ -178,13 +196,14 @@ impl<'view> Recording<'view> {
         &self.reads
     }
 
-    /// What was read that `footprint` does not cover, in order: nothing,
-    /// for an honest realisation.
+    /// What was read that `footprint` does not cover, with the accounts
+    /// and groups the contributions read are at, in order: nothing, for an
+    /// honest realisation.
     #[must_use]
     pub fn undeclared(&self, footprint: &Footprint) -> Vec<Read> {
         self.reads
             .iter()
-            .filter(|read| !footprint.covers(read))
+            .filter(|read| !footprint.covers(read, &self.resolved))
             .cloned()
             .collect()
     }
@@ -224,7 +243,9 @@ impl View for Recording<'_> {
 
     fn contributions(&mut self, aggregate: &Aggregate) -> Vec<Resource> {
         self.reads.insert(Read::Contributions(aggregate.clone()));
-        self.inner.contributions(aggregate)
+        let contributions = self.inner.contributions(aggregate);
+        self.resolved.add(aggregate, &contributions);
+        contributions
     }
 
     fn pin(&mut self, download: &Name) -> Option<[u8; 32]> {
@@ -273,99 +294,4 @@ fn said(reads: &[Read]) -> String {
         .map(|read| crate::term::Termed::term(read).text())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// The realisation of one kind of resource: a pure function of the
-/// resource and what it reads through its view.
-pub trait Realiser: Sync {
-    /// The kind it realises.
-    fn kind(&self) -> ResourceKind;
-
-    /// The entries `resource`, one of [`Realiser::kind`], adds to the tree,
-    /// reading the composition through `view` alone.
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal`], where what it reads cannot make the resource.
-    fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal>;
-}
-
-/// The realisers of a build: one a kind.
-pub struct Realisers {
-    /// Each realiser, by its kind.
-    by_kind: BTreeMap<ResourceKind, Box<dyn Realiser>>,
-}
-
-impl fmt::Debug for Realisers {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Realisers")
-            .field("kinds", &self.by_kind.keys().collect::<Vec<_>>())
-            .finish()
-    }
-}
-
-/// A second realiser of a kind one realises already.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("two realisers make the kind {}: one kind, one realiser", .0.word())]
-pub struct TwoRealisers(pub ResourceKind);
-
-/// A realisation: its patch, and what it read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Realised {
-    /// What it adds to the tree.
-    pub patch: Patch,
-    /// What it read, each covered by its resource's footprint: the reads
-    /// whose content enters its key.
-    pub reads: BTreeSet<Read>,
-}
-
-impl Realisers {
-    /// The realisers `realisers`, one a kind.
-    ///
-    /// # Errors
-    ///
-    /// [`TwoRealisers`] where two realise one kind.
-    pub fn new(realisers: Vec<Box<dyn Realiser>>) -> Result<Self, TwoRealisers> {
-        let mut by_kind = BTreeMap::new();
-        for realiser in realisers {
-            let kind = realiser.kind();
-            if by_kind.insert(kind, realiser).is_some() {
-                return Err(TwoRealisers(kind));
-            }
-        }
-        Ok(Self { by_kind })
-    }
-
-    /// The kinds realised, in order.
-    pub fn kinds(&self) -> impl Iterator<Item = ResourceKind> + '_ {
-        self.by_kind.keys().copied()
-    }
-
-    /// Realise `resource` through `view`: its kind's realiser, every read
-    /// recorded and held to the resource's derived footprint.
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal::Unrealised`] for a kind no realiser makes,
-    /// [`Refusal::Undeclared`] for a realisation that read what the
-    /// footprint does not cover, whatever it made, and the realiser's own
-    /// refusal.
-    pub fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Realised, Refusal> {
-        let kind = resource.kind();
-        let realiser = self.by_kind.get(&kind).ok_or(Refusal::Unrealised(kind))?;
-        let mut recording = Recording::new(view);
-        let made = realiser.realise(resource, &mut recording);
-        let undeclared = recording.undeclared(&resource.footprint());
-        if !undeclared.is_empty() {
-            return Err(Refusal::Undeclared {
-                kind,
-                reads: undeclared,
-            });
-        }
-        Ok(Realised {
-            patch: made?,
-            reads: recording.reads,
-        })
-    }
 }

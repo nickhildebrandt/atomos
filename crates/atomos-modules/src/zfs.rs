@@ -351,7 +351,7 @@ impl Legacy for Zfs {
         let packages = facility
             .packages(&named)
             .map_err(refused("naming the environment's packages"))?;
-        let key = key(crate::epochs::of(ID), &kernel, &packages);
+        let key = key(&crate::epochs::of(ID), &kernel, &packages);
         let what = format!("OpenZFS {VERSION} for {kernel}");
         let (results, made) =
             facility.recipe((&what, &key), &mut || built(facility, (&named, &packages)))?;
@@ -416,9 +416,9 @@ fn environment(kernel: &str) -> Vec<String> {
 /// What a result is kept under: this module's code, the release and its
 /// hash, the kernel, and every package of the environment -- and nothing
 /// else, so that what does not change the result does not miss.
-fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
+fn key(epoch: &[u8; 32], kernel: &str, packages: &[Package]) -> [u8; 32] {
     let mut key = atomos_cryptography::digest::Framed::new("atomos openzfs");
-    key.field(&epoch.to_le_bytes())
+    key.field(epoch)
         .field(VERSION.as_bytes())
         .field(SHA256.as_bytes())
         .field(kernel.as_bytes());
@@ -1037,7 +1037,7 @@ mod tests {
 
         fn kept_environment(
             &self,
-            (named, laying): (&[String], &[(ModuleId, u64)]),
+            (named, laying): (&[String], &[(ModuleId, [u8; 32])]),
             lay: &Lay<'_>,
         ) -> Result<(Rootfs, Made), Error> {
             // Laid by the package module's code, under its epoch, as the
@@ -1321,7 +1321,7 @@ mod tests {
             .collect();
         assert_eq!(
             keys[0],
-            key(crate::epochs::of(super::ID), KERNEL, &packages),
+            key(&crate::epochs::of(super::ID), KERNEL, &packages),
             "under its key"
         );
         let compiled = workshop
@@ -1412,10 +1412,10 @@ mod tests {
                 package
             })
             .collect();
-        assert_eq!(kept, key(crate::epochs::of(super::ID), KERNEL, &packages));
+        assert_eq!(kept, key(&crate::epochs::of(super::ID), KERNEL, &packages));
         assert_ne!(
             key(
-                crate::epochs::of(super::ID),
+                &crate::epochs::of(super::ID),
                 "6.12.122+deb13-amd64",
                 &packages
             ),
@@ -2013,7 +2013,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_key_is_the_same_for_the_same_inputs_and_another_for_any_other(
-            epoch in any::<u64>(),
+            epoch in any::<[u8; 32]>(),
             kernel in "[0-9a-z.+-]{1,24}",
             versions in proptest::collection::vec("[0-9a-z.:~+-]{1,12}", 1..6),
             changed in any::<prop::sample::Index>(),
@@ -2023,14 +2023,16 @@ mod tests {
                 .enumerate()
                 .map(|(at, version)| package(&format!("package{at}"), version))
                 .collect();
-            let once = key(epoch, &kernel, &packages);
-            prop_assert_eq!(once, key(epoch, &kernel, &packages));
-            prop_assert_ne!(once, key(epoch.wrapping_add(1), &kernel, &packages));
-            prop_assert_ne!(once, key(epoch, &format!("{kernel}x"), &packages));
+            let mut moved = epoch;
+            moved[0] ^= 1;
+            let once = key(&epoch, &kernel, &packages);
+            prop_assert_eq!(once, key(&epoch, &kernel, &packages));
+            prop_assert_ne!(once, key(&moved, &kernel, &packages));
+            prop_assert_ne!(once, key(&epoch, &format!("{kernel}x"), &packages));
             let mut other = packages.clone();
             other[changed.index(packages.len())].version.push('1');
-            prop_assert_ne!(once, key(epoch, &kernel, &other));
-            prop_assert_ne!(once, key(epoch, &kernel, &packages[1..]));
+            prop_assert_ne!(once, key(&epoch, &kernel, &other));
+            prop_assert_ne!(once, key(&epoch, &kernel, &packages[1..]));
         }
     }
 }

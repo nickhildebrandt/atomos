@@ -735,7 +735,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
 
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = Registry::new(vec![Box::new(Impatient)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("one module");
     let aux = plan::Auxiliary::new();

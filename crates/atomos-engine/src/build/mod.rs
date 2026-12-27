@@ -2321,7 +2321,7 @@ mod tests {
             let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", source)
                 .expect("it reads");
             let registry = Registry::new(vec![Box::new(Pooling)], |_| {
-                atomos_modulekit::registry::Derived::new(1, false)
+                atomos_modulekit::registry::Derived::new([1; 32], false)
             })
             .expect("one module");
             let handed: deliver::Programs = handed

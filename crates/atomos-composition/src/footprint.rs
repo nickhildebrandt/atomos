@@ -6,9 +6,10 @@
 //! written by hand, so that the footprint and the declaration cannot drift
 //! apart.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
+use crate::declaration::Resource;
 use crate::name::{Name, PackageName, ProjectPath};
 use crate::node::Interface;
 use crate::object::{Aggregate, Object};
@@ -169,17 +170,77 @@ pub struct Footprint {
 
 impl Footprint {
     /// Whether the footprint declares `read`: it names it; or it reads an
-    /// aggregate's contributions and `read` is of an object one of them
-    /// can be at (the accounts' owner resolves every account it composes);
-    /// or it reads the whole tree and `read` is of a path in it.
+    /// aggregate's contributions and `read` is of an account or a group
+    /// they name, which the aggregate's owner resolves (`resolved`); or it
+    /// reads the whole tree and `read` is of a path in it.
     #[must_use]
-    pub fn covers(&self, read: &Read) -> bool {
+    pub fn covers(&self, read: &Read, resolved: &Resolved) -> bool {
         self.reads.contains(read)
             || self.reads.iter().any(|declared| match (declared, read) {
-                (Read::Contributions(aggregate), Read::Object(object)) => aggregate.holds(object),
+                (Read::Contributions(aggregate), Read::Object(object)) => {
+                    resolved.names(aggregate, object)
+                }
                 (Read::Tree, Read::Path(_) | Read::Listing(_) | Read::Absence(_)) => true,
                 _ => false,
             })
+    }
+}
+
+/// What the owners of aggregates resolve of the contributions they compose
+/// (decision 0275 points 4 and 7), by aggregate: every account and group a
+/// contribution to it is at -- a membership at both its group and its
+/// account. The one set an owner may read through its view beside its
+/// footprint's reads ([`Footprint::covers`]) and the one its content key
+/// answers (`crate::key`), so that what is read and what is keyed cannot
+/// drift apart.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Resolved {
+    /// Each aggregate's accounts and groups.
+    by_aggregate: BTreeMap<Aggregate, BTreeSet<Object>>,
+}
+
+impl Resolved {
+    /// Nothing composed yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The same, with what `contributions` to `aggregate` are at.
+    pub fn add(&mut self, aggregate: &Aggregate, contributions: &[Resource]) {
+        let named = self.by_aggregate.entry(aggregate.clone()).or_default();
+        for contribution in contributions {
+            for claim in contribution.footprint().claims {
+                let Claim::Contributes { to, at } = claim else {
+                    continue;
+                };
+                if to != *aggregate {
+                    continue;
+                }
+                match at {
+                    Object::Account(_) | Object::Group(_) => {
+                        named.insert(at);
+                    }
+                    Object::Member { group, account } => {
+                        named.insert(Object::Group(group));
+                        named.insert(Object::Account(account));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// Every account and group the owner of `aggregate` resolves, in
+    /// order.
+    pub fn of(&self, aggregate: &Aggregate) -> impl Iterator<Item = &Object> {
+        self.by_aggregate.get(aggregate).into_iter().flatten()
+    }
+
+    /// Whether the owner of `aggregate` resolves `object`.
+    #[must_use]
+    pub fn names(&self, aggregate: &Aggregate, object: &Object) -> bool {
+        self.of(aggregate).any(|named| named == object)
     }
 }
 

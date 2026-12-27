@@ -1617,8 +1617,9 @@ can test.
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
-| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the resolved features name the lock and the manifests they were written from by, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
+| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
+| `atomos-tree-digest` | The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The one entry to the workspace's own tasks, run as `cargo xtask`: the CI's driver, the judge of times, the host's setup, the desktop's fluidity harness, the hardware test harness, what cargo resolves written down for the cache epochs, and the manual's, the desktop's, the website's, the oracles', the Wayland protocols' code's and the PDF corpus's tasks handed to their own program; never shipped |
@@ -1711,7 +1712,7 @@ can test.
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-migrate` | The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
 | `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped |
-| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137) -- pure, no input or output |
+| `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, a machine's catalogue of declarations in one canonical text with its digest, and the realisers' interface, each kind's realisation read through one view and held to its resource's footprint (M3.137), each kind's realiser's epoch worked out of the code its module reaches, and the content key of a computed resource and of a command (M15.78) -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
@@ -2839,14 +2840,17 @@ inherited from the workspace, each by the crate it is:
   a dependency (roadmap M16.12), and no program depends on it.
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
   on `atomos-cryptography`, for the record's and the catalogue's digests,
-  and on `atomos-kernel-modules`, whose module tree it draws a module's
-  edges from, and on nothing else of this project. It is the vocabulary of
+  on `atomos-kernel-modules`, whose module tree it draws a module's
+  edges from, and, as a build dependency only, on `atomos-epoch`, which
+  works out each kind's realiser's epoch from the code its module reaches
+  (§5d rule 8), and on nothing else of this project. It is the vocabulary of
   what an image is made of -- artefacts, roots of intent, components,
   interfaces, owned objects and files, why each edge is drawn, and the
   record they are kept in -- and of what a module declares ([decision
   0275](docs/decisions/0275-resources-every-change-a-typed-declaration.md))
   and the interface its realisers meet, each read through one view and held
-  to its resource's footprint (roadmap M3.137), and reads no file, resolves
+  to its resource's footprint (roadmap M3.137), and the content keys of
+  what they realise (roadmap M15.78), and reads no file, resolves
   no package and runs no program: the derivers that draw its edges, the
   checks of every artefact, the bill of materials, the module kit a module
   declares through and the base modules' constructors depend on it, never
@@ -2979,16 +2983,26 @@ inherited from the workspace, each by the crate it is:
   it asks (`Finding::urgent`).
 - `atomos-epoch` depends on `atomos-cargo`, which reads the workspace
   for it, on `atomos-graph`, the one engine its closures are made by
-  (decision 0159), and on `atomos-error`, the form it says why it stops a
-  build in (§5d rule 39), and is never linked into anything shipped: it is
-  what the build scripts of `atomos-engine`, `atomos-modules` and
-  `atomos-scan` share to work out their cache epochs (§5d rule 8), which
-  take it as a build dependency.
+  (decision 0159), on `atomos-cryptography`, whose one framed SHA-256 an
+  epoch is (decision 0007: an epoch is part of every key a result is kept
+  under), and on `atomos-error`, the form it says why it stops a build in
+  (§5d rule 39), and is never linked into anything shipped: it is what the
+  build scripts of `atomos-engine`, `atomos-modules`, `atomos-scan`,
+  `atomos-test-image` and `atomos-composition` share to work out their
+  cache epochs (§5d rule 8), which take it as a build dependency.
+- `atomos-tree-digest` depends on `atomos-cryptography` alone: the
+  content digest of a tree (roadmap M15.77), a leaf of the build side, so
+  that the engine's readers of a project's files and of the programs'
+  workspace, a recipe's artefact and a step that reads an image's tree
+  name a tree by one function. The CI's driver keys nothing by it until it
+  may link a SHA-256 (sharedleaves' question to the owner on decision
+  0261 §5).
 - `atomos-cargo` depends on nothing of this project: the workspace's one
   reader of a manifest and of a `Cargo.lock`, the one reader and writer of
   the resolved features and the one reader of `cargo tree`'s answer they
   are made of, which a cargo recipe's effective features are read with
-  too, and FNV-1a (§5d rule 28) -- what the cache epochs
+  too, and FNV-1a (§5d rule 28), which names the lock and the manifests
+  the resolved features were written from -- what the cache epochs
   read the workspace with, and what the CI's driver, shipping nothing,
   reads a fold's locks with (`cargo xtask fold locks`, [decision
   0252](docs/decisions/0252-folding-a-batch-three-way.md)) and writes the
@@ -11026,6 +11040,45 @@ step, a block, an index, a test image. Until the facility runs a plan by
 that key (roadmap M24.4) the store still adds the engine's epoch to a kept
 recipe's result; a new recipe is keyed by `atomos_recipe::key` alone. [The
 recipes](docs/build/recipes.md#its-key) say why and how.
+
+**An epoch is a SHA-256** (decision 0007; REQ-BUILD-728): every
+epoch above is the one framed SHA-256 of what it is made of, never a
+64-bit hash, since it is part of every key a result is kept and shared
+under, and two sources sharing a hash would serve one's result for the
+other's (the primitivesplan study's review A2).
+
+**A resource is keyed by its content, never by the chain before it**
+(decision 0275 point 7; roadmap M15.77, M15.78): `atomos_composition::key`
+keys a computed resource by its realiser's epoch, the facts its declaring
+modules read beside their blocks, its canonical parameters and the answers
+to exactly the reads its footprint declares -- an aggregate's contributions
+with the identifiers of the accounts and groups they are at, the one set
+(`Resolved`) its realiser's reads of them are held to -- asked
+through the view its realiser reads through; a command by its realiser's
+and the sandbox's epochs, its parameters, the content digest of the tree
+before it (`atomos-tree-digest`), the project files and pins it reads, its
+granted secrets' versions and `SOURCE_DATE_EPOCH`; an install layer, a
+generator and the accounts' composer by what the primitivesplan study's
+§4.2 lists for each, so that every action kind has its key in one place,
+under one scheme. Generated key material
+has no key of its own (decision 0013): its private half reaches no module
+and no key, and its public half keys what a module declares from it, so
+material made afresh keys afresh. **A kind's realiser is the function `realise` of the top-level
+module `realiser_<kind>` of `atomos-composition`**, written against
+`atomos_composition::realise`'s types alone, and its epoch is made of what
+that module reaches (`atomos_epoch::Epochs::apart`): the crate's build
+script stops a realiser that reaches another kind's, so that a comment in
+the unit realiser moves the unit realiser's epoch and no other. The trait
+the registry dispatches through is `atomos_composition::realisers`', which
+no realiser reaches: an `impl` of a trait of a module every realiser
+reaches would make that module reach each realiser back, and so every
+realiser every other. **A tree is named by one function**:
+`atomos_tree_digest::Tree::digest`, over every entry's path, kind, mode,
+owner, time, attributes and content digest, in the paths' order -- what a
+step that reads the project's files, the programs' workspace and a
+recipe's artefact (its output and interface digests) are keyed by. Until
+the executor (roadmap M15.79) asks them, the legacy steps keep the chained
+key above.
 
 **Every name a cache keeps something under is one framed digest**:
 `atomos_cryptography::digest::Framed`, SHA-256 over a domain saying what kind

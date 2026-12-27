@@ -82,8 +82,8 @@ fn main() {
         let epoch = derived.with_name(constant);
         let _ = writeln!(
             generated,
-            "pub(crate) const {constant}: u64 = {};",
-            atomos_epoch::literal(epoch)
+            "pub(crate) const {constant}: [u8; 32] = {};",
+            atomos_epoch::literal(&epoch)
         );
     }
     print!("{}", epochs.instructions());

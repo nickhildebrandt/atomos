@@ -126,7 +126,7 @@ impl Sandbox for Empty {
 
 fn built(does: Does, silent: bool) -> Result<run::Report, run::Error> {
     let registry = Registry::new(vec![Box::new(Declares { does, silent })], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");

@@ -151,7 +151,7 @@ static OTHER_FRAMING: Framing = Framing::new(OTHER);
 /// The registry of `modules`, with [`BASE`] and [`OTHER`] as base modules
 /// where they are among them.
 fn registered(modules: Vec<Box<dyn Module>>) -> Registry {
-    let registry = Registry::new(modules, |_| Derived::new(1, false))
+    let registry = Registry::new(modules, |_| Derived::new([1; 32], false))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let bases: Vec<Base> = [&BASE_FRAMING, &OTHER_FRAMING]
         .into_iter()
@@ -424,7 +424,7 @@ fn the_registry_holds_one_framing_a_registered_base_module_and_composes_its_own_
     static SECOND: Framing = Framing::new(BASE);
     let base = || {
         Registry::new(vec![declaring(BASE, Vec::new())], |_| {
-            Derived::new(1, false)
+            Derived::new([1; 32], false)
         })
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
@@ -609,7 +609,10 @@ fn two_modules_resources_footprint_as_the_union_of_their_own() {
     let footprint = finished.footprint();
     assert_eq!(footprint, expected);
     for read in home.reads.iter().chain(&made.reads) {
-        assert!(footprint.covers(read), "{read:?}");
+        assert!(
+            footprint.covers(read, &atomos_composition::Resolved::new()),
+            "{read:?}"
+        );
     }
 }
 
@@ -875,6 +878,37 @@ fn asked() -> Vec<Fact> {
         Fact::Pin("geo".to_owned()),
         Fact::Identity(package("zfs")),
     ]
+}
+
+/// Verifies: REQ-BUILD-727. Technique: partition over the kinds of fact --
+/// each held, and each the facts do not hold. Oracle: decision 0275 point
+/// 7 and roadmap M15.77's amendment of 2026-12-26 (the facts a module read
+/// enter the key of what it declares: each by its words, with its value,
+/// or none).
+#[test]
+fn each_fact_read_is_its_words_and_its_value_or_none() {
+    let read: BTreeSet<Fact> = asked().into_iter().collect();
+    let held = facts("ssh-ed25519 AAAA").values(&read);
+    assert_eq!(
+        held,
+        [
+            ("generating".to_owned(), Some(vec![1])),
+            (
+                "generated ssh-host".to_owned(),
+                Some(b"ssh-ed25519 AAAA".to_vec())
+            ),
+            ("project keys/ada.pub".to_owned(), Some(vec![7; 32])),
+            ("pin geo".to_owned(), Some(pin(12).to_string().into_bytes())),
+            ("identity zfs".to_owned(), Some(b"zfs_2.3.4_amd64".to_vec())),
+        ]
+        .into_iter()
+        .collect()
+    );
+    let none = Facts::new(Generated::unknown()).values(&read);
+    assert_eq!(
+        none.values().cloned().collect::<Vec<_>>(),
+        [None, Some(vec![0]), None, None, None]
+    );
 }
 
 /// Verifies: REQ-RESOURCE-40. Technique: partition over the facts -- what

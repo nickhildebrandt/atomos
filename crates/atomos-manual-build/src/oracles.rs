@@ -497,7 +497,7 @@ pub(crate) mod tests {
     /// A registry of that one module.
     pub(crate) fn registry(asking: bool) -> Registry {
         Registry::new(vec![Box::new(Installing { asking })], |_| {
-            atomos_modulekit::registry::Derived::new(1, true)
+            atomos_modulekit::registry::Derived::new([1; 32], true)
         })
         .expect("registers")
     }

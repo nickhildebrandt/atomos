@@ -51,6 +51,29 @@ release. The
 number used to be raised by hand, and the one time it was forgotten the build
 served an image with the defect the change had just fixed.
 
+Every epoch is a **SHA-256** of all that (decision 0007), not a 64-bit
+hash: an epoch is part of every key a result is kept and shared under, and
+two sources that hashed alike would serve one's result for the other's.
+
+**What a step reads of the project is one tree's digest.** A step that
+copies a project's file or directory is keyed by the content digest of
+what it reads (`atomos-tree-digest`): every name, link target and file
+content in the paths' order, a file's mode as Git's one bit gives it and a
+directory's as a copy makes it, root's at time zero -- the same function
+that names the programs' workspace and a recipe's artefact, and that will
+name the tree a command runs over.
+
+**What comes next: keys of content, not chains** (decision 0275 point 7;
+roadmap M15.78). A declared resource is keyed by its realiser's epoch, the
+facts its declaring modules read, its canonical parameters and the answers
+to exactly what it reads (`atomos_composition::key`), and a command by the epochs of the code that
+runs it and the digest of the tree before it -- so adding a user first in
+the list re-keys only what reads that user, and a comment in the unit
+realiser moves the unit realiser's epoch alone, since each realiser's epoch
+is made of its own module's reach and the build stops a realiser that
+reaches another's. These keys wait for the executor (roadmap M15.79); until
+then every step keeps the chained key described above.
+
 **And on the code that ran it.** A module's epoch sees the module's source and
 the crates it is built on, not the engine that runs a step: the sandbox a package
 step runs in, what goes into it and what comes back out, which candidate of a

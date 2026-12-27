@@ -28,7 +28,6 @@
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::digest::Framed;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::instances::Instances;
 use atomos_modulekit::material::Generated;
@@ -36,6 +35,7 @@ use atomos_modulekit::module::{Error as ModuleError, Module, ModuleId};
 use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::{Declared, Step};
+use atomos_tree_digest::{Body, Entry, Tree};
 
 use crate::keys::{AuxInput, Key};
 use crate::order::Node;
@@ -335,47 +335,39 @@ pub fn gather(
     Ok(out)
 }
 
-/// A digest of what a need refers to.
+/// A digest of what a need refers to: the content digest of the tree it
+/// names ([`atomos_tree_digest`], roadmap M15.77), a single file being the
+/// tree of that file alone.
 ///
-/// Everything that changes what a copy of it would produce is in it — names,
-/// whether a file is executable, link targets and contents, each a field of
-/// one framed digest, so that two different trees cannot produce one stream
-/// of bytes. A tree's own top directory too, under the empty name nothing below
-/// it can have. The rest of a mode is not, because no copy carries it: the
-/// key is the same whatever umask the project was checked out under.
+/// The tree is read in the normal form a copy of it has, and nothing
+/// more: every name, every link's target and every file's content, a
+/// file's mode as Git's one bit gives it ([`sources::file_mode`]) and a
+/// directory's as every copy makes it, each root's at time zero -- so that
+/// the key is the same whatever umask and whatever clock the project was
+/// checked out under (CONTRIBUTING §13).
 fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], sources::Error> {
-    let mut digest = Framed::new("atomos step source");
-    match need.kind {
-        Kind::File => fold(&mut digest, "", &sources.read(&need.name)?),
+    let tree = match need.kind {
+        Kind::File => Tree::new(entry(&sources.read(&need.name)?)),
         Kind::Tree { dot_files } => {
-            fold(&mut digest, "", &sources.tree_root(&need.name)?);
+            let mut tree = Tree::new(entry(&sources.tree_root(&need.name)?));
             for (relative, source) in sources.walk(&need.name, dot_files)? {
-                fold(&mut digest, &relative, &source);
+                tree.insert(relative, entry(&source));
             }
+            tree
         }
-    }
-    Ok(digest.finish())
+    };
+    Ok(tree.digest())
 }
 
-/// One entry of a source tree, as fields nothing else can be written as.
-fn fold(digest: &mut Framed, name: &str, source: &Source) {
-    digest.field(name.as_bytes());
+/// One entry of a source tree, as a copy of it lays it.
+fn entry(source: &Source) -> Entry {
     match source {
         Source::File {
             contents,
             executable,
-        } => {
-            digest
-                .field(b"file")
-                .field(&[u8::from(*executable)])
-                .field(contents);
-        }
-        Source::Directory => {
-            digest.field(b"directory");
-        }
-        Source::Symlink { target } => {
-            digest.field(b"symlink").field(target.as_bytes());
-        }
+        } => Entry::new(Body::bytes(contents), sources::file_mode(*executable)),
+        Source::Directory => Entry::new(Body::Directory, sources::directory_mode(None)),
+        Source::Symlink { target } => Entry::link(target.as_bytes()),
     }
 }
 
@@ -496,7 +488,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
                 digest,
             });
         }
-        key = crate::keys::derive(key, derived.epoch, step, &inputs);
+        key = crate::keys::derive(key, &derived.epoch, step, &inputs);
         let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
         tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
         steps.push(Planned {

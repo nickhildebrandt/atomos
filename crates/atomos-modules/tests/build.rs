@@ -729,7 +729,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     let Err(error) = run::run(
         &plan,
         &Registry::new(Vec::new(), |_| {
-            atomos_modulekit::registry::Derived::new(1, false)
+            atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("no modules is a registry"),
         workspace.rootfs(),
@@ -755,11 +755,11 @@ fn every_module_carries_an_epoch_and_a_name_the_configuration_could_use() {
     let registry = atomos_modules::registry().expect("registers");
     assert!(!registry.is_empty());
 
-    let mut epochs: Vec<(u64, &str)> = Vec::new();
+    let mut epochs: Vec<([u8; 32], &str)> = Vec::new();
     for (module, derived) in registry.derived() {
         let id = module.id();
         assert!(
-            derived.epoch > 0,
+            derived.epoch != [0; 32],
             "{id} has no cache epoch; zero reads as one that was never set"
         );
         // A name a YAML key could be: kebab-case, by the type itself

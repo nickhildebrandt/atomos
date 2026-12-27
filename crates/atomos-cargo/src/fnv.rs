@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! FNV-1a, 64 bits, and a field of it framed by its length: the hash a
-//! cache epoch is made of, and the resolved features' inputs.
+//! FNV-1a, 64 bits, and a field of it framed by its length: the hash the
+//! resolved features name the lock and the manifests they were written
+//! from by.
 //!
-//! Written here rather than taken from a crate, because what an epoch needs
-//! is a number that changes when the bytes do, not a cryptographic one: it
-//! goes into a SHA-256 cache key, which is where the strength is.
+//! Written here rather than taken from a crate, because what that needs is
+//! a number that changes when the bytes do, not a cryptographic one: a
+//! stale file is said, never trusted. A cache epoch, which keys what is
+//! kept and shared, is a SHA-256 (decision 0007; `atomos-epoch`).
 
 /// Where the hash starts: FNV-1a's offset basis.
 pub const START: u64 = 0xcbf2_9ce4_8422_2325;

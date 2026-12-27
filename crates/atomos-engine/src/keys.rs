@@ -89,13 +89,13 @@ pub struct AuxInput {
 
 /// The key for one step, given what came before it.
 #[must_use]
-pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
+pub fn derive(parent: Key, epoch: &[u8; 32], step: &Step, aux: &[AuxInput]) -> Key {
     // Every part a field of its own, for the same reason the step's own
     // rendering is length-prefixed: two different sets of parts must never
     // produce the same stream of bytes.
     let mut key = Framed::new("atomos step");
     key.field(parent.0.as_slice())
-        .field(&epoch.to_le_bytes())
+        .field(epoch)
         .field(step.module.word().as_bytes())
         .field(&step.canonical());
 

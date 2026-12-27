@@ -448,7 +448,7 @@ impl Supplied<'_> {
     fn kept_environment_in(
         &self,
         sandbox: &dyn Sandbox,
-        (named, laying): (&[String], &[(ModuleId, u64)]),
+        (named, laying): (&[String], &[(ModuleId, [u8; 32])]),
         lay: &atomos_modulekit::facility::Lay<'_>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
         let doing = "the environment a recipe builds in";
@@ -492,7 +492,7 @@ impl Facility for Supplied<'_> {
 
     fn kept_environment(
         &self,
-        environment: (&[String], &[(ModuleId, u64)]),
+        environment: (&[String], &[(ModuleId, [u8; 32])]),
         lay: &atomos_modulekit::facility::Lay<'_>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
         self.kept_environment_in(self, environment, lay)
@@ -531,7 +531,7 @@ impl Facility for Watched<'_> {
 
     fn kept_environment(
         &self,
-        environment: (&[String], &[(ModuleId, u64)]),
+        environment: (&[String], &[(ModuleId, [u8; 32])]),
         lay: &atomos_modulekit::facility::Lay<'_>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
         self.supplied

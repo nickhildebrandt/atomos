@@ -829,3 +829,95 @@ fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     assert_eq!(roots[..2], ["workspace", "workspace-tests"]);
     assert!(roots.contains(&"atomos-cli"), "{roots:?}");
 }
+
+/// The epochs of `a`'s modules named `realiser_...`, apart.
+fn realisers(root: &Path) -> Result<std::collections::BTreeMap<String, Derived>, Error> {
+    Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)?.apart("realiser_")
+}
+
+/// Verifies: REQ-BUILD-728. Technique: metamorphic, one edit per kind's module
+/// and one of the code both reach. Oracle: decision 0275 point 7 (a
+/// resource's key is its realiser's epoch: a comment in one kind's
+/// realiser moves that realiser's epoch alone; what both reach moves both).
+#[test]
+fn each_kind_s_module_has_an_epoch_of_its_own_that_only_its_reach_moves() {
+    let directory = workspace();
+    let root = directory.path();
+    let write = |path: &str, text: &str| {
+        std::fs::write(root.join(path), text).expect("written");
+    };
+    write(
+        "crates/a/src/realiser_one.rs",
+        "use crate::version::compare;\npub fn one() { compare(); }\n",
+    );
+    write("crates/a/src/realiser_two.rs", "pub fn two() {}\n");
+    let before = realisers(root).expect("worked out");
+    assert_eq!(
+        before.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["realiser_one", "realiser_two"]
+    );
+    assert_eq!(
+        before["realiser_one"].modules,
+        set(&["realiser_one", "version"])
+    );
+    assert_ne!(before["realiser_one"].epoch, before["realiser_two"].epoch);
+
+    write(
+        "crates/a/src/realiser_two.rs",
+        "// A comment in the second kind's code.\npub fn two() {}\n",
+    );
+    let commented = realisers(root).expect("worked out");
+    assert_eq!(
+        commented["realiser_one"].epoch,
+        before["realiser_one"].epoch
+    );
+    assert_ne!(
+        commented["realiser_two"].epoch,
+        before["realiser_two"].epoch
+    );
+
+    write(
+        "crates/a/src/version.rs",
+        "pub fn compare() { let _ = 1; }\n",
+    );
+    let shared = realisers(root).expect("worked out");
+    assert_ne!(
+        shared["realiser_one"].epoch,
+        commented["realiser_one"].epoch
+    );
+    assert_eq!(
+        shared["realiser_two"].epoch,
+        commented["realiser_two"].epoch
+    );
+}
+
+/// Verifies: REQ-BUILD-728. Technique: partition -- one kind's module
+/// calling another's. Oracle: decision 0275 point 7 (no realiser reaches
+/// another kind's realiser), said naming both.
+#[test]
+fn a_kind_s_module_that_reaches_another_kind_s_is_refused_naming_both() {
+    let directory = workspace();
+    let root = directory.path();
+    std::fs::write(
+        root.join("crates/a/src/realiser_one.rs"),
+        "pub fn one() { crate::realiser_two::two(); }\n",
+    )
+    .expect("written");
+    std::fs::write(
+        root.join("crates/a/src/realiser_two.rs"),
+        "pub fn two() {}\n",
+    )
+    .expect("written");
+    let refused = realisers(root).expect_err("one reaches the other");
+    assert!(
+        matches!(&refused, Error::Reaches { module, reached }
+            if module == "realiser_one" && *reached == set(&["realiser_two"])),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused.to_string(),
+        "realiser_one reaches realiser_two, each of which makes another kind of result: a \
+         change to one would move the other's epoch, so a module of one kind reaches no module \
+         of another (\u{a7}13)"
+    );
+}

@@ -675,7 +675,7 @@ description: \"${{who}}\"
         .remove(0)
         .2;
         let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Says)], |_| {
-            atomos_modulekit::registry::Derived::new(1, false)
+            atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("one module");
         let plan =

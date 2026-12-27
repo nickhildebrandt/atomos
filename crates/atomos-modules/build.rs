@@ -94,7 +94,7 @@ fn main() {
         // which is not wrong, since a change to either invalidates both,
         // but a table with two identical rows reads like a mistake.
         let epoch = derived.with_name(id);
-        let _ = writeln!(arms, "        {id:?} => {},", atomos_epoch::literal(epoch));
+        let _ = writeln!(arms, "        {id:?} => {},", atomos_epoch::literal(&epoch));
     }
     // A module that is not in the table: the crate's root and the crates
     // beneath it, which is still a number that changes when anything under
@@ -113,7 +113,7 @@ fn main() {
          /// this crate it reaches, the crates underneath and the package version.\n\
          /// A module that is not in the table gets the root's own number,\n\
          /// which is still a number that changes when anything under it does.\n\
-         pub(crate) fn of(module: atomos_modulekit::module::ModuleId) -> u64 {{\n\
+         pub(crate) fn of(module: atomos_modulekit::module::ModuleId) -> [u8; 32] {{\n\
          \x20   match module.word() {{\n{arms}        _ => {},\n    }}\n}}\n\
          \n\
          /// Whether a module's steps can install packages (Q-082): whether it\n\
@@ -122,7 +122,7 @@ fn main() {
          /// not knowing is not a reason to skip the question.\n\
          pub(crate) fn installs(module: atomos_modulekit::module::ModuleId) -> bool {{\n\
          \x20   !matches!(module.word(), {not_installing})\n}}\n",
-        atomos_epoch::literal(fallback.epoch),
+        atomos_epoch::literal(&fallback.epoch),
         not_installing = not_installing(&identifiers, &installing),
     );
     atomos_epoch::generate(

@@ -108,9 +108,9 @@ impl Legacy for Always {
 const TWO_USERS: &str =
     "users:\n  - name: nick\n    service: false\n  - name: ada\n    service: false\n";
 
-fn with_users(epoch: u64) -> Registry {
+fn with_users(epoch: u8) -> Registry {
     Registry::new(vec![Box::new(Users)], move |_| {
-        atomos_modulekit::registry::Derived::new(epoch, false)
+        atomos_modulekit::registry::Derived::new([epoch; 32], false)
     })
     .expect("registers")
 }
@@ -159,6 +159,81 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
     assert_ne!(one.result(), planned(&nothing()).result());
 }
 
+/// Verifies: REQ-BUILD-727. Technique: scenario -- two builds that each make
+/// the machine's key, and one handed the key the first made. Oracle:
+/// decision 0013 (generated key material is made afresh unless the
+/// operator gave it, its private half reaches the operator alone, its
+/// public half the modules) and the primitivesplan study's §4.2 (generated
+/// material has no key of its own: what a build made is never served to
+/// another from a cache) -- on today's chained step keys, and on what a
+/// resource's content key takes of it, the facts its module read
+/// (`atomos_composition::key::resource`, whose own test holds that those
+/// facts move the key).
+#[test]
+fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
+    use atomos_engine::material::{Given, Kind, Material, Want};
+    use atomos_modulekit::declare::{Fact, Facts};
+
+    let wanted = [Want {
+        name: "host".to_owned(),
+        comment: "root@gw".to_owned(),
+        kind: Kind::Ssh,
+    }];
+    let planned = |material: &Material| {
+        plan::derive(
+            &common::config(TWO_USERS),
+            &with_users(1),
+            &Auxiliary::generating(material.generated()),
+        )
+        .expect("a plan")
+    };
+    let made = Material::produced(&wanted, &Given::new()).expect("a key");
+    let one = planned(&made);
+    assert_eq!(one.steps.len(), 2, "a step for each user");
+
+    // Made afresh, so another build plans other keys: no step of one is
+    // served from what the other kept.
+    let afresh = Material::produced(&wanted, &Given::new()).expect("a key");
+    let other = planned(&afresh);
+    assert!(
+        one.steps
+            .iter()
+            .all(|step| other.steps.iter().all(|kept| kept.key != step.key))
+    );
+
+    // Its private half is in no step, so in no key and in nothing kept.
+    let (_, pair) = made.pairs().next().expect("one pair");
+    assert!(
+        one.steps.iter().all(|step| {
+            !String::from_utf8_lossy(&step.step.canonical()).contains(pair.private())
+        })
+    );
+
+    // Handed in by the operator, it is the same key, and the same plan.
+    let mut given = Given::new();
+    given.insert(
+        "host".to_owned(),
+        atomos_secret::SecretString::from(pair.private()),
+    );
+    let kept = Material::produced(&wanted, &given).expect("the key handed in");
+    assert_eq!(planned(&kept), one);
+
+    // What a content key takes of it: the facts a module read, the public
+    // half alone -- another for each fresh build, the same for the key
+    // handed in, and never the private half.
+    let read: std::collections::BTreeSet<Fact> =
+        [Fact::Generated("host".to_owned())].into_iter().collect();
+    let facts = |material: &Material| Facts::new(material.generated()).values(&read);
+    let made_facts = facts(&made);
+    assert_ne!(made_facts, facts(&afresh));
+    assert_eq!(made_facts, facts(&kept));
+    assert_eq!(made_facts.values().flatten().count(), 1, "the public half");
+    let private = pair.private().as_bytes();
+    assert!(made_facts.values().flatten().all(|value| {
+        !value.is_empty() && !value.windows(private.len()).any(|window| window == private)
+    }));
+}
+
 #[test]
 fn a_configuration_that_asks_for_nothing_plans_nothing() {
     let plan = plan::derive(&common::config(""), &with_users(1), &nothing()).expect("a plan");
@@ -187,7 +262,7 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
             ids.into_iter()
                 .map(|id| Box::new(Always { id, after: &[] }) as Box<dyn Module>)
                 .collect(),
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("registers");
         plan::derive(&common::config(""), &registry, &nothing()).expect("a plan")
@@ -211,7 +286,7 @@ fn a_declared_order_decides_which_steps_come_first() {
                 after: &[],
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
 
@@ -285,7 +360,7 @@ fn a_file_a_step_reads_reaches_its_key() {
                 Box::new(Reads(vec![Need::file("./motd"), Need::file("./issue")])),
                 Box::new(Users),
             ],
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("and another");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
@@ -311,7 +386,7 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
 
         let registry = Registry::new(
             vec![Box::new(Reads(order.into_iter().map(Need::file).collect()))],
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("one module");
         plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
@@ -334,7 +409,7 @@ fn a_step_that_reads_something_nobody_gathered_is_refused() {
             Need::file("./motd"),
             Need::file("./issue"),
         ]))],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("one module");
 
@@ -405,7 +480,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
     }
 
     let registry = Registry::new(vec![Box::new(Twice)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
@@ -453,7 +528,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
     }
 
     let registry = Registry::new(vec![Box::new(Refuses)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {
@@ -494,7 +569,7 @@ fn the_same_inputs_from_two_modules_are_two_keys() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("name", "gw");
-        atomos_engine::keys::derive(Key::root(), 1, &step, &[])
+        atomos_engine::keys::derive(Key::root(), &[1; 32], &step, &[])
     };
     assert_ne!(key("hostname"), key("identity"));
     assert_eq!(
@@ -570,7 +645,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
                 writes: &["/etc/y"],
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let plan = plan::derive(&common::config(""), &registry, &nothing())
@@ -602,7 +677,7 @@ fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
                 writes: &["/etc/y"],
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let Err(error) = plan::derive(&common::config(""), &registry, &nothing()) else {

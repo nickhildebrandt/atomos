@@ -2,7 +2,9 @@
 
 //! What the build scripts share to work out a cache epoch from source
 //! (§13): which source can change a result, worked out rather than listed,
-//! and FNV-1a over it.
+//! and the one framed SHA-256 over it (decision 0007: an epoch is part of
+//! every key a result is kept and shared under, so it is a hash no two
+//! sources share; review A2 of the primitivesplan study).
 //!
 //! An epoch is made of **the modules a result's code reaches** and **the
 //! crates beneath them**. A build script names the modules of its crate
@@ -25,9 +27,10 @@
 //! `atomos-engine`'s build script works out what invalidates a kept step, a
 //! block, an index, a rescue shell and a recipe's result;
 //! `atomos-test-image`'s a kept test image; `atomos-modules'` each module's;
-//! `atomos-scan`'s the reduced form of its feeds. They share this crate, a build-dependency crate (§5d rule 8),
-//! only ever under `[build-dependencies]`, on `atomos-graph` and
-//! `atomos-error` alone of this project.
+//! `atomos-scan`'s the reduced form of its feeds; `atomos-composition`'s
+//! each kind's realiser's (decision 0275 point 7). They share this crate, a
+//! build-dependency crate (§5d rule 8), only ever under
+//! `[build-dependencies]`.
 //!
 //! **No semantics**: a moved comment changes an epoch. Where a result is a
 //! step's, whose code decides it, a rebuild is seconds and a stale result a
@@ -56,8 +59,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::Unread;
-use atomos_cargo::fnv::{START, field, hash};
 use atomos_cargo::resolved::{self, Resolved};
+use atomos_cryptography::digest::{Framed, SHA256, framed};
 use atomos_graph::{Builder, Graph};
 
 use crate::source::Crate;
@@ -98,6 +101,20 @@ pub enum Error {
         /// Why.
         #[source]
         why: atomos_cargo::Error,
+    },
+    /// A module of one kind of result that reaches a module of another
+    /// kind's ([`Epochs::apart`]): a change to either would move both
+    /// kinds' epochs.
+    #[error(
+        "{module} reaches {}, each of which makes another kind of result: a change to one would \
+         move the other's epoch, so a module of one kind reaches no module of another (§13)",
+        listed(reached)
+    )]
+    Reaches {
+        /// The module that reaches.
+        module: String,
+        /// The modules of other kinds it reaches, in their names' order.
+        reached: BTreeSet<String>,
     },
     /// The workspace's members, which cannot be found as Cargo finds them.
     #[error("the members {} names cannot be found as Cargo finds them", path.display())]
@@ -150,18 +167,22 @@ pub enum Error {
     },
 }
 
-/// What one file adds to an epoch, from FNV-1a's start: its path, as the
-/// build script names it, and its bytes, each a field (`atomos_cargo::fnv`)
-/// -- a file renamed, or
-/// bytes moved into the next file, is another epoch.
+/// An epoch: a SHA-256 (decision 0007), since it is part of every key a
+/// result is kept and shared under, where a hash two sources could share
+/// would serve one source's result for the other's.
+pub type Epoch = [u8; SHA256];
+
+/// What one file adds to an epoch: the framed SHA-256 of its path, as the
+/// build script names it, and its bytes, each a field -- a file renamed,
+/// or bytes moved into the next file, is another epoch.
 ///
 /// # Errors
 ///
 /// [`Error::Unread`].
-pub fn of_file(path: &Path) -> Result<u64, Error> {
-    Ok(field(
-        &read(path)?,
-        field(path.as_os_str().as_encoded_bytes(), START),
+pub fn of_file(path: &Path) -> Result<Epoch, Error> {
+    Ok(framed(
+        "atomos epoch file",
+        &[path.as_os_str().as_encoded_bytes(), &read(path)?],
     ))
 }
 
@@ -227,17 +248,12 @@ pub fn generate(out: Option<&std::ffi::OsStr>, name: &str, code: &str) -> Result
     std::fs::write(&path, code).map_err(|why| Error::Unwritten { path, why })
 }
 
-/// An epoch as a Rust literal, in hexadecimal grouped by four digits so
-/// that it reads, and so that clippy takes a number this long.
+/// An epoch as a Rust literal of its type, `[u8; 32]`: its bytes in
+/// order, each in hexadecimal.
 #[must_use]
-pub fn literal(epoch: u64) -> String {
-    format!(
-        "0x{:04x}_{:04x}_{:04x}_{:04x}",
-        epoch >> 48,
-        (epoch >> 32) & 0xffff,
-        (epoch >> 16) & 0xffff,
-        epoch & 0xffff,
-    )
+pub fn literal(epoch: &Epoch) -> String {
+    let bytes: Vec<String> = epoch.iter().map(|byte| format!("0x{byte:02x}")).collect();
+    format!("[{}]", bytes.join(", "))
 }
 
 /// The workspace's manifest from the directory of one of its crates,
@@ -309,14 +325,14 @@ pub struct Epochs {
     /// The crates beneath it read so far, by package.
     beneath: BTreeMap<String, Crate>,
     /// What each file hashed so far adds, by its path.
-    hashed: BTreeMap<PathBuf, u64>,
+    hashed: BTreeMap<PathBuf, Epoch>,
 }
 
 /// What one epoch is made of, and the number.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Derived {
-    /// The number.
-    pub epoch: u64,
+    /// The epoch.
+    pub epoch: Epoch,
     /// The modules of the crate it takes in, in their names' order.
     pub modules: BTreeSet<String>,
     /// The crates those modules name, by package.
@@ -337,8 +353,8 @@ impl Derived {
     /// each kind's key has a domain of its own, but a table of equal rows
     /// reads like a mistake.
     #[must_use]
-    pub fn with_name(&self, name: &str) -> u64 {
-        field(name.as_bytes(), self.epoch)
+    pub fn with_name(&self, name: &str) -> Epoch {
+        framed("atomos epoch named", &[&self.epoch, name.as_bytes()])
     }
 
     /// What went into the epoch named `name`, as four comment lines of the
@@ -417,7 +433,7 @@ impl Epochs {
     /// root that builds the crate, its name and the features it turns on in
     /// the crate and in each crate beneath -- and where the resolved
     /// features are stale, the hash of the lock and the manifests now --
-    /// each a field ([`atomos_cargo::fnv::field`]), from FNV-1a's start.
+    /// each a field of one framed SHA-256 (decision 0007).
     ///
     /// # Errors
     ///
@@ -432,10 +448,11 @@ impl Epochs {
             .collect();
         let foundation = self.workspace.foundation(&named);
 
-        let mut carried = field(self.version.as_bytes(), START);
+        let mut carried = Framed::new("atomos epoch");
+        carried.field(self.version.as_bytes());
         let mut taken: Vec<PathBuf> = Vec::new();
         for name in &closure.modules {
-            carried = field(name.as_bytes(), carried);
+            carried.field(name.as_bytes());
         }
         taken.extend(closure.files.iter().cloned());
         taken.extend(self.this.shared().iter().cloned());
@@ -445,10 +462,10 @@ impl Epochs {
         taken.push(self.workspace.root().join("Cargo.toml"));
         taken.push(self.workspace.root().join(TOOLCHAIN));
         for path in taken {
-            carried = hash(&self.file(&path)?.to_le_bytes(), carried);
+            carried.field(&self.file(&path)?);
         }
         for pinned in &foundation.pinned {
-            carried = field(pinned.as_bytes(), carried);
+            carried.field(pinned.as_bytes());
         }
         let this = format!("{} {}", self.package, self.version);
         let mut roots = Vec::new();
@@ -456,25 +473,61 @@ impl Epochs {
             if !rows.iter().any(|(package, _)| *package == this) {
                 continue;
             }
-            carried = field(root.as_bytes(), carried);
+            carried.field(root.as_bytes());
             for (package, features) in rows {
                 if *package == this || foundation.versions.contains(package) {
-                    carried = field(features.as_bytes(), field(package.as_bytes(), carried));
+                    carried.field(package.as_bytes()).field(features.as_bytes());
                 }
             }
             roots.push(root.clone());
         }
         if let Some(now) = self.stale {
-            carried = field(&now.to_le_bytes(), carried);
+            carried.field(&now.to_le_bytes());
         }
         Ok(Derived {
-            epoch: carried,
+            epoch: carried.finish(),
             modules: closure.modules,
             named,
             ours: foundation.ours,
             pinned: foundation.pinned,
             roots,
         })
+    }
+
+    /// The epoch of each module of the crate whose name begins with
+    /// `prefix` -- each the code of one kind of result, the realiser of one
+    /// kind of resource say -- by the module's name: each made of what that
+    /// module reaches, none of which may be another such module, so that a
+    /// change to one kind's code moves that kind's epoch alone (decision
+    /// 0275 point 7).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Reaches`], naming the first module that reaches another,
+    /// and [`Error`] for what cannot be read.
+    pub fn apart(&mut self, prefix: &str) -> Result<BTreeMap<String, Derived>, Error> {
+        let modules: Vec<String> = self
+            .this
+            .modules()
+            .keys()
+            .filter(|name| name.starts_with(prefix))
+            .cloned()
+            .collect();
+        let mut apart = BTreeMap::new();
+        for module in modules {
+            let derived = self.of(&[&module])?;
+            let reached: BTreeSet<String> = derived
+                .modules
+                .iter()
+                .filter(|name| name.starts_with(prefix) && **name != module)
+                .cloned()
+                .collect();
+            if !reached.is_empty() {
+                return Err(Error::Reaches { module, reached });
+            }
+            apart.insert(module, derived);
+        }
+        Ok(apart)
     }
 
     /// Every place a change of which changes an epoch worked out so far:
@@ -561,7 +614,7 @@ impl Epochs {
     }
 
     /// What a file adds, hashed once.
-    fn file(&mut self, path: &Path) -> Result<u64, Error> {
+    fn file(&mut self, path: &Path) -> Result<Epoch, Error> {
         if let Some(known) = self.hashed.get(path) {
             return Ok(*known);
         }
@@ -576,7 +629,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use atomos_cargo::fnv::{START, field};
+    use atomos_cryptography::digest::framed;
     use atomos_graph::{Builder, Relation, Strength};
 
     use super::{Derived, built, files, generate, listed, literal, of_file, read, stop};
@@ -615,7 +668,10 @@ mod tests {
         let added = of_file(&file).expect("hashed");
         assert_eq!(
             added,
-            field(b"a", field(file.as_os_str().as_encoded_bytes(), START))
+            framed(
+                "atomos epoch file",
+                &[file.as_os_str().as_encoded_bytes(), b"a"]
+            )
         );
         assert_ne!(added, of_file(&root.join("b/z.rs")).expect("hashed"));
     }
@@ -663,10 +719,15 @@ mod tests {
 
     #[test]
     fn an_epoch_is_written_as_a_literal_and_names_as_one_line() {
-        // Technique: known answer; oracle: Rust's integer literal grammar
-        // (hexadecimal, `_` between groups).
-        assert_eq!(literal(0x0123_4567_89ab_cdef), "0x0123_4567_89ab_cdef");
-        assert_eq!(literal(0), "0x0000_0000_0000_0000");
+        // Technique: known answer; oracle: Rust's array expression grammar,
+        // thirty-two integer literals in hexadecimal.
+        let mut epoch = [0_u8; 32];
+        epoch[0] = 0xab;
+        epoch[31] = 0x01;
+        let written = literal(&epoch);
+        assert!(written.starts_with("[0xab, 0x00, "), "{written}");
+        assert!(written.ends_with(", 0x00, 0x01]"), "{written}");
+        assert_eq!(written.matches(", ").count(), 31);
         assert_eq!(listed(["a", "b"]), "a, b");
         assert_eq!(
             super::workspace_directory().join("Cargo.toml"),
@@ -680,7 +741,7 @@ mod tests {
         // Technique: known answer; oracle: the lines the engine's and the
         // modules' tests read back.
         let derived = Derived {
-            epoch: 1,
+            epoch: [1; 32],
             modules: ["run".to_owned(), "store".to_owned()].into(),
             named: BTreeSet::new(),
             ours: ["atomos-image".to_owned()].into(),
@@ -696,19 +757,22 @@ mod tests {
 
     #[test]
     fn each_kind_of_result_takes_its_own_number_from_one_epoch() {
-        // Technique: known answer and equivalence; oracle: FNV-1a's field
-        // (atomos_cargo::fnv), the name taken in last -- what the engine's
-        // and the modules' build scripts write for each kind, which a test
-        // run does not always build anew.
+        // Technique: known answer and equivalence; oracle: the one framed
+        // SHA-256, the name taken in last -- what the engine's and the
+        // modules' build scripts write for each kind, which a test run does
+        // not always build anew.
         let derived = Derived {
-            epoch: 1,
+            epoch: [1; 32],
             modules: BTreeSet::new(),
             named: BTreeSet::new(),
             ours: BTreeSet::new(),
             pinned: Vec::new(),
             roots: Vec::new(),
         };
-        assert_eq!(derived.with_name("STEPS"), field(b"STEPS", 1));
+        assert_eq!(
+            derived.with_name("STEPS"),
+            framed("atomos epoch named", &[&[1; 32], b"STEPS"])
+        );
         assert_ne!(derived.with_name("STEPS"), derived.with_name("BLOCKS"));
     }
 

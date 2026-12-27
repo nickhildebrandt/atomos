@@ -283,7 +283,7 @@ impl Ingress {
         let packages = facility.packages(&named).map_err(|refusal| {
             Error::sandboxed(ID, "naming the environment's packages", refusal)
         })?;
-        let key = key(crate::epochs::of(ID), &packages, pinned);
+        let key = key(&crate::epochs::of(ID), &packages, pinned);
         let (results, made) = facility.recipe(("the XDP ingress program", &key), &mut || {
             compiled(facility, &named, pinned)
         })?;
@@ -690,9 +690,9 @@ fn sources_hash() -> [u8; 32] {
 /// What a result is kept under: this module's code, the sources, the
 /// compiler's arguments, and every package of the environment -- and
 /// nothing else, so that what does not change the object does not miss.
-fn key(epoch: u64, packages: &[Package], pinned: &str) -> [u8; 32] {
+fn key(epoch: &[u8; 32], packages: &[Package], pinned: &str) -> [u8; 32] {
     let mut key = atomos_cryptography::digest::Framed::new("atomos xdp");
-    key.field(&epoch.to_le_bytes()).field(&sources_hash());
+    key.field(epoch).field(&sources_hash());
     for argument in COMPILER_ARGUMENTS {
         key.field(argument.as_bytes());
     }
@@ -918,7 +918,7 @@ mod tests {
 
         fn kept_environment(
             &self,
-            (named, laying): (&[String], &[(ModuleId, u64)]),
+            (named, laying): (&[String], &[(ModuleId, [u8; 32])]),
             lay: &Lay<'_>,
         ) -> Result<(Rootfs, Made), Error> {
             // Laid by the package module's code, under its epoch, as the
@@ -1393,7 +1393,7 @@ mod tests {
             }
             fn kept_environment(
                 &self,
-                environment: (&[String], &[(ModuleId, u64)]),
+                environment: (&[String], &[(ModuleId, [u8; 32])]),
                 lay: &Lay<'_>,
             ) -> Result<(Rootfs, Made), Error> {
                 self.0.kept_environment(environment, lay)
@@ -1476,12 +1476,12 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: "cd".repeat(32),
         };
-        let once = key(1, &[package("1")], OBJECT_SHA256);
-        assert_eq!(once, key(1, &[package("1")], OBJECT_SHA256));
-        assert_ne!(once, key(2, &[package("1")], OBJECT_SHA256));
-        assert_ne!(once, key(1, &[package("2")], OBJECT_SHA256));
+        let once = key(&[1; 32], &[package("1")], OBJECT_SHA256);
+        assert_eq!(once, key(&[1; 32], &[package("1")], OBJECT_SHA256));
+        assert_ne!(once, key(&[2; 32], &[package("1")], OBJECT_SHA256));
+        assert_ne!(once, key(&[1; 32], &[package("2")], OBJECT_SHA256));
         // A kept result is one the pin it was kept under admitted.
-        assert_ne!(once, key(1, &[package("1")], &"00".repeat(32)));
+        assert_ne!(once, key(&[1; 32], &[package("1")], &"00".repeat(32)));
     }
 
     #[test]

@@ -245,7 +245,7 @@ pub trait Facility: Sync {
     /// environment that holds a package beyond its list or lacks one of it.
     fn kept_environment(
         &self,
-        environment: (&[String], &[(crate::module::ModuleId, u64)]),
+        environment: (&[String], &[(crate::module::ModuleId, [u8; 32])]),
         lay: &Lay<'_>,
     ) -> Result<(Rootfs, Made), crate::module::Error>;
 
@@ -426,7 +426,7 @@ mod tests {
 
         fn kept_environment(
             &self,
-            _: (&[String], &[(crate::module::ModuleId, u64)]),
+            _: (&[String], &[(crate::module::ModuleId, [u8; 32])]),
             _: &Lay<'_>,
         ) -> Result<(Rootfs, Made), crate::module::Error> {
             Err(crate::module::Error::sandboxed(

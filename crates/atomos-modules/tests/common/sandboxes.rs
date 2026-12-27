@@ -173,7 +173,7 @@ impl Facility for StandIn {
 
     fn kept_environment(
         &self,
-        _: (&[String], &[(ModuleId, u64)]),
+        _: (&[String], &[(ModuleId, [u8; 32])]),
         _: &Lay<'_>,
     ) -> Result<(Rootfs, Made), Error> {
         // What is asked to be built was built already: no environment.

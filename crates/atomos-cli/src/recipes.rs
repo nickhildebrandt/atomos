@@ -342,7 +342,7 @@ mod tests {
         let place = Place::File(file);
         let ran = |modules: Vec<Box<dyn Module>>, fresh| {
             let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
-                atomos_modulekit::registry::Derived::new(1, false)
+                atomos_modulekit::registry::Derived::new([1; 32], false)
             })
             .expect("registers");
             let opening = |_: &std::path::Path| -> Result<

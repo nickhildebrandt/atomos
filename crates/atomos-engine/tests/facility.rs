@@ -1007,12 +1007,12 @@ fn kept_environments(facility: &dyn atomos_modulekit::facility::Facility, tree: 
         }
     };
     let make = ["make".to_owned()];
-    let laid = |laying: u64, lay: &atomos_modulekit::facility::Lay<'_>| {
+    let laid = |laying: u8, lay: &atomos_modulekit::facility::Lay<'_>| {
         facility
             .kept_environment(
                 (
                     &make,
-                    &[(atomos_modulekit::module::ModuleId::new("apt"), laying)],
+                    &[(atomos_modulekit::module::ModuleId::new("apt"), [laying; 32])],
                 ),
                 lay,
             )
@@ -1092,7 +1092,7 @@ static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn bench() -> Bench {
     let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Recipe)], |_| {
-        atomos_modulekit::registry::Derived::new(1, true)
+        atomos_modulekit::registry::Derived::new([1; 32], true)
     })
     .expect("registers");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
@@ -1531,7 +1531,7 @@ fn recipes_alone(
 ) -> Result<atomos_engine::build::Prebuilt, String> {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let sources = atomos_modulekit::sources::Sources::new("/nonexistent");

@@ -424,7 +424,7 @@ impl Cache {
     fn address(key: &Key) -> String {
         named(
             "atomos step from nothing",
-            &[&crate::epoch::STEPS.to_le_bytes(), key.bytes()],
+            &[&crate::epoch::STEPS, key.bytes()],
         )
     }
 
@@ -840,7 +840,7 @@ impl Compressor for Remembering<'_> {
         let name = named(
             "atomos compressed block",
             &[
-                &crate::epoch::BLOCKS.to_le_bytes(),
+                &crate::epoch::BLOCKS,
                 self.described.as_bytes(),
                 &sha256(data),
             ],
@@ -1029,15 +1029,10 @@ pub enum Retention {
 /// never one of the old code served. An image whose tests place files is
 /// never kept (roadmap M3.151), so no file names one.
 #[must_use]
-pub fn test_image_name(fitted: u64, shipped: &[u8], testd: &[u8], setup: bool) -> String {
+pub fn test_image_name(fitted: &[u8; 32], shipped: &[u8], testd: &[u8], setup: bool) -> String {
     let name = named(
         "atomos test image",
-        &[
-            &fitted.to_le_bytes(),
-            &sha256(shipped),
-            &sha256(testd),
-            &[u8::from(setup)],
-        ],
+        &[fitted, &sha256(shipped), &sha256(testd), &[u8::from(setup)]],
     );
     format!("{name}{TESTS_ENDING}")
 }
@@ -1068,7 +1063,7 @@ fn references_under(address: &str) -> String {
 fn index_key(sha256: &str) -> String {
     named(
         "atomos package index",
-        &[&crate::epoch::INDEX.to_le_bytes(), sha256.as_bytes()],
+        &[&crate::epoch::INDEX, sha256.as_bytes()],
     )
 }
 
@@ -1077,7 +1072,7 @@ fn index_key(sha256: &str) -> String {
 fn rescue_key(sha256: &str) -> String {
     named(
         "atomos rescue shell",
-        &[&crate::epoch::RESCUE.to_le_bytes(), sha256.as_bytes()],
+        &[&crate::epoch::RESCUE, sha256.as_bytes()],
     )
 }
 
@@ -1086,10 +1081,7 @@ fn rescue_key(sha256: &str) -> String {
 /// recipe's own key cannot see (decision 0056) -- and the key the recipe
 /// worked out of its own code and inputs.
 fn recipe_key(key: &[u8; 32]) -> String {
-    named(
-        "atomos recipe result",
-        &[&crate::epoch::RECIPES.to_le_bytes(), key],
-    )
+    named("atomos recipe result", &[&crate::epoch::RECIPES, key])
 }
 
 /// Where the last answer about an outside is kept: its own domain, and the

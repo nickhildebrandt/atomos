@@ -45,7 +45,7 @@ fn three() -> Registry {
                 after: &["installs"],
             }),
         ],
-        |id| atomos_modulekit::registry::Derived::new(1, id.word() == "installs"),
+        |id| atomos_modulekit::registry::Derived::new([1; 32], id.word() == "installs"),
     )
     .expect("registers")
 }
@@ -270,7 +270,7 @@ fn openpgp(name: &str) -> Vec<u8> {
 
 fn registry_of(archive: &'static TestArchive) -> Registry {
     Registry::new(vec![Box::new(archive)], |_| {
-        atomos_modulekit::registry::Derived::new(1, true)
+        atomos_modulekit::registry::Derived::new([1; 32], true)
     })
     .expect("registers")
 }
@@ -723,7 +723,7 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
             id: "before",
             after: &[],
         })],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let writing = plan::derive(&config, &quiet, &plan::Auxiliary::new()).expect("a plan");

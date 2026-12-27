@@ -113,7 +113,7 @@ fn two_on_one_path(second: Touch) -> Registry {
                 does: second,
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers")
 }
@@ -238,7 +238,7 @@ fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
                 does: Touch::Write,
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     run_on(&registry, &Cache::none())
@@ -328,7 +328,7 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
 #[test]
 fn a_module_may_write_its_own_file_again() {
     let registry = Registry::new(vec![Box::new(Twice)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     run_on(&registry, &Cache::none())
@@ -355,7 +355,7 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
                 does: Touch::Write,
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let temporary = tempfile::Builder::new()
@@ -465,7 +465,7 @@ fn after_the_installing_one(path: &'static str) -> Registry {
                 does: Touch::Write,
             }),
         ],
-        |id| atomos_modulekit::registry::Derived::new(1, id.word() == "installs"),
+        |id| atomos_modulekit::registry::Derived::new([1; 32], id.word() == "installs"),
     )
     .expect("registers")
 }
@@ -560,7 +560,7 @@ fn two_modules_making_one_directory_are_both_accepted() {
                 does: Touch::MakeDirectory,
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     run_on(&registry, &Cache::none())
@@ -630,7 +630,7 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
             }),
             Box::new(MakesItADirectory),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let error = run_on(&registry, &Cache::none()).expect_err("written over");
@@ -659,7 +659,7 @@ fn a_step_that_fails_says_which_of_the_steps_it_is() {
                 does: Touch::Write,
             }),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("registers");
     let said = run_on(&registry, &Cache::none())

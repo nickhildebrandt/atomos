@@ -27,6 +27,7 @@ use std::path::Path;
 
 use atomos_cryptography::digest::Framed;
 use atomos_image::elf;
+use atomos_tree_digest::{Body, Entry, Tree};
 
 use super::key::{Digest, Digests};
 
@@ -162,39 +163,44 @@ impl Artefact {
         Ok(artefact)
     }
 
-    /// Its output digest, O: of every path and what is there.
+    /// Its output digest, O: the content digest of the tree it is
+    /// ([`atomos_tree_digest`], roadmap M15.77), every path and what is
+    /// there.
     #[must_use]
     pub fn output(&self) -> Digest {
-        let mut framed = Framed::new("atomos artefact");
-        for (path, content) in &self.entries {
-            whole(&mut framed, path, content);
-        }
-        framed.finish()
+        self.tree(Body::bytes)
     }
 
-    /// Its interface digest, I: of every path and what is there, of a
-    /// shared library its interface to a linker in place of its bytes.
+    /// Its interface digest, I: the content digest of the same tree, but
+    /// of each shared library its interface to a linker in place of its
+    /// bytes.
     #[must_use]
     pub fn interface(&self) -> Digest {
-        let mut framed = Framed::new("atomos artefact interface");
-        for (path, content) in &self.entries {
-            match content {
-                Content::File { mode, bytes } => match interface_of(bytes) {
-                    Some(interface) => {
-                        framed
-                            .field(path.as_bytes())
-                            .field(b"library")
-                            .field(&mode.to_le_bytes())
-                            .field(&interface);
-                    }
-                    None => whole(&mut framed, path, content),
+        self.tree(|bytes| {
+            interface_of(bytes).map_or_else(
+                || Body::bytes(bytes),
+                |interface| Body::Summarised {
+                    of: "library interface",
+                    digest: interface,
                 },
-                Content::Link { .. } | Content::Directory { .. } => {
-                    whole(&mut framed, path, content);
-                }
-            }
+            )
+        })
+    }
+
+    /// The content digest of the artefact as a tree, each file named by
+    /// `named`, below a top whose own mode is no part of an artefact: it
+    /// is laid wherever its user lays it.
+    fn tree(&self, named: impl Fn(&[u8]) -> Body) -> Digest {
+        let mut tree = Tree::new(Entry::new(Body::Directory, 0o755));
+        for (path, content) in &self.entries {
+            let entry = match content {
+                Content::File { mode, bytes } => Entry::new(named(bytes), *mode),
+                Content::Link { target } => Entry::link(target.as_bytes()),
+                Content::Directory { mode } => Entry::new(Body::Directory, *mode),
+            };
+            tree.insert(path.as_bytes(), entry);
         }
-        framed.finish()
+        tree.digest()
     }
 
     /// Both its digests.
@@ -203,25 +209,6 @@ impl Artefact {
         Digests {
             output: self.output(),
             interface: self.interface(),
-        }
-    }
-}
-
-/// `path` and all of `content`, framed into `framed`.
-fn whole(framed: &mut Framed, path: &str, content: &Content) {
-    framed.field(path.as_bytes());
-    match content {
-        Content::File { mode, bytes } => {
-            framed
-                .field(b"file")
-                .field(&mode.to_le_bytes())
-                .field(bytes);
-        }
-        Content::Link { target } => {
-            framed.field(b"link").field(target.as_bytes());
-        }
-        Content::Directory { mode } => {
-            framed.field(b"directory").field(&mode.to_le_bytes());
         }
     }
 }

@@ -255,13 +255,13 @@ pub fn packages(
 /// asked in -- reaches it.
 #[must_use]
 pub fn key(
-    laying: &[(ModuleId, u64)],
+    laying: &[(ModuleId, [u8; 32])],
     (variant, dated): (Variant, Option<u64>),
     packages: &[Package],
 ) -> [u8; 32] {
     let mut key = Framed::new("atomos debian environment");
     for (id, epoch) in laying {
-        key.field(id.word().as_bytes()).field(&epoch.to_le_bytes());
+        key.field(id.word().as_bytes()).field(epoch);
     }
     key.field(variant.word().as_bytes());
     // None is the empty field, apart from any date's eight bytes.
@@ -409,7 +409,7 @@ pub(crate) struct Laid {
 pub(crate) fn kept_or_laid(
     (cache, state): (&Cache, State<'_>),
     (variant, names): (Variant, &[String]),
-    (laying, lay): (&[(ModuleId, u64)], &Lay<'_>),
+    (laying, lay): (&[(ModuleId, [u8; 32])], &Lay<'_>),
     sandbox: &dyn Sandbox,
 ) -> Result<Laid, Error> {
     let listed = packages(state.catalogue, state.universe, variant, names).map_err(|why| {
@@ -494,7 +494,7 @@ fn held_to(installed: &[Installed], listed: &[Package]) -> Result<(), Error> {
 
 /// The modules that lay the environment, by id and epoch: those that name
 /// the archive, whose code the laying is ([`Means::registry`]).
-fn laying(registry: &Registry) -> Vec<(ModuleId, u64)> {
+fn laying(registry: &Registry) -> Vec<(ModuleId, [u8; 32])> {
     registry
         .derived()
         .filter(|(module, _)| module.upstream().is_some())
@@ -520,8 +520,8 @@ mod tests {
         }
     }
 
-    /// The laying modules of one archive module, `apt`, at the epoch 7.
-    const APT: &[(ModuleId, u64)] = &[(ModuleId::new("apt"), 7)];
+    /// The laying modules of one archive module, `apt`, at the epoch of sevens.
+    const APT: &[(ModuleId, [u8; 32])] = &[(ModuleId::new("apt"), [7; 32])];
 
     /// The archive's state's date the lists are laid at.
     const DATED: Option<u64> = Some(1_790_812_800);
@@ -538,12 +538,12 @@ mod tests {
         assert_eq!(base, key(APT, (Variant::Essential, DATED), &list.clone()));
         let others = [
             key(
-                &[(ModuleId::new("apt"), 8)],
+                &[(ModuleId::new("apt"), [8; 32])],
                 (Variant::Essential, DATED),
                 &list,
             ),
             key(
-                &[(ModuleId::new("deb"), 7)],
+                &[(ModuleId::new("deb"), [7; 32])],
                 (Variant::Essential, DATED),
                 &list,
             ),

@@ -107,7 +107,7 @@ pub(crate) fn registry(
     installing: &'static [&'static str],
 ) -> Registry {
     Registry::new(modules, |id| {
-        Derived::new(1, installing.contains(&id.word()))
+        Derived::new([1; 32], installing.contains(&id.word()))
     })
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
