@@ -215,7 +215,7 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
     // whole, which declares neither network.
     let whole = alone(&tests(
         "  - name: up\n    http: https://wiki.example.org:8443/health?full\n    status: 204\n    \
-         contains: ok\n    timeout: 30s\n    network: lan\n    from: dmz\n",
+         contains: ok\n    timeout: 30s\n    network: lan\n    from: lan\n",
     ));
     assert!(matches!(whole, Err(Error::Contradiction(_))), "{whole:?}");
     for (block, field, said) in [
@@ -356,6 +356,119 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
         ),
     )
     .expect("an audit of the clock's key exchange");
+}
+
+#[test]
+fn a_test_is_asked_at_the_machine_s_address_where_an_answer_can_come() {
+    // Technique: decision table -- each kind asked from outside at the
+    // machine's address on another network than the one it is asked from,
+    // either way round. Oracle: the firewall's baseline, which drops a
+    // packet for one of the machine's addresses that arrives on another
+    // network's interface (firewall.md, `services:resolver_closed`), and
+    // the prober, which fails a kind it hears nothing from either way round
+    // but a port, the time and the ports that answer turned round
+    // (docs/boot/testd.md): a test that could never hold is refused, with
+    // the asking network's own address as its remedy.
+    let across = "    network: lan\n    from: dmz\n";
+    let turned = "    network: lan\n    from: dmz\n    holds: false\n";
+    let mut refusals = vec![
+        (format!("    port: tcp/22\n{across}"), "tests.network"),
+        ("    ntp: lan\n    from: dmz\n".to_owned(), "tests.ntp"),
+        (
+            format!("    reachable: [tcp/22]\n{across}"),
+            "tests.network",
+        ),
+    ];
+    for kind in [
+        "    resolves: wiki.example.org\n",
+        "    http: http://wiki.example.org/\n",
+        "    tls: wiki.example.org\n",
+        "    encrypted: tcp/443\n",
+        "    audit: ssh\n",
+        "    audit: wiki.example.org\n",
+        "    latency: tcp/22\n    within: 5ms\n",
+    ] {
+        for way in [across, turned] {
+            refusals.push((format!("{kind}{way}"), "tests.network"));
+        }
+    }
+    for (block, field) in refusals {
+        let refused = expect_invalid(&format!("tests:\n  - name: x\n{block}"));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(
+            refused.problem.contains("where no answer comes"),
+            "{block}: {refused:?}"
+        );
+        let remedy = if field == "tests.ntp" {
+            "`ntp: dmz`"
+        } else {
+            "`network: dmz`, or no `network`"
+        };
+        assert!(refused.remedy.contains(remedy), "{block}: {refused:?}");
+    }
+    // What holds on the silence stands: a port, the time and the ports
+    // that answer, turned round, and no port at all -- and every kind asked
+    // at the asking network's own address.
+    on(
+        "networks:\n  - name: lan\n    internet: none\n  - name: dmz\n    internet: none\n",
+        &format!(
+            "networks:\n  - network: lan\n  - network: dmz\ntests:\n  - name: a\n    port: \
+             tcp/22\n{turned}  - name: b\n    ntp: lan\n    from: dmz\n    holds: false\n  \
+             - name: c\n    reachable: [tcp/22]\n{turned}  - name: d\n    reachable: []\n\
+             {across}  - name: e\n    resolves: wiki.example.org\n    network: dmz\n    from: \
+             dmz\n"
+        ),
+    )
+    .expect("what holds on the silence, and a name asked where it is answered");
+}
+
+/// The longest the prober waits for one connection a `latency` times, in
+/// milliseconds: its own data, compiled in, read where it is so that a
+/// change to it alone selects this test.
+const CONNECTION_WAITED: &str = include_str!("../../../atomos-testd/data/connected-within-ms");
+
+#[test]
+fn a_latency_is_bounded_below_the_prober_s_wait_for_a_connection() {
+    // Technique: boundary value, either way round. Oracle: atomos-testd,
+    // which gives up on a connection after its `data/connected-within-ms`
+    // (docs/boot/testd.md, `latency`): a `within` of that or more holds
+    // wherever a connection is made, and turned round can never hold.
+    let waited: u64 = CONNECTION_WAITED
+        .trim_ascii()
+        .parse()
+        .expect("crates/atomos-testd/data/connected-within-ms holds a number");
+    let latency = |within: &str, holds: &str| {
+        format!("    latency: tcp/22\n    within: {within}\n    from: lan\n{holds}")
+    };
+    for within in [
+        format!("{waited}ms"),
+        format!("{}ms", waited + 1),
+        "2s".to_owned(),
+        "1min".to_owned(),
+    ] {
+        for holds in ["", "    holds: false\n"] {
+            let block = latency(&within, holds);
+            let refused = expect_invalid(&format!("tests:\n  - name: x\n{block}"));
+            assert_eq!(refused.field, "tests.within", "{block}");
+            assert!(
+                refused
+                    .problem
+                    .contains("past the longest a connection is waited for"),
+                "{block}: {refused:?}"
+            );
+            assert!(refused.remedy.contains("under 2s"), "{block}: {refused:?}");
+        }
+    }
+    let under = format!("{}ms", waited - 1);
+    on(
+        "networks:\n  - name: lan\n    internet: none\n",
+        &format!(
+            "networks:\n  - network: lan\ntests:\n  - name: a\n{}  - name: b\n{}",
+            latency(&under, ""),
+            latency(&under, "    holds: false\n"),
+        ),
+    )
+    .expect("a bound just under the wait, either way round");
 }
 
 /// Each of `refusals` -- the block of a test under `tests:`, the field
