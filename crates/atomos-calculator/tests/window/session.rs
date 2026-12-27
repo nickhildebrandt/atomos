@@ -162,7 +162,7 @@ pub(crate) fn set_aside() {
     assert!(!was_kept);
     toasted(&window, "\u{201c}windows.unreadable\u{201d}");
     let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned())
@@ -177,7 +177,7 @@ pub(crate) fn set_aside() {
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
     toasted(&window, "\u{201c}windows.unreadable.2\u{201d}");
     let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
         Some("not a session\n".to_owned()),
@@ -228,7 +228,7 @@ pub(crate) fn unsaved() {
     toasted(&window, "The windows could not be kept");
     let failed_write = Sought::Failure("the windows could not be kept");
     let unkept = journal::awaited(failed_write);
-    assert_eq!(unkept.priority(), Priority::Warning);
+    assert_eq!(unkept.priority, Priority::Warning);
     written(&session);
     permitted(directory.path(), 0o700);
     keyed(&window, "6+6=");
@@ -245,7 +245,7 @@ pub(crate) fn unsaved() {
     settled();
     written(&session);
     let unshown = journal::awaited(failed_write);
-    assert_eq!(unshown.priority(), Priority::Warning);
+    assert_eq!(unshown.priority, Priority::Warning);
     permitted(directory.path(), 0o700);
     assert_eq!(on_file(&file)[0].sheets[0].calculations.len(), 2);
 }

@@ -360,10 +360,10 @@ fn unwritten_at_quit() {
     let unwritten = journal::awaited(Sought::Field("PRIORITY", &error));
     assert!(
         unwritten
-            .message()
+            .text
             .starts_with("the session could not be written as the program quit: "),
         "{}",
-        unwritten.message()
+        unwritten.text
     );
 }
 
@@ -1765,7 +1765,7 @@ fn full_draft_list() {
     let written = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
     until("the draft written", || written.exists());
     let unlisted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
-    assert_eq!(unlisted.priority(), Priority::Warning);
+    assert_eq!(unlisted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));
@@ -1794,15 +1794,15 @@ fn full_draft_list() {
     until("the session started", || windows.list().len() == 1);
     assert_eq!(listed_recents(&windows).len(), model::MOST_DRAFTS);
     let unread = journal::awaited(Sought::Message(&TEXT_EDITOR_SESSION_NOT_READ));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     let unoffered = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_LISTED));
-    assert_eq!(unoffered.priority(), Priority::Warning);
+    assert_eq!(unoffered.priority, Priority::Warning);
     assert!(
         unoffered
-            .message()
+            .text
             .starts_with("1 drafts of a refused session are not offered: "),
         "{}",
-        unoffered.message()
+        unoffered.text
     );
     assert_eq!(
         std::fs::read_dir(&drafts)
@@ -2566,7 +2566,7 @@ fn unsaved_at_quit() {
         banner().is_some_and(|banner| banner.is_revealed() && banner.title().starts_with(&unkept))
     });
     let undrafted = journal::awaited(Sought::Message(&TEXT_EDITOR_DRAFT_NOT_WRITTEN));
-    assert_eq!(undrafted.priority(), Priority::Warning);
+    assert_eq!(undrafted.priority, Priority::Warning);
     windows.quit();
     let (dialog, heading, body) = session_alert(&window);
     assert_eq!(heading, messages::translated(messages::SESSION_UNSAVED));

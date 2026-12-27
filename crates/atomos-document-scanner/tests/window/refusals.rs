@@ -154,7 +154,7 @@ fn scan_once(window: &Window) {
 /// Waits for the scan service's refusal said to the journal, a warning.
 fn refusal_said() {
     let refusal = journal::awaited(Sought::Failure("the scan service refused"));
-    assert_eq!(refusal.priority(), Priority::Warning);
+    assert_eq!(refusal.priority, Priority::Warning);
 }
 
 /// Each refusal of a scan is said with its heading and what to do, and

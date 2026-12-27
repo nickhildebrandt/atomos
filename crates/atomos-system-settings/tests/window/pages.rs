@@ -236,7 +236,7 @@ fn power_refused() {
             .any(|text| text == "The setting could not be changed")
     });
     let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     until("the mode in force is chosen again", || {
         window.power_profile() == "balanced"
     });
@@ -270,7 +270,7 @@ fn silent() {
             .any(|text| text == "The setting could not be changed")
     });
     let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     until("the mode in force is chosen again", || {
         window.power_profile() == "balanced"
     });
@@ -290,7 +290,7 @@ fn silent() {
         "the service of the page power could not be followed: the service could not be asked: \
          the service did not answer within 200ms",
     ));
-    assert_eq!(unfollowed.priority(), Priority::Notice);
+    assert_eq!(unfollowed.priority, Priority::Notice);
     window.destroy();
 }
 
@@ -412,7 +412,7 @@ fn denied() {
         "the service of the page network could not be followed: the service could not be asked: \
          the service answered org.varlink.service.PermissionDenied",
     ));
-    assert_eq!(unfollowed.priority(), Priority::Notice);
+    assert_eq!(unfollowed.priority, Priority::Notice);
     drawn_and_named(&window, "denied");
     // Asked again after the wait, and refused again: the page stays as it
     // is.
@@ -756,7 +756,7 @@ fn busless() {
             .any(|text| text == "The service that owns this setting does not answer.")
     );
     let localed = journal::awaited(Sought::Failure("localed could not be reached"));
-    assert_eq!(localed.priority(), Priority::Notice);
+    assert_eq!(localed.priority, Priority::Notice);
     let page = fed(&window, Panel::DateTime);
     settled();
     assert_eq!(
@@ -773,7 +773,7 @@ fn busless() {
             ))
     });
     let timedated = journal::awaited(Sought::Failure("timedated could not be asked"));
-    assert_eq!(timedated.priority(), Priority::Notice);
+    assert_eq!(timedated.priority, Priority::Notice);
     window.destroy();
 }
 
@@ -836,7 +836,7 @@ fn unreachable() {
         "the service of the page power could not be followed: the service could not be asked: \
          the service's socket failed",
     ));
-    assert_eq!(unfollowed.priority(), Priority::Notice);
+    assert_eq!(unfollowed.priority, Priority::Notice);
     drawn_and_named(&window, "unreachable");
     let _service = Service::start_at(place, |call| match call.method.as_str() {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state("power-saver")],

@@ -4,18 +4,20 @@
 //! test's own process and says its entries through the process's journal
 //! (`atomos_desktop_kit::journal`, decision 0256), which the harness gives
 //! this place before anything is said ([`atomos_journal::say_to`]). Every
-//! entry is recorded with its fields as the journal would hold them, and
-//! written on standard error as its text, as it was before, so that a run's
-//! log still reads it. A test waits for the entry it names ([`awaited`]): by
-//! the catalogue's message it is an instance of, or by one of its fields;
-//! where it is not said in time, the test fails with everything recorded
-//! since it began. Each entry is found once: a second wait for the same
-//! entry waits for the next one said, as a failure said again is, and what
-//! was said before a step can be [`passed_over`]; how often one was said is
-//! [`count`]ed. An app's work for one test may say an entry once the next
-//! test has begun -- a destroyed window's feed told that its server ended
-//! -- so that a test seeks its entry by what tells it apart: its cause in
-//! the app's own words, not only the subject other tests share.
+//! entry is kept in the journal's own recording of it ([`Recording`]) --
+//! its priority, the catalogue's message it is an instance of, its text,
+//! its own fields and the line that said it -- and written on standard
+//! error as its text, as it was before, so that a run's log still reads it.
+//! A test waits for the entry it names ([`awaited`]): by the catalogue's
+//! message it is an instance of, or by one of its fields; where it is not
+//! said in time, the test fails with everything recorded since it began.
+//! Each entry is found once: a second wait for the same entry waits for the
+//! next one said, as a failure said again is, and what was said before a
+//! step can be [`passed_over`]; how often one was said is [`count`]ed. An
+//! app's work for one test may say an entry once the next test has begun
+//! -- a destroyed window's feed told that its server ended -- so that a
+//! test seeks its entry by what tells it apart: its cause in the app's own
+//! words, not only the subject other tests share.
 //!
 //! An entry said on another thread -- an app's worker -- wakes the main
 //! loop the test waits on (`g_main_context_wakeup`), so that the wait sees
@@ -28,92 +30,50 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use atomos_journal::entry::Entry;
 use atomos_journal::message::Message;
-use atomos_journal::{Journal, Priority, Stream, identity};
+use atomos_journal::{Journal, Recorded, Recording, Stream};
 use atomos_testkit::timeout::Timeout;
 use gtk::glib;
 
 use crate::main_loop::{self, Missed};
 
-/// Every entry said since the running test began, in the order said, and
-/// whether a wait has found it.
-static RECORDED: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// Every entry said since the running test began, and which of them a wait
+/// has found.
+static RECORDED: Mutex<Kept> = Mutex::new(Kept::NONE);
 
-/// An entry recorded, held with whether a wait has found it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Held {
-    entry: Recorded,
-    found: bool,
+/// The journal's recording of the entries said, in the order said, and for
+/// each of them whether a wait has found it.
+#[derive(Debug)]
+struct Kept {
+    said: Recording,
+    found: Vec<bool>,
 }
 
-/// One entry the process said: its priority, and every field it is said
-/// with, as the journal holds them ([`Entry::journal_fields`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recorded {
-    priority: Priority,
-    fields: Vec<(String, String)>,
-}
+impl Kept {
+    /// Nothing recorded.
+    const NONE: Self = Self {
+        said: Recording {
+            entries: Vec::new(),
+        },
+        found: Vec::new(),
+    };
 
-impl Recorded {
-    /// `entry`, recorded.
-    fn of(entry: &Entry<'_>) -> Self {
-        Self {
-            priority: entry.priority,
-            fields: entry
-                .journal_fields()
-                .into_iter()
-                .map(|(name, value)| (name.to_owned(), value.into_owned()))
-                .collect(),
-        }
-    }
-
-    /// How much it matters.
-    #[must_use]
-    pub fn priority(&self) -> Priority {
-        self.priority
-    }
-
-    /// The value of its field `name`, where it has one.
-    #[must_use]
-    pub fn field(&self, name: &str) -> Option<&str> {
-        self.fields
-            .iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, value)| value.as_str())
-    }
-
-    /// What it says, for a person: `MESSAGE`.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        self.field("MESSAGE").unwrap_or_default()
-    }
-}
-
-impl fmt::Display for Recorded {
-    /// Its priority's word and its message, then every other field but the
-    /// priority's number: `warning: the cache could not be written: ...
-    /// [CODE_FILE=... CODE_LINE=...]`.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}: {} [", self.priority.word(), self.message())?;
-        let others = self
-            .fields
-            .iter()
-            .filter(|(name, _)| name != "PRIORITY" && name != "MESSAGE");
-        for (at, (name, value)) in others.enumerate() {
-            let space = if at == 0 { "" } else { " " };
-            write!(formatter, "{space}{name}={value}")?;
-        }
-        formatter.write_str("]")
+    /// `entry` recorded, as no wait has found it yet.
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.said.record(entry);
+        self.found.push(false);
     }
 }
 
 /// The entry a test waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sought<'a> {
-    /// An instance of the catalogue's message, as the journal's one judge
-    /// of an entry's identity finds it (`atomos_journal::identity`).
+    /// An instance of the catalogue's message: the recording of an entry
+    /// knows the message it was said as, so that no reading of its fields
+    /// is needed to tell it.
     Message(&'static Message),
-    /// An entry whose field of this name holds this value whole: `MESSAGE`,
-    /// `CODE_FILE`, a field of the program's own.
+    /// An entry whose field of this name holds this value whole, as the
+    /// journal holds it: `MESSAGE` is its text, `PRIORITY` its priority's
+    /// number, and any other name one of its own fields.
     Field(&'a str, &'a str),
     /// A failure said as what failed and its cause: a message that begins
     /// with this -- what failed, and as much of its cause as tells the
@@ -125,17 +85,15 @@ impl Sought<'_> {
     /// Whether `entry` is the entry sought.
     fn finds(&self, entry: &Recorded) -> bool {
         match *self {
-            Self::Message(message) => identity::is(
-                &identity::Read {
-                    id: entry.field("MESSAGE_ID"),
-                    identifier: entry.field("SYSLOG_IDENTIFIER"),
-                    text: entry.message(),
-                },
-                message,
-            ),
-            Self::Field(name, value) => entry.field(name) == Some(value),
+            Self::Message(message) => entry.message.is_some_and(|said| said.id == message.id),
+            Self::Field("MESSAGE", value) => entry.text == value,
+            Self::Field("PRIORITY", value) => value == entry.priority.level().to_string(),
+            Self::Field(name, value) => entry
+                .fields
+                .iter()
+                .any(|(field, held)| field == name && held == value),
             Self::Failure(what) => entry
-                .message()
+                .text
                 .strip_prefix(what)
                 .is_some_and(|cause| cause.starts_with(": ")),
         }
@@ -165,10 +123,7 @@ struct Keeping<E> {
 
 impl<E: Journal> Journal for Keeping<E> {
     fn record(&mut self, entry: &Entry<'_>) {
-        recorded_now().push(Held {
-            entry: Recorded::of(entry),
-            found: false,
-        });
+        recorded_now().record(entry);
         self.echo.record(entry);
         glib::MainContext::default().wakeup();
     }
@@ -176,7 +131,7 @@ impl<E: Journal> Journal for Keeping<E> {
 
 /// What is recorded, the lock taken back where a panicking test poisoned
 /// it.
-fn recorded_now() -> MutexGuard<'static, Vec<Held>> {
+fn recorded_now() -> MutexGuard<'static, Kept> {
     RECORDED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -196,13 +151,14 @@ pub(crate) fn kept() {
 
 /// Begins a test with nothing recorded.
 pub(crate) fn began() {
-    recorded_now().clear();
+    *recorded_now() = Kept::NONE;
 }
 
-/// Every entry said since the running test began, in the order said.
+/// Every entry said since the running test began, in the order said, as the
+/// journal's recording holds it.
 #[must_use]
 pub fn recorded() -> Vec<Recorded> {
-    entries(&recorded_now())
+    recorded_now().said.entries.clone()
 }
 
 /// How many entries `sought` were said since the running test began,
@@ -211,8 +167,10 @@ pub fn recorded() -> Vec<Recorded> {
 #[must_use]
 pub fn count(sought: Sought<'_>) -> usize {
     recorded_now()
+        .said
+        .entries
         .iter()
-        .filter(|kept| sought.finds(&kept.entry))
+        .filter(|entry| sought.finds(entry))
         .count()
 }
 
@@ -221,9 +179,7 @@ pub fn count(sought: Sought<'_>) -> usize {
 /// step of the test said, as a program that went and came back is said
 /// gone again.
 pub fn passed_over() {
-    for kept in recorded_now().iter_mut() {
-        kept.found = true;
-    }
+    recorded_now().found.fill(true);
 }
 
 /// The first entry `sought` said since the running test began that no
@@ -258,27 +214,24 @@ fn required(sought: Sought<'_>, waited: Result<(), Missed>, found: Option<Record
     entry
 }
 
-/// The entries of `kept`.
-fn entries(kept: &[Held]) -> Vec<Recorded> {
-    kept.iter().map(|kept| kept.entry.clone()).collect()
-}
-
 /// Where in `kept` the first entry `sought` is that no wait has found.
-fn first(kept: &[Held], sought: Sought<'_>) -> Option<usize> {
-    kept.iter()
-        .position(|kept| !kept.found && sought.finds(&kept.entry))
+fn first(kept: &Kept, sought: Sought<'_>) -> Option<usize> {
+    kept.said
+        .entries
+        .iter()
+        .zip(&kept.found)
+        .position(|(entry, &found)| !found && sought.finds(entry))
 }
 
 /// The entry `sought`, where the wait `waited` saw it in `kept`, found
 /// now; none where the wait missed.
-fn found(sought: Sought<'_>, waited: Result<(), Missed>, kept: &mut [Held]) -> Option<Recorded> {
+fn found(sought: Sought<'_>, waited: Result<(), Missed>, kept: &mut Kept) -> Option<Recorded> {
     if waited.is_err() {
         return None;
     }
     let at = first(kept, sought)?;
-    let found = kept.get_mut(at)?;
-    found.found = true;
-    Some(found.entry.clone())
+    *kept.found.get_mut(at)? = true;
+    kept.said.entries.get(at).cloned()
 }
 
 /// What a test that waited for `sought` and missed it says: how the `wait`
@@ -295,10 +248,30 @@ fn missed(sought: Sought<'_>, wait: Option<Missed>, recorded: &[Recorded]) -> St
         text.push_str("said since the test began:");
         for entry in recorded {
             text.push_str("\n  ");
-            text.push_str(&entry.to_string());
+            text.push_str(&line_of(entry));
         }
     }
     text
+}
+
+/// `entry` as one line for a person: its priority's word and its text,
+/// then in brackets the name of its message, where it has one, and each
+/// field of its own: `notice: 3 left out [entries-left-out UNIT=a.service]`.
+/// An entry of no message and no fields of its own has no brackets.
+fn line_of(entry: &Recorded) -> String {
+    let mut line = format!("{}: {}", entry.priority.word(), entry.text);
+    let named = entry.message.map(|message| message.name.to_owned());
+    let own = entry
+        .fields
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"));
+    let besides: Vec<String> = named.into_iter().chain(own).collect();
+    if !besides.is_empty() {
+        line.push_str(" [");
+        line.push_str(&besides.join(" "));
+        line.push(']');
+    }
+    line
 }
 
 #[cfg(test)]
@@ -306,29 +279,39 @@ mod tests {
     use atomos_journal::entry::{Entry, FieldName, LibraryPlace};
     use atomos_journal::message::hardware_harness::HARDWARE_CLAIM;
     use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
-    use atomos_journal::{Journal as _, Priority};
+    use atomos_journal::{Journal as _, Priority, Recorded, Recording};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Held, Keeping, Recorded, Sought, began, count, first, found, missed, passed_over, recorded,
+        Keeping, Kept, Sought, began, count, first, found, line_of, missed, passed_over, recorded,
         recorded_now, required,
     };
     use crate::main_loop::Missed;
 
     const UNIT: FieldName = FieldName::new("UNIT");
 
-    /// Two entries: a failure the kit said, an entry of no message placed
-    /// at this file, and an identified one with a field of its own.
+    /// Two entries, each as the journal's recording keeps it: a failure the
+    /// kit said, an entry of no message placed at this file, and an
+    /// identified one with a field of its own.
     fn two() -> (Recorded, Recorded) {
         let own = [(UNIT, "a.service")];
-        let failure = Recorded::of(&Entry::library(
+        let failure = of(&Entry::library(
             Priority::Warning,
             "the cache could not be written: Permission denied (os error 13)",
             here(),
         ));
         let identified =
-            Recorded::of(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "3 left out").with(&own));
+            of(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "3 left out").with(&own));
         (failure, identified)
+    }
+
+    /// `entry`, as the journal's recording keeps it.
+    fn of(entry: &Entry<'_>) -> Recorded {
+        let mut said = Recording::default();
+        said.record(entry);
+        said.entries
+            .pop()
+            .unwrap_or_else(|| panic!("the recording kept no entry"))
     }
 
     /// This file's place, for an entry of no message: what an entry the
@@ -342,20 +325,19 @@ mod tests {
     }
 
     /// What is kept of `entries`, none of them found yet.
-    fn kept(entries: &[&Recorded]) -> Vec<Held> {
-        entries
-            .iter()
-            .map(|entry| Held {
-                entry: (*entry).clone(),
-                found: false,
-            })
-            .collect()
+    fn kept(entries: &[&Recorded]) -> Kept {
+        Kept {
+            said: Recording {
+                entries: entries.iter().map(|entry| (*entry).clone()).collect(),
+            },
+            found: vec![false; entries.len()],
+        }
     }
 
-    /// Equivalence classes of a search, oracle the entries' own fields: by
-    /// the catalogue's message, by a field whole, by a failure's subject;
-    /// each finds its entry and not the other, and a subject that only
-    /// begins the failure's, or one without its cause, finds none.
+    /// Equivalence classes of a search, oracle the entries' own recording:
+    /// by the catalogue's message, by a field whole, by a failure's
+    /// subject; each finds its entry and not the other, and a subject that
+    /// only begins the failure's, or one without its cause, finds none.
     #[test]
     fn an_entry_is_found_by_its_message_by_a_field_and_by_what_failed() {
         let (failure, identified) = two();
@@ -392,15 +374,14 @@ mod tests {
         assert_eq!(first(&kept, sought), Some(2));
         assert_eq!(found(sought, Ok(()), &mut kept), Some(failure));
         assert_eq!(first(&kept, sought), None);
-        let found: Vec<bool> = kept.iter().map(|kept| kept.found).collect();
-        assert_eq!(found, [true, false, true]);
+        assert_eq!(kept.found, [true, false, true]);
     }
 
     /// State transition of the process's record, oracle the entries said:
-    /// the harness's place records an entry with its fields, writes its
-    /// text to the echo, and counts it; passed over, every entry is found;
-    /// a test's beginning leaves nothing recorded. The one test of this
-    /// binary that records.
+    /// the harness's place records an entry as the journal's recording
+    /// keeps it, writes its text to the echo, and counts it; passed over,
+    /// every entry is found; a test's beginning leaves nothing recorded.
+    /// The one test of this binary that records.
     #[test]
     fn the_harness_s_place_records_each_entry_echoes_it_and_a_test_begins_with_none() {
         let mut keeping = Keeping { echo: Vec::new() };
@@ -420,43 +401,47 @@ mod tests {
             b"<3>the disk is full: no space\n<3>the disk is full: still\n"
         );
         let entries = recorded();
-        let messages: Vec<&str> = entries.iter().map(Recorded::message).collect();
+        let texts: Vec<&str> = entries.iter().map(|entry| entry.text.as_str()).collect();
         assert_eq!(
-            messages,
+            texts,
             ["the disk is full: no space", "the disk is full: still"]
         );
         assert_eq!(count(Sought::Failure("the disk is full")), 2);
         assert_eq!(count(Sought::Failure("the disk")), 0);
         passed_over();
-        let entered = recorded_now();
-        let found: Vec<bool> = entered.iter().map(|kept| kept.found).collect();
-        drop(entered);
+        let found = recorded_now().found.clone();
         assert_eq!(found, [true, true]);
         began();
         assert_eq!(recorded(), []);
         assert_eq!(count(Sought::Failure("the disk is full")), 0);
     }
 
-    /// An entry recorded reads as it was said: its priority, its message,
-    /// the caller's place and its own fields, and as one line for a person.
+    /// An entry recorded reads as it was said: its priority, its text, its
+    /// message, the caller's line and its own fields, and as one line for a
+    /// person, with brackets only where it has a message or fields of its
+    /// own.
     #[test]
     fn an_entry_recorded_reads_as_it_was_said() {
         let (failure, identified) = two();
-        assert_eq!(failure.priority(), Priority::Warning);
+        assert_eq!(failure.priority, Priority::Warning);
         assert_eq!(
-            failure.message(),
+            failure.text,
             "the cache could not be written: Permission denied (os error 13)"
         );
-        assert_eq!(failure.field("CODE_FILE"), Some(file!()));
-        assert_eq!(failure.field("MESSAGE_ID"), None);
+        assert_eq!(failure.message, None);
+        assert_eq!(failure.line, here().line);
+        assert_eq!(identified.message, Some(&ENTRIES_LEFT_OUT));
         assert_eq!(
-            identified.to_string(),
-            format!(
-                "notice: 3 left out [MESSAGE_ID={} CODE_FILE={} CODE_LINE={} UNIT=a.service]",
-                ENTRIES_LEFT_OUT.id(),
-                file!(),
-                identified.field("CODE_LINE").unwrap_or_default()
-            )
+            identified.fields,
+            [("UNIT".to_owned(), "a.service".to_owned())]
+        );
+        assert_eq!(
+            line_of(&failure),
+            "warning: the cache could not be written: Permission denied (os error 13)"
+        );
+        assert_eq!(
+            line_of(&identified),
+            "notice: 3 left out [entries-left-out UNIT=a.service]"
         );
     }
 
@@ -495,14 +480,10 @@ mod tests {
             "{told}"
         );
         assert!(
-            told.contains(
+            told.ends_with(
                 "said since the test began:\n  warning: the cache could not be written: \
-                 Permission denied (os error 13) [CODE_FILE="
+                 Permission denied (os error 13)\n  notice: 3 left out [entries-left-out UNIT=a.service]"
             ),
-            "{told}"
-        );
-        assert!(
-            told.contains("\n  notice: 3 left out [MESSAGE_ID="),
             "{told}"
         );
         assert_eq!(

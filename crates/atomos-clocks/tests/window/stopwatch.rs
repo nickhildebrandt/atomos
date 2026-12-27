@@ -1453,7 +1453,7 @@ fn exported_by_chooser() {
     // GTK answers a chooser closed by its application as cancelled, which
     // is no dismissal by the person.
     let failure = journal::awaited(Sought::Message(&CLOCKS_LAPS_NOT_EXPORTED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     settled();
     assert_eq!(listed(), 0, "nothing exported unless a file is chosen");
     act(&page, "stopwatch.export-laps", None);

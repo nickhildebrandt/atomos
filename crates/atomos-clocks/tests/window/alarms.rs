@@ -1084,9 +1084,9 @@ fn bell_stream_failing() {
     assert_eq!(count.get(), 1, "the ringer is told when it fails");
     let unrung = Sought::Message(&CLOCKS_BELL_NOT_RUNG);
     let failure = journal::awaited(unrung);
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(
-        failure.message(),
+        failure.text,
         "a sound could not be played: a planted failure"
     );
     // GTK keeps the first error; a second neither replaces it nor tells
@@ -1297,7 +1297,7 @@ fn unserved() {
     until("the failed reading", || nobody.failure().is_some());
     let reading = nobody.failure().unwrap_or_default();
     let unread = journal::awaited(Sought::Field("MESSAGE", &reading));
-    assert_eq!(unread.priority(), Priority::Warning);
+    assert_eq!(unread.priority, Priority::Warning);
     assert_eq!(refused.get(), 0, "a reading is no change a person asked");
     assert!(!alarms.is_read() && !timers.is_read());
     alarms.add(set(&clock, 10, 0, ""));
@@ -1308,7 +1308,7 @@ fn unserved() {
     assert!(failure.contains("StartTimer"), "{failure}");
     assert!(failure.contains("ServiceUnknown"), "{failure}");
     let untaken = journal::awaited(Sought::Field("MESSAGE", &failure));
-    assert_eq!(untaken.priority(), Priority::Warning);
+    assert_eq!(untaken.priority, Priority::Warning);
     assert!(format!("{nobody:?}").contains("Nobody"));
     // A switch is shown at once, and as the service holds it again where
     // the service did not take it.
@@ -1330,7 +1330,7 @@ fn unserved() {
     assert!(unbussed.failure().is_some());
     let unreached = unbussed.failure().unwrap_or_default();
     let unasked = journal::awaited(Sought::Field("MESSAGE", &unreached));
-    assert_eq!(unasked.priority(), Priority::Warning);
+    assert_eq!(unasked.priority, Priority::Warning);
     let counted = Rc::new(Cell::new(0_u32));
     unbussed.connect_refused(glib::clone!(
         #[strong]
@@ -1346,7 +1346,7 @@ fn unserved() {
     );
     let removal = unbussed.failure().unwrap_or_default();
     let unremoved = journal::awaited(Sought::Field("MESSAGE", &removal));
-    assert_eq!(unremoved.priority(), Priority::Warning);
+    assert_eq!(unremoved.priority, Priority::Warning);
     let alone = AlarmItem::new(set(&clock, 10, 0, ""), &clock, Some(&unbussed));
     alone.switch(false);
     assert!(alone.active(), "no bus: shown as held again at once");
