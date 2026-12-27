@@ -467,7 +467,7 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
-    let booted = machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    machine_id::keep(Path::new(LOWER), Path::new(MERGED));
     // On the ESP just mounted, before systemd: atomos Setup's start gives
     // back the boot-counting try systemd-boot took for it (roadmap M8.32).
     setup_try::give_back(Path::new(MERGED), options.setup);
@@ -475,12 +475,11 @@ fn run() -> Result<(), Failure> {
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
     machine_id::hostid(Path::new(MERGED));
-    // And the secrets its TPM keeps -- the SSH host key, the vault's
-    // passphrase -- on the ESP just mounted: handed on to be opened only
-    // where each is sealed as atomos seals it, to the policy just handed
-    // (decisions 0065, 0258).
+    // And the SSH host key its TPM keeps on the ESP just mounted: handed on
+    // to be opened only where it is sealed as atomos seals it, to the
+    // policy just handed (decision 0065).
     if run.is_ok() {
-        handed_the_sealed_secrets(booted.as_ref());
+        handed_the_sealed_host_key();
     }
     // And the base's floor and the workload's bounds, on `/run` before
     // systemd reads the slices (decision 0152).
@@ -671,107 +670,42 @@ fn handed_the_policy(setup: bool) {
     }
 }
 
-/// The secrets sealed on the ESP mounted for the machine -- the SSH host
-/// key, the vault's passphrase -- each held to the image's signed PCR policy
-/// handed before it ([`atomos_init::sealed_key`]): handed on to be opened
-/// where it is sealed as atomos seals it, and refused, said, where it is
-/// not. Never a reason to stop the boot: a host key refused is made anew
-/// and sealed in its place; a vault's passphrase refused leaves the vault
-/// shut, said, and is recovered through atomos Setup (M8.24), never asked
-/// for on the machine (Q-484). A vault's passphrase sealed in full is put on
-/// every other ESP of the boot set, `booted` and the ID it keeps, in place of
-/// the one atomos Setup staged there (decision 0258).
-fn handed_the_sealed_secrets(booted: Option<&(machine_id::Booted, String)>) {
-    use atomos_init::sealed_key::{self, Form, HOST_KEY, Handed, VAULT};
+/// The SSH host key sealed on the ESP mounted for the machine, held to the
+/// image's signed PCR policy handed before it ([`atomos_init::sealed_key`]):
+/// handed on to be opened where it is sealed as atomos seals it, and
+/// refused, said, where it is not. Never a reason to stop the boot: a host
+/// key refused is made anew and sealed in its place.
+fn handed_the_sealed_host_key() {
+    use atomos_init::sealed_key::{self, HOST_KEY, Handed};
     let root = Path::new(MERGED);
     let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
-    for (kept, instead) in [
-        (
-            &HOST_KEY,
-            "this boot makes a new one and seals it in its place",
+    let instead = "this boot makes a new one and seals it in its place";
+    match sealed_key::hand(&esp, root, &HOST_KEY) {
+        Ok(Handed::Nothing) => {}
+        Ok(Handed::Handed) => say(
+            Priority::Info,
+            &format!(
+                "atomos-init: the {} sealed on the ESP is sealed as atomos seals it, and handed \
+                 on to be opened\n",
+                HOST_KEY.what
+            ),
         ),
-        (
-            &VAULT,
-            "the vault stays shut until atomos Setup recovers it (M8.24)",
+        Ok(Handed::Refused(refusal)) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the {} sealed on the ESP is refused, as {}: {instead}\n",
+                HOST_KEY.what,
+                atomos_error::said(&refusal)
+            ),
         ),
-    ] {
-        match sealed_key::hand(&esp, root, kept) {
-            Ok(Handed::Nothing) => {}
-            Ok(Handed::Handed(Form::Full)) => {
-                say(
-                    Priority::Info,
-                    &format!(
-                        "atomos-init: the {} sealed on the ESP is sealed as atomos seals it, \
-                         and handed on to be opened\n",
-                        kept.what
-                    ),
-                );
-                if kept.stage_bound.is_some()
-                    && let Some((booted, id)) = booted
-                {
-                    sealed_alike(booted, id, kept);
-                }
-            }
-            Ok(Handed::Handed(Form::Staged)) => say(
-                Priority::Notice,
-                &format!(
-                    "atomos-init: the {} sealed on the ESP is the one staged at installation, \
-                     handed on to be opened and sealed again in full\n",
-                    kept.what
-                ),
+        Err(why) => say(
+            Priority::Warning,
+            &format!(
+                "atomos-init: the {} sealed on the ESP is not handed on, so {instead}: {}\n",
+                HOST_KEY.what,
+                atomos_error::said(&why)
             ),
-            Ok(Handed::Refused(refusal)) => say(
-                Priority::Warning,
-                &format!(
-                    "atomos-init: the {} sealed on the ESP is refused, as {}: {instead}\n",
-                    kept.what,
-                    atomos_error::said(&refusal)
-                ),
-            ),
-            Err(why) => say(
-                Priority::Warning,
-                &format!(
-                    "atomos-init: the {} sealed on the ESP is not handed on, so {instead}: {}\n",
-                    kept.what,
-                    atomos_error::said(&why)
-                ),
-            ),
-        }
-    }
-}
-
-/// `kept`, handed on sealed in full, put on every other ESP of the machine's
-/// boot set -- those keeping its ID, `id` -- in place of the one staged
-/// there, which the machine never opens again once its TPM keeps the mark
-/// of the full seal (decision 0258); said, and never a reason to stop.
-fn sealed_alike(booted: &machine_id::Booted, id: &str, kept: &atomos_init::sealed_key::Kept) {
-    use atomos_init::sealed_key::{self, Spread};
-    let Ok(full) = std::fs::read(Path::new(MERGED).join(kept.handed)) else {
-        return;
-    };
-    for partition in machine_id::other_esps(booted) {
-        let at = partition.display();
-        match sealed_key::spread_onto(&partition, kept, (id, &full)) {
-            Ok(Spread::Another | Spread::Alike) => {}
-            Ok(Spread::Replaced) => say(
-                Priority::Info,
-                &format!(
-                    "atomos-init: the {} sealed in full is put on {at}, an ESP of the machine's \
-                     boot set, in place of the one staged there\n",
-                    kept.what
-                ),
-            ),
-            Err(why) => say(
-                Priority::Warning,
-                &format!(
-                    "atomos-init: the {} sealed in full could not be put on {at}, an ESP of the \
-                     machine's boot set or another system's, whose seal is never opened once \
-                     the TPM keeps the mark of the full one: {}\n",
-                    kept.what,
-                    atomos_error::said(&why)
-                ),
-            ),
-        }
+        ),
     }
 }
 

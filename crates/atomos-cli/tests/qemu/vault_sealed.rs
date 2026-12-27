@@ -1,44 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The vault a machine's TPM opens (decision 0258), stage 3: the first
-//! start opens what atomos Setup staged -- stood in for by the test image,
-//! which writes it on the ESP and starts the machine again, so that
-//! `atomos-init` reads it there and hands it on -- with nothing typed and no
-//! credential to open it by, seals it again in full, and leaves the TPM's
-//! mark after which nothing staged opens; `atomos publish` reaches the receiver the vault gives its key, the
-//! version pushed starts and opens the vault by the full seal alone; a
-//! version that never starts falls back to the one before, which opens it
-//! again; and another Secure Boot state -- another certificate in db, so
-//! another PCR 7 -- opens nothing, said, asking for nothing (Q-484), and the
-//! machine runs on without what needs its secrets (decision 0152, which
-//! replaced the halt of decision 0031).
+//! The vault a machine's TPM opens (decision 0258 as amended 2026-12-23,
+//! D-20261223-0242), stage 3: atomos Setup -- stood in for by the test
+//! image's program, at the first start alone -- seals the vault's
+//! passphrase once, in its final form, for the start after, and the machine
+//! starts again. From then on the keyring opens the seal itself, through
+//! the TPM, before `sysinit.target`, with nothing typed and no credential
+//! to open it by: at the first start of the installed system, which writes
+//! nothing -- the seal's bytes and the TPM's NV indices as the stand-in
+//! left them -- at every start after, and in each version `atomos publish`
+//! pushes; a version that never starts falls back to the one before, which
+//! opens it again; and another Secure Boot state -- another certificate in
+//! db, so another PCR 7 -- opens nothing, said, asking for nothing (Q-484),
+//! and the machine runs on without what needs its secrets (decision 0152,
+//! which replaced the halt of decision 0031).
 
 use std::path::Path;
 
+use atomos_config::schema::vault::SEALED;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
+use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, the_firmware};
 use crate::acceptance::slots::{
-    Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
-    the_firmware, writes_said,
+    Started, after_the_last, held_with_the_updater, starting, writes_said,
 };
 
-/// What `atomos-init` says of a full seal it hands on.
-const HANDED_IN_FULL: &str = "atomos-init: the vault's passphrase sealed on the ESP is sealed as \
-                              atomos seals it, and handed on to be opened";
-
-/// What `atomos-init` says of a staged seal it hands on.
-const HANDED_STAGED: &str = "atomos-init: the vault's passphrase sealed on the ESP is the one \
-                             staged at installation, handed on to be opened and sealed again in \
-                             full";
-
 /// What the stand-in for atomos Setup says once the seal is on the ESP.
-const STAGED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_STAGED;
+const SEALED_BY_THE_STAND_IN: &str = atomos_test_image::fitting::SETUP_SEALED;
 
-/// What the unit that marks says once the TPM keeps the mark.
-const MARKED: &str = "the TPM keeps the mark that the vault is sealed in full: a seal atomos \
-                      Setup staged is never opened again (decision 0258)";
+/// What the keyring says of the passphrase it opened from the ESP's seal.
+fn opened_by_the_tpm() -> String {
+    format!("the vault's passphrase is opened by the TPM from {SEALED}")
+}
 
 /// The claims a machine the TPM opens makes of its vault, each held at
 /// every start that opened it.
@@ -48,7 +43,7 @@ const OPENED: [&str; 7] = [
     "vault:not_opened_stops_itself/tpm",
     "vault:not_opened_falls_back/tpm",
     "vault:network_never_waits/tpm",
-    "vault:sealed_in_full/tpm",
+    "vault:sealed/tpm",
     "vault:sealed_moment_closed",
 ];
 
@@ -62,53 +57,86 @@ const HALTED: &str = "reboot: System halted";
 /// What PID 1 says where a version on trial did not start.
 const ON_TRIAL: &str = "This version is on trial: the machine starts again in a minute";
 
+/// What a start that opened the vault from its seal says, and what it
+/// does not: Setup's stand-in, a question, a place without the seal.
+fn opened_from_the_seal(said: &str, start: &str) {
+    for line in [
+        opened_by_the_tpm(),
+        // Ready once the vault is open (`Type=notify`).
+        "Started atomos-keyring.service".to_owned(),
+        format!("unmet condition check ConditionPathExists=!{SEALED}"),
+    ] {
+        assert!(said.contains(&line), "{start}: {line}:\n{}", tail(said));
+    }
+    for line in [
+        SEALED_BY_THE_STAND_IN,
+        "the vault's seal is written on",
+        "lacks the vault's seal",
+        "atomos-ask-password-serial",
+    ] {
+        assert!(!said.contains(line), "{start}: {line}:\n{}", tail(said));
+    }
+    held_with_the_updater(said, &OPENED);
+}
+
 #[test]
-fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_after() {
+fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_every_start() {
     let at = workspace();
     let sealed = sealed_by_its_tpm(&at);
-    let Started { mut machine, port } = sealed.started(&at, &the_firmware(&at, false));
+    let firmware = the_firmware(&at, false);
 
-    // The first start: what Setup staged -- on the ESP, the machine
-    // started again -- read there and handed on by atomos-init, opened
-    // before sysinit.target, nothing asked and no credential the keyring
-    // opens it by, sealed again in full -- into the directory Setup made,
-    // which the unit that makes one leaves -- and the TPM's mark left.
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after {STAGED_BY_THE_STAND_IN:?}"),
-        Timeout::Boot.duration() * 2,
-        |said| {
-            let said = plain(said);
-            said.contains(STAGED_BY_THE_STAND_IN)
-                && after_the_last(&said, STAGED_BY_THE_STAND_IN).contains("TESTD summary")
-        },
-    ));
-    assert!(said.contains(&starting(&sealed.first)), "{}", tail(&said));
-    let first = after_the_last(&said, STAGED_BY_THE_STAND_IN);
+    // Setup's start: the stand-in seals the passphrase once, on the ESP,
+    // and the machine starts again -- which ends it here, so that what it
+    // left is read before the installed system's first start.
+    let setup = plain(&sealed.sealing_start(&at, &firmware));
+    assert!(setup.contains(&starting(&sealed.first)), "{}", tail(&setup));
     for line in [
-        HANDED_STAGED,
-        "Finished atomos-vault-open.service",
-        "unmet condition check ConditionPathIsDirectory=!/efi/EFI/atomos/vault",
-        "Finished atomos-vault-seal.service",
-        MARKED,
-        "Finished atomos-vault-mark.service",
+        format!("the vault's seal is written on {SEALED}"),
+        SEALED_BY_THE_STAND_IN.to_owned(),
     ] {
-        assert!(first.contains(line), "{line}:\n{}", tail(first));
+        assert!(setup.contains(&line), "{line}:\n{}", tail(&setup));
     }
-    assert_eq!(
-        said.matches(STAGED_BY_THE_STAND_IN).count(),
-        1,
-        "staged once:\n{}",
-        tail(&said)
-    );
-    assert!(
-        !said.contains("atomos-ask-password-serial"),
-        "a vault the TPM opens asks for nothing:\n{}",
-        tail(&said)
-    );
-    held_with_the_updater(first, &OPENED);
+    let left = (sealed.seal(&at), Sealed::nv_indices(&at));
+    assert!(!left.0.is_empty(), "a seal on the ESP");
 
-    // The second version, pushed: started, the vault opened by the full seal
-    // alone, nothing sealed again, and marked good.
+    // The installed system's first start: opened from the seal, nothing
+    // asked and nothing of the vault's written -- the seal's bytes as
+    // Setup's stand-in left them, and no NV index of the vault's: the only
+    // ones the first start defines are the minimum version's and the last
+    // version proven, each by its own unit (decision 0094).
+    let Started { mut machine, .. } = sealed.started(&at, &firmware);
+    let first = plain(
+        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }),
+    );
+    assert!(first.contains(&starting(&sealed.first)), "{}", tail(&first));
+    opened_from_the_seal(&first, "the first start");
+    machine
+        .power_off(Timeout::Boot.duration())
+        .expect("the machine shut down");
+    drop(machine);
+    assert_eq!(sealed.seal(&at), left.0, "the first start wrote no seal");
+    let mut defined = left.1.clone();
+    defined.extend([
+        atomos_image::floor::INDEX,
+        atomos_image::floor::proven::INDEX,
+    ]);
+    assert_eq!(
+        Sealed::nv_indices(&at),
+        defined,
+        "the first start defined no NV index of the vault's"
+    );
+
+    // A start after it: opened again from the same seal, and the second
+    // version, pushed, started and opening it alike.
+    let Started { mut machine, port } = sealed.started(&at, &firmware);
+    let again = plain(
+        &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }),
+    );
+    opened_from_the_seal(&again, "the start after");
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
     let said = plain(&machine.waiting_for(
@@ -116,19 +144,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         Timeout::Scenario.duration(),
         |said| after_the_last(&plain(said), &second).contains("TESTD summary"),
     ));
-    let booted = after_the_last(&said, &second);
-    for line in [HANDED_IN_FULL, "Finished atomos-vault-open.service"] {
-        assert!(booted.contains(line), "{line}:\n{}", tail(booted));
-    }
-    for line in [
-        "Starting atomos-vault-seal.service",
-        "atomos-test: the vault is staged",
-        HANDED_STAGED,
-        MARKED,
-    ] {
-        assert!(!booted.contains(line), "{line}:\n{}", tail(booted));
-    }
-    held_with_the_updater(booted, &OPENED);
+    opened_from_the_seal(after_the_last(&said, &second), "the second version");
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 
@@ -146,8 +162,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     ));
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
-    assert!(back.contains(HANDED_IN_FULL), "{}", tail(back));
-    held_with_the_updater(back, &OPENED);
+    opened_from_the_seal(back, "the second version, fallen back to");
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -159,15 +174,15 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         .power_off(Timeout::Boot.duration())
         .expect("the machine shut down");
     drop(machine);
+    assert_eq!(sealed.seal(&at), left.0, "no start sealed again");
 
     runs_on_without_its_vault(&sealed, &at);
 }
 
 /// The machine `sealed` built in `at` started in another Secure Boot state:
-/// the seal is handed on -- its headers hold -- and opens nothing; the
-/// keyring opens nothing either, asks for nothing, says how the vault is
-/// recovered, its fallback is asked, and the machine runs on: no halt
-/// (decision 0152).
+/// the seal is not this start's moment's, the keyring opens nothing, asks
+/// for nothing, says how the vault is recovered, its fallback is asked, and
+/// the machine runs on: no halt (decision 0152).
 fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
     let Started { machine, .. } = sealed.started(at, &the_firmware(at, true));
     let refused = plain(&machine.waiting_for(
@@ -179,8 +194,8 @@ fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
         },
     ));
     for line in [
-        HANDED_IN_FULL,
-        "Failed to start atomos-vault-open.service",
+        "the TPM opened no passphrase of the vault at this start",
+        "each seal of the vault was refused",
         "is never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)",
         "Failed to start atomos-keyring.service",
         "atomos-keyring.service: Triggering OnFailure= dependencies.",

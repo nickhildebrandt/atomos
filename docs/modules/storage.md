@@ -529,7 +529,8 @@ opened the way the vault is.
   the [keyring](keyring.md) module, confined as the keyring is — reads the property once the pool is
   imported, opens it the way the vault opens (the passphrase asked once,
   asked again where it is wrong; the hypervisor's credential once; the
-  passphrase the TPM keeps, as `atomos-vault-open.service` left it), and gives
+  passphrase the TPM keeps, which the unit opens from its seal on the ESP
+  itself, in the moment before `sysinit.target`), and gives
   the key to `atomos-early-key.service` alone, as the credential `key`
   (`LoadCredential=key:/run/atomos-early/give`, named by the unit and the
   credential in the address it connects from), and the key sealed, as the
@@ -537,7 +538,9 @@ opened the way the vault is.
   first start — it makes one, once the passphrase opens the vault the image
   carries, and seals it with that passphrase. It gives the passphrase a
   person typed to the keyring alone, so that nobody is asked twice; each is
-  given once, and it ends when both are, or after five minutes.
+  given once, and it ends when both are, or after five minutes. Where the
+  TPM opens the vault it gives the keyring nothing: the keyring opens the
+  seal itself too.
 - **`atomos-early-key.service`** keeps the key sealed on the pool where the
   pool keeps none, then loads it into both datasets — or creates them with
   it — and ends, within a minute. Both stay among the local filesystems: what gives their key waits
@@ -1020,8 +1023,9 @@ leaves it as it is. Growing a pool is a person's, with `zpool add` or
 
 **The early key** is made by the machine at its first start, however the
 vault opens: where the TPM opens it, under the passphrase the TPM keeps,
-which `atomos-vault-open.service` opened before the early unit starts
-([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+which the early unit opens from its seal itself
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-23).
 
 **The backup takes ZFS's snapshots** of every dataset of a pool by one `zfs
 snapshot`, at one moment (M19.6), as `<pool>/<dataset>@atomos-backup`,

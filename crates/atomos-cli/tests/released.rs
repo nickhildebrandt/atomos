@@ -833,7 +833,8 @@ fn each_command_s_programs_are_the_ones_its_grammar_takes_and_names() {
         for program in programs() {
             let apart = taking
                 .apart
-                .and_then(|(apart, why)| (apart == program).then_some(why));
+                .iter()
+                .find_map(|(apart, why)| (*apart == program).then_some(*why));
             assert_eq!(
                 handed.contains(&program),
                 apart.is_none(),

@@ -38,7 +38,7 @@ this whole document is about.
 | --- | --- | --- |
 | 1 | `atomos-init` | Finds the system's slot by the root hash on the signed command line, reads it through dm-verity with its parity, mounts it read-only under a tmpfs overlay and hands over to systemd ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md), [how](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity)); before that, reads the machine ID from the ESP it booted from, or writes a random one there where there is none ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp), [how](../boot/atomos-init.md#the-machines-id)). Built |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
-| 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
+| 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) and for the TPM, whose seal atomos Setup makes once at installation and the keyring opens itself before `sysinit.target` ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as amended 2026-12-23); Setup's own sealing waits for Setup (M8.24, M8.30), `atomos test` standing in for it |
 | 4 | The runtime vault is opened from the first pool's dataset `atomos-keyring`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | 5 | The host key is made — Ed25519 alone — and handed to the keyring, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
 | 6 | The host key agent starts, given the key by systemd from the keyring, as a credential; `sshd` starts after it and signs through it, never holding the key in its memory | Built ([the host key agent](../modules/ssh.md#the-host-key-agent)) |
@@ -78,8 +78,7 @@ intended:
 ## A machine with no runtime vault: the key sealed to its TPM
 
 A machine with no pool has no runtime half, so step 5 cannot store anything
-there. Neither can one whose vault nothing opens at boot yet: a TPM's waits
-for the installer (M8.4). Each still has a disk with an ESP and a TPM -- every
+there. It still has a disk with an ESP and a TPM -- every
 atomos machine does ([decision 0063](../decisions/0063-one-machine-type.md))
 -- and so somewhere that outlasts a boot:
 

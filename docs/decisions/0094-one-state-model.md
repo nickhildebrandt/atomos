@@ -107,9 +107,6 @@ and holds each kept place's unit to the owner and mode the model writes.**
                                                  │   the count it was begun │
                                                  │   at; own empty auth,    │
                                                  │   no DA, not orderly     │
-                                                 │  0x01A70005  counter:    │
-                                                 │   the vault sealed in    │
-                                                 │   full (decision 0258)   │
                                                  └──────────────────────────┘
   without a pool: the kept places in the writable layer, lost at every start,
   and the build refuses until that is acknowledged (state-in-memory)
@@ -320,7 +317,11 @@ since the last orderly shutdown, which a power cut is not:
 | `0x01A70002` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
 | `0x01A70003` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
 | `0x01A70004` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
-| `0x01A70005` | counter, as `0x01A70001`, defined and counted once | the mark that the vault is sealed in full: a staged seal never opens after it (interim since 2026-12-23: it goes with the two-step seal once Setup seals once and finally, D-20261223-0242, the block setupseals) | [0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) |
+
+Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
+vault was sealed in full, is no index of atomos's any more. It ended the
+staged seal's life, and there is no staged seal: atomos Setup seals the
+vault once, in its final form ([0258](0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
 Each is the owner's to take away, as the record is above: the owner's
 authorization is empty (decision 0078).

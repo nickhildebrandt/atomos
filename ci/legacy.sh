@@ -4844,7 +4844,7 @@ COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 # test kit's held journald (crates/atomos-testkit/src/held_journald.rs) is
 # code only the oracles that hold Debian's journald reach, the TPM crates'
 # case -- measured under ended_sender's assertions, not excused as a gap.
-COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-journal)
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-journal atomos-keyring atomos-test-setup)
 
 # The runs coverage_oracles resolved for the measurement, each a crate and
 # the arguments its test programs are handed, the words separated by the

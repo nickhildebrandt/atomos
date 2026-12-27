@@ -82,8 +82,9 @@ pub enum GroupAccess {
 /// read-only or to write.
 ///
 /// Never `/run/systemd` or anything in it but the password agents'
-/// directory ([`PASSWORD_QUESTIONS`]), and never the bus's directory: what
-/// of them a program reaches is the unit module's to show, by the program's
+/// directory ([`PASSWORD_QUESTIONS`]) and, to read, the image's signed PCR
+/// policy ([`PCR_POLICY`]), and never the bus's directory: what of them a
+/// program reaches is the unit module's to show, by the program's
 /// kind and case (the unit module refuses any other). The manager's own
 /// sockets -- `/run/systemd/private`, its Varlink services -- take a process
 /// of root's for an administrator.
@@ -123,9 +124,19 @@ impl Shown {
 }
 
 /// Where systemd's password agents read a question for a passphrase, and
-/// what asks one writes it (`systemd-ask-password(1)`): the one path of
-/// `/run/systemd` a caller may show a program with a `/run` of its own.
+/// what asks one writes it (`systemd-ask-password(1)`): the one directory
+/// of `/run/systemd` a caller may show a program with a `/run` of its own.
 pub const PASSWORD_QUESTIONS: &str = "/run/systemd/ask-password";
+
+/// Where `atomos-init` hands systemd the image's signed PCR policy
+/// (decision 0065): the public key a secret is sealed to and the signature
+/// of PCR 11 that opens it -- two files, no socket, which a caller may show
+/// a program with a `/run` of its own to read, as the keyring opens the
+/// vault's seal by them itself (decision 0258 as amended 2026-12-23).
+pub const PCR_POLICY: [&str; 2] = [
+    "/run/systemd/tpm2-pcr-public-key.pem",
+    "/run/systemd/tpm2-pcr-signature.json",
+];
 
 /// The manager's notify socket (`sd_notify(3)`), which the unit module
 /// shows a [`crate::Kind::Notify`] program with a `/run` of its own: what

@@ -56,7 +56,8 @@ pub use lifecycle::{
     Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
 };
 pub use paths::{
-    BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS, Shown,
+    BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS,
+    PCR_POLICY, Shown,
 };
 pub use resources::Limits;
 pub use session::{

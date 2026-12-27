@@ -107,14 +107,16 @@ pub fn shipped() -> Vec<&'static str> {
 /// the programs link -- OpenSSL, for the keyring, the vault, HTTPS and the
 /// pools' checksums (§3, decisions 0040 and 0041), and zlib and Zstandard,
 /// which the updater, the feeds' fetcher and the journal's shipper link as
-/// Debian's (decision 0039) rather than compiling copies of their own. No
-/// Linux-PAM, which the login daemon alone links (decision 0039, amended
-/// 2026-12-24), and no libdbus: atomos's programs speak D-Bus through
-/// `atomos-dbus` and link none (decision 0150). What a program links is
-/// checked against it after the compile.
-pub const ENVIRONMENT: [&str; 5] = [
+/// Debian's (decision 0039) rather than compiling copies of their own, and
+/// the TPM Software Stack, for the keyring that opens a vault the TPM keeps
+/// (decision 0074). No Linux-PAM, which the login daemon alone links
+/// (decision 0039, amended 2026-12-24), and no libdbus: atomos's programs
+/// speak D-Bus through `atomos-dbus` and link none (decision 0150). What a
+/// program links is checked against it after the compile.
+pub const ENVIRONMENT: [&str; 6] = [
     "build-essential",
     "libssl-dev",
+    "libtss2-dev",
     "libzstd-dev",
     "pkgconf",
     "zlib1g-dev",

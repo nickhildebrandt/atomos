@@ -12,6 +12,8 @@
 //! run by OpenSSL -- signing PCR 11's policy as `atomos_engine::pcr_policy`
 //! signs it, written as systemd-measure writes it.
 
+mod common;
+
 use std::io::Write as _;
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
@@ -19,48 +21,15 @@ use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_cryptography::tpm::Tpm;
-use atomos_cryptography::tpm::{self, Device};
+use atomos_cryptography::tpm::{self, Device, Tpm};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::tpm::{
-    Emulator as SoftwareTpm, PARENTS, PolicyKey as PolicyKeyFile, verified_by_openssl,
-};
+use atomos_testkit::tpm::{Emulator as SoftwareTpm, PARENTS, verified_by_openssl};
 use atomos_tpm::Error;
 use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};
 use atomos_tpm::parent::{self, HANDLE};
-use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy, policy_pcr};
+use atomos_tpm::policy::{Moment, SignedPolicy};
 
-/// An image's PCR-policy key, made for the run.
-struct ImageKey(PolicyKeyFile);
-
-impl ImageKey {
-    /// A key made in `directory` under `name`.
-    fn made(directory: &Path, name: &str) -> Self {
-        Self(PolicyKeyFile::made(directory, name))
-    }
-
-    /// The public half, as the crate reads it.
-    fn key(&self) -> PolicyKey {
-        PolicyKey::read(&std::fs::read(self.0.public()).expect("read")).expect("a policy key")
-    }
-
-    /// PCR 11 at `value` signed as the build signs it.
-    fn signed(&self, value: &[u8; 32], directory: &Path) -> Vec<u8> {
-        self.0.signed(
-            &policy_pcr(&[0u8; 32], &[11], &[*value]),
-            &self.key().fingerprint(),
-            directory,
-        )
-    }
-}
-
-/// The TPM of `emulator`, opened as a program of the crate opens it.
-fn opened(emulator: &SoftwareTpm) -> Tpm {
-    Tpm::open(Device::Emulator {
-        port: emulator.port(),
-    })
-    .expect("the TPM answers")
-}
+use common::{ImageKey, message, opened, refused_by_the_tpm};
 
 /// What PCR `pcr` holds.
 fn pcr(tpm: &mut Tpm, pcr: u8) -> [u8; 32] {
@@ -97,7 +66,7 @@ fn measured(tpm: &SoftwareTpm, image: &ImageKey, directory: &Path) -> Vec<u8> {
     tpm.extend(11, b".linux\0");
     tpm.extend(11, b"the kernel");
     let value = pcr(&mut opened(tpm), 11);
-    image.signed(&value, directory)
+    image.signed(&value, b"", directory)
 }
 
 /// `message` signed in the machine's moment by `blob`, as the signer asks.
@@ -111,14 +80,6 @@ fn made(machine: &Machine) -> (KeyBlob, key::Public) {
     let parent = parent::take(&mut tpm).expect("a parent");
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
     key::create(&mut tpm, &parent, &moment).expect("made")
-}
-
-/// The answer the TPM refused a policy with, or a panic naming what came.
-fn refused_by_the_tpm(result: Result<Vec<u8>, Error>) -> String {
-    match result {
-        Err(Error::Tpm(tpm::Error::PolicyRefused(why))) => why,
-        other => panic!("the TPM was to refuse the policy: {other:?}"),
-    }
 }
 
 /// `signature` verified over `message` by OpenSSL's own verifier, the
@@ -313,7 +274,7 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
     let (directory, machine, blob) = fresh("tpm-other-key");
     let other = ImageKey::made(directory.path(), "other");
     let now = pcr(&mut opened(&machine.tpm), 11);
-    let forged = other.signed(&now, directory.path());
+    let forged = other.signed(&now, b"", directory.path());
     let forged = String::from_utf8(forged)
         .expect("text")
         .replace(
@@ -476,6 +437,16 @@ fn kept_object(
     emulator.tool("tpm2_flushcontext", &["-t"]);
 }
 
+/// A step that authorises by a key of `modulus` bytes with a signature of
+/// `signature` bytes, both of no key's.
+fn authorised(modulus: usize, signature: usize) -> [tpm::Step; 1] {
+    [tpm::Step::Authorise(tpm::Authorization {
+        approved: [0; 32],
+        reference: Vec::new(),
+        modulus: vec![0xc5; modulus],
+        signature: vec![0x5c; signature],
+    })]
+}
 /// Verifies: REQ-TPM-6. Technique: error guessing. Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
@@ -551,13 +522,6 @@ fn what_the_tpm_cannot_take_is_refused_before_it_is_asked_and_a_silent_tpm_by_th
         unfit(&mut tpm, &[tpm::Step::Pcrs(vec![24])], &[0; 32]),
         Some("PCR 24 is beyond the 24 a TPM has".to_owned())
     );
-    let authorised = |modulus: usize, signature: usize| {
-        [tpm::Step::Authorise(tpm::Authorization {
-            approved: [0; 32],
-            modulus: vec![0xc5; modulus],
-            signature: vec![0x5c; signature],
-        })]
-    };
     assert_eq!(
         unfit(&mut tpm, &authorised(513, 256), &[0; 32]),
         Some("the approved policy's key is no RSA-2048 key".to_owned())
@@ -784,18 +748,6 @@ fn relayed(client: &TcpStream, tpm: &TcpStream) {
         );
         let _ended = tpm.shutdown(std::net::Shutdown::Write);
     });
-}
-
-/// One command or answer read whole from `stream`: its header of ten
-/// bytes, the size in it, the rest; nothing where the stream ended.
-fn message(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
-    let mut whole = vec![0; 10];
-    stream.read_exact(&mut whole).ok()?;
-    let size =
-        usize::try_from(u32::from_be_bytes([whole[2], whole[3], whole[4], whole[5]])).ok()?;
-    whole.resize(size.max(10), 0);
-    stream.read_exact(&mut whole[10..]).ok()?;
-    Some(whole)
 }
 
 /// `message` signed by `blob` in the machine's moment, on `tpm`.

@@ -711,8 +711,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Expectations  434                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
-│ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
-│               at installation, and by the machine itself again at its first start                │
+│ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
+│               Setup at installation                                                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name     gw01                            because its name in the project, line 47           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
@@ -1369,8 +1369,8 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             16.5 s                                                                          │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
-│ Vault            opened by the TPM, sealed to this machine's boot measurements -- by atomos      │
-│                  Setup at installation, and by the machine itself again at its first start       │
+│ Vault            opened by the TPM, sealed to this machine's boot measurements once, by atomos   │
+│                  Setup at installation                                                           │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    gw01                            because its name in the project, line 35            │
 │ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │

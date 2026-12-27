@@ -70,9 +70,10 @@ mod desktop_session;
 // re-keyed too, and refused foreign or revoked (decision 0268).
 #[path = "qemu/certified.rs"]
 mod certified;
-// The vault a machine's TPM opens: staged, sealed in full at the first
-// start, opened by each version pushed after, and shut by another Secure
-// Boot state (decision 0258).
+// The vault a machine's TPM opens: sealed once at the first start by the
+// stand-in for atomos Setup, opened by the keyring at every start after and
+// by each version pushed after, the first start writing nothing, and shut
+// by another Secure Boot state (decision 0258 as amended 2026-12-23).
 #[path = "qemu/vault_sealed.rs"]
 mod vault_sealed;
 
@@ -234,9 +235,9 @@ use acceptance::booted::{
     reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    PinnedDownload, SIGNED_CONFIGURATION, Starting, after_staging, around,
+    PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around,
     build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
-    enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_what_it_needs, output,
+    enrolled_firmware, flagship_bound, flagship_sealed, listed_on, on_what_it_needs, output,
     pinned_in_its_project, shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
@@ -452,7 +453,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     let description = machine::Machine {
         processor,
         disks: beside_its_own(&disk, &members),
-        credentials: [flagship_staged(at), machine::Credential::File(left_out)]
+        credentials: [flagship_sealed(at), machine::Credential::File(left_out)]
             .into_iter()
             .chain(atomos_testkit::qemu::failing(
                 &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
@@ -463,7 +464,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
     // Long enough for firmware to read a hundred and eighty megabytes off an
     // emulated disk and for systemd to finish, twice -- the start the
-    // stand-in stages in, and the one after; short enough that a hang is a
+    // stand-in seals in, and the one after; short enough that a hang is a
     // failed test rather than a stopped pipeline.
     //
     // Without the terminal's own half of it: a boot is coloured, and a test
@@ -473,8 +474,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration() * 2,
     ));
-    let said = after_staging(&started);
-    // The round of the start after the staging ended: what the claims
+    let said = after_sealing(&started);
+    // The round of the start after the sealing ended: what the claims
     // below are read from is the daemon's whole answer, never a part of it
     // -- the wait above fails where no summary came at all, and the
     // summary it found may be the first start's (2026-12-24: the round of
@@ -482,7 +483,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // claims asked by then held all the same).
     assert!(
         said.contains("TESTD summary"),
-        "the start after the staging said no summary of its round:\n{}",
+        "the start after the sealing said no summary of its round:\n{}",
         tail(said)
     );
 
@@ -491,7 +492,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Its system hashed by the processor's own instructions (roadmap
     // M15.87): the host's, as KVM gives them, or its model's.
     hashed_by(said, &description);
-    // At its first start, the one the stand-in staged in.
+    // At its first start, the one the stand-in sealed in.
     assert!(
         started.contains("creating the pool system on mirror "),
         "the pool was not created on its two disks:\n{}",
@@ -535,7 +536,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         unasked.is_empty(),
         "claims left out were asked: {unasked:?}"
     );
-    // Nothing failed to start at either start: the one the stand-in staged
+    // Nothing failed to start at either start: the one the stand-in sealed
     // in, whose reboot may come while the pool is created, and the one
     // after -- but the instances its untrue claims were asked in, which
     // fail as their report.
@@ -592,7 +593,7 @@ fn never_said_outstanding(said: &str) {
 
 /// That `machine` -- the gateway built without its settings, whose clock
 /// no server sets -- says, once its raise's wait for the clock ran out
-/// after the staging's start, that the minimum version is not raised: the
+/// after the sealing's start, that the minimum version is not raised: the
 /// minimum its TPM's counter was first counted to, the epoch's day,
 /// unchanged, said with why and what raises it (the brief raiseunsaid).
 fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
@@ -601,11 +602,11 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
     // The raise starts once the boot completed and waits five minutes for
     // the clock; the daemon's round may end before it does.
     let said = plain(&machine.waiting_for(
-        &format!("{unraised:?} after the staging"),
+        &format!("{unraised:?} after the sealing"),
         Timeout::Scenario.duration(),
-        |said| after_staging(&plain(said)).contains(&unraised),
+        |said| after_sealing(&plain(said)).contains(&unraised),
     ));
-    let later = after_staging(&said);
+    let later = after_sealing(&said);
     let line = later
         .lines()
         .find(|line| line.contains(&unraised))

@@ -79,6 +79,20 @@ holds what a TPM's public area becomes in OpenSSL's terms: an ECC point as
 a `SubjectPublicKeyInfo`, ECDSA's `r` and `s` as DER, a verification, and an
 RSA public key's fingerprint as systemd reads `.pcrpkey`.
 
+*Amended 2026-12-23* (D-20261223-0242, decision 0258 as amended the same
+day): `atomos-keyring` links libtss2 too -- ESAPI, its marshalling, the
+response codes, the loader of TCTIs and the device's TCTI -- since it opens
+the vault's seal itself, through `atomos-tpm`'s `vault` module, in its own
+units before `sysinit.target`; no other program opens it and hands it on.
+The rule stands as it reads: only a program that asks the TPM links it,
+and the device signer and the keyring are those programs today. The
+keyring is one build for every way a vault opens, so the keyring module
+installs Debian's packages of those libraries on every image that carries
+it, not only where the TPM opens the vault. The module `tpm` gained what
+the seal needs: a sealed data object's template and creation, a trial
+session whose digest the TPM reports (`TPM2_PolicyGetDigest`), and a
+policy reference in `PolicyAuthorize`.
+
 | Module | Holds | Moved from |
 | --- | --- | --- |
 | `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, and `TLS_SERVER` (added 2026-12-14 by the scan's block: the standard's server rows, still `Planned`, read by the test server alone) | new |
