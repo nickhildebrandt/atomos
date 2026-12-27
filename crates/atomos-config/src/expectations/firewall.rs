@@ -1743,6 +1743,7 @@ fn nft_ruleset() -> Vec<String> {
 /// policy's needs.
 fn resolver_walled(config: &Config) -> Option<Expectation> {
     use super::dns::{REACHED, UNHELD};
+    use super::reading::TESTD;
     use crate::filtering::{ASKED_IN_THE_CLEAR, walled};
     walled(config)?;
     let block = config.forwards_to()?;
@@ -1772,7 +1773,7 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
                      's/.*packets \\([0-9]*\\).*/\\1/p'; }}; nft list chain inet atomos output \
                      | grep -qF -- {wall} || {{ echo 'the wall behind the resolver is not in \
                      the output chain' >&2; exit 1; }}; before=$(counted) && [ -n \"$before\" ] && \
-                     asked=all && for zone in $(unbound-control list_auth_zones | cut -f1) \
+                     zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
                      {REACHED}.; do dig +time=5 +tries=1 \"{UNHELD}.$zone\" > /dev/null || \
                      asked=some; done; after=$(counted) && printf 'held at the wall: %s before \
                      the names were asked, %s after\\n' \"$before\" \"$after\" >&2 && [ \
