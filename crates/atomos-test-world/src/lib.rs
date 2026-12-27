@@ -86,6 +86,13 @@
 //! console's lines, the serial line's, without the escape sequences a boot
 //! colours them with ([`console`]).
 //!
+//! ## What each copy was copied from
+//!
+//! The record of each file a machine copies -- its source's SHA-256 and the
+//! mode its source gives it, a link's target, a tree's every entry -- that
+//! `atomos test` lays in the test's layer for the daemon to hold the copies'
+//! claims to, never a source's bytes ([`sources`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -107,6 +114,7 @@ pub mod handed;
 pub mod patience;
 pub mod refusal;
 pub mod selection;
+pub mod sources;
 pub mod steps;
 
 /// A kind of line the world holds.
@@ -488,6 +496,12 @@ pub const ROUND_OFF_THE_CONSOLE: (&str, &str) = (
      [Journal]\n\
      ForwardToConsole=no\n",
 );
+
+/// Where a test's layer carries the record of what each file the machine
+/// copies was copied from (roadmap M3.227, [`sources`]), for the daemon to
+/// hold the copies' claims to: laid by `atomos test` where it tests the
+/// project, root's alone, and never in what ships.
+pub const SOURCES: &str = "/usr/lib/atomos/sources";
 
 #[cfg(test)]
 mod tests {
