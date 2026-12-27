@@ -2651,8 +2651,8 @@ space, that a scrub completes without correcting anything, that a particular
 directory has the ownership an application expects. Those are yours to write;
 the fields above are ours to check.
 
-**How much of your own surface your tests reach** is what [`atomos coverage
-show`](../cli.md#atomos-coverage-show) says (decision 0277 §9): each service's
+**How far your own tests reach over your surface** is what [`atomos reach
+show`](../cli.md#atomos-reach-show) says (decision 0277 §9): each service's
 ports by every network `reachable_from` names, its unit, the paths it `reads`
 and the datasets that hold them, each beside the claims atomos derives for it
 and the tests of yours that ask it -- by what each asks: a port from its

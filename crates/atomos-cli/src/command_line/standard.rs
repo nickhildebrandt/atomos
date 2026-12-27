@@ -106,7 +106,7 @@ pub const NOUNS: &[&str] = &[
     "dns",
     "brake",
     "backup",
-    "coverage",
+    "reach",
     "module",
 ];
 
@@ -307,6 +307,7 @@ pub const WORDS: &[&str] = &[
     "proprietary",
     "prune",
     "publish",
+    "reach",
     "recipes",
     "record",
     "recovery",
