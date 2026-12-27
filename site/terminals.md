@@ -50,9 +50,10 @@ the same passphrase again:
 │ Write it    by hand, word by word as numbered, on paper, and keep the paper where a safe keeps   │
 │             things: it is shown once, and atomos keeps it nowhere, not in the vault, not in the  │
 │             project                                                                              │
-│ On a sheet  `atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the title │
-│             and 27 numbered boxes, no word -- for any printer; the words go in by hand, never    │
-│             through a printer, as its spool keeps what it prints                                 │
+│ On a sheet  `--blank-sheet-output <file>`, given to the command that shows the words, writes     │
+│             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any │
+│             printer; the words go in by hand, never through a printer, as its spool keeps what   │
+│             it prints                                                                            │
 │ Then        type the 27 words back below, from the paper: nothing is made until they match       │
 │ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │
 │             left; every use is recorded and said                                                 │
@@ -75,6 +76,7 @@ the recovery key's 27 words, typed back from your paper:
 │ .gitignore   /atomos.project.keys/                                                               │
 │ AGENTS.md    written: the loop and the limits for agents                                         │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ organisation, title       whose the project is, and what: write them in the project's file       │
 │ atomos validate           what it describes                                                      │
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -97,7 +99,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  442                                                                                │
+│ Expectations  445                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -125,7 +127,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
 │ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
 │ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.spamhaus.org                                │
+│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org             │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -141,7 +143,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               revocable, credit to The                                                           │
 │               Spamhaus Project)                                                                  │
 │ persistence   on the pool system              because `target: installation` has a pool, so what │
-│                                               it keeps there -- its journal, its runtime vault,  │
+│                                               it keeps there -- its journal, its device vault,   │
 │                                               the datasets it mounts -- outlives a boot          │
 │ state         kept on the pool system: Kea's  because the machine has a pool, so each place its  │
 │               leases, the threat feeds'       services keep state in is a dataset of its own on  │
@@ -300,6 +302,12 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
 │ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
+│                                                  nothing runs it (line 146)                      │
+│ workload wiki             objects                Namespace workload-wiki, Deployment             │
+│                                                  workload-wiki/wiki; its image by its digest,    │
+│                                                  never pulled; its memory its request and its    │
+│                                                  limit (line 146)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
 │                                                  146)                                            │
@@ -311,5 +319,10 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ the scheduler             memory                 1GiB spread over the machines that may run it:  │
 │                                                  wiki                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once the cluster is built (M5.87)
+┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
+...
+│ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
+│                        (examples/studio/atomos.project.yaml, line 146)                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```
