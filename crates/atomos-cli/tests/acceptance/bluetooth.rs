@@ -53,18 +53,32 @@ const IN_MEMORY: &[Acknowledged] = &[Acknowledged {
 
 /// The virtual controllers stood up and BlueZ waited for: `hci_vhci`
 /// loaded, `btvirt -l2` started as a unit of its own -- it outlives the
-/// login -- and the first controller powered on the bus, as `AutoEnable`
-/// has it.
+/// login -- and the second controller powered on the bus, as `AutoEnable`
+/// has it. The wait has one deadline, `WITHIN` seconds from its start
+/// ([`within_a_start`]): each call is given only the time left, as a call
+/// to a name being activated waits out D-Bus's own 25 s otherwise, and 120
+/// of them waited past every bound the test has (2026-12-27, a `bluetoothd`
+/// that never started). At the deadline it says both units' state and
+/// their last lines, and fails.
 const STOOD_UP: &str = "\
 set -e
 modprobe hci_vhci
 systemd-run --unit=atomos-test-btvirt --collect /usr/bin/btvirt -l2
-for _ in $(seq 120); do
-  busctl get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Powered 2>/dev/null \
-    | grep -qx 'b true' && break
+ends=$(($(date +%s) + WITHIN))
+while left=$((ends - $(date +%s))); [ $left -gt 0 ]; do
+  busctl --timeout=$left get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Powered \\
+    2>/dev/null | grep -qx 'b true' && break
   sleep 0.5
 done
 echo controllers: $(ls /sys/class/bluetooth)
+if [ $left -le 0 ]; then
+  echo no controller powered on the bus within WITHIN s
+  systemctl show -p ActiveState -p SubState -p Result -p NRestarts \\
+    bluetooth.service atomos-test-btvirt.service
+  journalctl -b --no-pager -o short-monotonic -n 40 \\
+    -u bluetooth.service -u atomos-test-btvirt.service
+  exit 1
+fi
 ";
 
 /// Whether `bluetoothd`'s user reaches a service that trusts its bus
@@ -262,7 +276,7 @@ pub(crate) fn a_machine_with_bluetooth(
 /// What root's script said on the machine, the controllers stood up first:
 /// every line, as the machine said it.
 pub(crate) fn asked_with_controllers(port: u16, root: &Path) -> String {
-    let (stood, said) = logged_in_as("root", port, root, STOOD_UP);
+    let (stood, said) = logged_in_as("root", port, root, &within_a_start(STOOD_UP));
     assert!(stood, "the virtual controllers did not come up:\n{said}");
     println!("{said}");
     assert!(
@@ -276,6 +290,12 @@ pub(crate) fn asked_with_controllers(port: u16, root: &Path) -> String {
     let (_, answered) = logged_in_as("root", port, root, &script);
     println!("{answered}");
     answered
+}
+
+/// `script` with its `WITHIN` the seconds of a unit's start
+/// ([`Timeout::Start`]): what a wait for BlueZ's answer is bounded by.
+fn within_a_start(script: &str) -> String {
+    script.replace("WITHIN", &Timeout::Start.duration().as_secs().to_string())
 }
 
 /// That `answered` holds the line `line` whole.
@@ -720,15 +740,17 @@ fn not_bondable(port: u16, root: &Path) {
 /// Bluetooth whatever seat the session is on -- an SSH session is on none
 /// --, and the first controller's service UUIDs read until PipeWire's
 /// endpoints are among them: A2DP's source (`110a`) and sink (`110b`), and
-/// HFP's audio gateway (`111f`).
+/// HFP's audio gateway (`111f`). Read until one deadline, `WITHIN` seconds
+/// from the first read, each call given the time left, as [`STOOD_UP`]'s.
 const PIPEWIRE: &str = "\
 mkdir -p ~/.config/wireplumber/wireplumber.conf.d
 printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
   > ~/.config/wireplumber/wireplumber.conf.d/80-atomos-test.conf
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 systemctl --user start pipewire.socket pipewire.service wireplumber.service 2>&1
-for _ in $(seq 120); do
-  uuids=$(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
+ends=$(($(date +%s) + WITHIN))
+while left=$((ends - $(date +%s))); [ $left -gt 0 ]; do
+  uuids=$(busctl --system --timeout=$left get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
   case \"$uuids\" in *0000110a-*) case \"$uuids\" in *0000110b-*) case \"$uuids\" in *0000111f-*) break ;; esac ;; esac ;; esac
   sleep 0.5
 done
@@ -741,7 +763,7 @@ journalctl --user -b --no-pager -o short-monotonic -u wireplumber.service -u pip
 /// PipeWire's media endpoints held by the confined `bluetoothd`, once a
 /// session's PipeWire runs: what [`PIPEWIRE`] says, as `ada` by `key`.
 pub(crate) fn pipewire_s_endpoints_held(port: u16, key: &Path) {
-    let (_, said) = super::login::logged_in_as("ada", port, key, PIPEWIRE);
+    let (_, said) = super::login::logged_in_as("ada", port, key, &within_a_start(PIPEWIRE));
     println!("{said}");
     let uuids = words_after(&said, "uuids:");
     for (uuid, what) in [
