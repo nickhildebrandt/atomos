@@ -125,8 +125,13 @@ impl Error {
 }
 
 impl serde::de::Error for Error {
+    /// A type's refusal: whole, where the type handed it through
+    /// [`crate::refuse`]; else its text.
     fn custom<T: fmt::Display>(message: T) -> Self {
-        Self::unplaced(Kind::Custom(message.to_string()))
+        Self::unplaced(crate::refused::taken().map_or_else(
+            || Kind::Custom(message.to_string()),
+            |refused| Kind::Refused(Box::new(refused)),
+        ))
     }
 
     fn invalid_type(found: serde::de::Unexpected<'_>, expected: &dyn serde::de::Expected) -> Self {
@@ -361,6 +366,9 @@ pub enum Kind {
     DuplicateField(&'static str),
     /// A type's own refusal, in its words.
     Custom(String),
+    /// A type's own refusal, its parts each as the type said them
+    /// ([`crate::refuse`]).
+    Refused(Box<crate::Refused>),
 }
 
 impl Kind {
@@ -378,6 +386,7 @@ impl Kind {
                 expected: Expected::Boolean,
                 found: Found::Shaped(_),
             } => Some("write `true` or `false`, without quotes".to_owned()),
+            Self::Refused(refused) => Some(refused.help.clone()),
             _ => None,
         }
     }
@@ -560,6 +569,7 @@ impl fmt::Display for Kind {
             Self::MissingField(field) => write!(formatter, "missing field `{field}`"),
             Self::DuplicateField(field) => write!(formatter, "duplicate field `{field}`"),
             Self::Custom(message) => formatter.write_str(message),
+            Self::Refused(refused) => formatter.write_str(&refused.problem),
         }
     }
 }

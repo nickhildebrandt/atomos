@@ -53,7 +53,7 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::vault_ref::{self, VaultRef};
+use super::vault_ref::VaultRef;
 use super::{at, once};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
@@ -329,20 +329,12 @@ pub(crate) fn validate(
                  than a precedence rule",
             ));
         };
-        vault_ref::validate(
-            path,
-            &format!("workloads.environment.{}", source.word()),
-            source.entry(),
-        )?;
     }
     let names: Vec<Spanned<String>> = environment
         .iter()
         .map(|variable| variable.name.clone())
         .collect();
     once(path, &names, "workloads.environment.name", "variable")?;
-    for file in secret_files {
-        vault_ref::validate(path, "workloads.secret_files", file)?;
-    }
     once(path, secret_files, "workloads.secret_files", "file")?;
     if let Some(file) = secret_files
         .iter()
@@ -361,9 +353,6 @@ pub(crate) fn validate(
             "rename the variable, or read the entry through it alone: two secrets cannot be one \
              file",
         ));
-    }
-    for made in generated {
-        vault_ref::validate(path, "workloads.generated", made)?;
     }
     once(path, generated, "workloads.generated", "entry")?;
     let used = |made: &Spanned<VaultRef>| {

@@ -57,7 +57,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
             needle: "ok".to_owned()
         }
     );
-    assert_eq!(backup.origin.field, "tests.file");
+    assert_eq!(backup.origin.field(), "tests.file");
     assert_eq!(backup.breaker, Breaker::OfItsKind);
     let not_there = test_claim(
         "  - name: gone\n    file: /usr/sbin/telnetd\n    holds: false\n",
@@ -164,7 +164,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         }
     );
     assert_eq!(
-        (ssh.origin.field.as_str(), ssh.level, &ssh.breaker),
+        (ssh.origin.field(), ssh.level, &ssh.breaker),
         ("tests.port", Level::Three, &Breaker::OfItsKind)
     );
     let elsewhere = outside_claim(
@@ -224,7 +224,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
                 answered
             }
         );
-        assert_eq!(echo.origin.field, "tests.ping");
+        assert_eq!(echo.origin.field(), "tests.ping");
     }
 }
 
@@ -246,7 +246,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
             answered: true
         })
     );
-    assert_eq!(found.origin.field, "tests.resolves");
+    assert_eq!(found.origin.field(), "tests.resolves");
     // Broken by the resolver told the name is nowhere -- or, turned round,
     // that it is at the address the test says it is not at.
     let Breaker::Commands { breaks, mends } = &found.breaker else {
@@ -303,7 +303,7 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
         })
     );
     assert_eq!(
-        (page.origin.field.as_str(), &page.breaker),
+        (page.origin.field(), &page.breaker),
         ("tests.http", &Breaker::OfItsKind)
     );
     // Turned round, nothing here can make the machine answer it so.
@@ -336,7 +336,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         })
     );
     assert_eq!(
-        (site.origin.field.as_str(), &site.breaker),
+        (site.origin.field(), &site.breaker),
         ("tests.tls", &Breaker::OfItsKind)
     );
     assert!(matches!(
@@ -364,7 +364,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         }
     );
     assert_eq!(
-        (leased.origin.field.as_str(), leased.level),
+        (leased.origin.field(), leased.level),
         ("tests.dhcp", Level::Three)
     );
 }
@@ -519,7 +519,7 @@ fn a_horizon_and_a_journal_s_line_are_claims_of_their_kind() {
         );
         assert_eq!(said.check, Check::Logged(logged), "{block}");
         assert_eq!(
-            (said.origin.field.as_str(), said.level),
+            (said.origin.field(), said.level),
             ("tests.journal", Level::Three)
         );
         assert!(
@@ -544,7 +544,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
         }
     );
     assert_eq!(
-        (exposed.origin.field.as_str(), &exposed.breaker),
+        (exposed.origin.field(), &exposed.breaker),
         ("tests.reachable", &Breaker::OfItsKind)
     );
     assert!(matches!(
@@ -609,7 +609,7 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
         "  - name: check\n    command: [/usr/bin/test, \"$HOME; false\", =, \"$HOME; false\"]\n"
     ));
     let check = test_claim("  - name: check\n    command: [/bin/true]\n", "check");
-    assert_eq!(check.origin.field, "tests.command");
+    assert_eq!(check.origin.field(), "tests.command");
     assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
 }
 
@@ -642,21 +642,21 @@ fn a_test_of_steps_is_a_claim_of_its_steps_roles_and_a_claim_each_step() {
             Role::Check,
         ])
     );
-    assert_eq!(test.origin.field, "tests.steps");
+    assert_eq!(test.origin.field(), "tests.steps");
     assert_eq!(test.level, Level::Three);
     assert!(matches!(test.breaker, Breaker::Unbreakable(..)));
     let step = |number: usize| the_test(claims.clone(), &format!("seeded/{number}"));
     // A check, claimed as its kind claims it, at its field among the steps.
     assert!(matches!(step(1).check, Check::CommandSucceeds { .. }));
-    assert_eq!(step(1).origin.field, "tests.steps.command");
-    assert_eq!(step(5).origin.field, "tests.steps.file");
+    assert_eq!(step(1).origin.field(), "tests.steps.command");
+    assert_eq!(step(5).origin.field(), "tests.steps.file");
     assert_eq!(step(5).breaker, Breaker::OfItsKind);
     // An act, done by the run, never broken.
     assert_eq!(
         step(2).check,
         Check::Act(Action::Restart("readings.service".to_owned()))
     );
-    assert_eq!(step(2).origin.field, "tests.steps.restart");
+    assert_eq!(step(2).origin.field(), "tests.steps.restart");
     assert!(matches!(step(2).breaker, Breaker::Unbreakable(..)));
     assert_eq!(
         step(4).check,
@@ -689,7 +689,7 @@ fn a_journal_step_after_an_act_reads_the_unit_s_lines_since_the_act() {
          \x20     - journal: unbound.service\n        contains: \"rpz: applied [feodo]\"\n",
     );
     let journal = the_test(claims, "refused/2");
-    assert_eq!(journal.origin.field, "tests.steps.journal");
+    assert_eq!(journal.origin.field(), "tests.steps.journal");
     assert!(
         matches!(&journal.check, Check::Logged(_)),
         "{:?}",
@@ -783,7 +783,7 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         mends,
         "mv -T -- '/etc/alternatives/x.atomos-broken' '/etc/alternatives/x'"
     );
-    assert_eq!(link.origin.field, "tests.link");
+    assert_eq!(link.origin.field(), "tests.link");
 }
 
 #[test]
@@ -810,7 +810,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
         }
     );
     assert_eq!(claim.breaker, Breaker::OfItsKind);
-    assert_eq!(claim.origin.field, "tests.latency");
+    assert_eq!(claim.origin.field(), "tests.latency");
     let turned = the_test(
         claims_on(lan, &source(&format!("{timed}    holds: false\n"))),
         "t",
