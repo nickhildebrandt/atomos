@@ -52,6 +52,9 @@ pub enum Error {
         /// The golden's line there; empty where the golden has ended.
         golden: String,
     },
+    /// The view could not be recorded as a reference of the look.
+    #[error("the view could not be recorded as a reference of the look")]
+    Reference(#[source] crate::reference::Error),
 }
 
 /// Holds a [`tree`] to its golden, or, with `ATOMOS_BLESS=1`, writes it as
@@ -61,6 +64,11 @@ pub enum Error {
 ///
 /// When the golden cannot be read or written, or the tree differs from it.
 pub fn compare(tree: &str, golden: &Path) -> Result<(), Error> {
+    // A run that records the look's references judges nothing: the view is
+    // recorded as the session draws it.
+    if let Some(capture) = crate::reference::Capture::asked().map_err(Error::Reference)? {
+        return crate::reference::tree(&capture, tree, golden).map_err(Error::Reference);
+    }
     if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
         let unwritten = |source| Error::Unwritten {
             path: golden.to_owned(),
@@ -147,6 +155,7 @@ pub fn tree(root: &impl IsA<gtk::Accessible>) -> String {
         }
         written.push('\n');
     });
+    crate::reference::told(root.as_ref(), &written);
     written
 }
 
@@ -214,7 +223,7 @@ fn composite(control: &gtk::Widget, part: &gtk::Widget) -> bool {
 
 /// Calls `visit` for an accessible and, depth first, each one under it
 /// that is shown.
-fn walk(
+pub(crate) fn walk(
     accessible: &gtk::Accessible,
     depth: usize,
     visit: &mut impl FnMut(&gtk::Accessible, usize),
@@ -262,7 +271,7 @@ fn texted(accessible: &gtk::Accessible) -> bool {
 }
 
 /// The text a widget shows of its own: a label's, a button's, an entry's.
-fn text_of(widget: &gtk::Widget) -> Option<String> {
+pub(crate) fn text_of(widget: &gtk::Widget) -> Option<String> {
     if let Some(label) = widget.downcast_ref::<gtk::Label>() {
         return Some(label.label().into());
     }

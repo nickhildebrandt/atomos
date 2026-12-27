@@ -49,6 +49,12 @@ pub enum Error {
     /// The renderer could not be started.
     #[error("GTK's Cairo renderer could not be started")]
     Renderer(#[source] glib::Error),
+    /// GTK chose no renderer for the widget's surface.
+    #[error("GTK chose no renderer for the widget's surface")]
+    Unchosen,
+    /// The view could not be recorded as a reference of the look.
+    #[error("the view could not be recorded as a reference of the look")]
+    Reference(#[source] crate::reference::Error),
     /// The reference picture could not be read.
     #[error(
         "the reference picture {path} could not be read: write it with ATOMOS_BLESS=1 and look at it"
@@ -311,21 +317,53 @@ pub fn rendered_within(
     let widget = widget.as_ref();
     let drawn = drawn(widget, bound)?;
     let (width, height) = (drawn.intrinsic_width(), drawn.intrinsic_height());
+    // In device pixels, as the display's scale draws the widget: one to
+    // one on the tests' display, two to one on a session's at scale two
+    // (crate::reference).
+    let scale = widget.scale_factor();
     let snapshot = gtk::Snapshot::new();
+    if scale != 1 {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a display's scale is a small whole number, which an f32 holds exactly"
+        )]
+        let factor = scale as f32;
+        snapshot.scale(factor, factor);
+    }
     drawn.snapshot(&snapshot, f64::from(width), f64::from(height));
     let node = snapshot.to_node().ok_or(Error::Empty)?;
+    let renderer = renderer(widget)?;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a widget's size in device pixels is far below the 2^24 an f32 holds exactly"
+    )]
+    let viewport = graphene::Rect::new(0.0, 0.0, (width * scale) as f32, (height * scale) as f32);
+    let texture = renderer.render_texture(&node, Some(&viewport));
+    crate::reference::drawn(widget, &texture, &renderer);
+    renderer.unrealize();
+    Ok(texture)
+}
+
+/// The renderer a widget's picture is drawn by: GTK's Cairo renderer, as
+/// the tests draw; in a record of the look's references, the renderer GTK
+/// chooses for the widget's surface, as the session's apps draw, on a GPU
+/// or on Mesa's software rasteriser (`crate::reference::Renderer`).
+fn renderer(widget: &gtk::Widget) -> Result<gsk::Renderer, Error> {
+    let recorded = crate::reference::Capture::asked()
+        .map_err(Error::Reference)?
+        .is_some();
+    if recorded {
+        return widget
+            .native()
+            .and_then(|native| native.surface())
+            .and_then(|surface| gsk::Renderer::for_surface(&surface))
+            .ok_or(Error::Unchosen);
+    }
     let renderer = gsk::CairoRenderer::new();
     renderer
         .realize_for_display(&widget.display())
         .map_err(Error::Renderer)?;
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a widget's size is far below the 2^24 an f32 holds exactly"
-    )]
-    let viewport = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
-    let texture = renderer.render_texture(&node, Some(&viewport));
-    renderer.unrealize();
-    Ok(texture)
+    Ok(renderer.upcast())
 }
 
 /// Draws `widget` again and runs the main loop until a frame has drawn it,
@@ -433,6 +471,11 @@ pub fn compare_keeping(
 
 /// [`compare_keeping`] in `evidence`, or keeping nothing without one.
 fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
+    // A run that records the look's references judges nothing: the view is
+    // recorded as the session draws it.
+    if crate::reference::picture(drawn, reference).map_err(Error::Reference)? {
+        return Ok(());
+    }
     if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
         return blessed(drawn, reference);
     }
