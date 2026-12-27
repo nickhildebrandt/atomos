@@ -118,7 +118,7 @@ atomos-ip-address = { workspace = true }
 # rule 28).
 atomos-journal = { workspace = true }
 # The record of what a run of `atomos test` saw of the surface, read and
-# written as JSON (`coverage::record`, decision 0277 §9) -- and, in the
+# written as JSON (`reach::record`, decision 0277 §9) -- and, in the
 # tests, any YAML read into one type by the configuration's reader: the
 # editor's second judge, beside its own reading (tests/edit.rs).
 atomos-json = { workspace = true }

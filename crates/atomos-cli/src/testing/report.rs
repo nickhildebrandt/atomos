@@ -18,8 +18,9 @@ use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_output::Outcome;
+use atomos_test_record::Said;
 use atomos_test_world::answer::{
-    ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Verdict,
+    ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Verdict,
 };
 use atomos_test_world::unescape;
 
@@ -34,34 +35,53 @@ pub(crate) const RUN_CONSOLE: &str = "atomos-test.serial.log";
 /// a record a line, numbered from 1.
 pub(crate) const RUN_TRANSCRIPT: &str = "atomos-test.transcript";
 
-/// How a claim came out.
+/// How a claim came out: its verdict, in the one vocabulary of every
+/// runner's record (`atomos_test_record::Verdict`), and why -- empty where
+/// it held. The claim's id is its [`Claim`]'s.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Answer {
-    /// It holds.
-    Held,
-    /// It does not, and why.
-    Failed(String),
-    /// Nobody asked it, and why not.
-    Unasked(String),
-    /// It is about what is not built, and what.
-    Unbuilt(String),
-    /// It was not judged, and why: an attack after one whose units outlived
-    /// their kill, not made (decision 0152). Never a pass: a run with one
-    /// did not pass.
-    Unjudged(String),
+pub(crate) struct Answer {
+    pub(crate) verdict: atomos_test_record::Verdict,
+    pub(crate) reason: String,
 }
 
 impl Answer {
-    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: the
-    /// one map of a run's answers onto it.
+    /// It holds.
+    pub(crate) const fn held() -> Self {
+        Self::new(atomos_test_record::Verdict::Held, String::new())
+    }
+
+    /// It does not, and why.
+    pub(crate) const fn failed(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::Failed, why)
+    }
+
+    /// Nobody asked it, and why not.
+    pub(crate) const fn not_asked(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::NotAsked, why)
+    }
+
+    /// It is about what is not built, and what.
+    pub(crate) const fn not_built(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::NotBuilt, why)
+    }
+
+    /// Of `verdict`, for `reason`.
+    pub(crate) const fn new(verdict: atomos_test_record::Verdict, reason: String) -> Self {
+        Self { verdict, reason }
+    }
+
+    /// It was not judged, and why: an attack after one whose units outlived
+    /// their kill, not made (decision 0152). Never a pass (REQ-BOOT-211).
+    pub(crate) const fn unjudged(why: String) -> Self {
+        Self::new(atomos_test_record::Verdict::Unjudged, why)
+    }
+}
+
+impl Answer {
+    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: its
+    /// verdict as the record's one map says it.
     pub(crate) fn told(&self) -> (Outcome, &str) {
-        match self {
-            Self::Held => (Outcome::Held, ""),
-            Self::Failed(why) => (Outcome::Failed, why),
-            Self::Unasked(why) => (Outcome::NotAsked, why),
-            Self::Unbuilt(why) => (Outcome::NotBuilt, why),
-            Self::Unjudged(why) => (Outcome::NotJudged, why),
-        }
+        (self.verdict.told(), &self.reason)
     }
 }
 
@@ -132,7 +152,7 @@ pub(crate) fn answers(
                 ..Claim::new(id, origin, answer)
             };
             if let Some(why) = left.get(id) {
-                return Some(vec![claim(Answer::Unasked(why.clone()), None)]);
+                return Some(vec![claim(Answer::not_asked(why.clone()), None)]);
             }
             if let Some(answer) = here.get(id) {
                 return Some(vec![claim(answer.clone(), None)]);
@@ -144,18 +164,17 @@ pub(crate) fn answers(
                 }
                 _ => from_the_image.get(id),
             };
-            let answer = match (said.map(|said| said.verdict), artefact) {
-                (Some(Verdict::Elsewhere) | None, true) | (Some(Verdict::Ok), _) => Answer::Held,
-                (Some(Verdict::Failed), _) => Answer::Failed(reason(said)),
-                (Some(Verdict::Unbuilt), _) => Answer::Unbuilt(reason(said)),
-                (Some(Verdict::Unjudged), _) => Answer::Unjudged(reason(said)),
-                // A suite not asked, as its daemon says why: the report held
-                // no case.
-                (Some(Verdict::Skipped), _) => Answer::Unasked(reason(said)),
-                (Some(Verdict::Elsewhere), false) => {
-                    Answer::Unasked(format!("{}, and the prober did not ask it", reason(said)))
+            // The daemons' words by their one map onto the record's
+            // (`Verdict::recorded`) -- a suite not asked, as its daemon says
+            // why, the report holding no case, among them -- and `elsewhere`,
+            // which is none, answered by whoever asks it.
+            let answer = match (said.and_then(|said| said.verdict.recorded()), artefact) {
+                (None, true) | (Some(atomos_test_record::Verdict::Held), _) => Answer::held(),
+                (Some(recorded), _) => Answer::new(recorded, reason(said)),
+                (None, false) if said.is_some() => {
+                    Answer::not_asked(format!("{}, and the prober did not ask it", reason(said)))
                 }
-                (None, false) => Answer::Unasked("neither daemon answered it".to_owned()),
+                (None, false) => Answer::not_asked("neither daemon answered it".to_owned()),
             };
             // The line an answer of the machines' came from, and none for
             // what nobody asked.
@@ -210,11 +229,19 @@ fn cases(said: &[Line], suite: &Claim) -> Vec<Claim> {
 /// What a case's line says of it: held, failed, or skipped by the suite --
 /// not asked, and what the suite said. None for a line no case is said by.
 fn of_a_case(line: &Line) -> Option<Answer> {
-    Some(match line.verdict {
-        Verdict::Ok => Answer::Held,
-        Verdict::Failed => Answer::Failed(line.reason.clone()),
-        Verdict::Skipped => Answer::Unasked(skipped(&line.reason)),
-        Verdict::Unbuilt | Verdict::Unjudged | Verdict::Elsewhere => return None,
+    use atomos_test_record::Verdict as Recorded;
+    Some(match line.verdict.recorded()? {
+        Recorded::Held => Answer::held(),
+        Recorded::Failed => Answer::failed(line.reason.clone()),
+        Recorded::NotAsked => Answer::not_asked(skipped(&line.reason)),
+        Recorded::NotBuilt
+        | Recorded::Unjudged
+        | Recorded::Unmet
+        | Recorded::HeldWhileBroken
+        | Recorded::NotBreakable
+        | Recorded::Invalid
+        | Recorded::Recorded
+        | Recorded::Undecided => return None,
     })
 }
 
@@ -244,7 +271,7 @@ pub(crate) fn unasked(said: &Line) -> String {
 /// each given its line of the run's (`TESTD run <verdict> ...`, roadmap
 /// M0.268): the claim's kind, what was asked -- its fields as the claims
 /// file `claims_file` holds them, said as the daemons say them, by the one
-/// function of both ([`Said::asked`]): a page claim's request content by
+/// function of both ([`atomos_test_world::answer::asked`]): a page claim's request content by
 /// its digest alone --, the raw answer one that held was held by, `raw` of
 /// it, and `at`, when, in milliseconds since the Unix epoch.
 /// Gives those lines, a line each, as the run's console ([`RUN_CONSOLE`])
@@ -258,17 +285,27 @@ pub(crate) fn told_by_the_run(
 ) -> String {
     let mut told = String::new();
     for claim in claims.iter_mut().filter(|claim| claim.said.is_none()) {
-        let (verdict, reason, raw) = match &claim.answer {
-            Answer::Held => (Verdict::Ok, String::new(), Some(raw(claim))),
-            Answer::Failed(why) => (Verdict::Failed, why.clone(), None),
-            Answer::Unjudged(why) => (Verdict::Unjudged, why.clone(), None),
-            Answer::Unasked(_) | Answer::Unbuilt(_) => continue,
+        // What nobody asked, or is about what is not built, the run says
+        // no line of; nor of a verdict no claim of a machine's is given.
+        let (verdict, raw) = match claim.answer.verdict {
+            atomos_test_record::Verdict::Held => (Verdict::Ok, Some(raw(claim))),
+            atomos_test_record::Verdict::Failed => (Verdict::Failed, None),
+            atomos_test_record::Verdict::Unjudged => (Verdict::Unjudged, None),
+            atomos_test_record::Verdict::NotAsked
+            | atomos_test_record::Verdict::NotBuilt
+            | atomos_test_record::Verdict::Unmet
+            | atomos_test_record::Verdict::HeldWhileBroken
+            | atomos_test_record::Verdict::NotBreakable
+            | atomos_test_record::Verdict::Invalid
+            | atomos_test_record::Verdict::Recorded
+            | atomos_test_record::Verdict::Undecided => continue,
         };
+        let reason = claim.answer.reason.clone();
         let (kind, fields) = fields_of(claims_file, &claim.id);
         let line = Line {
             reason,
             kind: claim.kind.clone(),
-            asked: Some(Said::asked(
+            asked: Some(atomos_test_world::answer::asked(
                 &kind,
                 &fields,
                 atomos_cryptography::digest::content,
@@ -569,7 +606,7 @@ pub(crate) fn state_of<'l>(line: &'l str, unit: &str) -> Option<Result<&'l str, 
 pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
     said.lines()
         .filter_map(|line| answered(line, speaker))
-        .filter(|claim| claim.given == Given::Held)
+        .filter(|claim| claim.answer == Answer::held())
         .map(|claim| (claim.id, claim.origin))
         .collect()
 }
@@ -615,41 +652,15 @@ pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
     by_id.into_values().collect()
 }
 
-/// What a daemon's answer gives a claim it asked: never that nobody asked
-/// it, which no answer says.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Given {
-    /// It holds.
-    Held,
-    /// It does not, and why.
-    Failed(String),
-    /// It is about what is not built, and what.
-    Unbuilt(String),
-    /// It was not judged, and why: no pass -- an attack's units outlived
-    /// their kill, and what was asked after it says nothing.
-    Unjudged(String),
-}
-
-impl Given {
-    /// How a person reads it ([`Outcome`]'s one vocabulary), and why: the
-    /// one map of a daemon's answer lines onto it.
-    pub(crate) fn told(&self) -> (Outcome, &str) {
-        match self {
-            Self::Held => (Outcome::Held, ""),
-            Self::Failed(why) => (Outcome::Failed, why),
-            Self::Unbuilt(why) => (Outcome::NotBuilt, why),
-            Self::Unjudged(why) => (Outcome::NotJudged, why),
-        }
-    }
-}
-
 /// A claim as one line of a daemon's answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Answered {
     pub(crate) id: String,
     /// The declaration it came from: a field and a line, or `-` for none.
     pub(crate) origin: String,
-    pub(crate) given: Given,
+    /// What the line gives it: never that nobody asked it, which no
+    /// answer says.
+    pub(crate) answer: Answer,
     /// The line it was answered by.
     pub(crate) said: Line,
 }
@@ -662,21 +673,20 @@ pub(crate) struct Answered {
 /// not asked.
 pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
     let said = one(line, speaker)?;
-    let given = match said.verdict {
-        Verdict::Ok => Given::Held,
-        Verdict::Failed => Given::Failed(said.reason.clone()),
-        Verdict::Unbuilt => Given::Unbuilt(said.reason.clone()),
-        Verdict::Unjudged => Given::Unjudged(said.reason.clone()),
+    // The daemons' words by their one map onto the record's
+    // (`Verdict::recorded`); `elsewhere` is none.
+    let answer = match said.verdict.recorded()? {
+        atomos_test_record::Verdict::Held => Answer::held(),
         // Not asked -- a case its suite skipped, a suite whose report held
         // no case -- which no answer gives: the run's answers and the record
         // say it ([`answers`], [`unasked`]).
-        Verdict::Skipped => return None,
-        Verdict::Elsewhere => return None,
+        atomos_test_record::Verdict::NotAsked => return None,
+        recorded => Answer::new(recorded, said.reason.clone()),
     };
     Some(Answered {
         id: said.id.clone(),
         origin: said.origin.clone(),
-        given,
+        answer,
         said,
     })
 }
@@ -689,8 +699,8 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::{
-        Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
-        could_not, done, every_broken, held, left_to_the_cluster, left_to_the_prober, said_content,
+        Answer, Broken, BrokenClaim, Claim, answered, answers, broken, broken_line, could_not,
+        done, every_broken, held, left_to_the_cluster, left_to_the_prober, said_content,
         said_value, started_alone, state_of, summed_up, tests_in, told_by_the_run, unasked,
     };
 
@@ -707,11 +717,11 @@ mod tests {
         let why = || "why".to_owned();
         assert_eq!(
             [
-                Answer::Held,
-                Answer::Failed(why()),
-                Answer::Unasked(why()),
-                Answer::Unbuilt(why()),
-                Answer::Unjudged(why()),
+                Answer::held(),
+                Answer::failed(why()),
+                Answer::not_asked(why()),
+                Answer::not_built(why()),
+                Answer::unjudged(why()),
             ]
             .iter()
             .map(Answer::told)
@@ -724,16 +734,19 @@ mod tests {
                 (Outcome::NotJudged, "why"),
             ]
         );
+        // A daemon's answer lines, each as it arrives.
+        let given: Vec<Answer> = [
+            "TESTD ok system:hostname/live [hostname:4]",
+            "TESTD failed system:hostname/live [hostname:4]\twhy",
+            "TESTD unbuilt system:hostname/live [hostname:4]\twhy",
+            "TESTD unjudged system:hostname/live [hostname:4]\twhy",
+        ]
+        .iter()
+        .filter_map(|line| answered(line, Speaker::Machine))
+        .map(|claim| claim.answer)
+        .collect();
         assert_eq!(
-            [
-                Given::Held,
-                Given::Failed(why()),
-                Given::Unbuilt(why()),
-                Given::Unjudged(why()),
-            ]
-            .iter()
-            .map(Given::told)
-            .collect::<Vec<_>>(),
+            given.iter().map(Answer::told).collect::<Vec<_>>(),
             [
                 (Outcome::Held, ""),
                 (Outcome::Failed, "why"),
@@ -811,15 +824,15 @@ mod tests {
                     units outlived their kill";
         let why = "not made: an attack's units outlived their kill".to_owned();
         assert_eq!(
-            super::answered(line, Speaker::Machine).map(|claim| claim.given),
-            Some(Given::Unjudged(why.clone()))
+            super::answered(line, Speaker::Machine).map(|claim| claim.answer),
+            Some(Answer::unjudged(why.clone()))
         );
         let claims = "exhaustion:log_flood\t3\texhaustion:-\tattack\ttrue\n";
         let said = format!("{line}\n");
         let answered = super::answers(claims, (&said, ""), (&BTreeMap::new(), &BTreeMap::new()));
         assert_eq!(
             answer(&answered, "exhaustion:log_flood"),
-            &Answer::Unjudged(why)
+            &Answer::unjudged(why)
         );
     }
 
@@ -855,9 +868,9 @@ mod tests {
         let claims = answers(CLAIMS, (IMAGE, PROBER), (&left, &BTreeMap::new()));
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
-            &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
+            &Answer::not_asked("left out: --leave-out dns:reaches/".to_owned())
         );
-        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Held);
+        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::held());
     }
 
     #[test]
@@ -870,27 +883,27 @@ mod tests {
         assert_eq!(claims.len(), 7, "one per claim the image carries");
         assert_eq!(
             answer(&claims, "output:built/uki"),
-            &Answer::Held,
+            &Answer::held(),
             "the UKI the image started is there"
         );
-        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Held);
+        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::held());
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
-            &Answer::Failed("nothing matched".to_owned()),
+            &Answer::failed("nothing matched".to_owned()),
             "the image's own answer, not the prober's about itself"
         );
-        assert_eq!(answer(&claims, "ssh:reachable/private"), &Answer::Held);
+        assert_eq!(answer(&claims, "ssh:reachable/private"), &Answer::held());
         assert_eq!(
             answer(&claims, "services:ntp/dmz"),
-            &Answer::Failed("udp/123 at 172.16.20.1 does not answer from dmz".to_owned())
+            &Answer::failed("udp/123 at 172.16.20.1 does not answer from dmz".to_owned())
         );
         assert_eq!(
             answer(&claims, "vault:sealed"),
-            &Answer::Unbuilt("the TPM's seal waits for the installer".to_owned())
+            &Answer::not_built("the TPM's seal waits for the installer".to_owned())
         );
         assert_eq!(
             answer(&claims, "ssh:reachable/uplink"),
-            &Answer::Unasked(
+            &Answer::not_asked(
                 "a port is answered from a network, not from here, and the prober did not ask it"
                     .to_owned()
             ),
@@ -949,7 +962,7 @@ mod tests {
             (
                 Speaker::Prober,
                 Some("lan"),
-                Answer::Failed("answered with 404".to_owned())
+                Answer::failed("answered with 404".to_owned())
             )
         );
         assert_eq!(
@@ -998,23 +1011,27 @@ mod tests {
             [
                 (
                     "tests:suite",
-                    &Answer::Failed("1 of 3 cases failed".to_owned()),
+                    &Answer::failed("1 of 3 cases failed".to_owned()),
                     suite
                 ),
-                ("tests:suite/login%20page", &Answer::Held, suite),
+                ("tests:suite/login%20page", &Answer::held(), suite),
                 (
                     "tests:suite/health",
-                    &Answer::Failed("expected 200".to_owned()),
+                    &Answer::failed("expected 200".to_owned()),
                     suite
                 ),
                 (
                     "tests:suite/slow",
-                    &Answer::Unasked("the suite skipped it: nightly only".to_owned()),
+                    &Answer::not_asked("the suite skipped it: nightly only".to_owned()),
                     suite
                 ),
-                ("tests:other", &Answer::Held, suite),
-                ("tests:other/a", &Answer::Held, suite),
-                ("tests:left", &Answer::Unasked("left out".to_owned()), suite),
+                ("tests:other", &Answer::held(), suite),
+                ("tests:other/a", &Answer::held(), suite),
+                (
+                    "tests:left",
+                    &Answer::not_asked("left out".to_owned()),
+                    suite
+                ),
             ]
         );
         // Each case of its suite's place, its time its own line's.
@@ -1047,7 +1064,7 @@ mod tests {
             said,
             [(
                 "tests:suite",
-                &Answer::Unasked("the report holds no case".to_owned())
+                &Answer::not_asked("the report holds no case".to_owned())
             )]
         );
     }
@@ -1085,7 +1102,7 @@ mod tests {
                 &answers(CLAIMS, (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
                 "system:hostname/live"
             ),
-            &Answer::Held
+            &Answer::held()
         );
     }
 
@@ -1134,11 +1151,11 @@ mod tests {
         )
         .expect("an answer");
         assert_eq!(
-            (claim.id.as_str(), claim.origin.as_str(), &claim.given),
+            (claim.id.as_str(), claim.origin.as_str(), &claim.answer),
             (
                 "dns:reaches/9.9.9.9",
                 "dns.upstream:12",
-                &Given::Failed("nothing matched".to_owned())
+                &Answer::failed("nothing matched".to_owned())
             )
         );
         assert_eq!(
@@ -1147,12 +1164,12 @@ mod tests {
             "the line it came from, kept"
         );
         assert_eq!(
-            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.given),
-            Some(Given::Held)
+            said("TESTD ok system:hostname/live [hostname:4]").map(|claim| claim.answer),
+            Some(Answer::held())
         );
         assert_eq!(
-            said("TESTD unbuilt vault:sealed [vault.unlock:-]\tno TPM").map(|claim| claim.given),
-            Some(Given::Unbuilt("no TPM".to_owned()))
+            said("TESTD unbuilt vault:sealed [vault.unlock:-]\tno TPM").map(|claim| claim.answer),
+            Some(Answer::not_built("no TPM".to_owned()))
         );
         assert_eq!(
             said("TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a network"),
@@ -1166,8 +1183,8 @@ mod tests {
                 "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
                 Speaker::Prober
             )
-            .map(|claim| claim.given),
-            Some(Given::Held)
+            .map(|claim| claim.answer),
+            Some(Answer::held())
         );
     }
 
@@ -1284,7 +1301,7 @@ mod tests {
         assert_eq!(claims.len(), 1);
         assert_eq!(claims[0].kind, None);
         assert_eq!(claims[0].origin, "hostname:4");
-        assert_eq!(claims[0].answer, Answer::Held);
+        assert_eq!(claims[0].answer, Answer::held());
     }
 
     #[test]
@@ -1430,7 +1447,8 @@ mod tests {
         // the run's line (`TESTD run`), which the answer line's one
         // definition reads back, with the claim's kind, its fields as the
         // claims file holds them, the raw answer of one that held and when.
-        use atomos_test_world::answer::{Answer as Line, Said, Verdict};
+        use atomos_test_record::Said;
+        use atomos_test_world::answer::{Answer as Line, Verdict};
 
         let claims_file = "output:built/uki\t4\ttarget:2\tartefact\tuki\n\
             wires:crossed/lan\t4\tnetworks.lan:9\tencrypted\tlan\n";
@@ -1438,21 +1456,21 @@ mod tests {
         let mut claims = vec![
             Claim {
                 kind: Some("artefact".to_owned()),
-                ..Claim::new("output:built/uki", "target:2", Answer::Held)
+                ..Claim::new("output:built/uki", "target:2", Answer::held())
             },
             Claim {
                 kind: Some("encrypted".to_owned()),
                 ..Claim::new(
                     "wires:crossed/lan",
                     "networks.lan:9",
-                    Answer::Failed("dns in the clear".to_owned()),
+                    Answer::failed("dns in the clear".to_owned()),
                 )
             },
             Claim {
                 said: Some(Box::new(daemon.clone())),
-                ..Claim::new("system:hostname/live", "hostname:4", Answer::Held)
+                ..Claim::new("system:hostname/live", "hostname:4", Answer::held())
             },
-            Claim::new("tests:left", "-", Answer::Unasked("left out".to_owned())),
+            Claim::new("tests:left", "-", Answer::not_asked("left out".to_owned())),
         ];
         let told = told_by_the_run(
             &mut claims,
@@ -1507,12 +1525,12 @@ mod tests {
             Claim::new(
                 "tests:t",
                 "tests.steps:1",
-                Answer::Unjudged("step 2, tests:t/2: not made".to_owned()),
+                Answer::unjudged("step 2, tests:t/2: not made".to_owned()),
             ),
             Claim::new(
                 "tests:u",
                 "tests.steps:9",
-                Answer::Unbuilt("roadmap M3.158".to_owned()),
+                Answer::not_built("roadmap M3.158".to_owned()),
             ),
         ];
         let told = told_by_the_run(
@@ -1540,10 +1558,11 @@ mod tests {
         // the run answers itself, plain and unbuilt. Oracle: the
         // specification's rule that content is said by its length and
         // SHA-256 alone (docs/boot/testd.md, "What it says"), and the test
-        // daemon's line of the same claim (`Said::asked`, the one function
+        // daemon's line of the same claim (`atomos_test_world::answer::asked`, the one function
         // of both): neither the content nor the password is on the run's
         // line, the content's digest is, and every other field stands.
-        use atomos_test_world::answer::{Answer as Line, Said};
+        use atomos_test_record::Said;
+        use atomos_test_world::answer::Answer as Line;
 
         let password = "dummy-planted-2";
         let content = format!("{{\"user\":\"admin\",\"password\":\"{password}\"}}");
@@ -1567,14 +1586,14 @@ mod tests {
         let mut claims = vec![
             Claim {
                 kind: Some("http".to_owned()),
-                ..Claim::new("web:login", "pages:3", Answer::Held)
+                ..Claim::new("web:login", "pages:3", Answer::held())
             },
             Claim {
                 kind: Some("http".to_owned()),
                 ..Claim::new(
                     "web:later",
                     "pages:9",
-                    Answer::Failed("not built".to_owned()),
+                    Answer::failed("not built".to_owned()),
                 )
             },
         ];
@@ -1598,7 +1617,7 @@ mod tests {
         unbuilt.extend(asked);
         assert_eq!(lines[1].asked, Some(Said::Whole(unbuilt.join("\t"))));
         // What the test daemon says of the same claim, by the same function.
-        let daemon = Said::asked(
+        let daemon = atomos_test_world::answer::asked(
             "http",
             &fields.map(str::to_owned),
             atomos_cryptography::digest::content,

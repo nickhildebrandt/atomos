@@ -6,9 +6,11 @@
 //! machine and the claim's family, its `name` the claim's id (and the phase
 //! after a first round), its `file` and `line` where the claim was declared,
 //! its `time` how long asking took -- with a `failure` for what did not
-//! hold, a `skipped` for what nobody asked, is not built or cannot be
-//! broken, and each file kept as evidence as `[[ATTACHMENT|<path>]]` in its
-//! `system-out`, the form Jenkins' attachments and GitLab's read. What
+//! hold, an `error` for what lets no run pass and neither held nor failed
+//! -- not judged, or measured by what could not be trusted -- a `skipped`
+//! for what was skipped or neither and fails nothing -- JUnit has no word
+//! for CTRF's `other` -- and each file kept as `[[ATTACHMENT|<path>]]` in
+//! its `system-out`, the form Jenkins' attachments and GitLab's read. What
 //! stopped a machine's test is a case of its suite's named after the
 //! machine, with an `error` -- counted among the suite's errors, so that a
 //! CI reading the report alone does not take a machine that never answered
@@ -19,10 +21,11 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use super::{Entry, Fault, Outcome, Record};
+use crate::{Entry, Fault, Record, Status, Verdict};
 
 /// The record as JUnit's XML, ended by a newline.
-pub(super) fn document(record: &Record) -> String {
+#[must_use]
+pub fn document(record: &Record) -> String {
     let mut machines: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
     for entry in &record.entries {
         machines.entry(&entry.machine).or_default().push(entry);
@@ -34,7 +37,8 @@ pub(super) fn document(record: &Record) -> String {
     let took = record.stopped_ms.saturating_sub(record.started_ms);
     let all: Vec<&Entry> = record.entries.iter().collect();
     let mut out = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"atomos test\" {}>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"{}\" {}>\n",
+        escaped(&record.tool.name),
         counts(&all, record.faults.len(), took)
     );
     for (machine, entries) in &machines {
@@ -71,32 +75,51 @@ pub(super) fn document(record: &Record) -> String {
     out
 }
 
-/// The counts of `entries` and of `errors`, each a case, and the `time`
-/// they took, as a suite's attributes.
-fn counts(entries: &[&Entry], errors: usize, took: u64) -> String {
-    let count =
-        |kind: fn(Outcome) -> bool| entries.iter().filter(|entry| kind(entry.outcome)).count();
+/// The counts of `entries` and of the `stopped` machines' errors, each a
+/// case, and the `time` they took, as a suite's attributes.
+fn counts(entries: &[&Entry], stopped: usize, took: u64) -> String {
+    let count = |said: Element| {
+        entries
+            .iter()
+            .filter(|entry| element(entry.verdict()) == said)
+            .count()
+    };
     format!(
-        "tests=\"{}\" failures=\"{}\" errors=\"{errors}\" skipped=\"{}\" time=\"{}\"",
-        entries.len() + errors,
-        count(failure),
-        count(skipped),
+        "tests=\"{}\" failures=\"{}\" errors=\"{}\" skipped=\"{}\" time=\"{}\"",
+        entries.len() + stopped,
+        count(Element::Failure),
+        stopped + count(Element::Error),
+        count(Element::Skipped),
         seconds(took)
     )
 }
 
-/// Whether an outcome is a JUnit failure.
-fn failure(outcome: Outcome) -> bool {
-    matches!(outcome, Outcome::Failed | Outcome::HeldWhileBroken)
+/// What JUnit says a verdict by: a case alone, or a case holding one of
+/// its three elements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Element {
+    /// A case with neither: it passed.
+    Case,
+    /// `failure`: it did not hold.
+    Failure,
+    /// `error`: it neither held nor failed, and lets no run pass
+    /// ([`Verdict::passes`]) -- not judged, or measured by what could not
+    /// be trusted.
+    Error,
+    /// `skipped`: skipped, or neither a pass nor a failure, and failing
+    /// nothing -- JUnit has no other word for it.
+    Skipped,
 }
 
-/// Whether an outcome is skipped: JUnit has no other word for what nobody
-/// asked, what is not built and what cannot be broken.
-fn skipped(outcome: Outcome) -> bool {
-    matches!(
-        outcome,
-        Outcome::NotAsked | Outcome::NotBuilt | Outcome::NotBreakable
-    )
+/// The element JUnit says `verdict` by: its status, and whether a run it
+/// is said in may pass.
+const fn element(verdict: Verdict) -> Element {
+    match (verdict.status(), verdict.passes()) {
+        (Status::Failed, _) => Element::Failure,
+        (Status::Passed, true) => Element::Case,
+        (Status::Skipped | Status::Other, true) => Element::Skipped,
+        (Status::Passed | Status::Skipped | Status::Other, false) => Element::Error,
+    }
 }
 
 /// Milliseconds as JUnit's seconds.
@@ -121,25 +144,35 @@ fn case(out: &mut String, entry: &Entry) {
         let _ = write!(attributes, " time=\"{}\"", seconds(took));
     }
     let mut inside = Vec::new();
-    let reason = || match (entry.outcome, entry.reason.is_empty()) {
-        (_, true) => entry.outcome.told().to_string(),
-        (outcome, false) => format!("{}: {}", outcome.told(), entry.reason),
+    let verdict = entry.verdict();
+    let reason = || match entry.conclusion.reason().as_str() {
+        "" => verdict.told().to_string(),
+        reason => format!("{}: {reason}", verdict.told()),
     };
-    if failure(entry.outcome) {
-        let mut said = format!("declared at {}", declared(entry));
-        for (word, value) in [("expected", &entry.expected), ("found", &entry.found)] {
-            if let Some(value) = value {
-                let _ = write!(said, "\n{word}: {value}");
+    match element(verdict) {
+        Element::Case => {}
+        said @ (Element::Failure | Element::Error) => {
+            let tag = if said == Element::Failure {
+                "failure"
+            } else {
+                "error"
+            };
+            let mut said = format!("declared at {}", declared(entry));
+            for (word, value) in [("expected", &entry.expected), ("found", &entry.found)] {
+                if let Some(value) = value {
+                    let _ = write!(said, "\n{word}: {value}");
+                }
             }
+            inside.push(format!(
+                "<{tag} message=\"{}\" type=\"{}\">{}</{tag}>",
+                escaped(&reason()),
+                verdict.word(),
+                escaped(&said)
+            ));
         }
-        inside.push(format!(
-            "<failure message=\"{}\" type=\"{}\">{}</failure>",
-            escaped(&reason()),
-            entry.outcome.word(),
-            escaped(&said)
-        ));
-    } else if skipped(entry.outcome) {
-        inside.push(format!("<skipped message=\"{}\"/>", escaped(&reason())));
+        Element::Skipped => {
+            inside.push(format!("<skipped message=\"{}\"/>", escaped(&reason())));
+        }
     }
     // The answer's evidence (roadmap M0.268), a line each -- what was asked,
     // the raw answer, each whole or by its digest, and when -- then each
@@ -147,18 +180,18 @@ fn case(out: &mut String, entry: &Entry) {
     let mut out_lines: Vec<String> = [("asked", &entry.asked), ("raw", &entry.raw)]
         .into_iter()
         .filter_map(|(key, said)| {
-            let (written, digest) = said.as_ref()?.written();
-            Some(if digest {
-                format!("{key} digest: {written}")
+            let said = said.as_ref()?;
+            Some(if said.is_digest() {
+                format!("{key} digest: {}", said.written())
             } else {
-                format!("{key}: {written}")
+                format!("{key}: {}", said.written())
             })
         })
         .chain(entry.at_ms.map(|at| format!("at_ms: {at}")))
         .collect();
     out_lines.extend(
         entry
-            .evidence
+            .attachments
             .iter()
             .map(|kept| format!("[[ATTACHMENT|{}]]", kept.path.display())),
     );
@@ -202,7 +235,7 @@ fn declared(entry: &Entry) -> String {
 /// Text as XML holds it in an attribute or between tags: the five that mean
 /// something escaped, and what XML 1.0 cannot hold at all -- a control
 /// character but the tab and the line breaks -- as the replacement character.
-pub(super) fn escaped(text: &str) -> String {
+fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {
@@ -229,57 +262,20 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use super::{declared, document, escaped, seconds};
-    use crate::testing::record::tests::{answered, kept_run, least, records, subject};
-    use crate::testing::record::{Entry, Fault, Outcome, Phase, Record};
-    use crate::testing::report;
-
-    /// A run's record made from the daemons' lines: the first round, the
-    /// breaking run, a round after a disturbance, a machine that never
-    /// answered, and a reason of every character XML must escape or cannot
-    /// hold.
-    fn recorded(run: &Path) -> Record {
-        let subject = subject(run);
-        let mut entries = subject.first(&answered());
-        let breaking = report::every_broken(
-            "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n\
-             TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\tnothing\n",
-        );
-        entries.extend(subject.broken(&breaking, &std::collections::BTreeMap::new(), ""));
-        let first = entries.clone();
-        entries.extend(subject.after(
-            "reset",
-            &first,
-            (&BTreeSet::from(["system:hostname/live".to_owned()]), ""),
-        ));
-        if let Some(odd) = entries
-            .iter_mut()
-            .find(|entry| entry.id == "dns:reaches/9.9.9.9")
-        {
-            odd.reason = "<&\"'>\t\u{1}\u{ffff} caf\u{e9}".to_owned();
-        }
-        Record {
-            run: "atomos-test-1-1".to_owned(),
-            started_ms: 1_000,
-            stopped_ms: 4_500,
-            entries,
-            faults: vec![Fault {
-                machine: "dmz".to_owned(),
-                message: "it did not start: no console".to_owned(),
-            }],
-        }
-    }
+    use super::{Element, declared, document, element, escaped, seconds};
+    use crate::tests::{least, records, sample};
+    use crate::{Conclusion, Entry, Place, Record, Verdict};
 
     #[test]
     fn a_case_says_where_it_was_declared_and_text_is_held_as_xml_holds_it() {
         let place = |file: Option<&str>, line, column| Entry {
-            place: crate::testing::record::Place {
+            place: Place {
                 file: file.map(str::to_owned),
                 field: "tests.a".to_owned(),
                 line,
                 column,
             },
-            ..subject(Path::new("/run/x")).first(&answered())[0].clone()
+            ..sample().entries[0].clone()
         };
         assert_eq!(
             declared(&place(Some("gw.yaml"), Some(3), Some(5))),
@@ -297,14 +293,26 @@ mod tests {
     }
 
     #[test]
-    fn each_machine_is_a_suite_and_each_outcome_its_element() {
-        let run = kept_run();
-        let record = recorded(run.path());
+    fn each_machine_is_a_suite_and_each_verdict_its_element() {
+        // Requirement: decision 0277 §6, JUnit's flat form. Technique:
+        // equivalence partitions, one entry of each verdict. Oracle: the
+        // form forges read, element by element.
+        let mut record = sample();
+        // Decided neither way at the confidence it is held to: a run to be
+        // made again, which lets no run pass (decision 0343).
+        record.entries.push(Entry {
+            conclusion: Conclusion::new(
+                "power:idle",
+                Verdict::Undecided,
+                "the interval spans the bound",
+            ),
+            ..record.entries[0].clone()
+        });
         let xml = document(&record);
-        assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites "));
-        // Every entry a case, and each fault; the first round's held claim
-        // with nothing in it, the failed one with its place and values, the
-        // skipped one with why.
+        assert!(xml.starts_with(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"atomos test\" "
+        ));
+        // Every entry a case, and each fault.
         assert_eq!(
             xml.matches("<testcase ").count(),
             record.entries.len() + record.faults.len()
@@ -336,15 +344,25 @@ mod tests {
             ),
             "{xml}"
         );
+        // What lets no run pass and neither held nor failed: an error.
+        for element in [
+            "<error message=\"invalid: the trace lost events\" type=\"invalid\">",
+            "<error message=\"not judged: not made: an attack&apos;s units outlived their kill\" \
+             type=\"unjudged\">",
+            "<error message=\"undecided: the interval spans the bound\" type=\"undecided\">",
+        ] {
+            assert!(xml.contains(element), "{element}\n{xml}");
+        }
+        for skipped in [
+            "<skipped message=\"not breakable: nothing\"/>",
+            "<skipped message=\"not applicable: no network is configured\"/>",
+            "<skipped message=\"recorded\"/>",
+            "<skipped message=\"not asked: left out by --leave-out tests:left\"/>",
+        ] {
+            assert!(xml.contains(skipped), "{skipped}\n{xml}");
+        }
         assert!(
-            xml.contains("<skipped message=\"not breakable: nothing\"/>"),
-            "{xml}"
-        );
-        assert!(
-            xml.contains(&format!(
-                "<system-out>[[ATTACHMENT|{}]]</system-out>",
-                run.path().join("image.serial.log").display()
-            )),
+            xml.contains("<system-out>[[ATTACHMENT|/run/x/image.serial.log]]</system-out>"),
             "{xml}"
         );
         // The machine that never answered: a suite of its own, its one
@@ -358,21 +376,18 @@ mod tests {
             ),
             "{xml}"
         );
-        assert_eq!(
-            xml.matches("errors=\"1\"").count(),
-            2,
-            "the suite's and the run's"
-        );
+        // The three entries said by an error, and the machine that never
+        // answered: its suite's, its machine's suite's and the run's.
+        for (errors, suites) in [("1", 1), ("3", 1), ("4", 1)] {
+            assert_eq!(
+                xml.matches(&format!("errors=\"{errors}\"")).count(),
+                suites,
+                "{errors}: {xml}"
+            );
+        }
         assert!(xml.contains("time=\"3.500\""), "the run's time: {xml}");
-        let outcomes: BTreeSet<Outcome> =
-            record.entries.iter().map(|entry| entry.outcome).collect();
-        assert_eq!(outcomes, BTreeSet::from(Outcome::ALL));
-        assert!(
-            record
-                .entries
-                .iter()
-                .any(|entry| entry.phase == Phase::After("reset"))
-        );
+        let verdicts: BTreeSet<Verdict> = record.entries.iter().map(Entry::verdict).collect();
+        assert_eq!(verdicts, BTreeSet::from(Verdict::ALL));
     }
 
     /// What libxml2's `xmllint` says of `file`, asked with `arguments`:
@@ -415,9 +430,18 @@ mod tests {
         format!("concat({}, '')", pieces.join(", \"'\", "))
     }
 
+    /// The entries of `record` JUnit says by `said`.
+    fn total(record: &Record, said: Element) -> usize {
+        record
+            .entries
+            .iter()
+            .filter(|entry| element(entry.verdict()) == said)
+            .count()
+    }
+
     /// Each entry of `record` one case of the report `file`, as xmllint reads
-    /// it: by its machine and name, at its place, of its outcome, with its
-    /// evidence.
+    /// it: by its machine and name, at its place, of its verdict, with its
+    /// attachments.
     fn every_case_where_its_entry_says(record: &Record, file: &Path) {
         let asked = |expression: &str| xpath(file, expression);
         for entry in &record.entries {
@@ -442,22 +466,14 @@ mod tests {
                     .line
                     .map_or_else(String::new, |line| line.to_string())
             );
-            let element = match entry.outcome {
-                Outcome::Failed | Outcome::HeldWhileBroken => "failure",
-                Outcome::NotAsked | Outcome::NotBuilt | Outcome::NotBreakable => "skipped",
-                Outcome::Held => "*[self::failure or self::skipped]",
+            let (said, expected) = match element(entry.verdict()) {
+                Element::Failure => ("failure", "1"),
+                Element::Error => ("error", "1"),
+                Element::Skipped => ("skipped", "1"),
+                Element::Case => ("*[self::failure or self::error or self::skipped]", "0"),
             };
-            let expected = if entry.outcome == Outcome::Held {
-                "0"
-            } else {
-                "1"
-            };
-            assert_eq!(
-                asked(&format!("count({case}/{element})")),
-                expected,
-                "{case}"
-            );
-            for kept in &entry.evidence {
+            assert_eq!(asked(&format!("count({case}/{said})")), expected, "{case}");
+            for kept in &entry.attachments {
                 assert_eq!(
                     asked(&format!(
                         "count({case}/system-out[contains(., {})])",
@@ -475,13 +491,16 @@ mod tests {
     fn xmllint_reads_the_junit_report_as_it_was_meant() {
         // What a CI's reader finds in it: libxml2, the reference parser,
         // holds it to be well-formed XML, and its XPath asks for the counts,
-        // every case's place and outcome, the evidence and a message given
-        // back as it was written -- the same ids, outcomes and places the
-        // record holds.
-        let run = kept_run();
-        let record = recorded(run.path());
+        // every case's place and verdict, the attachments and a message
+        // given back as it was written -- the same ids, verdicts and places
+        // the record holds.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-record-junit-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let record = sample();
         let report = document(&record);
-        let file = run.path().join("junit.xml");
+        let file = directory.path().join("junit.xml");
         std::fs::write(&file, &report).expect("written");
         let well_formed = |path: &Path| xmllint(&["--noout"], path).expect("xmllint runs");
         let read = well_formed(&file);
@@ -493,7 +512,7 @@ mod tests {
         // The breaker: the same report with one ampersand left unescaped is
         // refused, so a reader that took anything would not pass for this one.
         assert!(report.contains("&amp;"), "{report}");
-        let broken = run.path().join("junit-broken.xml");
+        let broken = directory.path().join("junit-broken.xml");
         std::fs::write(&broken, report.replacen("&amp;", "&", 1)).expect("written");
         let refused = well_formed(&broken);
         assert!(
@@ -501,23 +520,17 @@ mod tests {
             "{refused:?}"
         );
         let asked = |expression: &str| xpath(&file, expression);
-        let total = |outcomes: &[Outcome]| {
-            record
-                .entries
-                .iter()
-                .filter(|entry| outcomes.contains(&entry.outcome))
-                .count()
-        };
         assert_eq!(
             asked(
                 "concat(/testsuites/@tests, ' ', /testsuites/@failures, ' ', \
                  /testsuites/@errors, ' ', /testsuites/@skipped)"
             ),
             format!(
-                "{} {} 1 {}",
+                "{} {} {} {}",
                 record.entries.len() + 1,
-                total(&[Outcome::Failed, Outcome::HeldWhileBroken]),
-                total(&[Outcome::NotAsked, Outcome::NotBuilt, Outcome::NotBreakable])
+                total(&record, Element::Failure),
+                1 + total(&record, Element::Error),
+                total(&record, Element::Skipped)
             )
         );
         assert_eq!(asked("count(/testsuites/testsuite)"), "2");
@@ -568,13 +581,6 @@ mod tests {
             ));
         }
         let asked = |expression: &str| xpath(&file, expression);
-        let total = |outcomes: &[Outcome]| {
-            record
-                .entries
-                .iter()
-                .filter(|entry| outcomes.contains(&entry.outcome))
-                .count()
-        };
         let counted = asked(
             "concat(/testsuites/@tests, ' ', /testsuites/@failures, ' ', \
              /testsuites/@errors, ' ', /testsuites/@skipped)",
@@ -582,15 +588,16 @@ mod tests {
         let counts = format!(
             "{} {} {} {}",
             record.entries.len() + record.faults.len(),
-            total(&[Outcome::Failed, Outcome::HeldWhileBroken]),
-            record.faults.len(),
-            total(&[Outcome::NotAsked, Outcome::NotBuilt, Outcome::NotBreakable])
+            total(record, Element::Failure),
+            record.faults.len() + total(record, Element::Error),
+            total(record, Element::Skipped)
         );
         if counted != counts {
             return Err(format!("counted {counted}, recorded {counts}\n{report}"));
         }
         every_case_where_its_entry_says(record, &file);
-        if asked("count(//error)") != record.faults.len().to_string() {
+        let errors = record.faults.len() + total(record, Element::Error);
+        if asked("count(//error)") != errors.to_string() {
             return Err(format!("not every fault an error\n{report}"));
         }
         for fault in &record.faults {
@@ -615,14 +622,17 @@ mod tests {
         // asks xmllint some forty times -- and the boundary values the
         // property reaches only by chance (`least`). Oracle: libxml2, the
         // reader a CI's tools are built on, not a reader of atomos's own.
-        let run = kept_run();
-        read_by_xmllint_as_recorded(&least(run.path()), run.path()).expect("as recorded");
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-record-junit-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        read_by_xmllint_as_recorded(&least(), directory.path()).expect("as recorded");
         // A bounded sample, not the tier's count: each case starts xmllint
         // some forty times.
-        let config = proptest::test_runner::Config::with_cases(64);
+        let config = atomos_testkit::properties::with_cases(64);
         let mut runner = proptest::test_runner::TestRunner::new(config);
         let read = runner.run(&records(), |record| {
-            read_by_xmllint_as_recorded(&record, run.path())
+            read_by_xmllint_as_recorded(&record, directory.path())
                 .map_err(proptest::test_runner::TestCaseError::fail)
         });
         assert!(

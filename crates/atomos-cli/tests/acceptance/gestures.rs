@@ -37,8 +37,8 @@
 use std::path::Path;
 
 use atomos_hardware_harness::claims::gestures::CLAIM as GESTURES;
-use atomos_hardware_harness::record::{Record, Verdict};
 use atomos_palette::BACKGROUND;
+use atomos_test_record::{Conclusion, Verdict};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
@@ -180,7 +180,7 @@ fn the_harness_put_on(port: u16, root: &Path) {
 /// on the machine reached through `port` by root's `root` key, its program
 /// put there first: the record it said, said again, everything played --
 /// or the kernel's and libinput's words where a device was refused.
-pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
+pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Conclusion {
     let record = the_harness_said(port, root, claim);
     assert_eq!(
         record.verdict,
@@ -194,10 +194,10 @@ pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
 /// The record the harness's claim `claim` said, run on the machine reached
 /// through `port` by root's `root` key, its program put there first, and
 /// said again here, whatever its verdict.
-pub(crate) fn the_harness_said(port: u16, root: &Path, claim: &str) -> Record {
+pub(crate) fn the_harness_said(port: u16, root: &Path, claim: &str) -> Conclusion {
     the_harness_put_on(port, root);
     let said = as_root(port, root, &format!("{PROGRAM} {claim}"));
-    let record: Record = said
+    let record: Conclusion = said
         .lines()
         .find_map(|line| atomos_json::from_str(line).ok())
         .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));
