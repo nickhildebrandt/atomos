@@ -26,9 +26,10 @@
 //! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within
 //! [`LONGEST_RECORD_LINE`]. A view's zone and the view's name together
 //! could be longer, so a zone in a view is made ([`InView::new`]) only
-//! where its longest line is within [`LONGEST_LINE`]; and a view's name,
-//! which Unbound reads with no escapes, holds nothing that could end it
-//! ([`View`]).
+//! where its longest line is within [`LONGEST_LINE`], and so is a record
+//! in a view ([`RecordInView::new`]), which Unbound reads on the command's
+//! own line; and a view's name, which Unbound reads with no escapes, holds
+//! nothing that could end it ([`View`]).
 //!
 //! A reload is two exchanges for whoever must know it is done: Unbound
 //! answers [`Command::Reload`] with `ok` before it reads anything, then
@@ -107,12 +108,22 @@ pub enum Command {
     /// that serves: after a [`Command::Reload`], by the one that runs with
     /// the configuration read again.
     Status,
+    /// `view_local_data <view> <record>`: the record added to the view's
+    /// local zones -- to the view's zone that holds its name, as a breaker
+    /// of a name the view answers asks once it made the name a
+    /// [`LocalZoneType::Static`] zone of its own (an operator's test of a
+    /// name turned round). Unbound reads the rest of the line as the one
+    /// record (`do_view_data_add`), and answers `ok`; `no view with name:
+    /// <view>` -- which its own client takes for done -- where it has no
+    /// such view, and `error in syntax or out of memory, <record>` where it
+    /// could not add it.
+    ViewLocalData(RecordInView),
     /// `view_local_zone <view> <zone> <type>`: the zone a local zone of the
     /// type given in its view, which answers the view's clients before the
     /// server does, as a breaker of a name the view answers asks (the
-    /// neighbours' claims). Unbound answers `ok`, and `no view with name:
-    /// <view>` -- which its own client takes for done -- where it has no
-    /// such view.
+    /// neighbours' claims, an operator's test of a name). Unbound answers
+    /// `ok`, and `no view with name: <view>` -- which its own client takes
+    /// for done -- where it has no such view.
     ViewLocalZone(InView, LocalZoneType),
     /// `view_local_zone_remove <view> <zone>`: the local zone taken out of
     /// its view again. Unbound answers `ok`, also where the view held no
@@ -185,6 +196,65 @@ impl InView {
     }
 }
 
+/// A record in one of Unbound's views: the argument of
+/// [`Command::ViewLocalData`], made only where its command's line is within
+/// what Unbound reads ([`RecordInView::new`]) -- a record's line alone may
+/// be up to 2,027 characters, which Unbound reads as a record carried
+/// after a command but not on the command's own line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordInView {
+    view: View,
+    record: Record,
+}
+
+/// Why a record in a view is no argument of a line Unbound reads whole.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the record {record} in the view {view} makes a command line of {length} bytes, longer than \
+     the {LONGEST_LINE} Unbound reads"
+)]
+pub struct RecordTooLong {
+    /// The view's name.
+    pub view: String,
+    /// The record, as it is written.
+    pub record: String,
+    /// The line it makes.
+    pub length: usize,
+}
+
+impl RecordInView {
+    /// `record` in `view`, where the line it makes -- `view_local_data`, the
+    /// view and the record's line -- is within [`LONGEST_LINE`].
+    ///
+    /// # Errors
+    ///
+    /// [`RecordTooLong`] where it is not.
+    pub fn new(view: View, record: Record) -> Result<Self, RecordTooLong> {
+        let written = record_line(&record);
+        let length = "view_local_data ".len() + view.as_str().len() + 1 + written.len();
+        if length > LONGEST_LINE {
+            return Err(RecordTooLong {
+                view: view.as_str().to_owned(),
+                record: written,
+                length,
+            });
+        }
+        Ok(Self { view, record })
+    }
+
+    /// The view.
+    #[must_use]
+    pub const fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// The record.
+    #[must_use]
+    pub const fn record(&self) -> &Record {
+        &self.record
+    }
+}
+
 /// The name of one of Unbound's views, as atomos names its views: a
 /// network's name, which is one argument of a command line by
 /// construction -- ASCII letters, digits, `-`, `_` and `.` alone, at most
@@ -236,17 +306,23 @@ pub enum LocalZoneType {
     /// `always_nxdomain`: every name in it answered as one that does not
     /// exist, whatever data the view or the server holds.
     AlwaysNxdomain,
+    /// `static`: answered from the data the zone is given alone
+    /// ([`Command::ViewLocalData`]) -- a name in it that it holds no record
+    /// of answered as one that does not exist, and a type of record it holds
+    /// none of with no record, whatever the server holds.
+    Static,
 }
 
 impl LocalZoneType {
     /// Every type atomos sets.
-    pub const ALL: [Self; 1] = [Self::AlwaysNxdomain];
+    pub const ALL: [Self; 2] = [Self::AlwaysNxdomain, Self::Static];
 
     /// The type as Unbound reads it.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::AlwaysNxdomain => "always_nxdomain",
+            Self::Static => "static",
         }
     }
 }
@@ -312,6 +388,11 @@ pub fn line(command: &Command) -> String {
         Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
         Command::Reload => "reload".to_owned(),
         Command::Status => "status".to_owned(),
+        Command::ViewLocalData(data) => format!(
+            "view_local_data {} {}",
+            data.view.as_str(),
+            record_line(&data.record)
+        ),
         Command::ViewLocalZone(zone, kind) => format!(
             "view_local_zone {} {} {}",
             zone.view.as_str(),
@@ -336,6 +417,7 @@ pub fn carried(command: &Command) -> Vec<String> {
         | Command::ListAuthZones
         | Command::Reload
         | Command::Status
+        | Command::ViewLocalData(_)
         | Command::ViewLocalZone(..)
         | Command::ViewLocalZoneRemove(_) => Vec::new(),
         Command::LocalDatas(records) => records.iter().map(record_line).collect(),
@@ -368,7 +450,8 @@ pub fn request(command: &Command) -> Vec<u8> {
 /// command that carries records, done only where Unbound took every one --
 /// its answer `added <n> datas` or `removed <n> datas`, `<n>` all it was
 /// given, and nothing else; for a reload, a flush of what it learnt of the
-/// servers it asks and a view's zone, done only where it answered `ok` --
+/// servers it asks, a view's zone and a record in a view, done only where
+/// it answered `ok` --
 /// `no view with name: <view>`, which Unbound's own client calls done, is a
 /// refusal here; each refused with its whole answer otherwise, whichever
 /// line said why. A zone read again, the list of the zones and the status,
@@ -379,6 +462,7 @@ pub fn judged(command: &Command, reply: Reply) -> Reply {
         Command::AuthZoneReload(_) | Command::ListAuthZones | Command::Status => return reply,
         Command::FlushInfra(_)
         | Command::Reload
+        | Command::ViewLocalData(_)
         | Command::ViewLocalZone(..)
         | Command::ViewLocalZoneRemove(_) => {
             return match reply {
@@ -456,8 +540,8 @@ mod tests {
 
     use super::{
         Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, NotAView,
-        Record, Servers, View, answers_nothing_where_none, carried, judged, line, record_line,
-        request, written,
+        Record, RecordInView, Servers, View, answers_nothing_where_none, carried, judged, line,
+        record_line, request, written,
     };
     use crate::reply::Reply;
 
@@ -475,6 +559,21 @@ mod tests {
             vec![b' '; 61],
         ])
         .expect("the longest name")
+    }
+
+    /// A name written as `length` characters: four labels of 190 to 250
+    /// bytes in all, as many escaped as the length asks, the rest letters.
+    fn labelled(length: usize) -> Name {
+        let bytes = (190..=250)
+            .rev()
+            .find(|bytes| (length - 3 - bytes) % 3 == 0 && (length - 3 - bytes) / 3 <= *bytes)
+            .expect("a mix of escaped bytes and letters of that length");
+        let escaped = (length - 3 - bytes) / 3;
+        let all: Vec<u8> = (0..bytes)
+            .map(|at| if at < escaped { b' ' } else { b'z' })
+            .collect();
+        let labels: Vec<&[u8]> = all.chunks(63).collect();
+        Name::from_labels(&labels).expect("a name")
     }
 
     /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
@@ -637,6 +736,10 @@ mod tests {
             b"UBCT1 view_local_zone lan printer\\032one.club.example always_nxdomain\n"
         );
         assert_eq!(
+            request(&Command::ViewLocalZone(zone.clone(), LocalZoneType::Static)),
+            b"UBCT1 view_local_zone lan printer\\032one.club.example static\n"
+        );
+        assert_eq!(
             request(&Command::ViewLocalZoneRemove(zone.clone())),
             b"UBCT1 view_local_zone_remove lan printer\\032one.club.example\n"
         );
@@ -646,7 +749,75 @@ mod tests {
         );
         assert_eq!(
             LocalZoneType::ALL.map(LocalZoneType::word),
-            ["always_nxdomain"]
+            ["always_nxdomain", "static"]
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-10. Technique: partition. Oracle:
+    /// specification.
+    #[test]
+    fn a_record_in_a_view_is_the_view_and_the_record_s_line_on_one_line() {
+        let record = Record {
+            name: Name::from_labels([&b"printer one"[..], b"club", b"example"]).expect("a name"),
+            ttl: 300,
+            data: Data::A("192.0.2.53".parse().expect("an address")),
+        };
+        let data =
+            RecordInView::new(View::new("lan").expect("a view"), record.clone()).expect("a line");
+        assert_eq!(data.view().as_str(), "lan");
+        assert_eq!(data.record(), &record);
+        let added = Command::ViewLocalData(data);
+        // The record on the command's own line, read by Unbound as the
+        // rest of it, and nothing carried after it.
+        assert_eq!(
+            request(&added),
+            b"UBCT1 view_local_data lan printer\\032one.club.example. 300 IN A 192.0.2.53\n"
+        );
+        assert_eq!(carried(&added), Vec::<String>::new());
+        assert!(!answers_nothing_where_none(&added));
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_record_in_a_view_is_made_only_where_its_line_is_one_unbound_reads_whole() {
+        // The longest view, and an address of the longest name, kept the
+        // longest time: 1,116 characters.
+        let view = View::new(&"v".repeat(View::LONGEST)).expect("a view");
+        let longest_record = Record {
+            name: longest(),
+            ttl: u32::MAX,
+            data: Data::A("255.255.255.255".parse().expect("an address")),
+        };
+        let refused =
+            RecordInView::new(view.clone(), longest_record.clone()).expect_err("too long");
+        assert_eq!(refused.length, 1116);
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the record {} in the view {} makes a command line of 1116 bytes, longer than \
+                 the 1023 Unbound reads",
+                record_line(&longest_record),
+                view.as_str()
+            )
+        );
+        // A record that makes a line of 1,023 bytes exactly, and one of
+        // 1,024: the view, the command, the name's final dot and the rest
+        // of the record take 41.
+        let lan = View::new("lan").expect("a view");
+        let record = |length: usize| Record {
+            name: labelled(length),
+            ttl: 300,
+            data: Data::A("192.0.2.53".parse().expect("an address")),
+        };
+        let room = LONGEST_LINE - 41;
+        let fitting = RecordInView::new(lan.clone(), record(room)).expect("within a line");
+        assert_eq!(written(&fitting.record().name).len(), room);
+        assert_eq!(line(&Command::ViewLocalData(fitting)).len(), LONGEST_LINE);
+        assert_eq!(
+            RecordInView::new(lan, record(room + 1))
+                .expect_err("one byte too long")
+                .length,
+            LONGEST_LINE + 1
         );
     }
 
@@ -698,21 +869,8 @@ mod tests {
                 view.as_str()
             )
         );
-        // A zone that makes a line of 1,023 bytes exactly, and one of 1,024:
-        // four labels of 250 bytes in all, as many escaped as the length
-        // asks, the rest letters.
-        let labelled = |length: usize| {
-            let bytes = (190..=250)
-                .rev()
-                .find(|bytes| (length - 3 - bytes) % 3 == 0 && (length - 3 - bytes) / 3 <= *bytes)
-                .expect("a mix of escaped bytes and letters of that length");
-            let escaped = (length - 3 - bytes) / 3;
-            let all: Vec<u8> = (0..bytes)
-                .map(|at| if at < escaped { b' ' } else { b'z' })
-                .collect();
-            let labels: Vec<&[u8]> = all.chunks(63).collect();
-            Name::from_labels(&labels).expect("a name")
-        };
+        // A zone that makes a line of 1,023 bytes exactly, and one of 1,024
+        // ([`labelled`]).
         let room = LONGEST_LINE
             - ("view_local_zone ".len() + View::LONGEST + 1 + 1 + "always_nxdomain".len());
         let fitting = labelled(room);
@@ -741,12 +899,23 @@ mod tests {
     #[test]
     fn a_reload_a_flush_and_a_view_s_zone_are_done_only_where_unbound_said_ok() {
         let zone = InView::new(View::new("lan").expect("a view"), named("a.lan")).expect("a zone");
+        let data = RecordInView::new(
+            View::new("lan").expect("a view"),
+            Record {
+                name: named("a.lan"),
+                ttl: 300,
+                data: Data::A("192.0.2.53".parse().expect("an address")),
+            },
+        )
+        .expect("a record in the view");
         let said = |text: &str| Reply::Said(text.to_owned());
         let refused = |text: &str| Reply::Refused(text.to_owned());
         for command in [
             Command::Reload,
             Command::FlushInfra(Servers::All),
             Command::ViewLocalZone(zone.clone(), LocalZoneType::AlwaysNxdomain),
+            Command::ViewLocalZone(zone.clone(), LocalZoneType::Static),
+            Command::ViewLocalData(data.clone()),
             Command::ViewLocalZoneRemove(zone),
         ] {
             assert_eq!(judged(&command, Reply::Done), Reply::Done);
@@ -764,6 +933,14 @@ mod tests {
                 refused("error could not find next argument after lan\n")
             );
         }
+        // A record Unbound could not add: refused with what it said.
+        assert_eq!(
+            judged(
+                &Command::ViewLocalData(data),
+                refused("error in syntax or out of memory, a.lan. 300 IN A 192.0.2.53\n")
+            ),
+            refused("error in syntax or out of memory, a.lan. 300 IN A 192.0.2.53\n")
+        );
         // The status and the list of zones as Unbound said them.
         for reply in [said("version: 1.26.3\n"), refused("error x\n"), Reply::Done] {
             assert_eq!(judged(&Command::Status, reply.clone()), reply);
@@ -833,7 +1010,7 @@ mod tests {
 
         use super::super::{
             Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, Record,
-            Servers, View, carried, line, request, written,
+            RecordInView, Servers, View, carried, line, record_line, request, written,
         };
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
@@ -942,6 +1119,7 @@ mod tests {
                 };
                 for (command, arguments) in [
                     (Command::ViewLocalZone(zone.clone(), LocalZoneType::AlwaysNxdomain), 4),
+                    (Command::ViewLocalZone(zone.clone(), LocalZoneType::Static), 4),
                     (Command::ViewLocalZoneRemove(zone), 3),
                 ] {
                     let line = line(&command);
@@ -950,6 +1128,37 @@ mod tests {
                     let words: Vec<&str> = line.split(' ').collect();
                     prop_assert_eq!(words.len(), arguments, "{:?}", line);
                     prop_assert_eq!(words[1], view.as_str());
+                }
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
+            #[test]
+            fn any_record_in_a_view_made_is_one_line_unbound_reads_whole_its_fields_apart(
+                view in "[A-Za-z0-9._-]{1,63}",
+                records in records(),
+            ) {
+                let view = View::new(&view).expect("a view's name");
+                for record in records {
+                    let written = record_line(&record);
+                    let Ok(data) = RecordInView::new(view.clone(), record) else {
+                        // Refused only where the line would be too long.
+                        prop_assert!(
+                            "view_local_data ".len() + view.as_str().len() + 1 + written.len()
+                                > LONGEST_LINE
+                        );
+                        continue;
+                    };
+                    let command = Command::ViewLocalData(data);
+                    let line = line(&command);
+                    prop_assert!(line.len() <= LONGEST_LINE);
+                    prop_assert!(line.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()));
+                    // The command, the view, and the record's five fields.
+                    let words: Vec<&str> = line.split(' ').collect();
+                    prop_assert_eq!(words.len(), 7, "{:?}", line);
+                    prop_assert_eq!(words[0], "view_local_data");
+                    prop_assert_eq!(words[1], view.as_str());
+                    prop_assert_eq!(words[2..].join(" "), written);
+                    prop_assert_eq!(carried(&command), Vec::<String>::new());
                 }
             }
 
