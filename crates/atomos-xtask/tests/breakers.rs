@@ -104,6 +104,31 @@ fn each_breaker_is_seen_where_the_gate_s_variables_name_a_repository_of_its_own(
     );
 }
 
+/// Verifies: REQ-CI-586. Technique: error guessing -- the clippy stage's
+/// passes stopping at the first crate with findings, which left another's
+/// unread until the next round (2026-12-27). Oracle: the stage's breaker,
+/// two crates each with a finding, built one at a time: each of its two
+/// rows asks one crate's findings named in the one run.
+#[test]
+fn the_clippy_stage_names_every_crate_s_findings_in_one_run() {
+    let gate =
+        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let said = Run::new("bash")
+        .args([PIPELINE_SCRIPT, "--breakers", "stage_clippy"])
+        .current_dir(gate.path())
+        .env("ATOMOS_CI_DRIVER", PROGRAM)
+        .stderr_to_stdout()
+        .timeout(Timeout::Build)
+        .output()
+        .expect("ci/legacy.sh ran");
+    let text = String::from_utf8_lossy(&said.stdout);
+    assert!(said.status.success(), "{text}");
+    assert!(
+        text.contains("stage_clippy: its 2 breaker(s) asked, each seen"),
+        "{text}"
+    );
+}
+
 /// Verifies: REQ-CI-586. Technique: partition (the invalid class, no
 /// driver named). Oracle: specification -- the usage error's status, 3,
 /// and its reason. The script refuses to ask a check's breakers outside the
