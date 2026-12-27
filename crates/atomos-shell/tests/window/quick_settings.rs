@@ -1304,7 +1304,13 @@ fn a_scroll_over_the_top_bar_moves_the_volume() {
         !model.output_shown() && !volume.is_visible()
     });
     assert_eq!(model.output_volume(), -1);
-    assert_eq!(menu.laid(), [vec![Item::System], vec![Item::DoNotDisturb]]);
+    assert_eq!(
+        menu.laid(),
+        [
+            vec![Item::System],
+            vec![Item::DoNotDisturb, Item::KeepAwake]
+        ]
+    );
     model.scroll_volume(-1.0);
     window.destroy();
     panel.destroy();
@@ -1334,7 +1340,7 @@ fn the_input_shows_while_an_app_records() {
             vec![Item::Output],
             vec![Item::Input],
             vec![Item::Brightness],
-            vec![Item::DoNotDisturb]
+            vec![Item::DoNotDisturb, Item::KeepAwake]
         ]
     );
     assert!(at(&scale, 70.0));
