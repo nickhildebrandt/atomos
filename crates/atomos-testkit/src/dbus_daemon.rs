@@ -149,8 +149,7 @@ impl DbusDaemon {
             let _ = BufReader::new(said).read_line(&mut line);
             let _ = sender.send(line);
         });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
+        let address = crate::waited::received(&received, Timeout::Start)
             .expect("dbus-daemon says its address once it listens")
             .trim()
             .to_owned();

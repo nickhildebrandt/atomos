@@ -28,9 +28,10 @@ fn read(document: &[u8], format: Format) -> Report {
     report
 }
 
-/// The directory of CTRF's vendored examples.
+/// The directory of CTRF's vendored examples: atomos-report-oracles', the
+/// tree's one copy of them, pinned there by their hashes.
 fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ctrf")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-report-oracles/data/ctrf")
 }
 
 /// Verifies: decision 0277 §5 (TAP 14 read for its points). Technique:
@@ -130,7 +131,7 @@ fn node_test_s_report_is_read_with_its_durations() {
 #[test]
 fn ctrf_s_examples_are_the_files_ctrf_published() {
     let sums = std::fs::read_to_string(examples().join("SHA256SUMS")).expect("vendored");
-    let mut pinned = 0;
+    let mut pinned = Vec::new();
     for line in sums.lines() {
         let (sum, name) = line.split_once("  ").expect("a sum and a name");
         let bytes = std::fs::read(examples().join(name)).expect("vendored");
@@ -139,9 +140,17 @@ fn ctrf_s_examples_are_the_files_ctrf_published() {
             sum,
             "{name}"
         );
-        pinned += 1;
+        pinned.push(name);
     }
-    assert_eq!(pinned, 3);
+    // The three reports the readers are held to here, among the stream's
+    // examples the oracles read beside them.
+    for read in [
+        "comprehensive.json",
+        "minimal.json",
+        "with-diagnostics.json",
+    ] {
+        assert!(pinned.contains(&read), "{read} is not pinned");
+    }
 }
 
 /// Verifies: decision 0277 §5 (a CTRF report read for its tests).

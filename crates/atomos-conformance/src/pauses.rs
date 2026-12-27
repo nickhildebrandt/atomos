@@ -904,7 +904,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     "ci/pauses.tsv",
-                    "# kind: exceptions\ncrates/a/tests/t.rs\t<&S as Waits>::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
+                    "# kind: exceptions\n# columns:\tpath\tfunction\t[sites:]\twhy\ncrates/a/tests/t.rs\t<&S as Waits>::waits\tsites: 1\tuntil: 2027-03-22\trow: M0.171\ta poll\n",
                 ),
                 (
                     "crates/a/tests/t.rs",

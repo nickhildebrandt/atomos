@@ -216,9 +216,14 @@ pub(super) fn the_layer_below_changed(work: &Path) {
         ran
     });
     match ran {
-        Err(sandbox::Error::LowerLayerChanged { difference }) => {
-            assert!(difference.contains("laid-from-outside"), "{difference}");
-        }
+        // Said with what the programs held of their room (Q-308), the
+        // layer's change the failure beneath it.
+        Err(sandbox::Error::Held { failed, .. }) => match *failed {
+            sandbox::Error::LowerLayerChanged { difference } => {
+                assert!(difference.contains("laid-from-outside"), "{difference}");
+            }
+            other => panic!("another failure: {}", atomos_error::said(&other)),
+        },
         Err(other) => panic!("another failure: {}", atomos_error::said(&other)),
         Ok(_) => panic!("a run whose layer below changed was kept"),
     }
