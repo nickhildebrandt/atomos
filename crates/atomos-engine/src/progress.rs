@@ -574,7 +574,7 @@ mod tests {
     fn a_stage_that_fails_began_and_never_ended() {
         let heard = Heard::default();
         assert_eq!(stage(&heard, 3, || Ok::<_, ()>(42)), Ok(42));
-        assert_eq!(heard.taken(), ["began 3", "ended 3 Ran"]);
+        assert_eq!(heard.taken(), ["began 3", "ended 3 Done"]);
         assert_eq!(stage(&heard, 4, || Err::<(), _>("refused")), Err("refused"));
         assert_eq!(heard.taken(), ["began 4"]);
     }
