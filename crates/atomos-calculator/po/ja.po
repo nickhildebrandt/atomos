@@ -651,6 +651,9 @@ msgstr "メインメニュー"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -683,6 +686,12 @@ msgstr "アボガドロ数"
 
 msgid "Bars"
 msgstr "バール"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "ビット"
@@ -755,6 +764,12 @@ msgstr "比較演算 (クロネッカーデルタ)"
 
 msgid "Complex"
 msgstr "複素数"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "立方メートル"
@@ -863,6 +878,9 @@ msgstr "床関数は実数に対してのみ定義されています"
 
 msgid "Foot-Pounds"
 msgstr "フィート重量ポンド (ft·lb)"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "周波数"
@@ -1378,6 +1396,9 @@ msgstr "数の0乗根は未定義です"
 msgid "Thermodynamics"
 msgstr "熱力学"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "トン"
 
@@ -1410,6 +1431,9 @@ msgstr "“%s” は不明な単位です"
 
 msgid "Unknown variable “%s”"
 msgstr "“%s” は不明な変数です"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "体積"
@@ -2376,6 +2400,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

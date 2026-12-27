@@ -651,6 +651,9 @@ msgstr ""
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -682,6 +685,12 @@ msgid "Avogadro’s Number"
 msgstr ""
 
 msgid "Bars"
+msgstr ""
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
 msgstr ""
 
 msgid "Bits"
@@ -754,6 +763,12 @@ msgid "Comparison (Kronecker Delta)"
 msgstr ""
 
 msgid "Complex"
+msgstr ""
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
 msgstr ""
 
 msgid "Cubic Meters"
@@ -862,6 +877,9 @@ msgid "Floor is only defined for real numbers"
 msgstr ""
 
 msgid "Foot-Pounds"
+msgstr ""
+
+msgid "Fractions"
 msgstr ""
 
 msgid "Frequency"
@@ -1380,6 +1398,9 @@ msgstr "Nulti korijen broja je neodređen"
 msgid "Thermodynamics"
 msgstr ""
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tone"
 
@@ -1412,6 +1433,9 @@ msgstr ""
 
 msgid "Unknown variable “%s”"
 msgstr "Nepoznata varijabla “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volumen"
@@ -2375,6 +2399,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

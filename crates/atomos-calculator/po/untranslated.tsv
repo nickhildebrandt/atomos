@@ -25,11 +25,17 @@
 	View	new in the port: the view picker, its views and what each is for (roadmap M12.53)
 	Calculate	new in the port: the view picker, its views and what each is for (roadmap M12.53); the heading of its group
 	_Keypad	new in the port: the view picker, its views and what each is for (roadmap M12.53); upstream's keyboard mode as a switch
+	A continued fraction’s terms are integers, positive after the first	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
 	A worksheet holds at most %s functions: delete one first	new in the port: a worksheet holds at most 128 functions, so that it opens in a moment (roadmap M12.54)
+	Best Fraction with Denominator at Most n	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
+	Best fraction needs a real number and a positive integer bound	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
+	Continued Fraction	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
+	Continued fraction is only defined for real numbers	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
 	Evaluation requires too many steps	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Evaluation timed out	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Expression is too complex	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
 	Expression is too long	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	Fractions	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
 	Function “%s” recursion is too deep	new in the port: the engine's bound on a user function's recursion, where upstream crashed
 	Function “%s” would call itself: %s	new in the port: a definition that would call itself through other functions is refused (roadmap M12.54)
 	Malformed number “%s”	new in the port: the engine's error for a number the lexer cannot read, which upstream showed as the bare characters
@@ -38,6 +44,8 @@
 	The base has no inverse modulo the modulus	new in the port: the engine's error for modular exponentiation with a negative exponent and a base without an inverse
 	The value to convert is not a number	new in the port: the status where a converter's entry holds no number of its base, which upstream said as "Error" written into the other entry (archreview R31-10)
 	The value to convert is too long	new in the port: the status where a converter's entry, or a paste into it, is longer than an expression an evaluation reads, which upstream read whatever its length (archreview R31-10)
+	This number determines its best fraction only up to a denominator of %s	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
+	Value of a Continued Fraction	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
 	“%s” is a function and cannot be assigned	new in the port: the engine's error for an assignment to a function's name
 	Keyboard Shortcuts	new in the port: the title of the kit's shortcuts dialog, looked up without upstream's context; only catalogues of upstream versions before 51.1 translate it
 	Part of the atomos Desktop.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's line under the summary (R23.12)
@@ -97,6 +105,7 @@ shortcuts dialog	Switch to Conversion View	new in the port: a key of the views (
 shortcuts dialog	Show or Hide the Keypad	new in the port: a key of the views (roadmap M12.53); upstream switched modes
 shortcuts dialog	Show Result as Fraction or Decimal	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
 	Show as Decimal	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
+	Show as Recurring Decimal	new in the port: the fractions of a result (roadmap M12.83, the owner's first set Q-601), which upstream had none of
 	Show as Fraction	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
 	Show as Mixed Number	new in the port: the switch of a result between its decimal and its fractions (the owner, Q-601), which upstream had none of
 	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert

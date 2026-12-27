@@ -651,6 +651,9 @@ msgstr "ئاساسىي تىزىملىك"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -683,6 +686,12 @@ msgstr "ئاۋوگادرو تۇراقلىقى"
 
 msgid "Bars"
 msgstr "بار"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "بىت"
@@ -755,6 +764,12 @@ msgstr "سېلىشتۇرۇش (كرونېكېر دېلتا)"
 
 msgid "Complex"
 msgstr "مۇرەككەپ سان"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "كۈپ مېتىر"
@@ -863,6 +878,9 @@ msgstr "كىچىكلىتىپ پۈتۈنلەش ھەقىقىي سان بىلەنل
 
 msgid "Foot-Pounds"
 msgstr "فۇت قاداق"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "قايتىلىنىشى"
@@ -1378,6 +1396,9 @@ msgstr "ساننىڭ نۆل كىۋادرات يىلتىزى يوق"
 msgid "Thermodynamics"
 msgstr "ئىسسىقلىقشۇناسلىق"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "توننا"
 
@@ -1410,6 +1431,9 @@ msgstr "نامەلۇم بىرلىك «%s»"
 
 msgid "Unknown variable “%s”"
 msgstr "نامەلۇم ئۆزگەرگۈچى «%s»"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "ھەجمى"
@@ -2363,6 +2387,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

@@ -651,6 +651,9 @@ msgstr "주 메뉴"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -683,6 +686,12 @@ msgstr "아보가르도 수"
 
 msgid "Bars"
 msgstr "바"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "비트"
@@ -755,6 +764,12 @@ msgstr "비교 (크로네커 델타)"
 
 msgid "Complex"
 msgstr "복소수"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "입방미터"
@@ -863,6 +878,9 @@ msgstr "올림은 실수에 대해서만 정의됩니다"
 
 msgid "Foot-Pounds"
 msgstr "피트-파운드"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "주파수"
@@ -1378,6 +1396,9 @@ msgstr "어떤 수의 0 제곱근은 정의되지 않습니다"
 msgid "Thermodynamics"
 msgstr "열역학"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "톤"
 
@@ -1410,6 +1431,9 @@ msgstr "알 수 없는 단위 “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "알 수 없는 변수 “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "부피"
@@ -2364,6 +2388,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

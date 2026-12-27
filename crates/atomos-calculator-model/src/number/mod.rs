@@ -32,6 +32,7 @@
 
 pub mod bits;
 pub mod factor;
+pub mod fraction;
 pub mod literal;
 pub mod logarithm;
 pub mod stats;

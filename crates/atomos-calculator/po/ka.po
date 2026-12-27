@@ -651,6 +651,9 @@ msgstr "მთავარი მენიუ"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -683,6 +686,12 @@ msgstr "ავოგადროს რიცხვი"
 
 msgid "Bars"
 msgstr "ბარი"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "ბიტი"
@@ -755,6 +764,12 @@ msgstr "შედარება (კრონეკერის დელტა
 
 msgid "Complex"
 msgstr "რთული"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "კუბური მეტრი"
@@ -863,6 +878,9 @@ msgstr "იატაკი გამოთვლა მხოლოდ ნამ
 
 msgid "Foot-Pounds"
 msgstr "ფუტი-ფუნტი"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "სიხშირე"
@@ -1379,6 +1397,9 @@ msgstr "რიცხვის ნულოვანი ფესვი აღწ
 msgid "Thermodynamics"
 msgstr "თერმოდინამიკა"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "ტონა"
 
@@ -1411,6 +1432,9 @@ msgstr "უცნობი ერთეული '%s'"
 
 msgid "Unknown variable “%s”"
 msgstr "უცნობი ცვლადი: '%s'"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "ტომი"
@@ -2367,6 +2391,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"

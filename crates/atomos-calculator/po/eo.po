@@ -651,6 +651,9 @@ msgstr "Ĉefa menuo"
 msgid "%s"
 msgstr "%s"
 
+msgid "A continued fraction’s terms are integers, positive after the first"
+msgstr ""
+
 msgid "A worksheet holds at most %s functions: delete one first"
 msgstr ""
 
@@ -683,6 +686,12 @@ msgstr "Avogadro-nombro"
 
 msgid "Bars"
 msgstr "Baroj"
+
+msgid "Best Fraction with Denominator at Most n"
+msgstr ""
+
+msgid "Best fraction needs a real number and a positive integer bound"
+msgstr ""
 
 msgid "Bits"
 msgstr "Bitoj"
@@ -755,6 +764,12 @@ msgstr "Komparo (Kronecker-delto)"
 
 msgid "Complex"
 msgstr "Kompleksa"
+
+msgid "Continued Fraction"
+msgstr ""
+
+msgid "Continued fraction is only defined for real numbers"
+msgstr ""
 
 msgid "Cubic Meters"
 msgstr "Kubaj metroj"
@@ -863,6 +878,9 @@ msgstr "Planka funkcio estas difinita nur por realaj nombroj"
 
 msgid "Foot-Pounds"
 msgstr "Fut-funtoj"
+
+msgid "Fractions"
+msgstr ""
 
 msgid "Frequency"
 msgstr "Ofteco"
@@ -1379,6 +1397,9 @@ msgstr "La nula radiko de nombro estas nedifinita"
 msgid "Thermodynamics"
 msgstr "Termodinamiko"
 
+msgid "This number determines its best fraction only up to a denominator of %s"
+msgstr ""
+
 msgid "Tonnes"
 msgstr "Tunoj"
 
@@ -1411,6 +1432,9 @@ msgstr "Nekonata unuo “%s”"
 
 msgid "Unknown variable “%s”"
 msgstr "Nekonata variablo “%s”"
+
+msgid "Value of a Continued Fraction"
+msgstr ""
 
 msgid "Volume"
 msgstr "Volumeno"
@@ -2377,6 +2401,9 @@ msgid "Show Result as Fraction or Decimal"
 msgstr ""
 
 msgid "Show as Decimal"
+msgstr ""
+
+msgid "Show as Recurring Decimal"
 msgstr ""
 
 msgid "Show as Fraction"
