@@ -56,6 +56,10 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Where the running machine reads the installation's mark that a host key is
+# to be made, which the disk writer lays (roadmap M4.276): one name on both
+# sides.
+atomos-init-interface = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
 # one type on both sides.
 atomos-pools-model = { workspace = true }

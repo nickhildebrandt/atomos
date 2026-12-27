@@ -183,6 +183,13 @@ atomos-journal = { workspace = true }
 # modules built in, read by the one reader of the kernel's modules (roadmap
 # M15.71): what the kernel step proves a module tree whole by.
 atomos-kernel-modules = { workspace = true }
+# Which of an image's slices keep a share of the memory beside the base
+# and the workload, the one rule PID 1 reads them by (decision 0152): a size
+# kept there is refused at the build, as PID 1 would refuse it at every
+# start; and in the tests, the memory of the layers atomos-init lays over
+# the module's slices, which the claims' own arithmetic and systemd's
+# reading of them are held to, and the places of the layers' drop-ins.
+atomos-layer-memory = { workspace = true }
 # Multicast DNS's port, and the window and pace of a browse, which the
 # firewall keeps the scan service's browse open for (decision 0224) -- one
 # place, as the service's own.
@@ -321,14 +328,13 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
+# The places of the sealed secrets PID 1 hands on, which the ssh module's
+# units name (§5d rule 4).
+atomos-init-interface = { workspace = true }
 atomos-json = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
-# The memory of the layers atomos-init lays over the module's slices, which
-# the claims' own arithmetic and systemd's reading of them are held to
-# (decision 0152).
-atomos-layer-memory = { workspace = true }
 # Where a link's engine's socket is and the limits the engine sets itself,
 # which the engines' units name by constants of their own, held here to
 # the program's (roadmap M21.6).

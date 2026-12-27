@@ -56,7 +56,7 @@ pub struct Machine {
     /// systemd counts its root's tasks as.
     pub tasks: u64,
     /// What the image's slices beside the base and the workload keep of the
-    /// memory, a whole percentage of it (`atomos_init::layers::kept`).
+    /// memory, a whole percentage of it (`atomos_layer_memory::kept`).
     pub kept: u8,
 }
 
@@ -82,7 +82,7 @@ pub enum Error {
     },
     /// What the image's other slices keep could not be read.
     #[error("what the image's slices beside the base and the workload keep")]
-    Kept(#[source] atomos_init::layers::Unkept),
+    Kept(#[source] atomos_layer_memory::Unkept),
     /// A file of the kernel's says something else than it does.
     #[error("{path} says {said:?}, not {what}")]
     Unsaid {
@@ -137,7 +137,7 @@ impl Machine {
         let tasks = number("sys/kernel/pid_max")?
             .saturating_sub(1)
             .min(number("sys/kernel/threads-max")?);
-        let kept = atomos_init::layers::kept(image).map_err(Error::Kept)?;
+        let kept = atomos_layer_memory::kept(image).map_err(Error::Kept)?;
         Ok(Self {
             memory,
             tasks,

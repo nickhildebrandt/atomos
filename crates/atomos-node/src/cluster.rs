@@ -486,7 +486,7 @@ pub struct Places<'a> {
     /// Where the kernel says what the machine is ([`KERNEL`]).
     pub kernel: &'a Path,
     /// The image's root, whose slices' drop-ins say what they keep beside
-    /// the base and the workload (`atomos_init::layers::kept`): `/`.
+    /// the base and the workload (`atomos_layer_memory::kept`): `/`.
     pub image: &'a Path,
     /// Where the kernel's control groups are
     /// ([`crate::supervised::CGROUPS`]).

@@ -7,7 +7,7 @@
 //! or gone from the ESP, the other finding ([`Missing`]). A machine's
 //! identity never changes by itself: a key that does not open is never
 //! replaced by a start, and a key gone is never made anew but at the
-//! installation's first start (`crate::sealed_key::Kept::mark`); each is said,
+//! installation's first start (`atomos_init_interface::sealed_key::Kept::mark`); each is said,
 //! and the machine offers no SSH.
 //!
 //! **The record beside the sealed key** ([`RECORD`]). A sealed key says
@@ -38,10 +38,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::sealed_key::Refusal;
+use atomos_init_interface::sealed_key::Refusal;
 
 /// Where the record of the sealed key lies on the ESP, below where the
-/// running machine mounts it, beside [`crate::sealed_key::HOST_KEY`]'s
+/// running machine mounts it, beside [`atomos_init_interface::sealed_key::HOST_KEY`]'s
 /// sealed key: an eight-and-three name.
 pub const RECORD: &str = "EFI/ATOMOS/ssh/host.rec";
 
@@ -221,7 +221,7 @@ fn public_key(line: &str) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let blob = crate::sealed_key::base64(encoded.as_bytes())?;
+    let blob = atomos_init_interface::sealed_key::base64(encoded.as_bytes())?;
     let named = blob.get(..4)?;
     let length = u32::from_be_bytes(named.try_into().ok()?) as usize;
     (blob.get(4..4_usize.checked_add(length)?)? == kind.as_bytes()).then_some(blob)

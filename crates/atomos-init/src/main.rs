@@ -936,7 +936,11 @@ fn told_of_the_slot(slot: &Path, run: bool) {
 /// without it, and that is said where it is asked.
 fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
-    match policy::hand(Path::new(policy::FROM), Path::new(MERGED), setup) {
+    match policy::hand(
+        Path::new(atomos_init_interface::policy::FROM),
+        Path::new(MERGED),
+        setup,
+    ) {
         Ok(policy::Handed::Both) => say(
             Priority::Info,
             "atomos-init: the image's signed PCR policy is handed to systemd\n",
@@ -975,7 +979,8 @@ fn handed_the_policy(setup: bool) {
 /// M4.276).
 fn handed_the_sealed_host_key() {
     use atomos_init::host_identity::{self, Cause, Missing, Unopened};
-    use atomos_init::sealed_key::{self, HOST_KEY, Handed};
+    use atomos_init::sealed_key::{self, Handed};
+    use atomos_init_interface::sealed_key::HOST_KEY;
     let root = Path::new(MERGED);
     let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
     let handed = sealed_key::hand(&esp, root, &HOST_KEY);
@@ -1074,7 +1079,8 @@ fn handed_the_sealed_host_key() {
 /// ([`atomos_init::sealed_key::settled`]), and said; where it cannot be,
 /// said as a warning at every start that finds it.
 fn settled(esp: &Path) {
-    use atomos_init::sealed_key::{self, HOST_KEY};
+    use atomos_init::sealed_key;
+    use atomos_init_interface::sealed_key::HOST_KEY;
     match sealed_key::settled(esp, &HOST_KEY) {
         Ok(false) => {}
         Ok(true) => say(

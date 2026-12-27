@@ -715,6 +715,7 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
@@ -1430,7 +1431,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
- "atomos-init",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-peer",
  "atomos-serving",
@@ -2319,6 +2320,7 @@ dependencies = [
  "atomos-error",
  "atomos-fat",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-pools-model",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2395,6 +2397,7 @@ dependencies = [
  "atomos-fat",
  "atomos-image",
  "atomos-image-names",
+ "atomos-init-interface",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
@@ -2407,6 +2410,18 @@ dependencies = [
  "hex",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-init-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "hex",
+ "proptest",
  "thiserror",
 ]
 
@@ -2747,8 +2762,11 @@ dependencies = [
 name = "atomos-layer-memory"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-testkit",
  "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -3077,6 +3095,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-init-interface",
  "atomos-installer",
  "atomos-ip-address",
  "atomos-journal",
@@ -3301,7 +3320,6 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-https",
- "atomos-init",
  "atomos-journal",
  "atomos-layer-memory",
  "atomos-metrics",
@@ -5442,7 +5460,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-image",
- "atomos-init",
+ "atomos-init-interface",
  "atomos-json",
  "atomos-ledger",
  "atomos-monotonic",
