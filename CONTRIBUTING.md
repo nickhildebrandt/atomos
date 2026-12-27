@@ -13935,7 +13935,11 @@ those of ifupdown, ifplugd and pm-utils, `wg-quick`, networkd, systemd's
 System V compatibility and its debug shell, the example scripts of the packages'
 documentation, helpers nothing calls, pam_namespace's script, man-db's
 cron jobs and reportbug's hooks
-([apt](docs/modules/apt.md#what-dpkg-leaves-out)). One exception waits: Kea's own
+([apt](docs/modules/apt.md#what-dpkg-leaves-out)); and OpenSSL's
+configuration and Debian's link to it, which atomos writes whole from the
+cryptography standard ([openssl](docs/modules/openssl.md), roadmap M4.25),
+so that no package's copy lies beside it or stands as the conffile in its
+place. One exception waits: Kea's own
 units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
 (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID

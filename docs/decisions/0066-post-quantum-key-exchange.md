@@ -517,3 +517,24 @@ What atomos's own CI fetches by atomos's clients -- a build's sources and
 images -- is what a project's build fetches, which the registry covers, so
 the CI's configuration holds no exception of its own today; its scripts'
 own downloads (apt, rustup, cargo, curl) are not made by atomos's TLS.
+
+## Amendment (2026-12-30, block opensslpolicy): programs outside atomos under the same policy
+
+The machine's one OpenSSL configuration (`openssl.cnf`, the
+[openssl module](../modules/openssl.md)) holds every program of a machine
+that speaks TLS through OpenSSL and says nothing of its own -- programs
+atomos did not write among them, Unbound asking its resolvers first -- to
+the policy atomos's own clients speak towards servers not atomos's
+(`TLS_FOREIGN`): TLS 1.3 alone, its suites of 256 bits, the groups
+`SecP384r1MLKEM1024:*X25519MLKEM768`, no classical group. No profile of
+their own and no silent fallback: a classical group or TLS 1.2 for a
+program not atomos's would be the exception without a name (the
+coordinator's ruling of 2026-12-30). The file carries no section for a
+host: an exception is for one server and lives with the client that has
+it -- atomos's clients read the project's `cryptographic_exceptions`; a
+program that is not atomos's says its own version or groups for that
+server in its own configuration. Measured on 2026-12-30 from a build VM, one handshake each: every resolver
+atomos knows (`atomos_config::schema::dns::KNOWN`, Quad9's, Cloudflare's
+and Google's fourteen addresses) agrees `X25519MLKEM768` and none
+`SecP384r1MLKEM1024`; DNS4EU's agree neither, and stay refused.
+

@@ -17,7 +17,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Accepting, Address, Answers, Changed, Service};
 use atomos_program_manifest::{Command, Failing, Kind, Output, ProgramManifest, Restart};
 
-use common::units::{BUILDER, monthly, plain, unit_of};
+use common::units::{BUILDER, monthly, plain, unit_of, variable};
 
 /// The line that withholds the variable naming the stream.
 const WITHHELD: &str = "UnsetEnvironment=JOURNAL_STREAM";
@@ -251,7 +251,7 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
         start: &[],
         then: &[],
         credentials: &[],
-        environment: &[("HOME", "/run/k")],
+        environment: &[(variable("HOME"), "/run/k")],
         groups: &[],
         reloaded: &[],
     };
