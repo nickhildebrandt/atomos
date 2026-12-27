@@ -41,6 +41,7 @@ use crate::quorum::Kept;
 use crate::systemd;
 use crate::taken::{Hosted, timed};
 
+mod copies;
 mod ended;
 mod network;
 mod setting;
@@ -460,11 +461,17 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ("file-equals" | "file-contains", [path, _]) => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
-        ("path-is", [path, _]) => ByItsKind::MovedAside(PathBuf::from(path)),
+        // A copied tree (roadmap M3.227) as well: moved aside, since a tree
+        // may hold more than its source and every entry of it is the
+        // source's to say.
+        ("path-is", [path, _]) | ("tree-matches-source", [path, _, _]) => {
+            ByItsKind::MovedAside(PathBuf::from(path))
+        }
         ("symlink-ends-with", [path, _]) => {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
+        ("file-matches-source" | "mode-from-source", [path, _]) => copies::by_kind(kind, path),
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
         ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
         ("no-private-keys", [root, ..]) => ByItsKind::Planted(

@@ -123,7 +123,13 @@ them. A test image made with them is the run's own and never kept in the
 cache, as one carrying the copy of a vault is not: a file a test places may
 be a project's secret. Without them, made again from the same image, it is
 the same bytes; [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md) keeps it in the
-cache by the shipped image's digest.
+cache by the shipped image's digest. Where the test was handed the project,
+it carries too the record of what each file the image copies was copied
+from (roadmap M3.227), `/usr/lib/atomos/sources` -- root's alone, `0600`,
+each source's SHA-256 and mode, never its bytes -- which the daemon holds
+the copies' claims to
+([what each copy was copied from](../boot/testd.md#what-each-copy-was-copied-from)),
+and is kept by that record's digest besides.
 
 **The root it boots is the one that ships, byte for byte.** The test's parts
 are an archive of their own, written after the image's archive in the same
