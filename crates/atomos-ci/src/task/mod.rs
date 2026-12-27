@@ -1871,6 +1871,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Flakes => crate::flakes::run(root, log, within),
         // The absolute budgets, on the machine the stage waits to be quiet.
         Work::Budgets => crate::budgets::run(root, log),
+        // The release set built twice, the second build in the run's
+        // directory.
+        Work::Repeated => crate::release::repeated::run(root, log, within),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }

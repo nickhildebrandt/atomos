@@ -23,10 +23,8 @@
 //! - the `deps` stage of the CI's driver holds every configuration of
 //!   Cargo's the index holds to it, wherever it stands, since any cargo run
 //!   below it would take it (`atomos-ci`, decision 0149);
-//! - the build of the image programs passes what it says to the compile,
-//!   which runs from `/` where cargo never reads the workspace's file, by
-//!   writing it into the one file cargo does read, its home's `config.toml`
-//!   ([`Settings::written`]; `atomos-engine`, decision 0045).
+//! - the repository's rule of the processor (`atomos-conformance`, §5,
+//!   C-PROCESSOR-1) holds the workspace's own to the baseline.
 //!
 //! What it reads is an allow-list, line by line -- every line one this
 //! reader knows, in the one spelling the repository writes it -- never a
@@ -43,10 +41,10 @@
 //!   would run whatever it says; and its words are cargo's command line,
 //!   where a `--config` says anything a configuration could.
 //!
-//! The build holds the processor named to atomos's baseline
-//! (`atomos_hardware::level::BASELINE`, decision 0301), which it hands the
-//! reader ([`Processor::Baseline`]), for both compilers, and nothing beside
-//! it: a `target-cpu` or `-march` of a newer
+//! The rule of the processor holds the processor named to atomos's
+//! baseline (`atomos_hardware::level::BASELINE`, decision 0301), which it
+//! hands the reader ([`Processor::Baseline`]), for both compilers, and
+//! nothing beside it: a `target-cpu` or `-march` of a newer
 //! level, or a `target-feature` that adds an instruction set, would build
 //! programs that stop with an illegal instruction on a machine the
 //! installer admits; an older one, a feature taken away, or no processor
@@ -64,9 +62,8 @@
 //!
 //! [`basic_string`] is the line readers' reading of TOML's basic string,
 //! and [`strings`] of an array of them: this module's, and those of
-//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and of
-//! `atomos-engine`'s readers of the lock and the members' manifest, which
-//! take them from here.
+//! `atomos-toolchain-file`, the one reader of the toolchain's pin, which
+//! takes them from here.
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -119,8 +116,8 @@ pub enum Processor {
     Any,
     /// The baseline, by the word both compilers name it with
     /// (`atomos_hardware::level::Level::word`, decision 0301): named for
-    /// both compilers, and nothing beside it but the tuning -- the build's
-    /// reading.
+    /// both compilers, and nothing beside it but the tuning -- the reading
+    /// of the repository's rule of the processor.
     Baseline(&'static str),
 }
 
@@ -319,36 +316,6 @@ pub fn basic_string(value: &str) -> Option<&str> {
         .filter(|inner| !inner.contains(['"', '\\']))
 }
 
-impl Settings {
-    /// cargo's home's `config.toml`: crates.io answered from `crates`, a
-    /// directory of them, nothing fetched, and these settings.
-    #[must_use]
-    pub fn written(&self, crates: &str) -> String {
-        use std::fmt::Write as _;
-        let mut config = format!(
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"{crates}\"\n\n[net]\noffline = true\n"
-        );
-        // Writing into a String cannot fail.
-        if !self.rustflags.is_empty() {
-            let flags: Vec<String> = self
-                .rustflags
-                .iter()
-                .map(|flag| format!("\"{flag}\""))
-                .collect();
-            let _ = write!(
-                config,
-                "\n{TARGET_TABLE}\nrustflags = [{}]\n",
-                flags.join(", ")
-            );
-        }
-        if let Some(cflags) = &self.cflags {
-            let _ = write!(config, "\n{ENV_TABLE}\n{CFLAGS} = \"{cflags}\"\n");
-        }
-        config
-    }
-}
-
 /// The flags of `flags`, rustc's for the target, line `line`: each a `-C`
 /// and a setting of [`CODEGEN`], held to `processor`.
 fn rustflags(flags: &[String], line: usize, processor: Processor) -> Result<(), Malformed> {
@@ -432,7 +399,7 @@ mod tests {
         text.replace("BASELINE", BASELINE.word())
     }
 
-    /// The build's reading: `text` held to the baseline.
+    /// The processor rule's reading: `text` held to the baseline.
     fn read(text: &str) -> Result<Settings, Malformed> {
         super::read(text, Processor::Baseline(BASELINE.word()))
     }
@@ -446,8 +413,8 @@ mod tests {
     const OURS: &str = include_str!("../../../.cargo/config.toml");
 
     /// Verifies: REQ-DEP-2. Technique: scenario, the workspace's own file.
-    /// Oracle: specification -- read, the processor's flags given, and
-    /// written for cargo's home as they are.
+    /// Oracle: specification -- read, the processor's flags given as they
+    /// are.
     #[test]
     fn the_workspace_s_own_file_gives_the_processor_and_nothing_else() {
         let settings = read(OURS).expect("ours reads");
@@ -456,26 +423,6 @@ mod tests {
             ["-C".to_owned(), on_the_baseline("target-cpu=BASELINE")]
         );
         assert_eq!(settings.cflags, Some(on_the_baseline("-march=BASELINE")));
-        assert_eq!(
-            settings.written("/cargo/registry/src/index"),
-            on_the_baseline(
-                "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/cargo/registry/src/index\"\n\n[net]\noffline = true\n\n\
-             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=BASELINE\"]\n\n\
-             [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
-            )
-        );
-    }
-
-    /// Verifies: REQ-DEP-2. Technique: boundary value -- settings of
-    /// nothing. Oracle: specification -- written with the sources alone.
-    #[test]
-    fn settings_of_nothing_give_cargo_its_sources_alone() {
-        assert_eq!(
-            Settings::default().written("/c"),
-            "[source.crates-io]\nreplace-with = \"atomos\"\n\n[source.atomos]\ndirectory = \
-             \"/c\"\n\n[net]\noffline = true\n"
-        );
     }
 
     /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
@@ -947,24 +894,17 @@ mod tests {
         /// Verifies: REQ-DEP-2. Technique: property, over configurations
         /// drawn line by line from [`LINES`]. Oracle: specification -- a
         /// text is read only where every line of it is the repository's
-        /// own, and what is read is what [`Settings::written`] writes back.
+        /// own.
         #[test]
         fn a_configuration_is_read_only_of_the_lines_the_repository_uses(
             drawn in proptest::collection::vec(proptest::sample::select(lines()), 0..8)
         ) {
             let text = drawn.join("\n");
-            if let Ok(settings) = read(&text) {
+            if read(&text).is_ok() {
                 proptest::prop_assert!(
                     drawn.iter().all(|line| lines()[..OURS_LINES].contains(line)),
                     "{text}"
                 );
-                let tables: String = settings
-                    .written("/c")
-                    .split("\n\n")
-                    .filter(|table| table.starts_with("[target.") || table.starts_with("[env]"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                proptest::prop_assert_eq!(read(&tables), Ok(settings));
             }
         }
 

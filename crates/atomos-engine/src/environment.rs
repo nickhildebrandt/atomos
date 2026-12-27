@@ -5,10 +5,9 @@
 //! and kept in the store under the key of exactly those packages (the
 //! owner, 2026-12-24, D-20261224-0205; [decision 0055]).
 //!
-//! What a build of atomos's own runs in is one of these: the image programs
-//! are compiled in one ([`crate::programs`], [decision 0045]), and Debian
-//! stable is the build environment of the base's GNU part and the start of
-//! a person's development environment. Every image's root is laid by the
+//! What a build of atomos's own runs in is one of these: Debian stable is
+//! the build environment of the base's GNU part and the start of a person's
+//! development environment. Every image's root is laid by the
 //! same code, the package module's, as its first step; this is that root
 //! outside an image, as a function of its inputs.
 //!
@@ -53,7 +52,6 @@
 //! than a snapshot's address; and a second run with the same packages is a
 //! look in the store.
 //!
-//! [decision 0045]: ../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md
 //! [decision 0055]: ../../../docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md
 //! [measurement 0091]: ../../../docs/measurements/0091-a-root-from-debians-packages.md
 

@@ -717,3 +717,10 @@ order is the coordinator's (ruling on the review of block directories,
 2026-12-27, finding 2 (b)): the block widened past its brief to take
 `xdg`'s callers once block sharedleaves had landed it. The driver's
 captures and trend stay in its own `atomos-ci/`, as before.
+
+## Noted 2026-12-27: the image programs' build removed
+
+The pin's reader, `atomos-toolchain-file`, is linked by the driver
+alone -- no longer by "the image programs' build" this record names:
+`atomos_engine::programs::build` was removed (decision 0318, the block
+onerelease, roadmap M2.36). The rest of this record stands.

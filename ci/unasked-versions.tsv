@@ -1,0 +1,5 @@
+# The programs a release ships that are not asked `--version`, each with why (decision 0068): every other program of the release set's command line, the programs beside it and the Desktop's says `<program> <version> (<commit> <day>)` when asked. Read by both askers: ci/legacy.sh's check_version_identity, which asks the command line and the programs beside it, and the release tier's job effect/repeated (atomos_ci::release::repeated), which asks every kind the release ships. A program named here that no release ships fails both.
+# Data: each row is a program that cannot be asked -- a fact of the program, never a breach of a rule.
+# kind: data
+# columns:	program	why
+atomos-init	PID 1, whose arguments are the kernel's: it says the line first in its journal

@@ -1129,14 +1129,6 @@ name = "read_mirror_setting"
 path = "targets/read_mirror_setting.rs"
 
 [[bin]]
-name = "read_rust_manifest"
-path = "targets/read_rust_manifest.rs"
-
-[[bin]]
-name = "read_locked_crates"
-path = "targets/read_locked_crates.rs"
-
-[[bin]]
 name = "read_cargo_configuration"
 path = "targets/read_cargo_configuration.rs"
 

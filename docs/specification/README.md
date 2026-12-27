@@ -376,8 +376,8 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/settings.rs | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-camera/src/sound.rs | minor | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md) | the shutter's sound |
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
-| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs, the CI's driver and the image programs' build read with |
-| crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
+| crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs and the CI's driver read with |
+| crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault lets a configuration through that would build other programs, or refuses the repository's own |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
@@ -1142,8 +1142,6 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/peers.rs | critical | Q-158 | writes a generated WireGuard peer's file with its private key; a fault exposes the key or joins the wrong network |
 | crates/atomos-engine/src/plan.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); REQ-BUILD-109 | the plan derived purely from the configuration and the modules; a fault refuses the build; it implements critical requirements |
 | crates/atomos-engine/src/pool.rs | critical | Q-084 | every fetched package kept under the SHA-256 the signed index gives it; a file served under another's name installs an unsigned package |
-| crates/atomos-engine/src/programs/ | critical | [0045](../decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md); Q-283 | builds the image programs in a clean locked tree from the signed toolchain and vendored crates held to Cargo.lock's checksums; a fault ships programs from other sources |
-| crates/atomos-engine/src/programs/toolchain.rs | critical | REQ-SIGN-34 | Rust's toolchain believed only through its anchored key |
 | crates/atomos-engine/src/progress.rs | major | [0023](../decisions/0023-the-command-line-shows-and-says.md) | what a build says while it runs |
 | crates/atomos-engine/src/recorded.rs | major | Q-328; M2.7 | a build from an earlier record; a fault refuses or changes the rebuild, found by the comparison |
 | crates/atomos-engine/src/release.rs | critical | [0024](../decisions/0024-a-verifier-of-our-own.md); M24.2; REQ-SIGN-192; REQ-SIGN-193; REQ-SIGN-194 | the one verification of a release: a recipe's source held to its project's detached signature, signed checksums or signed tag, or to atomos's own checksum where the project signs none; a fault builds a release other than the one its project vouches for |
@@ -2467,7 +2465,7 @@ at the rates that measurement assumes.
 | crates/atomos-time/src/steered.rs | critical | [0207](../decisions/0207-the-time-service.md); REQ-TIME-31 | the synchronising process's side of the steerer's socket; a fault is a step refused by the steerer; it implements critical requirements |
 | crates/atomos-time/src/steering.rs | critical | [0207](../decisions/0207-the-time-service.md) | the one process that sets the clock, only within its bounds; a fault lets a step past the bounds move every certificate's and signature's validity |
 | crates/atomos-time/src/synchronise/ | critical | [0207](../decisions/0207-the-time-service.md); REQ-TIME-28; REQ-TIME-31; REQ-TIME-33; REQ-TIME-34; REQ-TIME-50; REQ-TIME-66 | the clock kept from the servers the build names; a fault leaves the clock unsynchronised, visible; it implements critical requirements |
-| crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage and the image programs' build |
+| crates/atomos-toolchain-file/ | major | CONTRIBUTING §2; REQ-DEP-10 | the one reader of rustup's toolchain file, for the deps stage |
 | crates/atomos-toolchain-file/src/lib.rs | critical | REQ-DEP-10 | refuses every pin but a whole release and what rustup installs from it; a pin read wrongly runs the build under a toolchain the repository never chose |
 | crates/atomos-tsv/ | major | REQ-CI-6087; CONTRIBUTING §10 | the one reader of tab-separated values; a row misread lets a gate pass over a list it should hold, or a program act on a table it misreads |
 | crates/atomos-tsv/src/declaration.rs | critical | CONTRIBUTING §10 | what a list declares of itself; a declaration misread lets a list's rows past the rules that hold them |

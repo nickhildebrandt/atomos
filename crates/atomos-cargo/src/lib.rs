@@ -16,15 +16,15 @@
 //! one reader of tab-separated values, `atomos-tsv`, which the resolved
 //! features are read and written by, and the one FNV-1a, `atomos-crc`'s,
 //! which their inputs are hashed by (the architecture review's R9-4;
-//! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the workspace with
-//! it beneath its closures on `atomos-graph`, and the CI's driver -- a fold
-//! of two locks, the resolved features' generator, the deps stage's hold
-//! on every configuration of Cargo's -- links it and no crate of the
-//! product, as decisions 0059 and 0200 have the driver build while the
-//! product does not; the image programs' build reads the configuration
-//! with it too, and hands it the processor baseline rather than have it
-//! link the baseline's crate. One reader of each file, one writer of the
-//! resolved features, for all of them (§5d rule 28).
+//! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the
+//! workspace with it beneath its closures on `atomos-graph`, and the CI's
+//! driver -- a fold of two locks, the resolved features' generator, the
+//! deps stage's hold on every configuration of Cargo's -- links it and no
+//! crate of the product, as decisions 0059 and 0200 have the driver build
+//! while the product does not; the processor baseline is handed to the
+//! reader of the configuration rather than have it link the baseline's
+//! crate. One reader of each file, one writer of the resolved features,
+//! for all of them (§5d rule 28).
 
 #![forbid(unsafe_code)]
 

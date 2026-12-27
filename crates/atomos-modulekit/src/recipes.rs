@@ -27,8 +27,10 @@
 //! ([`OpenZfs::build`], [`XdpIngress::build`], [`ImagePrograms::run`]) and
 //! [`Question::asked`] is refused by its path, as the owner table
 //! `ci/owners.tsv` writes into Clippy's `disallowed-methods` (§7a rule 17),
-//! in every file but its own module's -- OpenZFS's, the ingress module's,
-//! the engine's build of the image programs -- and its tests'. A recipe
+//! in every file but its own module's -- OpenZFS's, the ingress module's;
+//! the image programs' has none since the engine's build of them was
+//! removed (2026-12-27), and waits for the line's build path (roadmap
+//! M24.4) -- and its tests'. A recipe
 //! more is a change to this list, to §15.11, which grants it, and a row of
 //! the owner table.
 //!
@@ -166,8 +168,9 @@ impl XdpIngress<'_> {
 
 impl ImagePrograms<'_> {
     /// Run it in `environment`, in `facility`'s sandbox, under the build
-    /// facility's grant: the engine's build of the image programs alone, as
-    /// the owner table grants it (§7a rule 17).
+    /// facility's grant: the image programs' build's alone, as the owner
+    /// table grants it (§7a rule 17). No file outside this module calls it
+    /// since the engine's build of them was removed (2026-12-27).
     ///
     /// # Errors
     ///
