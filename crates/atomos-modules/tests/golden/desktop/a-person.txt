@@ -1450,7 +1450,7 @@ RestrictAddressFamilies=AF_UNIX
 
 [Install]
 WantedBy=graphical-session.target
-X-AtomosStartedBecause=The session's infrastructure: the person's index of names, and the shell's provider of file names (decision 0205, roadmap M22.48).
+X-AtomosStartedBecause=The session's infrastructure: the person's index of names, and the desktop shell's provider of file names (decision 0205, roadmap M22.48).
 == /usr/lib/systemd/user/atomos-secret-service.service  file, 0644, 0:0
 # Written by atomos: atomos-secret-service.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.
