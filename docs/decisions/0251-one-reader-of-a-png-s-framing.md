@@ -3,7 +3,8 @@
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
 (the editor2 block, after the openraster block's review); amended
 2026-12-25 (below: the manual builder's pixels through `png`, and so
-"atomos's own code") · **Paragraphs:** §4, §5, §5d
+"atomos's own code") and 2026-12-27 (below: the pixels of atomos's own
+pictures in `atomos-png`) · **Paragraphs:** §4, §5, §5d
 rule 28, §7
 
 ## Context
@@ -100,3 +101,34 @@ one set of tests and one fuzz target, so that a stricter framing anywhere
 is stricter everywhere. The test pictures of the Document Scanner and the
 decode helper, which framed their chunks by hand, take `framed` from this
 amendment on (the codecowners block).
+
+## Amendment of 2026-12-27 (the coordinator's ruling E-4b): the pixels of atomos's own pictures in `atomos-png`
+
+The 2026-12-25 amendment moved the manual builder's pictures onto `png`,
+and the format table kept that as a debt (`ci/format-dependents.tsv`,
+roadmap M0.317): a crate's built code takes a format's library beside its
+owner. The coordinator ruled (E-4b) that the builder reads and writes PNG
+through the one owner, as every crate does, and that what the owner lacks
+for it is added to the owner, with its tests, not beside it. The builder
+depended on `atomos-png` already.
+
+So `atomos-png` holds, beside the framing, the pixels of the pictures
+atomos makes itself (`picture`): `read` reads eight bits of RGB, with
+opacity or without, not interlaced -- every picture of the workspace's,
+its screenshots and its windows' golden pictures -- and refuses every
+other depth, colour type and interlacing by what it is; it judges the
+size its header says against its caller's bound before a pixel is
+inflated, and inflates the rows through the one bounded decoder
+(`atomos-archive-decoder`, roadmap M4.80) to exactly the bytes the header
+says. `encoded` writes a picture as RGB or RGB with opacity, each row by
+the filter that leaves the least (the specification's section 12.8), the
+rows deflated by Debian's zlib through `flate2` at its best. The builder
+no longer depends on `png`, and its row of the debts is gone.
+
+What the 2026-12-25 amendment decided still holds: no crate of the
+workspace walks or frames a chunk but through `atomos-png`. The crate no
+longer depends on `atomos-crc` alone: it links the bounded decoder and
+`flate2` too. A picture from anyone else -- a person's photo, a scanner's
+page -- stays the decode helper's, which reads every colour type and
+depth in a confined process of its own (decision 0247); `picture` reads
+only what atomos made.
