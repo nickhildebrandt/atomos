@@ -670,25 +670,15 @@ fn jobs_of(
         // deps stage before any job starts a program. The rows of
         // ci/obsolete.tsv, which reads Git and the source alone; and the
         // configuration's canonical form, by the program built.
-        Stage::Contract => {
-            let mut jobs = vec![
-                job(
-                    "legacy",
-                    Work::Legacy { arguments },
-                    need_of(stage, tier, machine),
-                ),
-                job("cryptography", Work::Cryptography, OWN),
-            ];
-            if tier == Tier::Release {
-                jobs.push(job("toolchain", Work::Toolchain, OWN));
-            }
-            jobs.push(job("suites", Work::Suites, OWN));
-            jobs.push(job("obsolete", Work::Obsolete, OWN));
-            // The program a person formats with, run over every project of
-            // the index (decision 0282, S-FORM-1).
-            jobs.push(job("canonical", Work::Canonical, CANONICAL));
-            jobs
-        }
+        Stage::Contract => contract_jobs(
+            tier,
+            &job,
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+        ),
         // Beside the script's tests, the lists of compromised passwords
         // built again from their sources (decision 0270): the crate's test
         // built in release and run once, holding the ten million sources'
@@ -718,6 +708,25 @@ fn jobs_of(
             need_of(stage, tier, machine),
         )],
     }
+}
+
+/// The contract stage's jobs in `tier`, each made by `job`, beside the
+/// script's `legacy` one ([`jobs_of`] says what each is).
+fn contract_jobs(
+    tier: Tier,
+    job: &dyn Fn(&'static str, Work, Need) -> Job,
+    legacy: Job,
+) -> Vec<Job> {
+    let mut jobs = vec![legacy, job("cryptography", Work::Cryptography, OWN)];
+    if tier == Tier::Release {
+        jobs.push(job("toolchain", Work::Toolchain, OWN));
+    }
+    jobs.push(job("suites", Work::Suites, OWN));
+    jobs.push(job("obsolete", Work::Obsolete, OWN));
+    // The program a person formats with, run over every project of the
+    // index (decision 0282, S-FORM-1).
+    jobs.push(job("canonical", Work::Canonical, CANONICAL));
+    jobs
 }
 
 /// The plan of what was `asked`, on `machine`, its jobs handed `inputs`.
