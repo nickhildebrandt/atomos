@@ -193,8 +193,8 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     assert_eq!(claims.len(), 1);
     assert_eq!(claims[0].id, "firewall:blocked/off");
     assert_eq!(claims[0].level, Level::Two);
-    assert_eq!(claims[0].origin.field, "threats");
-    assert_eq!(claims[0].origin.line, Some(3));
+    assert_eq!(claims[0].origin.field(), "threats");
+    assert_eq!(claims[0].origin.line(), Some(3));
     let Check::CommandSucceeds { argv } = &claims[0].check else {
         panic!("{:?}", claims[0].check);
     };
@@ -251,7 +251,7 @@ fn each_feed_s_set_is_claimed_holding_its_canary_and_dropped_by() {
         .find(|claim| claim.id == "firewall:blocked/drop")
         .expect("claimed");
     assert_eq!(canary.level, Level::Four);
-    assert_eq!(canary.origin.field, "firewall.routes");
+    assert_eq!(canary.origin.field(), "firewall.routes");
     assert_eq!(
         canary.check,
         Check::CommandSucceeds {
@@ -370,7 +370,7 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
         .find(|claim| claim.id == "firewall:countries/page")
         .expect("claimed");
     assert_eq!(narrowed.level, Level::Four);
-    assert_eq!(narrowed.origin.field, "services.countries");
+    assert_eq!(narrowed.origin.field(), "services.countries");
     let Check::CommandSucceeds { argv } = &narrowed.check else {
         panic!("{:?}", narrowed.check);
     };
@@ -392,7 +392,7 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
         .find(|claim| claim.id == "firewall:countries/page/floor")
         .expect("claimed");
     assert_eq!(floor.level, Level::Three);
-    assert_eq!(floor.origin.field, "services.countries");
+    assert_eq!(floor.origin.field(), "services.countries");
     let Check::CommandSucceeds { argv } = &floor.check else {
         panic!("{:?}", floor.check);
     };
@@ -422,7 +422,7 @@ fn a_service_s_countries_narrow_what_the_internet_reaches_it_from() {
         .find(|claim| claim.id == "firewall:countries/page/narrowed")
         .expect("claimed");
     assert_eq!(rule.level, Level::Two);
-    assert_eq!(rule.origin.field, "services.countries");
+    assert_eq!(rule.origin.field(), "services.countries");
     let Check::CommandSucceeds { argv } = &rule.check else {
         panic!("{:?}", rule.check);
     };
@@ -459,7 +459,7 @@ fn a_narrowed_port_is_asked_refused_to_the_prober_and_nothing_before_it() {
         .iter()
         .find(|claim| claim.id == "services:narrowed/page/wan/tcp/8080")
         .expect("claimed");
-    assert_eq!(refused.origin.field, "services.countries");
+    assert_eq!(refused.origin.field(), "services.countries");
     assert!(matches!(
         &refused.check,
         Check::PortNotReachableFrom { network, .. } if network == "wan"
@@ -577,7 +577,7 @@ fn the_fetcher_s_retries_are_claimed_wherever_it_runs_from_what_runs_it() {
         derive(config)
             .into_iter()
             .filter(|claim| claim.id == "dns:threats/retried")
-            .map(|claim| (claim.origin.field, claim.origin.line))
+            .map(|claim| (claim.origin.field().to_owned(), claim.origin.line()))
             .collect::<Vec<_>>()
     };
     let narrowed = format!("{GATEWAY}    countries: [DE]\n");
@@ -612,7 +612,7 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     let mut config = forwarding(&narrowed);
     let claimed = taken(&config);
     assert_eq!(claimed.len(), 1, "{claimed:?}");
-    assert_eq!(claimed[0].origin.field, "firewall.routes");
+    assert_eq!(claimed[0].origin.field(), "firewall.routes");
     assert_eq!(claimed[0].level, Level::Three);
     assert_eq!(
         claimed[0].check,
@@ -634,7 +634,7 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     config.firewall.routes.clear();
     let claimed = taken(&config);
     assert_eq!(claimed.len(), 1, "{claimed:?}");
-    assert_eq!(claimed[0].origin.field, "services.countries");
+    assert_eq!(claimed[0].origin.field(), "services.countries");
     // The resolver's feeds alone fill no set, and nothing is claimed of one.
     let mut config = forwarding(GATEWAY);
     config.firewall.routes.clear();

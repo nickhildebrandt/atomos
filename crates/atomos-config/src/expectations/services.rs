@@ -119,15 +119,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    unit.clone(),
-                ],
-                needle: "ActiveState=active".to_owned(),
-            },
+            check: Check::unit_active(&unit),
         },
         Expectation {
             // Another program, in a drop-in systemd reads at once.
