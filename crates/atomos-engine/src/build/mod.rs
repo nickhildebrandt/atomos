@@ -18,6 +18,7 @@
 
 pub mod accounts;
 pub mod consent;
+pub(crate) mod copied;
 pub(crate) mod laid;
 pub mod udisks;
 
@@ -313,6 +314,12 @@ pub enum Error {
     /// The vault could not be put into the image.
     #[error("putting the vault into the image: {0}")]
     Vault(Box<rootfs::Error>),
+
+    /// What the configuration copied could not be recorded: a document
+    /// attached to a copy that does not read, or a file of a copy the
+    /// finished tree does not hold.
+    #[error(transparent)]
+    Copied(#[from] copied::Error),
 
     /// A program of atomos's own could not be put where the table of
     /// programs places it ([`atomos_programs::Program::path`]).
@@ -794,8 +801,8 @@ fn held(
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
-    let (ingredients, release, packages, laid) = progress::stage(watching, at.inventory, || {
-        inventory(config, &assembled, &kernel, delivery)
+    let (ingredients, release, packages, placed) = progress::stage(watching, at.inventory, || {
+        inventory((config, sources), &assembled, &kernel, delivery)
     })?;
     let tooling = made_to_ship(sandbox, &mut assembled, &packages, (watching, at))?;
     // Whether the indexes were read, not whether the archive answered: an
@@ -875,7 +882,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid, accounts),
+        (packages, tooling, placed, accounts),
     );
 
     Ok(Built {
@@ -1063,10 +1070,10 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid, accounts): (
+    (packages, tooling, (laid, copied), accounts): (
         Vec<manifest::Package>,
         manifest::Tooling,
-        Vec<manifest::Laid>,
+        Placed,
         manifest::Accounts,
     ),
 ) -> Manifest {
@@ -1098,10 +1105,12 @@ fn the_record(
         packages,
         tooling,
         laid,
+        copied,
         accounts,
         warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
+    .writing()
 }
 
 /// The findings the image's record keeps: every one the build said, but
@@ -1186,10 +1195,11 @@ const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, held to the project's consent, and
-/// what atomos laid itself ([`laid`]).
+/// release, every package installed, held to the project's consent, what
+/// atomos laid itself ([`laid`]) and what the configuration copied, with
+/// the documents attached to each copy, read from `sources` ([`copied`]).
 fn inventory(
-    config: &Config,
+    (config, sources): (&Config, &Sources),
     assembled: &Assembled,
     kernel: &deliver::Kernel,
     delivery: &Delivery<'_>,
@@ -1211,17 +1221,17 @@ fn inventory(
         (delivery.desktop, delivery.manual),
         delivery.crates,
     );
-    Ok((ingredients, release, packages, laid))
+    let copied = copied::copied(config, rootfs, sources)?;
+    Ok((ingredients, release, packages, (laid, copied)))
 }
 
 /// What [`inventory`] finds: the UKI's ingredients, the Debian release,
-/// every package installed and what atomos laid itself.
-type Inventory = (
-    deliver::Ingredients,
-    String,
-    Vec<manifest::Package>,
-    Vec<manifest::Laid>,
-);
+/// every package installed, and what was placed into the tree.
+type Inventory = (deliver::Ingredients, String, Vec<manifest::Package>, Placed);
+
+/// What was placed into the tree besides the packages: what atomos laid
+/// itself ([`laid`]) and what the configuration copied ([`copied`]).
+type Placed = (Vec<manifest::Laid>, Vec<manifest::Copied>);
 
 /// The package tooling taken out of the assembled tree, after the inventory
 /// ([`tooling`]), what a step installed by name kept: for the record, what
