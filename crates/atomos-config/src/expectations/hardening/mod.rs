@@ -952,6 +952,25 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/storage.md",
         checked: "2026-12-12",
         until: "2027-06-13",
+    }, // The sound stack's units, each person's instance of a program
+    // Debian's `pipewire` and `wireplumber` ship (decision 0220).
+    Researched {
+        unit: "pipewire@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
+    },
+    Researched {
+        unit: "wireplumber@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
+    },
+    Researched {
+        unit: "pipewire-pulse@*.service",
+        page: "docs/modules/media.md",
+        checked: "2026-12-21",
+        until: "2027-06-22",
     },
 ];
 
@@ -1801,12 +1820,14 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
 /// say (Q-091); or, for one its socket starts, its socket listening, which
 /// starts it at the first connection.
 fn confinement(config: &Config) -> Vec<Expectation> {
-    confinement_of(confined(config))
+    let logged_in: Vec<String> = sound(config).into_iter().map(|(unit, _)| unit).collect();
+    confinement_of(confined(config), &logged_in)
 }
 
 /// What is claimed of each of `units`, a unit and its ceiling, as
-/// [`confinement`] has it.
-fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
+/// [`confinement`] has it; of those `logged_in` runs, which run while a
+/// person is logged in, no running.
+fn confinement_of(units: Vec<(String, u32)>, logged_in: &[String]) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in units {
         let unit = unit.as_str();
@@ -1829,7 +1850,9 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
         // which no shipped image's does yet (decision 0310, item 8), and its
         // opening only once the service failed for good; the login screen
         // and its compositor are laid, and started only by the boot to the
-        // login screen, which is the wiring's (M22.16).
+        // login screen, which is the wiring's (M22.16); and the sound stack
+        // of a person runs while the person is logged in, which the media
+        // stack's QEMU test asks.
         if unit == super::health::UNIT
             || unit == REALTIME_UNIT
             || once(unit)
@@ -1838,6 +1861,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
             || unit.strip_suffix(".service") == Some(OPENING_UNIT)
             || unit == GREETER_SESSION_UNIT
             || unit == GREETER_UNIT
+            || logged_in.iter().any(|sound| sound == unit)
         {
             continue;
         }
@@ -2177,7 +2201,21 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
     // And the print service, where the machine runs it (decision 0249).
     daemons.extend(print_service(crate::printing::prints(config).is_some()));
+    // And the sound stack of each person it runs for (decision 0220), a
+    // unit of the system's manager each (D-20261223-0822).
+    daemons.extend(sound(config));
     daemons
+}
+
+/// The units of the sound stack of each person it runs for
+/// ([`crate::media::sound_persons`]), each held under
+/// [`crate::media::SOUND_EXPOSURE`].
+fn sound(config: &Config) -> Vec<(String, u32)> {
+    crate::media::sound_persons(config)
+        .into_iter()
+        .flat_map(|(_, uid)| crate::media::sound_units(uid))
+        .map(|unit| (unit, crate::media::SOUND_EXPOSURE))
+        .collect()
 }
 
 /// The scan service's unit and its ceiling, where the machine `runs` it

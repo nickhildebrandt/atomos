@@ -126,11 +126,21 @@ pub fn app_unit_for(id: &str, uid: u32) -> String {
 
 /// The instance of the service template `<stem>@.service` for user ID
 /// `uid`, `<stem>@<uid>.service`: the one writer of a person's instance's
-/// name, by which [`app_unit_for`] names an app's and
-/// `atomos_peer::unit::person_instance` a session service's.
+/// unit, by which [`app_unit_for`] names an app's and
+/// `atomos_peer::unit::person_instance` and `atomos_peer::unit::SessionService`
+/// a session service's.
 #[must_use]
 pub fn instance(stem: &str, uid: u32) -> String {
-    format!("{stem}@{uid}.service")
+    format!("{}.service", instance_stem(stem, uid))
+}
+
+/// The instance of the template `<stem>@` for user ID `uid` without
+/// `.service`, `<stem>@<uid>`: the one writer of a person's instance's
+/// name, which a program's manifest gives its unit
+/// (`atomos_peer::unit::SessionService::instance_stem`).
+#[must_use]
+pub fn instance_stem(stem: &str, uid: u32) -> String {
+    format!("{stem}@{uid}")
 }
 
 /// `part` escaped as systemd escapes a part of a unit's name
