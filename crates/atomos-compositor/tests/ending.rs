@@ -138,7 +138,7 @@ fn the_end_said_beside(
     ending::end(
         &mut serving.session,
         &mut serving.event_loop,
-        Some(serving.listening),
+        serving.listening,
         (Some(bus.address()), &starting::Interlock::new()),
         |priority, line| said.push((priority, line.to_owned())),
         journal,
