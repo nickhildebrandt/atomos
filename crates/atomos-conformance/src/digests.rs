@@ -11,14 +11,16 @@
 //! - And every digest a build compiles goes through that framing, held the
 //!   other way round: a source a build compiles -- a crate's build script,
 //!   or its `src/` outside the tests -- that computes a SHA-256 itself,
-//!   naming `digest::sha256`, `digest::Sha256` or OpenSSL's `sha::`, is a
-//!   row of `ci/digests.tsv`, which says why: the digest of one value's own
-//!   bytes (`content`), bytes in an order a standard fixes (`standard`,
-//!   naming it), or a name a program outside the workspace computes by the
-//!   same rule (`shared`, naming it). A source not there is a finding,
-//!   whatever shape its framing has; so is a row whose source computes
-//!   none, so that the list is what the code does, a row of another kind,
-//!   a source on two rows, and a list the tree does not hold.
+//!   naming `digest::sha256`, `digest::Sha256`, OpenSSL's `sha::` or the
+//!   `sha2` crate's `Sha256` (the CI's tooling's content names,
+//!   CONTRIBUTING §4), is a row of `ci/digests.tsv`, which says why: the
+//!   digest of one value's own bytes (`content`), bytes in an order a
+//!   standard fixes (`standard`, naming it), or a name a program outside
+//!   the workspace computes by the same rule (`shared`, naming it). A
+//!   source not there is a finding, whatever shape its framing has; so is
+//!   a row whose source computes none, so that the list is what the code
+//!   does, a row of another kind, a source on two rows, and a list the
+//!   tree does not hold.
 //!
 //! A Rust file is read by the compiler's lexer, as the rules of the
 //! helpers read theirs ([`crate::helpers`]). What the rule cannot see,
@@ -109,12 +111,13 @@ fn hand_framed(lexemes: &[Lexeme]) -> Vec<usize> {
 }
 
 /// The index of the first lexeme of `lexemes` that names a SHA-256 of its
-/// own: `digest::sha256`, `digest::Sha256`, `sha::sha256`, `sha::Sha256`, or
-/// either name in the braces of an import from `digest::` or `sha::`.
+/// own: `digest::sha256`, `digest::Sha256`, `sha::sha256`, `sha::Sha256`,
+/// `sha2::Sha256`, or either name in the braces of an import from
+/// `digest::`, `sha::` or `sha2::`.
 fn computes(lexemes: &[Lexeme]) -> Option<usize> {
     let named = ["sha256", "Sha256"];
     (0..lexemes.len()).find(|index| {
-        let module = is_name(lexemes, *index, &["digest", "sha"])
+        let module = is_name(lexemes, *index, &["digest", "sha", "sha2"])
             && is_punct(lexemes, index + 1, ':')
             && is_punct(lexemes, index + 2, ':');
         if !module {
@@ -354,6 +357,22 @@ pub(crate) const RULE: Rule = Rule {
             }]),
         },
         Breaker {
+            name: "the sha2 crate's SHA-256 imported in braces by a crate's code, on no row",
+            files: &[
+                (LIST, "# none\n"),
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "use sha2::{Digest as _, Sha256};\nfn main() {}\n",
+                ),
+            ],
+            links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "computes a SHA-256 itself, and ci/digests.tsv does not say why",
+            }]),
+        },
+        Breaker {
             name: "a row whose source computes none, a row of no kind, and a source twice",
             files: &[
                 (
@@ -497,9 +516,9 @@ mod tests {
 
     /// Verifies: REQ-CI-55. Technique: equivalence partitioning (a length
     /// by hand; a SHA-256 named by path, by an import's braces, in a build
-    /// script; the list's own rows, one without its kind). Oracle:
-    /// specification -- each finding at its file and line, saying what the
-    /// shell's check said.
+    /// script, by the sha2 crate; the list's own rows, one without its
+    /// kind). Oracle: specification -- each finding at its file and line,
+    /// saying what the shell's check said.
     #[test]
     fn each_digest_written_outside_the_framing_is_found_at_its_line() {
         assert_eq!(
@@ -514,6 +533,14 @@ mod tests {
             found("OpenSSL's SHA-256 imported in braces by a build script, on no row"),
             [(
                 "crates/atomos-alpha/build.rs".to_owned(),
+                1,
+                "computes a SHA-256 itself, and ci/digests.tsv does not say why".to_owned()
+            )]
+        );
+        assert_eq!(
+            found("the sha2 crate's SHA-256 imported in braces by a crate's code, on no row"),
+            [(
+                "crates/atomos-alpha/src/lib.rs".to_owned(),
                 1,
                 "computes a SHA-256 itself, and ci/digests.tsv does not say why".to_owned()
             )]

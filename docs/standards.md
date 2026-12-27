@@ -15,14 +15,14 @@ review's reason in `ci/rules/reviews.tsv` -- and the page is generated again:
 | Standards to be replaced | 1 |
 | Standards unconfirmed | 2 |
 | Standards withdrawn | 9 |
-| Rules of `CONTRIBUTING.md` | 567 |
+| Rules of `CONTRIBUTING.md` | 568 |
 | Rules of `docs/schema/rules.md` | 109 |
 | Rules of `docs/desktop/rules.md` | 188 |
 | Rules of `docs/api/standard.md` | 173 |
 | Rules of `docs/cli/standard.md` | 54 |
 | Rules of `docs/database/design.md` | 119 |
 | Rules of `docs/database/access.md` | 103 |
-| Rules held by a check | 410 |
+| Rules held by a check | 411 |
 | Rules held by a check in part, the rest by review | 110 |
 | Rules held by review alone | 793 |
 
@@ -548,6 +548,7 @@ review's reason in `ci/rules/reviews.tsv` -- and the page is generated again:
 | C-CRYPTO-7 | [Cryptography: one library, the standard, never our own](../CONTRIBUTING.md#cryptography-one-library-the-standard-never-our-own) | test `every_script_offers_the_groups_every_client_of_atomos_s_offers` in `crates/atomos-config/src/expectations/asks.rs`; in part -- review: the servers' groups are held by their claims on a running machine, which name no id |
 | C-CRYPTO-8 | [Cryptography: one library, the standard, never our own](../CONTRIBUTING.md#cryptography-one-library-the-standard-never-our-own) | review: until M4.14 |
 | C-CRYPTO-9 | [The one cryptography crate](../CONTRIBUTING.md#the-one-cryptography-crate) | job at `crates/atomos-ci/src/plan.rs` (P); in part -- review: an algorithm named in a string or a configuration line, or assembled at run time, is unseen by the job (the standard's item 21) |
+| C-CRYPTO-11 | [The one cryptography crate](../CONTRIBUTING.md#the-one-cryptography-crate) | job at `crates/atomos-ci/src/plan.rs` (P) |
 | C-CRYPTO-1 | [The one cryptography crate](../CONTRIBUTING.md#the-one-cryptography-crate) | rule C-CRYPTO-1 (P); test `atomos_s_own_workspace_holds_the_binding_and_the_rule_judges_it` in `crates/atomos-conformance/src/cryptography/fences.rs` |
 | C-CRYPTO-2 | [The one cryptography crate](../CONTRIBUTING.md#the-one-cryptography-crate) | rule C-CRYPTO-2 (S) |
 | C-CRYPTO-10 | [Own Rust for control logic, established implementations for cryptographic protocols](../CONTRIBUTING.md#own-rust-for-control-logic-established-implementations-for-cryptographic-protocols) | review: judgement of design; no oracle |

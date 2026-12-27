@@ -162,9 +162,6 @@ pub enum Error {
     /// No thread could be started to wait for a program's end.
     #[error("no thread could be started to wait for a program's end")]
     Watched(#[source] std::io::Error),
-    /// The programs' keys could not be taken.
-    #[error("the programs' keys could not be taken")]
-    Keys(#[source] crate::secrets::Undigested),
     /// A program's end could not be asked of the kernel.
     #[error("a program's end could not be asked of the kernel")]
     Waited(#[source] std::io::Error),
@@ -589,8 +586,7 @@ pub fn run(setting: &Setting, steps: &[StepLine]) -> Result<u8, Error> {
     let cores = counted(cores);
     let mut programs = planned(setting, steps, &known, &own, share)?;
     // Noted from here on, once the programs are planned: a signal before
-    // ends the runner as it would end any program, before it started one
-    // -- the planning's own `sha256sum` would take it for its own end.
+    // ends the runner as it would end any program, before it started one.
     note_signals(&[Signal::INT, Signal::TERM, Signal::HUP]).map_err(Error::Signals)?;
     let medians: Vec<Option<f64>> = programs
         .iter()
@@ -680,7 +676,7 @@ fn planned(
             )
         })
         .collect();
-    let keys = kept::keys_of(&named).map_err(Error::Keys)?;
+    let keys = kept::keys_of(&named);
     let empty = Measured::default();
     for (program, key) in programs.iter_mut().zip(keys) {
         let runs = known.get(&key).unwrap_or(&empty);

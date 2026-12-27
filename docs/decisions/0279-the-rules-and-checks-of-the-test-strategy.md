@@ -7,8 +7,9 @@ is its part on the rules and checks that hold the project's standards --
 not a record beside it. Written from the standardsgate lane's design, as
 amended by the coordinator's bare-id decision of 2026-12-22 (14:30) and
 the rulings on standardsdebt's review (15:25). The owner's questions of
-[the last section](#the-owners-open-questions) stay open; what no open
-question touches is being built · **Extends:** roadmap M0.2 (the rule
+[the last section](#the-owners-questions-and-their-answers) were answered
+on 2026-12-22 at 20:56 under his delegation (D-20261222-2056-11; amended
+2026-12-26) · **Extends:** roadmap M0.2 (the rule
 registry, round 16 principle 7), [0200](0200-the-ci-in-rust.md) (the CI
 in Rust: new checks in Rust only; read-only rules in stage 1, its Q1) ·
 **Relates:** [0059](0059-the-test-strategy.md) (the stages, as amended),
@@ -107,15 +108,23 @@ is the desktop rulebook, whose R-ids are the desktop's requirement ids
   standard's convention, and §15's exceptions, kept under the numbers
   they were granted with). The
   paragraph numbers stay as headings for readers; they are no longer
-  keys. Ids are added beside the rules; restructuring or shortening
-  CONTRIBUTING is a separate, open matter (question 12.9 below).
-- **A standard is `recorded` or `unconfirmed`.** A standard whose sources
-  include a decision, a settled question, a rulebook rule or a roadmap row
-  is `recorded` and inside the contract. One that rests on the owner's
-  spoken lines or the memory files alone is `unconfirmed`: listed,
-  visible, outside the contract, until the owner reads it back item by
-  item (no batch approval from one "yes": 13 of 19 such items were
-  recorded wrongly on 2026-12-12; question 12.8).
+  keys. Ids are added beside the rules; CONTRIBUTING then becomes rules
+  with their ids and reasons only, in slices after the registry's first
+  (question 12.9, answered; roadmap M0.467).
+- **A standard is `recorded` or `unconfirmed`** (amended 2026-12-26,
+  question 12.8 (c); the amendment at the end). A standard is `recorded`,
+  and inside the contract, when a recorded source states it: a decision, a
+  settled question, a decision of the register (`D-`), a rulebook rule or
+  a roadmap row. It is also `recorded` when the coordinator has checked it
+  against the owner's own message, which it cites by its day and time
+  (`owner YYYY-MM-DD HH:MM`). That check is the coordinator's, and it is
+  never written as the owner's confirmation. A standard whose sources
+  contradict each other is `unconfirmed`: listed, visible, outside the
+  contract, and put to the owner as that contradiction until he rules. One
+  with no source at all is withdrawn with that reason, and keeps its id.
+  The memory files are no source, and a transcribed line counts only as
+  the message it quotes. No batch approval from one "yes": 13 of 19 such
+  items were recorded wrongly on 2026-12-12.
 - **The mapping lives where it cannot drift.** A check declares the rule
   ids it holds and its class in its own definition: `Rule { id, statement,
   verifies, class, .. }` in `atomos-conformance` (one shape for every
@@ -186,8 +195,8 @@ and an expiry; no new one is admitted. A one-off symptom is never
 answered by a check: the brief that finds it names the construction. A
 ban list is class S only where keeping the thing out *is* the security
 decision; a ban that only remembers a removal is class H (0259 section
-14; the owner's confirmation for M1.8's guard is open as evening item
-1.1).
+14; evening item 1.1, answered on 2026-12-22: the 05:29 rule replaces
+M1.8's scan, D-20261222-2056).
 
 ### 3. Where a check runs
 
@@ -225,7 +234,7 @@ in the table below and in question 12.4.
 | --- | --- | --- |
 | **count gate** | steps run, bytes fetched, packages per image, binary bytes, PSS bytes, dropped frames, system calls, allocations, the depth of the step graph | exact bound or moving level, fails |
 | **cpu gate** | processor time of a process or of a stage's jobs, the build's critical path (below) | the judge's moving level (`atomos_ci::judge`) or a bound, fails |
-| **A/B regression** | wall time of a build, a test, a start | benchgate's alternating rounds on one host, Hodges-Lehmann shift with its confidence interval; its threshold is open (question 12.1) |
+| **A/B regression** | wall time of a build, a test, a start | benchgate's alternating rounds on one host, Hodges-Lehmann shift with its confidence interval; it fails above +2 % with its 95 % interval excluding 0 (question 12.1, answered; not built yet, roadmap M0.471) |
 | **measurement** | absolute wall latency (a person's wait) | a quiet reserved machine, recorded, never a gate |
 
 **Build time, positively and largely independent of load** (the owner:
@@ -270,7 +279,7 @@ projects as well, not just ours"):
     resolver's unmeasured O(k³ r) for desktop images, fails as an
     exponent before any one machine is slow enough to notice.
 - **Wall time** is held as an A/B regression in stage 3 and recorded as a
-  measurement; its threshold is question 12.1.
+  measurement; its threshold is question 12.1's answer.
 
 ### 5. Exception lists expire; data lists do not
 
@@ -349,9 +358,9 @@ in class, researched against prior art", "documentation explains the
 principles", "professional terminology" beyond a dictionary, "a design
 question goes to the owner". Each is a registry row with its reason, and
 their count only falls as checks replace them. How they are held beyond
-that is open (question 12.6). The recommendation is a checklist
-generated from the registry that the coordinator's intake works through
-for every block, and no language model as a gate: a gate's verdict must
+that is question 12.6's answer: a checklist generated from the registry
+that the coordinator's intake works through for every block (roadmap
+M0.468), and no language model as a gate: a gate's verdict must
 be reproducible and rest on an oracle, and a model's opinion is neither.
 The intake review already uses one, outside the gates.
 
@@ -388,7 +397,7 @@ to land: its contract verifies them when it does.
 | Keys by CONTRIBUTING heading (the 2026-12-06 prototype) or by paragraph number (`Rule.paragraph` today) | Headings cannot address the numbered rules, and numbers collide and move |
 | Ids with a book's prefix (`CONTRIBUTING:C-LISTS-1`) | Two spellings of one id; bare ids unique across the registry say it once (the coordinator, 14:30) |
 | A hand-kept rule-to-check table | It drifts; the check's own definition says what it holds |
-| Every mined standard normative at once | 162 rest on transcribed speech and memory alone; they wait for the owner's read-back |
+| Every mined standard normative at once | 162 rested on transcribed speech and memory alone; each is first checked against its source (question 12.8 (c), amended 2026-12-26) |
 | Absence greps for each standard (deny patterns) | What the owner rejected; the classes admit them only as debt |
 | Wall-clock budgets on the shared VMs | §5d rule 45 ([measurement 0170](../measurements/0170-the-third-flake-round.md): 90 of 216 runs failed a 3 ms bound under load) |
 | A critical path weighted by each step's total processor time | For a step that runs many threads that is work, not span, and the bound it gives is false; hence the busiest thread |
@@ -412,31 +421,40 @@ to land: its contract verifies them when it does.
 - Each list in `ci/` says whether it is data or exceptions; exception
   rows gain an `until` and a roadmap row, or cite a standing grant read
   from the base.
-- 162 unconfirmed standards go to the owner for read-back, by area, one
-  item at a time.
+- The standards that rest on the owner's spoken lines alone are checked
+  by the coordinator against their sources, and only contradictions go to
+  the owner (question 12.8 (c); amended 2026-12-26).
 
-## The owner's open questions
+## The owner's questions and their answers
 
-These are open on the owner's list of 2026-12-22: cluster 12 but its
-item 12.x (cirust3's question of a non-security fingerprint in the CI's
-tooling, CONTRIBUTING §4, which no part of this record touches), and two
-items of other clusters. Each part of this record that one of them
-touches names it; until he answers, what depends on the answer waits,
-and the rest is built.
+These were open on the owner's list of 2026-12-22. They were cluster 12,
+whose item 12.10 is cirust3's question of a non-security fingerprint in
+the CI's tooling, CONTRIBUTING §4, and two items of other clusters. The
+coordinator answered them all under the owner's delegation on 2026-12-22
+at 20:56: cluster 12 by D-20261222-2056-11, item 1.1 by D-20261222-2056,
+item 2.3 by D-20261222-2056-2. Every answer is the recommendation except
+12.8, answered (c) and changed: the coordinator checks the standards
+against their sources, and only contradictions go to the owner, who asked
+not to be asked for confirmations. Later rulings narrowed three answers, and
+the table says which. No item is open. **Amended 2026-12-26** (block
+standardsanswers, roadmap M0.340): until then this table named each
+recommendation; it now gives each answer and what carries it, and the
+amendment at the end says what follows from 12.8 (c).
 
-| Item | Question | Recommended | Touches |
+| Item | Question | Answer | Carried by |
 | --- | --- | --- | --- |
-| 12.1 | What makes a wall-clock slowdown of the build fail? | stage 3 fails when benchgate's A/B comparison shows a slowdown over 2 % whose 95 % interval excludes 0, unless a measurement in the same change justifies it; also shown | section 4 |
-| 12.2 | The stage-1 limit: the owner said one minute | a gate on the stage-1 jobs' summed processor time at 60 s, the wall clock shown (§5d rule 45) | sections 3, 4 |
-| 12.3 | Build time against runtime performance and energy | runtime performance and energy before build time; every build-time increase justified by a measured runtime gain in the same change | section 4; §11a |
-| 12.4 | What of image size is gated | the packages per image as a count, each added package with its reason from the dependency model; bytes shown, never gated | section 4 |
-| 12.5 | One positive vocabulary for all names | a gate over a dictionary (British English, the glossary, the admitted abbreviations), adopted code as named exceptions | section 2 (class R checks of names) |
-| 12.6 | What the machine cannot check | the generated checklist at intake, no language model as a gate; the owner carries the residual risk | section 7 |
-| 12.7 | The structure read-backs (an app's help in its own folder; the new tree's groups and names), with "every tool in the CI folder" against 0200's CI crates (archreview-r1 item 9) | accept them all | M3.79; section 3 and 0200 |
-| 12.8 | How to read the 162 unconfirmed standards | in writing, by area, one item at a time; unclear ones in conversation | section 1 |
-| 12.9 | CONTRIBUTING as rules with ids and reasons only | yes, sliced after the registry's first slice | section 1 |
-| 1.1 | That the 05:29 rule replaces M1.8's scan of removed components | confirm; the rows are converted to positive proofs | section 2; 0259 section 14 |
-| 2.3 | TLS 1.2 for consumed services through the one exception interface | allowed only for a named external service that cannot do 1.3, as an acknowledged exception with its reason; until answered, TLS 1.3 only | section 5 (standing grants) |
+| 12.1 | What makes a wall-clock slowdown of the build fail? | As recommended: stage 3 fails when benchgate's A/B comparison shows a slowdown over 2 % whose 95 % interval excludes 0, unless a measurement in the same change justifies it; also shown | not built yet: being built by standardsbudgetgates (F1; roadmap M0.471, on its branch), section 4 |
+| 12.2 | The stage-1 limit: the owner said one minute | As recommended: a gate on the stage-1 jobs' summed processor time at 60 s, the wall clock shown (§5d rule 45); the owner's grant of 2026-12-23 sets the bound at today's value first (below) | built: roadmap M0.212; M0.213 steps it down to 60 s |
+| 12.3 | Build time against runtime performance and energy | As recommended (a): the running machine's speed and energy before build time, both beneath security and correctness; every build-time increase justified by a measured runtime gain in the same change | not built yet: being built by standardsbudgetgates, which amends CONTRIBUTING §11a (roadmap M0.471, on its branch) |
+| 12.4 | What of image size is gated | As recommended (b): a count gate per example image that moves with each addition's reason from the dependency model, no grant needed; bytes shown, never gated. Narrowed 2026-12-23 by [decision 0300](0300-the-exit-from-debian.md): the count is of the image's components in the composition record (M15.60), the Debian package count the interim's until M24.29 | not built yet: being built by standardsbudgetgates (F4; roadmap M0.471, on its branch), rows of `ci/budgets.tsv` |
+| 12.5 | One positive vocabulary for all names | As recommended (a), one dictionary (British English, the glossary, the admitted abbreviations). Narrowed by archreview-r20 (R20-4, 2026-12-22 23:38) on the owner's "no exemption because it came that way": adopted code follows the dictionary as all code does, and only a name an external specification fixes (a manual page, a UAPI header, a protocol) is an exception, a glossary row | not built yet: standardslanguage, queued (roadmap M0.492) |
+| 12.6 | What the machine cannot check | As recommended (a): a checklist generated from the registry, which the coordinator's intake works through for every block; no language model as a gate. The question asked the owner to confirm that the residual risk is his; the register records the coordinator's choice of (a), not his confirmation | not built yet, no lane: roadmap M0.468; the checklist's generation needs standardsregistry2's table (M0.2), and the intake's use of it is the coordinator's pipeline (section 7) |
+| 12.7 | The structure read-backs (an app's help in its own folder; the new tree's groups and names), with "every tool in the CI folder" against 0200's CI crates (archreview-r1 item 9) | As recommended: all accepted | not built yet: standardsstructure (M3.79), held for the move map |
+| 12.8 | How to read the 162 unconfirmed standards | (c), changed: the coordinator checks each against its source; only contradictions go to the owner | built: the check, standardsanswers (M0.340), the amendment at the end; its states in standardsregistry2's standards' table (M0.2), the same train |
+| 12.9 | CONTRIBUTING as rules with ids and reasons only | As recommended: yes, sliced after the registry's first slice | not built yet, no lane: roadmap M0.467, seven slices after standardsregistry2 gives every normative rule its id |
+| 12.10 | A non-security fingerprint in the CI's tooling, against CONTRIBUTING §4 | (b): a content name protects nothing, so it is no cryptographic choice; the CI's tooling computes it with `sha2`, and every security use stays where it is | built: CONTRIBUTING §4, "A content name is no cryptographic choice"; the secrets stage names its findings so (M0.340) |
+| 1.1 | That the 05:29 rule replaces M1.8's scan of removed components | As recommended: confirmed; the rows are converted to positive proofs | built: M1.8 (the guard deleted, 2026-12-23) and M0.155; the positive proofs standardsformats' (handed, M0.316 on its branch) |
+| 2.3 | TLS 1.2 for consumed services through the one exception interface | (b): only for a named external service that cannot do 1.3, as an acknowledged exception with its reason; none is granted. Narrowed by archreview-r18 on the same day, its premise found false: TLS 1.2 is today's floor of every client (`policy::TLS_CLIENT`'s oldest version), so (b) applies once the cryptography standard's phase-2 item 10 lifts that floor to 1.3 | not built yet: the cryptography standard's phase 2, item 10 (M4.14); standardscrypto (handed) holds the policy |
 
 **Amended 2026-12-23** (block stage1cpugate, roadmap M0.212): 12.2 was
 decided by the coordinator as recommended (2026-12-22, 20:56) and is built:
@@ -650,3 +668,55 @@ hand-over): section 1's registry is built whole.
   one typed table, ids stable and withdrawn ones kept, its page generated
   and golden, a property test both ways; the warnings' catalogue the
   model, the keys' and the TPM's registers built so by their own blocks.
+
+**Amended 2026-12-26** (block standardsanswers, roadmap M0.340; question
+12.8 (c), D-20261222-2056-11): the standards that rested on the owner's
+spoken lines alone are checked against their sources, and section 1's
+`recorded` says what such a check makes of them.
+
+- **Which.** The 153 rows the standards' table was seeded with as
+  `unconfirmed` (standardsregistry's seed of the standardsgate lane's
+  Appendix A), and the 12 rows the seed records that the lane had listed
+  among its 162 unconfirmed. These 12 cite a paragraph of CONTRIBUTING or a
+  rulebook rule, which the lane had not counted.
+- **How.** Each statement was held clause by clause to its sources, in this
+  order: the repository's records (decisions with their newest
+  amendments, settled questions, the rulebooks, CONTRIBUTING, the
+  roadmap's rows and its table of what was dropped), then the decision
+  register, then the owner's own messages as the coordination's owner
+  register keeps them, each found by its key and cited by its day and
+  time. The research's transcribed quotes and the agents' memory files
+  only led to a message; they are no source.
+  - A statement that said more than its sources is narrowed to what they say.
+  - A statement a later decision changed follows the newest form.
+  - A clause about the state of the work is no standard and was dropped.
+- **What came of it.** 154 are `recorded`, most with their statements
+  narrowed or brought up to date. Two of them, STD-REL-15 (`atomos build`
+  refuses to run as root) and STD-RUST-11 (errors told apart by their
+  kind, never by their message text), had no record until the coordinator
+  read the check and recorded both as decisions of his own
+  (D-20261226-1827, D-20261226-1827-2). Five are withdrawn as superseded,
+  each naming what replaced it: STD-SEC-24, -56, -70, STD-API-08,
+  STD-REL-08. Three are withdrawn because no source states them, a
+  withdrawal the coordinator has read and confirmed: STD-PROC-32, -35 and
+  STD-SEC-84, the agents' working rules (section 7), no standards of the
+  product. Three stay `unconfirmed`, as contradictions for the owner:
+  - **STD-SEC-69:** whether a project that provides services must have the
+    central CA. Q-485 makes a missing CA a warning to acknowledge; Q-511
+    and Q-621 make the plane, and with it the CA, required; the owner's
+    newest word of 2026-12-25 08:43 recommends the plane, which is open on
+    his list.
+  - **STD-DESK-04:** the apps' one architecture. R4.2 and R4.3 bind it to
+    GObject view models and GtkBuilder templates, while the owner's
+    2026-12-26 12:09 replaces GTK, libadwaita and GLib with a library of
+    atomos's own.
+  - **STD-RUST-02:** "no C code of its own" against [decision
+    0086](0086-xdp-and-the-dhcp-limit.md)'s XDP program in C.
+- **Where the states are.** In the standards' table, `ci/rules/standards.tsv`,
+  which standardsregistry2 (roadmap M0.2) writes from this check. Its
+  table holds every state named here, by id, besides the one row the seed
+  had withdrawn already (STD-PROC-17), and it lands in the same train as
+  this amendment, before it (the coordinator, 2026-12-26). The registry's
+  contract (C-RULES-2) refuses a recorded standard without a record, with
+  its breaker. The coordinator puts the three contradictions to the
+  owner.

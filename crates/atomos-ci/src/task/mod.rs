@@ -1620,13 +1620,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
     match work {
         Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
         Work::Commits { arguments } => crate::commits::run(root, log, arguments, base),
-        Work::Secrets => crate::secrets::run(
-            root,
-            &within.run.join("secrets-digests"),
-            log,
-            within.tier,
-            base,
-        ),
+        Work::Secrets => crate::secrets::run(root, log, within.tier, base),
         Work::Style => crate::style::run(root, log, unset()),
         Work::Replay => crate::replay::run(
             &crate::replay::Setting {

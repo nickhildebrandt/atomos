@@ -603,6 +603,10 @@ const CRYPTOGRAPHY_RULES: &[Held] = &[
         id: "C-CRYPTO-9",
         class: Class::Positive,
     },
+    Held {
+        id: "C-CRYPTO-11",
+        class: Class::Positive,
+    },
 ];
 
 /// The rules the toolchain's job holds.
@@ -1293,6 +1297,7 @@ mod tests {
                 "C-COMMIT-2",
                 "C-COMMIT-5",
                 "C-COMMIT-9",
+                "C-CRYPTO-11",
                 "C-CRYPTO-3",
                 "C-CRYPTO-9",
                 "C-DEPS-5",

@@ -41,8 +41,8 @@
 //! - **Each row's end** is an item of the standard's phase-2 plan (`phase
 //!   2, item 4`), a standing exception [`EXCEPTIONS`] defines (`EX-n`),
 //!   `test` for a test's own reference or fixture, `audit` for the TLS
-//!   checker, or `non-security` for a third party's edge; `test` admits
-//!   test code alone.
+//!   checker, or `non-security` for a third party's edge or a content name
+//!   of the CI's tooling (CONTRIBUTING §4); `test` admits test code alone.
 //! - **A breach is a debt or a grant.** A row of atomos's own code -- a
 //!   member's `dependency` row, or a `file` row -- that a phase-2 item
 //!   ends admits a breach of the one cryptography crate, and is a debt: its
@@ -86,6 +86,16 @@ pub const EXCEPTIONS: &str = "crates/atomos-cryptography/src/policy.rs";
 
 /// The crate that is the policy.
 pub const POLICY: &str = "atomos-cryptography";
+
+/// The members whose own rows may end `non-security`: the CI's driver,
+/// which links no crate of the product and names content by a digest that
+/// protects nothing (CONTRIBUTING §4, "A content name is no cryptographic
+/// choice"; decision 0279, question 12.10). The product's own code never
+/// does: a member's row of it ends at the policy. What a row of these
+/// members computes its digest for is not read here: a digest there that
+/// protects something is told from a content name by review alone (the
+/// review checklist, roadmap M0.468).
+const CONTENT_NAMERS: &[&str] = &["atomos-ci"];
 
 /// Packages that are development throughout -- built for the fuzzer,
 /// shipped nowhere: their edges are held as `dev`, their files as test
@@ -1091,6 +1101,17 @@ impl Audit {
                         entry.subject, entry.ends
                     ),
                 ));
+            } else if entry.ends == "non-security" && !self.names_content(entry) {
+                said.push(Said::at(
+                    place,
+                    format!(
+                        "{} is atomos's own code, and `non-security` ends a row of it only for a \
+                         content name of the CI's tooling ({}): ask {POLICY}, or name the item of \
+                         the phase-2 plan that moves it there (\u{a7}4)",
+                        entry.subject,
+                        CONTENT_NAMERS.join(", ")
+                    ),
+                ));
             } else if entry.ends.starts_with("EX-") && !marked("granted") {
                 said.push(Said::at(
                     place,
@@ -1104,6 +1125,31 @@ impl Audit {
             }
         }
         said
+    }
+
+    /// Whether `entry`, a row of atomos's own code, is a member's of
+    /// [`CONTENT_NAMERS`]: its edge's dependent, or a file under its
+    /// directory.
+    fn names_content(&self, entry: &Entry) -> bool {
+        if entry.kind == "dependency" {
+            return entry
+                .subject
+                .split('/')
+                .next()
+                .is_some_and(|dependent| CONTENT_NAMERS.contains(&dependent));
+        }
+        self.workspaces
+            .iter()
+            .flat_map(|workspace| &workspace.members)
+            .filter(|(name, directory)| {
+                CONTENT_NAMERS.contains(&name.as_str()) && !directory.is_empty()
+            })
+            .any(|(_, directory)| {
+                entry
+                    .subject
+                    .strip_prefix(directory.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
     }
 }
 
@@ -2002,6 +2048,70 @@ mod tests {
                 "src/lib.rs:1: names cryptography (code) outside atomos-cryptography: ask it, or \
                  list `file\tsrc/lib.rs\tcode` with the item of the phase-2 plan that moves it \
                  there"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification
+    /// (CONTRIBUTING §4, "A content name is no cryptographic choice";
+    /// decision 0279, question 12.10). A member's own edge into a
+    /// `non-security` crate and its file that names it end `non-security`
+    /// only for the CI's tooling, which names content by a digest that
+    /// protects nothing; the same rows of a product member are each a
+    /// finding at their line.
+    #[test]
+    fn a_content_name_ends_non_security_only_in_the_ci_s_tooling() {
+        let audited = |member: &'static str| {
+            let directory = format!("crates/{member}");
+            let mut tree = Tree::new();
+            tree.insert(EXCEPTIONS, "Self::Ex7 => \"EX-7\",\n");
+            tree.insert("crates/atomos-cryptography/src/lib.rs", "pub fn f() {}\n");
+            tree.insert(CRATES, "sha2\tnon-security\tcontent names\n");
+            tree.insert(
+                DEPENDENTS,
+                format!(
+                    "dependency\t{member}/sha2\tnormal\tnon-security\ta finding's name\n\
+                     file\t{directory}/src/lib.rs\tcode\tnon-security\ta finding's name\n"
+                ),
+            );
+            tree.insert(format!("{directory}/src/lib.rs"), "use sha2::Sha256;\n");
+            let packages = vec![
+                described((member, &[], None), &directory),
+                described((POLICY, &[], None), "crates/atomos-cryptography"),
+                described(("sha2", &["cryptography"], None), ""),
+            ];
+            let main = graph(
+                packages,
+                &[member, POLICY],
+                &[(member, "sha2", "sha2", None)],
+            );
+            let audit = Audit::read(&tree, &[main]).expect("read");
+            let places = audit.places();
+            let asked: Vec<&str> = places.iter().map(String::as_str).collect();
+            let mut sources = Tree::new();
+            for (path, bytes) in tree.under(&asked) {
+                sources.insert(path, bytes);
+            }
+            audit
+                .findings(&sources)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(audited("atomos-ci"), Vec::<String>::new());
+        let wanted = |line: usize, subject: &str| {
+            format!(
+                "ci/cryptography-dependents.tsv:{line}: {subject} is atomos's own code, and \
+                 `non-security` ends a row of it only for a content name of the CI's tooling \
+                 (atomos-ci): ask atomos-cryptography, or name the item of the phase-2 plan that \
+                 moves it there (\u{a7}4)"
+            )
+        };
+        assert_eq!(
+            audited("atomos-x"),
+            [
+                wanted(1, "atomos-x/sha2"),
+                wanted(2, "crates/atomos-x/src/lib.rs")
             ]
         );
     }

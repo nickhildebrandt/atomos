@@ -408,6 +408,11 @@ serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
 # requirement, not only the lock, keeps a build from an older one.
 serde_json = "1.0.157"
+# SHA-256 for a content name that protects nothing -- a finding's name in
+# the CI's secrets list -- in the CI's tooling alone (CONTRIBUTING §4, "A
+# content name is no cryptographic choice"; decision 0279's question 12.10).
+# Without its defaults: no allocation and no object identifiers are needed.
+sha2 = { version = "0.11.3", default-features = false }
 # The PDF engine's font programs -- Type 1, CFF, TrueType, OpenType --
 # read and drawn unhinted (decision 0254 section 5): no hinting, so no
 # autohinter's shaping.

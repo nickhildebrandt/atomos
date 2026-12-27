@@ -1023,6 +1023,22 @@ handshake, which offers what the policy refuses (OpenSSL's security level
 nought), is its module `tls::audit`, compiled only with its feature
 `audit`, which the test daemon alone enables and names.
 
+**A content name is no cryptographic choice** (C-CRYPTO-11) (decision 0279, question
+12.10, D-20261222-2056-11). A digest that only names content, and protects
+nothing, chooses no cryptography. An example is the CI's name for a finding
+in its secrets list, which only tells one finding from another. The CI's
+driver, `atomos-ci`, links no crate of the product (decision 0200), so it
+computes such a name itself with the `sha2` crate. Its edge and its file
+are `non-security` rows of `ci/cryptography-dependents.tsv`, and its
+source is a row of `ci/digests.tsv` (§13). The audit refuses a
+`non-security` row of any other member's code. A digest that protects
+something is a security use, however small, and is never computed this
+way: a signature, a release's sums, a download held to its published or
+pinned digest. In the product such a digest is `atomos-cryptography`'s.
+The CI's driver asks coreutils' `sha256sum` for it (`ci/tools.tsv`), so
+that it chooses no cryptography of its own. The product's own code never
+takes this way.
+
 **Enforcement:** the checks that hold these rules are listed with them on
 [the registry's page](docs/standards.md#the-rules-of-contributingmd).
 What either workspace resolves is held to the rule -- a dependency whatever
@@ -1052,7 +1068,8 @@ whatever crate pulls it in:
    (decision 0156), and `atomos-cryptography` names it without
    re-exporting it (rule 11).
 5. A row's end is a phase-2 item, a standing exception `policy.rs`
-   defines, `test`, `audit` or `non-security`; `test` admits test code
+   defines, `test`, `audit` or `non-security` (a third party's edge, or a
+   content name of the CI's tooling, above); `test` admits test code
    alone. A row of atomos's own code -- a member's edge, or a file -- that
    a phase-2 item ends is a debt, its `until:` and `row:` before its why,
    and one a standing exception ends the owner's grant, its `granted:`:
@@ -1063,7 +1080,12 @@ whatever crate pulls it in:
 Its tests hold the fixed cases and a breaker for each way around the
 rule. What it cannot see, said: an algorithm named in a string
 literal or a configuration line (the standard's item 21 adds the token
-audit), and one assembled at run time (the claims on a running machine).
+audit), one assembled at run time (the claims on a running machine), and
+what a `non-security` row of the CI's driver computes its digest for: the
+audit admits every such row under `crates/atomos-ci/`, so that a digest
+there that protects something -- a fetched file held to its published
+sum -- is told from a content name by review alone, an item of the review
+checklist (roadmap M0.468).
 
 The two fences around the policy are the `deps` stage's rules of
 `atomos-conformance` (`crates/atomos-conformance/src/cryptography.rs`),

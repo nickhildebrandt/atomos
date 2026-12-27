@@ -18,7 +18,8 @@
 # What ends a row: an item of the standard's phase-2 plan
 # (atomos-coordination/research/crypto-policy.md §6), a standing exception
 # of policy.rs (EX-n), `test` (test code alone), `audit` (the TLS checker) or
-# `non-security` (a third party's). A row of atomos's own code -- a member's
+# `non-security` (a third party's, or a content name of the CI's tooling,
+# CONTRIBUTING §4). A row of atomos's own code -- a member's
 # edge, or a file -- that a phase-2 item ends is a debt, and one a standing
 # exception ends the owner's grant, each saying so in its columns, which
 # the job holds; what the list gains against its base is C-LISTS-2's (§10),
@@ -30,6 +31,7 @@
 # before its why.
 # kind: data
 # columns:	kind	subject	scope	ends	why
+dependency	atomos-ci/sha2	normal	non-security	a finding's name in the secrets list, a content name that protects nothing (CONTRIBUTING §4; decision 0279, question 12.10)
 dependency	tempfile/getrandom	normal	non-security	a temporary file's name
 dependency	tempfile/fastrand	normal	non-security	a temporary file's name
 dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, at build time
@@ -41,3 +43,4 @@ dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is
 dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time
 dependency	picky-asn1/oid	normal	non-security	the object identifiers of the ASN.1 types tss-esapi reads a TPM's public areas into, no key's or secret's
 dependency	picky-asn1-x509/oid	normal	non-security	the same identifiers, in the X.509 types tss-esapi names
+file	crates/atomos-ci/src/secrets.rs	code	non-security	the SHA-256 of a finding's text, the first sixteen digits its name in ci/secrets-allowed.tsv
