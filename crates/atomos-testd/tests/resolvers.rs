@@ -3,7 +3,8 @@
 //! The world's resolvers over TLS (RFC 7858), as a machine under test asks
 //! them: the daemon's `serve-dns` at Quad9's two addresses with the
 //! certificate `atomos test` signs for the run, Unbound on the
-//! configuration and the TLS policy the unbound module writes for them -- `forward-addr:
+//! configuration the unbound module writes for them and the machine's
+//! OpenSSL configuration the openssl module writes -- `forward-addr:
 //! 9.9.9.9@853#dns.quad9.net` -- told what a test image's layer tells it,
 //! and `dns:reaches/9.9.9.9` asked with the claim's own `dig`, in the
 //! environment the daemon's unit gives it, broken and mended by its own
@@ -125,12 +126,12 @@ fn handed(at: &Path) {
     std::fs::write(at.join("key.pem"), &signed.clock[key_at..]).expect("written");
 }
 
-/// The image's layer, in `layer`: Unbound's configuration and its TLS
-/// policy as the module writes them, atomos's own store it reads, what a
-/// test image is told of `world`, and what this namespace needs besides --
-/// root already, and no pidfile.
-/// The environment the test's drop-ins give Unbound -- after the module's,
-/// which names the policy -- and the daemon.
+/// The image's layer, in `layer`: Unbound's configuration as its module
+/// writes it, the machine's OpenSSL configuration as the openssl module
+/// writes it, where Debian's libssl reads it, atomos's own store Unbound
+/// reads, what a test image is told of `world`, and what this namespace
+/// needs besides -- root already, and no pidfile. The environment the
+/// test's drop-ins give Unbound and the daemon.
 fn layered(layer: &Path, world: &str) -> (String, String) {
     layered_asking(
         layer,
@@ -161,13 +162,18 @@ fn layered_asking(
     );
     laid(
         layer,
-        atomos_modules::unbound::TLS_POLICY,
-        &atomos_modules::unbound::tls_policy(),
+        atomos_modules::openssl::CONFIGURATION,
+        &atomos_cryptography::tls::system::configuration(),
     );
     // atomos's own store, which Unbound reads (Q-568), where the build
     // writes it: the scripts bind the distribution's roots onto it, as a
     // machine's holds them.
     laid(layer, atomos_cryptography::tls::trust::ATOMOS_BUNDLE, "");
+    let link = layer.join(atomos_modules::openssl::DEBIAN_S_LINK.trim_start_matches('/'));
+    std::fs::create_dir_all(link.parent().expect("a link in a directory"))
+        .expect("a writable directory of the test's own");
+    std::os::unix::fs::symlink(atomos_modules::openssl::CONFIGURATION, &link)
+        .expect("Debian's link to the machine's configuration");
     laid(
         layer,
         "/etc/unbound/atomos.d/99-contained.conf",
@@ -188,11 +194,7 @@ fn layered_asking(
     for (path, contents) in &told {
         laid(layer, path, contents);
     }
-    let policy = format!("OPENSSL_CONF={}", atomos_modules::unbound::TLS_POLICY);
-    (
-        format!("{policy} {}", environment("unbound")),
-        environment("atomos-testd"),
-    )
+    (environment("unbound"), environment("atomos-testd"))
 }
 
 #[test]
@@ -207,7 +209,6 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
     handed(at);
     let layer = at.join("layer");
     let (resolver_s, daemon_s) = layered(&layer, &world);
-    let policy = format!("OPENSSL_CONF={}", atomos_modules::unbound::TLS_POLICY);
     let script = format!(
         "{laid}\n\
          mount --bind /etc/ssl/certs/ca-certificates.crt {store} || exit 1\n\
@@ -230,7 +231,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          asked trusted-absent dig @127.0.0.1 +dnssec +tries=1 +time=5 nowhere.example A\n\
          asked trusted-bogus dig @127.0.0.1 +dnssec +tries=1 +time=5 bogus.example A\n\
          stopped\n\
-         resolving untrusted {policy}\n\
+         resolving untrusted\n\
          asked untrusted-address dig @127.0.0.1 +dnssec +tries=1 +time=5 a.root-servers.net A\n\
          stopped\n\
          asked untrusted-why cat {at}/unbound-untrusted.log\n\
