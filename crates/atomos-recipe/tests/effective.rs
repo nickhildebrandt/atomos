@@ -16,6 +16,12 @@ use atomos_recipe::system::Build;
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
+/// A kernel's kind of build, without its switches: the configuration it
+/// starts from.
+const KERNEL: &str = "kernel:\n  configuration:\n    file: a.config\n    sha256: \
+                      0000000000000000000000000000000000000000000000000000000000000000\n    \
+                      from: a\n";
+
 /// A record kept from the build VM.
 fn record(file: &str) -> String {
     std::fs::read_to_string(
@@ -761,6 +767,92 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
     );
 }
 
+/// Requirement: the line's kernel took every switch its recipe asks on the
+/// configuration it starts from -- every symbol after `make olddefconfig`
+/// with the value asked, none dropped by a dependency or kept by a
+/// `select` (brief kernelline: "config golden"; archreview-r30 item 1) --
+/// and what the owner decided of the kernel is what it took. Technique:
+/// golden: the `.config` the recipe's plan left on a build VM (2026-12-26,
+/// the fifth evidence build, by the official Clang 23.1.8 with the line's
+/// `KCFLAGS` and a test's module certificate), held as the plan's hold step
+/// holds it. Oracle: Kconfig's own record of what it took, and the owner's
+/// decisions read as its values: the LSM order and `AppArmor` (decision
+/// 0300), lockdown forced to integrity, no 32-bit (D-20261223-0229-3),
+/// people's media as modules (D-20261223-0640-5, NTFS by ntfs3 alone:
+/// D-20261223-0417-2), the development environments' namespaces
+/// (D-20261223-0652), the module certificate trusted (M24.11, M24.14), the
+/// tests' modules of the same tree (M24.16).
+#[test]
+fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
+    let golden = record("linux-7.3.10.config");
+    assert!(
+        golden.contains("\n# Linux/x86_64 7.3.10 Kernel Configuration\n"),
+        "the release's own configuration"
+    );
+    let effective = line_held(&line_build("linux"), &golden)
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+    let line = |symbol: &str| effective.entries.get(symbol).map(String::as_str);
+    for (symbol, taken) in [
+        ("LSM", "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\""),
+        ("SECURITY_APPARMOR", "CONFIG_SECURITY_APPARMOR=y"),
+        ("SECURITY_LANDLOCK", "CONFIG_SECURITY_LANDLOCK=y"),
+        (
+            "LOCK_DOWN_KERNEL_FORCE_INTEGRITY",
+            "CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y",
+        ),
+        ("VFAT_FS", "CONFIG_VFAT_FS=y"),
+        ("EXFAT_FS", "CONFIG_EXFAT_FS=m"),
+        ("EXT4_FS", "CONFIG_EXT4_FS=m"),
+        ("BTRFS_FS", "CONFIG_BTRFS_FS=m"),
+        ("NTFS3_FS", "CONFIG_NTFS3_FS=m"),
+        ("UDF_FS", "CONFIG_UDF_FS=m"),
+        ("ISO9660_FS", "CONFIG_ISO9660_FS=m"),
+        ("USER_NS", "CONFIG_USER_NS=y"),
+        ("FUSE_FS", "CONFIG_FUSE_FS=m"),
+        ("DEBUG_INFO_BTF", "CONFIG_DEBUG_INFO_BTF=y"),
+        // The module certificate in the trusted keys, no key of its own
+        // (the review of kernelline, finding 1).
+        (
+            "SYSTEM_TRUSTED_KEYS",
+            "CONFIG_SYSTEM_TRUSTED_KEYS=\"certs/atomos-release-modules.pem\"",
+        ),
+        ("MODULE_SIG_KEY", "CONFIG_MODULE_SIG_KEY=\"\""),
+        // A task's children listed without checkpoint/restore (finding 3).
+        ("PROC_CHILDREN", "CONFIG_PROC_CHILDREN=y"),
+        // kcmp is its own switch, Debian's, and stays (not checkpoint's).
+        ("KCMP", "CONFIG_KCMP=y"),
+        // The tests' modules of the same tree (finding 2, roadmap M24.16).
+        ("DRM_VKMS", "CONFIG_DRM_VKMS=m"),
+        ("USB_LIBCOMPOSITE", "CONFIG_USB_LIBCOMPOSITE=m"),
+        ("USB_F_UVC", "CONFIG_USB_F_UVC=m"),
+        ("USB_DUMMY_HCD", "CONFIG_USB_DUMMY_HCD=m"),
+        // Built by the compiler the plan names, LLVM=1.
+        ("CC_IS_CLANG", "CONFIG_CC_IS_CLANG=y"),
+    ] {
+        assert_eq!(line(symbol), Some(taken), "{symbol}");
+    }
+    // Not set is no entry, as Kconfig reads it.
+    for symbol in [
+        "IA32_EMULATION",
+        "X86_X32_ABI",
+        "EFI_MIXED",
+        "NTFS_FS",
+        "KEXEC",
+        "HIBERNATION",
+        "DEVMEM",
+        "PROC_KCORE",
+        "IO_URING",
+        "FIREWIRE",
+        "SECURITY_SELINUX",
+        "CHECKPOINT_RESTORE",
+        "MSEAL_SYSTEM_MAPPINGS",
+        "USB_NET2280",
+        "USB_EG20T",
+    ] {
+        assert_eq!(line(symbol), None, "{symbol}");
+    }
+}
+
 /// Requirement: a kernel symbol the recipe asks that `make olddefconfig`
 /// left unset -- `CONFIG_DEBUG_INFO_BTF=y` without its dependencies, the
 /// case archreview-r29 found by hand -- fails the build naming it, its
@@ -776,7 +868,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
     assert!(requested.contains("CONFIG_DEBUG_INFO_BTF=y\n"));
     let reason = "      verified_in: [lib/Kconfig.debug:398-405]\n      reason: {row: M24.2}\n";
     let kernel = build(&format!(
-        "kernel:\n  switches:\n    - enable: DEBUG_INFO_BTF\n{reason}    - disable: MODULES\n{reason}"
+        "{KERNEL}  switches:\n    - enable: DEBUG_INFO_BTF\n{reason}    - disable: MODULES\n{reason}"
     ));
     assert_eq!(
         differences(line_held(&kernel, &record("effective.config"))),
@@ -786,7 +878,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
         ]
     );
     let taken = build(&format!(
-        "kernel:\n  switches:\n    - disable: MODULES\n{reason}"
+        "{KERNEL}  switches:\n    - disable: MODULES\n{reason}"
     ));
     let effective = line_held(&taken, &record("effective.config")).expect("taken as asked");
     assert!(effective.entries.len() > 500, "{}", effective.entries.len());

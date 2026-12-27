@@ -4,8 +4,13 @@
 //! name, and the one value of each thing every recipe shares ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `keys/<file>` and `tags/<file>` -- and compiled in, so that the line a
-//! release builds is the line its atomos carries, keyed with its code.
+//! `keys/<file>` and `tags/<file>` compiled in, so that the line a release
+//! builds is the line its atomos carries, keyed with its code. A kernel's
+//! configuration (`configurations/<file>`) is not: it is read from the
+//! line's data when the kernel is built ([`configuration`]), held to the
+//! SHA-256 its recipe pins -- and so to the recipe's key -- and never part
+//! of a program atomos ships (another project's file, under its own
+//! licence: the crate's `ATTRIBUTION.md`).
 //!
 //! The line's accounts are no file of its own: they are what the
 //! sysusers.d(5) files its recipes install declare -- systemd's
@@ -15,11 +20,15 @@
 //!
 //! [decision 0026]: ../../../docs/decisions/0026-the-accounts-debian-makes.md
 
+use std::path::Path;
+
 use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
 
 use super::profile::PROFILE;
+use super::system::Build;
 use super::toolchain::{self, Toolchain};
+use super::value::Sha256;
 use super::{Layout, Line, Recipe, Refused, read};
 
 /// The base line: the baseline, the build profile and the layout.
@@ -36,7 +45,7 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 25] = [
+const RECIPES: [(&str, &str); 26] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
@@ -55,6 +64,7 @@ const RECIPES: [(&str, &str); 25] = [
     ),
     ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
     ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
+    ("linux", include_str!("../data/recipes/linux.yaml")),
     ("lz4", include_str!("../data/recipes/lz4.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
@@ -138,6 +148,11 @@ const TAGS: [(&str, &[u8]); 3] = [
     ),
 ];
 
+/// The place of the line's data that holds the kernel configurations the
+/// recipes start from, each a distribution's taken once as data
+/// ([`crate::system::Kernel`]), by its file's name.
+pub const CONFIGURATIONS: &str = "configurations";
+
 /// The line's toolchain, held to its recipes ([`toolchain_recipes`]):
 /// every pass names one of them, of a kind a pass builds, with switches its
 /// build spells.
@@ -192,6 +207,47 @@ fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
     Ok(recipes)
 }
 
+/// The configuration `recipe`'s kernel starts from, read from the line's
+/// data directory `data` -- its place [`CONFIGURATIONS`], under the file's
+/// name the recipe gives -- and held to the SHA-256 the recipe pins: what
+/// a kernel's build lays is what its plan, and so its key, says. `None`
+/// for a recipe that is no kernel's.
+///
+/// # Errors
+///
+/// [`Refused::Configuration`] for a name that is no file's of the place,
+/// or a file whose SHA-256 is not the recipe's;
+/// [`Refused::ConfigurationUnread`] for a file that cannot be read.
+pub fn configuration(data: &Path, recipe: &Recipe) -> Result<Option<Vec<u8>>, Refused> {
+    let Build::Kernel(kernel) = &recipe.build else {
+        return Ok(None);
+    };
+    let named = kernel.configuration();
+    let file = named.file.as_str();
+    let refused = |why| Refused::Configuration {
+        name: recipe.name.to_string(),
+        file: file.to_owned(),
+        why,
+    };
+    if Path::new(file).file_name().and_then(|name| name.to_str()) != Some(file) {
+        return Err(refused("is no file's name in the line's configurations"));
+    }
+    let bytes = std::fs::read(data.join(CONFIGURATIONS).join(file)).map_err(|error| {
+        Refused::ConfigurationUnread {
+            name: recipe.name.to_string(),
+            file: file.to_owned(),
+            error,
+        }
+    })?;
+    if Sha256::of(&bytes) == named.sha256 {
+        Ok(Some(bytes))
+    } else {
+        Err(refused(
+            "is carried with another SHA-256 than the recipe names",
+        ))
+    }
+}
+
 /// Whether every input of `recipes` is a recipe of theirs, and they can be
 /// built each after its inputs -- no recipe built, through its inputs, from
 /// itself -- as the one dependency model's engine orders them (decision
@@ -244,8 +300,8 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// The names of the files of each of the line's three places, as compiled
-/// in: what the data directory must hold, no more and no less.
+/// The names of the files of each of the line's three compiled places:
+/// what the data directory must hold there, no more and no less.
 #[must_use]
 pub fn files() -> [Vec<String>; 3] {
     [
@@ -263,7 +319,7 @@ pub fn files() -> [Vec<String>; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{RECIPES, Refused, named};
+    use super::{CONFIGURATIONS, RECIPES, Refused, configuration, named};
 
     /// Requirement: a recipe is named as its file is, or the line is
     /// refused. Technique: error guessing -- a recipe read under another
@@ -343,5 +399,65 @@ mod tests {
                 .to_string()
                 .starts_with("the line's inputs cannot be built")
         );
+    }
+
+    /// Requirement: a kernel recipe builds from the configuration the line
+    /// carries under the file's name it gives, with the SHA-256 it pins,
+    /// read from the line's data when the kernel is built and never
+    /// compiled into a program (brief kernelline: Debian's configuration
+    /// imported once as data; the review of kernelline, finding 4, and the
+    /// coordinator's ruling on it: line data read at build time, pinned by
+    /// hash). Technique: equivalence partitioning -- the line's own data,
+    /// a copy of it, the copy changed by a byte, the file missing, a name
+    /// that leaves the place. Oracle: the configuration's SHA-256 as its
+    /// file's bytes give it.
+    #[test]
+    fn a_kernel_s_configuration_is_read_from_the_line_s_data_with_its_pin() {
+        let linux = &named(&[("linux", &with("linux", ""))]).expect("the line's kernel")[0];
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let carried = configuration(&data, linux)
+            .expect("read with its pin")
+            .expect("a kernel's");
+        let copy = tempfile::tempdir().expect("a directory of the test's own");
+        let place = copy.path().join(CONFIGURATIONS);
+        std::fs::create_dir(&place).expect("the place");
+        let file = "debian-6.12.122-1-amd64.config";
+        std::fs::write(place.join(file), &carried).expect("the copy");
+        assert_eq!(
+            configuration(copy.path(), linux).expect("the copy, read"),
+            Some(carried.clone())
+        );
+        // A byte changed: the pin refuses it.
+        let mut changed = carried.clone();
+        changed.push(b'\n');
+        std::fs::write(place.join(file), &changed).expect("the changed copy");
+        let refused = configuration(copy.path(), linux).expect_err("changed");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, Refused::Configuration { name, .. } if name == "linux")
+                && said.contains("is carried with another SHA-256 than the recipe names"),
+            "{said}"
+        );
+        // The file missing: unread, with the cause.
+        std::fs::remove_file(place.join(file)).expect("removed");
+        let refused = configuration(copy.path(), linux).expect_err("missing");
+        assert!(
+            matches!(&refused, Refused::ConfigurationUnread { error, .. }
+                if error.kind() == std::io::ErrorKind::NotFound),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // A name that leaves the place is no file of it.
+        let away = with("linux", "").replace(file, "../recipes/linux.yaml");
+        let away = &named(&[("linux", &away)]).expect("read")[0];
+        let refused = configuration(&data, away).expect_err("away");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("is no file's name in the line's configurations"),
+            "{said}"
+        );
+        // A recipe of another kind starts from no configuration.
+        let expat = &named(&[("expat", &with("expat", ""))]).expect("expat")[0];
+        assert_eq!(configuration(copy.path(), expat).expect("no kernel"), None);
     }
 }
