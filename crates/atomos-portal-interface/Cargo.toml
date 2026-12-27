@@ -1,0 +1,18 @@
+[package]
+name = "atomos-portal-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written"
+
+[package.metadata.atomos]
+domain = "desktop/session/portal"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true
