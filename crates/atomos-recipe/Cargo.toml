@@ -48,6 +48,10 @@ atomos-objects = { workspace = true }
 # An artefact's output and interface digests: the content digest of the
 # tree it is (roadmap M15.77).
 atomos-tree-digest = { workspace = true }
+# The form of a finished release's licence table (`finished::FILES`),
+# which its writer and its reader both name: the one reader of
+# tab-separated values.
+atomos-tsv = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }
