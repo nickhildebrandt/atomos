@@ -1218,5 +1218,7 @@ class with Files, the Calculator and the Console alone.
 - [`system-file`](system-file.md) -- which writes `mimeapps.list`
 - [The app profile](../desktop/app-profile.md) -- each app's rights, laid
   with its unit
+- [`fonts`](fonts.md) -- the faces of every script beside Cantarell and DejaVu,
+  and colour emoji, with the order by language
 - [`users`](users.md) -- the people the session is for
 - [The `desktop` block](../schema/README.md#a-desktop-session-is-for-the-people-it-names)

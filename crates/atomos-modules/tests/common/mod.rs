@@ -409,13 +409,14 @@ fn planned(
     sources: &Sources,
 ) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(
+    let mut auxiliary = atomos_engine::plan::gather(
         config,
         &registry,
         sources,
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
+    faces_pinned_in(&mut auxiliary);
     atomos_engine::plan::derive(config, &registry, &auxiliary)
         .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)))
 }
@@ -492,6 +493,16 @@ pub(crate) fn build_into(
     try_build_into(image, config, sandbox).unwrap_or_else(|why| panic!("{why}"));
 }
 
+/// `auxiliary` with every face's stand-in and the licence's pinned
+/// ([`sandboxes::faces_pinned`]), as the engine would pin the releases the
+/// fonts module holds them to: what a test's build of a machine with a
+/// screen needs before it keys the fonts module's step.
+pub(crate) fn faces_pinned_in(auxiliary: &mut atomos_engine::plan::Auxiliary) {
+    for (name, pin) in sandboxes::faces_pinned() {
+        auxiliary.pin(name, pin);
+    }
+}
+
 /// [`build_into`], answering what the build refused with, said whole.
 pub(crate) fn try_build_into(
     image: &mut Rootfs,
@@ -501,6 +512,7 @@ pub(crate) fn try_build_into(
     let registry = atomos_modules::registry().expect("it registers");
     let mut auxiliary = atomos_engine::plan::Auxiliary::new();
     auxiliary.pin(atomos_feeds::floor::NAME, sandboxes::month_pinned());
+    faces_pinned_in(&mut auxiliary);
     let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
     atomos_engine::run::run(
         &plan,
@@ -819,8 +831,10 @@ pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sour
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
-    // k3s's stand-in, pinned as the engine would pin the release.
+    // k3s's and the faces' stand-ins, pinned as the engine would pin the
+    // releases.
     auxiliary.pin(atomos_modules::k3s::BINARY_NAME, sandboxes::k3s_pinned());
+    faces_pinned_in(&mut auxiliary);
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
     let mut image = image();
     let sandbox = Recording::default();

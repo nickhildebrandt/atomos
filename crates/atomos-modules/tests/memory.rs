@@ -38,6 +38,10 @@ impl Sandbox for Watching {
         Some(&common::sandboxes::Chooses)
     }
 
+    fn downloads(&self) -> Option<&dyn atomos_modulekit::download::Downloads> {
+        Some(&common::sandboxes::Months)
+    }
+
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         let commands = grant.commands();
         if common::sandboxes::handed(commands)
@@ -58,7 +62,9 @@ impl Sandbox for Watching {
 fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
     let config = common::projects::alone(source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let mut auxiliary = Auxiliary::new();
+    common::faces_pinned_in(&mut auxiliary);
+    let plan = plan::derive(&config, &registry, &auxiliary).expect("a plan");
     let order = plan
         .steps
         .iter()

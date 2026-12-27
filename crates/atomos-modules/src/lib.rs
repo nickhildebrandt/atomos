@@ -25,6 +25,7 @@ pub mod drivers;
 pub mod dyndns;
 pub mod files;
 pub mod firewall;
+pub mod fonts;
 pub mod generations;
 pub mod hardening;
 pub mod health;
@@ -128,6 +129,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(files::Files),
             Box::new(kiosk::Kiosk),
             Box::new(desktop::Desktop),
+            Box::new(fonts::Fonts),
             Box::new(storage::Storage),
             Box::new(backup::Backup),
             Box::new(health::Health),

@@ -71,16 +71,10 @@
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
-//! - **The order of the fonts** ([`FONT_ORDER`]): the Noto faces are there
-//!   for the PDF engine (decision 0254 section 5), and fontconfig's
-//!   `60-latin.conf` would rank `Noto Sans` and `Noto Serif` before
-//!   `DejaVu Sans` and `DejaVu Serif` for `sans-serif` and `serif` -- and so
-//!   for the interface's own font, `Adwaita Sans` (GNOME 48's default of
-//!   `org.gnome.desktop.interface`'s `font-name`), which the image does not
-//!   carry and fontconfig answers by `sans-serif`. A rule read before it
-//!   ranks the two `DejaVu` faces first, so that the session looks as it
-//!   did without the Noto faces, which draw what those lack: a script of
-//!   their own.
+//! - **The order of the fonts** is the `fonts` module's alone
+//!   ([`crate::fonts::ORDER`]; one technology once, D-20261226-2153): it
+//!   keeps the Noto faces the PDF engine draws with (decision 0254 section
+//!   5) from becoming a face of the session.
 //! - **The Clocks' alarms** (decision 0138): each person's alarm service, a
 //!   user unit of the session's infrastructure (`session.slice`) started
 //!   with the graphical session and by its bus name, D-Bus activating it
@@ -284,12 +278,6 @@ pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 /// The person's service manager's environment, from the image: what every
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
-
-/// fontconfig's rule of the generic families' order, from the image: read
-/// before Debian's `60-latin.conf`, whose order of the same families it
-/// goes before, so that the interface keeps `DejaVu Sans` and `DejaVu
-/// Serif` beside the Noto faces.
-pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
 
 /// The name of the person's session's target, which starts every app the
 /// image carries and binds `graphical-session.target`, and which the
@@ -663,9 +651,6 @@ impl Legacy for Desktop {
         for file in files(&programs) {
             systemfile::install(build.image, &file)?;
         }
-        // XML, which takes no `#` line before its declaration: its header is
-        // a comment of its own.
-        systemfile::install_value(build.image, &font_order())?;
         for unit in units(&programs)? {
             person::install(build.image, person, &unit)?;
         }
@@ -1039,6 +1024,8 @@ fn power_step(person: &str, declared: Location) -> Step {
             ),
             Step::writes,
         )
+        // What it reads: the presets, which its enabling adds its unit to.
+        .reads(Place::path(systemd::presets::PRESET))
         .declared("desktop", declared)
         .with("person", person.to_owned())
         .with(PART, POWER_PART)
@@ -1110,7 +1097,6 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
 fn written(programs: &[&'static atomos_programs::Program]) -> Result<Vec<Place>, Error> {
     let mut places: Vec<Place> = files(programs)
         .into_iter()
-        .chain([font_order()])
         .map(|file| Place::path(file.path))
         .collect();
     places.extend(units(programs)?.iter().flat_map(person::written_by));
@@ -1786,32 +1772,6 @@ fn environment() -> String {
          XDG_SESSION_TYPE=wayland\n\
          GSETTINGS_SCHEMA_DIR={SCHEMAS}\n"
     )
-}
-
-/// The rule [`FONT_ORDER`] holds: `DejaVu Sans` before every other face
-/// for `sans-serif`, `DejaVu Serif` for `serif`. fontconfig's `<prefer>`
-/// puts its families before the generic one, after those an earlier rule
-/// put there, so a rule read before `60-latin.conf` ranks the `DejaVu`
-/// faces before the Noto faces that file names first; `monospace`, whose
-/// first there is `DejaVu Sans Mono` already, is left as it is. XML, its
-/// header the comment every system file starts with, after the
-/// declaration.
-fn font_order() -> SystemFile {
-    let because = "the session's fonts as they were before the PDF engine's Noto faces (desktop)";
-    SystemFile {
-        path: FONT_ORDER.to_owned(),
-        contents: format!(
-            "<?xml version=\"1.0\"?>\n\
-             <!DOCTYPE fontconfig SYSTEM \"urn:fontconfig:fonts.dtd\">\n\
-             <!-- Written by atomos: {because}.\n     \
-             Changes here are replaced on the next build; change the configuration instead. -->\n\
-             <fontconfig>\n  \
-             <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>\n  \
-             <alias><family>serif</family><prefer><family>DejaVu Serif</family></prefer></alias>\n\
-             </fontconfig>\n"
-        ),
-        because: because.to_owned(),
-    }
 }
 
 /// The apps of `programs`, in the table's order: each a unit the session

@@ -57,6 +57,10 @@ impl Sandbox for Installs {
     fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
         Some(&common::sandboxes::StandIn)
     }
+
+    fn downloads(&self) -> Option<&dyn atomos_modulekit::download::Downloads> {
+        Some(&common::sandboxes::Months)
+    }
 }
 
 /// What the steps of this configuration declare, step by step, and what they
@@ -67,8 +71,10 @@ fn declared_and_asked(
     sources: &Sources,
 ) -> [Vec<Vec<String>>; 2] {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
-        .expect("what the steps read");
+    let mut auxiliary =
+        atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
+            .expect("what the steps read");
+    common::faces_pinned_in(&mut auxiliary);
     let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
     let sandbox = Installs::default();
     atomos_engine::run::run(

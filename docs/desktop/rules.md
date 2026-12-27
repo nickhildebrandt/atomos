@@ -873,6 +873,22 @@ exception has no subject.
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+- **R9.7 Every language drawn** *(extends §1 and §7; the owner,
+  2026-12-26 17:02, D-20261226-1702).* Every character of every catalogue
+  that ships is drawn with a face of the image, never as a box, by every
+  program that draws text: the `fonts` module lays the faces of every
+  script the catalogues and the web need, and colour emoji, wherever a
+  screen shows a person's text, each a pinned release of its project.
+  - The order of the faces by language is written once, as fontconfig
+    reads it, and every program reads it: the interface's face first for
+    what it holds, wherever a program asks for it or for `sans-serif`, and
+    the monospace face wherever monospace is asked for; Han in the forms of the
+    text's region; a language one face draws whole -- Urdu, Pashto,
+    Sindhi -- in that face; emoji in colour where the text asks for them.
+  - The desktop's QEMU test holds it on the booted image, each check with
+    its breaker: every catalogue's characters had by a face, each
+    language's faces in their order, and a page of every script drawn by
+    Chromium in the session.
 
 ## 10. Stylesheets and icons
 
@@ -2915,7 +2931,7 @@ own test.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check; on the library, no GObject type |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle; on the library, the settings store (decision 0393) |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R9.1-R9.7 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale; every language drawn with the image's faces, in one order by language |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.5 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send` |

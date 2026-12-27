@@ -159,10 +159,28 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     a_desktop_built_choosing(at, "")
 }
 
+/// The locale the bounded fixture gives its machine: the one atomos
+/// recommends, as its file is written.
+const FIXTURE_LOCALE: &str = "C.UTF-8";
+
+/// [`a_desktop_machine`] speaking `locale`: the machine's locale -- every
+/// service's and her session's, as a person of a region builds it -- in
+/// place of the fixture's [`FIXTURE_LOCALE`], built in `at`, made for it.
+pub(crate) fn a_desktop_machine_speaking(at: &Path, locale: &str) -> PoweredOn<DesktopMachine> {
+    std::fs::create_dir_all(at).expect("a directory for the machine");
+    let key = a_desktop_built_with(at, "", locale);
+    a_desktop_started(at, at, &key)
+}
+
 /// [`a_desktop_built`], its desktop block saying `choice` of its
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
+    a_desktop_built_with(at, choice, FIXTURE_LOCALE)
+}
+
+/// [`a_desktop_built_choosing`] `choice`, the machine speaking `locale`.
+fn a_desktop_built_with(at: &Path, choice: &str, locale: &str) -> PathBuf {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
@@ -171,7 +189,7 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project(at, &public, choice);
+    let configuration = a_desktop_project_with(at, &public, choice, locale);
     signing_keys(&at.join("keys"));
     built_with_its_desktop(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -182,10 +200,20 @@ pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
 /// by the key `public`, its desktop block saying `choice` of its
 /// applications, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBuf {
+    a_desktop_project_with(at, public, choice, FIXTURE_LOCALE)
+}
+
+/// [`a_desktop_project`], the machine speaking `locale`.
+fn a_desktop_project_with(at: &Path, public: &str, choice: &str, locale: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        let spoken = edited(
+            &fixture,
+            &format!("locale: {FIXTURE_LOCALE} "),
+            &format!("locale: {locale} "),
+        );
         format!(
             "{}\ndesktop:\n  users: [ada]\n{choice}packages: [socat]\n{SLEEPS}",
-            edited(&fixture, EXAMPLE_KEY, public.trim())
+            edited(&spoken, EXAMPLE_KEY, public.trim())
         )
     });
     looked_up_by_nobody(at);

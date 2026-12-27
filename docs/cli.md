@@ -737,9 +737,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ feodotracker.abuse.ch, github.com, globalsign.com, lencr.org, letsencrypt.org, ntppool3.time.nl, │
 │ ntppool4.time.nl, nvd.nist.gov, objects.githubusercontent.com, office.example.com,               │
 │ osv-vulnerabilities.storage.googleapis.com, pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de,          │
-│ release-assets.githubusercontent.com, sectigo.com, security-tracker.debian.org,                  │
-│ snapshot.debian.org, static.crates.io, static.rust-lang.org, sth1.nts.netnod.se,                 │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org             │
+│ raw.githubusercontent.com, release-assets.githubusercontent.com, sectigo.com,                    │
+│ security-tracker.debian.org, snapshot.debian.org, static.crates.io, static.rust-lang.org,        │
+│ sth1.nts.netnod.se, sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu,          │
+│ www.spamhaus.org                                                                                 │
 │                                               because what the machine and atomos need           │
 │                                               themselves -- its domain, the names it serves and  │
 │                                               reaches, where it takes its updates and its feeds  │
@@ -1265,6 +1266,7 @@ $ atomos module list
 │ desktop  needs memory on its machine                                                             │
 ...
 ├─ Level 5 ────────────────────────────────────────────────────────────────────────────────────────┤
+│ fonts                                                                                            │
 │ networks  needs networkmanager on its machine                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
