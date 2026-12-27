@@ -12,7 +12,7 @@
 //!
 //! - **What is run:** a transcript whose every command reads and writes
 //!   nothing but files the repository holds or a page shows --
-//!   `atomos validate`, `atomos validate --settings`, `atomos coverage show`,
+//!   `atomos validate`, `atomos validate --settings`, `atomos reach show`,
 //!   `atomos module`, `atomos diff`, `atomos --version`. Each is run as a
 //!   reader runs it, from the repository's root.
 //! - **The files it reads:** an argument with a `/` in it is a path from the
@@ -194,8 +194,7 @@ fn runnable(command: &[String]) -> bool {
             let words = rest.iter().map(String::as_str).collect::<Vec<_>>();
             matches!(
                 words.as_slice(),
-                ["validate" | "module" | "diff", ..]
-                    | ["coverage" | "doc" | "protection", "show", ..]
+                ["validate" | "module" | "diff", ..] | ["doc" | "protection" | "reach", "show", ..]
             ) || (matches!(words.as_slice(), ["--version" | "-V"])
                 && atomos_version::COMMIT.is_some())
         }
@@ -354,7 +353,7 @@ fn a_transcript_is_run_where_its_commands_read_nothing_but_files() {
         "atomos validate",
         "atomos validate examples/ci --plan",
         "atomos validate --settings gw01.settings.yaml",
-        "atomos coverage show -p examples/studio -m intranet",
+        "atomos reach show -p examples/studio -m intranet",
     ] {
         assert!(runnable(&words(command)), "{command}");
     }

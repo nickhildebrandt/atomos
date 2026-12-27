@@ -13,7 +13,7 @@ use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
 use atomos_syscall_process::random::Seeded;
 
 use super::{
-    Bounds, Phase, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
+    Activity, Bounds, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
     begin_timed, end, heard, journal_entries, journal_masked, phase, placed, program, reset,
     shutting_down, started, swept, told, waiting,
 };
@@ -208,12 +208,12 @@ fn a_recorded_test_s_phases_follow_one_another_and_add_up_to_its_time() {
     begin_timed(test, &workspace, &record, (Bounds::KEPT, held)).expect("begun");
     later(1);
     {
-        let _built = phase(Phase::Build, "1 atomos build");
+        let _built = phase(Activity::Build, "1 atomos build");
         later(30);
     }
     {
-        let _laid = phase(Phase::Install, "the disk laid out");
-        let _inner = phase(Phase::Program, "2 qemu-img");
+        let _laid = phase(Activity::Install, "the disk laid out");
+        let _inner = phase(Activity::Program, "2 qemu-img");
         later(5);
     }
     later(2);
@@ -308,11 +308,11 @@ fn a_phase_made_slower_is_the_phase_whose_span_grew() {
         .expect("begun");
         later(1);
         {
-            let _built = phase(Phase::Build, "1 atomos build");
+            let _built = phase(Activity::Build, "1 atomos build");
             later(10);
         }
         {
-            let _started = phase(Phase::Start, "start 1 of the machine");
+            let _started = phase(Activity::Start, "start 1 of the machine");
             later(10 + slower);
         }
         end(true).expect("kept");
@@ -476,27 +476,27 @@ fn atomos_is_a_phase_by_its_command_and_every_other_program_one_of_its_own() {
     // timeline's phases are written: lower case, joined by hyphens.
     let of = |program: &str, arguments: &[&str]| {
         let arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(std::ffi::OsStr::new).collect();
-        Phase::of_program(std::ffi::OsStr::new(program), &arguments)
+        super::activity_of_program(std::ffi::OsStr::new(program), &arguments)
     };
     assert_eq!(
         of("/t/release/atomos", &["--yes", "build", "gw01"]),
-        Phase::Build
+        Activity::Build
     );
-    assert_eq!(of("atomos", &["install", "gw01"]), Phase::Install);
-    assert_eq!(of("atomos", &["test", "gw01.efi"]), Phase::Tested);
-    assert_eq!(of("atomos", &["validate"]), Phase::Program);
-    assert_eq!(of("atomos", &["--version"]), Phase::Program);
-    assert_eq!(of("/usr/bin/qemu-img", &["create", "a"]), Phase::Program);
-    assert_eq!(of("atomos-cli", &["build"]), Phase::Program);
+    assert_eq!(of("atomos", &["install", "gw01"]), Activity::Install);
+    assert_eq!(of("atomos", &["test", "gw01.efi"]), Activity::Tested);
+    assert_eq!(of("atomos", &["validate"]), Activity::Program);
+    assert_eq!(of("atomos", &["--version"]), Activity::Program);
+    assert_eq!(of("/usr/bin/qemu-img", &["create", "a"]), Activity::Program);
+    assert_eq!(of("atomos-cli", &["build"]), Activity::Program);
     let words: Vec<&str> = [
-        Phase::Build,
-        Phase::Install,
-        Phase::Start,
-        Phase::AskedInside,
-        Phase::Shutdown,
-        Phase::Tested,
-        Phase::Program,
-        Phase::Other,
+        Activity::Build,
+        Activity::Install,
+        Activity::Start,
+        Activity::AskedInside,
+        Activity::Shutdown,
+        Activity::Tested,
+        Activity::Program,
+        Activity::Other,
     ]
     .iter()
     .map(|phase| phase.word())
@@ -1092,9 +1092,9 @@ fn a_test_that_fails_is_recorded_failed_in_the_phase_it_failed_in() {
         .name(test.to_owned())
         .spawn(move || {
             begin_in(test, &workspace, &into, Bounds::KEPT).expect("begun");
-            drop(phase(Phase::Build, "1 atomos build"));
+            drop(phase(Activity::Build, "1 atomos build"));
             let failed = std::panic::catch_unwind(|| {
-                let _started = phase(Phase::Start, "start 1 of the machine");
+                let _started = phase(Activity::Start, "start 1 of the machine");
                 panic!("a claim did not hold");
             });
             assert!(failed.is_err());
@@ -1121,7 +1121,7 @@ fn nothing_is_recorded_on_a_thread_that_records_no_test() {
     // module's rule -- only the test's own thread is recorded; every
     // mark there is no phase and no file.
     let serial = Path::new("/nonexistent/serial.log");
-    drop(phase(Phase::Build, "nothing"));
+    drop(phase(Activity::Build, "nothing"));
     let (marked, environment) = program(std::ffi::OsStr::new("atomos"), &[]);
     drop(marked);
     assert_eq!(environment, []);
@@ -1205,16 +1205,22 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
         heard(first),
         (
             vec![
-                (Phase::AskedInside, "claims of start 1 of gw01".to_owned()),
-                (Phase::Start, "start 2 of gw01".to_owned()),
-                (Phase::AskedInside, "claims of start 2 of gw01".to_owned()),
-                (Phase::Shutdown, "shutdown of gw01".to_owned()),
+                (
+                    Activity::AskedInside,
+                    "claims of start 1 of gw01".to_owned()
+                ),
+                (Activity::Start, "start 2 of gw01".to_owned()),
+                (
+                    Activity::AskedInside,
+                    "claims of start 2 of gw01".to_owned()
+                ),
+                (Activity::Shutdown, "shutdown of gw01".to_owned()),
             ],
             u64::try_from(first.len()).expect("a length")
         )
     );
     watched.state = State::Up;
-    assert_eq!(watched.waited().0, Phase::AskedInside);
+    assert_eq!(watched.waited().0, Activity::AskedInside);
     // What was read is not read again: a first part changed in place
     // says nothing more.
     let said = format!(
@@ -1227,14 +1233,14 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     };
     assert_eq!(
         heard(&said),
-        [(Phase::Shutdown, "shutdown of gw01".to_owned())],
+        [(Activity::Shutdown, "shutdown of gw01".to_owned())],
         "up, the test daemon's line begins nothing"
     );
     assert_eq!(heard(&said), Vec::new(), "nothing new");
     let again = format!("{said}TESTD after\nreboot: Restarting system\n");
     assert_eq!(
         heard(&again),
-        [(Phase::Start, "start 3 of gw01".to_owned())],
+        [(Activity::Start, "start 3 of gw01".to_owned())],
         "down, only a restart"
     );
     // Written anew, shorter than what was read: read again from its
@@ -1242,7 +1248,10 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     std::fs::write(&console, b"\xff\xfeTESTD a\n").expect("written");
     assert_eq!(
         watched.heard(&console),
-        [(Phase::AskedInside, "claims of start 3 of gw01".to_owned())]
+        [(
+            Activity::AskedInside,
+            "claims of start 3 of gw01".to_owned()
+        )]
     );
     assert_eq!(watched.seen, 10);
     std::fs::remove_file(&console).expect("removed");

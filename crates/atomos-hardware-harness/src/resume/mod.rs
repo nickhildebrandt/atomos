@@ -47,10 +47,10 @@ use std::fmt;
 use std::time::Duration;
 
 use atomos_statistics::Sample;
+use atomos_test_record::{Conclusion, Measure, Unit};
 
 use crate::machine::Machine;
 use crate::pace::microseconds;
-use crate::record::{Measure, Record, Unit};
 use crate::sleep::Slept;
 use recorder::{Instance, Recorder, Span};
 use trace::{Kind, Trace};
@@ -413,16 +413,16 @@ pub fn noted(
 pub fn recording(
     machine: &Machine,
     span: Span,
-    asked: impl FnOnce(Option<&mut Instance>) -> Record,
-) -> Record {
+    asked: impl FnOnce(Option<&mut Instance>) -> Conclusion,
+) -> Conclusion {
     asked_with(Instance::made(machine, span), asked)
 }
 
 /// A claim asked with the instance `made`, as [`recording`] asks it.
 fn asked_with(
     made: Result<Instance, recorder::Error>,
-    asked: impl FnOnce(Option<&mut Instance>) -> Record,
-) -> Record {
+    asked: impl FnOnce(Option<&mut Instance>) -> Conclusion,
+) -> Conclusion {
     match made {
         Ok(mut instance) => {
             let mut record = asked(Some(&mut instance));
@@ -611,13 +611,13 @@ pub(crate) mod tests {
     use std::fmt::Write as _;
     use std::rc::Rc;
 
+    use atomos_test_record::{Conclusion, Unit, Verdict};
     use proptest::prelude::{prop_assert_eq, proptest};
 
     use super::recorder::{self, INSTANCE, Recorder, Span};
     use super::trace::read;
     use super::{Phase, Split, Unsplit, asked_with, milliseconds, recorded, recording, split};
     use crate::machine::Machine;
-    use crate::record::{Record, Unit, Verdict};
     use crate::sleep::Slept;
 
     /// What the wall clock reads less the boot clock in the tests' traces.
@@ -1053,8 +1053,8 @@ pub(crate) mod tests {
         );
     }
 
-    fn blank_record() -> Record {
-        Record {
+    fn blank_record() -> Conclusion {
+        Conclusion {
             claim: "suspend".to_owned(),
             requirements: Vec::new(),
             verdict: Verdict::Held,

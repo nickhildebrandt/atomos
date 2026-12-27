@@ -1,181 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the hardware harness says of a claim, read by the driver's own copy
-//! of its format, and the trend row the driver keeps it in (decision 0263).
+//! What the hardware harness says of a claim, read as the one record of a
+//! claim's verdict, and the trend row the driver keeps it in (decision
+//! 0263).
 //!
-//! The harness writes a record as one JSON line
-//! (`atomos_hardware_harness::record`); the driver links nothing of the
-//! product, the harness's program among it, so it reads the record by this
-//! copy, which refuses a field the format does not have and a word it does
-//! not know, and is held to records the harness wrote on the test laptop,
-//! which the harness keeps in its `data/records.jsonl` (§5d rules 4 and
-//! 7). A trend row is a record with
-//! what the driver knows of the run: when, on which machine, in which boot
-//! of which image, by which version of the harness, and what drew the
-//! machine's frames ([`renderer`]). A claim that judges what a GPU draws is
-//! judged by that too ([`judged`]): drawn in software it fails, and where
-//! nothing says what drew it, a figure it measured is invalid -- never
-//! taken for a GPU's.
+//! The harness writes its conclusion as one JSON line
+//! ([`atomos_test_record::Conclusion::line`]); the driver links nothing of
+//! the product, the harness's program among it, and reads the line by the
+//! same type, a leaf both link, which refuses a field the format does not
+//! have and a word it does not know and is held to the lines the harness
+//! wrote on the test laptop (`atomos-test-record`'s golden test). A trend
+//! row is a conclusion with what the driver knows of the run: when, on
+//! which machine, in which boot of which image, by which version of the
+//! harness, and what drew the machine's frames ([`renderer`]). A claim that
+//! judges what a GPU draws is judged by that too ([`judged`]): drawn in
+//! software it fails, and where nothing says what drew it, a figure it
+//! measured is invalid -- never taken for a GPU's.
 
 use std::path::{Path, PathBuf};
 
+use atomos_test_record::{Conclusion, Verdict};
 use serde::{Deserialize, Serialize};
 
 use crate::json::Unparsed;
 
-/// What a claim concluded, in the harness's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Verdict {
-    /// The machine did what the claim says.
-    Held,
-    /// It did not.
-    Failed,
-    /// What the claim needs is not there, so it was not asked.
-    Unmet,
-    /// The measurement could not be trusted.
-    Invalid,
-    /// Measured and kept, with no bound yet.
-    Recorded,
-    /// Measured, and decided neither way: to be run again, its evidence
-    /// combined with the runs before it.
-    Undecided,
-}
-
-impl Verdict {
-    /// The word the record writes.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Held => "held",
-            Self::Failed => "failed",
-            Self::Unmet => "unmet",
-            Self::Invalid => "invalid",
-            Self::Recorded => "recorded",
-            Self::Undecided => "undecided",
-        }
-    }
-
-    /// How a person reads it ([`atomos_output::Outcome`]'s one
-    /// vocabulary): the one map of the harness's words onto it.
-    #[must_use]
-    pub const fn told(self) -> atomos_output::Outcome {
-        match self {
-            Self::Held => atomos_output::Outcome::Held,
-            Self::Failed => atomos_output::Outcome::Failed,
-            Self::Unmet => atomos_output::Outcome::NotApplicable,
-            Self::Invalid => atomos_output::Outcome::Invalid,
-            Self::Recorded => atomos_output::Outcome::Recorded,
-            Self::Undecided => atomos_output::Outcome::Undecided,
-        }
-    }
-
-    /// What the harness's program ends with for it: 1 failed, 75 invalid
-    /// or undecided, and 0 for every other
-    /// (`atomos_hardware_harness::record::status`).
-    #[must_use]
-    pub const fn harness_status(self) -> u8 {
-        match self {
-            Self::Failed => 1,
-            Self::Invalid | Self::Undecided => 75,
-            Self::Held | Self::Recorded | Self::Unmet => 0,
-        }
-    }
-
-    /// What `cargo xtask hardware` ends with for it: 0 held or recorded, 1
-    /// failed, 2 unmet -- a skip, as the CI's 2 is -- and 75
-    /// (`EX_TEMPFAIL`) invalid or undecided, to be run again.
-    #[must_use]
-    pub const fn status(self) -> u8 {
-        match self {
-            Self::Held | Self::Recorded => 0,
-            Self::Failed => 1,
-            Self::Unmet => 2,
-            Self::Invalid | Self::Undecided => 75,
-        }
-    }
-}
-
-/// The unit a measure is counted in, in the harness's words.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Unit {
-    /// Nanoseconds.
-    Nanoseconds,
-    /// Microseconds.
-    Microseconds,
-    /// Milliseconds.
-    Milliseconds,
-    /// Milliwatts.
-    Milliwatts,
-    /// Thousandths of a degree Celsius.
-    Millicelsius,
-    /// Thousandths of a whole.
-    PerMille,
-    /// Thousandths of a frame a second, as a frame rate is counted.
-    Millihertz,
-    /// A count.
-    Count,
-    /// Bytes.
-    Bytes,
-}
-
-impl Unit {
-    /// The word the record writes.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Nanoseconds => "nanoseconds",
-            Self::Microseconds => "microseconds",
-            Self::Milliseconds => "milliseconds",
-            Self::Milliwatts => "milliwatts",
-            Self::Millicelsius => "millicelsius",
-            Self::PerMille => "per-mille",
-            Self::Millihertz => "millihertz",
-            Self::Count => "count",
-            Self::Bytes => "bytes",
-        }
-    }
-}
-
-/// One number a claim measured.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Measure {
-    /// What it is.
-    pub name: String,
-    /// Its value, in `unit`.
-    pub value: i64,
-    /// What it is counted in.
-    pub unit: Unit,
-}
-
-/// What one claim found.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Record {
-    /// The claim.
-    pub claim: String,
-    /// The requirements it traces to.
-    pub requirements: Vec<String>,
-    /// What it concluded.
-    pub verdict: Verdict,
-    /// Every number it measured.
-    pub measures: Vec<Measure>,
-    /// Why it concluded what it did, a sentence each.
-    pub evidence: Vec<String>,
-}
-
-impl Record {
-    /// Its measures as a person reads them: `resume-p95 812000
-    /// microseconds, ...`.
-    #[must_use]
-    pub fn measured(&self) -> String {
-        self.measures
-            .iter()
-            .map(|measure| format!("{} {} {}", measure.name, measure.value, measure.unit.word()))
-            .collect::<Vec<_>>()
-            .join(", ")
+/// What `cargo xtask hardware` ends with for a claim's verdict: 0 held or
+/// recorded, 1 failed or not judged, 2 unmet, not asked, not built or not
+/// breakable -- a skip, as the CI's 2 is -- and 75 (`EX_TEMPFAIL`)
+/// invalid or undecided, to be run again: a pass, 0 or 2, where the
+/// verdict lets a run pass ([`Verdict::passes`]).
+#[must_use]
+pub const fn status(verdict: Verdict) -> u8 {
+    match verdict {
+        Verdict::Held | Verdict::Recorded => 0,
+        Verdict::Failed | Verdict::HeldWhileBroken | Verdict::Unjudged => 1,
+        Verdict::Unmet | Verdict::NotAsked | Verdict::NotBuilt | Verdict::NotBreakable => 2,
+        Verdict::Invalid | Verdict::Undecided => 75,
     }
 }
 
@@ -201,13 +61,13 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`] where there is none, or it is no record of the format.
-pub fn read(said: &str) -> Result<Record, Error> {
+pub fn read(said: &str) -> Result<Conclusion, Error> {
     let line = said
         .lines()
         .rev()
         .find(|line| !line.trim().is_empty())
         .ok_or(Error::Silent)?;
-    atomos_json::from_str(line).map_err(|source| Error::Malformed {
+    Conclusion::read(line).map_err(|source| Error::Malformed {
         source: Unparsed::of(&source),
     })
 }
@@ -236,8 +96,8 @@ pub struct Row {
     /// `, on the GPU` or `, in software`; [`UNKNOWN`] where it said nothing
     /// that names one.
     pub renderer: String,
-    /// The record.
-    pub record: Record,
+    /// What the claim concluded.
+    pub record: Conclusion,
 }
 
 impl Row {
@@ -374,7 +234,7 @@ pub fn drawn(renderer: &str) -> Drawn {
 /// invalid, to be run again where the compositor names its renderer. Every
 /// other record is as the harness wrote it.
 #[must_use]
-pub fn judged(mut record: Record, renderer: &str) -> Record {
+pub fn judged(mut record: Conclusion, renderer: &str) -> Conclusion {
     if !ON_A_GPU.contains(&record.claim.as_str()) {
         return record;
     }
@@ -434,24 +294,26 @@ pub fn trend(state_home: &Path, host: &str) -> PathBuf {
 mod tests {
     use std::path::Path;
 
+    use atomos_output::Outcome;
+    use atomos_test_record::{Conclusion, Verdict};
     use proptest::prelude::*;
 
-    use super::{
-        Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
-        trend,
-    };
+    use super::{Drawn, Error, Row, UNKNOWN, append, drawn, judged, read, renderer, status, trend};
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
     /// line each -- `undecided`'s written by hand in its form.
     const WRITTEN: &str = include_str!("../../../atomos-hardware-harness/data/records.jsonl");
 
     #[test]
-    fn every_record_the_harness_wrote_reads_and_writes_back_as_it_was() {
+    fn every_line_the_harness_recorded_is_read_by_the_driver_as_the_one_type_writes_it() {
+        // Requirement: archreview-r19 R19-10 -- the driver reads the
+        // harness's line by the one record's type. Technique: golden file.
+        // Oracle: the lines as the harness wrote them on the test laptop.
         let mut verdicts = Vec::new();
         for line in WRITTEN.lines() {
             let record =
                 read(line).unwrap_or_else(|error| panic!("{line}: {}", atomos_error::said(&error)));
-            assert_eq!(atomos_json::to_string(&record).expect("written"), line);
+            assert_eq!(record.line(), line);
             verdicts.push(record.verdict);
         }
         assert_eq!(
@@ -486,49 +348,50 @@ mod tests {
     }
 
     #[test]
-    fn every_word_is_the_one_the_harness_writes_and_ends_the_run_so() {
+    fn every_verdict_ends_the_driver_as_a_pass_a_failure_a_skip_or_a_run_to_make_again() {
+        // Technique: exhaustive partition over the one vocabulary. Oracle:
+        // the CI's statuses as decision 0263 gives them, written out a
+        // verdict each -- 0 passed, 1 failed, 2 skipped, 75 again.
+        let table = [
+            (Verdict::Held, 0),
+            (Verdict::Failed, 1),
+            (Verdict::Unmet, 2),
+            (Verdict::NotAsked, 2),
+            (Verdict::NotBuilt, 2),
+            (Verdict::HeldWhileBroken, 1),
+            (Verdict::NotBreakable, 2),
+            (Verdict::Invalid, 75),
+            (Verdict::Recorded, 0),
+            (Verdict::Unjudged, 1),
+            (Verdict::Undecided, 75),
+        ];
+        assert_eq!(table.map(|(verdict, _)| verdict), Verdict::ALL);
+        for (verdict, expected) in table {
+            assert_eq!(status(verdict), expected, "{verdict:?}");
+            // A pass of the CI's, 0 or 2, where the record's one answer
+            // lets a run pass.
+            assert_eq!(matches!(expected, 0 | 2), verdict.passes(), "{verdict:?}");
+        }
+    }
+
+    #[test]
+    fn every_word_the_harness_writes_is_read_in_the_one_vocabulary() {
         // The person's word for each, by the one map onto atomos-output's
-        // vocabulary (docs/cli/standard.md, "Outcomes"): the harness's
-        // `unmet` is read as not applicable.
-        use atomos_output::Outcome;
-        for (verdict, status, told) in [
-            (Verdict::Held, 0, Outcome::Held),
-            (Verdict::Failed, 1, Outcome::Failed),
-            (Verdict::Unmet, 2, Outcome::NotApplicable),
-            (Verdict::Invalid, 75, Outcome::Invalid),
-            (Verdict::Recorded, 0, Outcome::Recorded),
-            (Verdict::Undecided, 75, Outcome::Undecided),
+        // vocabulary (docs/cli/standard.md, "Outcomes"), which `cargo
+        // xtask hardware` shows a claim by: the harness's `unmet` is read
+        // as not applicable.
+        for (verdict, told) in [
+            (Verdict::Held, Outcome::Held),
+            (Verdict::Failed, Outcome::Failed),
+            (Verdict::Unmet, Outcome::NotApplicable),
+            (Verdict::Invalid, Outcome::Invalid),
+            (Verdict::Recorded, Outcome::Recorded),
+            (Verdict::Undecided, Outcome::Undecided),
         ] {
             assert_eq!(verdict.told(), told, "{verdict:?}");
             assert_eq!(
                 atomos_json::to_string(&verdict).expect("a word"),
                 format!("\"{}\"", verdict.word())
-            );
-            assert_eq!(verdict.status(), status, "{verdict:?}");
-            assert_eq!(
-                verdict.harness_status(),
-                match verdict {
-                    Verdict::Failed => 1,
-                    Verdict::Invalid | Verdict::Undecided => 75,
-                    _ => 0,
-                },
-                "{verdict:?}"
-            );
-        }
-        for unit in [
-            Unit::Nanoseconds,
-            Unit::Microseconds,
-            Unit::Milliseconds,
-            Unit::Milliwatts,
-            Unit::Millicelsius,
-            Unit::PerMille,
-            Unit::Millihertz,
-            Unit::Count,
-            Unit::Bytes,
-        ] {
-            assert_eq!(
-                atomos_json::to_string(&unit).expect("a word"),
-                format!("\"{}\"", unit.word())
             );
         }
     }
@@ -602,7 +465,7 @@ mod tests {
     fn a_claim_on_a_gpu_fails_in_software_and_is_invalid_where_its_renderer_is_unknown() {
         let gpu = renderer(GPU);
         let software = renderer(SOFTWARE);
-        let record = |claim: &str, verdict| Record {
+        let record = |claim: &str, verdict| Conclusion {
             claim: claim.to_owned(),
             requirements: vec!["0289".to_owned()],
             verdict,
@@ -775,7 +638,7 @@ mod tests {
 
     #[test]
     fn a_record_carries_what_it_was_written_with() {
-        let record = Record {
+        let record = Conclusion {
             claim: "reboot".to_owned(),
             requirements: vec!["Q-320".to_owned()],
             verdict: Verdict::Held,
@@ -783,9 +646,6 @@ mod tests {
             evidence: Vec::new(),
         };
         assert_eq!(record.measured(), "");
-        assert_eq!(
-            read(&atomos_json::to_string(&record).expect("written")).expect("read"),
-            record
-        );
+        assert_eq!(read(&record.line()).expect("read"), record);
     }
 }
