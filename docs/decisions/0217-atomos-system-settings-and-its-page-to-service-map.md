@@ -14,7 +14,12 @@ M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md),
 the owner's answers D-20261225-0414-6 and D-20261225-0425-2 (2026-12-25:
-HDR is out altogether, so the Displays page has no HDR setting); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
+HDR is out altogether, so the Displays page has no HDR setting), [0406](0406-bluetooth-leaves-atomos-1-0.md) (2026-12-27: no
+Bluetooth page); [0302](0302-what-a-machine-says-of-itself.md) (proposed: About in two parts)
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the Bluetooth row of the page table below,
+> which waited for M22.20, is gone with Bluetooth.
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -111,7 +116,6 @@ Three facts of atomos shape the port:
    | --- | --- | --- | --- |
    | Wi-Fi | the Network Manager's wireless part (M21.31) | Varlink | waits: row M22.77 |
    | Network | the atomos Network Manager | `de.ts13.atomos.NetworkManager`, `Subscribe` of the kinds `network` and `link` | shows the wired networks the configuration declares, their state and addresses; changes nothing. A link's `up` is the plan's word, administratively up, not a carrier: a link held down says "Disabled", one being written towards the plan "Connecting", one up whose network is not configured "Status unknown" -- "Cable unplugged" waits for the carrier in the link model (M21.35) |
-   | Bluetooth | a Bluetooth service of atomos | -- | waits: row M22.20 |
    | Displays | the compositor | `de.ts13.atomos.Compositor.Displays`, stated below | waits: row M22.76 |
    | Sound | PipeWire, through its own `PulseAudio` server (decision 0241) | the `PulseAudio` native protocol on `pulse/native` in the person's runtime directory, a client of atomos's own | shows the output and input devices and their volumes, live as devices come and go; sets the default device, the volume and the muting |
    | Power | the atomos power service | `de.ts13.atomos.Power`: `Subscribe`, `SetProfile` | shows the battery and the power modes, and sets the mode chosen |
