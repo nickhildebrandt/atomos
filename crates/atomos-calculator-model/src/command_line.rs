@@ -18,8 +18,9 @@
 //! application library takes the hand-over to the one instance; until
 //! then GLib reads them.
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Choice, Command, FAILURE, Flag, Invocation, Kind, Program, SUCCESS, USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Choice, Command, FAILURE, Flag, Invocation, Kind, Program, SUCCESS,
+    USAGE,
 };
 
 use crate::workspace::view::View;

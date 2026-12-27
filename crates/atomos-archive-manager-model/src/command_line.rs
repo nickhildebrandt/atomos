@@ -19,8 +19,9 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Arity, Command, FAILURE, Flag, Invocation, Kind, Operand, Program, SUCCESS, USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Arity, Command, FAILURE, Flag, Invocation, Kind, Operand, Program,
+    SUCCESS, USAGE,
 };
 
 /// The Archive Manager's command line.
