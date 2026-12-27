@@ -3,9 +3,10 @@
 //! systemd credentials sealed every way systemd seals one, by systemd 257.13
 //! itself (`data/credentials/make-fixtures.sh`): what PID 1's check of the
 //! SSH host key and the vault's passphrase a machine keeps sealed on its ESP
-//! is held to (`atomos_init::sealed_key`, decisions 0065, 0258), and what the booted
-//! machine's test plants on an ESP in its key's place. Each holds the same
-//! line, which is no key, in base64 as `systemd-creds encrypt` writes it.
+//! is held to (`atomos_init_interface::sealed_key`, decisions 0065, 0258),
+//! and what the booted machine's test plants on an ESP in its key's place.
+//! Each holds the same line, which is no key, in base64 as `systemd-creds
+//! encrypt` writes it.
 
 /// The public key standing in for an image's PCR public key, as the file
 /// systemd reads it holds it.
