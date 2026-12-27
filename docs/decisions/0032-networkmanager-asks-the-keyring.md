@@ -71,6 +71,16 @@ never ends the agent; a bus its socket starts again after its daemon died
 holds none of the names the machine's services held, and is a fault to warn
 of, not to follow.
 
+**Amended 2026-12-24** (the coordinator's ruling on the fold of 0258's
+early opening, which cannot be ordered after the bus): the agent says only
+what it knows itself. A bus that closed its connection between two whole
+messages ended it in order -- whether it stopped before the keyring at a
+machine's stop or its daemon died, which systemd says as `dbus.service`'s
+own failure -- and the agent says so once at notice, with no error line;
+the bus gone within a message, a message that could not be read or an
+answer not sent are the agent's fault, said at error as above. Neither is
+followed, and `SIGTERM`, before or after, ends the keyring as at any stop.
+
 **Amended 2026-12-25** (the coordinator's ruling on the regression of
 32f81dc4ca): a PPPoE session is not dialled before its password is there.
 NetworkManager asks an agent for a PPPoE password only while the provider
