@@ -67,7 +67,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ Build steps  11 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ 14.  Install packages:     a new step            from packages:10                                │
+│ 14.  Install packages:     a new step            from packages:9                                 │
 │      tcpdump                                                                                     │
 │ 15.  Set hostname: gw      built on "Install                                                     │
 │                            packages: tcpdump",                                                   │
@@ -83,13 +83,13 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │      declares its                                                                                │
 │      installation lays                                                                           │
 │      out                                                                                         │
-│ 18.  Write OS              built on "Install     from atomos.project.yaml: machines.name:16      │
+│ 18.  Write OS              built on "Install     from atomos.project.yaml: machines.name:18      │
 │      identification: gw    packages: tcpdump",                                                   │
 │                            which is new                                                          │
 │ 19.  Set system locale:    built on "Install     from locale:6                                   │
 │      C.UTF-8               packages: tcpdump",                                                   │
 │                            which is new                                                          │
-│ 20.  Set timezone: UTC     built on "Install     from atomos.project.yaml: sites.timezone:8      │
+│ 20.  Set timezone: UTC     built on "Install     from atomos.project.yaml: sites.timezone:14     │
 │                            packages: tcpdump",                                                   │
 │                            which is new                                                          │
 │ 21.  Harden kernel         built on "Install                                                     │
@@ -108,16 +108,16 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │      empty battery's                                                                             │
 │      power-off                                                                                   │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ added  tcpdump  from packages:10                                                                 │
+│ added  tcpdump  from packages:9                                                                  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ journal  in memory, at most    was in memory, at     because no pool is declared, so it is lost  │
 │          64 MiB, 30 days       most 64 MiB, 90 days  at every boot; the journal is security      │
 │                                                      evidence, and the project's                 │
 │                                                      `retention.security_evidence` says 30 days, │
-│                                                      line 13 of its file                         │
+│                                                      line 23 of its file                         │
 ├─ Claims ─────────────────────────────────────────────────────────────────────────────────────────┤
-│ changed  journal:keep                from atomos.project.yaml: retention.security_evidence:13    │
-│ added    packages:installed/tcpdump  from packages:10                                            │
+│ changed  journal:keep                from atomos.project.yaml: retention.security_evidence:23    │
+│ added    packages:installed/tcpdump  from packages:9                                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -139,7 +139,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
             "summary": "Install packages: tcpdump",
             "declared": {
               "field": "packages",
-              "line": 10,
+              "line": 9,
               "in_project": false
             }
           },
@@ -152,7 +152,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
             "name": "tcpdump",
             "from": {
               "field": "packages",
-              "line": 10,
+              "line": 9,
               "in_project": false
             }
           }
@@ -163,7 +163,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
             "about": "journal",
             "was": "in memory, at most 64 MiB, 90 days",
             "now": "in memory, at most 64 MiB, 30 days",
-            "because": "no pool is declared, so it is lost at every boot; the journal is security evidence, and the project's `retention.security_evidence` says 30 days, line 13 of its file"
+            "because": "no pool is declared, so it is lost at every boot; the journal is security evidence, and the project's `retention.security_evidence` says 30 days, line 23 of its file"
           }
         ],
         "openings": [],

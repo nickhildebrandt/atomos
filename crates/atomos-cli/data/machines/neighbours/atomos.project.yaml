@@ -5,6 +5,10 @@
 # other, and nothing of a world behind the router.
 
 name: neighbours
+
+organisation: Example Bench
+title: The test bench of the fixture neighbours
+language: en
 # The instance's one name, which a machine that serves a network needs
 # (Q-278).
 domain: home.arpa
@@ -20,15 +24,15 @@ networks:
     vlan: 30
     dhcp: 192.168.30.100-192.168.30.200
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: router
     instances: one
   - name: desk
     instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: router  # where the atomos Management Plane runs, whole
 
 # A test of the project's, of the router, asked by the prober from the
@@ -43,7 +47,3 @@ acknowledge:
   - warning: plane-on-the-perimeter
     digest: 79cc2c2a0a1638314ad177d58786e4b6882548aa1f938c52dd780c3489bef99f
     because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
-
-organisation: Example Bench
-title: The test bench of the fixture neighbours
-language: en

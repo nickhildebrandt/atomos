@@ -7,6 +7,14 @@
 # it no page both writable and executable, and the interpreter needs none.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+files:
+  - from: greeter.js
+    to: /srv/greeter/server.js
+  - from: stubborn.js
+    to: /srv/stubborn/server.js
 
 networks:
   - network: lan
@@ -14,12 +22,6 @@ networks:
     address: dhcp
     socket: pci-0000:00:10.0
     tagged: false
-
-files:
-  - from: greeter.js
-    to: /srv/greeter/server.js
-  - from: stubborn.js
-    to: /srv/stubborn/server.js
 
 services:
   - name: greeter
@@ -32,7 +34,7 @@ services:
     command: [/usr/bin/node, --jitless, /srv/stubborn/server.js]
   - name: answers
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8081,fork,reuseaddr', OPEN:/dev/null]
     speaks: [tcp/8081]
     reachable_from: [lan]
 
@@ -43,5 +45,3 @@ tests:
     http: http://measured:8080/hello
     contains: hello prober
     from: lan
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
