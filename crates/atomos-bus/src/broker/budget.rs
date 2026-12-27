@@ -195,7 +195,7 @@ impl Limits {
     }
 
     /// The budgets of a session bus, one user's own: more match rules and
-    /// connections than a system bus's, for a desktop's shell and its
+    /// connections than a system bus's, for a desktop shell and its
     /// programs, and the spec's longest message, which the launcher
     /// chooses for a session bus.
     #[must_use]

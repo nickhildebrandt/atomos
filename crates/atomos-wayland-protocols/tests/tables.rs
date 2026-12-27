@@ -36,8 +36,8 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::linux_dmabuf::interfaces::INTERFACES,
     ),
     (
-        "atomos_shell",
-        &protocols::atomos_shell::interfaces::INTERFACES,
+        "desktop_shell",
+        &protocols::desktop_shell::interfaces::INTERFACES,
     ),
     ("text_input", &protocols::text_input::interfaces::INTERFACES),
     (
@@ -179,7 +179,7 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
     // the 12 messages its tables held away. The shell's close dialog adds
     // three requests: its window shown to the close dialog, the wait for it
-    // and its forced quit; atomos_shell_v1 traded its `slot` event for the
+    // and its forced quit; atomos_desktop_shell_v1 traded its `slot` event for the
     // `set_caption` request and added the `captions` event: one message
     // more. ext_data_control, the clipboard history's, adds one protocol of
     // 4 interfaces and 17 messages (`grep -c` as above).

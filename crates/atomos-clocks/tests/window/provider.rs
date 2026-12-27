@@ -307,7 +307,7 @@ fn refused() {
     own.set_strv(setting::WORLD_CLOCKS, [BERLIN])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unserved = journal::awaited(Sought::Failure(
-        "the Clocks could not be served to the shell",
+        "the Clocks could not be served to the desktop shell",
     ));
     assert_eq!(unserved.priority(), Priority::Error);
     let unregistered = adw::Application::new(
