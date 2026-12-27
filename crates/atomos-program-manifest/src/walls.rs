@@ -413,6 +413,15 @@ pub enum Exception {
     /// keeps whatever it runs from gaining by one -- which its unit's test
     /// holds.
     ChangeFeed,
+    /// What makes the places of the home of the account it runs as, as that
+    /// account, holding no right (D-20261226-1659: a person's places are
+    /// made by the person): it writes in that home, which `ProtectHome=yes`
+    /// hides. So `ProtectHome` is narrowed to `tmpfs` -- every home, `/root`
+    /// and `/run/user` an empty file system read-only -- and that one home
+    /// bound in over it (`BindPaths=`), named by the unit writer from the
+    /// account's name; no other home is seen, nothing else lifted. Said only
+    /// of a unit of a named account ([`crate::User::Fixed`]).
+    OwnHome,
 }
 
 impl Exception {
@@ -429,7 +438,7 @@ impl Exception {
             Self::RealtimeGrant => matches!(directive, "RestrictRealtime" | "ProtectProc"),
             // The filter that answers openat2(2) ENOSYS whole.
             Self::ChangeFeed => directive == "RestrictSUIDSGID",
-            Self::PacketFilter | Self::PacketFilterTable => false,
+            Self::PacketFilter | Self::PacketFilterTable | Self::OwnHome => false,
             // Every one, `NoNewPrivileges` with them: each container is
             // held to it by its own admission (`allowPrivilegeEscalation:
             // false` under the restricted standard), not by its host.
@@ -444,7 +453,7 @@ impl Exception {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
-            Self::RealtimeGrant | Self::ContainerHost => &[],
+            Self::RealtimeGrant | Self::ContainerHost | Self::OwnHome => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
             // a command of the one call.
@@ -466,6 +475,8 @@ impl Exception {
             (Self::Browser, "RestrictNamespaces") => Some("user pid net"),
             // The homes' mount points there to be opened, none written.
             (Self::ChangeFeed, "ProtectHome") => Some("read-only"),
+            // Every home hidden, its own bound in over the empty one.
+            (Self::OwnHome, "ProtectHome") => Some("tmpfs"),
             _ => None,
         }
     }
@@ -520,6 +531,12 @@ impl Exception {
                                  beneath a directory and following no link, ENOSYS as a whole; \
                                  harmless, as it writes nowhere -- ProtectSystem=strict, no \
                                  writable path -- and NoNewPrivileges=yes"
+                .to_owned(),
+            Self::OwnHome => "makes the places of the home of the account it runs as, as \
+                              that account, holding no right (D-20261226-1659), and therefore \
+                              has ProtectHome narrowed to tmpfs, every home hidden, and that \
+                              one home bound in over it (BindPaths=), the one place of /home \
+                              it sees and writes"
                 .to_owned(),
         }
     }

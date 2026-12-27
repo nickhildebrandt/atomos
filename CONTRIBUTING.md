@@ -10651,10 +10651,14 @@ them as well by a `d` rule of `tmpfiles.d(5)`, derived from the model's one
 declaration of the place and never written by hand: one file,
 `/etc/tmpfiles.d/atomos-state.conf`, the storage module's. The places of a
 person's home the programs of their session see -- each a unit of the
-system's that cannot make what is hidden from it -- are made the same way,
-from the one list the units bind them from (`atomos_programs::SHELL_HOME_PLACES`,
-the coordinator's ruling (b) of 2026-12-23): `/etc/tmpfiles.d/atomos-session.conf`, the storage
-module's too, each place the person's, `0700`, only where it is not there.
+system's that cannot make what is hidden from it -- are made from the one
+list the units bind them from (`atomos_programs::SHELL_HOME_PLACES`, the
+coordinator's ruling (b) of 2026-12-23), each place the person's, `0700`,
+only where it is not there, by **the person's own unit, as the person,
+holding no right** (D-20261226-1659): the rules in
+`/etc/atomos/session-places.conf`, the storage module's, outside
+`tmpfiles.d`, applied below that person's home alone once its filesystem is
+mounted, before the units that bind them.
 And a person's home a filesystem other than the image's holds -- a mount or
 a pool's dataset, at the home or above it, whose top is whoever made it --
 is given to its person, `0700`, at every start, from the one list
@@ -12405,6 +12409,22 @@ and the fifth narrowed to dpkg when apt left:
     itself. Granted 2026-12-23 and not built yet (M3.201, M3.202); the
     half of the grant that names §15.16 is not used (decision 0298,
     section 12).
+
+20. **The unit that makes the places of a person's home may narrow
+    `ProtectHome=` to the person's own home** (the owner's D-20261226-1659,
+    2026-12-26: the places of a person's home are made as the person,
+    holding no right; roadmap M6.40). It runs as the person, with no
+    capability, and writes in that home, which the baseline's
+    `ProtectHome=yes` hides: `ProtectHome=tmpfs` hides every home, `/root`
+    and `/run/user` under an empty file system, and that one home is bound
+    in over it (`BindPaths=`), named by the unit writer from the account's
+    name. Nothing else of the baseline moves. The scope is one named case,
+    `Exception::OwnHome`, said only of a unit of a named account and
+    refused of a user of the moment or root, which writes its reason into
+    the unit; the risk is a unit of the person's that writes the person's
+    own home, as any program of the person's session may; the alternative
+    was root's rule in `tmpfiles.d` applying the places before a home a
+    filesystem holds was mounted, and following a link the person laid.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

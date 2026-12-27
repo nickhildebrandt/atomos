@@ -597,14 +597,49 @@ fn every_app_of_the_kit_starts_in_the_person_s_service_manager_once_the_composit
 /// Requirement: each place of the person's home a part of the shell binds
 /// is made at every start, the person's and `0700`, only where it is not
 /// there, its base directory first -- so that a setting the person changes
-/// in their first session is in the place the bar reads (the coordinator's ruling (b) of 2026-12-23).
-/// Technique: the image's rule read back against the units' binds, both
-/// from one list. Oracle: `tmpfiles.d(5)`'s `d` and its `:` prefix, and
-/// systemd.exec(5)'s binds.
+/// in their first session is in the place the bar reads (the coordinator's
+/// ruling (b) of 2026-12-23) -- and made by the person, holding no right,
+/// once her home's filesystem is mounted, before any part that binds one
+/// (D-20261226-1659). Technique: the image's rule and the person's unit
+/// read back against the units' binds, all from one list. Oracle:
+/// `tmpfiles.d(5)`'s `d` and its `:` prefix, systemd.exec(5)'s binds,
+/// `User=`, `CapabilityBoundingSet=`, `ProtectHome=`, `BindPaths=` and
+/// `RequiresMountsFor=`, and systemd.unit(5)'s `Wants=`: a place not made
+/// is one a part does not see, never a part that does not start.
 #[test]
-fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
+fn each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session() {
     let image = build(&desktop(""), &Recording::default());
     let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
+    let places = atomos_config::schema::desktop::places_unit("ada");
+    let made = text(&image, &format!("/etc/systemd/system/{places}"));
+    for line in [
+        "\nUser=ada\n",
+        "\nType=oneshot\n",
+        "\nRemainAfterExit=yes\n",
+        "\nExecStart=/usr/bin/systemd-tmpfiles --create --prefix=/home/ada /etc/atomos/session-places.conf\n",
+        "\nRequiresMountsFor=/home/ada\n",
+        "\nBindPaths=/home/ada\n",
+        "\nProtectHome=tmpfs\n",
+        "has ProtectHome narrowed to tmpfs",
+        "\nCapabilityBoundingSet=\n",
+        "\nProtectSystem=strict\n",
+        "\nWantedBy=multi-user.target\n",
+    ] {
+        assert!(made.contains(line), "{line:?} in {made}");
+    }
+    // Started at boot for every person of the desktop's, not only by the
+    // session that wants it: its link, and the preset's line that enables
+    // it.
+    assert!(image.exists(&format!(
+        "/etc/systemd/system/multi-user.target.wants/{places}"
+    )));
+    assert!(
+        text(&image, atomos_modules::systemd::presets::PRESET)
+            .lines()
+            .any(|line| line == format!("enable {places}")),
+        "{}",
+        text(&image, atomos_modules::systemd::presets::PRESET)
+    );
     assert!(
         rules.ends_with(
             "d /home/ada/.config :0700 :ada :ada -
@@ -627,6 +662,14 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_before_her_session() {
             );
             assert!(rules.contains(&format!("d {path} ")), "{path} in {rules}");
         }
+        assert!(unit.contains(&format!("\nWants={places}\n")), "{unit}");
+        assert!(!unit.contains(&format!("Requires={places}")), "{unit}");
+        assert!(
+            unit.lines()
+                .filter_map(|line| line.strip_prefix("After="))
+                .any(|after| after.split_whitespace().any(|one| one == places)),
+            "{unit}"
+        );
     }
     let bare = build("", &Recording::default());
     assert!(!bare.exists(atomos_modules::storage::SESSION_PLACES));
@@ -1438,6 +1481,20 @@ fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
     );
     // The score read back into the run's evidence.
     eprintln!("{SESSION_MANAGER_UNIT}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_person_s_places_unit_under_its_ceiling() {
+    // Technique: an independent oracle -- systemd's own scoring of the unit
+    // as the build writes it for a person of the desktop. Oracle: the
+    // ceiling the booted machine is held to
+    // (`hardening:confined/atomos-session-places-ada.service`).
+    use atomos_config::expectations::PLACES_EXPOSURE;
+    let unit = atomos_config::schema::desktop::places_unit("ada");
+    let score = scored_under(&unit, "/usr/bin/systemd-tmpfiles", PLACES_EXPOSURE);
+    // The score read back into the run's evidence.
+    eprintln!("{unit}: {score}");
 }
 
 /// That `systemd-analyze security` scores `unit`, as the build of a

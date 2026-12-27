@@ -68,10 +68,12 @@
 //! ([`atomos_programs::SHELL_HOME_PLACES`]), and the base directory it is
 //! below, made for each person of the desktop at every start, before the
 //! session -- the person's, `0700`, and only where it is not there: what is
-//! there is the person's own, kept as the person left it. The units bind
+//! there is the person's own, kept as the person left it. They are made by
+//! the person's own unit, as the person, holding no right, once the home's
+//! filesystem is mounted (D-20261226-1659): so a link the person put in its
+//! way leads nowhere the person could not write, and a home that is not
+//! theirs fails the unit, saying so, and is never re-owned. The units bind
 //! each place from the same list, so that none is bound that is not made.
-//! `systemd-tmpfiles` follows no link a person put in its way to a place
-//! that is not theirs (an "unsafe path transition", refused and said).
 //!
 //! **And each person's home a filesystem other than the image's holds** --
 //! a dataset of a pool or a mount, at the home or above it
@@ -96,6 +98,7 @@ use std::fmt::Write as _;
 use atomos_config::expectations::HARDENING_DROP_IN;
 use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
+use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Owner, POOL_PROPERTIES,
@@ -114,7 +117,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Device, Failing, Kind, ProgramManifest, Restart, Root, User,
+    AddressFamily, Capability, Device, Exception, Failing, Kind, ProgramManifest, Restart, Root,
+    User,
 };
 
 use crate::systemd::{self, Changed, Daemon, First, Mount, Service, Timer};
@@ -156,11 +160,21 @@ const OWNED: &str = "owned:";
 /// systemd's own rule gives the journal's dataset its owner.
 pub const OWNERS: &str = "/etc/tmpfiles.d/atomos-state.conf";
 
-/// Where the places of each desktop person's home the session's programs
-/// see are made at every start, by `systemd-tmpfiles-setup.service`, before
-/// any service of the session: each a directory of the person's, `0700`,
-/// only where it is not there (`tmpfiles.d(5)`'s `:`).
-pub const SESSION_PLACES: &str = "/etc/tmpfiles.d/atomos-session.conf";
+/// The rules of the places of each desktop person's home the session's
+/// programs see: each a directory of the person's, `0700`, only where it is
+/// not there (`tmpfiles.d(5)`'s `:`). Read by each person's own unit
+/// ([`places_unit`]), which applies the lines below that person's home as
+/// that person, holding no right (D-20261226-1659) -- never by
+/// `systemd-tmpfiles-setup.service`, which would apply them as root and
+/// before a home a filesystem holds is mounted: so the file is not in
+/// `tmpfiles.d`.
+pub const SESSION_PLACES: &str = "/etc/atomos/session-places.conf";
+
+/// What applies the rules of [`SESSION_PLACES`]: systemd's own.
+const TMPFILES: &str = "/usr/bin/systemd-tmpfiles";
+
+/// How long making a person's places may take: a few directories made.
+const PLACES_LIMIT: &str = "30s";
 
 /// The input a place of a person's home is under: `place:<path>`, saying
 /// the person.
@@ -595,7 +609,7 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
 /// The step that makes the places of each desktop person's home the
 /// session's programs see ([`SESSION_PLACES`]): each place and its base
 /// directory, the person's -- the inputs sorted by path, a base before what
-/// is below it.
+/// is below it -- and each person's unit that makes them ([`places_made`]).
 fn places(config: &Config) -> Option<Step> {
     let desktop = config.desktop.as_ref()?;
     let mut step = Step::new(
@@ -607,6 +621,13 @@ fn places(config: &Config) -> Option<Step> {
     .declared("desktop.users", at(desktop))
     .writes(Place::path(SESSION_PLACES));
     for person in &desktop.value.users {
+        for written in systemd::written_by(&places_made(&person.value)) {
+            step = step.writes(written);
+        }
+        // Enabled at boot: what the preset enables it by.
+        for read in systemd::presets::read_to_enable(&places_unit(&person.value)) {
+            step = step.reads(read);
+        }
         let home = home_of(&person.value);
         for place in atomos_programs::SHELL_HOME_PLACES {
             for path in [
@@ -620,16 +641,24 @@ fn places(config: &Config) -> Option<Step> {
     Some(step)
 }
 
-/// Write the rules of [`SESSION_PLACES`]: each place a directory of its
-/// person's, `0700`, its mode, owner and group given only as it is made.
+/// Write the rules of [`SESSION_PLACES`] -- each place a directory of its
+/// person's, `0700`, its mode, owner and group given only as it is made --
+/// and each person's unit that applies them ([`places_made`]).
 fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     let mut rules = String::new();
+    let mut persons: Vec<&str> = Vec::new();
     let places = step
         .inputs
         .iter()
         .filter_map(|(key, person)| key.strip_prefix(PLACE).map(|path| (path, person)));
     for (path, person) in places {
         let _ = writeln!(rules, "d {path} :0700 :{person} :{person} -");
+        if !persons.contains(&person.as_str()) {
+            persons.push(person);
+        }
+    }
+    for person in persons {
+        systemd::install(build.image, ID, &places_made(person))?;
     }
     systemfile::install(
         build.image,
@@ -641,6 +670,34 @@ fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )
+}
+
+/// The unit that makes the places of `person`'s home their session sees
+/// (D-20261226-1659, the person's places made by the person): `person`'s
+/// own, holding no right, writing in that home alone, applying the lines of
+/// [`SESSION_PLACES`] below it once its filesystem is mounted -- a home a
+/// dataset or a mount holds among them -- and before any unit that binds
+/// one of them ([`places_unit`]), which want it. A place there already is
+/// kept as the person left it; a home that is not the person's fails it,
+/// saying so in the journal, and nothing is re-owned. Once a start, at
+/// boot.
+fn places_made(person: &str) -> Service {
+    let home = home_of(person);
+    let unit = places_unit(person);
+    let prefix = format!("--prefix={home}");
+    let mut program = ProgramManifest::new(
+        unit.trim_end_matches(".service"),
+        format!("Make the places of {person}'s home their session sees, as {person}"),
+    )
+    .running(&[TMPFILES, "--create", &prefix, SESSION_PLACES])
+    .excepted(Exception::OwnHome);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Fixed(person.to_owned());
+    program.limits.time = Some(PLACES_LIMIT.to_owned());
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    service.mounts = vec![home];
+    service
 }
 
 /// The step that mounts what `mounts` names, found by its UUID or label: no

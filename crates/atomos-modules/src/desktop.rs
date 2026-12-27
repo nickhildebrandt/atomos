@@ -1918,6 +1918,14 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     service.bound_to.push(session.clone());
     service.after.push(session);
     service.after.push(format!("{DRAWING}.service"));
+    // The places of the home it sees, made by the person before it starts
+    // (D-20261226-1659): it binds each where it is there, and a place not
+    // made -- the person's unit failed, saying why -- is one it does not
+    // see, its defaults in its stead: wanted, never required, so that the
+    // shell is there whatever became of a place.
+    let places = atomos_config::schema::desktop::places_unit(person);
+    service.wants.push(places.clone());
+    service.after.push(places);
     if let Some(uid) = uid {
         let runtime = format!("user-runtime-dir@{uid}.service");
         service.bound_to.push(runtime.clone());
@@ -2247,15 +2255,19 @@ mod tests {
                 part.bound_to,
                 ["atomos-desktop.service", "user-runtime-dir@1000.service"]
             );
-            // And after the drawing unit, whose file it reads as it stands.
+            // And after the drawing unit, whose file it reads as it stands,
+            // and the person's unit that makes the places it binds, which it
+            // wants.
             assert_eq!(
                 part.after,
                 [
                     "atomos-desktop.service",
                     "atomos-drawing.service",
+                    "atomos-session-places-ada.service",
                     "user-runtime-dir@1000.service"
                 ]
             );
+            assert_eq!(part.wants, ["atomos-session-places-ada.service"]);
             assert_eq!(
                 part.program.environment_file.as_deref(),
                 Some(super::DRAWING_FILE)

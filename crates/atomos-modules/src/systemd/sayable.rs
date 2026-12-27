@@ -40,6 +40,22 @@ fn a_nul_in_its_commands(service: &Service) -> Option<String> {
         })
 }
 
+/// Why a unit excepted as [`Exception::OwnHome`] cannot be said, if it
+/// cannot: the home it writes in is the one of the account it runs as, so
+/// it runs as a named account ([`User::Fixed`]) -- never as a user of the
+/// moment or root.
+fn unsayable_own_home(service: &Service) -> Option<String> {
+    (service.program.exception == Some(Exception::OwnHome)
+        && !matches!(service.program.user, User::Fixed(_)))
+    .then(|| {
+        format!(
+            "{} writes in the home of the account it runs as, and runs as no named account: \
+             it runs as the account whose home it is",
+            service.program.name
+        )
+    })
+}
+
 /// What in a service a unit file cannot say so that systemd reads it back as
 /// it was given, if anything.
 ///
@@ -61,7 +77,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_run(service) {
         return Some(problem);
     }
-    if let Some(problem) = unsayable_persons_own(service) {
+    if let Some(problem) = unsayable_persons_own(service).or_else(|| unsayable_own_home(service)) {
         return Some(problem);
     }
     if let Some(problem) = a_nul_in_its_commands(service) {

@@ -634,15 +634,22 @@ fn the_bar_again(
 }
 
 /// The place of her home the bar reads -- her settings' -- and its base
-/// are hers, 0700, before any setting is made.
+/// are hers, 0700, before any setting is made: made by her own unit, which
+/// ran to its end as her and succeeded (D-20261226-1659).
 fn her_home_places_are_hers(port: u16, root: &Path) {
     let places = as_root(
         port,
         root,
-        "stat -c '%n %U %a %F' /home/ada/.config /home/ada/.config/dconf; ls -A \
-         /home/ada/.config/dconf",
+        &format!(
+            "stat -c '%n %U %a %F' /home/ada/.config /home/ada/.config/dconf; ls -A \
+             /home/ada/.config/dconf; systemctl show --property=ActiveState,Result,User {}",
+            atomos_config::schema::desktop::places_unit("ada")
+        ),
     );
     println!("{READ} the places of her home the bar sees, before any setting:\n{places}");
+    for line in ["ActiveState=active", "Result=success", "User=ada"] {
+        assert!(places.lines().any(|said| said == line), "{line}: {places}");
+    }
     for place in [".config", ".config/dconf"] {
         assert!(
             places
@@ -651,34 +658,147 @@ fn her_home_places_are_hers(port: u16, root: &Path) {
             "{place}: {places}"
         );
     }
-    a_link_of_hers_is_not_followed_out_of_her_home(port, root);
+    her_unit_refuses_what_is_not_hers(port, root);
 }
 
-/// The image's rule of her home's places, applied by systemd-tmpfiles as
-/// root, as the boot applies it, to a home of hers -- a directory of a
-/// root's one, `/var/tmp`, made hers -- whose `.config` she made a link to
-/// a directory of root's: systemd refuses the path's passing from her
-/// directory to root's ("unsafe path transition"), makes nothing through
-/// the link, and ends with `EX_CANTCREAT`, which
-/// `systemd-tmpfiles-setup.service` counts a success (tmpfiles.d(5)).
-fn a_link_of_hers_is_not_followed_out_of_her_home(port: u16, root: &Path) {
-    let said = as_root(
+/// How many starts of her places unit [`her_unit_refuses_what_is_not_hers`]
+/// fails on purpose, each said by systemd as a unit that failed to start:
+/// over her link, once by its own restart and once as the shell's part
+/// started again meanwhile wants it; and over her home given to root, once.
+pub(crate) const HER_UNIT_FAILED_ON_PURPOSE: usize = 3;
+
+/// Her own unit, started again on the booted desktop over a home that is
+/// not wholly hers, refuses it and re-owns nothing, and the shell's parts,
+/// which want it and do not require it, run on (D-20261226-1659): her
+/// `.config` a link of hers to a directory of root's -- nothing made
+/// through it, the unsafe path said --, then her home given to root -- the
+/// owner kept, "Permission denied" said; a part of the shell started again
+/// meanwhile starts, its place not bound. Each put back after, her unit
+/// started again and succeeding (systemd.unit(5)'s `Wants=`,
+/// tmpfiles.d(5)).
+fn her_unit_refuses_what_is_not_hers(port: u16, root: &Path) {
+    let (started_again, still) = her_unit_and_the_parts();
+    let parts = atomos_programs::SHELL_PARTS.len();
+    let linked = as_root(
         port,
         root,
         &format!(
-            "home=$(mktemp -d /var/tmp/atomos-home-XXXXXX) && target=$(mktemp -d \
-             /var/tmp/atomos-root-XXXXXX) && chown ada:ada \"$home\" && ln -s \"$target\" \
-             \"$home/.config\" && chown -h ada:ada \"$home/.config\" && sed \"s|/home/ada|$home|\" \
-             {rules} > \"$home.conf\"; systemd-tmpfiles --create \"$home.conf\" 2>&1; echo \"exit \
-             $?\"; ls -A \"$target\" | sed 's/^/through the link: /'; rm -rf \"$home\" \
-             \"$home.conf\" \"$target\"",
-            rules = atomos_modules::storage::SESSION_PLACES
+            "target=$(mktemp -d /var/lib/atomos-foreign-XXXXXX) && mv /home/ada/.config \
+             /home/ada/.config.kept && ln -s \"$target\" /home/ada/.config && chown -h ada:ada \
+             /home/ada/.config; {started_again}; listing=$(ls -A \"$target\"); echo \"listed \
+             $?\"; printf '%s' \"$listing\" | sed 's/^/through the link: /'; systemctl restart \
+             atomos-shell-close-dialog.service; echo \"part restarted $?\"; {still}; rm \
+             /home/ada/.config; mv /home/ada/.config.kept /home/ada/.config; rm -r \"$target\"; \
+             systemctl restart atomos-shell-close-dialog.service; {started_again}"
         ),
     );
-    println!("{READ} a link of hers out of her home, as the boot applies the rule:\n{said}");
-    assert!(said.contains("Detected unsafe path transition"), "{said}");
-    assert!(said.lines().any(|line| line == "exit 73"), "{said}");
-    assert!(!said.contains("through the link: "), "{said}");
+    println!("{READ} her unit over a link of hers out of her home:\n{linked}");
+    let (refused, mended) = linked
+        .split_once("part restarted")
+        .unwrap_or_else(|| panic!("the part's restart said: {linked}"));
+    for line in ["ActiveState=failed", "Result=exit-code", "listed 0"] {
+        assert!(refused.lines().any(|said| said == line), "{line}: {linked}");
+    }
+    assert!(
+        refused
+            .lines()
+            .any(|line| line.starts_with("her unit: ") && line.contains("unsafe path transition")),
+        "{linked}"
+    );
+    assert!(
+        refused
+            .lines()
+            .all(|line| !line.starts_with("through the link: ")),
+        "{linked}"
+    );
+    assert!(
+        mended.starts_with(" 0\n"),
+        "the part started again: {linked}"
+    );
+    assert_eq!(
+        mended
+            .lines()
+            .filter(|line| *line == "part: active")
+            .count(),
+        parts,
+        "{linked}"
+    );
+    assert!(
+        mended.lines().any(|line| line == "Result=success"),
+        "{linked}"
+    );
+    her_home_given_to_root_is_kept(port, root);
+}
+
+/// Her home given to root, her unit started again over it: it fails,
+/// saying "Permission denied", the owner kept and nothing re-owned, the
+/// shell's parts running on; her home given back, her unit succeeds
+/// ([`her_unit_refuses_what_is_not_hers`]).
+fn her_home_given_to_root_is_kept(port: u16, root: &Path) {
+    let (started_again, still) = her_unit_and_the_parts();
+    let parts = atomos_programs::SHELL_PARTS.len();
+    let given = as_root(
+        port,
+        root,
+        &format!(
+            "chown root:root /home/ada; {started_again}; stat -c 'owner %n %U %a' /home/ada \
+             /home/ada/.config; {still}; chown ada:ada /home/ada; {started_again}"
+        ),
+    );
+    println!("{READ} her unit over her home given to root:\n{given}");
+    let (refused, mended) = given
+        .split_once("owner /home/ada ")
+        .unwrap_or_else(|| panic!("the owners said: {given}"));
+    for line in ["ActiveState=failed", "Result=exit-code"] {
+        assert!(refused.lines().any(|said| said == line), "{line}: {given}");
+    }
+    assert!(
+        refused
+            .lines()
+            .any(|line| line.starts_with("her unit: ") && line.contains("Permission denied")),
+        "{given}"
+    );
+    assert!(mended.starts_with("root "), "kept as it was: {given}");
+    assert!(
+        mended
+            .lines()
+            .any(|line| line == "owner /home/ada/.config ada 700"),
+        "nothing re-owned: {given}"
+    );
+    assert_eq!(
+        mended
+            .lines()
+            .filter(|line| *line == "part: active")
+            .count(),
+        parts,
+        "{given}"
+    );
+    assert!(
+        mended.lines().any(|line| line == "Result=success"),
+        "{given}"
+    );
+}
+
+/// Her places unit started again, its exit, state, result and journal
+/// said -- its start count set back first, so that the test's own starts
+/// in quick succession never meet systemd's start limit; and each part of
+/// the shell's state, said.
+fn her_unit_and_the_parts() -> (String, String) {
+    let unit = atomos_config::schema::desktop::places_unit("ada");
+    let parts: Vec<String> = atomos_programs::SHELL_PARTS
+        .iter()
+        .map(|part| format!("atomos-shell-{part}.service"))
+        .collect();
+    let started_again = format!(
+        "systemctl reset-failed {unit}; systemctl restart {unit}; echo \"restart $?\"; \
+         systemctl show --property=ActiveState,Result {unit}; journalctl -b -q -o cat \
+         --no-pager -u {unit} -n 20 | sed 's/^/her unit: /'"
+    );
+    let still = format!(
+        "systemctl is-active {} | sed 's/^/part: /'",
+        parts.join(" ")
+    );
+    (started_again, still)
 }
 
 /// A setting changed in her first session on a fresh account is followed

@@ -11,6 +11,7 @@
 mod common;
 
 use std::fmt::Write as _;
+use std::path::Path;
 
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sources::Sources;
@@ -295,11 +296,13 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
 
 /// Requirement: the places of a person's home the session sees are made
 /// the person's and `0700` where they are not there, and a place the
-/// person changed is kept as it is (the coordinator's ruling (b) of 2026-12-23). Technique: the
-/// image's rule, its home and account the test's own, applied by the
-/// image's systemd-tmpfiles -- Debian's, pinned (decision 0077) -- in a
-/// root of the test's own to a fresh home and a
-/// second time after a change. Oracle: tmpfiles.d(5)'s `:` prefix. That a
+/// person changed is kept as it is (the coordinator's ruling (b) of
+/// 2026-12-23). Technique: the image's rule, its home and account the
+/// test's own, applied by the image's systemd-tmpfiles -- Debian's, pinned
+/// (decision 0077) -- in a root of the test's own as the person's unit
+/// applies it, below the home alone (`--prefix`), to a fresh home and a
+/// second time after a change. Oracle: tmpfiles.d(5)'s `:` prefix and
+/// systemd-tmpfiles(8)'s `--prefix`. That a
 /// link of the person's out of the home is not followed is the booted
 /// machine's to show, where the home is the person's and `/etc` root's
 /// (`desktop_shell`'s QEMU test): in a root of the test's every directory
@@ -329,8 +332,7 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     let applied = || {
         atomos_testkit::run::pinned("systemd-tmpfiles")
             .arg(format!("--root={}", root.display()))
-            .arg("--create")
-            .arg(&file)
+            .args(as_her_unit_runs_it(&image, &file))
             .output()
             .expect("unshare runs")
     };
@@ -1288,16 +1290,15 @@ fn a_person_s_home_a_mount_or_a_dataset_holds_is_given_to_them_at_every_start() 
 
 /// Requirement: a person's home a filesystem holds is the person's and
 /// `0700` at every start, made where it is not there, and the places of it
-/// the session sees are made in it by the same start. Technique: the
-/// image's two rules -- the homes' and the session's places' -- for the
-/// test's account, applied by systemd-tmpfiles in one run in a root of the
-/// test's own, as `systemd-tmpfiles-setup.service` applies every file of
-/// `tmpfiles.d` at once: a home opened as ZFS makes a dataset's top, and a
-/// home not there, below a filesystem above it. Oracle: tmpfiles.d(5)'s
-/// `d`, which adjusts what is there, and systemd's order of a directory's
-/// rule before its contents'. The owner given by root is the booted
-/// machine's to show (the versions machine's QEMU test): here every
-/// directory is the test's.
+/// the session sees are made in it after, by the person's own unit.
+/// Technique: the image's homes' rule applied by systemd-tmpfiles in a root
+/// of the test's own, as `systemd-tmpfiles-setup.service` applies it, then
+/// the session's places applied below the home alone, as the person's unit
+/// applies them (`--prefix`): a home opened as ZFS makes a dataset's top,
+/// and a home not there, below a filesystem above it. Oracle:
+/// tmpfiles.d(5)'s `d`, which adjusts what is there, and `--prefix`. The
+/// owner given by root is the booted machine's to show (the versions
+/// machine's QEMU test): here every directory is the test's.
 #[test]
 #[ignore = "an oracle: needs systemd-tmpfiles, and the mechanism stage runs it"]
 fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
@@ -1344,13 +1345,22 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
             )
             .expect("opened as ZFS makes a dataset's top");
         }
-        let applied = atomos_testkit::run::command("systemd-tmpfiles")
-            .arg(format!("--root={}", root.display()))
-            .arg("--create")
-            .args(&files)
-            .output()
-            .expect("systemd-tmpfiles runs");
-        assert!(applied.status.success(), "{applied:?}");
+        // The homes' rule as systemd-tmpfiles-setup.service applies it, then
+        // the places' as her unit does.
+        let [homes, places] = &files[..] else {
+            panic!("two files: {files:?}");
+        };
+        for words in [
+            vec!["--create".to_owned(), homes.display().to_string()],
+            as_her_unit_runs_it(&image, places),
+        ] {
+            let applied = atomos_testkit::run::command("systemd-tmpfiles")
+                .arg(format!("--root={}", root.display()))
+                .args(words)
+                .output()
+                .expect("systemd-tmpfiles runs");
+            assert!(applied.status.success(), "{applied:?}");
+        }
         for place in ["home/ada", "home/ada/.config", "home/ada/.config/dconf"] {
             let metadata = std::fs::symlink_metadata(root.join(place))
                 .unwrap_or_else(|error| panic!("{place}: {}", atomos_error::said(&error)));
@@ -1362,6 +1372,40 @@ fn systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it() {
             );
         }
     }
+}
+
+/// The words ada's places unit of `image` runs systemd-tmpfiles with, read
+/// from its `ExecStart=`, the test's rules `file` in place of the image's
+/// -- so that an oracle applies the rules as the unit does, whatever the
+/// unit comes to say.
+fn as_her_unit_runs_it(image: &atomos_modulekit::rootfs::Rootfs, file: &Path) -> Vec<String> {
+    let unit = text(
+        image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::desktop::places_unit("ada")
+        ),
+    );
+    let line = unit
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .unwrap_or_else(|| panic!("no ExecStart= in {unit}"));
+    let mut words = line.split_whitespace();
+    assert_eq!(words.next(), Some("/usr/bin/systemd-tmpfiles"), "{unit}");
+    let words: Vec<String> = words
+        .map(|word| {
+            if word == atomos_modules::storage::SESSION_PLACES {
+                file.display().to_string()
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect();
+    assert!(
+        words.contains(&file.display().to_string()),
+        "the rules' file among {words:?}"
+    );
+    words
 }
 
 /// The service units of `image` written for the machine that run as root,

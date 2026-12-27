@@ -117,7 +117,9 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   it binds from (systemd 257's `namespace.c`). The bus's socket the
   session's unit binds, and the settings' directory each part of the
   shell's binds read-only (`~/.config/dconf`, from
-  `atomos_programs::SHELL_HOME_PLACES`), lie below directories of the
+  `atomos_programs::SHELL_HOME_PLACES`, made by the person's own unit of
+  the [storage](storage.md) module's, as the person, which each part
+  wants and starts after), lie below directories of the
   person's, where she may lay a link at any time -- between any check of
   the path and the bind -- to something she could not reach herself.
   What must hold is that nothing she could not read herself is read or

@@ -234,7 +234,7 @@ Every unit gets these, whatever the caller asked for:
 | --- | --- | --- |
 | `NoNewPrivileges` | `yes` | No child can gain rights the parent did not have; the one that makes the others hold |
 | `ProtectSystem` | `strict` | The filesystem is read-only except for what the service was given |
-| `ProtectHome` | `yes` | |
+| `ProtectHome` | `yes` | `tmpfs` for `Exception::OwnHome` alone, its account's home bound in over it (below) |
 | `PrivateTmp` | `disconnected` | What it writes to `/tmp` and `/var/tmp` is in a file system in memory of its own — a tenth of the memory, systemd's own bound for one — and gone when it stops; not a directory in the machine's `/tmp`, half of the memory, which one service could fill for everybody (Q-229, [measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
 | `TemporaryFileSystem` | `/dev/shm:mode=1777` | The memory it shares between its processes likewise: a `/dev/shm` of its own, a tenth of the memory |
 | `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
@@ -477,7 +477,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
   ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names
-  the case, never the directive -- four cases today:
+  the case, never the directive -- seven cases today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
@@ -492,6 +492,20 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     unit with no capability at all that opens the one pinned table its
     group may write and writes it -- the clients that hold a lease -- and
     nothing lifted; a case of its own so that its reason says what it does.
+  - `Exception::RealtimeGrant` (decision 0253): `RestrictRealtime` and
+    `ProtectProc` lifted, `ProcSubset=pid` kept -- setting another user's
+    thread's realtime policy is its work, and it reads that caller's
+    `/proc/<pid>/limits` and `/proc/<pid>/task`.
+  - `Exception::ContainerHost` (decision 0148, Q-550, §15.17): every
+    directive lifted, `NoNewPrivileges` too, for k3s alone, with
+    `Root::ContainerHost`.
+  - `Exception::OwnHome` (D-20261226-1659, §15.20): `ProtectHome` *narrowed*
+    to `tmpfs` -- every home, `/root` and `/run/user` an empty file system --
+    and the home of the account it runs as bound in over it (`BindPaths=`),
+    named by the writer from the account's name; nothing lifted, no right
+    added. Said only of a named account (`User::Fixed`), refused of a user
+    of the moment or root: the [storage](storage.md) module's unit that makes
+    the places of a person's home as the person.
   - `Exception::ChangeFeed` (decision 0205): `fanotify_init` and
     `fanotify_mark` allowed beyond `@system-service` (systemd puts both in
     `@privileged`), which mark a person's home's whole file system for the
@@ -588,6 +602,7 @@ written there without either breaks it.
 | --- | --- | --- |
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
+| `a_unit_that_writes_in_its_account_s_home_sees_that_home_alone` (`tests/systemd_exceptions.rs`) | L1 | `Exception::OwnHome` of a named account: `ProtectHome=tmpfs`, `BindPaths=` its home, its reason in the unit, no `ReadWritePaths=`, every other directive of the baseline as without it; a named account without it keeps `ProtectHome=yes`; a user of the moment and root refused, saying it runs as no named account |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
 | `root_is_one_of_the_cases_argued_here_said_in_the_unit_and_never_a_name`, `root_runs_only_what_runs_to_its_end` | L1 | A case of root's that runs in a namespace of its own (`Root::Storage`) writes `User=root` and `Group=root` with its reason above them and `PrivatePIDs=yes`, keeps its bounding set, the baseline and `RestrictAddressFamilies=none`; root with local sockets where its case gives no reason for them, the network or netlink refused; root of a kind that keeps running refused where its case does not share the machine's processes; `root`, `0` and `00` as a name refused; a user of the moment given no PID namespace. The cases that keep running among the machine's processes are the [keyring](keyring.md)'s, held by its tests |
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
@@ -694,7 +709,10 @@ ask that systemd knows no such unit, as dpkg does not unpack them.
   `PATH` to search here.
 - **A service writes nowhere but its state directory.** `ProtectSystem=strict`
   makes the rest of the filesystem read-only and `ProtectHome=yes` hides `/home`;
-  its state directory is the one place it may keep anything between boots.
+  its state directory is the one place it may keep anything between boots --
+  but for the paths it was given (`writable`), and for a unit excepted as
+  `Exception::OwnHome`, which sees no home but its account's own, bound in
+  over an empty `/home`, and writes there.
 - **A program that compiles while it runs fails under the baseline.** A JVM,
   Node or .NET under `MemoryDenyWriteExecute=yes` fails at its first compiled
   function; the one such program atomos runs, the kiosk's browser, is a named

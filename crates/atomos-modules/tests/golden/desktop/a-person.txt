@@ -562,7 +562,8 @@ WantedBy=atomos-desktop.service
 Description=The atomos Desktop's shell, its close-dialog
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -624,7 +625,8 @@ DevicePolicy=closed
 Description=The atomos Desktop's shell, its overview
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -686,7 +688,8 @@ DevicePolicy=closed
 Description=The atomos Desktop's shell, its panel
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -748,7 +751,8 @@ DevicePolicy=closed
 Description=The atomos Desktop's shell, its switcher
 StartLimitIntervalSec=0
 BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service atomos-drawing.service user-runtime-dir@36398.service
+Wants=atomos-session-places-ada.service
+After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -942,6 +946,9 @@ enable atomos-time-retain-journal.timer
 # The units the keyboard module runs:
 enable console-setup.service
 enable keyboard-setup.service
+
+# The units the storage module runs:
+enable atomos-session-places-ada.service
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1

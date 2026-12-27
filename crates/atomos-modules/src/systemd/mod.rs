@@ -888,8 +888,21 @@ fn what_was_decided(out: &mut String, service: &Service) {
         }
     }
 
+    if let Some(home) = own_home(service) {
+        let _ = writeln!(out, "BindPaths={home}");
+    }
     if let Some(exception) = service.program.exception {
         excepted(out, exception);
+    }
+}
+
+/// The home a unit excepted as [`Exception::OwnHome`] writes in, bound in
+/// over the empty `/home`: the home of the account it runs as, named from
+/// that account's name, never by the caller.
+fn own_home(service: &Service) -> Option<String> {
+    match (&service.program.user, service.program.exception) {
+        (User::Fixed(name), Some(Exception::OwnHome)) => Some(atomos_config::schema::home_of(name)),
+        _ => None,
     }
 }
 
