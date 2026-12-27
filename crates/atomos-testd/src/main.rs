@@ -53,6 +53,7 @@
 
 #![forbid(unsafe_code)]
 
+mod alone;
 mod answer;
 mod arc;
 mod asked;
@@ -235,13 +236,32 @@ fn main() -> ExitCode {
     // Each attack made once the machine is back as it was before the
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
+    // A start whose cluster's other members are all gone, as the start
+    // before was told on its line: none of the cluster's claims asked, each
+    // said so (decision 0148, amended 2026-12-27).
+    let alone = match alone::taken() {
+        Ok(alone) => alone,
+        Err(why) => {
+            println!("TESTD alone unread\t{why}");
+            false
+        }
+    };
+    if alone {
+        println!(
+            "TESTD alone\t{}",
+            atomos_test_world::answer::THE_CLUSTER_AWAY
+        );
+        for line in alone::at_the_start() {
+            println!("{line}");
+        }
+    }
     let say = |line: &str| println!("{line}");
     let unasked = std::path::Path::new(UNASKED).exists();
     let (held, failed) = first_round(
         &rounded,
         (&unreadable, &failing, attacking, unasked),
         &Monotonic,
-        attacks.asking(asked),
+        alone::asking(alone, attacks.asking(asked)),
         matches!(handed, Ok(None)).then_some(&measuring),
         &say,
     );
@@ -351,18 +371,25 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
-        asked::Command::Reboot => {
-            println!("TESTD rebooting");
-            match answer::output_within(line.reboot, REBOOTING) {
-                Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
-            }
-        }
+        asked::Command::Reboot => rebooted(line.reboot),
+        // Started again so, its next start marked as one whose cluster's
+        // other members are gone; where the mark is not set, said, and not
+        // started again.
+        asked::Command::Alone => match alone::marked() {
+            Ok(()) => rebooted(line.reboot),
+            Err(why) => println!("TESTD alone failed\t{why}"),
+        },
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
         asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
+        // A unit's state, and its start waited for: what is read of k3s
+        // while its cluster's other members are gone, and once one is back
+        // (decision 0148, amended 2026-12-27).
+        asked::Command::State(unit) => println!("{}", alone::state(&unit)),
+        asked::Command::Ready(unit) => {
+            reply(atomos_test_world::answer::READY, &unit, alone::ready(&unit));
+        }
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
         asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
@@ -394,6 +421,22 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // (decision 0099) -- said; the prober's commands, and the breaking
         // run on a boot that asks for none, nothing.
         asked => print!("{}", asked::answered(&asked, READ_FROM)),
+    }
+}
+
+/// The machine started again, cleanly, by `reboot` -- a program and its
+/// arguments, as `systemctl reboot` ([`REBOOT`]): said first, as nothing is
+/// after -- or, where it did not, why.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn rebooted(reboot: &[&str]) {
+    println!("TESTD rebooting");
+    match answer::output_within(reboot, REBOOTING) {
+        Ok(ran) if ran.worked => {}
+        Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
+        Err(why) => println!("TESTD rebooting failed\t{why}"),
     }
 }
 
