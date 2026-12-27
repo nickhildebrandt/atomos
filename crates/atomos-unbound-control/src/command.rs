@@ -13,9 +13,10 @@
 //! and its reader of a record), which reads `\DDD` as the byte of that
 //! decimal value. So every byte of a name's labels that is no ASCII letter,
 //! digit, `-` or `_` is written as `\DDD` -- a dot within a label, a space,
-//! a line's end and every byte past ASCII alike -- and a line holds nothing
-//! that ends an argument, a field or the line early: one name is one
-//! argument, one record one line, whatever their labels hold.
+//! a line's end and every byte past ASCII alike, as
+//! [`atomos_dns::presentation`] writes every name and record -- and a line
+//! holds nothing that ends an argument, a field or the line early: one name
+//! is one argument, one record one line, whatever their labels hold.
 //!
 //! No line atomos writes is longer than Unbound reads, by construction: a
 //! name is at most 255 bytes on the wire (RFC 1035 section 2.3.4), so its
@@ -26,10 +27,11 @@
 //! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within
 //! [`LONGEST_RECORD_LINE`].
 
-use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 
+use atomos_dns::message::{self, CLASS_IN};
 use atomos_dns::name::Name;
+use atomos_dns::presentation;
 
 use crate::reply::Reply;
 
@@ -94,7 +96,7 @@ pub enum Data {
 #[must_use]
 pub fn line(command: &Command) -> String {
     match command {
-        Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
+        Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", presentation::text(zone)),
         Command::LocalDatas(_) => "local_datas".to_owned(),
         Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
     }
@@ -107,7 +109,7 @@ pub fn carried(command: &Command) -> Vec<String> {
     match command {
         Command::AuthZoneReload(_) => Vec::new(),
         Command::LocalDatas(records) => records.iter().map(record_line).collect(),
-        Command::LocalDatasRemove(names) => names.iter().map(absolute).collect(),
+        Command::LocalDatasRemove(names) => names.iter().map(presentation::absolute).collect(),
     }
 }
 
@@ -151,48 +153,20 @@ pub fn judged(command: &Command, reply: Reply) -> Reply {
     }
 }
 
-/// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`.
+/// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`, as
+/// a zone file writes it ([`presentation::record`]).
 #[must_use]
 pub fn record_line(record: &Record) -> String {
-    let (kind, data) = match &record.data {
-        Data::A(address) => ("A", address.to_string()),
-        Data::Ptr(target) => ("PTR", absolute(target)),
+    let data = match &record.data {
+        Data::A(address) => message::Data::Address4(*address),
+        Data::Ptr(target) => message::Data::Pointer(target.clone()),
     };
-    format!("{} {} IN {kind} {data}", absolute(&record.name), record.ttl)
-}
-
-/// `name` written with its final dot, so that no origin is added to it: the
-/// root as `.`.
-#[must_use]
-pub fn absolute(name: &Name) -> String {
-    if name.is_root() {
-        return ".".to_owned();
-    }
-    format!("{}.", written(name))
-}
-
-/// `name` as one argument of a command line: its labels joined by dots,
-/// each byte that is no ASCII letter, digit, `-` or `_` as `\DDD`; the
-/// root as `.`.
-#[must_use]
-pub fn written(name: &Name) -> String {
-    if name.is_root() {
-        return ".".to_owned();
-    }
-    let mut text = String::new();
-    for (index, label) in name.labels().enumerate() {
-        if index > 0 {
-            text.push('.');
-        }
-        for &byte in label {
-            if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' {
-                text.push(char::from(byte));
-            } else {
-                let _ = write!(text, "\\{byte:03}");
-            }
-        }
-    }
-    text
+    presentation::record(&message::Record {
+        name: record.name.clone(),
+        class: CLASS_IN,
+        ttl: record.ttl,
+        data,
+    })
 }
 
 #[cfg(test)]
@@ -201,7 +175,7 @@ mod tests {
 
     use super::{
         Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, judged, line,
-        record_line, request, written,
+        record_line, request,
     };
     use crate::reply::Reply;
 
@@ -276,11 +250,6 @@ mod tests {
         // themselves.
         let name = Name::from_labels([&b"a b"[..], b"c.d", b"e\\f", b"g\nh", b"\xc3\xa9", b"x-_9"])
             .expect("a name");
-        assert_eq!(
-            written(&name),
-            "a\\032b.c\\046d.e\\092f.g\\010h.\\195\\169.x-_9"
-        );
-        assert_eq!(written(&Name::root()), ".");
         // A record's fields stay apart however its names are made.
         assert_eq!(
             record_line(&Record {
@@ -376,8 +345,7 @@ mod tests {
         use proptest::prelude::*;
 
         use super::super::{
-            Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, line,
-            request, written,
+            Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, line, request,
         };
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
@@ -421,19 +389,6 @@ mod tests {
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
-            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: relation.
-            #[test]
-            fn any_name_is_one_argument_that_reads_back_as_itself(labels in labels()) {
-                let name = Name::from_labels(&labels).expect("a name of short labels");
-                let text = written(&name);
-                // Printable ASCII alone, no space: one argument.
-                prop_assert!(text.bytes().all(|byte| byte.is_ascii_graphic()), "{text:?}");
-                let read: Name = text.parse().expect("its own text");
-                let read_labels: Vec<&[u8]> = read.labels().collect();
-                let wanted: Vec<&[u8]> = name.labels().collect();
-                prop_assert_eq!(read_labels, wanted);
-            }
-
             /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
             #[test]
             fn any_reload_is_the_magic_and_one_line(labels in labels()) {
