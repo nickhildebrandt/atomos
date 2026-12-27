@@ -593,6 +593,59 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-IMAGE-347. Technique: exhaustive. Oracle: specification.
+    /// What `Composition::resolve` walks ends and reads every edge it is
+    /// given: from an interface the grammar draws an edge to another
+    /// interface only from a feature to a soname and from an account or a
+    /// group to a package -- whose members are components, which have no
+    /// interface below them --, and to anything else only a membership.
+    #[test]
+    fn from_an_interface_the_grammar_reaches_a_component_only_as_a_member_and_two_interfaces_deep_at_most()
+     {
+        let interface = |kind: Kind| matches!(kind, Kind::Interface(_));
+        let mut between = Vec::new();
+        for derivation in Derivation::EVERY {
+            for from in kinds().into_iter().filter(|kind| interface(*kind)) {
+                for relation in RELATIONS {
+                    for to in kinds() {
+                        if !derivation.admits(from, relation, to) {
+                            continue;
+                        }
+                        if interface(to) {
+                            between.push((from, to));
+                        } else {
+                            assert_eq!(
+                                relation,
+                                Relation::HasMember,
+                                "{} from {from:?} to {to:?}",
+                                derivation.word()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        between.sort_by_key(|pair| format!("{pair:?}"));
+        between.dedup();
+        assert_eq!(
+            between,
+            [
+                (
+                    Kind::Interface(Namespace::Account),
+                    Kind::Interface(Namespace::Package)
+                ),
+                (
+                    Kind::Interface(Namespace::Feature),
+                    Kind::Interface(Namespace::Soname)
+                ),
+                (
+                    Kind::Interface(Namespace::Group),
+                    Kind::Interface(Namespace::Package)
+                ),
+            ]
+        );
+    }
+
     #[test]
     fn every_derivation_has_a_word_and_says_whether_it_needs_evidence() {
         let words: Vec<&str> = Derivation::EVERY
