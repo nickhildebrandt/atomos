@@ -7,6 +7,7 @@
 
 use std::process::Output;
 
+use atomos_journal::message::time::STEERER_ACCOUNT_UNREAD;
 use atomos_testkit::run::{Error, Run};
 use atomos_time::configuration::{Configuration, Server};
 
@@ -118,8 +119,9 @@ fn the_machine_s_roles_read_the_machine_s_places() {
         .map(|passwd| atomos_time::retention::Steerer::in_passwd(&passwd));
     let judged_nothing = |why: &str| {
         format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {accounts} {why}; \
-             nothing is judged\n"
+            "<3>[{}] the steerer, whose records date the journal: {accounts} {why}; nothing \
+             is judged\n",
+            STEERER_ACCOUNT_UNREAD.name
         )
     };
     for keeper in ["unsettable", "steered"] {
