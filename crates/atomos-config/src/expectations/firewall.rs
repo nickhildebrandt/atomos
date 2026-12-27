@@ -92,6 +92,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(answering(config));
     out.extend(flood_and_forgery(config));
     out.extend(reputation(config));
+    out.extend(resolver_walled(config));
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
@@ -1610,4 +1611,60 @@ fn flushed() -> Breaker {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+}
+
+/// That the firewall's wall behind the resolver stands and that the
+/// resolver asks nothing in the clear the wall must hold (block
+/// routerplainwall, roadmap M4.215; [`crate::filtering::walled`]): the
+/// wall's rule is in atomos's output chain, and asked a name no zone holds
+/// beneath each zone it holds as an authority -- the zones of a policy's,
+/// each beside the zone forwarded at its name that keeps Unbound from
+/// resolving a name beneath it from the root's servers in the clear
+/// (rootleak, 2026-12-26) -- and a name of the world's, the resolver sends
+/// the wall nothing to drop: its counter, which counts the resolver's own
+/// account's questions alone, so that no other program's is taken for the
+/// resolver's, does not grow. The claim reads only what stands: no table of
+/// its own, nothing told the resolver, nothing reloaded or flushed
+/// (D-20261224-1421, REQ-FIREWALL-196). Held only where every name was
+/// answered, so that a question never asked is no claim. Broken by the
+/// wall's rule taken out. Where the machine forwards, which a zone of a
+/// policy's needs.
+fn resolver_walled(config: &Config) -> Option<Expectation> {
+    use super::dns::{REACHED, UNHELD};
+    use crate::filtering::{ASKED_IN_THE_CLEAR, walled};
+    walled(config)?;
+    let block = config.forwards_to()?;
+    let wall = quoted(&format!("counter name \"{ASKED_IN_THE_CLEAR}\""));
+    Some(Expectation {
+        breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
+        id: "firewall:resolver_walled".to_owned(),
+        level: Level::Four,
+        origin: Origin::declared("dns.upstream", block.defined.line()),
+        check: Check::CommandSucceeds {
+            // Bounded as a whole, a name at a time by `dig`'s own wait: the
+            // daemon gives the command what its `timeout` gives it.
+            argv: [
+                "timeout",
+                "--kill-after=10",
+                "120",
+                "sh",
+                "-c",
+                // The wall's count before and after the names are asked,
+                // and its rule in the chain; said beside the result.
+                &format!(
+                    "counted() {{ nft list counter inet atomos {ASKED_IN_THE_CLEAR} | sed -n \
+                     's/.*packets \\([0-9]*\\).*/\\1/p'; }}; nft list chain inet atomos output \
+                     | grep -qF -- {wall} || {{ echo 'the wall behind the resolver is not in \
+                     the output chain' >&2; exit 1; }}; before=$(counted) && [ -n \"$before\" ] && \
+                     asked=all && for zone in $(unbound-control list_auth_zones | cut -f1) \
+                     {REACHED}.; do dig +time=5 +tries=1 \"{UNHELD}.$zone\" > /dev/null || \
+                     asked=some; done; after=$(counted) && printf 'held at the wall: %s before \
+                     the names were asked, %s after\\n' \"$before\" \"$after\" >&2 && [ \
+                     \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]"
+                ),
+            ]
+            .map(str::to_owned)
+            .into(),
+        },
+    })
 }

@@ -22,7 +22,8 @@ use crate::acceptance::router::{
 use crate::acceptance::vm::{alone_in_a_project, assembled};
 use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
 
-/// Verifies: REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
+/// Verifies: REQ-UNBOUND-6, REQ-FIREWALL-217. Technique: scenario. Oracle:
+/// observation.
 ///
 /// The router of `acceptance::router`, which fetches Feodo Tracker's and
 /// Spamhaus DROP's feeds and asks its resolvers over TLS, booted with the
@@ -36,8 +37,16 @@ use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
 /// read from QEMU's capture of the card by the classification of
 /// `traffic:encrypted`, which lets no question to a resolver the
 /// configuration declares pass in the clear, and by the router's own claim
-/// that nothing leaves for port 53, `dns:nothing_in_the_clear`. That the
-/// cut was there is the router's own word: neither resolver is reached.
+/// that nothing leaves for port 53, `dns:nothing_in_the_clear`; and by its
+/// claim of the firewall's wall behind the resolver,
+/// `firewall:resolver_walled`: the wall's rule stands in the output chain
+/// and its counter, of the resolver's own questions alone, does not grow
+/// while every zone the resolver holds is asked, and a name of the
+/// world's -- read as it stands, nothing told the resolver and nothing
+/// started again (D-20261224-1421). That the wall drops what the resolver
+/// would send the root's servers is the kernel's word in the evaluation's
+/// oracle on the output hook (`rule_evaluation`, `SENDING`). That the cut
+/// was there is the router's own word: neither resolver is reached.
 #[test]
 fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear() {
     let at = workspace();
@@ -87,6 +96,9 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         // And, its resolver started again under the cut, nothing for port
         // 53: every zone it holds asked, and a name of the world's.
         "TESTD ok dns:nothing_in_the_clear ",
+        // And the firewall's wall behind it stands, and the resolver sent it
+        // nothing to hold (roadmap M4.215).
+        "TESTD ok firewall:resolver_walled ",
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
