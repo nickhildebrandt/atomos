@@ -2235,6 +2235,46 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
     }
 }
 
+/// A breaker of a name the resolver answers a client on `network` (Q-230):
+/// the running Unbound told, through its control socket, what `network`'s
+/// view answers of `name` -- that it is nowhere, or, given `address`, that
+/// it is at that address alone -- by a zone of the name's own in that
+/// view; and the zone taken away again, with whatever it was given, which
+/// leaves the view as it was written.
+///
+/// The view is what a client on the network is answered from first
+/// (`view-first`, `atomos_modules::unbound::serve`). It holds the records
+/// of the names the network is told -- the machine's own, its pair's, its
+/// neighbours' -- in the one zone its records make, `.`, transparent, so
+/// that a zone of the server's alone is never asked for them from there;
+/// a name it holds no record of falls through to the server's zones. A
+/// zone of the name's own is the closest to the name in the view, whether
+/// or not the view holds it, and so answers it either way, as it says.
+/// Nothing is read again: the resolver answers throughout, so a client that
+/// asks while the name is broken is told the name does not exist, or the
+/// address, and is never left without an answer; and the service that
+/// tells Unbound the leases' names, which tells the server alone, leaves the
+/// view as the breaker made it. Told by the test daemon, over the
+/// resolver's control socket by atomos's own client: no image carries
+/// Debian's `unbound-control` (decision 0313).
+fn told_the_view(network: &str, name: &str, address: Option<&str>) -> Breaker {
+    // A name written whole, with its root's dot, is the same name.
+    let name = name.strip_suffix('.').unwrap_or(name);
+    let (view, zone) = (quoted(network), quoted(&format!("{name}.")));
+    let testd = reading::TESTD;
+    Breaker::Commands {
+        breaks: match address {
+            None => format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
+            Some(address) => format!(
+                "{testd} view-local-zone {view} {zone} static && {testd} view-local-data {view} \
+                 {zone} {}",
+                quoted(address)
+            ),
+        },
+        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
+    }
+}
+
 /// A breaker that makes `address` one the machine has no way to, by a rule
 /// asked before every table of routes, and takes the rule away again
 /// (Q-230): no route is touched.
