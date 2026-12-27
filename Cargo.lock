@@ -2269,6 +2269,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-layers-generator"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-init-interface",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [

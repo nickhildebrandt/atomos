@@ -24,6 +24,7 @@ members = [
     "crates/atomos-connection-table",
     "crates/atomos-trial-generator",
     "crates/atomos-pools-model",
+    "crates/atomos-layers-generator",
     "crates/atomos-testd",
     "crates/atomos-vault",
     "crates/atomos-keyring",

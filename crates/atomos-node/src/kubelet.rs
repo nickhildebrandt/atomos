@@ -6,8 +6,8 @@
 //! reserved from the
 //! pods (`system-reserved`), and the memory the pods are evicted to keep
 //! free (`eviction-hard`) -- worked out from the machine's own memory and
-//! the kernel's most tasks at every start of k3s, as `atomos-init` works out
-//! the slices' (decision 0152), and written as a drop-in of k3s's
+//! the kernel's most tasks at every start of k3s, as the layers' generator
+//! works out the slices' (decision 0152), and written as a drop-in of k3s's
 //! configuration that the kubelet reads.
 //!
 //! It writes no control group: the controllers the kubelet requires of its
@@ -16,16 +16,17 @@
 //! (`atomos_config::project::DELEGATED_CONTROLLERS`, roadmap M5.180).
 //!
 //! The rule is decision 0152's, worked out by the one implementation of it
-//! `atomos-init` lays the slices' bounds by
-//! (`atomos_init_interface::layers::of`): what is not the workload's -- the
-//! base's floor, the room kept, the workload's swap and what the image's
-//! other slices keep -- is reserved from the pods, so that what the kubelet
+//! the layers' generator lays the slices' bounds by
+//! (`atomos_init_interface::layers::of`):
+//! what is not the workload's -- the base's floor, the room kept, the
+//! workload's swap and what the image's other slices keep -- is reserved
+//! from the pods, so that what the kubelet
 //! gives the pods and k3s together is what the slice they share holds. The
 //! slice's own throttle and bound are what hold them: the kubelet bounds the
 //! pods' slice a twentieth above, as it counts its eviction threshold
 //! apart, and that threshold is of the whole machine's free memory, which
 //! the base's floor and the room keep high. The workload holds the tasks
-//! `atomos-init` bounds its slice at, as many processes as half of its
+//! the generator bounds its slice at, as many processes as half of its
 //! throttle holds; and the kubelet keeps a twentieth of the memory free
 //! by evicting pods, never less than its own 100 MiB. What k3s itself
 //! takes, its control plane and etcd, is the same on every machine
@@ -49,7 +50,7 @@ const DISKS: &str =
 /// The machine as the kernel says it at this start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Machine {
-    /// Its memory, in bytes (`MemTotal`).
+    /// Its memory, in bytes: `MemTotal`, as `sysinfo(2)` counts it.
     pub memory: u64,
     /// The most tasks the kernel runs: the lesser of `kernel.pid_max` less
     /// one, as process 0 holds no task, and `kernel.threads-max` -- what
@@ -74,6 +75,9 @@ pub enum Error {
     /// What the image's other slices keep could not be read.
     #[error("what the image's slices beside the base and the workload keep")]
     Kept(#[source] atomos_init_interface::layers::Unkept),
+    /// The kernel did not say how much memory the machine has.
+    #[error("the memory the machine has is not known")]
+    Memory(#[source] atomos_syscall_process::Errno),
     /// A file of the kernel's says something else than it does.
     #[error("{path} says {said:?}, not {what}")]
     Unsaid {
@@ -88,14 +92,22 @@ pub enum Error {
 
 impl Machine {
     /// The machine whose kernel's files are under `kernel` (`/proc`), of
-    /// the image under `image` (`/`).
+    /// the image under `image` (`/`), whose `memory` is what the kernel
+    /// counts in bytes or why it did not say
+    /// (`atomos_syscall::system::total_memory`, the one reader of it).
     ///
     /// # Errors
     ///
-    /// [`Error::Read`] where a file cannot be read, [`Error::Unsaid`] where
-    /// one does not say what it says on Linux, [`Error::Kept`] where the
-    /// image's slices do not say what they keep.
-    pub fn read(kernel: &Path, image: &Path) -> Result<Self, Error> {
+    /// [`Error::Memory`] where the memory is not known, [`Error::Read`]
+    /// where a file cannot be read, [`Error::Unsaid`] where one does not say
+    /// what it says on Linux, [`Error::Kept`] where the image's slices do
+    /// not say what they keep.
+    pub fn read(
+        kernel: &Path,
+        image: &Path,
+        memory: Result<u64, atomos_syscall_process::Errno>,
+    ) -> Result<Self, Error> {
+        let memory = memory.map_err(Error::Memory)?;
         let text = |name: &str| {
             let path = kernel.join(name);
             std::fs::read_to_string(&path)
@@ -105,18 +117,6 @@ impl Machine {
                     source,
                 })
         };
-        let (path, meminfo) = text("meminfo")?;
-        let memory = meminfo
-            .lines()
-            .find_map(|line| line.strip_prefix("MemTotal:"))
-            .and_then(|rest| rest.trim().strip_suffix("kB"))
-            .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
-            .map(|kibibytes| kibibytes.saturating_mul(1024))
-            .ok_or_else(|| Error::Unsaid {
-                path,
-                said: meminfo.lines().next().unwrap_or_default().to_owned(),
-                what: "the machine's memory as `MemTotal: <n> kB`",
-            })?;
         let number = |name: &str| {
             let (path, said) = text(name)?;
             said.trim().parse::<u64>().map_err(|_| Error::Unsaid {
@@ -142,8 +142,8 @@ impl Machine {
 pub struct Reserved {
     /// The memory that is not the workload's, in bytes, less what the
     /// kubelet keeps free ([`Reserved::free`]), which the kubelet counts
-    /// apart: the machine's less the bound `atomos-init` lays over the
-    /// workload's slice (decision 0152 §5), so that the kubelet's whole
+    /// apart: the machine's less the bound the layers' generator lays over
+    /// the workload's slice (decision 0152 §5), so that the kubelet's whole
     /// reservation -- this, k3s's own and what it keeps free -- leaves the
     /// pods what the workload's slice holds beside k3s.
     pub memory: u64,
@@ -193,11 +193,10 @@ mod tests {
     const GIB: u64 = 1 << 30;
 
     /// A kernel's files under a directory of the test's own.
-    fn kernel(meminfo: &str, pid_max: &str, threads_max: &str) -> tempfile::TempDir {
+    fn kernel(pid_max: &str, threads_max: &str) -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory");
         std::fs::create_dir_all(directory.path().join("sys/kernel")).expect("made");
         for (name, text) in [
-            ("meminfo", meminfo),
             ("sys/kernel/pid_max", pid_max),
             ("sys/kernel/threads-max", threads_max),
         ] {
@@ -208,22 +207,18 @@ mod tests {
 
     #[test]
     fn the_machine_is_its_memory_and_the_lesser_of_the_kernel_s_two_task_limits() {
-        let read = kernel(
-            "MemTotal:        4028876 kB\nMemFree:          123 kB\n",
-            "4194304\n",
-            "31337\n",
-        );
+        let read = kernel("4194304\n", "31337\n");
         assert_eq!(
-            Machine::read(read.path(), read.path()).expect("read"),
+            Machine::read(read.path(), read.path(), Ok(4_028_876 * 1024)).expect("read"),
             Machine {
                 memory: 4_028_876 * 1024,
                 tasks: 31_337,
                 kept: 0,
             }
         );
-        let fewer = kernel("MemTotal: 1024 kB\n", "32768\n", "4194304\n");
+        let fewer = kernel("32768\n", "4194304\n");
         assert_eq!(
-            Machine::read(fewer.path(), fewer.path())
+            Machine::read(fewer.path(), fewer.path(), Ok(1024 * 1024))
                 .expect("read")
                 .tasks,
             32_767
@@ -232,39 +227,35 @@ mod tests {
 
     #[test]
     fn a_kernel_that_says_something_else_is_said_with_its_file() {
-        for (meminfo, pid_max, threads_max, expected) in [
-            (
-                "MemFree: 1 kB\n",
-                "1\n",
-                "1\n",
-                "meminfo says \"MemFree: 1 kB\"",
-            ),
-            ("MemTotal: 1 MB\n", "1\n", "1\n", "the machine's memory"),
-            (
-                "MemTotal: 1 kB\n",
-                "many\n",
-                "1\n",
-                "pid_max says \"many\", not a number",
-            ),
-            (
-                "MemTotal: 1 kB\n",
-                "1\n",
-                "",
-                "threads-max says \"\", not a number",
-            ),
+        for (pid_max, threads_max, expected) in [
+            ("many\n", "1\n", "pid_max says \"many\", not a number"),
+            ("1\n", "", "threads-max says \"\", not a number"),
         ] {
-            let read = kernel(meminfo, pid_max, threads_max);
-            let said = Machine::read(read.path(), read.path())
+            let read = kernel(pid_max, threads_max);
+            let said = Machine::read(read.path(), read.path(), Ok(1024))
                 .expect_err("refused")
                 .to_string();
             assert!(said.contains(expected), "{said}");
         }
         let empty = tempfile::tempdir().expect("a directory");
         let said = atomos_error::said(
-            &Machine::read(empty.path(), empty.path()).expect_err("nothing there"),
+            &Machine::read(empty.path(), empty.path(), Ok(1024)).expect_err("nothing there"),
         );
         assert!(said.starts_with("reading "), "{said}");
-        assert!(said.contains("meminfo"), "{said}");
+        assert!(said.contains("pid_max"), "{said}");
+        // A memory the kernel did not say is said, before any file is read.
+        let said = atomos_error::said(
+            &Machine::read(
+                empty.path(),
+                empty.path(),
+                Err(atomos_syscall_process::Errno::RANGE),
+            )
+            .expect_err("no memory"),
+        );
+        assert!(
+            said.starts_with("the memory the machine has is not known: "),
+            "{said}"
+        );
     }
 
     #[test]

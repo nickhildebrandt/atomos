@@ -15,7 +15,6 @@ pub mod arrival;
 pub mod boot;
 pub mod esp;
 pub mod host;
-pub mod layers;
 pub mod measurement;
 pub mod peripherals;
 pub mod policy;
