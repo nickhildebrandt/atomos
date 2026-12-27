@@ -359,9 +359,16 @@ fn the_times_are_written_from_a_machine_s_history() {
     let history = directory.path();
     std::fs::write(
         history.join("acceptance-atomos-cli-qemu.tsv"),
-        "1\trelease\tc1\t10.0\tok\tslow\n2\trelease\tc1\t30.0\tok\tslow\n\
-         3\trelease\tc1\t20.0\thigh\tslow\n4\trelease\tc1\t1.0\tfailed\tslow\n\
-         5\tcommit\tc1\t2.0\tok\tquick\n6\trelease\tc1\t2.5\tok\tquick\n",
+        format!(
+            "{}\n\
+             1\trelease\tc1\t10.0\tok\tslow\t-\t-\t-\t-\n\
+             2\trelease\tc1\t30.0\tok\tslow\t-\t-\t-\t-\n\
+             3\trelease\tc1\t20.0\thigh\tslow\t-\t-\t-\t-\n\
+             4\trelease\tc1\t1.0\tfailed\tslow\t-\t-\t-\t-\n\
+             5\tcommit\tc1\t2.0\tok\tquick\t-\t-\t-\t-\n\
+             6\trelease\tc1\t2.5\tok\tquick\t-\t-\t-\t-\n",
+            atomos_ci::history::HEADER
+        ),
     )
     .expect("written");
     let place = history.display().to_string();

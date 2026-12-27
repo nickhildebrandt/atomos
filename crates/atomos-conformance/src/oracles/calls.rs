@@ -47,6 +47,7 @@
 //! taken: what is read is the most a path can name, never less.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::fmt::Write as _;
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use syn::visit::Visit;
@@ -348,6 +349,7 @@ impl<'t> Index<'t> {
                 tested: crate::syntax::is_test(&file.attrs),
                 oracle,
                 uses: Uses::default(),
+                written: String::new(),
             };
             reader.visit_file(&file);
             let uses = reader.uses;
@@ -662,6 +664,9 @@ struct Reader<'i, 't> {
     oracle: fn(&str) -> bool,
     /// The file's `use`s.
     uses: Uses<'t>,
+    /// The identifier last read, as written: kept for the next, so that a
+    /// name the file mentions again is not written out anew.
+    written: String,
 }
 
 impl Reader<'_, '_> {
@@ -1048,7 +1053,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_ident(&mut self, name: &'ast proc_macro2::Ident) {
-        self.uses.mentioned.insert(crate::syntax::unraw(name));
+        self.written.clear();
+        write!(self.written, "{name}").unwrap_or_default();
+        let word = self.written.strip_prefix("r#").unwrap_or(&self.written);
+        if !self.uses.mentioned.contains(word) {
+            self.uses.mentioned.insert(word.to_owned());
+        }
     }
 }
 
