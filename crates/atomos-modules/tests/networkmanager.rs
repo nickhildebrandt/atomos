@@ -275,6 +275,36 @@ fn the_settings_win_over_what_the_distribution_shipped() {
     assert_eq!(names, ["etc/NetworkManager/conf.d/90-atomos.conf"]);
 }
 
+/// Requirement: the package's polkit rules file, dead where root alone
+/// drives `NetworkManager` (`auth-polkit=root-only`), leaves the image, and a
+/// tree that cannot give it up fails the build naming it (the coordinator,
+/// 2026-12-27: a package file no machine runs is left out). Technique: one
+/// image with the file, one where the rules' directory is a file. Oracle:
+/// the file's absence, and the build's refusal.
+#[test]
+fn the_package_s_polkit_rules_leave_the_image() {
+    let rules = "/usr/share/polkit-1/rules.d/org.freedesktop.NetworkManager.rules";
+    let config = common::on(PROJECT, MACHINE);
+    let mut image = common::image();
+    image
+        .write(
+            rules,
+            b"polkit.addRule(function(action, subject) {});\n",
+            0o644,
+        )
+        .expect("written");
+    common::build_into(&mut image, &config, &Recording::default());
+    assert!(!image.exists(rules));
+
+    let mut image = common::image();
+    image
+        .write("/usr/share/polkit-1/rules.d", b"no directory", 0o644)
+        .expect("written");
+    let why =
+        common::try_build_into(&mut image, &config, &Recording::default()).expect_err("refused");
+    assert!(why.contains(&format!("leaving out {rules}")), "{why}");
+}
+
 #[test]
 fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;

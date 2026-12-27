@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	644ad977adbace96
+inputs	e300a3da109f80b8
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -29,6 +29,7 @@ workspace	atomos-archive-manager-model 0.1.0	-
 workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
+workspace	atomos-authority 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
@@ -549,6 +550,7 @@ workspace-tests	atomos-archive-manager-model 0.1.0	-
 workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
+workspace-tests	atomos-authority 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
@@ -1054,8 +1056,11 @@ workspace-tests	zune-jpeg 0.5.17	default,neon,std,x86
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	assert_matches 1.5.0	-
+atomos-cli	atomos-access 0.1.0	-
 atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
+atomos-cli	atomos-authority 0.1.0	-
+atomos-cli	atomos-authority-model 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -1229,8 +1234,11 @@ atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	assert_matches 1.5.0	-
+atomos-manual-build	atomos-access 0.1.0	-
 atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
+atomos-manual-build	atomos-authority 0.1.0	-
+atomos-manual-build	atomos-authority-model 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-

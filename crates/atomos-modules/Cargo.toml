@@ -83,6 +83,10 @@ atomos-accounts = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
+# atomos's own polkit: its name, its table's place and its bus policy
+# (decision 0297 point 4), and the model its table is compiled by at build.
+atomos-authority = { workspace = true }
+atomos-authority-model = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.

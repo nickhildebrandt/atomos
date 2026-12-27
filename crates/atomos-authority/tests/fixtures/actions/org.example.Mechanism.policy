@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A mechanism of atomos's tests' own: an action owned by its service's
+     account, one implied by another, and one without defaults. -->
+<policyconfig>
+  <icon_name>example</icon_name>
+  <action id="org.example.Mechanism.read">
+    <description>Read the mechanism's state</description>
+    <message>Authentication is required to read the state.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:example-mechanism</annotate>
+  </action>
+  <action id="org.example.Mechanism.administer">
+    <description>Administer the mechanism</description>
+    <message>Authentication is required to administer the mechanism.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.imply">org.example.Mechanism.read</annotate>
+  </action>
+  <action id="org.example.Mechanism.nothing">
+    <description>Nothing by default</description>
+    <message>Nobody is authorised for this without a rule.</message>
+  </action>
+</policyconfig>

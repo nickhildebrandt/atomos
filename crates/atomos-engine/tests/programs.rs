@@ -487,7 +487,7 @@ fn linked_from_elsewhere(work: &Path) {
     else {
         panic!("refused otherwise: {}", outcome(&built));
     };
-    assert_eq!(program, "atomos-connection-table");
+    assert_eq!(program, "atomos-authority");
     assert_eq!(
         interpreter, "/lib64/ld-linux-x86-64.so.2",
         "its loader, first"

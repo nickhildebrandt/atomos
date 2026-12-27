@@ -1646,9 +1646,10 @@ mod tests {
             (
                 prober.program(atomos_programs::INIT.name),
                 prober.program(atomos_programs::TIME.name),
+                prober.program(atomos_programs::AUTHORITY.name),
                 prober.cache_size
             ),
-            (Some(&init), Some(&time), Some(7))
+            (Some(&init), Some(&time), Some(&other), Some(7))
         );
         for program in atomos_programs::beside() {
             if !every_image().contains(&program) {

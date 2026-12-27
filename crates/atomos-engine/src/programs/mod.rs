@@ -1754,11 +1754,11 @@ mod tests {
         let Err(Error::Unloadable { program, why }) = taken(&environment) else {
             panic!("not a program");
         };
-        assert_eq!(program, "atomos-connection-table");
+        assert_eq!(program, "atomos-authority");
         assert_eq!(
             why,
             atomos_image::elf::Unmet::Unreadable {
-                path: format!("{OUT}/atomos-connection-table"),
+                path: format!("{OUT}/atomos-authority"),
                 why: atomos_image::elf::Error::NotElf,
             }
         );

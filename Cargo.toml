@@ -165,6 +165,7 @@ members = [
     "crates/atomos-accounts",
     "crates/atomos-access",
     "crates/atomos-authority-model",
+    "crates/atomos-authority",
     "crates/atomos-debian",
     "crates/atomos-camera-model",
     "crates/atomos-camera",
@@ -512,6 +513,8 @@ atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
 atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
+atomos-authority = { path = "crates/atomos-authority", version = "0.1.0" }
+atomos-authority-model = { path = "crates/atomos-authority-model", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-http = { path = "crates/atomos-http", version = "0.1.0" }

@@ -1,0 +1,296 @@
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-authority:x:322:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-authority:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-authority:x:322:322:atomos-authority:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-authority:!:::::::
+== /etc/systemd/system/atomos-authority.service  file, 0644, 0:0
+# Written by atomos: the atomos-authority service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Answer polkit's checks by the image's table (atomos's own authority)
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+Slice=workload.slice
+ExecStart=/usr/lib/atomos/atomos-authority /usr/lib/atomos-authority/table.json
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=atomos-authority
+Group=atomos-authority
+MemoryMax=96M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit is atomos's own polkit, which decides a check for the process its caller and its subject are (decision 0297 point 4), and therefore has ProtectProc lifted, because it reads the stat, status and cgroup of a process of any user's, which another user's process hides; ProcSubset=pid stays.
+== /usr/lib/atomos-authority/table.json  file, 0644, 0:0
+{
+  "actions": {},
+  "rules": [
+    {
+      "action": "org.freedesktop.login1.chvt",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the graphics device's console switch (lane graphicsdevice; M4.124): the person at the active session switches the console with Control+Alt+F<n>, through logind's SwitchTo"
+    },
+    {
+      "action": "org.freedesktop.login1.chvt",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "the graphics device's console switch (decision 0293, rule 2): refused to everyone else -- a process of a session behind the active one at its seat, of a remote session, or of none (an app, a login over SSH) -- whom logind's own defaults (`allow_inactive` yes, `allow_any` auth_admin_keep, as systemd v263 ships them: src/login/org.freedesktop.login1.policy:405-413) would let switch or ask; the two rules above come first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-idle",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the session's own inhibitors (the coordinator, 2026-12-27): the active local session's programs hold them as logind's defaults let them -- the session manager's block of shutdown, sleep and idle for an app of the session, the compositor's delay of sleep so that the screen is locked first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-idle",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "an inhibitor from anyone else -- a session behind the active one, a remote one, or none -- an administrator's, by proof (the coordinator, 2026-12-27), where logind's defaults let an inactive session, and for some anyone, hold it"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-shutdown",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the session's own inhibitors (the coordinator, 2026-12-27): the active local session's programs hold them as logind's defaults let them -- the session manager's block of shutdown, sleep and idle for an app of the session, the compositor's delay of sleep so that the screen is locked first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-shutdown",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "an inhibitor from anyone else -- a session behind the active one, a remote one, or none -- an administrator's, by proof (the coordinator, 2026-12-27), where logind's defaults let an inactive session, and for some anyone, hold it"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-sleep",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the session's own inhibitors (the coordinator, 2026-12-27): the active local session's programs hold them as logind's defaults let them -- the session manager's block of shutdown, sleep and idle for an app of the session, the compositor's delay of sleep so that the screen is locked first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-block-sleep",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "an inhibitor from anyone else -- a session behind the active one, a remote one, or none -- an administrator's, by proof (the coordinator, 2026-12-27), where logind's defaults let an inactive session, and for some anyone, hold it"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-delay-shutdown",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the session's own inhibitors (the coordinator, 2026-12-27): the active local session's programs hold them as logind's defaults let them -- the session manager's block of shutdown, sleep and idle for an app of the session, the compositor's delay of sleep so that the screen is locked first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-delay-shutdown",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "an inhibitor from anyone else -- a session behind the active one, a remote one, or none -- an administrator's, by proof (the coordinator, 2026-12-27), where logind's defaults let an inactive session, and for some anyone, hold it"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-delay-sleep",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "the session's own inhibitors (the coordinator, 2026-12-27): the active local session's programs hold them as logind's defaults let them -- the session manager's block of shutdown, sleep and idle for an app of the session, the compositor's delay of sleep so that the screen is locked first"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-delay-sleep",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "an inhibitor from anyone else -- a session behind the active one, a remote one, or none -- an administrator's, by proof (the coordinator, 2026-12-27), where logind's defaults let an inactive session, and for some anyone, hold it"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-hibernate-key",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "a hardware key or the lid taken from logind by the active local session's own services (the coordinator, 2026-12-27): they stand in the session, and an app stands in none (decision 0293), so the principal is told by its standing"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-hibernate-key",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "a hardware key or the lid taken by anyone else: never (the coordinator, 2026-12-27), where logind's defaults let an inactive session"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-lid-switch",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "a hardware key or the lid taken from logind by the active local session's own services (the coordinator, 2026-12-27): they stand in the session, and an app stands in none (decision 0293), so the principal is told by its standing"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-lid-switch",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "a hardware key or the lid taken by anyone else: never (the coordinator, 2026-12-27), where logind's defaults let an inactive session"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-power-key",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "a hardware key or the lid taken from logind by the active local session's own services (the coordinator, 2026-12-27): they stand in the session, and an app stands in none (decision 0293), so the principal is told by its standing"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-power-key",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "a hardware key or the lid taken by anyone else: never (the coordinator, 2026-12-27), where logind's defaults let an inactive session"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-reboot-key",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "a hardware key or the lid taken from logind by the active local session's own services (the coordinator, 2026-12-27): they stand in the session, and an app stands in none (decision 0293), so the principal is told by its standing"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-reboot-key",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "a hardware key or the lid taken by anyone else: never (the coordinator, 2026-12-27), where logind's defaults let an inactive session"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-suspend-key",
+      "standing": "active",
+      "implicit": "yes",
+      "reason": "a hardware key or the lid taken from logind by the active local session's own services (the coordinator, 2026-12-27): they stand in the session, and an app stands in none (decision 0293), so the principal is told by its standing"
+    },
+    {
+      "action": "org.freedesktop.login1.inhibit-handle-suspend-key",
+      "standing": "any",
+      "implicit": "no",
+      "reason": "a hardware key or the lid taken by anyone else: never (the coordinator, 2026-12-27), where logind's defaults let an inactive session"
+    },
+    {
+      "action": "org.freedesktop.login1.power-off-multiple-sessions",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.reboot-multiple-sessions",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.suspend-multiple-sessions",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.hibernate-multiple-sessions",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.set-self-linger",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.set-reboot-parameter",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.set-reboot-to-boot-loader-entry",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.set-reboot-to-boot-loader-menu",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    },
+    {
+      "action": "org.freedesktop.login1.set-reboot-to-firmware-setup",
+      "standing": "any",
+      "implicit": "auth_admin_keep",
+      "reason": "refused to persons, an administrator's by proof (the coordinator, 2026-12-27): it reaches other people's sessions or the machine's configuration (`ROOT_GRANTING`), where logind's defaults would let the active session have it"
+    }
+  ]
+}
+== /usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service  file, 0644, 0:0
+# Written by atomos: the authority started for its name on the system bus (authority).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=org.freedesktop.PolicyKit1
+Exec=/bin/false
+User=atomos-authority
+SystemdService=atomos-authority.service
+== /usr/share/dbus-1/system.d/atomos-authority.conf  file, 0644, 0:0
+<!-- Written by atomos: who may own and call the authority's name on the system bus (decision 0297). Changes here are replaced on the next build. -->
+<busconfig>
+  <policy user="atomos-authority">
+    <allow own="org.freedesktop.PolicyKit1"/>
+  </policy>
+  <policy context="default">
+    <allow send_destination="org.freedesktop.PolicyKit1"/>
+  </policy>
+</busconfig>

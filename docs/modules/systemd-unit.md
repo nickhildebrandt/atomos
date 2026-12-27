@@ -476,6 +476,11 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     with, `ENOSYS` as a whole -- harmless where the unit writes nowhere
     (`ProtectSystem=strict`, no writable path, `NoNewPrivileges=yes`), as
     the feed's does and its test holds.
+  - `Exception::Authority` (decision 0297 point 4): `ProtectProc` lifted,
+    `ProcSubset=pid` kept, and nothing else -- atomos's own polkit decides
+    a check for the process its caller and its subject are, and reads the
+    `stat`, `status` and `cgroup` of a process of any user's, which
+    `ProtectProc=invisible` hides.
 
 ### Only this module writes a unit
 

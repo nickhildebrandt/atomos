@@ -600,7 +600,7 @@ entered by the block that adds it.
 | Q-361 | amended by Q-440, Q-441 | in force | none: carried by 0058 |
 | Q-362 | amended 2026-12-20 | in force | owed: DATABASE, CLUSTER, CRYPTO |
 | Q-363 | - | in force | owed: CRYPTO, DEP |
-| Q-364 | - | in force | REQ-LOGIN-76, REQ-LOGIN-130, REQ-LOGIN-142, REQ-PERM-47, REQ-PERM-48, REQ-SEC-7 |
+| Q-364 | - | in force | REQ-LOGIN-76, REQ-LOGIN-130, REQ-LOGIN-142, REQ-PERM-47, REQ-PERM-48, REQ-SEC-7, REQ-SEC-241 |
 | Q-365 | - | in force | owed: IDENTITY, NET, CONFIG |
 | Q-366 | - | in force | owed: MODULE, SECRETS, OBSERVE |
 | Q-367 | amended by Q-371 | in force | none: carried by 0054 |
