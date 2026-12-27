@@ -54,7 +54,8 @@ pub enum Identity {
         architecture: String,
     },
     /// What atomos laid itself -- a program of its workspace, an object a
-    /// step compiled from its source, or a file of a tree of its data -- by
+    /// step compiled from its source, a file of a tree of its data, or a
+    /// file of the firmware of a release its base line pins -- by
     /// the thing it is or belongs to, at the version and commit of the atomos
     /// that laid it (decision 0068): what the workspace was at that commit.
     Laid {
@@ -62,8 +63,8 @@ pub enum Identity {
         thing: String,
         /// What that thing is.
         kind: Kind,
-        /// For a file of a tree, its place, from the root of the part of the
-        /// image it is in. None for a program or an object: one file, the
+        /// For a file of a tree or of the firmware, its place, from the root
+        /// of the part of the image it is in. None for a program or an object: one file, the
         /// one build of it wherever it is laid.
         path: Option<String>,
         /// The version of the atomos that laid it.
@@ -222,7 +223,7 @@ impl Carried {
                     Identity::Laid {
                         thing: laid.name.clone(),
                         kind: laid.kind,
-                        path: (laid.kind == Kind::Tree).then_some(file.path),
+                        path: matches!(laid.kind, Kind::Tree | Kind::Firmware).then_some(file.path),
                         atomos: record.atomos.clone(),
                         commit: record.commit.clone(),
                     },
@@ -451,6 +452,7 @@ mod tests {
                 })
                 .collect(),
             crates: None,
+            version: None,
         }
     }
 
