@@ -1,34 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the keyring's own process says to journald at its start: the
-//! periods it keeps, as the catalogue's `keyring-periods` with its field
-//! (Q-266, decision 0256) -- by journald's socket, though the keyring keeps
-//! the stream, since text keeps neither the identity nor the field.
+//! What the keyring's own process says at its start: the periods it keeps,
+//! as the catalogue's `keyring-periods` (Q-266, decision 0256), then why it
+//! stops -- each on its stream, as text that names its message at its
+//! head, and nothing by journald's socket. Its units hand what it says to
+//! the console as well, which only the stream reaches, so they withhold
+//! `JOURNAL_STREAM` (decision 0256 as amended 2026-12-26; the kept stream
+//! carries text alone, as amended 2026-12-27), and a reader finds each
+//! entry by its text through the journal's one judge of an entry's
+//! identity (`atomos_journal::identity`).
 //!
-//! The program is run as a machine runs it: its standard error the stream
-//! `JOURNAL_STREAM` names, and journald's socket at its place,
-//! `/run/systemd/journal/socket`. That place is the test's own: in a user
-//! and mount namespace of the test's (`unshare`), `/run` is a file system of
+//! The program is run as a machine runs it: no `JOURNAL_STREAM`, and
+//! journald's socket at its place, `/run/systemd/journal/socket`, to show
+//! that nothing goes there. That place is the test's own: in a user and
+//! mount namespace of the test's (`unshare`), `/run` is a file system of
 //! its own, where the test binds the socket and reads what arrives.
 
-use std::os::linux::fs::MetadataExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::Path;
 
+use atomos_journal::identity;
 use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
-use atomos_keyring::periods::{FIELD, Periods};
 use atomos_testkit::timeout::Timeout;
 
 /// Set where the test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_KEYRING_STARTED_INSIDE";
 
 /// The test's name, which it runs itself by inside the namespace.
-const NAME: &str = "the_start_says_its_periods_to_journald_by_their_identity_and_field";
+const NAME: &str = "the_start_says_its_periods_on_its_stream_by_their_identity";
 
-/// Verifies: REQ-VAULT-147. Technique: scenario. Oracle: the datagrams
-/// journald's socket takes from the keyring's own process.
+/// Verifies: REQ-VAULT-147. Technique: scenario. Oracle: what the
+/// keyring's own process writes on its stream, judged by the journal's one
+/// judge of an entry's identity, and journald's socket, which takes
+/// nothing.
 #[test]
-fn the_start_says_its_periods_to_journald_by_their_identity_and_field() {
+fn the_start_says_its_periods_on_its_stream_by_their_identity() {
     if std::env::var_os(INSIDE).is_some() {
         inside();
         return;
@@ -77,49 +83,56 @@ fn inside() {
     std::fs::create_dir_all(journal.parent().expect("a directory")).expect("made");
     let socket = UnixDatagram::bind(journal).expect("journald's socket");
     socket.set_nonblocking(true).expect("non-blocking");
-    // The keyring's standard error, the stream JOURNAL_STREAM names.
-    let stream = tempfile::NamedTempFile::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a file");
-    let metadata = stream.as_file().metadata().expect("its metadata");
-    // Bounded by `timeout`, which hands the keyring its standard error as
-    // it is: the file, by its device and inode.
+    // The keyring as its units run it: JOURNAL_STREAM withheld, its
+    // standard error the stream; bounded by `timeout`.
     let ran = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .arg(env!("CARGO_BIN_EXE_atomos-keyring"))
         .arg("passphrase")
-        .env(
-            "JOURNAL_STREAM",
-            format!("{}:{}", metadata.st_dev(), metadata.st_ino()),
-        )
+        .env_remove(atomos_journal::STREAM)
         .stdout(std::process::Stdio::null())
-        .stderr(stream.reopen().expect("the stream"))
-        .status()
+        .stderr(std::process::Stdio::piped())
+        .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // The keyring's own failure, not the bound's (124).
-    assert_eq!(ran.code(), Some(1), "{ran:?}");
-    let mut datagrams = Vec::new();
+    assert_eq!(ran.status.code(), Some(1), "{ran:?}");
+    // Nothing by journald's socket.
     let mut buffer = vec![0; 1 << 16];
-    while let Ok(length) = socket.recv(&mut buffer) {
-        datagrams.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
+    let datagram = socket.recv(&mut buffer).ok();
+    assert_eq!(datagram, None, "a datagram on journald's socket");
+    // On the stream, each line its priority and its text, which names its
+    // message: the periods first, then why it stops, naming the vault.
+    let said = String::from_utf8_lossy(&ran.stderr);
+    let lines: Vec<(&str, &str)> = said
+        .lines()
+        .map(|line| {
+            let (level, text) = line
+                .strip_prefix('<')
+                .and_then(|rest| rest.split_once('>'))
+                .unwrap_or_else(|| panic!("a line with no priority: {said}"));
+            (level, text)
+        })
+        .collect();
+    assert_eq!(lines.len(), 2, "{said}");
+    let (level, text) = lines[0];
+    assert!(
+        level == "6" && identity::is(&read(text), &KEYRING_PERIODS),
+        "{said}"
+    );
+    let (level, text) = lines[1];
+    assert!(
+        level == "2"
+            && identity::is(&read(text), &KEYRING_STOPPED)
+            && text.contains(atomos_keyring::VAULT),
+        "{said}"
+    );
+}
+
+/// A line of the keyring's stream as journald keeps it.
+fn read(text: &str) -> identity::Read<'_> {
+    identity::Read {
+        id: None,
+        identifier: Some("atomos-keyring"),
+        text,
     }
-    // Each entry has an identity, so each is on the socket: the periods
-    // first, with both fields, then why it stops.
-    assert_eq!(datagrams.len(), 2, "{datagrams:?}");
-    // Each field a line of its own, wherever the native protocol puts it.
-    let fields: Vec<&str> = datagrams[0].lines().collect();
-    assert!(
-        fields.contains(&format!("MESSAGE_ID={}", KEYRING_PERIODS.id()).as_str())
-            && fields.contains(&format!("{}={}", FIELD.word(), Periods::Shipped.word()).as_str())
-            && fields.contains(&"SYSLOG_IDENTIFIER=atomos-keyring"),
-        "{datagrams:?}"
-    );
-    assert!(
-        datagrams[1]
-            .lines()
-            .any(|field| field == format!("MESSAGE_ID={}", KEYRING_STOPPED.id()))
-            && datagrams[1].contains(atomos_keyring::VAULT),
-        "{datagrams:?}"
-    );
-    // Nothing on the stream as text.
-    let text = std::fs::read_to_string(stream.path()).expect("the stream");
-    assert_eq!(text, "", "{text}");
 }
