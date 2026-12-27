@@ -211,6 +211,7 @@ workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-resample 0.1.0	-
 workspace	atomos-revision 0.1.0	-
+workspace	atomos-roadmap 0.1.0	-
 workspace	atomos-ruleset 0.1.0	-
 workspace	atomos-s3 0.1.0	-
 workspace	atomos-s3-generator 0.1.0	-
@@ -789,6 +790,7 @@ workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-resample 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
+workspace-tests	atomos-roadmap 0.1.0	-
 workspace-tests	atomos-ruleset 0.1.0	-
 workspace-tests	atomos-s3 0.1.0	-
 workspace-tests	atomos-s3-generator 0.1.0	-
@@ -1462,6 +1464,7 @@ atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
+atomos-manual-build	atomos-roadmap 0.1.0	-
 atomos-manual-build	atomos-ruleset 0.1.0	-
 atomos-manual-build	atomos-s3-generator 0.1.0	-
 atomos-manual-build	atomos-scan 0.1.0	-
