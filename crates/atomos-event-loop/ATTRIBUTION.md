@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | calloop | crates.io | 0.14.5 | 0.14.5 | MIT |
 
-This crate, the atomos compositor's event loop, is adopted code: the part of
+This crate, the atomos event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
 `43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
@@ -89,3 +89,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' heap; read interest alone, level-triggered; the timer descriptor stays in the epoll set and is armed only when the end of a wait changes, so a dispatch of a ready descriptor makes two calls where calloop's made five (measurement 0137)
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic
+- own -> `src/watch/files.rs` -- a directory, or a file through its directory, watched by inotify(7): no line of calloop's; calloop has no watch of the file system (decision 0149's amendment of 2026-12-27)
+- own -> `src/watch/instance.rs` -- the one inotify instance of a thread, shared by its file watches
+- own -> `src/watch/mod.rs` -- the watch's module
+- own -> `src/watch/mounts.rs` -- the mount table watched, on the `Generic` source

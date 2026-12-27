@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop)"
+description = "The atomos event loop: descriptors, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback (adopted from calloop)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -22,6 +22,13 @@ name = "calloop"
 source = "crates.io"
 version = "0.14.5"
 
+# A mount made and taken away in a user and mount namespace of the test's
+# own, which `main` unshares before any thread is made, as the kernel
+# requires.
+[[test]]
+harness = false
+name = "mounts"
+
 # A signal sent to the process reaches a thread that does not block it, and
 # libtest runs every test on a thread of its own: these run on the one
 # thread of their own program.
@@ -36,6 +43,8 @@ harness = false
 name = "interrupted"
 
 [dependencies]
+# The mount table read again as it changed, by its one reader (§5d rule 28).
+atomos-mounts = { workspace = true }
 # epoll(7), signalfd(2) and the thread's signal mask, safe to call
 # (decision 0125): the crate itself says no `unsafe`.
 atomos-syscall = { workspace = true }
@@ -46,16 +55,20 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # How long a test waits for the loop: one of the named categories (§5d rule
 # 35).
 atomos-testkit = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's
 # arguments and output, on the one thread they need (decision 0104).
 libtest-mimic = { workspace = true }
-# The tokens' numbers, held to round-trip whatever their fields (§7).
+# The tokens' numbers, held to round-trip whatever their fields, and any
+# sequence of a watched directory's changes held to what it tells (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): a regular file, which epoll refuses to watch.
+# 0052): a regular file, which epoll refuses to watch, and the directories
+# the watch is tested in.
 tempfile = { workspace = true }
 
 [lints]

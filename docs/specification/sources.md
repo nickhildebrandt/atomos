@@ -158,7 +158,7 @@ entered by the block that adds it.
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-24 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-672, REQ-CI-673 |
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
-| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
+| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-27 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5, REQ-WATCH-1, REQ-WATCH-2, REQ-WATCH-3, REQ-WATCH-4, REQ-WATCH-5, REQ-WATCH-6, REQ-WATCH-7, REQ-WATCH-8, REQ-WATCH-9, REQ-WATCH-10; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14, REQ-RISK-3; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
@@ -2282,6 +2282,7 @@ entered by the block that adds it.
 | M22.164 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
 | M22.94 | amended 2026-12-22 | in force | owed: DESKTOP |
 | M22.169 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
+| M22.622 | - | in force | REQ-WATCH-1, REQ-WATCH-2, REQ-WATCH-3, REQ-WATCH-4, REQ-WATCH-5, REQ-WATCH-6, REQ-WATCH-7, REQ-WATCH-8, REQ-WATCH-9, REQ-WATCH-10 |
 | M23.1 | amended 2026-12-20 | in force | owed: STORAGE, DEP |
 | M23.2 | - | in force | owed: STORAGE |
 | M23.3 | - | in force | owed: STORAGE, CRYPTO |
