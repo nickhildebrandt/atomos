@@ -12,6 +12,7 @@ use atomos_config::requirements::{
     FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, THE_REST, UNBOUND,
     UPDATER,
 };
+use atomos_config::schema::update::RAISE;
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_test_image::fitting::Laid;
@@ -149,47 +150,97 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 }
 
 /// The vaulted machine of `at`'s disk booted with a credential that is not
-/// its passphrase: it runs on without its secrets, and hands none out; and
-/// powered off while the minimum's unit still waits for the clock, its stop
-/// is held up by nothing it started. And its breaker: the same machine
-/// with the mend of measurement 0358 taken back holds its power-off again,
-/// which the claim says.
+/// its passphrase, and nothing to set its clock: it runs on without its
+/// secrets, and hands none out; its version is held to its minimum without
+/// a time server; and a power cut in between loses nothing -- powered off
+/// while the raise of its minimum waits for the clock, its stop held up by
+/// nothing it started, and started again with its clock set, its minimum is
+/// raised to its version's day (decision 0078 as amended 2026-12-26,
+/// REQ-UPDATE-230). And the breaker of the stop's claim: the same machine
+/// with measurement 0358's mend taken back from the raise holds its
+/// power-off again, which the claim says
+/// ([`held_without_the_mend_of_measurement_0358`]).
 fn runs_on_without_its_secrets(at: &Path, configuration: &Path) {
-    // Powered off at once: nothing it started holds its stop up -- the
-    // minimum's wait for the clock among them, the first process of a PID
-    // namespace of its own, which systemd's SIGTERM never reached, so that
-    // its stop waited for systemd's 90 s or the wait's own 120 s
-    // (measurement 0358). Decision 0152 §7 took away the halt the
-    // measurement timed: the power-off during the same wait is the stop
-    // that is left to hold.
-    let said = ran_on_without_its_secrets(at, configuration, "wrong", &[]);
+    let wrong = at.join("wrong");
+    let (machine, said) = ran_on_without_its_secrets(at, configuration, &wrong, &[]);
+    // Without a time server: the check of the minimum gave its verdict --
+    // the version held to the minimum -- having called no wait for a clock
+    // nothing set, which a version of the minimum's day or later does not
+    // need. Before the amendment its unit waited two minutes for the clock
+    // at every start, and a stop during that wait was the one measurement
+    // 0358 found held.
+    let waits = waits_before_the_verdict(&said);
+    assert!(
+        waits.is_empty(),
+        "the check of the minimum waited for the clock, which its verdict on a version of the \
+         minimum's day or later does not need: {waits:?}\n{}",
+        tail(&said)
+    );
+    // The power cut in between: the power button pressed as soon as the
+    // raise began its wait for the clock, the clock still unset; nothing
+    // the machine started holds its stop up -- the raise's wait among
+    // them, the first process of a PID namespace of its own, which
+    // systemd's SIGTERM never reaches, and which is stopped by SIGKILL for
+    // that (measurement 0358).
+    let said = powered_off_while_the_raise_waits(machine);
     stopped_within(&said, POWERING_OFF)
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 
-    // The breaker: the minimum's unit stopped by SIGTERM again, by a
-    // drop-in the test image lays over the root at boot (`Fitting::Laid`;
-    // no credential reaches a machine's systemd, decision 0337), and the
-    // power-off waits on it again -- the claim refuses it, naming the unit
-    // its stop waited on. Whether
-    // systemd waits depends on how it took the floor's process: as its own
-    // child it waits for the SIGTERM it sent to end it, which never does;
-    // taken while the process it forked first still held it ("Supervising
-    // process ... which is not our child"), it waits for no such process,
-    // and the stop is quick whatever the signal -- a race in systemd 257's
-    // `PrivatePIDs=` (fasthalt's fix round). So the breaker boots again
-    // while a boot's console says that race went the other way, at most
-    // BREAKER_BOOTS times; a boot that neither waits nor says so fails.
+    // Nothing lost: started again, its TPM as the power cut left it and its
+    // clock set by the hypervisor's, it raises the minimum to the day of
+    // the version the build's record names at this first start that knows
+    // the time -- the raise run, and its last step's verdict of the minimum
+    // it raised, which `until` refuses unsaid. The check's verdict at the
+    // start, before the raise, names the minimum as the power cut left it.
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("its record");
+    let version =
+        atomos_engine::manifest::version(&record).expect("a record that names its version");
+    let built =
+        atomos_update::floor::day_of(&version).unwrap_or_else(|| panic!("{version} is of no day"));
+    let mut machine = started_without_its_secrets(at, configuration, &wrong, &[]);
+    let raised = format!("{HELD}{built}, and {version} runs");
+    let _ = machine.until(
+        &[crate::clocked::RAISE_RAN, &raised],
+        Timeout::Boot.duration(),
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    drop(machine);
+
+    held_without_the_mend_of_measurement_0358(at, configuration);
+}
+
+/// The breaker of the claim that nothing holds the stop of the vaulted
+/// machine of `at`'s disk, built of `configuration`, up while the raise of
+/// its minimum waits for the clock (measurement 0358): the raise's unit
+/// stopped by SIGTERM again, by a drop-in the test image lays over the root
+/// at boot ([`drop_in`]; no credential reaches a machine's systemd,
+/// decision 0337), and the power-off waits on its wait again -- the claim
+/// refuses it, naming the raise's unit.
+///
+/// Whether systemd waits depends on how it took the waiting process: as its
+/// own child it waits for the SIGTERM it sent to end it, which never does;
+/// taken while the process it forked first still held it ("Supervising
+/// process ... which is not our child"), it waits for no such process, and
+/// the stop is quick whatever the signal -- a race in systemd 257's
+/// `PrivatePIDs=`, seen of the minimum's check's process (fasthalt's fix
+/// round). So the breaker boots again while a boot's console says that
+/// race went the other way for the raise's unit, at most
+/// [`BREAKER_BOOTS`] times; a boot that neither waits nor says so fails.
+fn held_without_the_mend_of_measurement_0358(at: &Path, configuration: &Path) {
     for boot in 1..=BREAKER_BOOTS {
-        let named = format!("broken-{boot}");
-        let taken_back = drop_in(FLOOR, "[Service]\nKillSignal=SIGTERM\n");
-        let said = ran_on_without_its_secrets(at, configuration, &named, &[taken_back]);
+        let broken = at.join(format!("broken-{boot}"));
+        let taken_back = drop_in(RAISE, "[Service]\nKillSignal=SIGTERM\n");
+        let (machine, _) = ran_on_without_its_secrets(at, configuration, &broken, &[taken_back]);
+        let said = powered_off_while_the_raise_waits(machine);
         match stopped_within(&said, POWERING_OFF) {
             Err(held) => {
                 assert!(
                     held.waited
                         .as_deref()
-                        .is_some_and(|line| line.contains(FLOOR)),
-                    "{}",
+                        .is_some_and(|line| line.contains(RAISE)),
+                    "the mend taken back, the stop was held, but not by the raise's unit:\n{}",
                     atomos_error::said(&*held)
                 );
                 return;
@@ -197,25 +248,119 @@ fn runs_on_without_its_secrets(at: &Path, configuration: &Path) {
             Ok(took) => assert!(
                 taken_as_not_its_child(&said),
                 "the mend taken back, the power-off took {took:?} and nothing held it, though \
-                 systemd took the minimum's process as its own child: the breaker no longer \
+                 systemd took the raise's process as its own child: the breaker no longer \
                  breaks\n{}",
                 tail(&said)
             ),
         }
     }
     panic!(
-        "{BREAKER_BOOTS} boots with the mend taken back, and in each systemd took the minimum's \
+        "{BREAKER_BOOTS} boots with the mend taken back, and in each systemd took the raise's \
          process as not its child, so that no power-off waited on it"
     );
 }
 
-/// The minimum's unit, whose wait for the clock -- two minutes on a
-/// machine whose clock nothing sets yet -- is the stop measurement 0358
-/// found held.
-const FLOOR: &str = "atomos-update-floor.service";
+/// How many times the breaker boots the machine with the mend taken back
+/// before it holds a power-off; each boot that does not costs a boot and
+/// its stop.
+const BREAKER_BOOTS: u32 = 3;
 
-/// What sets the clock, kept from starting for the minimum's wait: the
-/// time service and its wait, which would hold `time-sync.target`.
+/// Whether systemd said, before the machine `said` it powers off, that it
+/// took the raise's process as not its child -- for which it waits at no
+/// stop.
+fn taken_as_not_its_child(said: &str) -> bool {
+    said.lines()
+        .take_while(|line| !line.contains(POWERING_OFF))
+        .any(|line| {
+            line.contains(&format!("{RAISE}: Supervising process"))
+                && line.contains("which is not our child")
+        })
+}
+
+/// What `machine` said, powered off by its power button as soon as the
+/// raise of its minimum ([`RAISE`]) began, while it still ran -- which, the
+/// order given by what the machine said and never by a pause, the test says
+/// where it had ended first. Its version is not on trial, so the raise
+/// runs on this boot once the minimum's check has held the version to the
+/// minimum, and waits for the clock as its condition: five minutes on a
+/// machine whose clock something can set
+/// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`), kept unset here
+/// ([`ran_on_without_its_secrets`]). Stopped, the machine holds its memory
+/// no more: gone before the test starts the next.
+fn powered_off_while_the_raise_waits(mut machine: Machine) -> String {
+    // A scenario's patience, not a boot's: a stop the breaker holds waits
+    // for systemd's stop limit, a minute and a half, or, where the stop
+    // came before the raise's wait began, for the wait's own five minutes:
+    // a step started during a stop is bounded by the unit's start limit
+    // alone (measurement 0358).
+    let said = plain(
+        &machine
+            .power_off(Timeout::Scenario.duration())
+            .unwrap_or_else(|why| panic!("{why}")),
+    );
+    assert!(
+        the_raise_still_ran(&said),
+        "the raise's unit had ended before the machine powered off, so nothing of it could \
+         hold the stop: this power-off proves nothing of measurement 0358's mend\n{}",
+        tail(&said)
+    );
+    said
+}
+
+/// Whether the raise's unit had started and not yet ended when the machine
+/// `said` it powers off: still at its conditions -- whether the version
+/// that runs is marked good, or the wait for the clock, a stop of either
+/// held where `SIGTERM` does not reach it (measurement 0358). Skipped by
+/// either condition, it has ended too.
+fn the_raise_still_ran(said: &str) -> bool {
+    let before: Vec<&str> = said
+        .lines()
+        .take_while(|line| !line.contains(POWERING_OFF))
+        .collect();
+    let ended = [
+        format!("Finished {RAISE}"),
+        format!("Stopped {RAISE}"),
+        format!("Failed to start {RAISE}"),
+        format!("{RAISE}: Deactivated successfully"),
+        format!("{RAISE}: Failed with result"),
+        format!("{RAISE}: Skipped due to"),
+    ];
+    before
+        .iter()
+        .any(|line| line.contains(&format!("Starting {RAISE}")))
+        && !before
+            .iter()
+            .any(|line| ended.iter().any(|end| line.contains(end.as_str())))
+}
+
+/// What the check of the minimum says as it holds the version that runs to
+/// the minimum, up to the minimum's day (`atomos-update floor held`); the
+/// raise says it again as it ends, of the minimum it raised.
+const HELD: &str = "the minimum version this machine's TPM holds is of ";
+
+/// The lines a machine `said` from systemd's start of the check of the
+/// minimum to the check's verdict ([`HELD`]) that end a wait for the clock
+/// (`crate::clocked::A_WAIT_ENDED`): none where the check called no wait.
+/// Read up to the verdict, which the check says after any wait it called,
+/// never up to systemd's end of its unit, which the console may show
+/// before the check's own last lines (the effect run of pin a474931de2,
+/// 2026-12-27: `Finished` 14 ms before the verdict).
+fn waits_before_the_verdict(said: &str) -> Vec<&str> {
+    let started = format!("Starting {}", crate::clocked::THE_MINIMUM_S_CHECK);
+    said.lines()
+        .skip_while(|line| !line.contains(&started))
+        .take_while(|line| !line.contains(HELD))
+        .filter(|line| {
+            crate::clocked::A_WAIT_ENDED
+                .iter()
+                .any(|wait| line.contains(wait))
+        })
+        .collect()
+}
+
+/// What sets the clock, kept from starting while the machine runs without
+/// a time server: the time service and its wait, which would hold
+/// `time-sync.target`.
 const CLOCK_KEEPERS: [&str; 2] = ["atomos-time.service", "atomos-time-wait.service"];
 
 /// The drop-in the test lays over each unit it sets aside, read after the
@@ -229,69 +374,54 @@ fn drop_in(unit: &str, text: &str) -> Laid {
     Laid::file(&path, 0o644, text.as_bytes().to_vec()).unwrap_or_else(|why| panic!("{path}: {why}"))
 }
 
-/// How many times the breaker boots the machine with the mend taken back
-/// before it holds a power-off; each boot that does not costs a minute.
-const BREAKER_BOOTS: u32 = 3;
-
-/// Whether systemd said, before the machine `said` it powers off, that it
-/// took the minimum's process as not its child -- for which it waits at
-/// no stop.
-fn taken_as_not_its_child(said: &str) -> bool {
-    said.lines()
-        .take_while(|line| !line.contains(POWERING_OFF))
-        .any(|line| {
-            line.contains("atomos-update-floor.service: Supervising process")
-                && line.contains("which is not our child")
-        })
+/// The vaulted machine of `at`'s disk, built of `configuration`, started
+/// in `wrong` with a credential that is not the passphrase and `laid` over
+/// its root: its disk laid out afresh around that test image ([`laying`]),
+/// its TPM, kept in `wrong`, as its last start there left it. Stopped, it
+/// holds its memory no more: gone before the test starts the next.
+fn started_without_its_secrets(
+    at: &Path,
+    configuration: &Path,
+    wrong: &Path,
+    laid: &[Laid],
+) -> Machine {
+    std::fs::create_dir_all(wrong).expect("a directory for the machine");
+    laying(at, configuration, laid);
+    // On the floor of its image, a plane's, as every machine of it.
+    Machine::start(
+        &enrolled_firmware(&at.join("keys"), wrong),
+        wrong,
+        &on_what_it_needs(
+            at,
+            machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![vaulted_card()],
+                credentials: vec![credential("atomos.vault", "not the passphrase")],
+                ..described(wrong)
+            },
+        ),
+    )
 }
 
-/// Whether the minimum's unit had started and not yet ended when the
-/// machine `said` it powers off: still at its steps -- the TPM's read or
-/// the wait for the clock, a stop of either held where `SIGTERM` does not
-/// reach it (measurement 0358).
-fn the_floor_still_ran(said: &str) -> bool {
-    let before: Vec<&str> = said
-        .lines()
-        .take_while(|line| !line.contains(POWERING_OFF))
-        .collect();
-    let ended = [
-        format!("Finished {FLOOR}"),
-        format!("Stopped {FLOOR}"),
-        format!("Failed to start {FLOOR}"),
-        format!("{FLOOR}: Deactivated successfully"),
-        format!("{FLOOR}: Failed with result"),
-    ];
-    before
-        .iter()
-        .any(|line| line.contains(&format!("Starting {FLOOR}")))
-        && !before
-            .iter()
-            .any(|line| ended.iter().any(|end| line.contains(end.as_str())))
-}
-
-/// What the vaulted machine of `at`'s disk, built of `configuration`,
-/// said, booted in `at`'s directory `named` with a credential that is not
-/// the passphrase and `also` laid over its root, as it ran on without its
-/// secrets and was then powered off by its power button as soon as the
-/// minimum's unit had started, while it still ran -- which, the order
-/// given by what the machine said and never by a pause, the test says
-/// where it had ended first. The clock is kept unset for it: atomos-time
-/// not started, by drop-ins the test image lays over the root at boot
-/// ([`drop_in`]), so that the unit's wait for the clock takes its two
-/// minutes, as on a machine nothing has set the clock of yet; otherwise the
-/// hypervisor's clock sets it within seconds, the wait ends at once, and
-/// the unit is over before anything could stop it (the effect run of
-/// 2026-12-26). Its disk is laid out afresh around that test image
-/// ([`laying`]), so each boot starts from the same one. Stopped, it holds
-/// its memory no more: gone before the test boots the next.
+/// The vaulted machine of `at`'s disk, built of `configuration`, started
+/// in `wrong` ([`started_without_its_secrets`]) with nothing to set its
+/// clock and `also` laid over its root, as it ran on without its secrets;
+/// and what it said, up to the end of the check of its minimum and the
+/// start of the raise ([`RAISE`]) after it -- the order given by what the
+/// machine said, never by a pause. The clock is kept unset for it:
+/// atomos-time not started, by drop-ins the test image lays over the root
+/// at boot ([`drop_in`]), as on a machine no time server answers;
+/// otherwise the hypervisor's clock sets it within seconds (the effect run
+/// of 2026-12-26), the check would give its verdict with a clock all the
+/// same, and the raise's wait would end at once, the unit over before
+/// anything could stop it.
 fn ran_on_without_its_secrets(
     at: &Path,
     configuration: &Path,
-    named: &str,
+    wrong: &Path,
     also: &[Laid],
-) -> String {
-    let wrong = at.join(named);
-    std::fs::create_dir_all(&wrong).expect("a directory for the machine");
+) -> (Machine, String) {
     let laid: Vec<Laid> = CLOCK_KEEPERS
         .iter()
         .map(|unit| {
@@ -302,35 +432,25 @@ fn ran_on_without_its_secrets(
         })
         .chain(also.iter().cloned())
         .collect();
-    laying(at, configuration, &laid);
-    // On the floor of its image, a plane's, as every machine of it.
-    let mut machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &wrong),
-        &wrong,
-        &on_what_it_needs(
-            at,
-            machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![booted_from(&started_from(at))],
-                cards: vec![vaulted_card()],
-                credentials: vec![credential("atomos.vault", "not the passphrase")],
-                ..described(&wrong)
-            },
-        ),
-    );
+    let machine = started_without_its_secrets(at, configuration, wrong, &laid);
     // Decision 0152 §7, which replaced decision 0031's halt: a vault that
     // does not open stops the keyring alone, and the machine runs on
     // without its secrets -- its network, its base -- where a version on
     // trial would fall back instead. No secret is handed out: what needs
     // one fails, and says why -- NetworkManager's connections that need the
     // vault's keys with the reason `no-secrets` (the run of 2026-12-24 saw
-    // the WireGuard tunnel and the line fail so). Not `multi-user.target`:
-    // it wants the minimum's unit, and so is reached only once that ended.
+    // the WireGuard tunnel and the line fail so). Not `multi-user.target`,
+    // which says nothing of the raise -- wanted by the target, it has no
+    // default dependencies, so the target is not ordered after it: the end
+    // of the check of the minimum, its verdict said and its unit finished,
+    // and the raise's start after it are what the power cut follows.
     let said = plain(&machine.until(
         &[
             "atomos-keyring: the vault does not open",
             "(reason 'no-secrets'",
-            &format!("Starting {FLOOR}"),
+            HELD,
+            &format!("Finished {}", crate::clocked::THE_MINIMUM_S_CHECK),
+            &format!("Starting {RAISE}"),
         ],
         Timeout::Boot.duration(),
     ));
@@ -354,21 +474,7 @@ fn ran_on_without_its_secrets(
         "{}",
         tail(&said)
     );
-    // A scenario's patience, not a boot's: a stop the breaker holds waits
-    // for the stop limit the unit's step started with, five minutes
-    // (measurement 0358).
-    let said = plain(
-        &machine
-            .power_off(Timeout::Scenario.duration())
-            .unwrap_or_else(|why| panic!("{why}")),
-    );
-    assert!(
-        the_floor_still_ran(&said),
-        "the minimum's unit had ended before the machine powered off, so nothing of it could \
-         hold the stop: this power-off proves nothing of measurement 0358's mend\n{}",
-        tail(&said)
-    );
-    said
+    (machine, said)
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
