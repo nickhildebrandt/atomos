@@ -1,0 +1,1405 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A plan carried out below a directory of the test's own, every program
+//! started by a door that records what it was asked and answers as the test
+//! says: the steps the runner takes itself, in Rust, and what it asks of
+//! the sandbox's door for a program.
+
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+use atomos_archive::tar::{Format, Header, Kind, Writer};
+use atomos_archive_encoder::{Encoder, Encoding};
+use atomos_recipe::plan::{CRATES, SOURCE, Step};
+use atomos_recipe::system::Configuration;
+use atomos_recipe::value::{Sha256, Word};
+use atomos_recipe_runner::{
+    Cause, Crate, Ended, Failed, HOME, Order, Output, PATH, Program, RELEASES, carry_out, variables,
+};
+use proptest::prelude::*;
+
+/// What the door was asked: each program's directory, command, variables
+/// and where its output goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asked {
+    directory: String,
+    command: Vec<String>,
+    variables: Vec<(String, String)>,
+    into: Option<PathBuf>,
+}
+
+/// A gzip-compressed tar of `members`, each a path and what it is.
+fn released(members: &[(&str, Member<'_>)]) -> Vec<u8> {
+    gzipped(&tar_of(members))
+}
+
+/// `tar`, compressed by gzip.
+fn gzipped(tar: &[u8]) -> Vec<u8> {
+    compressed(Encoding::Gzip(1), tar)
+}
+
+/// `tar`, compressed as `encoding` says by the workspace's one encoder.
+fn compressed(encoding: Encoding, tar: &[u8]) -> Vec<u8> {
+    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+    std::io::Write::write_all(&mut encoder, tar).expect("the tar is compressed");
+    encoder.finish().expect("the stream is finished")
+}
+
+/// A tar of `members`, each a path and what it is, uncompressed.
+fn tar_of(members: &[(&str, Member<'_>)]) -> Vec<u8> {
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    for (name, member) in members {
+        let (header, mut data): (Header<'_>, &[u8]) = match member {
+            Member::Directory(mode) => (
+                Header {
+                    mode: *mode,
+                    mtime: 1_700_000_000,
+                    ..Header::directory(name.as_bytes())
+                },
+                &[],
+            ),
+            Member::File(mode, bytes) => (
+                Header {
+                    mode: *mode,
+                    mtime: 1_600_000_000,
+                    ..Header::file(name.as_bytes(), bytes.len() as u64)
+                },
+                bytes,
+            ),
+            Member::Symlink(target) => (Header::symlink(name.as_bytes(), target.as_bytes()), &[]),
+            Member::HardLink(original) => {
+                (Header::hard_link(name.as_bytes(), original.as_bytes()), &[])
+            }
+            Member::Fifo => (
+                Header {
+                    kind: Kind::Fifo,
+                    ..Header::directory(name.as_bytes())
+                },
+                &[],
+            ),
+            Member::Device(kind) => (
+                Header {
+                    kind: *kind,
+                    device: (1, 3),
+                    ..Header::file(name.as_bytes(), 0)
+                },
+                &[],
+            ),
+        };
+        writer.put(&header, &mut data).expect("a member is written");
+    }
+    writer.finish().expect("the tar is finished")
+}
+
+/// One ustar header block naming `name`, of the type flag `flag`, with
+/// `size` bytes of data after it: for the kinds the workspace's writer
+/// refuses to write -- a pax global header, a type no format defines.
+fn raw_header(name: &str, flag: u8, size: u64) -> Vec<u8> {
+    let mut block = vec![0u8; 512];
+    block[..name.len()].copy_from_slice(name.as_bytes());
+    block[100..108].copy_from_slice(b"0000644\0");
+    block[108..116].copy_from_slice(b"0000000\0");
+    block[116..124].copy_from_slice(b"0000000\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[136..148].copy_from_slice(b"00000000000\0");
+    block[148..156].copy_from_slice(b"        ");
+    block[156] = flag;
+    block[257..263].copy_from_slice(b"ustar\0");
+    block[263..265].copy_from_slice(b"00");
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block
+}
+
+/// A member of a test's release.
+enum Member<'a> {
+    Directory(u32),
+    File(u32, &'a [u8]),
+    Symlink(&'a str),
+    HardLink(&'a str),
+    Fifo,
+    Device(Kind),
+}
+
+/// A root of the test's own with `releases` laid under [`RELEASES`].
+fn root(releases: &[(&str, Vec<u8>)]) -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("a test directory");
+    let laid = below(root.path(), RELEASES);
+    std::fs::create_dir_all(&laid).expect("the releases' directory");
+    for (file, bytes) in releases {
+        std::fs::write(laid.join(file), bytes).expect("a release is laid");
+    }
+    root
+}
+
+/// `path`, absolute in the plan, below `root`.
+fn below(root: &Path, path: &str) -> PathBuf {
+    root.join(path.trim_start_matches('/'))
+}
+
+/// `order` carried out below `root`, every program answered by `answer`;
+/// what the door was asked, and how it ended.
+fn carried(
+    root: &Path,
+    order: &Order<'_>,
+    answer: impl Fn(&Program<'_>) -> Ended,
+) -> (Vec<Asked>, Result<(), Failed>) {
+    let asked = RefCell::new(Vec::new());
+    let mut start = |program: Program<'_>| -> Result<Ended, std::io::Error> {
+        asked.borrow_mut().push(Asked {
+            directory: program.directory.to_owned(),
+            command: program.command.to_vec(),
+            variables: program.variables.to_vec(),
+            into: match program.output {
+                Output::Logged => None,
+                Output::Into(path) => Some(path.to_path_buf()),
+            },
+        });
+        Ok(answer(&program))
+    };
+    let ended = carry_out(root, order, &mut start);
+    (asked.into_inner(), ended)
+}
+
+fn succeeded(_: &Program<'_>) -> Ended {
+    Ended {
+        success: true,
+        status: "exit status: 0".to_owned(),
+    }
+}
+
+/// A step, and what its refusal must be.
+type Refusing = (Step, fn(&Cause) -> bool);
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+fn order<'a>(release: Option<&'a str>, steps: &'a [Step]) -> Order<'a> {
+    Order {
+        release,
+        crates: &[],
+        variables: &[],
+        steps,
+        jobs: 4,
+    }
+}
+
+/// Requirement: the release is unpacked into the source directory with its
+/// one top directory stripped, every member as the archive has it -- a
+/// file's permission bits without set-ID bits, its modification time, a
+/// directory's time set after what is below it, a symbolic link's target
+/// as written, a hard link to the member before it (roadmap M24.4: a build
+/// whose rules compare times sees the release as its project made it).
+/// Technique: example-based, one release holding every kind laid.
+/// Oracle: the file system's own account of what was laid.
+#[test]
+fn a_release_is_laid_as_its_archive_has_it() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    let release = released(&[
+        ("zlib-1.0/", Member::Directory(0o755)),
+        ("zlib-1.0/src/", Member::Directory(0o750)),
+        (
+            "zlib-1.0/src/configure",
+            Member::File(0o4755, b"#!/bin/sh\n"),
+        ),
+        ("zlib-1.0/src/zlib.h", Member::File(0o644, b"/* zlib */\n")),
+        (
+            "zlib-1.0/src/zconf.h",
+            Member::HardLink("zlib-1.0/src/zlib.h"),
+        ),
+        ("zlib-1.0/latest", Member::Symlink("src")),
+    ]);
+    let root = root(&[("zlib-1.0.tar.gz", release)]);
+    let (asked, ended) = carried(root.path(), &order(Some("zlib-1.0.tar.gz"), &[]), succeeded);
+    ended.expect("the release is laid");
+    assert!(asked.is_empty(), "no program is started for it");
+    let source = below(root.path(), SOURCE);
+    let configure = std::fs::metadata(source.join("src/configure")).expect("configure is laid");
+    assert_eq!(
+        configure.permissions().mode() & 0o7777,
+        0o755,
+        "no set-ID bit"
+    );
+    assert_eq!(configure.mtime(), 1_600_000_000);
+    let header = std::fs::metadata(source.join("src/zlib.h")).expect("zlib.h is laid");
+    let linked = std::fs::metadata(source.join("src/zconf.h")).expect("zconf.h is laid");
+    assert_eq!(header.ino(), linked.ino(), "a hard link is one file");
+    assert_eq!(
+        std::fs::read_link(source.join("latest")).expect("a link"),
+        PathBuf::from("src")
+    );
+    let directory = std::fs::metadata(source.join("src")).expect("src is laid");
+    assert_eq!(directory.mtime(), 1_700_000_000, "set after what it holds");
+    assert_eq!(directory.permissions().mode() & 0o777, 0o750);
+}
+
+/// Requirement: what no release holds is refused, naming its member --
+/// a member outside the one top directory, a path with a `..` part, a
+/// path below a link the release made, a hard link to nothing laid before
+/// it, a pipe, a member named twice, a directory laid where a link of its
+/// name was, a stream compressed otherwise than the line's releases are
+/// (roadmap M24.4; the classic ways out of the directory unpacked into).
+/// Technique: equivalence partitioning, one release per class of refusal.
+/// Oracle: the refusal's kind, and nothing laid outside the root.
+#[test]
+fn what_no_release_holds_is_refused() {
+    use atomos_recipe_runner::unpack::Refused;
+    type Expected = fn(&Refused) -> bool;
+    let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
+        (
+            "two tops",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("b/x", Member::File(0o644, b"x")),
+            ]),
+            |refused| matches!(refused, Refused::Outside { .. }),
+        ),
+        (
+            "a dot-dot part",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/../x", Member::File(0o644, b"x")),
+            ]),
+            |refused| matches!(refused, Refused::Outside { .. }),
+        ),
+        (
+            "below a link",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/out", Member::Symlink("/")),
+                ("a/out/x", Member::File(0o644, b"x")),
+            ]),
+            |refused| matches!(refused, Refused::BelowLink { .. }),
+        ),
+        (
+            "a hard link to nothing before it",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/x", Member::HardLink("a/y")),
+            ]),
+            |refused| matches!(refused, Refused::Unlinked { .. }),
+        ),
+        (
+            "a hard link to a link",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/out", Member::Symlink("/etc/passwd")),
+                ("a/x", Member::HardLink("a/out")),
+            ]),
+            |refused| matches!(refused, Refused::Unlinked { .. }),
+        ),
+        (
+            "a pipe",
+            released(&[("a/", Member::Directory(0o755)), ("a/p", Member::Fifo)]),
+            |refused| matches!(refused, Refused::Kind { .. }),
+        ),
+        (
+            "a file named twice",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/x", Member::Symlink("/tmp")),
+                ("a/x", Member::File(0o644, b"x")),
+            ]),
+            |refused| matches!(refused, Refused::Twice { .. }),
+        ),
+        (
+            "a directory where a link was",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/x", Member::Symlink("/tmp")),
+                ("a/x/", Member::Directory(0o777)),
+            ]),
+            |refused| matches!(refused, Refused::Twice { .. }),
+        ),
+        (
+            "no compression the line's releases are in",
+            b"PK\x03\x04 a zip".to_vec(),
+            |refused| matches!(refused, Refused::Compression { .. }),
+        ),
+    ];
+    for (case, release, expected) in cases {
+        refused_as(case, release, expected);
+    }
+}
+
+/// The release `release` refused as `expected` says, `case` naming it.
+fn refused_as(
+    case: &str,
+    release: Vec<u8>,
+    expected: fn(&atomos_recipe_runner::unpack::Refused) -> bool,
+) {
+    let root = root(&[("r.tar.gz", release)]);
+    let (_, ended) = carried(root.path(), &order(Some("r.tar.gz"), &[]), succeeded);
+    match ended {
+        Err(Failed::Unpacked(refused)) => {
+            assert!(
+                expected(&refused),
+                "{case}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        other => panic!("{case}: {other:?}"),
+    }
+}
+
+/// Requirement: what no release holds is refused, naming its member, past
+/// the ways out of the directory: a device, a member of a type no format
+/// defines, a top that is no directory, a tar that does not read, a member
+/// cut short (roadmap M24.4). Technique: equivalence partitioning, one
+/// release per class of refusal. Oracle: the refusal's kind and member.
+#[test]
+fn what_no_member_or_stream_of_a_release_holds_is_refused() {
+    use atomos_recipe_runner::unpack::Refused;
+    type Expected = fn(&Refused) -> bool;
+    let cases: Vec<(&str, Vec<u8>, Expected)> = vec![
+        (
+            "a character device",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/null", Member::Device(Kind::CharacterDevice)),
+            ]),
+            |refused| {
+                matches!(
+                    refused,
+                    Refused::Kind {
+                        kind: "character device",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "a block device",
+            released(&[
+                ("a/", Member::Directory(0o755)),
+                ("a/sda", Member::Device(Kind::BlockDevice)),
+            ]),
+            |refused| {
+                matches!(
+                    refused,
+                    Refused::Kind {
+                        kind: "block device",
+                        ..
+                    }
+                )
+            },
+        ),
+        (
+            "a member of a type no format defines",
+            gzipped(&[raw_header("a/z", b'Z', 0), vec![0; 1024]].concat()),
+            |refused| matches!(refused, Refused::Kind { member, .. } if member == "a/z"),
+        ),
+        (
+            "a top that is a file",
+            released(&[("a", Member::File(0o644, b"x"))]),
+            |refused| matches!(refused, Refused::Outside { member, .. } if member == "a"),
+        ),
+        (
+            "a tar that does not read",
+            gzipped(&[b'x'; 1024]),
+            |refused| matches!(refused, Refused::Tar { .. }),
+        ),
+        (
+            "a member whose data is cut short",
+            {
+                let tar = tar_of(&[
+                    ("a/", Member::Directory(0o755)),
+                    ("a/large", Member::File(0o644, &[b'q'; 2000])),
+                ]);
+                let data = tar.iter().position(|byte| *byte == b'q').expect("the data");
+                gzipped(&tar[..data + 100])
+            },
+            |refused| matches!(refused, Refused::Data { member, .. } if member == "a/large"),
+        ),
+    ];
+    for (case, release, expected) in cases {
+        refused_as(case, release, expected);
+    }
+}
+
+/// Requirement: each program a step starts is asked of the sandbox's door
+/// in the step's directory, with its command as the plan writes it -- no
+/// shell -- and the facility's variables where the plan names none of the
+/// same name, then the plan's own; a captured record goes to its file
+/// (roadmap M24.4; the plan's variables are every variable a build sees).
+/// Technique: example-based. Oracle: what the recording door was asked.
+#[test]
+fn a_program_is_asked_of_the_door_as_its_step_says() {
+    let root = root(&[]);
+    let steps = [
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["make", "-C", "src"]),
+        },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["meson", "introspect", "--buildoptions"]),
+            into: "/build/options.json".to_owned(),
+        },
+    ];
+    let planned = [("PATH".to_owned(), "/tools/bin:/usr/bin".to_owned())];
+    let order = Order {
+        variables: &planned,
+        ..order(None, &steps)
+    };
+    let (asked, ended) = carried(root.path(), &order, succeeded);
+    ended.expect("both steps ran");
+    let seen = vec![
+        ("HOME".to_owned(), HOME.to_owned()),
+        ("MAKEFLAGS".to_owned(), "-j4".to_owned()),
+        ("CARGO_BUILD_JOBS".to_owned(), "4".to_owned()),
+        ("LC_ALL".to_owned(), "C.UTF-8".to_owned()),
+        ("TZ".to_owned(), "UTC".to_owned()),
+        ("PATH".to_owned(), "/tools/bin:/usr/bin".to_owned()),
+    ];
+    assert_eq!(
+        asked,
+        vec![
+            Asked {
+                directory: "/build".to_owned(),
+                command: words(&["make", "-C", "src"]),
+                variables: seen.clone(),
+                into: None,
+            },
+            Asked {
+                directory: "/build".to_owned(),
+                command: words(&["meson", "introspect", "--buildoptions"]),
+                variables: seen,
+                into: Some(below(root.path(), "/build/options.json")),
+            },
+        ]
+    );
+    assert!(below(root.path(), HOME).is_dir(), "the home is made first");
+}
+
+/// Requirement: the first step that fails ends the build, named by its
+/// place in the plan from 1 and by what the plan prints of it, and no step
+/// after it is taken (roadmap M24.4). Technique: example-based, a program
+/// that fails second of three. Oracle: the failure's index and the door's
+/// record.
+#[test]
+fn the_first_failed_step_ends_the_build() {
+    let root = root(&[]);
+    let run = |program: &str| Step::Run {
+        directory: "/build".to_owned(),
+        command: words(&[program]),
+    };
+    let steps = [run("./configure"), run("make"), run("make install")];
+    let (asked, ended) = carried(root.path(), &order(None, &steps), |program| Ended {
+        success: program.command.first().map(String::as_str) != Some("make"),
+        status: "exit status: 2".to_owned(),
+    });
+    match ended {
+        Err(Failed::Step { index, step, cause }) => {
+            assert_eq!(index, 2);
+            assert_eq!(step, steps[1].to_string());
+            assert!(matches!(cause, Cause::Program(status) if status == "exit status: 2"));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(asked.len(), 2, "nothing after the failed step starts");
+}
+
+/// Requirement: the steps carried out in Rust do as the plan says -- a
+/// file made empty where the release has none and refused where it has
+/// one, a file written with its lines, a file installed with its mode, a
+/// link made -- and a mode that is none, or a guest's step, is refused
+/// (roadmap M24.4; D-20261225-0414-8: no check runs in a build).
+/// Technique: equivalence partitioning, each kind of step once taken and
+/// once refused where it refuses. Oracle: the file system, and the cause.
+#[test]
+fn the_runners_own_steps_do_as_the_plan_says() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let root = root(&[]);
+    std::fs::create_dir_all(below(root.path(), "/build")).expect("the build directory");
+    std::fs::write(below(root.path(), "/build/tool"), b"\x7fELF").expect("a built file");
+    let steps = [
+        Step::Create {
+            path: "/source/ChangeLog".to_owned(),
+        },
+        Step::Write {
+            path: "/build/.config".to_owned(),
+            lines: words(&["CONFIG_A=y", "CONFIG_B=n"]),
+        },
+        Step::Install {
+            from: "/build/tool".to_owned(),
+            to: "/destination/usr/bin/tool".to_owned(),
+            mode: "755".to_owned(),
+        },
+        Step::Link {
+            path: "/destination/usr/bin/other".to_owned(),
+            target: "tool".to_owned(),
+        },
+    ];
+    std::fs::create_dir_all(below(root.path(), SOURCE)).expect("the source directory");
+    let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("every step is taken");
+    assert_eq!(asked, Vec::<Asked>::new());
+    let at = |path| below(root.path(), path);
+    assert_eq!(std::fs::read(at("/source/ChangeLog")).expect("made"), b"");
+    assert_eq!(
+        std::fs::read_to_string(at("/build/.config")).expect("written"),
+        "CONFIG_A=y\nCONFIG_B=n\n"
+    );
+    let installed = std::fs::metadata(at("/destination/usr/bin/tool")).expect("installed");
+    assert_eq!(installed.permissions().mode() & 0o777, 0o755);
+    assert_eq!(
+        std::fs::read_link(at("/destination/usr/bin/other")).expect("linked"),
+        PathBuf::from("tool")
+    );
+
+    let refused: [Refusing; 4] = [
+        (
+            Step::Create {
+                path: "/source/ChangeLog".to_owned(),
+            },
+            |cause| matches!(cause, Cause::Exists(_)),
+        ),
+        (
+            Step::Install {
+                from: "/build/tool".to_owned(),
+                to: "/destination/tool".to_owned(),
+                mode: "4755".to_owned(),
+            },
+            |cause| matches!(cause, Cause::Mode(_)),
+        ),
+        (
+            Step::Install {
+                from: "/build/tool".to_owned(),
+                to: "/destination/tool".to_owned(),
+                mode: "rwx".to_owned(),
+            },
+            |cause| matches!(cause, Cause::Mode(_)),
+        ),
+        (
+            Step::Guest {
+                directory: "/build".to_owned(),
+                command: words(&["make", "check"]),
+                wrapper: "LOG_COMPILER".to_owned(),
+            },
+            |cause| matches!(cause, Cause::Guest),
+        ),
+    ];
+    for (step, expected) in refused {
+        let steps = [step];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "{}", steps[0]);
+        match ended {
+            Err(Failed::Step {
+                index: 1, cause, ..
+            }) => {
+                assert!(
+                    expected(&cause),
+                    "{}: {}",
+                    steps[0],
+                    atomos_error::said(&cause)
+                );
+            }
+            other => panic!("{}: {other:?}", steps[0]),
+        }
+    }
+}
+
+/// Requirement: a kernel's own steps -- its module certificate and the
+/// line's configuration laid -- are refused by name, as no build is handed
+/// either yet (roadmap M24.13; the hand-in is 02-buildpath2's first item),
+/// so that the refusal cannot outlive the hand-in unnoticed. Technique:
+/// equivalence partitioning, one case per step. Oracle: the refusal's own
+/// words, and no program asked.
+#[test]
+fn a_kernel_s_certificate_and_configuration_are_refused_by_name() {
+    let root = root(&[]);
+    let configuration = Configuration {
+        file: Word::try_from("debian.config".to_owned()).expect("a word"),
+        sha256: Sha256::of(b"CONFIG_A=y\n"),
+        from: "a test's".to_owned(),
+    };
+    for step in [
+        Step::Certificate {
+            path: "/source/certs/signing_key.x509".to_owned(),
+        },
+        Step::Configure {
+            path: "/source/.config".to_owned(),
+            configuration,
+            lines: words(&["CONFIG_A=y"]),
+        },
+    ] {
+        let steps = [step];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "{}", steps[0]);
+        match ended {
+            Err(Failed::Step {
+                index: 1, cause, ..
+            }) => assert_eq!(
+                cause.to_string(),
+                "a kernel's module certificate and the line's configuration are not handed to \
+                 the build yet (roadmap M24.13, 02-buildpath2): no kernel is built here",
+                "{}",
+                steps[0]
+            ),
+            other => panic!("{}: {other:?}", steps[0]),
+        }
+    }
+}
+
+/// Requirement: a crate a cargo build compiles is unpacked into its
+/// directory below the crates' place with the checksum cargo's directory
+/// source holds it to: the SHA-256 its release's `Cargo.lock` records
+/// (roadmap M24.4; cargo's directory source). Technique: example-based.
+/// Oracle: cargo's `.cargo-checksum.json` form, `{"files":{},"package":..}`.
+#[test]
+fn a_crate_is_laid_with_the_checksum_cargo_holds_it_to() {
+    let packed = released(&[
+        ("itoa-1.0.15/", Member::Directory(0o755)),
+        (
+            "itoa-1.0.15/Cargo.toml",
+            Member::File(0o644, b"[package]\n"),
+        ),
+    ]);
+    let root = root(&[("itoa-1.0.15.crate", packed)]);
+    let crates = [Crate {
+        directory: "itoa-1.0.15".to_owned(),
+        file: "itoa-1.0.15.crate".to_owned(),
+        sha256: "ab".repeat(32),
+    }];
+    let order = Order {
+        crates: &crates,
+        ..order(None, &[])
+    };
+    let (_, ended) = carried(root.path(), &order, succeeded);
+    ended.expect("the crate is laid");
+    let laid = below(root.path(), CRATES).join("itoa-1.0.15");
+    assert!(laid.join("Cargo.toml").is_file());
+    assert_eq!(
+        std::fs::read_to_string(laid.join(".cargo-checksum.json")).expect("the checksum"),
+        format!("{{\"files\":{{}},\"package\":\"{}\"}}", "ab".repeat(32))
+    );
+}
+
+/// Requirement: a release is read in every form the line's releases are
+/// published in -- gzip, xz, bzip2, Zstandard -- told by its magic bytes,
+/// not its name, and laid alike (roadmap M24.4). Technique: equivalence
+/// partitioning, one release per compression, each under a name that
+/// says another. Oracle: the same file laid from each.
+#[test]
+fn every_compression_a_release_is_published_in_is_read() {
+    let tar = tar_of(&[
+        ("expat-2.7.1/", Member::Directory(0o755)),
+        ("expat-2.7.1/README", Member::File(0o644, b"expat\n")),
+    ]);
+    let xz = compressed(Encoding::Xz(1), &tar);
+    let bzip2 = compressed(Encoding::Bzip2(1), &tar);
+    let zstd = compressed(Encoding::Zstd(1), &tar);
+    for (form, bytes) in [
+        ("gzip", gzipped(&tar)),
+        ("xz", xz),
+        ("bzip2", bzip2),
+        ("zstd", zstd),
+    ] {
+        let root = root(&[("release.tar", bytes)]);
+        let (_, ended) = carried(root.path(), &order(Some("release.tar"), &[]), succeeded);
+        ended.unwrap_or_else(|error| panic!("{form}: {}", atomos_error::said(&error)));
+        assert_eq!(
+            std::fs::read(below(root.path(), SOURCE).join("README")).expect("laid"),
+            b"expat\n",
+            "{form}"
+        );
+    }
+}
+
+/// Requirement: a pax global header is the archive's, not a member: it is
+/// read and nothing is laid for it (POSIX pax, typeflag `g`; roadmap
+/// M24.4). Technique: example-based, a release whose first block is one.
+/// Oracle: what the source directory holds.
+#[test]
+fn a_global_header_lays_nothing() {
+    let record = b"16 comment=abcd\n";
+    let mut data = record.to_vec();
+    data.resize(512, 0);
+    let tar = [
+        raw_header("pax_global_header", b'g', record.len() as u64),
+        data,
+        tar_of(&[
+            ("a/", Member::Directory(0o755)),
+            ("a/x", Member::File(0o644, b"x")),
+        ]),
+    ]
+    .concat();
+    let root = root(&[("r.tar.gz", gzipped(&tar))]);
+    let (_, ended) = carried(root.path(), &order(Some("r.tar.gz"), &[]), succeeded);
+    ended.expect("the release is laid");
+    let source = below(root.path(), SOURCE);
+    assert_eq!(every_path(&source), vec![PathBuf::from("x")]);
+}
+
+/// Requirement: what a release is unpacked into is the build's own
+/// directory, and nothing of it is written over or through: a file an
+/// earlier release laid is never written again, nor made a directory; a
+/// directory to unpack into that is a link, or that cannot be made, is
+/// refused, as is a directory this user may not make; and a directory listed after what it holds still gets its
+/// mode and its time (roadmap M24.4). Technique: example-based, two
+/// releases unpacked into one directory, and the refusals' classes.
+/// Oracle: the refusal's kind and path, and the file system.
+#[test]
+fn what_a_release_is_unpacked_into_is_held() {
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+
+    use atomos_recipe_runner::unpack::{Refused, unpack};
+    let directory = tempfile::tempdir().expect("a test directory");
+    let into = directory.path().join("into");
+    let first = released(&[
+        ("a/", Member::Directory(0o755)),
+        ("a/x", Member::File(0o644, b"first")),
+        ("a/sub/y", Member::File(0o644, b"y")),
+        ("a/sub/", Member::Directory(0o750)),
+    ]);
+    unpack("first.tar.gz", first.as_slice(), &into).expect("laid");
+    let sub = std::fs::metadata(into.join("sub")).expect("laid");
+    assert_eq!(
+        sub.permissions().mode() & 0o777,
+        0o750,
+        "listed after what it holds"
+    );
+    assert_eq!(sub.mtime(), 1_700_000_000);
+
+    let again = released(&[
+        ("b/", Member::Directory(0o755)),
+        ("b/x", Member::File(0o644, b"second")),
+    ]);
+    let refused = unpack("again.tar.gz", again.as_slice(), &into).expect_err("x is laid");
+    assert!(
+        matches!(&refused, Refused::Io { path, .. } if path == &into.join("x")),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(into.join("x")).expect("kept"), b"first");
+
+    let below_a_file = released(&[
+        ("b/", Member::Directory(0o755)),
+        ("b/x/y", Member::File(0o644, b"y")),
+    ]);
+    let refused = unpack("below.tar.gz", below_a_file.as_slice(), &into).expect_err("x is a file");
+    assert!(
+        matches!(&refused, Refused::Io { path, .. } if path == &into.join("x")),
+        "{refused:?}"
+    );
+
+    // A directory where a release unpacked before laid a file or a link
+    // is refused, and the file keeps its mode.
+    std::os::unix::fs::symlink("sub", into.join("to-sub")).expect("a link laid before");
+    for (name, kind) in [
+        ("x", std::io::ErrorKind::AlreadyExists),
+        ("to-sub", std::io::ErrorKind::NotADirectory),
+    ] {
+        let over = released(&[
+            ("d/", Member::Directory(0o755)),
+            (&format!("d/{name}/"), Member::Directory(0o777)),
+        ]);
+        let refused = unpack("over.tar.gz", over.as_slice(), &into).expect_err("no directory");
+        assert!(
+            matches!(&refused, Refused::Io { path, cause }
+                if path == &into.join(name) && cause.kind() == kind),
+            "{name}: {refused:?}"
+        );
+    }
+    let x = std::fs::symlink_metadata(into.join("x")).expect("kept");
+    assert_eq!(
+        x.permissions().mode() & 0o777,
+        0o644,
+        "the file keeps its mode"
+    );
+
+    let link = directory.path().join("link");
+    std::os::unix::fs::symlink(&into, &link).expect("a link");
+    let refused = unpack("first.tar.gz", first.as_slice(), &link).expect_err("a link");
+    assert!(
+        matches!(&refused, Refused::Io { path, cause }
+            if path == &link && cause.kind() == std::io::ErrorKind::NotADirectory),
+        "{refused:?}"
+    );
+    // A directory this user may not make in is refused, named.
+    let closed = directory.path().join("closed");
+    std::fs::create_dir(&closed).expect("a directory");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o555)).expect("closed");
+    let with_a_directory = released(&[
+        ("c/", Member::Directory(0o755)),
+        ("c/d/", Member::Directory(0o755)),
+    ]);
+    let refused = unpack("c.tar.gz", with_a_directory.as_slice(), &closed).expect_err("closed");
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).expect("opened");
+    assert!(
+        matches!(&refused, Refused::Io { path, cause }
+            if path == &closed.join("d") && cause.kind() == std::io::ErrorKind::PermissionDenied),
+        "{refused:?}"
+    );
+
+    let unmade = into.join("x").join("deeper");
+    let refused = unpack("first.tar.gz", first.as_slice(), &unmade).expect_err("below a file");
+    assert!(
+        matches!(&refused, Refused::Io { path, .. } if path == &unmade),
+        "{refused:?}"
+    );
+}
+
+/// Requirement: a build whose releases cannot be laid ends before its
+/// first step, naming what could not be: a release that is not there or
+/// does not read, a crate that carries cargo's checksum file itself, a
+/// home that cannot be made (roadmap M24.4). Technique: equivalence
+/// partitioning, one root per class. Oracle: the refusal's path, and the
+/// door asked nothing.
+#[test]
+fn a_build_whose_releases_cannot_be_laid_ends_first() {
+    use atomos_recipe_runner::unpack::Refused;
+    let steps = [Step::Run {
+        directory: "/build".to_owned(),
+        command: words(&["make"]),
+    }];
+    let refused_at = |root: &Path, order: &Order<'_>| -> PathBuf {
+        let (asked, ended) = carried(root, order, succeeded);
+        assert!(asked.is_empty(), "no step is taken");
+        match ended {
+            Err(Failed::Unpacked(Refused::Io { path, .. })) => path,
+            other => panic!("{other:?}"),
+        }
+    };
+
+    let absent = root(&[]);
+    assert_eq!(
+        refused_at(absent.path(), &order(Some("absent.tar.gz"), &steps)),
+        below(absent.path(), RELEASES).join("absent.tar.gz")
+    );
+
+    let unreadable = root(&[]);
+    let directory = below(unreadable.path(), RELEASES).join("r.tar.gz");
+    std::fs::create_dir(&directory).expect("a directory where the release is");
+    assert_eq!(
+        refused_at(unreadable.path(), &order(Some("r.tar.gz"), &steps)),
+        PathBuf::from("r.tar.gz")
+    );
+
+    let packed = released(&[
+        ("itoa-1.0.15/", Member::Directory(0o755)),
+        (
+            "itoa-1.0.15/.cargo-checksum.json",
+            Member::File(0o644, b"{}"),
+        ),
+    ]);
+    let carrying = root(&[("itoa-1.0.15.crate", packed)]);
+    let crates = [Crate {
+        directory: "itoa-1.0.15".to_owned(),
+        file: "itoa-1.0.15.crate".to_owned(),
+        sha256: "ab".repeat(32),
+    }];
+    let order_of_crates = Order {
+        crates: &crates,
+        ..order(None, &steps)
+    };
+    assert_eq!(
+        refused_at(carrying.path(), &order_of_crates),
+        below(carrying.path(), CRATES).join("itoa-1.0.15/.cargo-checksum.json")
+    );
+
+    let homeless = root(&[]);
+    std::fs::write(below(homeless.path(), "/tmp"), b"a file").expect("a file where /tmp is");
+    assert_eq!(
+        refused_at(homeless.path(), &order(None, &steps)),
+        below(homeless.path(), HOME)
+    );
+}
+
+/// Requirement: a hold step holds the build system's record to every
+/// switch asked and keeps what it took as the build's switches, and holds
+/// the configuration's log to every run-check having run its program; a
+/// record that differs, a check that ran no program, or a record that is
+/// not there ends the build; a build that writes no log is held by its
+/// record alone (roadmap M24.66). Technique: example-based,
+/// one hold kept and one per class of refusal. Oracle: the record's one
+/// reader (`effective::held_to`) for what is kept, and the cause.
+#[test]
+fn a_record_is_held_to_the_switches_asked() {
+    use atomos_recipe::checks::Log;
+    use atomos_recipe::effective::{Format, Requested, held_to};
+    use atomos_recipe::plan::{Logged, SWITCHES};
+    let record = "CONFIG_A=y\n# CONFIG_B is not set\n";
+    let asked = |value: &str| {
+        vec![Requested {
+            switch: "CONFIG_A".to_owned(),
+            key: "A".to_owned(),
+            value: Some(value.to_owned()),
+        }]
+    };
+    let hold = |value: &str, log: &str| {
+        let root = root(&[]);
+        std::fs::create_dir_all(below(root.path(), "/build")).expect("the build directory");
+        std::fs::write(below(root.path(), "/build/.config"), record).expect("the record");
+        std::fs::write(below(root.path(), "/build/meson-log.txt"), log).expect("the log");
+        let steps = [Step::Hold {
+            record: "/build/.config".to_owned(),
+            format: Format::Kconfig,
+            log: Some(Logged {
+                path: "/build/meson-log.txt".to_owned(),
+                log: Log::Meson,
+            }),
+            asked: asked(value),
+        }];
+        let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        assert!(asked.is_empty(), "no program is started for it");
+        (root, ended)
+    };
+
+    let (keeping, ended) = hold("CONFIG_A=y", "Checking if \"probe\" runs: YES\n");
+    ended.expect("the record holds");
+    let expected = held_to(Format::Kconfig, &asked("CONFIG_A=y"), record).expect("it holds");
+    assert_eq!(
+        std::fs::read_to_string(below(keeping.path(), SWITCHES)).expect("kept"),
+        expected.to_string()
+    );
+
+    let cause_of = |ended: Result<(), Failed>| match ended {
+        Err(Failed::Step {
+            index: 1, cause, ..
+        }) => cause,
+        other => panic!("{other:?}"),
+    };
+    let (_, ended) = hold("CONFIG_A=m", "");
+    assert!(matches!(cause_of(ended), Cause::Switches(_)));
+    let (_, ended) = hold("CONFIG_A=y", "Checking if \"probe\" runs: NO (126)\n");
+    assert!(matches!(cause_of(ended), Cause::Checks(_)));
+
+    let unrecorded = root(&[]);
+    let steps = [Step::Hold {
+        record: "/build/.config".to_owned(),
+        format: Format::Kconfig,
+        log: None,
+        asked: asked("CONFIG_A=y"),
+    }];
+    let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
+    assert!(matches!(cause_of(ended), Cause::Io { path, .. }
+            if path == below(unrecorded.path(), "/build/.config")));
+
+    // A build whose kind writes no log of its checks is held by its record
+    // alone.
+    std::fs::create_dir_all(below(unrecorded.path(), "/build")).expect("the build directory");
+    std::fs::write(below(unrecorded.path(), "/build/.config"), record).expect("the record");
+    let (_, ended) = carried(unrecorded.path(), &order(None, &steps), succeeded);
+    ended.expect("the record holds");
+    assert_eq!(
+        std::fs::read_to_string(below(unrecorded.path(), SWITCHES)).expect("kept"),
+        expected.to_string()
+    );
+}
+
+/// Requirement: a release beside the recipe's own is unpacked where its
+/// step says, as the recipe's own is, and one that does not unpack ends
+/// the build at that step (roadmap M24.4). Technique: example-based, one
+/// laid and one refused. Oracle: the file laid, and the cause.
+#[test]
+fn a_release_beside_is_unpacked_where_its_step_says() {
+    let beside = released(&[
+        ("tzdata-2025b/", Member::Directory(0o755)),
+        ("tzdata-2025b/africa", Member::File(0o644, b"Zone\n")),
+    ]);
+    let root = root(&[
+        ("tzdata.tar.gz", beside),
+        ("zip.tar.gz", b"PK\x03\x04".to_vec()),
+    ]);
+    let unpacked = |file: &str| Step::Unpack {
+        file: file.to_owned(),
+        into: "/build/tzdata".to_owned(),
+    };
+    let steps = [unpacked("tzdata.tar.gz")];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("laid");
+    assert_eq!(
+        std::fs::read(below(root.path(), "/build/tzdata/africa")).expect("laid"),
+        b"Zone\n"
+    );
+    let steps = [unpacked("zip.tar.gz")];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            ended,
+            Err(Failed::Step {
+                index: 1,
+                cause: Cause::Unpacked(atomos_recipe_runner::unpack::Refused::Compression { .. }),
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+}
+
+/// Requirement: a configuring script is held to taking every option the
+/// plan gives it, and one it says nothing of ends the build, named
+/// (roadmap M24.66: no option is dropped unseen). Technique: example-based,
+/// one script taken and refused. Oracle: the cause and what it names.
+#[test]
+fn a_configuring_script_is_held_to_taking_every_option() {
+    let root = root(&[]);
+    std::fs::create_dir_all(below(root.path(), SOURCE)).expect("the source directory");
+    std::fs::write(
+        below(root.path(), "/source/configure"),
+        "# Check whether --enable-nls was given.\n",
+    )
+    .expect("the script");
+    let accepts = |option: &str| Step::Accepts {
+        script: "/source/configure".to_owned(),
+        options: vec![option.to_owned()],
+    };
+    let steps = [accepts("--enable-nls")];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("the option is taken");
+    let steps = [accepts("--with-zlib")];
+    let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    match ended {
+        Err(Failed::Step {
+            cause: Cause::Untaken(untaken),
+            ..
+        }) => assert_eq!(untaken.0, vec!["--with-zlib".to_owned()]),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Requirement: a step whose file cannot be laid, or whose program cannot
+/// be started, ends the build, naming the path or the start that failed
+/// (roadmap M24.4). Technique: equivalence partitioning -- a file made
+/// where no directory is, a file written below a file, a file that is the
+/// root itself, a door that cannot start the program. Oracle: the cause.
+#[test]
+fn a_step_that_cannot_be_taken_ends_the_build() {
+    let root = root(&[]);
+    std::fs::create_dir_all(below(root.path(), SOURCE)).expect("the source directory");
+    std::fs::write(below(root.path(), "/source/README"), b"a file").expect("a file");
+    let cases = [
+        (
+            Step::Create {
+                path: "/nowhere/ChangeLog".to_owned(),
+            },
+            "/nowhere/ChangeLog",
+        ),
+        (
+            Step::Write {
+                path: "/source/README/.config".to_owned(),
+                lines: words(&["A=y"]),
+            },
+            "/source/README",
+        ),
+        (
+            Step::Write {
+                path: "/".to_owned(),
+                lines: words(&["A=y"]),
+            },
+            "/",
+        ),
+    ];
+    for (step, path) in cases {
+        let steps = [step];
+        let (_, ended) = carried(root.path(), &order(None, &steps), succeeded);
+        match ended {
+            Err(Failed::Step {
+                cause: Cause::Io { path: failed, .. },
+                ..
+            }) => assert_eq!(failed, below(root.path(), path)),
+            other => panic!("{}: {other:?}", steps[0]),
+        }
+    }
+
+    let steps = [Step::Run {
+        directory: "/build".to_owned(),
+        command: words(&["make"]),
+    }];
+    let mut unable = |_: Program<'_>| -> Result<Ended, std::io::Error> {
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+    };
+    let ended = carry_out(root.path(), &order(None, &steps), &mut unable);
+    assert!(
+        matches!(
+            ended,
+            Err(Failed::Step {
+                cause: Cause::Unstarted(_),
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+}
+
+/// Requirement: the debug information of every ELF file and static
+/// library the build installed is separated by the official LLVM's
+/// `llvm-objcopy` through the sandbox's door -- kept below the debug
+/// place at the file's path with `.debug` added, then stripped, an ELF
+/// file given a link to it and an archive none -- by its first bytes
+/// whatever its name, at the destination's top or below it; a file
+/// separated already, a link, and any other
+/// file are left; a destination that is not there holds nothing to
+/// separate (roadmap M24.66; `objcopy(1)`, "--only-keep-debug"). Technique:
+/// example-based, a destination of every kind. Oracle: what the door was
+/// asked, in the order of the files' paths.
+#[test]
+fn the_debug_information_of_every_object_is_separated() {
+    use atomos_recipe::plan::DESTINATION;
+    use atomos_recipe::toolchain::LLVM;
+    use atomos_recipe_runner::DEBUG;
+    let built = root(&[]);
+    let at = |path: &str| below(built.path(), path);
+    let lay = |path: &str, bytes: &[u8]| {
+        let path = at(path);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(path, bytes).expect("laid");
+    };
+    lay("/destination/tool", b"\x7fELF\x02");
+    lay(
+        "/destination/usr/bin/tool",
+        b"\x7fELF\x02\x01\x01\x00 the rest",
+    );
+    lay("/destination/usr/lib/libz.a", b"!<arch>\nlibz.o/");
+    lay("/destination/usr/lib/libz.so.1", b"\x7fELF");
+    lay("/destination/usr/bin/script", b"#!/bin/sh\n");
+    lay("/destination/usr/share/doc/a", b"x");
+    lay("/destination/usr/bin/old", b"\x7fELF\x02");
+    lay("/debug/usr/bin/old.debug", b"separated by an earlier pass");
+    std::os::unix::fs::symlink("tool", at("/destination/usr/bin/link")).expect("a link");
+    let steps = [Step::SeparateDebug];
+    let (asked, ended) = carried(built.path(), &order(None, &steps), succeeded);
+    ended.expect("separated");
+    let objcopy = format!("{LLVM}/bin/llvm-objcopy");
+    let separating = |relative: &str, link: bool| {
+        let file = format!("{DESTINATION}/{relative}");
+        let kept = format!("{DEBUG}/{relative}.debug");
+        let mut stripped = vec![objcopy.clone(), "--strip-debug".to_owned()];
+        if link {
+            stripped.push(format!("--add-gnu-debuglink={kept}"));
+        }
+        stripped.push(file.clone());
+        vec![
+            vec![objcopy.clone(), "--only-keep-debug".to_owned(), file, kept],
+            stripped,
+        ]
+    };
+    let expected: Vec<Vec<String>> = [
+        separating("tool", true),
+        separating("usr/bin/tool", true),
+        separating("usr/lib/libz.a", false),
+        separating("usr/lib/libz.so.1", true),
+    ]
+    .concat();
+    assert_eq!(
+        asked
+            .iter()
+            .map(|each| each.command.clone())
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert!(
+        asked
+            .iter()
+            .all(|each| each.directory == "/" && each.into.is_none())
+    );
+    assert!(
+        at("/debug/usr/lib").is_dir(),
+        "the debug place's directories are made"
+    );
+
+    let empty = root(&[]);
+    let (asked, ended) = carried(empty.path(), &order(None, &steps), succeeded);
+    ended.expect("nothing to separate");
+    assert_eq!(asked, Vec::<Asked>::new());
+}
+
+/// Requirement: debug information that cannot be separated ends the build,
+/// naming the file -- the tool not started, the tool failing, the debug
+/// place's directory not made, a destination that is no directory
+/// (roadmap M24.66). Technique: equivalence partitioning, one root per
+/// class. Oracle: the cause.
+#[test]
+fn debug_information_not_separated_ends_the_build() {
+    use atomos_recipe_runner::debug::Unseparated;
+    let steps = [Step::SeparateDebug];
+    let with_a_program = || {
+        let built = root(&[]);
+        let tool = below(built.path(), "/destination/usr/bin/tool");
+        std::fs::create_dir_all(tool.parent().expect("a directory")).expect("made");
+        std::fs::write(tool, b"\x7fELF").expect("laid");
+        built
+    };
+    let unseparated = |ended: Result<(), Failed>| match ended {
+        Err(Failed::Step {
+            cause: Cause::Debug(unseparated),
+            ..
+        }) => unseparated,
+        other => panic!("{other:?}"),
+    };
+
+    let built = with_a_program();
+    let mut unable = |_: Program<'_>| -> Result<Ended, std::io::Error> {
+        Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+    };
+    let ended = carry_out(built.path(), &order(None, &steps), &mut unable);
+    assert!(matches!(
+        unseparated(ended),
+        Unseparated::Unstarted { file, .. } if file == "usr/bin/tool"
+    ));
+
+    let built = with_a_program();
+    let (asked, ended) = carried(built.path(), &order(None, &steps), |_| Ended {
+        success: false,
+        status: "exit status: 1".to_owned(),
+    });
+    assert_eq!(asked.len(), 1, "nothing is stripped of what was not kept");
+    assert!(matches!(
+        unseparated(ended),
+        Unseparated::Failed { file, status } if file == "usr/bin/tool" && status == "exit status: 1"
+    ));
+
+    let built = with_a_program();
+    std::fs::write(below(built.path(), "/debug"), b"a file").expect("a file where /debug is");
+    let (_, ended) = carried(built.path(), &order(None, &steps), succeeded);
+    assert!(matches!(unseparated(ended), Unseparated::Io { .. }));
+
+    let filed = root(&[]);
+    std::fs::write(below(filed.path(), "/destination"), b"a file").expect("a file");
+    let (_, ended) = carried(filed.path(), &order(None, &steps), succeeded);
+    assert!(matches!(
+        unseparated(ended),
+        Unseparated::Io { path, .. } if path == below(filed.path(), "/destination")
+    ));
+}
+
+/// A variable's name: what a plan names, the facility's among them.
+fn name() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("PATH".to_owned()),
+        Just("HOME".to_owned()),
+        Just("MAKEFLAGS".to_owned()),
+        Just("TZ".to_owned()),
+        "[A-Z][A-Z_]{0,8}",
+    ]
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: a program sees the plan's variables, all of them and in
+    /// their order, after the facility's -- each of which it sees once,
+    /// and only where the plan names none of its name (roadmap M24.4: the
+    /// plan says every variable a build sees). Technique: property-based,
+    /// plans of any variables, the facility's names among them. Oracle:
+    /// the two rules, checked on the list.
+    #[test]
+    fn the_plans_variables_come_last_and_whole(
+        planned in prop::collection::vec((name(), "[ -~]{0,12}"), 0..12),
+        jobs in 0u32..64,
+    ) {
+        let order = Order { variables: &planned, jobs, ..order(None, &[]) };
+        let seen = variables(&order);
+        let facility = seen.len() - planned.len();
+        prop_assert_eq!(&seen[facility..], &planned[..]);
+        for (name, _) in &seen[..facility] {
+            prop_assert!(planned.iter().all(|(own, _)| own != name), "{} is the plan's", name);
+            prop_assert_eq!(seen[..facility].iter().filter(|(other, _)| other == name).count(), 1);
+        }
+        if planned.iter().all(|(own, _)| own != "PATH") {
+            prop_assert_eq!(&seen[0], &("PATH".to_owned(), PATH.to_owned()));
+        }
+    }
+}
+
+/// A member's name: a few parts, each a name or one of the parts no release
+/// holds, below one of two tops.
+fn member_name() -> impl Strategy<Value = String> {
+    let part = prop_oneof![
+        Just("a".to_owned()),
+        Just("b".to_owned()),
+        Just("..".to_owned()),
+        Just(".".to_owned()),
+        Just(String::new()),
+    ];
+    (
+        prop_oneof![Just("top"), Just("top"), Just("other"), Just("")],
+        prop::collection::vec(part, 0..4),
+    )
+        .prop_map(|(top, parts)| {
+            let mut name = top.to_owned();
+            for part in parts {
+                name.push('/');
+                name.push_str(&part);
+            }
+            name
+        })
+}
+
+/// What a member is, its kind by `kind`: a directory, a file, a link to
+/// `target`, a hard link to `target`.
+fn member_of(kind: u8, target: &str) -> Member<'_> {
+    match kind % 4 {
+        0 => Member::Directory(0o755),
+        1 => Member::File(0o644, b"x"),
+        2 => Member::Symlink(target),
+        _ => Member::HardLink(target),
+    }
+}
+
+/// Every path below `directory`, relative to it, a link not followed.
+fn every_path(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut waiting = vec![directory.to_path_buf()];
+    while let Some(next) = waiting.pop() {
+        for entry in std::fs::read_dir(&next).expect("a directory").flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                waiting.push(path.clone());
+            }
+            found.push(path.strip_prefix(directory).expect("below").to_path_buf());
+        }
+    }
+    found.sort();
+    found
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: whatever a release's archive names, nothing is laid
+    /// outside the directory it is unpacked into -- a member outside its
+    /// top, a `..`, a path below a link, a hard link to anything -- refused
+    /// or laid inside (roadmap M24.4; the classic ways out of a directory
+    /// unpacked into). Technique: property-based, archives of any members
+    /// of the forms that escape, and targets that point out. Oracle: the
+    /// file system -- every path of the test's root is the releases' or
+    /// below the source directory, and the directory beside it is empty.
+    #[test]
+    fn nothing_is_laid_outside_the_source(
+        members in prop::collection::vec(
+            (member_name(), any::<u8>(), prop_oneof![
+                Just("/".to_owned()), Just("..".to_owned()), Just("../beside".to_owned()),
+                Just("top/a".to_owned()), Just("a".to_owned()),
+            ]),
+            0..8,
+        ),
+    ) {
+        let listed: Vec<(&str, Member<'_>)> = members
+            .iter()
+            .map(|(name, kind, target)| (name.as_str(), member_of(*kind, target)))
+            .collect();
+        let release = released(&listed);
+        let root = root(&[("r.tar.gz", release)]);
+        let beside = root.path().join("beside");
+        std::fs::create_dir(&beside).expect("the directory beside");
+        let _ = carried(root.path(), &order(Some("r.tar.gz"), &[]), succeeded);
+        prop_assert!(every_path(&beside).is_empty(), "laid beside: {:?}", every_path(&beside));
+        let source = Path::new(SOURCE.trim_start_matches('/'));
+        let releases = Path::new(RELEASES.trim_start_matches('/'));
+        let home = Path::new(HOME.trim_start_matches('/'));
+        for path in every_path(root.path()) {
+            prop_assert!(
+                path.starts_with(source)
+                    || path.starts_with(releases)
+                    || path.starts_with(home)
+                    || home.starts_with(&path)
+                    || path == Path::new("beside"),
+                "{} laid outside the source",
+                path.display()
+            );
+        }
+    }
+}

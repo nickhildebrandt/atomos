@@ -255,6 +255,17 @@ pub struct Looked {
     pub paths: BTreeSet<String>,
 }
 
+/// A hard link from one place of a tree to a file of another
+/// ([`Rootfs::places`]).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("/{path} is a hard link to /{target}, in another place")]
+pub struct Crossing {
+    /// The link.
+    pub path: String,
+    /// The file it names.
+    pub target: String,
+}
+
 /// Why a path was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -515,7 +526,14 @@ impl Rootfs {
                 linked(&entries, &path, target)?;
             }
         }
-        Ok(Self {
+        Ok(Self::unchecked(entries))
+    }
+
+    /// A tree of `entries` as they are, held to nothing: for entries that
+    /// are already a tree's ([`Self::places`], [`Self::grafted`],
+    /// [`Self::holding`]), each of which says why they hold.
+    fn unchecked(entries: BTreeMap<String, Entry>) -> Self {
+        Self {
             entries,
             // What the tree held already is not something a step did, so it
             // is not a change: the next step's layer holds what that step
@@ -529,7 +547,107 @@ impl Rootfs {
             tree: Tree::default(),
             revision: 0,
             revised: BTreeMap::new(),
-        })
+        }
+    }
+
+    /// The tree taken apart into its places: for each name at its top, the
+    /// tree below it, every path re-keyed below that name and every hard link
+    /// re-targeted within it. The entries at the top are the places' own: what
+    /// a place is is what lies below it.
+    ///
+    /// No place is held to [`Self::seeded`]'s checks again, for a part of a
+    /// tree is a tree: a place's entries are the tree's below one name, each
+    /// key shortened by that name and its slash. Each name is so the rest of
+    /// a name the tree holds, its components unchanged, and written the way
+    /// the image writes names; whatever is above an entry in its place is
+    /// above it in the tree too, a directory where the tree has one; and a
+    /// hard link names, in its place, the very entry it named in the tree.
+    /// Whatever holds of the tree holds of each of its places.
+    ///
+    /// # Errors
+    ///
+    /// [`Crossing`] for a hard link to a file of another place, which no
+    /// place alone can hold.
+    pub fn places(&self) -> Result<BTreeMap<String, Self>, Crossing> {
+        Self::placed(
+            self.entries
+                .iter()
+                .map(|(key, entry)| (key.clone(), entry.clone())),
+        )
+    }
+
+    /// [`Self::places`], the tree taken rather than copied: for a tree read
+    /// back whole, which nothing else holds.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::places`].
+    pub fn into_places(self) -> Result<BTreeMap<String, Self>, Crossing> {
+        Self::placed(self.entries.into_iter())
+    }
+
+    /// The places of a tree of `entries`, as [`Self::places`] says.
+    fn placed(
+        entries: impl Iterator<Item = (String, Entry)>,
+    ) -> Result<BTreeMap<String, Self>, Crossing> {
+        let mut places: BTreeMap<String, BTreeMap<String, Entry>> = BTreeMap::new();
+        for (key, mut entry) in entries {
+            let (name, below) = key.split_once('/').unwrap_or((&key, ""));
+            let place = places.entry(name.to_owned()).or_default();
+            if below.is_empty() {
+                continue;
+            }
+            if let Content::HardLink(target) = &entry.content {
+                let within = (target.strip_prefix(name))
+                    .and_then(|rest| rest.strip_prefix('/'))
+                    .ok_or_else(|| Crossing {
+                        path: key.clone(),
+                        target: target.clone(),
+                    })?;
+                entry.content = Content::HardLink(within.to_owned());
+            }
+            place.insert(below.to_owned(), entry);
+        }
+        Ok(places
+            .into_iter()
+            .map(|(name, entries)| (name, Self::unchecked(entries)))
+            .collect())
+    }
+
+    /// The trees of `places` grafted each below its name, a directory of its
+    /// own: [`Self::places`] the other way round, so that what one took apart
+    /// the other puts together.
+    ///
+    /// Each name is one component -- not empty, no slash, neither `.` nor
+    /// `..` -- the caller's own constant, held to that by its tests; the
+    /// tree is then a tree without [`Self::seeded`]'s checks: each key is a
+    /// key of a tree with one component before it, every entry above it the
+    /// name's directory or the grafted tree's own, and a hard link names the
+    /// same file below the same name.
+    #[must_use]
+    pub fn grafted<'a>(places: impl IntoIterator<Item = (&'static str, &'a Self)>) -> Self {
+        let mut entries = BTreeMap::new();
+        for (name, tree) in places {
+            entries.insert(name.to_owned(), Entry::directory(IMPLIED_DIRECTORY_MODE));
+            for (path, entry) in &tree.entries {
+                let mut entry = entry.clone();
+                if let Content::HardLink(target) = &entry.content {
+                    entry.content = Content::HardLink(format!("{name}/{target}"));
+                }
+                entries.insert(format!("{name}/{path}"), entry);
+            }
+        }
+        Self::unchecked(entries)
+    }
+
+    /// A tree of one file, `contents` with `mode`, at the top under `name`:
+    /// one component, as [`Self::grafted`] holds its names.
+    #[must_use]
+    pub fn holding(name: &'static str, contents: impl Into<Vec<u8>>, mode: u32) -> Self {
+        Self::unchecked(BTreeMap::from([(
+            name.to_owned(),
+            Entry::file(contents, mode),
+        )]))
     }
 
     /// Where this tree is now.

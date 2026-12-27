@@ -11,7 +11,7 @@
 
 use std::fmt;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// Why a text is not the value it is written as: each a sentence that
 /// names the text and what the type takes, for the reader to place at its
@@ -153,9 +153,47 @@ impl fmt::Display for Https {
     }
 }
 
-/// A SHA-256, written as sixty-four lower-case hexadecimal digits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(try_from = "String")]
+/// An HTTPS address that names a file: a release's, whose name is the
+/// address's last part, never empty. Made of an [`Https`] that names one,
+/// and only of one, so that no reader of it has a case of none to answer.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct HttpsFile {
+    /// The address.
+    address: Https,
+    /// The file it names.
+    file: String,
+}
+
+impl HttpsFile {
+    /// The file it names: the last part of its path.
+    #[must_use]
+    pub fn file(&self) -> &str {
+        &self.file
+    }
+}
+
+impl TryFrom<Https> for HttpsFile {
+    /// The address, handed back: it names no file.
+    type Error = Https;
+
+    fn try_from(address: Https) -> Result<Self, Https> {
+        match address.file().map(str::to_owned) {
+            Some(file) => Ok(Self { address, file }),
+            None => Err(address),
+        }
+    }
+}
+
+impl fmt::Display for HttpsFile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.address.fmt(formatter)
+    }
+}
+
+/// A SHA-256, written as sixty-four lower-case hexadecimal digits -- and
+/// written so again where a plan that holds one is handed on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Sha256([u8; 32]);
 
 impl Sha256 {
@@ -182,6 +220,12 @@ impl TryFrom<String> for Sha256 {
             Ok(()) if lower => Ok(Self(bytes)),
             _ => Err(Malformed::Sha256(text)),
         }
+    }
+}
+
+impl From<Sha256> for String {
+    fn from(sha256: Sha256) -> Self {
+        sha256.to_string()
     }
 }
 
@@ -504,8 +548,8 @@ impl fmt::Display for Version {
 /// feature, a Kconfig symbol, a value, a relative path inside the release:
 /// printable ASCII without a space, a quote, a backslash or a `$`, so that
 /// no word is read twice by anything that splits or expands it.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
-#[serde(try_from = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub struct Word(String);
 
 impl Word {
@@ -530,6 +574,12 @@ impl TryFrom<String> for Word {
         } else {
             Err(Malformed::Word(text))
         }
+    }
+}
+
+impl From<Word> for String {
+    fn from(word: Word) -> Self {
+        word.0
     }
 }
 
@@ -584,7 +634,9 @@ impl fmt::Display for Moment {
 
 #[cfg(test)]
 mod tests {
-    use super::{Citation, GitObject, Https, ImagePath, Licence, Moment, Name, Sha256, Word};
+    use super::{
+        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Moment, Name, Sha256, Word,
+    };
 
     /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
     /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).
@@ -619,7 +671,7 @@ mod tests {
     }
 
     /// Requirement: a recipe's values are read or refused by their grammar
-    /// (decision 0282, S1 and E1). Technique: equivalence partitioning with
+    /// (decision 0282, S1 and E1); a release's address names its file. Technique: equivalence partitioning with
     /// boundary values. Oracle: each type's grammar as its documentation
     /// states it.
     #[test]
@@ -636,6 +688,13 @@ mod tests {
             https("https://example.org/").expect("a directory").file(),
             None
         );
+        // An address of a file is one only where it names one, and hands it
+        // on; one that names none is handed back.
+        let file = HttpsFile::try_from(release.clone()).expect("names a file");
+        assert_eq!(file.file(), "a.tar.xz");
+        assert_eq!(file.to_string(), "https://www.kernel.org/pub/a.tar.xz");
+        let directory = https("https://example.org/").expect("a directory");
+        assert_eq!(HttpsFile::try_from(directory.clone()), Err(directory));
         for refused in [
             "http://a.org/x",
             "https://",

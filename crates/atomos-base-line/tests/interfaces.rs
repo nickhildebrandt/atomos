@@ -20,7 +20,6 @@
 use std::collections::BTreeSet;
 
 use atomos_image::elf::{self, Symbols};
-use atomos_recipe::line;
 
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
@@ -208,7 +207,7 @@ fn each_replacement_defines_the_replaced_versions_under_its_soname() {
 #[test]
 fn each_gated_library_is_its_recipe_s_own_output() {
     for replacement in [ZLIB, BZIP2] {
-        let recipe = line::recipes()
+        let recipe = atomos_base_line::recipes()
             .expect("the line's recipes")
             .into_iter()
             .find(|recipe| recipe.name.as_str() == replacement.recipe)

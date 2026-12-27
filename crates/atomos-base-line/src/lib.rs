@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base line's definition: its recipes, the keys and tag objects they
-//! name, and the one value of each thing every recipe shares ([`BASE`]).
+//! The base line's definition: its recipes, its toolchain, the keys and tag
+//! objects they name, and the one value of each thing every recipe shares
+//! ([`BASE`]).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `keys/<file>` and `tags/<file>` compiled in, so that the line a release
-//! builds is the line its atomos carries, keyed with its code. A kernel's
+//! `toolchain.yaml`, `keys/<file>` and `tags/<file>` -- and compiled in, so
+//! that the line a release builds is the line its atomos carries, keyed with
+//! its code. Each is read by `atomos-recipe`'s reader, the one reader of the
+//! format, and held to the name of its file and the line's order. A kernel's
 //! configuration (`configurations/<file>`) is not: it is read from the
 //! line's data when the kernel is built ([`configuration`]), held to the
 //! SHA-256 its recipe pins -- and so to the recipe's key -- and never part
@@ -18,18 +21,63 @@
 //! recipe's `<group>-gid`, [decision 0026] as amended) -- read by the engine
 //! when it lays the base.
 //!
+//! ```
+//! use std::collections::BTreeMap;
+//!
+//! use atomos_base_line::BASE;
+//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::plan::plan;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let environment = Environment { output: [1; 32], description: [2; 32] };
+//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! // A kernel trusts the certificate its modules are signed for: the
+//! // release's, issued by its signer; here a test's.
+//! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
+//! let given = Given {
+//!     protocol: &[0; 32],
+//!     environment: &environment,
+//!     compilers: &compilers,
+//!     inputs: &BTreeMap::new(),
+//!     module_certificate: Some(&certificate),
+//! };
+//! for recipe in atomos_base_line::recipes()? {
+//!     // Every command and variable of its build, before anything runs.
+//!     let planned = plan(&recipe, &BASE);
+//!     // The key its result is kept under, of what its build reads.
+//!     let keyed = recipe.keyed(&BASE, &given)?;
+//!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
+//!     assert!(!planned.steps.is_empty());
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Why it is a crate of its own
+//!
+//! The line is data of the format `atomos-recipe` owns, and changes with
+//! every release a recipe takes; the code that carries a recipe's plan out
+//! is keyed by its own narrow epoch, the key's `protocol` part, and links no
+//! crate that holds the line's recipes (roadmap M24.4, as amended on
+//! 2026-12-25). So the line is a crate of its own, which that code does not
+//! link: a recipe added or changed moves no other recipe's key. While the
+//! recipes lay in the format's crate, the epoch of the recipes moved 45
+//! times in 100 commits ([measurement 0384]).
+//!
 //! [decision 0026]: ../../../docs/decisions/0026-the-accounts-debian-makes.md
+//! [measurement 0384]: ../../../docs/measurements/0384-how-often-a-recipe-was-built-again-and-why.md
+
+#![forbid(unsafe_code)]
 
 use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
-
-use super::profile::PROFILE;
-use super::system::Build;
-use super::toolchain::{self, Toolchain};
-use super::value::Sha256;
-use super::{Layout, Line, Recipe, Refused, read};
+use atomos_recipe::profile::PROFILE;
+use atomos_recipe::system::Build;
+use atomos_recipe::toolchain::{self, Toolchain};
+use atomos_recipe::value::Sha256;
+use atomos_recipe::{Layout, Line, Recipe, Refused, read};
 
 /// The base line: the baseline, the build profile and the layout.
 pub const BASE: Line = Line {
@@ -319,7 +367,9 @@ pub fn files() -> [Vec<String>; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONFIGURATIONS, RECIPES, Refused, configuration, named};
+    use atomos_recipe::Refused;
+
+    use super::{CONFIGURATIONS, RECIPES, configuration, named};
 
     /// Requirement: a recipe is named as its file is, or the line is
     /// refused. Technique: error guessing -- a recipe read under another

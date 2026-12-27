@@ -182,9 +182,13 @@ with a comment in any module it reaches: on 2026-12-23 one in the systemd
 module gave OpenZFS's kernel module a new key above, and every tree, VM
 and user paid a compile of three minutes for it (effectpool). OpenZFS's
 module keeps the key above until it is a recipe of the base line
-(02-kernelsign, decision 0300), and the store adds the engine's epoch to a
-kept recipe's result until the facility runs a plan by the recipe's key
-(roadmap M24.4).
+(02-kernelsign, decision 0300). A recipe of the line is run by its own key
+(`atomos_engine::line`, roadmap M24.4), whose `protocol` part is the
+runner's epoch; the store still adds the engine's epoch of the facility and
+the line's run -- and so of the sandbox they reach -- to a kept result,
+since the sandbox that lays and reads a plan's places is the engine's code
+and no part of that key -- until it leaves the engine with the store of
+content keys.
 
 Nothing of one machine is in such a key, so one `recipes/` can serve many
 builds: the acceptance tests link theirs to one directory under `target/`,

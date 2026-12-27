@@ -86,6 +86,7 @@ mod error;
 mod handoff;
 mod kept;
 mod own;
+mod realise;
 mod recipe;
 mod said;
 mod security_modules;
@@ -115,6 +116,7 @@ use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, fold, stage, sync};
+pub use realise::{Access, Laid, Realisation, Realised, Release};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -792,6 +794,7 @@ impl Sandbox {
     fn enter(
         &self,
         shape: Shape,
+        order: Option<&realise::Ordered>,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
@@ -862,7 +865,7 @@ impl Sandbox {
         let mut pipe = child.stdin.take();
         let told = pipe.as_mut().map(|pipe| {
             pipe.write_all(go)?;
-            framed(pipe, encoded(shape, commands).expose_secret())
+            framed(pipe, encoded(shape, commands, order).expose_secret())
         });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -909,11 +912,16 @@ impl Sandbox {
         // The inside writes the program's own status down, because an exit
         // code cannot carry both "the program failed" and "the sandbox never
         // got that far" without one of them being guessed at.
-        let program = commands
-            .first()
-            .and_then(|command| command.first())
-            .cloned()
-            .unwrap_or_default();
+        // A plan carried out is no command of these: its runner says which
+        // step failed in the status it writes.
+        let program = match order {
+            Some(_) => "the plan".to_owned(),
+            None => commands
+                .first()
+                .and_then(|command| command.first())
+                .cloned()
+                .unwrap_or_default(),
+        };
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(why_it_failed(&inner, program, status, &heard))
     }
@@ -996,7 +1004,7 @@ impl Sandbox {
         )
         .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
-        let (gone, left) = self.through_the_pipe((shape, &at), commands, environment)?;
+        let (gone, left) = self.through_the_pipe((shape, &at), None, commands, environment)?;
         image
             .undergo(&gone, left)
             .map_err(|error| self.unreadable(&error))?;
@@ -1052,9 +1060,9 @@ impl Sandbox {
             source,
         };
         self.take_away(&place)?;
-        let read = recipe::laid(&place, recipe)
-            .map_err(at)
-            .and_then(|()| self.through_the_pipe((Shape::Recipe, &in_work), commands, environment));
+        let read = recipe::laid(&place, recipe).map_err(at).and_then(|()| {
+            self.through_the_pipe((Shape::Recipe, &in_work), None, commands, environment)
+        });
         // Whichever way it went, laid halfway or run: nothing to keep.
         let removed = self.take_away(&place);
         let (gone, left) = read?;
@@ -1078,6 +1086,7 @@ impl Sandbox {
     fn through_the_pipe(
         &self,
         (shape, at): (Shape, &dyn Fn(std::io::Error) -> Error),
+        order: Option<&realise::Ordered>,
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<crate::layer::Record, Error> {
@@ -1086,7 +1095,7 @@ impl Sandbox {
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
-            let entered = self.enter(shape, commands, environment);
+            let entered = self.enter(shape, order, commands, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -1102,10 +1111,15 @@ impl Sandbox {
 
     /// What came back could not be read as a tree, `error` saying why.
     fn unreadable(&self, error: &dyn std::error::Error) -> Error {
-        Error::Io {
-            path: self.work.join(RESULT).display().to_string(),
-            source: std::io::Error::new(std::io::ErrorKind::InvalidData, said(error)),
-        }
+        unreadable_in(&self.work, error)
+    }
+}
+
+/// What a sandbox in `work` handed back, refused as unreadable for `error`.
+fn unreadable_in(work: &Path, error: &dyn std::error::Error) -> Error {
+    Error::Io {
+        path: work.join(RESULT).display().to_string(),
+        source: std::io::Error::new(std::io::ErrorKind::InvalidData, said(error)),
     }
 }
 
@@ -1581,7 +1595,12 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // unmapped -- the overflow group to every program -- and reach nothing
     // in it: the root is the builder's own, and so is every directory bound
     // into it (sandbox-security.md, R17).
-    if decoded(commands.expose_secret())?.expose_secret().shape != Shape::Recipe {
+    if decoded(commands.expose_secret())?
+        .expose_secret()
+        .shape
+        .ids()
+        != Ids::Own
+    {
         atomos_syscall::thread::setgroups(&[])
             .or_unavailable("this sandbox could not leave the build's groups")?;
     }
@@ -1635,7 +1654,12 @@ fn namespaces(work: &Path) -> Result<(), Error> {
 /// their own; this one stays where the tree is a directory, so that it can
 /// read the upper layer and fold it in once they are gone.
 fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
-    if decoded(commands)?.expose_secret().shape == Shape::Recipe {
+    let handed = decoded(commands)?;
+    // A plan's sandbox is handed its order and no other is ([`decoded`]).
+    if let Some(order) = &handed.expose_secret().order {
+        return realise::first_process(work, commands, &order.placed);
+    }
+    if handed.expose_secret().shape == Shape::Recipe {
         return recipe::first_process(work, commands);
     }
     let at = |source| Error::Io {
@@ -1943,7 +1967,10 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    run_in_order(commands, &mut status_file, answer.as_ref())
+    match &handed.order {
+        Some(order) => realise::carried_out(order, &mut status_file),
+        None => run_in_order(commands, &mut status_file, answer.as_ref()),
+    }
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -2014,16 +2041,23 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Where a program's standard error goes, and its output unless it is
+/// kept: where its standard output does, which the build reads as what the
+/// programs said, in the order they said it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a program's standard error goes where its standard output does, which the build reads as what the programs said: a channel handed to a child (CONTRIBUTING.md §6b)"
+)]
+fn the_programs_log() -> Result<std::os::fd::OwnedFd, std::io::Error> {
+    std::io::stdout().as_fd().try_clone_to_owned()
+}
+
 /// Run the programs in order; the first one that fails is the answer.
 ///
 /// An index that could not be updated is not a reason to try to install from
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program's standard error goes where its standard output does, which the build reads as what the programs said: a channel handed to a child (CONTRIBUTING.md §6b)"
-)]
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,
@@ -2040,10 +2074,7 @@ fn run_in_order(
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
         // said it; this process's own standard error is its own (`Said`).
-        let errors = std::io::stdout()
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(io("standard output"))?;
+        let errors = the_programs_log().map_err(io("standard output"))?;
         let output = match answer {
             Some(answer) => Stdio::from(answer.try_clone().map_err(io("the answer"))?),
             None => Stdio::inherit(),
