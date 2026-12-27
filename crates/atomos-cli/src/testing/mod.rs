@@ -36,6 +36,7 @@ pub(crate) mod record;
 mod report;
 mod requests;
 mod running;
+mod sources;
 mod stand_in;
 mod steps;
 mod summary;
@@ -408,6 +409,10 @@ const BREAKING: Duration = Duration::from_mins(30);
 /// What an image carries that a test asks with.
 struct Carried {
     image: read::Image,
+    /// The record of what its copies were copied from, read from the
+    /// project where the test was handed it (roadmap M3.227): none for an
+    /// image tested on its own, or one that copies nothing.
+    sources: Option<String>,
     /// The system for its slot, where the image is a UKI whose command line
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
@@ -604,6 +609,21 @@ impl Carried {
                 ] => Some(name.to_owned()),
                 _ => None,
             })
+    }
+
+    /// The daemon `program` a test image of the machine is made with, the
+    /// files its tests place, `fixtures`, the record of what its copies
+    /// were copied from (roadmap M3.227), and the services a coverage run
+    /// measures, `measured`.
+    fn daemon<'a>(
+        &'a self,
+        program: &'a [u8],
+        fixtures: &'a [fixtures::Laid],
+        measured: &'a [String],
+    ) -> fixtures::Daemon<'a> {
+        fixtures::Daemon::of(program, fixtures)
+            .copied_from(self.sources.as_deref())
+            .measuring(measured)
     }
 }
 
@@ -1612,6 +1632,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     };
     Ok(Carried {
         image,
+        sources: None,
         system,
         memory,
         nvme,

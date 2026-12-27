@@ -218,6 +218,38 @@ fn dot_files_come_along_only_when_they_were_asked_for() {
     );
 }
 
+/// Verifies: REQ-TEST-861. Technique: partition. Oracle: specification.
+#[test]
+fn a_walk_without_dot_files_names_the_top_most_ones_it_left_out() {
+    // A test holds a copy to these: what the build left out must not be in
+    // the image either (roadmap M3.227). Only the top-most dot name, since
+    // nothing beneath it was looked at; none at all with dot files.
+    let workspace = Workspace::new("left");
+    workspace.file("site/index.html", "page", 0o644);
+    workspace.file("site/.htaccess", "rules", 0o644);
+    workspace.file("site/.git/config", "repository", 0o644);
+    workspace.file("site/assets/.keep", "", 0o644);
+
+    let (walked, left) = workspace
+        .sources()
+        .walk_leaving("site", false)
+        .expect("a tree");
+    assert_eq!(
+        walked
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["assets", "index.html"]
+    );
+    assert_eq!(left, [".git", ".htaccess", "assets/.keep"]);
+
+    let (_, left) = workspace
+        .sources()
+        .walk_leaving("site", true)
+        .expect("a tree");
+    assert!(left.is_empty(), "{left:?}");
+}
+
 #[test]
 fn a_source_that_climbs_out_of_the_configurations_directory_is_refused() {
     // A `..` makes the build depend on where the configuration happened to be
