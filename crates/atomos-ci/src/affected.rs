@@ -22,7 +22,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::process::{self, Program};
+use atomos_syscall_process::supervision;
+
+use crate::process::Program;
 
 /// The helper that holds the rule, from the repository's root.
 pub const HELPER: &str = "ci/affected.py";
@@ -50,7 +52,7 @@ pub enum Error {
     Changed(#[from] crate::repository::Error),
     /// The helper could not be started, or ran past its bound.
     #[error("{HELPER} could not be asked")]
-    Asked(#[from] process::Error),
+    Asked(#[from] supervision::Error),
     /// The helper failed.
     #[error("{HELPER} failed with status {status}: {said}")]
     Failed {
