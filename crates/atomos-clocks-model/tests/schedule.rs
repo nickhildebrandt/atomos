@@ -31,6 +31,7 @@ use jiff::tz::TimeZone;
 use proptest::prelude::*;
 
 use common::alarms::alarm_at;
+use common::identifiers::new_id;
 use common::moments::{instant, zone};
 
 /// An hour, the unit the tests move their clocks and spans by.
@@ -462,7 +463,7 @@ fn the_machine_wakes_at_the_lead_before_the_earliest_ring_or_end() {
         Some(hour.saturating_sub(WAKE_LEAD))
     );
     // A timer ending sooner is woken for instead.
-    let timer = Timer::new(600, String::new());
+    let timer = Timer::new(new_id(), 600, String::new());
     let timer_id = timer.id.clone();
     schedule
         .set_timer(timer)
@@ -502,7 +503,7 @@ fn the_machine_wakes_at_the_lead_before_the_earliest_ring_or_end() {
 fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     let mut clocks = Clocks::at(instant("2026-06-01T06:00:00Z"), "UTC");
     let mut schedule = Schedule::default();
-    let timer = Timer::new(90, "Tea".to_owned());
+    let timer = Timer::new(new_id(), 90, "Tea".to_owned());
     let id = timer.id.clone();
     schedule
         .set_timer(timer)
@@ -529,7 +530,7 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     schedule
         .pause_timer(&id, &clocks.reading())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut edited = Timer::new(300, "Green tea".to_owned());
+    let mut edited = Timer::new(new_id(), 300, "Green tea".to_owned());
     edited.id = id.clone();
     edited.colour = Some(Accent::Green);
     schedule
@@ -610,10 +611,14 @@ fn a_command_for_an_unknown_item_is_refused_and_the_schedule_is_bounded() {
         })
     );
     for _ in 0..TIMER_LIMIT {
-        assert!(schedule.set_timer(Timer::new(60, String::new())).is_ok());
+        assert!(
+            schedule
+                .set_timer(Timer::new(new_id(), 60, String::new()))
+                .is_ok()
+        );
     }
     assert_eq!(
-        schedule.set_timer(Timer::new(60, String::new())),
+        schedule.set_timer(Timer::new(new_id(), 60, String::new())),
         Err(Error::Full {
             kind: "timers",
             limit: TIMER_LIMIT
@@ -633,7 +638,7 @@ fn a_command_for_an_unknown_item_is_refused_and_the_schedule_is_bounded() {
     let timers: Vec<Timer> = schedule.timers().to_vec();
     let mut more = timers.clone();
     more.insert(1, timers[0].clone());
-    more.push(Timer::new(60, String::new()));
+    more.push(Timer::new(new_id(), 60, String::new()));
     let made = Schedule::new(doubled, more);
     assert_eq!(made.alarms(), alarms.as_slice());
     assert_eq!(
@@ -797,7 +802,7 @@ proptest! {
         schedule
             .set_alarm(alarm, &reading)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let timer = Timer::new(seconds, String::new());
+        let timer = Timer::new(new_id(), seconds, String::new());
         let timer_id = timer.id.clone();
         schedule
             .set_timer(timer)
