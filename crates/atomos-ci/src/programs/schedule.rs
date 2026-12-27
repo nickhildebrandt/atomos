@@ -28,6 +28,9 @@
 //! CI's rule over its runs in the tree's history, its step's where it
 //! never ran there ([`Measured::deadline`]). Past it, its group is asked to
 //! end and ended a [`crate::process::GRACE`] later, and it counts as hung.
+//! Before that first signal, what each of its processes and threads was
+//! doing and the last lines it had said are read ([`crate::stacks`]), and
+//! kept after its output in its step's `.ran`; the grace counts from after.
 //! The machine's history orders and admits; only the tree's decides a
 //! verdict, which another tree's runs of a program of the same name -- a
 //! test split, or hung, on another branch -- never move.
@@ -73,7 +76,9 @@ use super::kept::{self, Measured};
 use super::network;
 use super::recorded::{self, Recorded};
 use super::stage::NOT_STARTED;
+use crate::deadline::{Basis, Deadline};
 use crate::process::{Exit, Program, Started};
+use crate::stacks;
 
 /// How often the machine's load is looked at.
 pub const TICK: Duration = Duration::from_millis(50);
@@ -387,7 +392,10 @@ struct Planned {
     need: f64,
     /// Whether the machine's history has a passing run of it.
     measured: bool,
-    deadline: Duration,
+    deadline: Deadline,
+    /// What it was doing when its deadline cut it, read before the first
+    /// signal ([`stacks::record`]): none where its deadline did not.
+    record: Option<String>,
     state: State,
 }
 
@@ -654,7 +662,11 @@ fn planned(
                         .join(format!("{}.{index}.program", step.number)),
                     need: share,
                     measured: false,
-                    deadline: step.deadline,
+                    deadline: Deadline {
+                        within: step.deadline,
+                        basis: Basis::Unmeasured,
+                    },
+                    record: None,
                     key: String::new(),
                     arguments: run.arguments,
                     network: run.network,
@@ -686,11 +698,11 @@ fn planned(
         let runs = known.get(&key).unwrap_or(&empty);
         program.need = runs.need(share);
         program.measured = !runs.passed.is_empty();
-        program.deadline = own
-            .get(&key)
-            .unwrap_or(&empty)
-            .deadline(setting.floor, steps[program.step].deadline, setting.ceiling)
-            .within;
+        program.deadline = own.get(&key).unwrap_or(&empty).deadline(
+            setting.floor,
+            steps[program.step].deadline,
+            setting.ceiling,
+        );
         program.key = key;
     }
     Ok(programs)
@@ -792,7 +804,21 @@ fn supervised(
         }
         for program in programs.iter_mut() {
             if let State::Running(started, _) = &mut program.state {
-                started.hold_to(program.deadline).map_err(Error::Waited)?;
+                // What it was doing, kept before the first signal changes
+                // it; its grace counts from after.
+                if started
+                    .due(program.deadline.within)
+                    .map_err(Error::Waited)?
+                {
+                    program.record = Some(stacks::record(
+                        started.id(),
+                        &program.deadline,
+                        &program.log,
+                    ));
+                }
+                started
+                    .hold_to(program.deadline.within)
+                    .map_err(Error::Waited)?;
             }
         }
     }
@@ -848,6 +874,10 @@ fn written<'a>(
             took += own;
             slowest = slowest.max(own);
             ran.extend(std::fs::read(&program.log).unwrap_or_default());
+            if let Some(record) = &program.record {
+                ran.push(b'\n');
+                ran.extend(record.as_bytes());
+            }
             if let Status::Exited(code) = status
                 && code != 0
             {
@@ -899,7 +929,7 @@ fn written<'a>(
             },
         );
     let deadline = late.map_or(step.deadline, |(position, _, _)| {
-        programs[position].deadline
+        programs[position].deadline.within
     });
     let write = |name: String, bytes: &[u8]| {
         let path = results.join(name);
@@ -931,6 +961,7 @@ mod tests {
         Error, Network, Pending, Planned, ROOM, State, Status, StepLine, TICK, admitted, counted,
         cut_short_longest, ordered, runnable, runnable_now, settled, shared_out, steps, written,
     };
+    use crate::deadline::{Basis, Deadline};
     use crate::process::Program;
     use crate::programs::kept::{LEAST_NEED, Measured};
     use crate::programs::recorded::Recorded;
@@ -1085,7 +1116,11 @@ mod tests {
             log: PathBuf::from("/dev/null"),
             need: 1.0,
             measured: true,
-            deadline: Duration::ZERO,
+            deadline: Deadline {
+                within: Duration::ZERO,
+                basis: Basis::Floor,
+            },
+            record: None,
             state: State::Running(Box::new(started), Instant::now()),
         };
         (program, pid)
@@ -1229,7 +1264,11 @@ mod tests {
             log,
             need: 1.0,
             measured: true,
-            deadline: Duration::from_secs(60),
+            deadline: Deadline {
+                within: Duration::from_secs(60),
+                basis: Basis::Floor,
+            },
+            record: None,
             state,
         }
     }
@@ -1442,7 +1481,10 @@ mod tests {
                     },
                 };
                 Planned {
-                    deadline: Duration::from_secs(case.deadline),
+                    deadline: Deadline {
+                        within: Duration::from_secs(case.deadline),
+                        basis: Basis::Floor,
+                    },
                     ..ended(results, index, state)
                 }
             })
