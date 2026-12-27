@@ -319,13 +319,7 @@ fn walked(root: File, to: &str) -> Result<(Way, String), String> {
 /// The machine's placing: its world read once, as the daemon first asks.
 static MACHINE: std::sync::LazyLock<Placing> = std::sync::LazyLock::new(Placing::on_the_machine);
 
-/// `claim` asked on the machine as [`crate::answer::about`] asks it, with
-/// its test's files in place ([`Placing::about`]).
-pub(crate) fn ask(claim: &Claim) -> Answer {
-    MACHINE.about(claim, crate::answer::about)
-}
-
-/// [`ask`], and of a step's `journal` among a test's steps (decision 0277
+/// [`asked`] in an asking of its own, and of a step's `journal` among a test's steps (decision 0277
 /// §3) the unit's lines since the journal's end was `marked`, just before
 /// the act the step follows -- where it was marked at all.
 pub(crate) fn ask_since(claim: &Claim, marked: Option<&str>) -> Answer {
@@ -349,6 +343,12 @@ fn asked_since(claim: &Claim, marked: Option<&str>, asking: crate::journal::Aski
             )
         })
         .unwrap_or_else(|| crate::answer::about(claim))
+}
+
+/// `claim` asked on the machine as [`crate::answer::asked`] asks it within
+/// `asking`, with its test's files in place ([`Placing::about`]).
+pub(crate) fn asked(claim: &Claim, asking: &crate::answer::Asking) -> Answer {
+    MACHINE.about(claim, |claim| crate::answer::asked(claim, asking))
 }
 
 /// The directory `name` in `parent`, opened, never through a link -- made
@@ -1019,12 +1019,15 @@ pub(crate) mod tests {
         // makes places nothing, whatever the machine's world names.
         let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
         let own = &claims[0];
-        assert_eq!(super::ask(own), crate::answer::about(own));
+        assert_eq!(
+            super::asked(own, &crate::answer::Asking::default()),
+            crate::answer::about(own)
+        );
     }
 
     /// Requirement decision 0277 §3: partition of what `ask_since` is given
     /// -- no mark, a mark and a claim of no step, a mark and a step of a kind
-    /// not of the journal -- each asked as `ask` asks it; only a step's
+    /// not of the journal -- each asked as `asked` asks it; only a step's
     /// `journal` reads since the mark (the journal's own tests). Oracle:
     /// the claim asked by its kind as the daemon asks every claim.
     #[test]
