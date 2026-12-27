@@ -12,8 +12,10 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
+use atomos_qemu::tpm_commands;
 use atomos_testkit::qemu::workspace;
 
 use crate::{
@@ -99,6 +101,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
         assert!(!again.contains(line), "{line}:\n{}", tail(&again));
     }
     sealed_and_held(&again, "again");
+    opened_once_every_failure_read_again(&kept);
 
     // Another TPM: nothing opens, which the console says; a key anew,
     // sealed in the old one's place.
@@ -247,6 +250,10 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed"];
 /// a policy measured past, which only a TPM measures.
 const WITHOUT_A_TPM: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_closed"];
 
+/// The PCR the kernel's IMA measures into: Debian's kernel's
+/// `CONFIG_IMA_MEASURE_PCR_IDX`, 10, which nothing of systemd's extends.
+const IMA_PCR: u32 = 10;
+
 /// What the machine built in `at` said on its console while starting as
 /// `name`, on the TPM whose directory is `tpm` or on none, its daemon told
 /// that the claims `failing` names fail there, and the one Ed25519 host key
@@ -319,6 +326,51 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -
             .count()
     );
     (said, keys[0].clone())
+}
+
+/// What the TPM kept in `kept` was given, the oracle of what failed a policy
+/// session, as no log of the machine's names IMA's measurements: one opening
+/// in its life -- the first boot seals and opens nothing -- every session of
+/// it that failed failed with `TPM_RC_PCR_CHANGED`, by a PCR the kernel's
+/// IMA alone measured while it was open (its Secure Boot policy measures
+/// each module loaded, never one of systemd's PCRs), and the opening ended
+/// in the same unseal's success. `TPM_RC_PCR_CHANGED` is the TPM's "read
+/// again", which `systemd-creds` answers with a new session by design
+/// (roadmap M4.238): exact, not a count below its bound -- a session
+/// failed with any other code is red at its first, and so is one no
+/// unseal that succeeded follows.
+fn opened_once_every_failure_read_again(kept: &Path) {
+    let given = std::fs::read_to_string(
+        atomos_qemu::tpm::Tpm::named(kept, "tpm")
+            .expect("a name")
+            .commands(),
+    )
+    .expect("the TPM's commands");
+    let openings =
+        tpm_commands::openings(&tpm_commands::exchanges(&given).expect("the TPM's commands read"));
+    eprintln!(
+        "again: the openings, each failed session with its code and the PCRs measured while it \
+         was open: {openings:?}"
+    );
+    let [opening] = openings.as_slice() else {
+        panic!("one opening in the TPM's life, the second boot's, unsealed: {openings:?}");
+    };
+    assert!(
+        opening.unsealed,
+        "a failed session no unseal that succeeded follows: {opening:?}"
+    );
+    for failed in &opening.failed {
+        assert_eq!(
+            failed.code,
+            tpm_commands::PCR_CHANGED,
+            "a policy session failed with another code than TPM_RC_PCR_CHANGED: {failed:?}"
+        );
+        assert_eq!(
+            failed.measured,
+            BTreeSet::from([IMA_PCR]),
+            "a policy session failed by another PCR than IMA's: {failed:?}"
+        );
+    }
 }
 
 /// That the boot of `name` which `said` it holds its host key sealed to
