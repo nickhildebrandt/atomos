@@ -2327,14 +2327,14 @@ fn started_by_the_bus() {
         let home = scratch.path().join(home);
         std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
         let served =
-            activation::started_by_the_bus(Path::new(PROGRAM), SCHEMA, request, |command| {
+            activation::started_by_the_bus(Path::new(PROGRAM), SCHEMA.word(), request, |command| {
                 command.env("XDG_DATA_HOME", &home);
             });
         assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
         assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
         quiet("started by the bus", &served.errors);
         if let Request::Open(_) = request {
-            let kept = read(&home.join(SCHEMA).join(model::FILE_NAME));
+            let kept = read(&home.join(SCHEMA.word()).join(model::FILE_NAME));
             let state = model::read(kept.as_bytes())
                 .unwrap_or_else(|error| panic!("{}: {kept}", said(&error)));
             let pages: Vec<Vec<Option<&str>>> = state
@@ -2353,7 +2353,7 @@ fn started_by_the_bus() {
     }
     let home = scratch.path().join("unasked");
     std::fs::create_dir(&home).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let unasked = activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA, |command| {
+    let unasked = activation::started_by_the_bus_unasked(Path::new(PROGRAM), SCHEMA.word(), |command| {
         command.env("XDG_DATA_HOME", &home);
     });
     assert_eq!(unasked.exit, Some(0), "asked nothing: {}", unasked.errors);
