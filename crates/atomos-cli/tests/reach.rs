@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos coverage show` from the outside (decision 0277 §9, roadmap
+//! `atomos reach show` from the outside (decision 0277 §9, roadmap
 //! M3.154): the surface a machine declares, what asks each part, the tests
 //! to copy for the rest -- and, with a run's record, the parts a test of the
 //! project's took a connection on, and what of the record counts for none.
@@ -24,14 +24,14 @@ use atomos_testkit::timeout::Timeout;
 
 use common::{Workspace, copied};
 
-/// `atomos coverage show` of the project at `project` with `arguments`:
+/// `atomos reach show` of the project at `project` with `arguments`:
 /// whether it succeeded, what it answered on standard output and what it
 /// said on standard error.
-fn coverage_shown(project: &Path, arguments: &[&str]) -> (bool, String, String) {
+fn reach_shown(project: &Path, arguments: &[&str]) -> (bool, String, String) {
     let out = common::atomos()
         .timeout(Timeout::Start)
         .args([
-            "coverage".as_ref(),
+            "reach".as_ref(),
             "show".as_ref(),
             "-p".as_ref(),
             project.as_os_str(),
@@ -48,7 +48,7 @@ fn coverage_shown(project: &Path, arguments: &[&str]) -> (bool, String, String) 
 
 /// The served machine's project, copied into a workspace of its own.
 fn served_project(name: &str) -> Workspace {
-    let at = Workspace::new(&format!("coverage-{name}"));
+    let at = Workspace::new(&format!("reach-{name}"));
     copied(Path::new("data/machines/served"), &at);
     at
 }
@@ -72,10 +72,10 @@ fn a_port_a_run_saw_connected_is_reached_and_no_test_is_proposed_for_it() {
     // A state transition of the spare service's port: unreached, with a
     // page proposed; then, with a record in which a test of the project's
     // took a connection on it, reached, its proposal gone. Oracle: the
-    // record's documented form (atomos_config::coverage::record) and the
+    // record's documented form (atomos_config::reach::record) and the
     // configuration's two ports, one a test of the project's asks.
     let at = served_project("record");
-    let (ok, before, said) = coverage_shown(&at, &[]);
+    let (ok, before, said) = reach_shown(&at, &[]);
     assert!(ok, "{said}");
     assert!(before.contains("Reached  1 of 4 parts"), "{before}");
     assert!(
@@ -93,7 +93,7 @@ fn a_port_a_run_saw_connected_is_reached_and_no_test_is_proposed_for_it() {
              \"port\":\"tcp/8081\"}",
         ],
     );
-    let (ok, after, said) = coverage_shown(&at, &["-m", "served", "--record", &record]);
+    let (ok, after, said) = reach_shown(&at, &["-m", "served", "--record", &record]);
     assert!(ok, "{said}");
     assert!(
         after.contains("Reached  2 of 4 parts")
@@ -116,7 +116,7 @@ fn what_a_record_holds_that_counts_for_no_test_shown_is_said() {
              \"tcp/8080\"}",
         ],
     );
-    let (ok, _, said) = coverage_shown(&at, &["--record", &record]);
+    let (ok, _, said) = reach_shown(&at, &["--record", &record]);
     assert!(ok, "{said}");
     assert!(
         said.contains(
@@ -132,7 +132,7 @@ fn what_a_record_holds_that_counts_for_no_test_shown_is_said() {
              \"port\":\"tcp/8080\"}",
         ],
     );
-    let (ok, _, said) = coverage_shown(&at, &["--record", &record]);
+    let (ok, _, said) = reach_shown(&at, &["--record", &record]);
     assert!(ok, "{said}");
     assert!(
         said.contains(
@@ -148,7 +148,7 @@ fn a_machine_or_a_record_that_cannot_be_read_is_refused_by_its_name() {
     // there: a machine the project lacks, a record that is no file, and
     // one that is not a record. Oracle: the error, which names it.
     let studio = Path::new("../../examples/studio");
-    let (ok, _, said) = coverage_shown(studio, &["-m", "printer"]);
+    let (ok, _, said) = reach_shown(studio, &["-m", "printer"]);
     assert!(!ok, "refused");
     assert!(
         said.contains(
@@ -157,15 +157,15 @@ fn a_machine_or_a_record_that_cannot_be_read_is_refused_by_its_name() {
         ),
         "{said}"
     );
-    let at = Workspace::new("coverage-unread");
+    let at = Workspace::new("reach-unread");
     let absent = at.join("absent.json").display().to_string();
-    let (ok, _, said) = coverage_shown(studio, &["--record", &absent]);
+    let (ok, _, said) = reach_shown(studio, &["--record", &absent]);
     assert!(!ok, "refused");
     assert!(said.contains(&format!("reading {absent}")), "{said}");
     let foreign = at.join("foreign.json");
     std::fs::write(&foreign, "[]").expect("written");
     let foreign = foreign.display().to_string();
-    let (ok, _, said) = coverage_shown(studio, &["--record", &foreign]);
+    let (ok, _, said) = reach_shown(studio, &["--record", &foreign]);
     assert!(!ok, "refused");
     assert!(
         said.contains(&format!("reading the record {foreign}")),
@@ -177,7 +177,7 @@ fn a_machine_or_a_record_that_cannot_be_read_is_refused_by_its_name() {
 fn every_machine_is_shown_where_none_is_named() {
     // Boundary: no `-m`, every machine of the project. Oracle: the
     // studio's configuration, its four machines.
-    let (ok, out, said) = coverage_shown(Path::new("../../examples/studio"), &[]);
+    let (ok, out, said) = reach_shown(Path::new("../../examples/studio"), &[]);
     assert!(ok, "{said}");
     for machine in ["router", "files", "intranet", "desk"] {
         assert!(
@@ -194,7 +194,7 @@ fn a_test_that_repeats_a_derived_claim_is_said_and_counts_for_nothing() {
     // service's unit (services:running), named beside the test; and the
     // parts reached, which it does not change.
     let at = served_project("repeated");
-    let (ok, out, said) = coverage_shown(&at, &[]);
+    let (ok, out, said) = reach_shown(&at, &[]);
     assert!(ok, "{said}");
     assert!(
         out.contains("tests:spare-runs  asks exactly what services:running/spare asks"),
