@@ -39,7 +39,7 @@ use super::workload::Played;
 use crate::command::Settings;
 use crate::injection::Touching;
 use crate::machine::Machine;
-use crate::record::Record;
+use atomos_test_record::Conclusion;
 
 /// The claim's word.
 pub const CLAIM: &str = "scrolling";
@@ -133,7 +133,7 @@ pub fn played(
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     super::workload::run(super::workload::Workload::Scrolling, machine, settings)
 }
 

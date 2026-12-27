@@ -19,8 +19,8 @@ use super::{Presentations, Shaders};
 use crate::launcher::{self, Launched, Launches, Unseen};
 use crate::machine::Machine;
 use crate::manager::Units;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::starts::{self, Alone, App, Cache, Person, apps_slice};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// How long the overview is given before the dock is clicked in the early
 /// starts ([`early`]): the half second a person's click may come after
@@ -73,9 +73,9 @@ pub fn early<U: Units + Launches, P: Presentations>(
     machine: &Machine,
     (uid, apps): (u32, &[App]),
     (person, session): (&mut U, &mut P),
-    (shaders, mut record): (Shaders, Record),
+    (shaders, mut record): (Shaders, Conclusion),
     hurry: impl FnOnce(&mut U),
-) -> Record {
+) -> Conclusion {
     if shaders == Shaders::Uncached || record.verdict != Verdict::Recorded {
         return record;
     }
@@ -135,8 +135,8 @@ mod tests {
     use crate::claims::app_starts::tests::{Disturbed, INSTANCE, Played, Shown, app, laid_out};
     use crate::launcher;
     use crate::machine::Machine;
-    use crate::record::{Measure, Record, Unit, Verdict};
     use crate::starts::{App, Person};
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
     /// The early starts of `apps` after a run of `shaders` that came to
     /// `verdict`, on a laid-out machine whose manager, launcher and
@@ -146,7 +146,7 @@ mod tests {
         configure: &dyn Fn(&mut Played<'_>, &mut Shown),
         apps: &[App],
         (shaders, verdict): (crate::claims::app_starts::Shaders, Verdict),
-    ) -> (Record, u32) {
+    ) -> (Conclusion, u32) {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(directory.path());
         std::fs::create_dir_all(machine.path(INSTANCE)).expect("the played trace's place");
@@ -160,7 +160,7 @@ mod tests {
             (&mut played, &mut shown),
             (
                 shaders,
-                Record {
+                Conclusion {
                     claim: crate::claims::app_starts::CLAIM.to_owned(),
                     requirements: Vec::new(),
                     verdict,

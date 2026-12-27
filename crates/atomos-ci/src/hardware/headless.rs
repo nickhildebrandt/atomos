@@ -22,8 +22,9 @@
 use std::path::PathBuf;
 
 use atomos_output::Output;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
-use super::record::{Measure, Record, Row, Unit, Verdict};
+use super::record::Row;
 use super::remote::{CONNECT, Remote};
 use super::{DIRECTORY, Fault, STEP, cleared, identity, kept, now, renderer_of, step};
 
@@ -123,7 +124,7 @@ fn told(served: &str) -> Option<(u32, Option<(u32, u32)>)> {
 
 /// The claim judged from what the compositor `said` before it served.
 #[must_use]
-pub fn judged(said: &str) -> Record {
+pub fn judged(said: &str) -> Conclusion {
     let lines: Vec<&str> = said.lines().map(unprefixed).collect();
     let Some(drawn) = lines.iter().find(|line| line.starts_with(DRAWN)) else {
         let last: Vec<&str> = lines.iter().rev().take(10).rev().copied().collect();
@@ -168,8 +169,8 @@ fn count(name: &str, value: u32) -> Measure {
 }
 
 /// A record of the claim.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -243,9 +244,10 @@ pub fn made(headless: &Headless, output: &Output) -> u8 {
 mod tests {
     use std::path::PathBuf;
 
+    use atomos_test_record::{Measure, Unit, Verdict};
+
     use super::{CLAIM, Headless, files, judged, started};
     use crate::hardware::Task;
-    use crate::hardware::record::{Measure, Unit, Verdict};
     use crate::hardware::remote::Remote;
     use crate::hardware::tests::{Read, read};
 

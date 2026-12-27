@@ -27,7 +27,7 @@ use atomos_task_grammar::judging::{
 use crate::deadline::{self, Bounds};
 use crate::model::Kept;
 use crate::task::grammar::{FLOOR, HISTORY, RECORDS, TIER, TREE};
-use crate::task::{Misread, RECORDED, failed, operand, operands, required};
+use crate::task::{Misread, failed, operand, operands, required};
 use crate::{history, times};
 
 /// `cargo xtask validate times`, `history verify|show|add`, `deadline
@@ -195,7 +195,7 @@ fn recorded_phases(
         let (Some(test), Some(Ok(seconds))) = (fields.next(), fields.next().map(str::parse)) else {
             continue;
         };
-        let path = records.join(test).join(RECORDED);
+        let path = atomos_test_record::qemu::Evidence::in_directory(&records.join(test)).timeline();
         let read = match std::fs::read_to_string(&path) {
             Ok(read) => crate::bench::timeline::read(&read)
                 .map(|timed| crate::judge::phases_of(&timed, test, seconds))

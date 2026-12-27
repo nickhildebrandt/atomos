@@ -773,6 +773,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-task-grammar",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -798,6 +799,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-error",
  "atomos-output",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "tempfile",
@@ -905,7 +907,6 @@ dependencies = [
  "atomos-statement",
  "atomos-statistics",
  "atomos-status",
- "atomos-suite-report",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -913,6 +914,7 @@ dependencies = [
  "atomos-test-handed",
  "atomos-test-harness",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -2710,6 +2712,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "atomos-uefi-variables",
  "atomos-varlink",
@@ -6093,21 +6096,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-suite-report"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-hexadecimal",
- "atomos-json",
- "atomos-report-oracles",
- "atomos-xml",
- "atomos-yaml",
- "proptest",
- "serde",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -6428,6 +6416,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-output",
+ "atomos-report-oracles",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "jiff",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-setup"
 version = "0.1.0"
 dependencies = [
@@ -6451,6 +6461,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -6520,13 +6531,13 @@ dependencies = [
  "atomos-session-driver",
  "atomos-signer",
  "atomos-statistics",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-handed",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
@@ -6608,6 +6619,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-harness",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-uefi-variables",
  "atomos-unit-file",
@@ -7342,6 +7354,7 @@ dependencies = [
  "atomos-recipe",
  "atomos-syscall-process",
  "atomos-task-grammar",
+ "atomos-test-record",
  "atomos-testkit",
  "tempfile",
 ]

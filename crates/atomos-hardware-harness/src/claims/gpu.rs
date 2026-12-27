@@ -27,11 +27,12 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Pointing};
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The requirements the claim traces to.
@@ -364,7 +365,7 @@ pub fn awaited(
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let motions = settings.samples.unwrap_or(MOTIONS);
     measured(
         machine,
@@ -374,8 +375,8 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 }
 
 /// A record of the claim.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: "gpu".to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -386,7 +387,7 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 /// The claim measured on `machine` through `drive`, with `motions` of the
 /// pointer.
-pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> Record {
+pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> Conclusion {
     let pids = session::compositors(machine);
     if pids.is_empty() {
         return record(
@@ -423,7 +424,7 @@ fn judged(
     nodes: &[String],
     before: &BTreeMap<u64, Client>,
     after: &BTreeMap<u64, Client>,
-) -> Record {
+) -> Conclusion {
     let grown = grown(before, after);
     let gpus: Vec<&Client> = after
         .values()
@@ -520,6 +521,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
+    use atomos_test_record::{Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{
@@ -528,7 +530,6 @@ mod tests {
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing};
     use crate::machine::Machine;
-    use crate::record::{Unit, Verdict};
     use crate::session::COMPOSITOR;
 
     /// The fdinfo of an i915 client, as Linux 6.12 writes it.

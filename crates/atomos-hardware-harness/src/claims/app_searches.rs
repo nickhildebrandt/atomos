@@ -44,9 +44,9 @@ use crate::machine::Machine;
 use crate::manager::{Spawns, Units};
 use crate::memory;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 use crate::starts::{self, App, By, Occupied, apps_slice, kit};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "app-searches";
@@ -137,7 +137,7 @@ pub enum Unread {
 
 /// The claim asked of `machine`.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let drive = Hardware::new(machine, machine.uinput(), Wall);
     asked(
         machine,
@@ -156,7 +156,7 @@ fn asked(
         impl Typing + Placing,
         impl FnOnce(u32) -> Result<Screen, (Verdict, String)>,
     ),
-) -> Record {
+) -> Conclusion {
     let uid = match starts::person_of(machine, &session::compositors(machine)) {
         Ok(uid) => uid,
         Err(unpeopled) => {
@@ -190,8 +190,8 @@ fn asked(
 }
 
 /// The claim's record.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -273,7 +273,7 @@ pub fn searched<U: Spawns + Launches, P: Presentations>(
     (uid, apps): (u32, &[App]),
     (person, session): (&mut U, &mut P),
     wanted: usize,
-) -> Record {
+) -> Conclusion {
     let slice = apps_slice(uid);
     match starts::unoccupied(machine, person, &slice, apps) {
         Ok(()) => {}
@@ -407,7 +407,7 @@ mod tests {
     use crate::machine::Machine;
     use crate::manager::{Error, Spawns, Units};
     use crate::memory::CGROUP;
-    use crate::record::{Measure, Unit, Verdict};
+    use atomos_test_record::{Measure, Unit, Verdict};
 
     /// The provider the played search starts as a name is typed.
     const PROVIDER: &str = "app-org.example.Provider.service";
@@ -575,7 +575,7 @@ mod tests {
     fn searched_with(
         configure: &dyn Fn(&mut Searching<'_>, &mut Frames),
         wanted: usize,
-    ) -> (crate::record::Record, Vec<String>) {
+    ) -> (atomos_test_record::Conclusion, Vec<String>) {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
         let mut person = Searching::new(&machine);
