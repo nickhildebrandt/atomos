@@ -10,6 +10,7 @@ use atomos_config::expectations::{Breaker, Check, Level, Stopped};
 use atomos_config::schema::time::PROGRAM;
 
 use super::common::claims::{claims, claims_on};
+use super::common::places::written;
 use super::{COHERENT, HOME, check_of};
 
 /// The project blocks of a router that provides `lan` and nothing else.
@@ -85,9 +86,13 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
             address: "192.168.10.1".to_owned()
         }
     );
-    assert!(
-        answers[0].origin.line.is_some(),
-        "from the role that serves"
+    // From the role that serves, at its value.
+    assert_eq!(
+        (answers[0].origin.field(), answers[0].origin.place()),
+        (
+            "networks.role",
+            Some(written(COHERENT, "role:", "provider"))
+        )
     );
     // Broken by the server's sockets and the server stopped: nothing is
     // bound to the port; mended by both started again.
@@ -155,6 +160,20 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
     let ids: Vec<&str> = router.iter().map(|claim| claim.id.as_str()).collect();
     for id in ["time:nts/lan", "time:nts_audited/lan"] {
         assert!(ids.contains(&id), "{id}: {ids:?}");
+    }
+    // Each of the role that serves NTS on the network, at its value.
+    let role = Some(written(LAN_ROUTER, "role:", "provider"));
+    for id in ["time:nts_given", "time:nts/lan", "time:nts_audited/lan"] {
+        let origin = &router
+            .iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed")
+            .origin;
+        assert_eq!(
+            (origin.field(), origin.place()),
+            ("networks.role", role),
+            "{id}"
+        );
     }
     let Check::Certified(certified) = check_of(&router, "time:nts/lan") else {
         panic!("a certificate asked for");
@@ -516,7 +535,8 @@ fn the_time_service_synchronises_the_clock_where_anything_can_set_it() {
         .expect("claimed");
     assert_eq!(synchronised.level, Level::Four);
     assert_eq!(
-        synchronised.origin.field, "time.servers",
+        synchronised.origin.field(),
+        "time.servers",
         "where the clock comes from"
     );
     let Check::CommandSucceeds { argv } = &synchronised.check else {
@@ -768,7 +788,7 @@ fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
         .iter()
         .find(|claim| claim.id == "time:hypervisor_clock")
         .expect("claimed");
-    assert_eq!(claim.origin.line, Some(1), "the target's line");
+    assert_eq!(claim.origin.line(), Some(1), "the target's line");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script");
     };
@@ -830,7 +850,7 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
         .find(|claim| claim.id == "time:router_reached/external")
         .expect("claimed");
     assert_eq!(
-        reached.origin.line,
+        reached.origin.line(),
         Some(7),
         "the project's entry of the router"
     );
@@ -946,7 +966,7 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
         .expect("claimed");
     assert_eq!(reached.level, Level::Three);
     assert_eq!(
-        reached.origin.line,
+        reached.origin.line(),
         Some(9),
         "the project's entry of the router"
     );

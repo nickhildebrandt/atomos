@@ -167,8 +167,8 @@ fn reflecting<'a>(
             let anchor = Anchor {
                 file: Some(path.to_owned()),
                 location: crate::error::Location {
-                    line: reflected.entered.line(),
-                    column: reflected.entered.column(),
+                    line: reflected.entered.line,
+                    column: reflected.entered.column,
                 },
                 field: "networks".to_owned(),
                 note: format!(
