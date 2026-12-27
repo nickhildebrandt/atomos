@@ -28,6 +28,7 @@ members = [
     "crates/atomos-login",
     "crates/atomos-password-policy",
     "crates/atomos-dyndns",
+    "crates/atomos-dyndns-interface",
     "crates/atomos-settings",
     "crates/atomos-template",
     "crates/atomos-jinja",
@@ -76,6 +77,7 @@ members = [
     "crates/atomos-device-plugin",
     "crates/atomos-ntp",
     "crates/atomos-time",
+    "crates/atomos-time-interface",
     "crates/atomos-time-record",
     "crates/atomos-etcd",
     "crates/atomos-hardware",
@@ -570,6 +572,7 @@ atomos-device-simulator = { path = "crates/atomos-device-simulator", version = "
 atomos-diff = { path = "crates/atomos-diff", version = "0.1.0" }
 atomos-doc-model = { path = "crates/atomos-doc-model", version = "0.1.0" }
 atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
+atomos-dyndns-interface = { path = "crates/atomos-dyndns-interface", version = "0.1.0" }
 atomos-escl = { path = "crates/atomos-escl", version = "0.1.0" }
 atomos-escl-simulator = { path = "crates/atomos-escl-simulator", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
@@ -731,6 +734,7 @@ atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
 atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
+atomos-time-interface = { path = "crates/atomos-time-interface", version = "0.1.0" }
 atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-name-order = { path = "crates/atomos-name-order", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }
