@@ -1982,6 +1982,7 @@ mod tests {
     /// its program installed from the build's directory and linked.
     const GN: &str = r#"
 name: gnt
+project: gnt
 version: 1.0.0
 tag: 1.0.0
 released: 2026-12-17T23:40:56Z
