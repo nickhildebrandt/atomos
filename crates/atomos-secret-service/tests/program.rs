@@ -844,25 +844,35 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
         assert_eq!(answer.kind(), Kind::MethodReturn);
     };
 
-    // A message in two parts, the first read alone before the second is
-    // written: answered once whole.
+    // Two messages in one write: both answered.
     let mut parted = provider.direct();
     let mut stream = raw(&parted);
-    let first = ping(1);
-    read_by_the_peer(&stream, || {
-        (&stream).write_all(&first[..10]).expect("written");
-    });
-    stream.write_all(&first[10..]).expect("written");
-    stream.set_nonblocking(true).expect("as it was");
-    answered(&mut parted);
-
-    // Two messages in one write: both answered.
-    let mut stream = raw(&parted);
     stream
-        .write_all(&[ping(2), ping(3)].concat())
+        .write_all(&[ping(1), ping(2)].concat())
         .expect("written");
     stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
+    answered(&mut parted);
+
+    // A message in two parts, the first read alone before the second is
+    // written: answered once whole. On a connection the provider took and
+    // answered on already: what a peer writes right after its
+    // authentication the provider may read in one with its `BEGIN`, never
+    // as a part alone. The first part read, and then a call on another
+    // connection answered: the provider, which does one thing at a time,
+    // is done with the part by then, and waits for the rest.
+    let mut stream = raw(&parted);
+    let first = ping(3);
+    read_by_the_peer(&stream, || {
+        (&stream).write_all(&first[..10]).expect("written");
+    });
+    let mut other = provider.direct();
+    let mut asked = raw(&other);
+    asked.write_all(&ping(1)).expect("written");
+    asked.set_nonblocking(true).expect("as it was");
+    answered(&mut other);
+    stream.write_all(&first[10..]).expect("written");
+    stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
 
     // A peer that hears no more: its answer fails, and it is let go.
