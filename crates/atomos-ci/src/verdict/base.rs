@@ -66,13 +66,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::lists::identity::Target;
 use atomos_conformance::quarantine;
 use atomos_conformance::quarantine::unlined;
 use atomos_syscall_process::locked::{Locked, opened};
+use atomos_syscall_process::supervision::Stop;
 
 use super::{REPETITION_WITHIN, REPETITIONS};
 use crate::deps::metadata::Metadata;
@@ -766,7 +766,7 @@ pub struct Base<'a> {
     /// The job's name, which the captures' files begin with.
     job: String,
     /// What asks the runs to end.
-    stop: Arc<AtomicBool>,
+    stop: Arc<Stop>,
     /// When the judging's share is spent.
     until: Instant,
     /// What it has learnt, each once.
@@ -798,7 +798,7 @@ pub struct Request<'a> {
     /// The run's directory.
     pub run: &'a Path,
     /// What asks the runs to end.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
     /// When the judging's share is spent.
     pub until: Instant,
 }
@@ -1244,7 +1244,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             commit: commit.to_owned(),
             job,
             run,
-            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            stop: std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new()),
             until: std::time::Instant::now() + atomos_testkit::timeout::Timeout::Build.duration(),
         }
     }
@@ -1334,7 +1334,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             run: &run,
             root,
             today: crate::verdict::today(),
-            stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            stop: std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new()),
             until: std::time::Instant::now() + atomos_testkit::timeout::Timeout::Build.duration(),
             entries: Vec::new(),
             job: "affected/legacy",

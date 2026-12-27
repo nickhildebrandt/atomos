@@ -20,14 +20,14 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use atomos_conformance::cryptography::{
     Audit, CRATES, DEPENDENTS, Dependency, EXCEPTIONS, Graph, Kind, Node, Package,
 };
+use atomos_syscall_process::supervision::{self, Stop};
 
 use crate::deps::metadata::{self, Metadata};
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
 
@@ -44,7 +44,7 @@ const ACTION: &str = "atomos-cryptography holds what a crate asks for (decision 
 /// and how the job came out: cancelled where Cargo was ended because
 /// `stop` was set.
 #[must_use]
-pub fn run(root: &Path, log: File, stop: &Arc<AtomicBool>) -> Outcome {
+pub fn run(root: &Path, log: File, stop: &Arc<Stop>) -> Outcome {
     let cargo = Program::cargo();
     let (lines, outcome) = audited(root, &cargo, stop);
     crate::run::written(log, &lines);
@@ -53,7 +53,7 @@ pub fn run(root: &Path, log: File, stop: &Arc<AtomicBool>) -> Outcome {
 
 /// What [`run`] writes and how the job comes out, `cargo` the program
 /// asked for the graphs.
-fn audited(root: &Path, cargo: &Program, stop: &Arc<AtomicBool>) -> (Vec<String>, Outcome) {
+fn audited(root: &Path, cargo: &Program, stop: &Arc<Stop>) -> (Vec<String>, Outcome) {
     let failed = |why: String| {
         let why = format!("the cryptography dependents: {why}");
         (vec![format!("  FAIL  {why}")], Outcome::Failed(why))
@@ -126,13 +126,13 @@ enum Resolved {
 
 /// The graph `cargo` resolves for each of the [`WORKSPACES`] of the
 /// repository at `root`, each a program ended once `stop` is set.
-fn resolved(root: &Path, cargo: &Program, stop: &Arc<AtomicBool>) -> Resolved {
+fn resolved(root: &Path, cargo: &Program, stop: &Arc<Stop>) -> Resolved {
     let cargo = cargo.clone().until(Arc::clone(stop));
     let mut graphs = Vec::new();
     for workspace in WORKSPACES {
         let said = match metadata::asked(&root.join(workspace), project(workspace), &cargo, None) {
             Ok(said) => said,
-            Err(metadata::Error::Asked(process::Error::Stopped { .. })) => {
+            Err(metadata::Error::Asked(supervision::Error::Stopped { .. })) => {
                 return Resolved::Stopped;
             }
             Err(error) => return Resolved::Failed(atomos_error::said(&error)),
@@ -256,9 +256,9 @@ pub fn graph(metadata: &Metadata, root: &Path) -> Result<Graph, Error> {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
 
     use atomos_conformance::cryptography::{CRATES, DEPENDENTS, EXCEPTIONS, Kind};
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{audited, graph, run};
     use crate::deps::metadata;
@@ -266,8 +266,8 @@ mod tests {
     use crate::run::Outcome;
 
     /// A flag no one sets: the job is not asked to end.
-    fn running() -> Arc<AtomicBool> {
-        Arc::new(AtomicBool::new(false))
+    fn running() -> Arc<Stop> {
+        Arc::new(Stop::new())
     }
 
     /// Git asked in `root`; what it said.
@@ -549,11 +549,11 @@ mod tests {
         let program = directory.path().join("cargo");
         atomos_testkit::executable::write(&program, "#!/bin/sh\nexec sleep 60\n", 0o755);
         let began = std::time::Instant::now();
-        let (lines, outcome) = audited(
-            &root,
-            &Program::new(&program),
-            &Arc::new(AtomicBool::new(true)),
-        );
+        let (lines, outcome) = audited(&root, &Program::new(&program), &{
+            let stop = Stop::new();
+            stop.set();
+            Arc::new(stop)
+        });
         assert_eq!(outcome, Outcome::Cancelled, "{lines:?}");
         assert_eq!(
             lines.last().map(String::as_str),

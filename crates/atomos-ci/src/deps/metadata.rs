@@ -24,10 +24,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_syscall_process::supervision;
 use serde::Deserialize;
 
 use crate::json::Unparsed;
-use crate::process::{self, Program};
+use crate::process::Program;
 
 /// How long Cargo may take to say a graph: about a second on the
 /// workspace, offline.
@@ -294,7 +295,7 @@ impl Metadata {
 pub enum Error {
     /// Cargo could not be started, or ran past its deadline.
     #[error("cargo metadata could not be asked")]
-    Asked(#[from] process::Error),
+    Asked(#[from] supervision::Error),
     /// Cargo refused: no lock, a lock that would change, a manifest it
     /// cannot read.
     #[error("cargo metadata could not say what {project} resolves: {said}")]
