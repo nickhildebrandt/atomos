@@ -78,11 +78,6 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 hex = { workspace = true }
-# The kernel's neighbour table, whose dump is framed and read by the one
-# reading of netlink, in netlink-packet-core's and -route's messages
-# (decisions 0121, 0312).
-netlink-packet-core = { workspace = true }
-netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
