@@ -499,8 +499,23 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
 }
 
 /// The table of nftables' the claim that nothing leaves in the clear counts
-/// in, for the claim's moment.
-const COUNTED: &str = "atomos_claimed";
+/// in, for the claim's moment -- and the claim of the firewall's wall
+/// behind the resolver (`firewall:resolver_walled`).
+pub(super) const COUNTED: &str = "atomos_claimed";
+
+/// A zone of a policy's told the resolver without the zone forwarded at its
+/// name that covers it: the hole of rootleak (2026-12-26), through which a
+/// name beneath it is resolved from the root's servers in the clear. What
+/// breaks the claim that nothing leaves in the clear, and what the claim of
+/// the firewall's wall makes Unbound send.
+pub(super) const UNCOVERED: [&str; 3] = [
+    "rpz:",
+    "    name: \"uncovered.atomos.ts13.de.\"",
+    "    zonefile: \"/run/atomos-broken.rpz\"",
+];
+
+/// A name beneath [`UNCOVERED`]'s zone, which the zone does not hold.
+pub(super) const BENEATH_UNCOVERED: &str = "unheld-by-any-zone.uncovered.atomos.ts13.de.";
 
 /// The label each name the claim asks beneath a zone begins with: a name
 /// no zone holds.
@@ -528,11 +543,7 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
         format!("ip daddr != {{ {} }} ", project.join(", "))
     };
     Expectation {
-        breaker: told_the_resolver(&[
-            "rpz:",
-            "    name: \"uncovered.atomos.ts13.de.\"",
-            "    zonefile: \"/run/atomos-broken.rpz\"",
-        ]),
+        breaker: told_the_resolver(&UNCOVERED),
         id: "dns:nothing_in_the_clear".to_owned(),
         level: Level::Four,
         origin,
@@ -554,13 +565,16 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                 // says, so it is flushed apart. Held only where Unbound
                 // started, listed its zones and answered every name asked: a
                 // count of nothing asked is no claim. How long its start took
-                // is said beside the count.
+                // is said beside the count. Its chain comes before the
+                // firewall's own output chain, whose wall would drop what
+                // leaves for port 53 first and leave nothing here to count
+                // (`firewall:resolver_walled`).
                 &format!(
                     "trap 'nft delete table inet {COUNTED}; systemctl reload {RESOLVER}; \
                      unbound-control flush_infra all' EXIT; \
                      trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
-                     output priority 0; }}' && nft add rule inet {COUNTED} out oifname != lo \
+                     output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
                      {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
                      drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
