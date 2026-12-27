@@ -521,7 +521,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
     assert_eq!(
         *name,
-        atomos_test_image::kept_as(uki, &testd, (None, Some(&signers))),
+        atomos_test_image::kept_as(uki, &testd, (None, Some(&signers)), None),
         "the image made for the test, under the name its inputs give it"
     );
     assert_eq!(

@@ -466,8 +466,9 @@ pub enum Check {
     ///
     /// Derived when no mode was declared, because which of the two it is
     /// depends on the source, which the derivation does not read (§13). Like
-    /// [`Check::FileMatchesSource`] it needs the build tree, and reports as
-    /// not run without it rather than as passed.
+    /// [`Check::FileMatchesSource`] it is held to the source `atomos test`
+    /// reads from the project, and reports as not asked without it rather
+    /// than as passed.
     FileModeFromSource {
         /// Absolute path inside the image.
         path: String,
@@ -504,7 +505,8 @@ pub enum Check {
     /// One claim for a whole tree rather than one per file, because the
     /// derivation cannot read a tree without making the expectation set depend
     /// on the machine that derived it (§13). Like [`Check::FileMatchesSource`]
-    /// it needs the build tree, and reports as not run without it.
+    /// it is held to the source tree `atomos test` reads from the project,
+    /// and reports as not asked without it.
     TreeMatchesSource {
         /// Absolute path inside the image.
         path: String,
@@ -515,10 +517,12 @@ pub enum Check {
     },
     /// The file's contents match the source it was declared to be copied from.
     ///
-    /// This is the only check that needs something outside the image: the
-    /// build tree the configuration came with. Running `atomos test` against
-    /// an image on a machine that does not have that tree reports it as not
-    /// run, in the same sense as a skipped pipeline stage — never as passed.
+    /// It needs something outside the image: the source the configuration
+    /// names, which `atomos test`, testing the project, reads as the build
+    /// read it and hands the machine's daemon as a digest, never its bytes
+    /// (roadmap M3.227). Testing an image without its project reports it as
+    /// not asked, in the same sense as a skipped pipeline stage — never as
+    /// passed.
     FileMatchesSource {
         /// Absolute path inside the image.
         path: String,

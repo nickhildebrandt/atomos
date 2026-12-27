@@ -219,7 +219,7 @@ For a single file:
 | --- | --- | --- | --- |
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace |
-| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
+| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, held to the source's) | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
 | `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
 
@@ -235,9 +235,14 @@ A tree's mode, owner and group are not claimed. The destination is part of
 each claim's name: a copy to `/etc/motd` brings `files:present/etc/motd`,
 `files:content/etc/motd` and so on.
 
-Two limits are worth knowing. The comparisons with the source need the build
-tree, which a running machine does not have, so the daemon in the image reports
-them as answered **elsewhere** — never as passed
+Two things are worth knowing. The comparisons with the source need what the
+copies were copied from, which a running machine does not have: `atomos test`,
+testing the project, reads each source by the reader the build copied it with
+and hands the daemon its SHA-256 and mode -- never its bytes -- which holds the
+copy to them where it lies (roadmap M3.227,
+[what each copy was copied from](../boot/testd.md#what-each-copy-was-copied-from)).
+An image tested without its project reports them as answered **elsewhere** —
+never as passed
 ([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
 `files:present` and `files:directory` are asked of the filesystem itself rather
 than through `test`, whose silence would have read the same either way.
