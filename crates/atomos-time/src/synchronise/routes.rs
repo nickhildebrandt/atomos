@@ -169,6 +169,7 @@ pub(super) mod tests {
             metric: 0,
             protocol: 0,
             kind,
+            congestion: None,
         }))
     }
 

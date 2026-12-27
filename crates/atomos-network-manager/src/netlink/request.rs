@@ -225,7 +225,8 @@ mod tests {
 
     use atomos_ip_address::{Family, Prefix};
     use atomos_netlink::route::{
-        KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, UNICAST,
+        Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
+        UNICAST,
     };
     use atomos_network_plan::{BondMode, MacvlanMode};
     use netlink_packet_core::{
@@ -489,6 +490,7 @@ mod tests {
     fn routes_read_back_in_every_table() {
         let routes = [
             (
+                // A way out's default, naming its congestion control.
                 KernelRoute {
                     table: 1001,
                     destination: Prefix::every(Family::Ipv4),
@@ -497,6 +499,7 @@ mod tests {
                     metric: 100,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: Some(Congestion::BBR),
                 },
                 RouteScope::Universe,
             ),
@@ -509,6 +512,7 @@ mod tests {
                     metric: 1024,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: None,
                 },
                 RouteScope::Link,
             ),
@@ -521,6 +525,7 @@ mod tests {
                     metric: 0,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: Congestion::named("cubic"),
                 },
                 RouteScope::Universe,
             ),
@@ -535,6 +540,7 @@ mod tests {
                     metric: 5,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: None,
                 },
                 RouteScope::Universe,
             ),
@@ -581,6 +587,7 @@ mod tests {
             metric: 0,
             protocol: PROTOCOL,
             kind: u8::from(RouteType::BlackHole),
+            congestion: None,
         };
         let (message, _) = of(&Action::DeleteRoute(route));
         assert!(matches!(
