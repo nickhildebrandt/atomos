@@ -1,4 +1,5 @@
 # gw -- a gateway whose keyboard is written under a misspelled key.
 
-keybord: de
 locale: de_DE.UTF-8
+
+keybord: de
