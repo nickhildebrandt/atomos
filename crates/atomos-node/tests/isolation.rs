@@ -13,7 +13,7 @@
 //! refused a user namespace (`unshare(2)`), and libtest's harness starts
 //! its threads before any test runs: the target is `harness = false`, and
 //! its `main` enters the namespace on the one thread there is, then hands
-//! the tests to the harness of decision 0104, `libtest-mimic`. The
+//! the tests to the harness of decision 0104, `atomos-test-harness`. The
 //! process's user and group are mapped to themselves alone, so no
 //! subordinate ID is asked for (ci/machine-bound.tsv holds no row of it).
 
@@ -34,8 +34,8 @@ use atomos_node::isolation::settings::{Kept, Settings};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall_process::thread::UnshareFlags;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 /// The provider's address on every test's network.
 const PROVIDER: Ipv4Addr = Ipv4Addr::new(192, 168, 10, 1);
@@ -431,35 +431,36 @@ fn the_observer_raises_and_clears_over_the_kernel_s_table() -> Result<(), Failed
 type Body = fn() -> Result<(), Failed>;
 
 fn main() -> std::process::ExitCode {
-    let arguments = Arguments::from_args();
-    let entered = if arguments.list { Ok(()) } else { entered() };
-    let tests: [(&str, Body); 4] = [
-        (
-            "every_state_the_kernel_holds_is_judged_as_the_rule_says",
-            every_state_the_kernel_holds_is_judged_as_the_rule_says,
-        ),
-        (
-            "a_neighbour_written_is_announced_to_the_observer",
-            a_neighbour_written_is_announced_to_the_observer,
-        ),
-        (
-            "a_flood_of_announcements_is_read_away_over_several_waits",
-            a_flood_of_announcements_is_read_away_over_several_waits,
-        ),
-        (
-            "the_observer_raises_and_clears_over_the_kernel_s_table",
-            the_observer_raises_and_clears_over_the_kernel_s_table,
-        ),
-    ];
-    let trials = tests
-        .into_iter()
-        .map(|(name, body)| {
-            let entered = entered.clone();
-            Trial::test(name, move || {
-                entered.map_err(|why| Failed::from(format!("the test's network: {why}")))?;
-                body()
+    // The tests run on this thread: the namespaces are the process's.
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() { Ok(()) } else { entered() };
+        let tests: [(&str, Body); 4] = [
+            (
+                "every_state_the_kernel_holds_is_judged_as_the_rule_says",
+                every_state_the_kernel_holds_is_judged_as_the_rule_says,
+            ),
+            (
+                "a_neighbour_written_is_announced_to_the_observer",
+                a_neighbour_written_is_announced_to_the_observer,
+            ),
+            (
+                "a_flood_of_announcements_is_read_away_over_several_waits",
+                a_flood_of_announcements_is_read_away_over_several_waits,
+            ),
+            (
+                "the_observer_raises_and_clears_over_the_kernel_s_table",
+                the_observer_raises_and_clears_over_the_kernel_s_table,
+            ),
+        ];
+        tests
+            .into_iter()
+            .map(|(name, body)| {
+                let entered = entered.clone();
+                Trial::test(name, move || {
+                    entered.map_err(|why| Failed::from(format!("the test's network: {why}")))?;
+                    body()
+                })
             })
-        })
-        .collect();
-    libtest_mimic::run(&arguments, trials).exit_code()
+            .collect()
+    })
 }

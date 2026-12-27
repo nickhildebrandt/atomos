@@ -30,6 +30,9 @@ use std::convert::Infallible;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::message::clipboard_history::{
+    CLIPBOARD_HISTORY_KEEPING, CLIPBOARD_HISTORY_NOT_SERVED,
+};
 use wayland_client::{ConnectError, Connection};
 
 use crate::holder::{Error, Holder};
@@ -58,7 +61,11 @@ pub fn run() -> ExitCode {
         return ExitCode::from(status);
     }
     let Err(refused) = served(&arguments, Connection::connect_to_env);
-    atomos_journal::say(Priority::Error, &atomos_error::said(&refused));
+    atomos_journal::say(
+        Priority::Error,
+        &CLIPBOARD_HISTORY_NOT_SERVED,
+        atomos_error::said(&refused),
+    );
     ExitCode::FAILURE
 }
 
@@ -85,6 +92,7 @@ pub fn served(
     atomos_syscall::process::set_dumpable(false).map_err(Refused::Dumpable)?;
     atomos_journal::say(
         Priority::Info,
+        &CLIPBOARD_HISTORY_KEEPING,
         "keeps what is copied after its program closes",
     );
     let Err(stopped) = holder.run();
