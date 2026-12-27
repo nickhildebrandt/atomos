@@ -548,6 +548,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-intake",
  "atomos-output",
+ "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -887,6 +888,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-error",
  "atomos-journal",
+ "atomos-roadmap",
  "atomos-testkit",
  "atomos-xml",
  "jiff",
@@ -2105,6 +2107,7 @@ dependencies = [
  "atomos-png",
  "atomos-programs",
  "atomos-removal",
+ "atomos-roadmap",
  "atomos-s3-generator",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3172,6 +3175,14 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-roadmap"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]

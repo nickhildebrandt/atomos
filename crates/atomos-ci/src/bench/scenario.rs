@@ -585,25 +585,27 @@ mod tests {
     #[test]
     fn every_outstanding_scenario_waits_for_a_row_not_yet_done() {
         // Technique: example against the repository. Oracle: the roadmap's
-        // table, whose "Done" column is a row's per cent: an entry names a
-        // row there, and turns this red once the row is done, so that it
-        // cannot outlive its reason (Q-322: what is not measured is said,
-        // never passed).
-        let roadmap = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
-        )
-        .expect("the roadmap");
+        // table, whose "Done" column is a row's per cent, read by its one
+        // reader (REQ-CI-6096): an entry names a milestone's row there, and
+        // turns this red once the row is done, so that it cannot outlive
+        // its reason (Q-322: what is not measured is said, never passed).
+        let roadmap = atomos_roadmap::done(
+            &std::fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
+            )
+            .expect("the roadmap"),
+        );
         let mut waiting = 0;
         for (name, outstanding) in ALL
             .iter()
             .filter_map(|scenario| Some((scenario.name, scenario.outstanding?)))
         {
-            let row = roadmap
-                .lines()
-                .find(|line| line.starts_with(&format!("| {} | ", outstanding.carrier)))
-                .unwrap_or_else(|| panic!("{name}: no row {}", outstanding.carrier));
-            let cells: Vec<&str> = row.trim_end_matches('|').split(" | ").collect();
-            let done: u8 = cells[cells.len() - 2].trim().parse().expect("a per cent");
+            let done: u8 = roadmap
+                .get(outstanding.carrier)
+                .unwrap_or_else(|| panic!("{name}: no row {}", outstanding.carrier))
+                .as_deref()
+                .and_then(atomos_roadmap::share)
+                .unwrap_or_else(|| panic!("{name}: {} has no share done", outstanding.carrier));
             assert!(
                 done < 100,
                 "{} is done: measure {name} and take its outstanding entry out",
