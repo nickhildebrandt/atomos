@@ -16,6 +16,7 @@
 
 pub mod account;
 pub mod apt;
+pub mod authority;
 pub mod backup;
 pub mod browser;
 pub mod bus;
@@ -117,6 +118,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(packages::Packages),
             Box::new(manuals::Manuals),
             Box::new(bus::Bus),
+            Box::new(authority::Authority),
             Box::new(nss::Nss),
             Box::new(memory::Memory),
             Box::new(layers::Layers),

@@ -98,6 +98,7 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
                 Exception::PacketFilter,
                 Exception::PacketFilterTable,
                 Exception::RealtimeGrant,
+                Exception::Authority,
             ])),
             select(vec![
                 User::Dynamic,
