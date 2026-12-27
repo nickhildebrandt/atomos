@@ -177,3 +177,42 @@ fn the_barrier_is_one_file_of_one_writer_where_the_host_key_is_sealed_too() {
     }
     assert!(image.exists("/etc/systemd/system/atomos-ssh-host-key-seal.service"));
 }
+
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
+/// The step whose units seal the vault's passphrase to the TPM uses the
+/// TPM Software Stack -- systemd's feature `tpm` and the device's TCTI --
+/// as typed needs, each written as its interface's text; no other way of
+/// opening the vault uses it (the ways: the TPM's, the passphrase's).
+#[test]
+fn the_tpm_s_way_needs_the_tpm_stack_and_the_passphrase_s_needs_nothing() {
+    use std::collections::BTreeSet;
+
+    let needs = |config: &Config| -> Vec<BTreeSet<atomos_composition::Need>> {
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, atomos_modules::keyring::ID)
+            .into_iter()
+            .map(|planned| planned.step.uses.clone())
+            .filter(|uses| !uses.is_empty())
+            .collect()
+    };
+    let stack: BTreeSet<_> = atomos_modules::systemd::tpm_stack().into_iter().collect();
+    assert_eq!(
+        stack
+            .iter()
+            .map(atomos_composition::Need::text)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            "interface:feature:systemd:tpm".to_owned(),
+            "interface:soname:libtss2-tcti-device.so.0".to_owned(),
+        ])
+    );
+    assert_eq!(needs(&common::on(TPM.0, TPM.1)), [stack]);
+    assert_eq!(
+        needs(&common::on(
+            TPM.0,
+            &TPM.1.replace("unlock: tpm", "unlock: passphrase")
+        )),
+        Vec::<BTreeSet<_>>::new()
+    );
+}
