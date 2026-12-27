@@ -227,6 +227,10 @@ fn diagnostics() -> Result<OwnedFd, std::io::Error> {
 /// The sockets the dump `asked` lists, every part of the answer read as
 /// the kernel makes it until its end, and the answer, read, which says
 /// whether the kernel changed them meanwhile.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test kit asks the kernel's socket diagnostics over netlink (ci/raw-datagram-senders.tsv)"
+)]
 fn dumped(
     socket: &OwnedFd,
     requests: &mut Requests,
@@ -424,6 +428,10 @@ impl Diagnostics {
     /// `remote`, or bound there and listening where `remote` is the
     /// unspecified address: none where the kernel has no such socket. An
     /// answer to an earlier request, given up on, is read past.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test kit asks the kernel's socket diagnostics over netlink (ci/raw-datagram-senders.tsv)"
+    )]
     fn found(
         &mut self,
         local: SocketAddr,
@@ -1175,6 +1183,10 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-2. Technique: scenario. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test kit asks the kernel's socket diagnostics over netlink (ci/raw-datagram-senders.tsv)"
+    )]
     fn an_answer_left_from_an_earlier_request_is_read_past_to_this_one_s() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let server = listener.local_addr().expect("its address");

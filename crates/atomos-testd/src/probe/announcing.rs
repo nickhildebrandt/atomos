@@ -66,6 +66,10 @@ pub(crate) fn announced(ports: &[String]) -> Result<(Vec<JoinHandle<()>>, Vec<St
 
 /// [`announced`], each agent's socket and where its frames go given by
 /// `open`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe's LLDP agents send their frames on a packet socket, the neighbours its claims judge (ci/raw-datagram-senders.tsv)"
+)]
 fn started(
     ports: &[String],
     open: impl Fn() -> Result<(OwnedFd, SocketAddrLink), Errno>,

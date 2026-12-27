@@ -3,7 +3,7 @@
 //! Verifies: REQ-PDF-25, REQ-PDF-17, REQ-PDF-18, REQ-FORMAT-258.
 //!
 //! A JPEG read and decoded by atomos's one JPEG decoder, `atomos-jpeg`
-//! (C-FORMATS-1), as its callers decode one -- the decode helper for a
+//! (C-TECHNOLOGIES-1), as its callers decode one -- the decode helper for a
 //! screen with damage refused, the PDF engine as its components with damage
 //! concealed: the first byte chooses the damage allowed, the output and
 //! whether a size is asked for, the next four bytes that size's width and
