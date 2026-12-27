@@ -186,7 +186,7 @@ fn service() -> Service {
         SETUP_TARGET,
         "a machine started from atomos Setup's medium is installed as it reaches its setup",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.after = vec!["sysinit.target".to_owned()];
     service.then_starts = Some(RESTART.to_owned());
     service
@@ -209,7 +209,7 @@ fn restart() -> Service {
     program.restart = Restart::Never;
     program.succeeding = Succeeding::Restarts;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.conditions = vec![(
         "ConditionPathExists".to_owned(),
         atomos_installer::installation::INSTALLED.to_owned(),
