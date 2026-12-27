@@ -466,7 +466,11 @@ fn hardware(machine: &Machine) -> u8 {
     // Each disk as the record holds it: what the plan of the pools and a
     // person reading the journal see of it, fact by fact.
     for disk in &read.disks {
-        say(Priority::Info, format_args!("recorded {}", disk.line()));
+        say(
+            Priority::Info,
+            &update::HARDWARE_RECORDED,
+            format_args!("recorded {}", disk.line()),
+        );
     }
     let mut held = true;
     if matches!(
@@ -1608,6 +1612,7 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
         Ok(None) => {
             say(
                 Priority::Warning,
+                &update::ON_QUORUM_WORD_UNREAD,
                 "the administrator's word on the cluster's quorum is none: the restart is \
                  admitted by the quorum",
             );
@@ -1616,6 +1621,7 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
         Err(error) => {
             say(
                 Priority::Warning,
+                &update::ON_QUORUM_WORD_UNREAD,
                 format_args!(
                     "the administrator's word on the cluster's quorum was not had -- {} -- so the \
                      restart is admitted by the quorum",

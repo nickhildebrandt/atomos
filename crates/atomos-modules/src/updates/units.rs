@@ -1394,10 +1394,10 @@ mod tests {
         // The program told the cluster, which it asks the administrator's
         // word on the quorum for, read by its own reader.
         let published = config.published.as_ref().expect("signed for");
-        let written = crate::updates::settings(&config, published)
+        let lines = crate::updates::settings(&config, published)
             .written()
             .expect("written");
-        let told = atomos_update::settings::read(written.as_bytes()).expect("read");
+        let told = atomos_update::settings::read(lines.as_bytes()).expect("read");
         assert_eq!(told.cluster.as_deref(), Some("berlin"));
         let rootfs = written_of(&config);
         for slot in SLOTS {

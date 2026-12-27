@@ -931,4 +931,171 @@ messages! {
                  never ends, see the receiver's instance that holds the lock.",
         finding: None,
     };
+
+    /// Where the admission or the rejoin stands could not be written for the
+    /// report.
+    QUORUM_STANDING_NOT_WRITTEN = Message {
+        id: 0x548c_1298_98eb_4f8f_8cb8_1c54_5dc7_85a8,
+        name: "update-quorum-standing-not-written",
+        subject: "Where the admission or the rejoin stands could not be written",
+        explanation: "The file in the updater's runtime directory that says how the admission of \
+                      a restart or the rejoin of this server stands, which the machine's report \
+                      reads, could not be replaced. The restart and the rejoin go on; the report \
+                      says nothing of them until the next write. The entry names the file and \
+                      what the system said.",
+        remedy: "See why the runtime directory could not be written: a full or read-only /run \
+                 points to the machine, not the cluster.",
+        finding: None,
+    };
+
+    /// A restart a cluster's quorum did not admit.
+    RESTART_NOT_ADMITTED = Message {
+        id: 0xf383_d379_ff64_42e0_bbec_d1ec_a2dd_6fec,
+        name: "update-restart-not-admitted",
+        subject: "A restart was not admitted by the cluster's quorum",
+        explanation: "A server of a cluster was to start again, and it did not: the reasons to \
+                      start it again could not be read, its cluster's etcd could not be asked, \
+                      or the cluster's turn was not had within its bound, because another server \
+                      held it or the quorum would not survive this one going. The machine runs \
+                      on as it is; the version written waits for its start. The entry says why \
+                      and what to do.",
+        remedy: "Do what the entry says: see the cluster's other servers and its etcd, or, where \
+                 an administrator accepts the risk, say so by the word on the cluster's quorum.",
+        finding: None,
+    };
+
+    /// A restart an administrator let go ahead without the cluster's turn.
+    QUORUM_RISKED = Message {
+        id: 0x1b4c_9dcf_1eb2_47c8_ae29_b269_81e0_f06f,
+        name: "update-quorum-risked",
+        subject: "A restart went ahead with the cluster's quorum at risk",
+        explanation: "An administrator's word risked the cluster's quorum: this server starts \
+                      again without waiting for its turn. The entry says whether the cluster's \
+                      turn was taken, not free, or not asked for.",
+        remedy: "Nothing where the risk was meant; otherwise see that the cluster's other \
+                 servers keep its quorum while this one is away.",
+        finding: None,
+    };
+
+    /// A restart waits for the cluster's turn.
+    RESTART_WAITS = Message {
+        id: 0xd070_d0ed_dd23_4a6f_8400_50d5_ae65_7d32,
+        name: "update-restart-waits",
+        subject: "A restart waits for the cluster's turn",
+        explanation: "A server of a cluster that is to start again waits for the cluster's turn, \
+                      which one server holds at a time, and for its quorum to survive its going. \
+                      The entry says what it waits for.",
+        remedy: "Nothing: the restart follows once the turn is had, within its bound.",
+        finding: None,
+    };
+
+    /// A restart the cluster's quorum admitted.
+    RESTART_ADMITTED = Message {
+        id: 0xa41e_e4e4_b930_4f71_ab95_e061_86bf_1e86,
+        name: "update-restart-admitted",
+        subject: "A restart is admitted by the cluster's quorum",
+        explanation: "A server of a cluster holds the cluster's turn and starts again: its going \
+                      leaves the quorum whole. The entry says how it was admitted.",
+        remedy: "Nothing: the entry marks the admission.",
+        finding: None,
+    };
+
+    /// The cluster's turn a restart had taken was not given back.
+    TURN_NOT_GIVEN_BACK = Message {
+        id: 0xa292_0a2e_37bf_42f5_a734_8a63_661c_d883,
+        name: "update-turn-not-given-back",
+        subject: "The cluster's turn was not given back",
+        explanation: "A restart that was not admitted could not give back the cluster's turn it \
+                      had taken. The turn lapses with its lease, and another server waits for it \
+                      until then. The entry says what etcd answered.",
+        remedy: "Nothing: the lease ends the turn. Where servers wait long, see the cluster's \
+                 etcd.",
+        finding: None,
+    };
+
+    /// The renewal of the cluster's turn waits for etcd.
+    TURN_RENEWAL_WAITS = Message {
+        id: 0xc3df_04c0_5fa6_4f32_aa4b_b425_70cd_e69e,
+        name: "update-turn-renewal-waits",
+        subject: "The renewal of the cluster's turn waits",
+        explanation: "This server started again and puts the cluster's turn it holds under a \
+                      lease of its own; it waits for its etcd to answer. The entry says what it \
+                      waits for.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The cluster's turn renewed under this server's own lease.
+    TURN_RENEWED = Message {
+        id: 0xd475_038a_c9d3_499b_9ff1_96d0_66e5_7100,
+        name: "update-turn-renewed",
+        subject: "The cluster's turn is renewed",
+        explanation: "This server started again, and the cluster's turn it holds is under a \
+                      lease of its own until it is back in the cluster.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The cluster's turn could not be renewed.
+    TURN_NOT_RENEWED = Message {
+        id: 0x9518_8e53_0bd3_4807_a6ef_9906_ef93_0966,
+        name: "update-turn-not-renewed",
+        subject: "The cluster's turn was not renewed",
+        explanation: "This server started again and could not put the cluster's turn under a \
+                      lease of its own: its etcd had no client or did not answer. The turn \
+                      lapses with the lease it had, and another server may take it before this \
+                      one is back in the cluster. The entry says why.",
+        remedy: "See the cluster's etcd on this server.",
+        finding: None,
+    };
+
+    /// The server waits to be back in its cluster.
+    REJOIN_WAITS = Message {
+        id: 0x4b47_f7e1_b4b7_40d2_b0fe_477c_6b81_2414,
+        name: "update-rejoin-waits",
+        subject: "The server waits to be back in the cluster",
+        explanation: "This server started again and waits for its member to be back in the \
+                      cluster and the others to keep the quorum. The entry says what it waits \
+                      for.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The server is back in its cluster, the turn given back.
+    REJOINED = Message {
+        id: 0x14b9_86d5_79ba_4085_8c34_efcd_d932_226d,
+        name: "update-rejoined",
+        subject: "The server is back in the cluster",
+        explanation: "This server is back in the cluster with the quorum whole, and the \
+                      cluster's turn it held is given back: another server may start again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The cluster's quorum was not whole after this server started again.
+    REJOIN_SHORT = Message {
+        id: 0xe8e7_9595_4bbd_43e0_a224_949b_9234_da8b,
+        name: "update-rejoin-short",
+        subject: "The cluster's quorum was not whole after a restart",
+        explanation: "This server started again, and its cluster was not whole within the bound: \
+                      its etcd had no client, its member was not back, or the others did not \
+                      keep the quorum. A cluster that starts from cold is not whole until its \
+                      other servers start too. The turn lapses with its lease. The entry says \
+                      why.",
+        remedy: "Where the cluster's other servers run, see this server's etcd member and its \
+                 k3s.",
+        finding: None,
+    };
+
+    /// The administrator's word on the cluster's quorum is not had.
+    ON_QUORUM_WORD_UNREAD = Message {
+        id: 0x4396_504b_bb16_4226_a0dc_e5a0_86a9_8686,
+        name: "update-on-quorum-word-unread",
+        subject: "The administrator's word on the cluster's quorum is not had",
+        explanation: "The word an administrator leaves on whether a restart may risk the \
+                      cluster's quorum was empty, unknown or could not be read. The restart is \
+                      admitted by the quorum, as it is without a word. The entry says which.",
+        remedy: "Nothing where no word was meant; otherwise push it again.",
+        finding: None,
+    };
 }

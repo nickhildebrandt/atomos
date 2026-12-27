@@ -16,7 +16,8 @@ use atomos_dbus::connection::PROPERTIES;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::message::settingsd::{
-    SETTINGSD_SOUND_SERVER_REACHED, SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
+    SETTINGSD_SOUND_CHANGE_REFUSED, SETTINGSD_SOUND_SERVER_REACHED,
+    SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
 };
 use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Recording, Request};
 use atomos_settingsd::interface::NAME;
@@ -1144,9 +1145,10 @@ fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
     graph.refusing = true;
     let mut machine = sounding(graph);
     assert_eq!(written(&mut machine, "OutputMuted", true.into()), Ok(()));
-    machine
-        .journal
-        .awaited("the sound server refused a change (error 5)");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_CHANGE_REFUSED,
+        "the sound server refused a change (error 5)",
+    );
     awaited("the server's word again", || {
         property(&mut machine, "OutputMuted") == Value::Boolean(false)
     });
@@ -1427,9 +1429,10 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
     // the journal's words and the played server's count of clients.
     let mut machine = sounding(Graph::laptop());
     server(&machine).change(|graph| graph.silent = true);
-    machine
-        .journal
-        .awaited("a request was not answered within 0.2 s");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SESSION_ENDED,
+        "a request was not answered within 0.2 s",
+    );
     awaited("nothing known", || {
         volume(&mut machine, "OutputVolume") == -1
     });
@@ -1444,9 +1447,10 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
         sound: Sounding::Played(garbled),
         ..Setup::laptop()
     });
-    machine
-        .journal
-        .awaited("the sound server's packet breaks the protocol");
+    machine.journal.awaited(
+        &SETTINGSD_SOUND_SESSION_ENDED,
+        "the sound server's packet breaks the protocol",
+    );
     let mut denied = Graph::laptop();
     denied.denying = true;
     let machine = Machine::serving(Setup {

@@ -33,7 +33,7 @@ use atomos_node::isolation::program::{Machine, Observer};
 use atomos_node::isolation::settings::{Kept, Settings};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_syscall::thread::UnshareFlags;
+use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -102,7 +102,7 @@ fn entered() -> Result<(), String> {
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
     );
-    atomos_syscall::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET).map_err(
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET).map_err(
         |errno| {
             format!(
                 "a user and a network namespace: {}",

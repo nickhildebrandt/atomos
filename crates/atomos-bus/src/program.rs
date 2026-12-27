@@ -64,8 +64,8 @@ use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::message::bus::{
-    BUS_CALL_REFUSED, BUS_CONNECTION_ENDED, BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED,
-    BUS_NOT_STARTED, BUS_STOPPED,
+    BUS_CALL_REFUSED, BUS_CONNECTION_ENDED, BUS_CONNECTION_REFUSED, BUS_CONTROLLER_FAILED,
+    BUS_LOOP_FAILED, BUS_NOT_STARTED, BUS_STOPPED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::process::{Resource, getrlimit};
@@ -485,10 +485,10 @@ impl Supervisor for Controlled<'_> {
     }
 
     fn unadmitted(&mut self, why: &Unadmitted) {
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Notice,
-            &format!("the bus refused a connection: {}", atomos_error::said(why)),
+            &BUS_CONNECTION_REFUSED,
+            format_args!("the bus refused a connection: {}", atomos_error::said(why)),
         );
     }
 
