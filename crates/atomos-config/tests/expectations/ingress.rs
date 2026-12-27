@@ -158,7 +158,7 @@ fn a_network_untagged_is_claimed_to_hear_no_dhcp_of_a_vlan_its_port_does_not_car
         }
     );
     assert_eq!(uncarried.level, Level::Three);
-    assert_eq!(uncarried.origin.field, "networks.role");
+    assert_eq!(uncarried.origin.field(), "networks.role");
     // A network that arrives tagged is a VLAN of its port: none of its own.
     for tagged in ["lan", "servers"] {
         assert!(
@@ -237,7 +237,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             mends: restarted("lan"),
         }
     );
-    assert_eq!(attached.origin.field, "networks.role");
+    assert_eq!(attached.origin.field(), "networks.role");
     assert_eq!(
         claim(&claims, "ingress:attached/uplink").check,
         Check::IngressAttached {
@@ -284,7 +284,7 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             "{id}"
         );
         assert_eq!(claimed.level, Level::Four, "{id}");
-        assert_eq!(claimed.origin.field, "networks.dhcp", "{id}");
+        assert_eq!(claimed.origin.field(), "networks.dhcp", "{id}");
         assert_eq!(claimed.breaker, starved, "{id}");
     }
 }
@@ -331,7 +331,7 @@ fn a_tagged_network_is_claimed_judged_as_its_own_broken_by_its_unit_attaching_th
         }
     );
     assert_eq!(judged.level, Level::Three);
-    assert_eq!(judged.origin.field, "networks.role");
+    assert_eq!(judged.origin.field(), "networks.role");
     assert_eq!(
         judged.breaker,
         Breaker::Commands {
@@ -624,7 +624,7 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
         }
     );
     assert_eq!(served.level, Level::Three);
-    assert_eq!(served.origin.field, "networks.dhcp");
+    assert_eq!(served.origin.field(), "networks.dhcp");
     // The network's own Kea told to serve no interface, the edit held to the
     // line it makes; then started again where the interface is there, and
     // where it is not, an interface of its name made, so that the network
@@ -887,7 +887,7 @@ fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
         }
     );
     assert_eq!(held.level, Level::Three);
-    assert_eq!(held.origin.field, "networks.dhcp");
+    assert_eq!(held.origin.field(), "networks.dhcp");
     // A dependency no drop-in takes away: the unit file itself changed, kept
     // under /run, and put back -- nothing started again, since the claim
     // reads what systemd says.
@@ -1122,7 +1122,7 @@ fn a_kea_stopped_and_started_again_is_claimed_on_a_vlan_made_again_beside_anothe
         }
     );
     assert_eq!(restarted.level, Level::Three);
-    assert_eq!(restarted.origin.field, "networks.dhcp");
+    assert_eq!(restarted.origin.field(), "networks.dhcp");
     assert_eq!(
         restarted.breaker,
         Breaker::Commands {
@@ -1298,7 +1298,7 @@ fn a_network_untagged_on_a_port_is_claimed_to_hear_nothing_of_each_vlan_served_t
         }
     );
     assert_eq!(phones.level, Level::Four);
-    assert_eq!(phones.origin.field, "networks.dhcp");
+    assert_eq!(phones.origin.field(), "networks.dhcp");
     // Broken by the VLAN's DHCP messages heard on its port untagged as
     // well, at the port's `tc` ingress -- past the port's packet sockets,
     // before the VLAN's interface -- the port found below the VLAN's.
