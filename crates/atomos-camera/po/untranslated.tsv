@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
+# A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
 	Picture _Quality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a picture is saved at
 	_Video Format	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the video format a recording is made in
 	Video Q_uality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a video's picture is recorded at
@@ -36,6 +38,7 @@ quality step	Best	new in the catalogue of encodings, atomos-encoding (roadmap M2
 	Little work for the processor	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
 	The processor does the work: a moderate load	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
 	The processor does the work: a heavy load that drains the battery faster	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
+	Part %1$s of %2$s	new in the port: which part a QR code read is of a message cut into several (structured append); translated by the next release
 	The largest size up to Full HD at a smooth frame rate.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the automatic resolution chooses
 	The sharpest picture; the largest files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the largest resolution does
 	Less sharp than the largest; smaller files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what a smaller resolution does
@@ -50,6 +53,3 @@ quality step	Best	new in the catalogue of encodings, atomos-encoding (roadmap M2
 	The quality step a video's picture is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
 	Sound quality	the settings schema's key new in the port (roadmap M22.213)
 	The quality step a video's sound is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
-# The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
-# A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
-	Part %1$s of %2$s	new in the port: which part a QR code read is of a message cut into several (structured append); translated by the next release
