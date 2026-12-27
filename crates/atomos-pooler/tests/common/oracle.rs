@@ -60,6 +60,10 @@ impl Drop for Postgres {
     /// A test that fails says what the server and its namespaces said:
     /// a connection the server closed reads the same from the client
     /// whatever ended it.
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn drop(&mut self) {
         if std::thread::panicking() {
             eprintln!("what the server said:\n{}", self.logs());
