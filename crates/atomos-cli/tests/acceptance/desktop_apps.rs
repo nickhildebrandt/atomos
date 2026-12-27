@@ -535,7 +535,7 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// (REQ-COMPOSITOR-2, roadmap M22.320): the Calculator, alone on the still
 /// screen, is stopped first -- `SIGSTOP` to every process of its unit, its
 /// connection to the compositor still open -- and its window stays,
-/// unchanged, while the screen is looked at for [`STILL_FOR`]: the breaker,
+/// unchanged, while the screen is looked at for `STILL_FOR` ([`super::desktop`]): the breaker,
 /// which shows that a picture still there is seen to stay. Then the unit's
 /// processes are killed (`SIGKILL`), and the screen, taken as often as QEMU
 /// answers, shows the background it showed before the app within
