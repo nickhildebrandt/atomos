@@ -2,7 +2,10 @@
 
 //! The bus name and object path a desktop file ID makes, the platform data a
 //! launcher sends and the shape of each request, against the Desktop Entry
-//! Specification and the D-Bus Specification's name rules.
+//! Specification and the D-Bus Specification's name rules. They are held
+//! through the GIO half, so they run where that half is built.
+
+#![cfg(feature = "gio")]
 
 use std::path::Path;
 

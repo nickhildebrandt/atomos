@@ -363,11 +363,15 @@ pub enum Error {
 ///
 /// [`Error`] where it does not read.
 pub fn read(words: &[String]) -> Result<Asked, Error> {
-    if let Some((first, rest)) = words.split_first()
-        && let Some(asked) = app(first, rest)
-    {
-        return asked;
-    }
+    words
+        .split_first()
+        .and_then(|(first, rest)| app(first, rest))
+        .unwrap_or_else(|| claimed(words))
+}
+
+/// The command line after the program's name read as a claim, a capture,
+/// the script or the list.
+fn claimed(words: &[String]) -> Result<Asked, Error> {
     let mut claim: Option<Claim> = None;
     let mut topic: Option<Topic> = None;
     let mut settings = Settings::default();
