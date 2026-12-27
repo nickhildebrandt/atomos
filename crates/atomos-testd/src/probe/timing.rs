@@ -196,8 +196,19 @@ fn judged(what: &str, micros: u64, (within, should): (u64, bool)) -> Answer {
 const TIMED: usize = 5;
 
 /// How long one connection may take before it is none: past anything a
-/// bound of a test's is.
-const CONNECTED_WITHIN: Duration = Duration::from_secs(2);
+/// bound of a test's is. The prober may not depend on the build's crates
+/// (CONTRIBUTING §5), so it is data of its own, `data/connected-within-ms`,
+/// compiled in; atomos-config refuses a `within` of that or more, and its
+/// schema test of `within` holds the two to the same number (§5d rule 7).
+const CONNECTED_WITHIN: Duration = Duration::from_millis(
+    match u64::from_str_radix(
+        include_str!("../../data/connected-within-ms").trim_ascii(),
+        10,
+    ) {
+        Ok(number) => number,
+        Err(_) => panic!("data/connected-within-ms holds no number"),
+    },
+);
 
 /// `time-connections <address> <port>`: how long a TCP connection to the
 /// address takes, in microseconds, the middle of [`TIMED`] -- said on a line
