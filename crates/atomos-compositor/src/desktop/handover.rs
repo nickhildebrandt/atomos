@@ -603,6 +603,14 @@ impl Desktop {
         self.changed = Changed::Places;
     }
 
+    /// Whether the compositor took the screen from another holder -- the
+    /// firmware, or another session's compositor -- and so gives it up
+    /// through the handover frame: a headless screen was never handed over.
+    #[must_use]
+    pub const fn screen_was_handed_over(&self) -> bool {
+        self.handover.handed
+    }
+
     /// Whether the screen may be given up: the handover frame covers it
     /// whole, or it was never handed over.
     #[must_use]
